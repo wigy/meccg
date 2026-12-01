@@ -25,7 +25,7 @@ import {
   buildTestState, resetMint, Phase,
   PLAYER_1, PLAYER_2,
   ARAGORN, LEGOLAS, GIMLI, BILBO, GOLLUM,
-  ORC_PATROL, CONCEALMENT,
+  ORC_PATROL, CONCEALMENT, ASSASSIN, GATES_OF_MORNING,
   RIVENDELL, LORIEN, MORIA, MINAS_TIRITH,
   pool, viableActions,
   makeMHState,
@@ -33,12 +33,14 @@ import {
   CardStatus,
   handCardId, companyIdAt, dispatch, expectCharStatus, expectInDiscardPile,
   resolveChain, RESOURCE_PLAYER, HAZARD_PLAYER,
-  buildSitePhaseState, setupAutoAttackStep, attachAllyToChar, findCharInstanceId,
+  buildSitePhaseState, setupAutoAttackStep, attachAllyToChar, findCharInstanceId, addCardInPlay,
 } from '../test-helpers.js';
-import type { CancelAttackAction } from '../../index.js';
+import type { CancelAttackAction, CardDefinitionId } from '../../index.js';
 import { RegionType, SiteType, describeAction } from '../../index.js';
 import { computeLegalActions } from '../../index.js';
 import { resolveInstanceId } from '../../types/state.js';
+
+const MORE_ALERT_THAN_MOST = 'dm-150' as CardDefinitionId;
 
 describe('Concealment (tw-204)', () => {
   beforeEach(() => resetMint());
@@ -475,5 +477,49 @@ describe('Concealment (tw-204)', () => {
     const gimliData = declared.players[0].characters[gimliId];
     expect(gimliData.status).toBe(CardStatus.Untapped);
     expect(gimliData.allies[0]?.status).toBe(CardStatus.Tapped);
+  });
+  test('against Assassin under More Alert than Most, cancels only one of its three attacks', () => {
+    // Bug report mwp23igb-21edou: with More Alert than Most and Gates of
+    // Morning in play, Concealment canceled all three Assassin attacks. The
+    // "-2 strikes, minimum 1" applies per attack (each stays at 1 strike),
+    // and Concealment cancels only "one attack against his company".
+    const built = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.MovementHazard,
+      recompute: true,
+      players: [
+        { id: PLAYER_1, companies: [{ site: MORIA, characters: [ARAGORN, GIMLI] }], hand: [CONCEALMENT], siteDeck: [MINAS_TIRITH] },
+        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand: [ASSASSIN], siteDeck: [RIVENDELL] },
+      ],
+    });
+    const base = addCardInPlay(addCardInPlay(built, HAZARD_PLAYER, MORE_ALERT_THAN_MOST), HAZARD_PLAYER, GATES_OF_MORNING);
+    const mhState = makeMHState({
+      activeCompanyIndex: 0,
+      resolvedSitePath: [RegionType.Wilderness],
+      resolvedSitePathNames: ['Hithaeglir'],
+      destinationSiteType: SiteType.FreeHold,
+      destinationSiteName: 'Minas Tirith',
+    });
+    const stateAtMH = { ...base, phaseState: mhState };
+
+    const assassinId = handCardId(stateAtMH, HAZARD_PLAYER);
+    const targetCompanyId = companyIdAt(stateAtMH, RESOURCE_PLAYER);
+    const combatState = playCreatureHazardAndResolve(
+      stateAtMH, PLAYER_2, assassinId, targetCompanyId,
+      { method: 'site-type', value: 'free-hold' },
+    );
+    expect(combatState.combat).not.toBeNull();
+    expect(combatState.combat!.multiAttackCount).toBe(3);
+    expect(combatState.combat!.strikesTotal).toBe(3);
+
+    const cancelActions = viableActions(combatState, PLAYER_1, 'cancel-attack');
+    expect(cancelActions.length).toBe(1);
+    const after = resolveChain(dispatch(combatState, cancelActions[0].action));
+
+    // Only one attack canceled — two Assassin attacks remain.
+    expect(after.combat).not.toBeNull();
+    expect(after.combat!.multiAttackCount).toBe(2);
+    expect(after.combat!.strikesTotal).toBe(2);
+    expect(after.players[1].discardPile.find(c => c.definitionId === ASSASSIN)).toBeUndefined();
   });
 });
