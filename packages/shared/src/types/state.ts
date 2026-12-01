@@ -371,31 +371,94 @@ export function resolveInstanceId(state: GameState, instanceId: CardInstanceId):
   // undefined` for a company with no site — the lookup "matches" a null site
   // and the next expression dereferences it.
   if (instanceId === undefined || instanceId === null) return undefined;
+
+  // Game states are immutable, so a lookup's answer for a given state object
+  // never changes. The first few lookups on a state scan linearly (many
+  // intermediate reducer states are only queried once or twice); after that
+  // the whole state is indexed once and every further lookup is O(1).
+  // Effect resolution and derived-stat recomputation resolve hundreds of ids
+  // per state, which made the linear scan ~15% of simulation CPU.
+  let memo = instanceIndexCache.get(state);
+  if (memo === undefined) {
+    memo = { lookups: 0, index: null };
+    instanceIndexCache.set(state, memo);
+  }
+  if (memo.index !== null) return memo.index.get(instanceId);
+  if (++memo.lookups > INDEX_AFTER_LOOKUPS) {
+    const index = new Map<CardInstanceId, CardDefinitionId>();
+    visitInstances(state, ref => {
+      // First occurrence wins, matching the scan order (see visitInstances).
+      if (!index.has(ref.instanceId)) index.set(ref.instanceId, ref.definitionId);
+      return false;
+    });
+    memo.index = index;
+    return index.get(instanceId);
+  }
+  let found: CardDefinitionId | undefined;
+  visitInstances(state, ref => {
+    if (ref.instanceId !== instanceId) return false;
+    found = ref.definitionId;
+    return true;
+  });
+  return found;
+}
+
+/** A card reference as stored in any zone of the game state. */
+interface InstanceRef {
+  readonly instanceId: CardInstanceId;
+  readonly definitionId: CardDefinitionId;
+}
+
+/** Visitor for {@link visitInstances}; returning `true` stops the walk. */
+type InstanceVisitor = (ref: InstanceRef) => boolean;
+
+/** Lookups on one state before {@link resolveInstanceId} indexes it. */
+const INDEX_AFTER_LOOKUPS = 4;
+
+/** Per-state lookup memo for {@link resolveInstanceId}. */
+const instanceIndexCache = new WeakMap<GameState, {
+  lookups: number;
+  index: Map<CardInstanceId, CardDefinitionId> | null;
+}>();
+
+/**
+ * Walks every card reference in the state — piles, in-play cards,
+ * characters, items, allies, events, chain, combat stores, hazard hosts and
+ * setup draft zones — in resolution priority order, stopping as soon as
+ * `visit` returns `true`. Returns whether the walk was stopped.
+ *
+ * Order matters for the one case of an instance ID present in two zones at
+ * once: company sites are visited before `cardsInPlay`, so a resource acting
+ * as a virtual site resolves to its site-shaped definition.
+ */
+function visitInstances(state: GameState, visit: InstanceVisitor): boolean {
   for (const player of state.players) {
-    // Characters (Record keyed by instanceId — O(1))
-    const char = player.characters[instanceId];
-    if (char) return char.definitionId;
+    // Characters first: the original lookup checked the instanceId-keyed
+    // character record before any attachment.
+    for (const ch of Object.values(player.characters)) {
+      if (visit(ch)) return true;
+    }
 
     // Items, allies, hazards on characters
     for (const ch of Object.values(player.characters)) {
       for (const item of ch.items) {
-        if (item.instanceId === instanceId) return item.definitionId;
+        if (visit(item)) return true;
         // A creature stored on an item (Elven Rope ba-34) lives only here
         // while stored.
-        if (item.storedCreature?.instanceId === instanceId) return item.storedCreature.definitionId;
+        if (item.storedCreature && visit(item.storedCreature)) return true;
       }
       for (const ally of ch.allies) {
-        if (ally.instanceId === instanceId) return ally.definitionId;
+        if (visit(ally)) return true;
       }
       for (const hazard of ch.hazards) {
-        if (hazard.instanceId === instanceId) return hazard.definitionId;
+        if (visit(hazard)) return true;
         // A creature held off to the side with a hazard (Foes Shall Fall
         // dm-59) lives only here while held.
-        if (hazard.heldCreature?.instanceId === instanceId) return hazard.heldCreature.definitionId;
+        if (hazard.heldCreature && visit(hazard.heldCreature)) return true;
       }
       // Creatures taken as trophies (MELE §8.37) live only here once taken.
       for (const trophy of ch.trophies ?? []) {
-        if (trophy.instanceId === instanceId) return trophy.definitionId;
+        if (visit(trophy)) return true;
       }
     }
 
@@ -408,40 +471,40 @@ export function resolveInstanceId(state: GameState, instanceId: CardInstanceId):
     // definition). No other card has one instance ID present in two zones at
     // once, so this ordering is a no-op for everything else.
     for (const company of player.companies) {
-      if (company.currentSite?.instanceId === instanceId) return company.currentSite.definitionId;
-      if (company.destinationSite?.instanceId === instanceId) return company.destinationSite.definitionId;
+      if (company.currentSite && visit(company.currentSite)) return true;
+      if (company.destinationSite && visit(company.destinationSite)) return true;
       for (const card of company.onGuardCards) {
-        if (card.instanceId === instanceId) return card.definitionId;
+        if (visit(card)) return true;
       }
       for (const hazard of company.hazards) {
-        if (hazard.instanceId === instanceId) return hazard.definitionId;
+        if (visit(hazard)) return true;
       }
     }
 
     // General cards in play
     for (const card of player.cardsInPlay) {
-      if (card.instanceId === instanceId) return card.definitionId;
+      if (visit(card)) return true;
       // A Dragon held inverted with Legendary Hoard (td-127) lives only here.
-      if (card.invertedDragon?.card.instanceId === instanceId) return card.invertedDragon.card.definitionId;
+      if (card.invertedDragon && visit(card.invertedDragon.card)) return true;
     }
 
     // Agent characters and their site stacks
     for (const agent of player.agents) {
-      if (agent.character.instanceId === instanceId) return agent.character.definitionId;
+      if (visit(agent.character)) return true;
       for (const item of agent.character.items) {
-        if (item.instanceId === instanceId) return item.definitionId;
+        if (visit(item)) return true;
       }
       for (const ally of agent.character.allies) {
-        if (ally.instanceId === instanceId) return ally.definitionId;
+        if (visit(ally)) return true;
       }
       for (const hazard of agent.character.hazards) {
-        if (hazard.instanceId === instanceId) return hazard.definitionId;
+        if (visit(hazard)) return true;
       }
       for (const trophy of agent.character.trophies ?? []) {
-        if (trophy.instanceId === instanceId) return trophy.definitionId;
+        if (visit(trophy)) return true;
       }
       for (const site of agent.siteStack) {
-        if (site.instanceId === instanceId) return site.definitionId;
+        if (visit(site)) return true;
       }
     }
 
@@ -449,13 +512,13 @@ export function resolveInstanceId(state: GameState, instanceId: CardInstanceId):
     for (const pileName of PILE_NAMES) {
       const pile = player[pileName];
       for (const card of pile) {
-        if (card.instanceId === instanceId) return card.definitionId;
+        if (visit(card)) return true;
       }
     }
 
     // Reserved creatures (Summons from Long Sleep / as-39)
     for (const r of player.reservedCreatures) {
-      if (r.creature.instanceId === instanceId) return r.creature.definitionId;
+      if (visit(r.creature)) return true;
     }
   }
 
@@ -463,7 +526,7 @@ export function resolveInstanceId(state: GameState, instanceId: CardInstanceId):
   // Cards on the chain of effects
   if (state.chain) {
     for (const entry of state.chain.entries) {
-      if (entry.card?.instanceId === instanceId) return entry.card.definitionId;
+      if (entry.card && visit(entry.card)) return true;
     }
   }
 
@@ -474,10 +537,10 @@ export function resolveInstanceId(state: GameState, instanceId: CardInstanceId):
   // (An Article Missing, Pick-pocket) is scanned for the same reason.
   if (state.combat) {
     for (const item of state.combat.salvageItems ?? []) {
-      if (item.instanceId === instanceId) return item.definitionId;
+      if (visit(item)) return true;
     }
     for (const item of state.combat.discardItemOptions ?? []) {
-      if (item.instanceId === instanceId) return item.definitionId;
+      if (visit(item)) return true;
     }
   }
 
@@ -485,56 +548,49 @@ export function resolveInstanceId(state: GameState, instanceId: CardInstanceId):
   // card and its rescue-site reference live only here while the host is active.
   // (`prisoners` are instance-id references to characters held elsewhere.)
   for (const host of state.hazardHosts) {
-    if (host.hostCard.instanceId === instanceId) return host.hostCard.definitionId;
-    if (host.rescueSiteCard.instanceId === instanceId) return host.rescueSiteCard.definitionId;
+    if (visit(host.hostCard)) return true;
+    if (visit(host.rescueSiteCard)) return true;
   }
 
   // Setup-phase draft zones: cards minted into draft pools / drafted lists /
   // set-aside / site selection live in phaseState until the draft is finalized.
   if (state.phaseState.phase === Phase.Setup) {
     const step = state.phaseState.setupStep;
-    const find = (
-      cards: readonly { readonly instanceId: CardInstanceId; readonly definitionId: CardDefinitionId }[],
-    ): CardDefinitionId | undefined => {
+    const find = (cards: readonly InstanceRef[]): boolean => {
       for (const c of cards) {
-        if (c.instanceId === instanceId) return c.definitionId;
+        if (visit(c)) return true;
       }
-      return undefined;
+      return false;
     };
     if (step.step === SetupStep.CharacterDraft) {
       for (const ds of step.draftState) {
-        const r = find(ds.pool) ?? find(ds.drafted) ?? find(ds.draftedStageResources)
-          ?? (ds.currentPick ? find([ds.currentPick]) : undefined);
-        if (r) return r;
+        if (find(ds.pool) || find(ds.drafted) || find(ds.draftedStageResources)
+          || (ds.currentPick ? find([ds.currentPick]) : false)) return true;
       }
       for (const arr of step.setAside) {
-        const r = find(arr);
-        if (r) return r;
+        if (find(arr)) return true;
       }
     } else if (step.step === SetupStep.ItemDraft) {
       for (const ids of step.itemDraftState) {
-        const r = find(ids.unassignedItems);
-        if (r) return r;
+        if (find(ids.unassignedItems)) return true;
       }
       for (const pool of step.remainingPool) {
-        const r = find(pool);
-        if (r) return r;
+        if (find(pool)) return true;
       }
     } else if (step.step === SetupStep.CharacterDeckDraft) {
       for (const dds of step.deckDraftState) {
-        const r = find(dds.remainingPool);
-        if (r) return r;
+        if (find(dds.remainingPool)) return true;
       }
     } else if (step.step === SetupStep.StartingSiteSelection) {
       for (const ss of step.siteSelectionState) {
-        const r = find(ss.selectedSites);
-        if (r) return r;
+        if (find(ss.selectedSites)) return true;
       }
     }
   }
 
-  return undefined;
+  return false;
 }
+
 
 /**
  * Returns the {@link PlayerId} that owns a card instance.
