@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.246.0 — 2026-12-01
+
+Sequential Gate for AI Testing
+
+### Simulation
+
+- `gate --sprt` plays duplicate pairs (same seed and deck pair, agents swapped across seats and decks) and evaluates a pentanomial GSPRT after every pair, stopping parallel workers as soon as the test decides; supports `elo0,elo1`, `gainer` and `non-regression` presets (#3547)
+- `--deck-pool train|held-out|ids` rotates the deck pair per seed, keeping held-out decks for confirmation; `--gauntlet` adds non-regression tests after a pass; reports include the pentanomial/trinomial variance ratio and per-matchup scores (#3547)
+- Agent random streams can be keyed by role (`agentStreamKeys`) instead of by seat, so two copies of one agent no longer replay identical games and A/A tests are meaningful (#3547)
+
+### Documentation
+
+- AI research report and literature notes (imperfect-information search, expert iteration, representation and beliefs, evaluation methodology), including verified MTG ensemble-determinization findings (#3547)
+- Phased improvement plan for the flat Monte-Carlo AI agent (#3547)
+
 ## 0.245.0 — 2026-12-01
 
 Engine Doubles Its Speed
