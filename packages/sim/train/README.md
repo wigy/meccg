@@ -1,4 +1,4 @@
-# Policy training (P3 behavioral cloning + P4 self-play RL)
+# Policy training (P3 behavioral cloning, P4 self-play RL, C1 expert iteration)
 
 Offline training loops for the action-conditioned policy/value net. The
 TypeScript side exports featurized trajectories and runs inference; Python
@@ -59,6 +59,50 @@ are the behavior distribution):
 - `--mode reinforce`: one on-policy policy-gradient epoch with the value
   head as baseline; simplest possible update, kept as the sanity
   reference.
+
+## Expert iteration (C1: the apprentice)
+
+Item C1 of `specs/2026-12-01-ai-player-improvement-plan.md`. The search
+plays itself, and an action-in Q network (the **apprentice**) learns the
+search's root values:
+
+```sh
+# 1. Export: full search on 25% of decisions (the samples), cheap search on
+#    the rest (playout cap randomization). From packages/sim:
+npm run export-exit -w @meccg/sim -- --games 200 --jobs 20 --deck-pool train \
+  --full 'mc:rollouts=16/candidates=8/turns=1' --cheap 'mc:rollouts=2/candidates=4/turns=1' \
+  --generation 0 --out exit-g0.jsonl
+
+# 2. Train; later generations add their data and warm-start:
+python3 train/train_exit.py --data exit-g0.jsonl --out apprentice-g0.json
+python3 train/train_exit.py --data exit-g0.jsonl --data exit-g1.jsonl \
+  --init apprentice-g0.json --out apprentice-g1.json
+
+# 3. Play the raw apprentice (C2 plugs it into the search):
+npm run gate -w @meccg/sim -- --challenger apprentice:apprentice-g1.json \
+  --champion apprentice:apprentice-g0.json --sprt gainer --deck-pool train
+```
+
+- **Targets are search values, not choices.** Each sample holds the searched
+  candidates' mean playout TSD and playout counts. The search's chosen move
+  is not written. This keeps to the training policy in `CLAUDE.md`: AI
+  self-play teaches through outcomes (here, playout outcomes), never by
+  copying an agent's moves.
+- **Cards are described by content.** The export header carries the
+  card-content table (`src/features/card-content.ts`): type, alignment,
+  stats, skills, race, keywords and card-effect DSL primitives. The net maps
+  a row to a card vector with one linear layer, so an unseen card borrows
+  from cards it resembles.
+- **Losses.** Count-weighted squared error on Q (TSD / 30), the same error
+  with each decision's mean removed (the ranking term), and auxiliary heads
+  for the outcome, both seats' final MP by category, and the game length.
+- **Flat samples.** On a two-game smoke export with a one-turn horizon, 65%
+  of samples had every searched candidate at the same value. Those samples
+  teach the level of a position but nothing about its moves; the trainer
+  reports ranking metrics on the others only. A longer full-search horizon
+  is the lever if the share stays that high.
+- The weights carry a self-test that `src/agents/apprentice-agent.ts`
+  replays on load, as the BC weights do.
 
 ## Notes
 

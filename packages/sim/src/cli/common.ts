@@ -10,6 +10,7 @@ import { createRandomAgent } from '../agents/random-agent.js';
 import { createHeuristicAgent } from '../agents/heuristic-agent.js';
 import { createNoisyHeuristicAgent } from '../agents/noisy-heuristic-agent.js';
 import { createBcAgent } from '../agents/bc-agent.js';
+import { createApprenticeAgent } from '../agents/apprentice-agent.js';
 import { createRouteAgent } from '../agents/route-agent.js';
 import { createSearchAgent } from '../agents/search-agent.js';
 import { createHeuristic2Agent } from '../ai/h2/agent.js';
@@ -240,6 +241,11 @@ export function resolveAgent(spec: string): Agent {
       // Flat Monte-Carlo rollouts over the real engine, no deck lists and
       // no weights: `mc` or `mc:rollouts=16/turns=2/ms=2000/sites=sample`.
       return createMcAgent({ ...parseMcOptions(param), name: spec });
+    }
+    case 'apprentice': {
+      // The expert-iteration apprentice's raw argmax (item C1).
+      if (param === undefined) throw new Error('apprentice expects a weights path: apprentice:path/to/weights.json');
+      return createApprenticeAgent(param);
     }
     case 'bc': {
       if (param === undefined) throw new Error('bc expects a weights path: bc:path/to/weights.json[@temperature|@class]');

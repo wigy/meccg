@@ -1,0 +1,316 @@
+/**
+ * @module agents/apprentice-agent
+ *
+ * The expert-iteration apprentice (item C1 of
+ * specs/2026-12-01-ai-player-improvement-plan.md): pure-TypeScript inference
+ * for the action-in Q network trained by `train/train_exit.py`, and an agent
+ * that plays its argmax.
+ *
+ * The network scores every legal candidate with shared weights: the view is
+ * encoded once, each candidate is encoded from its action type, the cards it
+ * references and its numeric parameters, and one head maps each
+ * (state, candidate) pair to Q in [-1, 1] (mean playout TSD / `qScale`).
+ * Cards enter through their printed-content vectors
+ * (`features/card-content`), never a per-id embedding.
+ *
+ * Like the BC agent, every weights file carries a self-test block (real
+ * inputs and the trainer's outputs); loading replays it and refuses a file
+ * the TS forward pass disagrees with, so silent drift between the two
+ * runtimes, or between the content table the net was trained on and the one
+ * built from today's card pool, cannot pass for a weak apprentice.
+ *
+ * The raw apprentice is C2's "cheap gate" opponent and later its rollout
+ * policy and root pruner; on its own it is not expected to beat the search
+ * that taught it.
+ */
+
+import * as fs from 'fs';
+import type { CardDefinition, GameAction } from '@meccg/shared';
+import type { Agent, AgentContext, AgentDecision } from '../types.js';
+import {
+  buildCardVocab,
+  buildCardContentTable,
+  featurizeState,
+  featurizeActions,
+  FEATURE_SPEC_VERSION,
+  CARD_CONTENT_VERSION,
+  CARD_CONTENT_WIDTH,
+} from '../features/index.js';
+import type { CardVocab, StateFeatures, ActionFeatures } from '../features/index.js';
+import { forwardActions } from '../ai/regress.js';
+import { createCycleGuard } from '../cycle-guard.js';
+import { viewSignature } from '../state-signature.js';
+
+/** One exported tensor: shape plus flat row-major data. */
+interface TensorJson {
+  readonly shape: readonly number[];
+  readonly data: readonly number[];
+}
+
+/** One self-test case: real inputs and the trainer's outputs. */
+interface SelfTestCase {
+  readonly global: readonly number[];
+  readonly entities: readonly (readonly number[])[];
+  readonly candidates: readonly (readonly number[])[];
+  readonly q: readonly number[];
+  readonly value: number;
+  readonly aux: readonly number[];
+}
+
+/** The weights file written by `train/train_exit.py`. */
+export interface ApprenticeWeightsFile {
+  readonly kind: 'meccg-exit-weights';
+  readonly formatVersion: 1;
+  readonly featureSpecVersion: number;
+  readonly cardContentVersion: number;
+  readonly vocabSize: number;
+  readonly vocabHash: string;
+  readonly globalWidth: number;
+  readonly contentWidth: number;
+  readonly qScale: number;
+  readonly weights: Readonly<Record<string, TensorJson>>;
+  readonly selfTest: readonly SelfTestCase[];
+}
+
+// Column layout of feature spec v1, as train_exit.py reads it.
+const ENTITY_ZONE_COL = 0;
+const ENTITY_CARD_COL = 2;
+const ENTITY_BEARER_COL = 5;
+const ENTITY_NUMERIC_COLS = [1, 3, 4, 6, 7, 8, 9, 10, 11, 12];
+const CAND_TYPE_COL = 0;
+const CAND_REF_COLS = [3, 4, 5, 6];
+const CAND_NUMERIC_COLS = [1, 2, 7, 8];
+
+/** A dense layer: `out = W·x + b`, W stored [out][in]. */
+interface Linear {
+  readonly w: readonly Float64Array[];
+  readonly b: Float64Array;
+}
+
+/** A loaded apprentice network, ready to run. */
+export interface ApprenticeModel {
+  readonly file: ApprenticeWeightsFile;
+  readonly content: readonly (readonly number[])[];
+  readonly cardLin: Linear;
+  readonly embType: readonly Float64Array[];
+  readonly embZone: readonly Float64Array[];
+  readonly entLin: Linear;
+  readonly globLin: Linear;
+  readonly torso: Linear;
+  readonly candLin: Linear;
+  readonly q1: Linear;
+  readonly q2: Linear;
+  readonly value1: Linear;
+  readonly value2: Linear;
+  readonly aux: Linear;
+  /** Card vectors by vocabulary index, computed on first use. */
+  readonly cardCache: Map<number, Float64Array>;
+}
+
+/** Network outputs for one decision. */
+export interface ApprenticeOutput {
+  /** Q per candidate of `view.legalActions`, in [-1, 1]. */
+  readonly q: readonly number[];
+  /** Predicted outcome for the acting seat, in [-1, 1]. */
+  readonly value: number;
+  /** Auxiliary predictions (MP by category per seat, game length), scaled. */
+  readonly aux: readonly number[];
+}
+
+function rows(tensor: TensorJson | undefined, name: string): Float64Array[] {
+  if (!tensor || tensor.shape.length !== 2) throw new Error(`apprentice weights: ${name} missing or not 2-D`);
+  const [r, c] = tensor.shape;
+  return Array.from({ length: r }, (_, i) => Float64Array.from(tensor.data.slice(i * c, (i + 1) * c)));
+}
+
+function linear(weights: Readonly<Record<string, TensorJson>>, name: string): Linear {
+  const bias = weights[`${name}.bias`];
+  if (!bias) throw new Error(`apprentice weights: ${name}.bias missing`);
+  return { w: rows(weights[`${name}.weight`], `${name}.weight`), b: Float64Array.from(bias.data) };
+}
+
+function apply(layer: Linear, x: ArrayLike<number>): Float64Array {
+  const out = new Float64Array(layer.b.length);
+  for (let o = 0; o < out.length; o++) {
+    const row = layer.w[o];
+    let sum = layer.b[o];
+    for (let i = 0; i < row.length; i++) sum += row[i] * x[i];
+    out[o] = sum;
+  }
+  return out;
+}
+
+function relu(x: Float64Array): Float64Array {
+  for (let i = 0; i < x.length; i++) if (x[i] < 0) x[i] = 0;
+  return x;
+}
+
+function concat(...parts: ArrayLike<number>[]): Float64Array {
+  const out = new Float64Array(parts.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const part of parts) {
+    out.set(part, at);
+    at += part.length;
+  }
+  return out;
+}
+
+/** Builds a model from a parsed weights file and the live card pool. */
+export function buildApprenticeModel(
+  file: ApprenticeWeightsFile,
+  cardPool: Readonly<Record<string, CardDefinition>>,
+  vocab: CardVocab = buildCardVocab(cardPool),
+): ApprenticeModel {
+  if (file.kind !== 'meccg-exit-weights') throw new Error('not an apprentice weights file');
+  if (file.featureSpecVersion !== FEATURE_SPEC_VERSION) {
+    throw new Error(`apprentice: feature spec v${file.featureSpecVersion}, runtime v${FEATURE_SPEC_VERSION}`);
+  }
+  if (file.cardContentVersion !== CARD_CONTENT_VERSION || file.contentWidth !== CARD_CONTENT_WIDTH) {
+    throw new Error(`apprentice: card content v${file.cardContentVersion} (${file.contentWidth} wide), runtime v${CARD_CONTENT_VERSION} (${CARD_CONTENT_WIDTH})`);
+  }
+  if (file.vocabHash !== vocab.hash) {
+    throw new Error(`apprentice: card vocabulary mismatch (weights ${file.vocabHash}, pool ${vocab.hash})`);
+  }
+  const w = file.weights;
+  return {
+    file,
+    content: buildCardContentTable(cardPool, vocab),
+    cardLin: linear(w, 'card_lin'),
+    embType: rows(w['emb_type.weight'], 'emb_type.weight'),
+    embZone: rows(w['emb_zone.weight'], 'emb_zone.weight'),
+    entLin: linear(w, 'ent_lin'),
+    globLin: linear(w, 'glob_lin'),
+    torso: linear(w, 'torso'),
+    candLin: linear(w, 'cand_lin'),
+    q1: linear(w, 'q1'),
+    q2: linear(w, 'q2'),
+    value1: linear(w, 'value1'),
+    value2: linear(w, 'value2'),
+    aux: linear(w, 'aux'),
+    cardCache: new Map(),
+  };
+}
+
+function cardVector(model: ApprenticeModel, index: number): Float64Array {
+  let vector = model.cardCache.get(index);
+  if (!vector) {
+    vector = relu(apply(model.cardLin, model.content[index] ?? model.content[0]));
+    model.cardCache.set(index, vector);
+  }
+  return vector;
+}
+
+/** The forward pass, mirroring `ExitNet.forward` in train_exit.py. */
+export function apprenticeForward(
+  model: ApprenticeModel,
+  state: Pick<StateFeatures, 'global' | 'entities'>,
+  actions: Pick<ActionFeatures, 'candidates'>,
+): ApprenticeOutput {
+  const dEnt = model.entLin.b.length;
+  const pooled = new Float64Array(dEnt);
+  for (const row of state.entities) {
+    const encoded = relu(apply(model.entLin, concat(
+      model.embZone[row[ENTITY_ZONE_COL]],
+      cardVector(model, row[ENTITY_CARD_COL]),
+      cardVector(model, row[ENTITY_BEARER_COL]),
+      ENTITY_NUMERIC_COLS.map(c => row[c]),
+    )));
+    for (let i = 0; i < dEnt; i++) pooled[i] += encoded[i];
+  }
+  if (state.entities.length > 0) for (let i = 0; i < dEnt; i++) pooled[i] /= state.entities.length;
+  const g = relu(apply(model.globLin, state.global));
+  const torso = relu(apply(model.torso, concat(g, pooled)));
+
+  const q = actions.candidates.map(candidate => {
+    const refs = new Float64Array(model.cardLin.b.length);
+    for (const c of CAND_REF_COLS) {
+      const v = cardVector(model, candidate[c]);
+      for (let i = 0; i < refs.length; i++) refs[i] += v[i] / CAND_REF_COLS.length;
+    }
+    const cand = relu(apply(model.candLin, concat(
+      model.embType[candidate[CAND_TYPE_COL]],
+      refs,
+      CAND_NUMERIC_COLS.map(c => candidate[c]),
+    )));
+    const hidden = relu(apply(model.q1, concat(torso, cand)));
+    return Math.tanh(apply(model.q2, hidden)[0]);
+  });
+  const headIn = concat(torso, state.global);
+  const value = Math.tanh(apply(model.value2, relu(apply(model.value1, headIn)))[0]);
+  return { q, value, aux: Array.from(apply(model.aux, headIn)) };
+}
+
+/**
+ * Replays the file's self-test; returns the largest absolute deviation
+ * between this forward pass and the trainer's recorded outputs.
+ */
+export function runApprenticeSelfTest(model: ApprenticeModel): number {
+  let worst = 0;
+  for (const test of model.file.selfTest) {
+    const out = apprenticeForward(model, test, test);
+    out.q.forEach((q, i) => { worst = Math.max(worst, Math.abs(q - test.q[i])); });
+    worst = Math.max(worst, Math.abs(out.value - test.value));
+    out.aux.forEach((a, i) => { worst = Math.max(worst, Math.abs(a - test.aux[i])); });
+  }
+  return worst;
+}
+
+/** Self-test tolerance: the trainer rounds weights to 7 and outputs to 6 decimals. */
+const SELF_TEST_TOLERANCE = 1e-3;
+
+/** Loads a weights file, builds the model and checks the self-test. */
+export function loadApprenticeModel(
+  path: string,
+  cardPool: Readonly<Record<string, CardDefinition>>,
+): ApprenticeModel {
+  const file = JSON.parse(fs.readFileSync(path, 'utf-8')) as ApprenticeWeightsFile;
+  const model = buildApprenticeModel(file, cardPool);
+  const deviation = runApprenticeSelfTest(model);
+  if (!(deviation <= SELF_TEST_TOLERANCE)) {
+    throw new Error(`apprentice self-test failed for ${path}: deviation ${deviation} > ${SELF_TEST_TOLERANCE}`);
+  }
+  return model;
+}
+
+/**
+ * Creates the raw apprentice agent: the legal, forward-moving candidate with
+ * the highest Q. A per-game cycle guard redirects it off a costless loop the
+ * way it does for Heuristics 1.
+ */
+export function createApprenticeAgent(weightsPath: string): Agent {
+  let model: ApprenticeModel | null = null;
+  let modelPool: Readonly<Record<string, CardDefinition>> | null = null;
+  let vocab: CardVocab | null = null;
+  const cycleGuard = createCycleGuard();
+
+  return {
+    name: 'apprentice',
+    startGame(): void {
+      cycleGuard.reset();
+    },
+    chooseAction(context: AgentContext): AgentDecision {
+      if (context.legalActions.length === 1) return { action: context.legalActions[0], note: 'forced' };
+      if (model === null || modelPool !== context.cardPool) {
+        model = loadApprenticeModel(weightsPath, context.cardPool);
+        modelPool = context.cardPool;
+        vocab = buildCardVocab(context.cardPool);
+      }
+      const state = featurizeState(context.view, context.cardPool, vocab!);
+      const actions = featurizeActions(context.view, context.cardPool, vocab!);
+      const out = apprenticeForward(model, state, actions);
+
+      const qOf = new Map<GameAction, number>(context.view.legalActions.map((e, i) => [e.action, out.q[i]]));
+      const forward = forwardActions(context.legalActions);
+      const signature = viewSignature(context.view);
+      const pool = cycleGuard.allow(signature, forward.length > 0 ? forward : context.legalActions);
+      let best = pool[0];
+      for (const action of pool) if ((qOf.get(action) ?? -Infinity) > (qOf.get(best) ?? -Infinity)) best = action;
+      cycleGuard.taken(signature, best);
+      return {
+        action: best,
+        considered: context.legalActions.map(action => ({ action, weight: ((qOf.get(action) ?? -1) + 1) / 2 })),
+        note: `apprentice Q ${((qOf.get(best) ?? 0) * model.file.qScale).toFixed(2)} TSD, value ${out.value.toFixed(3)}`,
+      };
+    },
+  };
+}

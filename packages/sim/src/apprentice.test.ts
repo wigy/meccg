@@ -1,0 +1,104 @@
+/**
+ * @module apprentice.test
+ *
+ * The expert-iteration apprentice (item C1 of
+ * specs/2026-12-01-ai-player-improvement-plan.md): card vectors come from
+ * printed content, the TS forward pass matches the PyTorch trainer on the
+ * committed fixture, the exporter's targets address the right candidates,
+ * and the apprentice plays legal moves. Whether it plays *well* is a gate's
+ * question.
+ *
+ * The fixture `test-fixtures/apprentice-mini-weights.json` is a `--dims mini`
+ * net trained on a two-game smoke export; regenerate it with
+ * `train/train_exit.py --dims mini` if the feature spec, the content layout
+ * or the network changes.
+ */
+
+import { describe, test, expect } from 'vitest';
+import * as path from 'path';
+import { loadCardPool } from '@meccg/shared';
+import {
+  buildCardVocab, buildCardContentTable, cardContentVector, CARD_CONTENT_NAMES, CARD_CONTENT_WIDTH,
+} from './features/index.js';
+import { loadApprenticeModel, runApprenticeSelfTest, createApprenticeAgent } from './agents/apprentice-agent.js';
+import { createMcAgent } from './agents/mc-agent.js';
+import { createHeuristicAgent } from './agents/heuristic-agent.js';
+import { rootTargets } from './exit-data.js';
+import { playGame } from './runner.js';
+import { loadDeck } from './decks.js';
+import type { Agent, AgentContext, AgentDecision } from './types.js';
+
+const FIXTURE = path.join(__dirname, '..', 'test-fixtures', 'apprentice-mini-weights.json');
+const POOL = loadCardPool();
+const DECKS: [ReturnType<typeof loadDeck>, ReturnType<typeof loadDeck>] =
+  [loadDeck('challenge-deck-a'), loadDeck('challenge-deck-b')];
+
+describe('card content vectors', () => {
+  test('one row per vocabulary index, row 0 empty, every row the declared width', () => {
+    const vocab = buildCardVocab(POOL);
+    const table = buildCardContentTable(POOL, vocab);
+    expect(table).toHaveLength(vocab.size + 1);
+    expect(table[0].every(v => v === 0)).toBe(true);
+    for (const row of table) expect(row).toHaveLength(CARD_CONTENT_WIDTH);
+    expect(CARD_CONTENT_NAMES).toHaveLength(CARD_CONTENT_WIDTH);
+  });
+
+  test('a card is described by what is printed on it', () => {
+    // Cave-drake: a two-strike dragon creature keyed to wilderness, whose
+    // attacker chooses defending characters.
+    const row = cardContentVector(POOL['tw-020']);
+    const at = (name: string): number => row[CARD_CONTENT_NAMES.indexOf(name)];
+    expect(at('type:hazard-creature')).toBe(1);
+    expect(at('type:hero-character')).toBe(0);
+    expect(at('strikes')).toBeCloseTo(2 / 5);
+    expect(at('prowess')).toBeCloseTo(10 / 10);
+    expect(at('race:dragon')).toBe(1);
+    expect(at('keyed-region:wilderness')).toBe(1);
+    expect(at('effect:combat-attacker-chooses-defenders')).toBe(1);
+  });
+});
+
+describe('the apprentice network', () => {
+  test('the TS forward pass reproduces the trainer on the fixture', () => {
+    const model = loadApprenticeModel(FIXTURE, POOL);
+    expect(runApprenticeSelfTest(model)).toBeLessThan(1e-4);
+  });
+
+  test('plays a game returning only legal actions', () => {
+    const run = playGame({
+      agents: [createApprenticeAgent(FIXTURE), createHeuristicAgent()],
+      decks: DECKS,
+      seed: 4242,
+      maxDecisions: 300,
+    });
+    // The runner ends the game as an engine error if an agent returns an
+    // action outside the legal set.
+    expect(run.result.outcome === 'completed' || run.result.outcome === 'decision-limit').toBe(true);
+  }, 120_000);
+});
+
+describe('expert-iteration targets', () => {
+  test('root targets address the searched candidates in the view', () => {
+    const mc = createMcAgent({ rollouts: 2, maxCandidates: 4, horizonTurns: 1 });
+    let checked = 0;
+    const probe: Agent = {
+      name: 'probe',
+      chooseAction(context: AgentContext): AgentDecision {
+        const decision = mc.chooseAction(context);
+        const targets = rootTargets(context, decision);
+        if (decision.search && targets.length >= 2 && checked < 5) {
+          for (const [index, mean, count] of targets) {
+            const searched = decision.search.actions.indexOf(context.view.legalActions[index].action);
+            expect(searched).toBeGreaterThanOrEqual(0);
+            expect(mean).toBe(decision.search.means[searched]);
+            expect(count).toBe(decision.search.counts[searched]);
+          }
+          checked++;
+        }
+        return decision;
+      },
+    };
+    playGame({ agents: [probe, createHeuristicAgent()], decks: DECKS, seed: 77, maxDecisions: 120 });
+    expect(checked).toBeGreaterThan(0);
+  }, 300_000);
+});

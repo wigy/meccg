@@ -33,3 +33,11 @@ export type { StateFeatures } from './state.js';
 
 export { featurizeActions, ACTION_FEATURE_NAMES, ACTION_FEATURE_WIDTH } from './action.js';
 export type { ActionFeatures } from './action.js';
+
+export {
+  buildCardContentTable,
+  cardContentVector,
+  CARD_CONTENT_NAMES,
+  CARD_CONTENT_WIDTH,
+  CARD_CONTENT_VERSION,
+} from './card-content.js';
