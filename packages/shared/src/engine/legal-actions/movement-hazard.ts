@@ -2927,6 +2927,16 @@ function playHazardsActionsForCompany(
           continue;
         }
 
+        // Left Behind (td-41): "Playable on a non-Wizard character whose
+        // company is facing an attack of five strikes or more." It is only
+        // offered from inside combat (`leftBehindActions` in combat.ts);
+        // outside an attack there is nothing for it to be played against.
+        if (hasCardEffect(def, 'left-behind-split')) {
+          logDetail(`Hazard short-event "${def.name}": only playable while the company faces an attack — not playable outside combat`);
+          actions.push({ action, viable: false, reason: `${def.name}: playable only while the company is facing an attack` });
+          continue;
+        }
+
         // play-condition: card-in-play — some short-events require a named
         // card in play (e.g. Darkness Under Tree le-108 requires Doors of
         // Night before it may tap an Orc/Troll/Man character).
