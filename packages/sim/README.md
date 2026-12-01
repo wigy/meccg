@@ -80,6 +80,46 @@ A deterministic agent against itself is not an A/A test. `heuristic` vs
 `heuristic` repeats the same game in each seating, so every pair splits 1–0
 and the test learns nothing. Use a stochastic agent.
 
+## The price of a rollout doubling
+
+`scale` (item A3 of the plan) plays an agent at several budget multiples
+against itself at the base budget, a fixed 400 duplicate pairs per level, and
+fits Elo against log₂(budget) through the origin.
+
+```sh
+npm run scale -w @meccg/sim -- --agent 'mc:rollouts={n}/candidates=4/turns=1' \
+  --base 4 --multiples 2,4 --pairs 400 --deck-pool train --jobs 22 [--out scale.json]
+```
+
+Measured 2026-12-01 (train rotation, `mc` with 4 candidates and a one-turn
+horizon, base 4 rollouts):
+
+| Budget | Rollouts | Pairs | Games (W–L–D) | Score | Elo (95%) | Wall |
+|---|---|---|---|---|---|---|
+| ×2 | 8 | 399 | 418–361–19 | 53.6% | +25 [+3, +47] | 2.9 h |
+| ×4 | 16 | 400 | 413–368–19 | 52.8% | +20 [−1, +41] | 4.9 h |
+
+The through-origin fit gives **+13 ± 5 Elo per doubling** (95%: +3 to +22),
+but the two points do not lie on a line. The first doubling buys about +25
+Elo, and the second buys nothing measurable: ×4 is no stronger than ×2. At a
+one-turn horizon over four candidates, more playouts of the same kind stop
+paying soon. This makes cheaper or better playouts (B1, B2) a better use of
+time than more playouts.
+
+The exchange rate for engine work is therefore small: making `mc` twice as
+fast is worth at most about +25 Elo, and only once. Following the plan's rule,
+a change that alters per-decision cost is gated at equal wall-clock per
+decision, not at equal rollouts.
+
+Two caveats on this run:
+
+- One ×2 pair was left out because a game deadlocked in company-vs-company
+  combat (seed 116). That was an engine bug, fixed separately.
+- Each worker reused its agents across games, and the MC agent did not reset
+  its Heuristics 1 fallback between games (fixed separately). Both sides
+  carried history the same way, so the comparison is fair, but single games
+  are not reproducible from their seed alone.
+
 ## Heuristics 1 reads its weights as a ranking
 
 `heuristic` plays the highest-weighted action and breaks ties uniformly at
