@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.247.0 — 2026-12-01
+
+Unread Mail Count for Dashboards
+
+### Lobby Server
+
+- New `GET /api/system/mail/:player/unread` endpoint (master-key protected) returns a player's unread inbox count — the same number as the Mail badge — so outside dashboards can show waiting mail without reading it (#3545)
+
 ## 0.246.0 — 2026-12-01
 
 Sequential Gate for AI Testing
