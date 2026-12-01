@@ -15,6 +15,7 @@
 import {
   createGame,
   reduce,
+  computeLegalActions,
   computeTournamentScore,
   describeAction,
   buildInstanceLookup,
@@ -211,14 +212,14 @@ export function playGame(options: PlayGameOptions): GameRunResult {
       let view: PlayerView | null = null;
       let viable: EvaluatedAction[] = [];
       for (const i of order) {
-        const candidate = projectPlayerView(state, playerIds[i]);
-        const candidateViable = candidate.legalActions.filter(e => e.viable);
-        if (candidateViable.length > 0) {
-          actingIndex = i;
-          view = candidate;
-          viable = candidateViable;
-          break;
-        }
+        // Check for viable actions before projecting: building the redacted
+        // view is costly, and only the acting seat's view is ever used.
+        const legal = computeLegalActions(state, playerIds[i]);
+        if (!legal.some(e => e.viable)) continue;
+        actingIndex = i;
+        view = projectPlayerView(state, playerIds[i], legal);
+        viable = view.legalActions.filter(e => e.viable);
+        break;
       }
       if (actingIndex === -1 || view === null) {
         outcome = 'deadlock';

@@ -178,6 +178,34 @@ export function buildMovementMap(
   cardPool: Readonly<Record<string, CardDefinition>>,
   alignment?: Alignment,
 ): MovementMap {
+  // The map is a pure function of the (never-mutated) card pool and the
+  // alignment, yet the engine asks for it from several legal-action and
+  // reducer paths on every decision. Rebuilding the region graph and its
+  // all-pairs distances each time was ~25% of headless-simulation CPU, so
+  // memoize per pool object (weakly, so discarded pools are collected).
+  let byAlignment = movementMapCache.get(cardPool);
+  if (!byAlignment) {
+    byAlignment = new Map();
+    movementMapCache.set(cardPool, byAlignment);
+  }
+  const cached = byAlignment.get(alignment);
+  if (cached) return cached;
+  const built = buildMovementMapUncached(cardPool, alignment);
+  byAlignment.set(alignment, built);
+  return built;
+}
+
+/** Per-card-pool memo for {@link buildMovementMap}, keyed by alignment. */
+const movementMapCache = new WeakMap<
+  Readonly<Record<string, CardDefinition>>,
+  Map<Alignment | undefined, MovementMap>
+>();
+
+/** Uncached body of {@link buildMovementMap}. */
+function buildMovementMapUncached(
+  cardPool: Readonly<Record<string, CardDefinition>>,
+  alignment?: Alignment,
+): MovementMap {
   const regionGraph = buildRegionGraph(cardPool);
   const regionPathEdges = computeAllPairsDistance(regionGraph);
 

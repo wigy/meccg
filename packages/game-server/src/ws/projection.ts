@@ -654,8 +654,18 @@ function buildPlayerView(
   };
 }
 
-export function projectPlayerView(state: GameState, playerId: PlayerId): PlayerView {
-  return buildPlayerView(state, playerId, stampActionIds(computeLegalActions(state, playerId)));
+/**
+ * Projects the full game state into `playerId`'s {@link PlayerView}.
+ * Callers that already computed the player's legal actions (the headless
+ * simulator checks who can act before projecting) may pass them to avoid
+ * computing them twice.
+ */
+export function projectPlayerView(
+  state: GameState,
+  playerId: PlayerId,
+  legalActions: readonly EvaluatedAction[] = computeLegalActions(state, playerId),
+): PlayerView {
+  return buildPlayerView(state, playerId, stampActionIds(legalActions));
 }
 
 /**
