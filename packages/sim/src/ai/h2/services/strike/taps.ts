@@ -80,6 +80,28 @@ export function untappedOdds(
   return odds;
 }
 
+/**
+ * The old rule, kept for the `exactTapOdds = 0` A/B arm: a tap survives only
+ * when even a roll of 2 at −3 cannot lose the strike. The defender puts his
+ * strongest characters up first; a character tapped by an earlier attack
+ * stays tapped.
+ */
+export function untappedAfterAttacks(
+  roster: readonly StrikeTarget[],
+  attacks: readonly AttackProfile[],
+): number {
+  let untapped = roster
+    .filter(t => !t.isAlly && t.status === CardStatus.Untapped)
+    .map(t => t.prowess)
+    .sort((a, b) => b - a);
+  for (const attack of attacks) {
+    const facing = untapped.slice(0, attack.strikes);
+    const keepsTap = facing.filter(prowess => prowess - 3 + 2 >= attack.strikeProwess);
+    untapped = [...keepsTap, ...untapped.slice(attack.strikes)].sort((a, b) => b - a);
+  }
+  return untapped.length;
+}
+
 /** P(at least `k` taps left). */
 export function pTapsAtLeast(odds: readonly number[], k: number): number {
   return odds.slice(Math.max(0, k)).reduce((a, b) => a + b, 0);

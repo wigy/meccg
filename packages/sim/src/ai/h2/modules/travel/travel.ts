@@ -62,7 +62,7 @@ import type { Beliefs } from '../../services/beliefs.js';
 import { automaticAttacksOf, computeDefence } from '../../services/defence.js';
 import { rosterOf } from '../../services/strike/prowess.js';
 import type { AttackProfile } from '../../services/strike/sequence.js';
-import { likelyTaps, playsNetOfRisk } from '../../services/strike/taps.js';
+import { likelyTaps, playsNetOfRisk, untappedAfterAttacks } from '../../services/strike/taps.js';
 import { computeReach } from '../../services/reach.js';
 import { computeDrawValue } from '../../services/draw-value.js';
 import type { SiteExposure } from '../../services/exposure.js';
@@ -132,6 +132,11 @@ function playsBehind(
   const taps = Math.max(0, cap);
   if (company === undefined || attacks.length === 0) {
     return { credited: tsdOf(playable.slice(0, taps)), odds: certainTaps(taps) };
+  }
+  if (context.tunables.exactTapOdds === 0) {
+    const left = Math.min(taps, untappedAfterAttacks(
+      rosterOf(company, context.view.self.characters, context.cardPool), attacks));
+    return { credited: tsdOf(playable.slice(0, left)), odds: certainTaps(left) };
   }
   const playValues = Array.from({ length: taps + 1 }, (_, k) => tsdOf(playable.slice(0, k)));
   const defence = computeDefence(context.view, context.cardPool, context.standing, context.tunables);
@@ -722,7 +727,7 @@ function destinationValue(context: ModuleContext, destination: Destination): Des
   // what staying forgoes is what `enter-site` would score, never below zero.
   const forgone = company?.currentSite?.status === CardStatus.Untapped
     ? Math.max(0, playsBehind(context, company, originAttacks, destination.tapsAvailable, playableHere).credited
-      - (company !== undefined && originAttacks.length > 0
+      - (company !== undefined && originAttacks.length > 0 && tunables.exactTapOdds !== 0
         ? computeDefence(context.view, context.cardPool, context.standing, context.tunables).harmFrom(
           rosterOf(company, context.view.self.characters, context.cardPool), originAttacks)
         : 0))
