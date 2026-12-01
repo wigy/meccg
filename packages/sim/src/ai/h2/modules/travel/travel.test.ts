@@ -553,6 +553,38 @@ describe('a company standing on a site it has already tapped', () => {
   });
 });
 
+describe('a healthy company idling at a haven', () => {
+  // Bug report (marric1976, game mwqhmpk2-y4ho5m, stateSeq 1150): Balin's
+  // company of four, nobody wounded, sat at Edhellond from turn 15 to turn 23
+  // holding Scroll of Isildur. Staying healed no one and played nothing, yet
+  // the trip to Tolfalas to play it was priced a hair below staying by its
+  // region crossings, every turn.
+  const IDLE = 'travel/idle-at-a-haven';
+  const toTolfalas = (context: ModuleContext): GameAction => {
+    const action = context.legalActions.find(a => {
+      const fields = a as unknown as { companyId?: string; destinationSite?: string };
+      if (a.type !== 'plan-movement' || fields.companyId !== 'company-p2-0') return false;
+      const site = context.view.self.siteDeck.find(c => (c.instanceId as string) === fields.destinationSite);
+      return site !== undefined && context.cardPool[site.definitionId as string]?.name === 'Tolfalas';
+    });
+    expect(action).toBeDefined();
+    return action!;
+  };
+
+  test('is not charged the cheapest crossing out, which staying only defers', () => {
+    const { context } = position(IDLE);
+    const evaluation = travelModule.evaluate(toTolfalas(context), context)!;
+    expect(JSON.stringify(evaluation.rationale)).toContain('staying only defers the cheapest way out');
+  });
+
+  test('so it leaves for the site where it can play its item', () => {
+    const { context } = position(IDLE);
+    const stay = travelModule.evaluate({ type: 'pass' } as unknown as GameAction, context)!;
+    const leave = travelModule.evaluate(toTolfalas(context), context)!;
+    expect(leave.utility).toBeGreaterThan(stay.utility);
+  });
+});
+
 describe('a company standing at a site its own automatic attacks would empty', () => {
   // Game mwd349zu-hn5s33: Pallando alone at an untapped Moria, holding
   // Wormsbane. Entering means four strikes at prowess 7 first, which leaves

@@ -410,8 +410,16 @@ function routed(
  * cross no region at all — is the part of
  * every move's crossing that staying cannot save, and it is not charged. What
  * is still charged is each route's crossing *beyond* the cheapest exit, which
- * is the real difference between one way out and another. Zero at a haven,
- * and at an untapped site the company can still work.
+ * is the real difference between one way out and another. Zero at an untapped
+ * site the company can still work.
+ *
+ * A haven is spent in the same way once it has nothing left to do for the
+ * company: nobody aboard is wounded, so staying heals no one, and nothing in
+ * hand is playable there. It was exempt outright, and a healthy company with
+ * a Scroll of Isildur in hand sat at Edhellond from turn 15 to turn 23 of
+ * game mwqhmpk2-y4ho5m — the trip to Tolfalas, one movement away, priced a
+ * hair below staying by its three region crossings and the site's automatic
+ * attack, every turn. A haven that still heals or plays is charged in full.
  *
  * An untapped site whose own automatic attacks would leave nobody untapped
  * (`nobodyLeftToPlay`) is spent for this company in the same way: entering
@@ -428,10 +436,14 @@ function spentSiteExitCost(
   const company = context.view.self.companies.find(c => (c.id as string) === companyId);
   const origin = company?.currentSite;
   if (!company || !origin) return 0;
-  if (origin.status === CardStatus.Untapped && !nobodyLeftToPlay) return 0;
   const originId = origin.definitionId as string;
   const originDef = context.cardPool[originId] as unknown as { siteType?: string; name?: string } | undefined;
-  if (!originDef || originDef.siteType === 'haven') return 0;
+  if (!originDef) return 0;
+  if (originDef.siteType === 'haven') {
+    if (!idleAtHaven(context, companyId, originId)) return 0;
+  } else if (origin.status === CardStatus.Untapped && !nobodyLeftToPlay) {
+    return 0;
+  }
 
   const exposure = computeExposure(context.view, context.cardPool);
   const reach = computeReach(context.cardPool);
@@ -454,6 +466,22 @@ function spentSiteExitCost(
     if (cheapest === null || cost < cheapest) cheapest = cost;
   }
   return cheapest ?? 0;
+}
+
+/**
+ * Whether a company standing at a haven has no reason to stay there: nobody
+ * aboard is wounded (a haven heals only those who stay) and nothing in hand is
+ * playable at the haven itself. See `spentSiteExitCost`.
+ */
+function idleAtHaven(context: ModuleContext, companyId: string, havenDefinitionId: string): boolean {
+  const company = context.view.self.companies.find(c => (c.id as string) === companyId);
+  if (!company) return false;
+  const wounded = company.characters.some(id => {
+    const ch = context.view.self.characters[id];
+    return ch !== undefined && ch.status !== CardStatus.Untapped && ch.status !== CardStatus.Tapped;
+  });
+  if (wounded) return false;
+  return playableAt(context, havenDefinitionId, companyId).length === 0;
 }
 
 /**
