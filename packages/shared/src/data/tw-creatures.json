@@ -993,18 +993,25 @@
         ]
       },
       {
-        "regionNames": [
-          "Andrast",
-          "Anfalas",
-          "Anórien",
-          "Dunland",
-          "Enedhwaith",
-          "Gap of Isen",
-          "Lamedon",
-          "Old Pûkel Gap",
-          "Old Pûkel-land",
-          "Rohan"
-        ]
+        "siteTypes": [
+          "ruins-and-lairs"
+        ],
+        "when": {
+          "destinationSite.region": {
+            "$in": [
+              "Andrast",
+              "Anfalas",
+              "Anórien",
+              "Dunland",
+              "Enedhwaith",
+              "Gap of Isen",
+              "Lamedon",
+              "Old Pûkel Gap",
+              "Old Pûkel-land",
+              "Rohan"
+            ]
+          }
+        }
       }
     ],
     "certified": "2026-05-24"
