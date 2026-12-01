@@ -15,10 +15,10 @@
  * unconditional, applying to any bearer regardless of skills.
  *
  * "Restore" (shared with Horn of Defiance td-183 and Ringil td-184):
- * discarding a stored Reforging (tw-314) — already sitting in the
- * controller's marshalling-point pile from its own sage-tap ability — flips
- * a permanent `ItemInPlay.restored` flag on Belegennon in place (no card
- * changes zone). Once restored, Belegennon's printed marshalling/corruption
+ * placing a stored Reforging (tw-314) — already sitting in the
+ * controller's marshalling-point pile from its own sage-tap ability — with
+ * Belegennon (it stays in play, bound via `attachedToItem`) flips a
+ * permanent `ItemInPlay.restored` flag on Belegennon in place. Once restored, Belegennon's printed marshalling/corruption
  * points are overridden (2→4 MP, 2→3 CP), and a Warrior bearer no longer
  * pays the CoE 3.iv.3 "stay untapped" prowess penalty when choosing not to
  * tap against a strike — the same `stat-modifier` `untap-penalty` `op: "set"`
@@ -107,7 +107,7 @@ describe('Belegennon (td-185)', () => {
     expect(getCharacter(state, RESOURCE_PLAYER, GIMLI).effectiveStats.corruptionPoints).toBe(2);
   });
 
-  // ── Restore: discard a stored Reforging to flip Belegennon to its restored tier ──
+  // ── Restore: place a stored Reforging with Belegennon to flip it to its restored tier ──
 
   function restoreState(defId: CardDefinitionId, opts: { withReforging?: boolean } = {}) {
     const withReforging = opts.withReforging ?? true;
@@ -146,17 +146,18 @@ describe('Belegennon (td-185)', () => {
     expect(act.targetCardId).toBe(reforgingId);
   });
 
-  test('activating it discards the stored Reforging and marks Belegennon restored', () => {
+  test('activating it places the stored Reforging with Belegennon and marks Belegennon restored', () => {
     const state = restoreState(GIMLI);
     const act = restoreAction(state) as GameAction;
     const after = dispatch(state, act);
 
     expect(after.players[RESOURCE_PLAYER].killPile.some(c => c.definitionId === REFORGING)).toBe(false);
-    expect(after.players[RESOURCE_PLAYER].discardPile.some(c => c.definitionId === REFORGING)).toBe(true);
+    expect(after.players[RESOURCE_PLAYER].discardPile.some(c => c.definitionId === REFORGING)).toBe(false);
 
     const gimliId = findCharInstanceId(after, RESOURCE_PLAYER, GIMLI);
     const belegennonItem = after.players[RESOURCE_PLAYER].characters[gimliId].items.find(i => i.definitionId === BELEGENNON);
     expect(belegennonItem?.restored).toBe(true);
+    expect(after.players[RESOURCE_PLAYER].cardsInPlay.find(c => c.definitionId === REFORGING)?.attachedToItem).toBe(belegennonItem?.instanceId);
   });
 
   test('restoring updates marshalling points (2 → 4) and corruption points (2 → 3)', () => {

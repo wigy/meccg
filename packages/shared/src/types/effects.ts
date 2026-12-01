@@ -2267,6 +2267,18 @@ export interface ActionCost {
    */
   readonly discardCardName?: string;
   /**
+   * For `discard: "named-stored-card"` on an ordinary (bearer-owned)
+   * grant-action only — instead of discarding the chosen stored card, move it
+   * out of the marshalling-point pile into `cardsInPlay` bound to the source
+   * item (`attachedToItem`, flagged `placedFromStore`). It keeps scoring its
+   * stored marshalling points and is discarded with the item if the item
+   * leaves play. The Reforging family of hoard items (Horn of Defiance
+   * td-183, Ringil td-184, Belegennon td-185): "A stored Reforging may be
+   * *placed with* this item to 'restore' it" — unlike Andúril (tw-192), whose
+   * text explicitly *discards* the stored Reforging.
+   */
+  readonly placeWithSource?: boolean;
+  /**
    * The entity to wound (set to Inverted). "bearer" wounds the character
    * carrying the source; "character" wounds the targeted character; "self"
    * wounds the actor.

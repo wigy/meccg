@@ -11,17 +11,21 @@
  *
  * Being a hoard item, playability is gated by `item-play-site` to sites with
  * the `hoard` keyword (Dragon's lairs). The +1 body bonus is unconditional;
- * the prowess bonus is Warrior-only (both the base and restored tiers — the
- * canonical `cards.json` attributes print both as `(+1) (+5)`, parenthesised
- * exactly like the base tier's own class gate).
+ * the base +1 prowess bonus is Warrior-only. The restored +5 prowess is NOT
+ * Warrior-gated: the "Warrior only:" clause covers only the base sentence,
+ * and the restored sentence stands on its own (contrast Belegennon td-185,
+ * which spells out "Warrior only (restored):"). The `(+1)(+5)` attribute box
+ * parenthesises restored values exactly like the `2(4)` MP / `2(3)` CP boxes.
  *
- * "Restore" (shared with Horn of Defiance td-183 and Belegennon td-185, not
- * certified here): discarding a stored Reforging (tw-314) — already sitting
- * in the controller's marshalling-point pile from its own sage-tap ability —
- * flips a permanent `ItemInPlay.restored` flag on Ringil in place (no card
- * changes zone). Once restored, Ringil's printed marshalling/corruption
- * points are overridden (2→4 MP, 2→3 CP) and its prowess bonus switches from
- * the base tier to the restored tier.
+ * "Restore" (shared with Horn of Defiance td-183 and Belegennon td-185):
+ * a stored Reforging (tw-314) — already sitting in the controller's
+ * marshalling-point pile from its own sage-tap ability — is *placed with*
+ * Ringil: it leaves the marshalling-point pile but stays in play bound to
+ * Ringil (`attachedToItem`), still worth its 1 stored marshalling point, and
+ * a permanent `ItemInPlay.restored` flag is set on Ringil. Once restored,
+ * Ringil's printed marshalling/corruption points are overridden (2→4 MP,
+ * 2→3 CP) and its prowess bonus switches from the base tier to the restored
+ * tier.
  */
 
 import { describe, test, expect, beforeEach } from 'vitest';
@@ -35,6 +39,8 @@ import {
   viableActions, dispatch, getCharacter, Phase,
 } from '../test-helpers.js';
 import type { CardDefinitionId, GameAction } from '../../index.js';
+import { discardOrphanedItemAttachedEvents } from '../../engine/reducer-utils.js';
+import { recomputeDerived } from '../../engine/recompute-derived.js';
 
 const RINGIL = 'td-184' as CardDefinitionId;
 const REFORGING = 'tw-314' as CardDefinitionId;
@@ -105,7 +111,7 @@ describe('Ringil (td-184)', () => {
     expect(getCharacter(state, RESOURCE_PLAYER, GIMLI).effectiveStats.corruptionPoints).toBe(2);
   });
 
-  // ── Restore: discard a stored Reforging to flip Ringil to its restored tier ──
+  // ── Restore: place a stored Reforging with Ringil to flip it to its restored tier ──
 
   function restoreState(defId: CardDefinitionId, opts: { withReforging?: boolean } = {}) {
     const withReforging = opts.withReforging ?? true;
@@ -144,17 +150,45 @@ describe('Ringil (td-184)', () => {
     expect(act.targetCardId).toBe(reforgingId);
   });
 
-  test('activating it discards the stored Reforging and marks Ringil restored', () => {
+  test('activating it places the stored Reforging with Ringil (not discarded) and marks Ringil restored', () => {
     const state = restoreState(GIMLI);
     const act = restoreAction(state) as GameAction;
     const after = dispatch(state, act);
 
     expect(after.players[RESOURCE_PLAYER].killPile.some(c => c.definitionId === REFORGING)).toBe(false);
-    expect(after.players[RESOURCE_PLAYER].discardPile.some(c => c.definitionId === REFORGING)).toBe(true);
+    expect(after.players[RESOURCE_PLAYER].discardPile.some(c => c.definitionId === REFORGING)).toBe(false);
 
     const gimliId = findCharInstanceId(after, RESOURCE_PLAYER, GIMLI);
     const ringilItem = after.players[RESOURCE_PLAYER].characters[gimliId].items.find(i => i.definitionId === RINGIL);
     expect(ringilItem?.restored).toBe(true);
+    const placed = after.players[RESOURCE_PLAYER].cardsInPlay.find(c => c.definitionId === REFORGING);
+    expect(placed?.attachedToItem).toBe(ringilItem?.instanceId);
+  });
+
+  test('the Reforging placed with Ringil keeps its 1 marshalling point (misc 1 before and after)', () => {
+    const state = recomputeDerived(restoreState(GIMLI));
+    expect(state.players[RESOURCE_PLAYER].marshallingPoints.misc).toBe(1);
+    const after = dispatch(state, restoreAction(state) as GameAction);
+    expect(after.players[RESOURCE_PLAYER].marshallingPoints.misc).toBe(1);
+  });
+
+  test('the placed Reforging is discarded along with Ringil when Ringil leaves play', () => {
+    const state = restoreState(GIMLI);
+    const after = dispatch(state, restoreAction(state) as GameAction);
+    const gimliId = findCharInstanceId(after, RESOURCE_PLAYER, GIMLI);
+    const p = after.players[RESOURCE_PLAYER];
+    const ringil = p.characters[gimliId].items.find(i => i.definitionId === RINGIL)!;
+    const withoutRingil = {
+      ...after,
+      players: [{
+        ...p,
+        characters: { ...p.characters, [gimliId as string]: { ...p.characters[gimliId], items: [] } },
+        discardPile: [...p.discardPile, { instanceId: ringil.instanceId, definitionId: ringil.definitionId }],
+      }, after.players[1]] as unknown as typeof after.players,
+    };
+    const swept = discardOrphanedItemAttachedEvents(withoutRingil);
+    expect(swept.players[RESOURCE_PLAYER].cardsInPlay.some(c => c.definitionId === REFORGING)).toBe(false);
+    expect(swept.players[RESOURCE_PLAYER].discardPile.some(c => c.definitionId === REFORGING)).toBe(true);
   });
 
   test('restoring updates marshalling points (2 → 4) and corruption points (2 → 3)', () => {
@@ -182,12 +216,12 @@ describe('Ringil (td-184)', () => {
     expect(getCharacter(after, RESOURCE_PLAYER, GLORFINDEL_II).effectiveStats.prowess).toBe(11);
   });
 
-  test('restored prowess bonus still does NOT apply to a non-warrior bearer (Frodo stays at 1)', () => {
+  test('restored +5 prowess applies to a non-warrior bearer too (Frodo 1 → 6)', () => {
     const state = restoreState(FRODO);
     const act = restoreAction(state) as GameAction;
     const after = dispatch(state, act);
 
-    expect(getCharacter(after, RESOURCE_PLAYER, FRODO).effectiveStats.prowess).toBe(1);
+    expect(getCharacter(after, RESOURCE_PLAYER, FRODO).effectiveStats.prowess).toBe(6);
   });
 
   test('body bonus stays a flat +1 after restoring (Frodo 9 → 10, unchanged)', () => {
