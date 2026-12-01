@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.245.0 — 2026-12-01
+
+Engine Doubles Its Speed
+
+### Game Engine
+
+- Movement map is memoized per card pool and alignment instead of rebuilding the region graph and all-pairs distances on every call (#3544)
+- Instance-ID lookups share one zone walk and build a per-state index after repeated lookups, preserving first-match order (#3544)
+
+### Game Server
+
+- Player-view projection accepts precomputed legal actions so callers can avoid recomputing them (#3544)
+
+### Simulation
+
+- Sim runner checks legal actions first and projects only the acting seat; same seeds give byte-identical results while throughput roughly doubles (random play 626 -> 1238 decisions/s, heuristic self-play 508 -> 757) (#3544)
+
 ## 0.244.0 — 2026-11-24
 
 Press-gang Cuts the Leader's Hold
