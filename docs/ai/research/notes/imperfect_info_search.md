@@ -74,17 +74,29 @@ ISMCTS (one tree over information sets, with a fresh determinization each iterat
 - Time-based comparison in LOTR:C: at 1 s per decision, MO-ISMCTS was slightly weaker than determinized UCT. At 3 s or more it was significantly stronger. In Dou Di Zhu, SO-ISMCTS stopped improving after a certain depth, because it "spends many simulations expanding opponent decision nodes near the root." — [Cowling et al. 2012](https://eprints.whiterose.ac.uk/75048/1/CowlingPowleyWhitehouse2012.pdf)
 - Belief modelling: in simplified Dou Di Zhu, a *perfect* opponent model gave only a small gain over uniform beliefs. The authors conjecture that useful inference from opponent actions is rare in many games. Poker is the exception, where it is key. — [Cowling et al. 2012](https://eprints.whiterose.ac.uk/75048/1/CowlingPowleyWhitehouse2012.pdf). This is in tension with the Skat inference gains reported by [Solinas et al. 2019](https://arxiv.org/pdf/1903.09604).
 - Magic: The Gathering (Cowling, Ward & Powley, T-CIAIG 2012):
-  - Used ensemble determinization MCTS with binary-decomposed trees, rollout variants of differing sophistication, and decaying reward "to encourage play urgency."
-  - Reported significant strength gains over basic MCTS with fixed decks.
-  - I saw only the abstract; the per-variant numbers were not verified.
+  - Full text read 2026-12-01. Simplified game: creatures and lands only, 40-card decks (17 land, 23 creatures from 1/1 to 6/6), both players using the same list. Opponents were an "expert rules" player (42.1% over 114 games against strong humans) and a "reduced rules" player (simple rules plus randomness; the expert won 63.7% against it).
+  - Ensemble determinization: one UCT tree per sampled card ordering, with draws fixed lazily on first visit; root visit counts are summed over trees. Trying every possible deal in one tree was far weaker (23% vs expert, 38% vs reduced).
+  - Budget split: at 10,000 total simulations, 20–100 worlds worked best; they used 40 × 250. At 100,000 the best was still 100–1,000 simulations per world, so extra budget went into more worlds. This is the opposite of the LOTR:C finding above, so the split depends on the game.
+  - Rollout policy: reduced-rules (weak, stochastic) rollouts beat expert-rules (strong, deterministic) rollouts by about 10 points in every experiment. Uniform-random rollouts were "very weak".
+  - Enhancements, at 10k simulations and around 1 s per move:
+    - **Binary trees (BT)**: compound card-subset moves were split into one yes/no decision per card, with expensive cards first. This was the strongest enhancement and 3–5× faster (0.23 s vs 0.75 s per move). Ordering by ascending, descending or random mana cost made no significant difference.
+    - **Dominated move pruning (MP)**: prune any move whose cards are a proper subset of another legal move's.
+    - **"Interesting" determinizations (IR)**: up to 5% of the budget is spent at the root looking for a card ordering where passing and the expert's move give different rollout outcomes. Testing this at every leaf (IL) was about as strong but 10× slower.
+    - **Negative reward for loss with discount λ = 0.99 per turn (NL)**: meant to create "urgency". It was the weakest enhancement, significant only at the 90% level.
+  - Combinations (Table V, win % vs expert): none 43.9; BT+MP 50.5; all four 49.5. ANOVA found BT, MP and IR significant at 99%, as were the pairs BT:MP, BT:IR and MP:IR.
+  - Scaling (Table VI, 100k simulations): BT variants reached 51–52%. **Without BT, the extra budget hurt**: none went from 43.9 to 37.3. The authors attribute this to wide nodes "chasing somewhat arbitrary decision possibilities".
+  - Caveats: about 100 games per pairing (95% CI roughly ±10 points), and the round-robin results were non-transitive. Only the ANOVA-backed effects are solid. Their method was fixed, unbiased deck orderings with seats swapped, which is the same idea as duplicate pairs.
   — [EnsDetMagic.pdf](https://eprints.whiterose.ac.uk/75050/1/EnsDetMagic.pdf)
 - Whitehouse's PhD thesis (2014) reports that ISMCTS outperformed PIMC search in its domains. — [Whitehouse thesis](https://etheses.whiterose.ac.uk/id/eprint/8117/1/Feb%2016%20-%20FINAL.pdf)
 
 ### Inferences
 
 - MECCG resembles LOTR:C, which is also a Tolkien game: long-horizon planning and partially observable opponent moves (face-down cards, on-guard). That suggests MO-ISMCTS or SO-ISMCTS+POM could beat flat MC at decision budgets of seconds. However, MECCG's action sets are large, which echoes Dou Di Zhu's branching problem. Progressive widening, or restricting by policy prior, would be needed.
-- Binary decomposition of compound decisions (Cowling's MTG approach) maps directly onto MECCG's many sub-decisions: choosing a company, a site, which cards, and so on.
-- Decaying reward or urgency in rollouts is a cheap trick to test.
+- Binary decomposition of compound decisions (Cowling's MTG approach) maps directly onto MECCG's many sub-decisions: choosing a company, a site, which cards, and so on. It also applies to flat MC: a factored root (action type → card → target) shares statistics for "play card X" across its targets, instead of spreading rollouts over a flat list of 1,000+ candidates.
+- The MTG scaling failure without BT (37.3% at 100k vs 43.9% at 10k) is a second, independent explanation of why our PUCT did not scale at wide nodes.
+- Rollouts: use a *stochastic* heuristic (ε-mix or noise), not a deterministic Heuristics 1/H2 and not uniform. Our own uniform playouts mostly end on the cycle guard (`search/rollout.ts`).
+- "Interesting" worlds are mostly covered by common random numbers. A world where every candidate scores the same shifts them all equally and cannot change the ranking, so this is not worth building separately.
+- Decaying reward or urgency was the weakest MTG enhancement, and our rollouts score the tournament-score difference at a horizon rather than win/loss, so it is low priority.
 
 ### Gaps
 

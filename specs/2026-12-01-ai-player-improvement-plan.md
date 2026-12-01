@@ -48,9 +48,18 @@ Without this, gains under ~3 percentage points are invisible: a 2-point gain nee
 - All candidate actions in a round share the same determinized worlds and dice/RNG streams, so their differences are not drowned by world noise.
 - **Gate:** gainer GSPRT vs current MC at equal budget.
 
+### B1b. Decompose compound actions at the root
+
+- Search the root in levels: action type → card → target/character. Sequential Halving runs at each level, so statistics for "play card X" are pooled across all of its targets instead of being spread over a flat list of 1,000+ candidates.
+- Evidence: in simplified MTG, binary decomposition of card-subset moves was the strongest enhancement. It was 3–5× faster per move and the only one that let a 10× budget help; without it, 100k simulations lost ground to 10k (Cowling, Ward & Powley 2012; see the research notes).
+- This is also the prerequisite for any later tree search (D1).
+- **Gate:** gainer GSPRT vs B1 champion at equal wall-clock; re-run the A3 doubling price to check that scaling improves.
+
 ### B2. Rollout-policy bake-off
 
-- Candidates: uniform, heuristic, ε-mix (heuristic with ε random), noisy heuristic; optional decaying reward for faster wins.
+- **Lead candidate: a stochastic heuristic** (ε-mix: heuristic with ε random; or a noisy heuristic). In MTG a weak stochastic rollout policy beat a strong deterministic one by about 10 points in every experiment, and uniform rollouts were "very weak". Our own uniform playouts mostly end on the cycle guard.
+- Controls: uniform (current), deterministic heuristic, current net.
+- No decaying reward: it was the weakest MTG enhancement, and our rollouts score the tournament-score difference at a horizon, not win/loss.
 - **Gate:** gainer GSPRT at equal wall-clock (a smarter rollout must beat more cheap rollouts).
 
 ### B3. Opponent deck inference (only for hidden-decklist games)
@@ -110,7 +119,7 @@ Only if B4 says strategy fusion is costing games, and only at budgets of ≥3 s 
 
 ### D2. SPSA tuning
 
-- Tune rollout split, world count, ε, λ, halving rounds with ± pairs on shared seeds; confirm the tuned vector with a gainer GSPRT.
+- Tune rollout split, world count (the best split is game-dependent: LOTR:C favoured fewer, deeper trees, MTG more worlds), ε, λ, halving rounds with ± pairs on shared seeds; confirm the tuned vector with a gainer GSPRT.
 
 ### D3. Exploiter probe
 
@@ -129,6 +138,7 @@ Only if B4 says strategy fusion is costing games, and only at budgets of ≥3 s 
 | 1 | A1 sequential gate + A2 pairing | days |
 | 2 | A3 rollout-doubling price | runs only |
 | 3 | B1 Sequential Halving + CRN | days |
+| 3b | B1b decomposed root | days |
 | 4 | B2 rollout-policy bake-off | days |
 | 5 | B4 PIMC diagnostics | days |
 | 6 | C1 + C2 expert-iteration loop | weeks |

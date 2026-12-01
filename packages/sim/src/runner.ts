@@ -59,6 +59,14 @@ export interface PlayGameOptions {
   readonly decks: readonly [LoadedDeck, LoadedDeck];
   /** RNG seed — determines shuffles, dice, and agent sampling streams. */
   readonly seed: number;
+  /**
+   * Keys of the agents' random streams by player index (default `[0, 1]`:
+   * keyed by seat). A duplicate-pair gate keys them by *role* instead —
+   * `[0, 1]` with the challenger in seat 0, `[1, 0]` after the swap — so each
+   * agent draws the same stream in both games of a pair, and two copies of
+   * one agent do not simply replay each other's game.
+   */
+  readonly agentStreamKeys?: readonly [number, number];
   /** Player display names; default `<agent>-1` / `<agent>-2`. */
   readonly names?: readonly [string, string];
   /** Abort the game after this many decisions (default 25000). */
@@ -164,9 +172,10 @@ export function playGame(options: PlayGameOptions): GameRunResult {
   for (const o of observers) o.onHeader?.(header);
 
   const stats = new StatsCollector(options.seed);
+  const streamKeys = options.agentStreamKeys ?? [0, 1];
   const randomStreams = [
-    createRandomStream(agentStreamSeed(options.seed, 0)),
-    createRandomStream(agentStreamSeed(options.seed, 1)),
+    createRandomStream(agentStreamSeed(options.seed, streamKeys[0])),
+    createRandomStream(agentStreamSeed(options.seed, streamKeys[1])),
   ];
 
   let state = createGame(config, cardPool);
