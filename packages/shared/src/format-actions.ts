@@ -433,6 +433,9 @@ export function describeAction(
       if (action.excess) {
         return `Assign excess strike to ${instName(action.characterId)}${tapTag} (-1 prowess)`;
       }
+      if (action.allStrikes) {
+        return `${instName(action.characterId)}${tapTag} faces all strikes`;
+      }
       if (action.extraSequence) {
         return `Assign additional strike to ${instName(action.characterId)}${tapTag} (multi-strike-option)`;
       }
