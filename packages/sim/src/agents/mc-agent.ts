@@ -45,6 +45,11 @@ import { rollout } from '../search/rollout.js';
 import { createRandomStream } from '../random-stream.js';
 import { createHeuristicAgent } from './heuristic-agent.js';
 import { McPool } from './mc-pool.js';
+import { halvingSchedule } from './mc-halving.js';
+import { decomposedSearch } from './mc-decomposed.js';
+
+export { halvingSchedule } from './mc-halving.js';
+export type { HalvingPhase } from './mc-halving.js';
 
 /** Tuning for {@link createMcAgent}. */
 export interface McAgentOptions {
@@ -92,10 +97,14 @@ export interface McAgentOptions {
   /**
    * How the playout budget is spread over the candidates (default
    * `'round-robin'`): evenly, or by Sequential Halving at the same total
-   * budget. Halving needs a known budget, so a `timeMs` decision always
-   * allocates round-robin.
+   * budget. `'decomposed'` searches every forward action in levels —
+   * action type → card → action — with Sequential Halving at each level and
+   * the same `rollouts × candidates` playouts (see `agents/mc-decomposed`);
+   * `candidates` then caps the groups per level instead of the action list,
+   * and the search runs serially even when `jobs` is set. Both need a known
+   * budget, so a `timeMs` decision always allocates round-robin.
    */
-  readonly allocation?: 'round-robin' | 'halving';
+  readonly allocation?: 'round-robin' | 'halving' | 'decomposed';
   /** Name reported in replays and statistics. */
   readonly name?: string;
 }
@@ -145,39 +154,6 @@ function shortlist(
   return kept;
 }
 
-/** One Sequential Halving phase: how many rounds the survivors get. */
-export interface HalvingPhase {
-  /** Candidates searched in this phase. */
-  readonly survivors: number;
-  /** CRN rounds played over all of them. */
-  readonly rounds: number;
-}
-
-/**
- * The Sequential Halving schedule for `candidates` actions and a budget of
- * `budget` playouts. Each of ⌈log₂ K⌉ phases gets an equal share of the
- * budget (the last phase also takes what rounding left over), spread evenly
- * over the phase's survivors as whole rounds; survivors halve (rounding up)
- * between phases. Every phase plays at least one round, so the schedule can
- * overspend a budget too small to give each phase one.
- */
-export function halvingSchedule(candidates: number, budget: number): HalvingPhase[] {
-  if (candidates <= 1) return [{ survivors: Math.max(candidates, 1), rounds: Math.max(1, budget) }];
-  const phaseCount = Math.ceil(Math.log2(candidates));
-  const perPhase = Math.floor(budget / phaseCount);
-  const phases: HalvingPhase[] = [];
-  let survivors = candidates;
-  let spent = 0;
-  for (let phase = 0; phase < phaseCount; phase++) {
-    const share = phase === phaseCount - 1 ? budget - spent : perPhase;
-    const rounds = Math.max(1, Math.floor(share / survivors));
-    phases.push({ survivors, rounds });
-    spent += rounds * survivors;
-    survivors = Math.ceil(survivors / 2);
-  }
-  return phases;
-}
-
 /** Mean playout value, or `-Infinity` for a candidate with no valid playout. */
 function meanOf(tally: Tally): number {
   return tally.count === 0 ? -Infinity : tally.sum / tally.count;
@@ -221,9 +197,10 @@ export function createMcAgent(options: McAgentOptions = {}): Agent {
   // searched decision and reused for the whole game.
   const pool = jobs > 1 ? new McPool(jobs) : null;
   const halving = options.allocation === 'halving';
+  const decomposed = options.allocation === 'decomposed';
 
   return {
-    name: options.name ?? `mc:${rounds}@${horizonTurns}t${halving ? 'sh' : ''}${jobs > 1 ? `x${jobs}` : ''}`,
+    name: options.name ?? `mc:${rounds}@${horizonTurns}t${halving ? 'sh' : decomposed ? 'dc' : ''}${jobs > 1 ? `x${jobs}` : ''}`,
 
     // The same test `chooseAction` uses below to decide whether to search at
     // all. Publishing it lets a composing agent tell "the rollouts looked at
@@ -237,7 +214,12 @@ export function createMcAgent(options: McAgentOptions = {}): Agent {
       if (context.legalActions.length === 1) return { action: context.legalActions[0], note: 'forced' };
       if (!isDeterminizableView(context.view)) return fallback.chooseAction(context);
 
-      const actions = shortlist(context, fallback, maxCandidates);
+      // The decomposed search takes every forward action and does its own
+      // pruning per level; the flat ones search a prior-ranked shortlist.
+      const searchDecomposed = decomposed && timeMs === undefined;
+      const actions = searchDecomposed
+        ? forwardActions(context.legalActions)
+        : shortlist(context, fallback, maxCandidates);
       const view = context.view;
       const searcher: PlayerId = view.self.id;
       const playerIds: [PlayerId, PlayerId] = view.selfIndex === 0
@@ -259,6 +241,38 @@ export function createMcAgent(options: McAgentOptions = {}): Agent {
        * seed depends only on *r*, so a halving phase is a contiguous block
        * of the same global round sequence the round-robin agent plays.
        */
+      /** Plays one serial CRN round over the given candidates. */
+      function playSerialRound(indices: readonly number[], round: number): void {
+        // Common random numbers: one world and one playout seed shared by
+        // every candidate this round.
+        const roundSeed = (baseSeed + round * 0x9e3779b9) | 0;
+        const world = determinizeNull({
+          view,
+          seed: roundSeed,
+          cardPool,
+          unknownSites: options.unknownSites,
+        });
+
+        for (const i of indices) {
+          // A hypothetical world can differ from the true one in ways that
+          // make a legal action inapplicable; that candidate loses this
+          // round's sample rather than the whole decision.
+          const applied = reduce(world.state, actions[i]);
+          if (applied.error) continue;
+          const result = rollout(applied.state, {
+            playerIds,
+            searcher,
+            unknownInstances: world.unknownInstances,
+            horizonTurns,
+            maxDecisions,
+            random: createRandomStream(roundSeed ^ 0x2545f491),
+          });
+          tallies[i].sum += result.tsd;
+          tallies[i].count += 1;
+          played++;
+        }
+      }
+
       const playRounds = (indices: readonly number[], firstRound: number, count: number, budgetMs: number | undefined): void => {
         if (pool !== null) {
           // Parallel path: workers fill a round-major matrix; accumulating it
@@ -292,41 +306,34 @@ export function createMcAgent(options: McAgentOptions = {}): Agent {
         }
         for (let round = firstRound; round < firstRound + count; round++) {
           if (budgetMs !== undefined && round > 0 && Date.now() - startedAt >= budgetMs) break;
-
-          // Common random numbers: one world and one playout seed shared by
-          // every candidate this round.
-          const roundSeed = (baseSeed + round * 0x9e3779b9) | 0;
-          const world = determinizeNull({
-            view,
-            seed: roundSeed,
-            cardPool,
-            unknownSites: options.unknownSites,
-          });
-
-          for (const i of indices) {
-            // A hypothetical world can differ from the true one in ways that
-            // make a legal action inapplicable; that candidate loses this
-            // round's sample rather than the whole decision.
-            const applied = reduce(world.state, actions[i]);
-            if (applied.error) continue;
-            const result = rollout(applied.state, {
-              playerIds,
-              searcher,
-              unknownInstances: world.unknownInstances,
-              horizonTurns,
-              maxDecisions,
-              random: createRandomStream(roundSeed ^ 0x2545f491),
-            });
-            tallies[i].sum += result.tsd;
-            tallies[i].count += 1;
-            played++;
-          }
+          playSerialRound(indices, round);
         }
       };
 
       const everyone = actions.map((_, i) => i);
       let finalists: readonly number[] = everyone;
-      if (halving && timeMs === undefined && actions.length > 2) {
+      let decomposedNote = '';
+      if (searchDecomposed && actions.length > 1) {
+        // Prior: the fallback's own weights, with its pick on top so its
+        // group survives every per-level cap.
+        const priorDecision = fallback.chooseAction(context);
+        const weights = new Map<GameAction, number>();
+        for (const candidate of priorDecision.considered ?? []) weights.set(candidate.action, candidate.weight);
+        const prior = actions.map(action =>
+          action === priorDecision.action ? Infinity : (weights.get(action) ?? -Infinity));
+        const result = decomposedSearch({
+          actions,
+          prior,
+          // The flat agent's budget on the same decision, so the two compare
+          // at equal playouts.
+          budget: rounds * Math.min(maxCandidates, actions.length),
+          groupCap: maxCandidates,
+          tallies,
+          playRound: (indices, round) => playSerialRound(indices, round),
+        });
+        finalists = [result.best];
+        decomposedNote = ` (decomposed ${result.widths.join('→')})`;
+      } else if (halving && timeMs === undefined && actions.length > 2) {
         let survivors: number[] = everyone;
         let nextRound = 0;
         for (const phase of halvingSchedule(actions.length, rounds * actions.length)) {
@@ -373,7 +380,7 @@ export function createMcAgent(options: McAgentOptions = {}): Agent {
         // buildConsidered), not absolute TSD — say so, or a watcher reads
         // the ranking as a score differential it is not.
         note: `mc ${played} playouts over ${actions.length}/${context.legalActions.length} candidates`
-          + `${finalists.length < actions.length ? ` (halved to ${finalists.length})` : ''}, `
+          + `${decomposedNote || (finalists.length < actions.length ? ` (halved to ${finalists.length})` : '')}, `
           + `${horizonTurns}t horizon, best mean TSD ${bestMean.toFixed(2)} (w = TSD above worst)`,
       };
     },

@@ -39,6 +39,18 @@ round still share one world and one playout seed (common random numbers).
 Round-robin stays the default. Halving is ignored under an `ms` budget, which
 has no fixed budget to split.
 
+`alloc=decomposed` searches **every** forward action rather than a
+heuristic-ranked shortlist, in levels: action type → card → action. Each level
+runs Sequential Halving over its groups, and a group's value is the pooled mean
+of all its members' playouts, so "play card X" is judged on all of X's targets
+together. The total budget is the same `rollouts × candidates` playouts.
+`candidates` caps the groups per level, ranked by the fallback's weights, and
+the fallback's own pick always survives the cap. A level also narrows to as
+many groups as its share of the budget can afford. This mode runs serially even
+with `jobs`. Measured on one game each at `rollouts=4/candidates=4/turns=1`
+against the round-robin agent, decomposed cost about 96 ms per decision and
+halving about 103 ms, so equal playouts is close to equal wall-clock.
+
 ## The sequential gate
 
 `gate --sprt` is the promotion test of the AI improvement plan

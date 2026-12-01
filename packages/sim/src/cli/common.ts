@@ -98,7 +98,7 @@ function parseMcOptions(param: string | undefined): McAgentOptions {
     rollouts?: number; horizonTurns?: number; maxDecisions?: number;
     maxCandidates?: number; timeMs?: number; jobs?: number;
     unknownSites?: 'sample' | 'inert'; fallback?: Agent;
-    allocation?: 'round-robin' | 'halving';
+    allocation?: 'round-robin' | 'halving' | 'decomposed';
   } = {};
   // SIM_MC_JOBS parallelizes per-decision search without touching spec
   // strings (consistent with SIM_JOBS); an explicit jobs= key wins.
@@ -128,8 +128,8 @@ function parseMcOptions(param: string | undefined): McAgentOptions {
         options.unknownSites = value;
         break;
       case 'alloc':
-        if (value !== 'round-robin' && value !== 'halving') {
-          throw new Error(`mc alloc expects "round-robin" or "halving", got "${value}"`);
+        if (value !== 'round-robin' && value !== 'halving' && value !== 'decomposed') {
+          throw new Error(`mc alloc expects "round-robin", "halving" or "decomposed", got "${value}"`);
         }
         options.allocation = value;
         break;
