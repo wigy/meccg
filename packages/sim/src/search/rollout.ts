@@ -26,6 +26,7 @@
 import { reduce, Phase, computeTournamentScore, computeLegalActions } from '@meccg/shared';
 import type {
   CardInstanceId,
+  EvaluatedAction,
   GameAction,
   GameState,
   PlayerId,
@@ -65,6 +66,27 @@ export interface RolloutResult {
   readonly end: RolloutEnd;
 }
 
+/**
+ * The position a rollout policy is choosing in: the world state, who acts,
+ * and their evaluated legal actions (already computed by the playout, so a
+ * policy that projects a view need not recompute them).
+ */
+export interface RolloutStep {
+  readonly state: GameState;
+  readonly actor: PlayerId;
+  readonly legal: readonly EvaluatedAction[];
+}
+
+/**
+ * Chooses one of the filtered candidates. `step` is supplied by
+ * {@link rollout}; a policy that only needs the list may ignore it.
+ */
+export type RolloutPolicy = (
+  actions: readonly GameAction[],
+  random: () => number,
+  step?: RolloutStep,
+) => GameAction;
+
 /** Options for {@link rollout}. */
 export interface RolloutOptions {
   /** Both seats in engine order. */
@@ -91,7 +113,7 @@ export interface RolloutOptions {
    * random. Supplied a plain action list rather than an `AgentContext` so
    * playouts never pay for view projection on the searcher's behalf.
    */
-  readonly policy?: (actions: readonly GameAction[], random: () => number) => GameAction;
+  readonly policy?: RolloutPolicy;
 }
 
 /** The seat that owns a player id, or undefined when absent. */
@@ -146,12 +168,12 @@ export function filterUnknownCardActions(
 function acting(
   state: GameState,
   playerIds: readonly [PlayerId, PlayerId],
-): { actor: PlayerId; actions: readonly GameAction[] } | null {
+): { actor: PlayerId; actions: readonly GameAction[]; legal: readonly EvaluatedAction[] } | null {
   const order = state.activePlayer === playerIds[1] ? [1, 0] : [0, 1];
   for (const i of order) {
     const evaluated = computeLegalActions(state, playerIds[i]);
     const viable = evaluated.filter(e => e.viable).map(e => e.action);
-    if (viable.length > 0) return { actor: playerIds[i], actions: viable };
+    if (viable.length > 0) return { actor: playerIds[i], actions: viable, legal: evaluated };
   }
   return null;
 }
@@ -224,7 +246,7 @@ export function rollout(start: GameState, opts: RolloutOptions): RolloutResult {
     if (next === null) return finish('no-actions');
 
     const candidates = filterUnknownCardActions(next.actions, opts.unknownInstances);
-    const result = reduce(state, policy(candidates, opts.random));
+    const result = reduce(state, policy(candidates, opts.random, { state, actor: next.actor, legal: next.legal }));
     if (result.error) return finish('engine-error');
     state = result.state;
     decisions++;

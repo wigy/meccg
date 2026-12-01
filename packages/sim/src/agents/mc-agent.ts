@@ -47,6 +47,8 @@ import { createHeuristicAgent } from './heuristic-agent.js';
 import { McPool } from './mc-pool.js';
 import { halvingSchedule } from './mc-halving.js';
 import { decomposedSearch } from './mc-decomposed.js';
+import { createRolloutPolicy, rolloutPolicyLabel } from '../search/rollout-policy.js';
+import type { RolloutPolicySpec } from '../search/rollout-policy.js';
 
 export { halvingSchedule } from './mc-halving.js';
 export type { HalvingPhase } from './mc-halving.js';
@@ -105,6 +107,11 @@ export interface McAgentOptions {
    * budget, so a `timeMs` decision always allocates round-robin.
    */
   readonly allocation?: 'round-robin' | 'halving' | 'decomposed';
+  /**
+   * Playout policy (default uniform). Heuristic playouts cost a view
+   * projection per step, so compare them at equal wall-clock (`ms`).
+   */
+  readonly rolloutPolicy?: RolloutPolicySpec;
   /** Name reported in replays and statistics. */
   readonly name?: string;
 }
@@ -198,9 +205,13 @@ export function createMcAgent(options: McAgentOptions = {}): Agent {
   const pool = jobs > 1 ? new McPool(jobs) : null;
   const halving = options.allocation === 'halving';
   const decomposed = options.allocation === 'decomposed';
+  const policySpec = options.rolloutPolicy?.kind === 'uniform' ? undefined : options.rolloutPolicy;
+  // Built lazily: the card pool arrives with the first decision.
+  let rolloutPolicy: ReturnType<typeof createRolloutPolicy>;
+  let rolloutPolicyBuilt = false;
 
   return {
-    name: options.name ?? `mc:${rounds}@${horizonTurns}t${halving ? 'sh' : decomposed ? 'dc' : ''}${jobs > 1 ? `x${jobs}` : ''}`,
+    name: options.name ?? `mc:${rounds}@${horizonTurns}t${halving ? 'sh' : decomposed ? 'dc' : ''}${policySpec ? `-${rolloutPolicyLabel(policySpec)}` : ''}${jobs > 1 ? `x${jobs}` : ''}`,
 
     // The same test `chooseAction` uses below to decide whether to search at
     // all. Publishing it lets a composing agent tell "the rollouts looked at
@@ -226,6 +237,10 @@ export function createMcAgent(options: McAgentOptions = {}): Agent {
         ? [searcher, view.opponent.id]
         : [view.opponent.id, searcher];
       const cardPool = context.cardPool;
+      if (!rolloutPolicyBuilt) {
+        rolloutPolicy = createRolloutPolicy(policySpec, cardPool);
+        rolloutPolicyBuilt = true;
+      }
 
       // One base seed per decision, drawn from the agent's own stream so a
       // whole game stays reproducible from (seed, decks, agents).
@@ -266,6 +281,7 @@ export function createMcAgent(options: McAgentOptions = {}): Agent {
             horizonTurns,
             maxDecisions,
             random: createRandomStream(roundSeed ^ 0x2545f491),
+            policy: rolloutPolicy,
           });
           tallies[i].sum += result.tsd;
           tallies[i].count += 1;
@@ -292,6 +308,7 @@ export function createMcAgent(options: McAgentOptions = {}): Agent {
             playerIds,
             searcher,
             timeMs: budgetMs,
+            rolloutPolicy: policySpec,
           });
           for (let round = 0; round < count; round++) {
             for (let k = 0; k < indices.length; k++) {

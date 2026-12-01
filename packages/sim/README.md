@@ -51,6 +51,20 @@ with `jobs`. Measured on one game each at `rollouts=4/candidates=4/turns=1`
 against the round-robin agent, decomposed cost about 96 ms per decision and
 halving about 103 ms, so equal playouts is close to equal wall-clock.
 
+`policy=heuristic|sample` replaces the uniform playout policy with Heuristics 1:
+`heuristic` plays its argmax and `sample` samples from its weights. `eps=ε`
+mixes in a uniform move with probability ε. For example,
+`policy=sample/eps=0.25` is the spec's lead B2 candidate. Measured over 156
+playouts from 39 positions (one-turn horizon): a heuristic step costs about the
+same as a uniform one (~1 ms, dominated by computing legal actions). Far fewer
+playouts end on the cycle guard instead of reaching the horizon:
+
+| policy | ms/rollout | horizon | cycle guard |
+|---|---|---|---|
+| uniform | 28.8 | 83 | 73 |
+| `sample`, ε = 0.25 | 28.1 | 116 | 38 |
+| `heuristic` | 26.5 | 123 | 31 |
+
 ## The sequential gate
 
 `gate --sprt` is the promotion test of the AI improvement plan

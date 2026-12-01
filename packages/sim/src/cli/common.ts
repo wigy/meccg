@@ -99,6 +99,7 @@ function parseMcOptions(param: string | undefined): McAgentOptions {
     maxCandidates?: number; timeMs?: number; jobs?: number;
     unknownSites?: 'sample' | 'inert'; fallback?: Agent;
     allocation?: 'round-robin' | 'halving' | 'decomposed';
+    rolloutPolicy?: { kind: 'uniform' | 'heuristic' | 'sample'; epsilon?: number };
   } = {};
   // SIM_MC_JOBS parallelizes per-decision search without touching spec
   // strings (consistent with SIM_JOBS); an explicit jobs= key wins.
@@ -127,6 +128,18 @@ function parseMcOptions(param: string | undefined): McAgentOptions {
         }
         options.unknownSites = value;
         break;
+      case 'policy':
+        if (value !== 'uniform' && value !== 'heuristic' && value !== 'sample') {
+          throw new Error(`mc policy expects "uniform", "heuristic" or "sample", got "${value}"`);
+        }
+        options.rolloutPolicy = { ...options.rolloutPolicy, kind: value };
+        break;
+      case 'eps': {
+        const epsilon = asNumber();
+        if (epsilon < 0 || epsilon > 1) throw new Error(`mc eps expects a number in [0, 1], got "${value}"`);
+        options.rolloutPolicy = { kind: options.rolloutPolicy?.kind ?? 'heuristic', ...options.rolloutPolicy, epsilon };
+        break;
+      }
       case 'alloc':
         if (value !== 'round-robin' && value !== 'halving' && value !== 'decomposed') {
           throw new Error(`mc alloc expects "round-robin", "halving" or "decomposed", got "${value}"`);
@@ -136,7 +149,7 @@ function parseMcOptions(param: string | undefined): McAgentOptions {
       // Nested specs are not supported: the fallback is itself an agent
       // spec, and allowing commas inside it would break this parser.
       case 'fallback': options.fallback = resolveAgent(value); break;
-      default: throw new Error(`mc: unknown parameter "${key}" — expected rollouts, turns, decisions, candidates, ms, jobs, sites, alloc, fallback`);
+      default: throw new Error(`mc: unknown parameter "${key}" — expected rollouts, turns, decisions, candidates, ms, jobs, sites, alloc, policy, eps, fallback`);
     }
   }
   return options;
