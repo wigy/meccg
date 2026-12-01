@@ -23,10 +23,42 @@ import type {
   RevealAgentAction,
   AgentMoveAction,
   CompanyId,
+  CardInPlay,
 } from '@meccg/shared';
 import { cardImageProxyPath, CardStatus, isCharacterCard, isSiteCard } from '@meccg/shared';
 import { getCachedInstanceLookup } from './company-view-state.js';
 import { showTooltipMenu, type TooltipMenuItem } from './tooltip-menu.js';
+
+// ---- Agent-attached permanents ----
+
+/**
+ * Names of the permanent events bound to an agent
+ * ({@link CardInPlay.attachedToAgentId}, e.g. *Never Seen Him* dm-74). Such
+ * cards live in their controller's `cardsInPlay`; listing them on the agent
+ * block lets both players see at a glance which agent carries which card.
+ */
+export function agentAttachedCardNames(
+  agentId: CompanyId,
+  cardsInPlay: readonly CardInPlay[],
+  cardPool: Readonly<Record<string, CardDefinition>>,
+): string[] {
+  return cardsInPlay
+    .filter(c => c.attachedToAgentId === agentId)
+    .map(c => cardPool[c.definitionId as string]?.name ?? 'Unknown card');
+}
+
+/**
+ * Append a `.agent-attachments` line listing the agent's bound permanent
+ * events beneath the agent block's name label. No-op when nothing is attached.
+ */
+function appendAgentAttachmentsLabel(block: HTMLElement, names: readonly string[]): void {
+  if (names.length === 0) return;
+  const el = document.createElement('div');
+  el.className = 'agent-attachments';
+  el.textContent = `With: ${names.join(', ')}`;
+  el.title = el.textContent;
+  block.appendChild(el);
+}
 
 // ---- Tooltip for agent actions ----
 
@@ -221,6 +253,7 @@ export function renderAgentBlock(
     nameEl.textContent = agent.revealed ? `${charName} at Home` : `${charName} (Face-down) at Home`;
   }
   block.appendChild(nameEl);
+  appendAgentAttachmentsLabel(block, agentAttachedCardNames(agent.id, view.self.cardsInPlay, cardPool));
 
   // Cards row: site area + character column
   const row = document.createElement('div');
@@ -332,6 +365,7 @@ export function renderOpponentAgentBlock(
       : 'Face-down Agent';
   }
   block.appendChild(nameEl);
+  appendAgentAttachmentsLabel(block, agentAttachedCardNames(agent.id, view.opponent.cardsInPlay, cardPool));
 
   // Cards row: character card only (sites are hidden from resource player)
   const row = document.createElement('div');

@@ -6352,6 +6352,17 @@ body.all-companies-mode:has(#debug-view.hidden) {
   position: absolute;
 }
 
+/* Permanent events bound to an agent (e.g. Never Seen Him) listed under the agent name. */
+.agent-attachments {
+  font-size: calc(0.75rem * var(--company-scale, 1));
+  color: rgba(220, 190, 100, 0.95);
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
 .agent-site-placeholder {
   width: calc(var(--card-table-height) * var(--company-scale, 1) * 0.7);
   height: calc(var(--card-table-height) * var(--company-scale, 1));

@@ -48,8 +48,8 @@ import type {
   SideboardWithNazgulAction,
   RunHomeAction,
 } from '@meccg/shared';
-import { cardImageProxyPath, isAttachedToPresentSite, cardsAttachedToCompany, isAttachedToPresentCompany, isAttachedToPresentCharacter, Phase, CardStatus, viableActions, getTitleCharacter } from '@meccg/shared';
-import type { CardDefinitionId } from '@meccg/shared';
+import { cardImageProxyPath, isAttachedToPresentSite, cardsAttachedToCompany, isAttachedToPresentCompany, isAttachedToPresentCharacter, Phase, CardStatus, viableActions, getTitleCharacter, buildAgentNames } from '@meccg/shared';
+import type { CardDefinitionId, CompanyId } from '@meccg/shared';
 import { createCardImage, createCardImageFromDefId, inPlayCardDefs, storedCardDefs, actionsOfTypeFor, permanentEventCardTargetId } from './render-utils.js';
 import { getSelectedFactionForInfluence, clearFactionInfluenceSelection, getSelectedResourceForPlay, clearResourcePlaySelection, getSelectedAllyForPlay, clearAllyPlaySelection, getSelectedHazardForPlay, clearHazardPlaySelection, getSelectedInfluencerForOpponent, setSelectedInfluencerForOpponent, clearOpponentInfluenceSelection, getSelectedShortEvent, clearShortEventSelection, setTargetingInstruction, getSelectedPermanentEventForPlay, clearPermanentEventPlaySelection, getSelectedPermanentEventForLongEventTarget, clearPermanentEventLongEventTargetSelection, getSelectedTapAltPermanentEvent, setSelectedTapAltPermanentEvent, clearTapAltPermanentEventSelection } from './render.js';
 import {
@@ -1713,7 +1713,7 @@ export function findOpponentInfluenceTargetActions(
  * Returns `null` when the card image cannot be created.
  */
 export function renderInPlayCardImage(
-  card: { readonly instanceId: CardInstanceId; readonly definitionId: CardDefinitionId; readonly status?: string; readonly attachedToSite?: CardDefinitionId },
+  card: { readonly instanceId: CardInstanceId; readonly definitionId: CardDefinitionId; readonly status?: string; readonly attachedToSite?: CardDefinitionId; readonly attachedToAgentId?: CompanyId },
   view: PlayerView,
   cardPool: Readonly<Record<string, CardDefinition>>,
   onAction?: (action: GameAction) => void,
@@ -1975,6 +1975,24 @@ export function renderInPlayCardImage(
     }
   }
 
+  if (card.attachedToAgentId) {
+    // Agent-bound permanent (e.g. Never Seen Him dm-74) — badge the agent it
+    // sits on so the flat cards-in-play row shows which agent carries it.
+    const agentName = buildAgentNames(view.self.agents, view.opponent.agents, cardPool)[card.attachedToAgentId as string];
+    if (agentName) {
+      img.dataset.attachedAgentName = agentName;
+      const wrapper = document.createElement('div');
+      wrapper.className = 'company-card-wrapper';
+      wrapper.appendChild(img);
+      const badge = document.createElement('div');
+      badge.className = 'company-card-site-badge company-card-agent-badge';
+      badge.textContent = `On ${agentName}`;
+      badge.title = badge.textContent;
+      wrapper.appendChild(badge);
+      return wrapper;
+    }
+  }
+
   if (card.attachedToSite && options?.showSiteBadge !== false) {
     const siteName = cardPool[card.attachedToSite as string]?.name;
     if (siteName) {
@@ -2041,7 +2059,7 @@ export function renderCardsInPlayRow(
   row.className = 'cards-in-play-row';
   row.style.setProperty('--company-scale', '0.6');
 
-  const renderGroup = (cards: readonly { instanceId: CardInstanceId; definitionId: CardDefinitionId; status?: string; attachedToSite?: CardDefinitionId }[], className: string) => {
+  const renderGroup = (cards: readonly { instanceId: CardInstanceId; definitionId: CardDefinitionId; status?: string; attachedToSite?: CardDefinitionId; attachedToAgentId?: CompanyId }[], className: string) => {
     if (cards.length === 0) return;
     const group = document.createElement('div');
     group.className = className;
