@@ -7,6 +7,7 @@
  * dies and the lobby relaunches it.
  */
 
+import { playedCardDefIdForPopup, showPlayedCardPopup } from './played-card-popup.js';
 import type { CardDefinitionId, CardInstanceId, ClientMessage, EvaluatedAction, GameAction, ServerMessage, StateMessage } from '@meccg/shared';
 import { buildAgentNames, buildCompanyNames, buildInstanceLookup, canonicalActionKey, describeAction, isMetaAction } from '@meccg/shared';
 import {
@@ -536,6 +537,10 @@ export async function renderStateMessage(msg: StateMessage): Promise<void> {
         showNotification(desc, { cardPool, opponent: msg.view.opponent.name });
       }
     }
+    // Pop up the face of a card the opponent just played (e.g. a strike
+    // event such as Risky Blow) so its effect on the board is obvious.
+    const popupDefId = playedCardDefIdForPopup(msg.lastAction, msg.view.self.id as string, actionLookup, cardPool);
+    if (popupDefId) showPlayedCardPopup(popupDefId, cardPool);
     // A dedicated entry when a player picks a creature race (e.g. Two or
     // Three Tribes Present), so the opponent can see the choice clearly.
     if (msg.lastAction.type === 'play-hazard' && msg.lastAction.chosenCreatureRace) {
