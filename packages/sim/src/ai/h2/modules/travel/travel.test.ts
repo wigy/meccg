@@ -9,8 +9,8 @@
  */
 
 import { describe, expect, test } from 'vitest';
-import { computeLegalActions, loadCardPool } from '@meccg/shared';
-import type { CompanyId, GameAction } from '@meccg/shared';
+import { CardStatus, computeLegalActions, loadCardPool } from '@meccg/shared';
+import type { CardInstanceId, CompanyId, GameAction } from '@meccg/shared';
 import { ROUTE_STEP } from '../../core/plan.js';
 import type { Plan, PlanStep } from '../../core/plan.js';
 import { DEFAULT_TUNABLES } from '../../core/tunables.js';
@@ -18,7 +18,9 @@ import type { ModuleContext } from '../../core/types.js';
 import { computeStanding } from '../../services/standing.js';
 import { loadScenario, scenarioView } from '../../scenario-store.js';
 import { testWinProbModel } from '../../test-support.js';
-import { travelModule, untappedAfterAttacks } from './travel.js';
+import { travelModule } from './travel.js';
+import { NO_ABILITIES } from '../../services/strike/ability.js';
+import { likelyTaps, pTapsAtLeast, untappedOdds } from '../../services/strike/taps.js';
 
 /** An organization phase with companies, destinations and cards to play. */
 const SCENARIO = 'organization/turn14-company-planning';
@@ -595,17 +597,36 @@ describe('plays behind a site\'s automatic attacks', () => {
   const ENTER_ALONE = 'travel/lone-character-behind-dragon';
   const PLAN_TO_LAIR = 'travel/lone-tap-to-dragon-lair';
 
+  const fresh = {
+    definitionId: 'none',
+    status: CardStatus.Untapped,
+    isAlly: false,
+    abilities: NO_ABILITIES,
+  };
+  const plainAttack = { creatureBody: null, detainment: false, bodyCheckModifier: 0 };
+
   test('a strike that would beat a character fighting untapped costs his tap', () => {
-    const boromir = { prowess: 6, status: 'untapped', isAlly: false } as never;
-    const dragon = { strikeProwess: 14, strikes: 1 } as never;
-    expect(untappedAfterAttacks([boromir], [dragon])).toBe(0);
+    const boromir = { ...fresh, instanceId: 'p1-1' as CardInstanceId, name: 'Boromir', prowess: 6 };
+    const dragon = { ...plainAttack, strikeProwess: 14, strikes: 1 };
+    // At −3 he ties on 11 and wins on 12: 3 in 36 of keeping the tap.
+    const odds = untappedOdds([boromir], [dragon], {});
+    expect(pTapsAtLeast(odds, 1)).toBeCloseTo(3 / 36, 12);
+    expect(likelyTaps(odds)).toBe(0);
   });
 
   test('a character strong enough to fight untapped keeps his tap', () => {
-    const warrior = { prowess: 9, status: 'untapped', isAlly: false } as never;
-    const scout = { prowess: 2, status: 'untapped', isAlly: false } as never;
-    const orcs = { strikeProwess: 7, strikes: 1 } as never;
-    expect(untappedAfterAttacks([warrior, scout], [orcs])).toBe(2);
+    const warrior = { ...fresh, instanceId: 'p1-1' as CardInstanceId, name: 'Warrior', prowess: 9 };
+    const scout = { ...fresh, instanceId: 'p1-2' as CardInstanceId, name: 'Scout', prowess: 2 };
+    const orcs = { ...plainAttack, strikeProwess: 7, strikes: 1 };
+    expect(pTapsAtLeast(untappedOdds([warrior, scout], [orcs], {}), 2)).toBeCloseTo(1, 12);
+  });
+
+  test('a 58% chance of keeping a tap is counted, not rounded to nothing', () => {
+    const hero = { ...fresh, instanceId: 'p1-1' as CardInstanceId, name: 'Hero', prowess: 5 };
+    const orc = { ...plainAttack, strikeProwess: 9, strikes: 1 };
+    const odds = untappedOdds([hero], [orc], {});
+    expect(pTapsAtLeast(odds, 1)).toBeCloseTo(21 / 36, 12);
+    expect(likelyTaps(odds)).toBe(1);
   });
 
   test('a lone character does not enter a Dragon\'s lair for an item he cannot tap to play', () => {

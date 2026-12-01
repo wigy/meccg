@@ -76,6 +76,17 @@ export interface AttackOutcome {
 /** What the defence maximises; the attacker completes the plan to minimise it. */
 export type Objective = (outcomes: readonly AttackOutcome[]) => number;
 
+/** Limits on the defence plans searched. */
+export interface PlanSearch {
+  /**
+   * Whether spare characters may tap to support (default true). A support tap
+   * is a certain tap traded for a better roll, so it never raises the number
+   * of characters left untapped: objectives that only count taps can skip it,
+   * which shrinks the search from (n+1)^spare to 1 per assignment.
+   */
+  readonly support?: boolean;
+}
+
 // ---------------------------------------------------------------------------
 // Queries — every question is a fold over the distribution.
 // ---------------------------------------------------------------------------
@@ -313,7 +324,11 @@ export function attackOutcomes(
  * Size: C(untapped, n) · 2ⁿ · (n+1)^spare — a few thousand for a full
  * company, which is fine offline and needs pruning before it runs per decision.
  */
-export function defencePlans(roster: readonly StrikeTarget[], profile: AttackProfile): DefencePlan[] {
+export function defencePlans(
+  roster: readonly StrikeTarget[],
+  profile: AttackProfile,
+  search: PlanSearch = {},
+): DefencePlan[] {
   const untapped = roster.filter(t => t.status === CardStatus.Untapped);
   const n = Math.min(profile.strikes, untapped.length);
   const plans: DefencePlan[] = [];
@@ -321,7 +336,9 @@ export function defencePlans(roster: readonly StrikeTarget[], profile: AttackPro
   for (const facing of combinations(untapped, n)) {
     const facingIds = new Set(facing.map(t => t.instanceId as string));
     // TODO(rules): confirm whether allies may support; characters only for now.
-    const spare = untapped.filter(t => !facingIds.has(t.instanceId as string) && !t.isAlly);
+    const spare = search.support === false
+      ? []
+      : untapped.filter(t => !facingIds.has(t.instanceId as string) && !t.isAlly);
 
     for (let modeMask = 0; modeMask < 1 << n; modeMask++) {
       // Allies cannot take the stay-untapped option (mirrors `sequence.ts`).
@@ -347,15 +364,21 @@ export function defencePlans(roster: readonly StrikeTarget[], profile: AttackPro
   return plans;
 }
 
+/** Identity of a joint state, for merging equal branches. */
+function stateKey(o: AttackOutcome): string {
+  return `${o.killed ? 1 : 0}|${Object.entries(o.fates).map(([id, f]) => `${id}:${f}`).join(',')}`;
+}
+
 /** The defence plan that maximises `objective` against an adversarial completion. */
 export function bestPlan(
   roster: readonly StrikeTarget[],
   profile: AttackProfile,
   cardPool: CardPool,
   objective: Objective,
+  search: PlanSearch = {},
 ): { readonly plan: DefencePlan; readonly outcomes: AttackOutcome[]; readonly value: number } {
   let best: { plan: DefencePlan; outcomes: AttackOutcome[]; value: number } | null = null;
-  for (const plan of defencePlans(roster, profile)) {
+  for (const plan of defencePlans(roster, profile, search)) {
     const outcomes = attackOutcomes(roster, profile, plan, cardPool, objective);
     const value = objective(outcomes);
     if (!best || value > best.value) best = { plan, outcomes, value };
@@ -369,13 +392,15 @@ export function bestPlan(
  *
  * Greedy across attacks: each attack's plan maximises `objective` on its own
  * outcomes, not on the end state. Eliminated characters leave the roster;
- * the others carry their tapped/wounded status into the next attack.
+ * the others carry their tapped/wounded status into the next attack. `killed`
+ * means every attack was defeated.
  */
 export function attacksOutcomes(
   roster: readonly StrikeTarget[],
   attacks: readonly AttackProfile[],
   cardPool: CardPool,
   objective: Objective,
+  search: PlanSearch = {},
 ): AttackOutcome[] {
   const STATUS: Record<Exclude<CharacterFate, 'eliminated'>, CardStatus> = {
     untapped: CardStatus.Untapped,
@@ -390,22 +415,29 @@ export function attacksOutcomes(
   };
   let states: AttackOutcome[] = [initial];
   for (const profile of attacks) {
-    const next: AttackOutcome[] = [];
+    const next = new Map<string, AttackOutcome>();
     for (const state of states) {
       const living = roster
         .filter(t => state.fates[t.instanceId as string] !== 'eliminated')
         .map(t => ({ ...t, status: STATUS[state.fates[t.instanceId as string] as keyof typeof STATUS] }));
-      const { outcomes } = bestPlan(living, profile, cardPool, objective);
+      if (living.length === 0) {
+        next.set(stateKey(state), state);
+        continue;
+      }
+      const { outcomes } = bestPlan(living, profile, cardPool, objective, search);
       for (const o of outcomes) {
-        next.push({
+        const merged: AttackOutcome = {
           p: state.p * o.p,
           killed: state.killed && o.killed,
           fates: { ...state.fates, ...o.fates },
           untapped: o.untapped,
-        });
+        };
+        const key = stateKey(merged);
+        const prior = next.get(key);
+        next.set(key, prior ? { ...prior, p: prior.p + merged.p } : merged);
       }
     }
-    states = next;
+    states = [...next.values()];
   }
   return states;
 }

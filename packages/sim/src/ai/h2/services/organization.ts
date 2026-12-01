@@ -53,7 +53,7 @@ import { automaticAttacksOf, computeDefence, hazardSlots } from './defence.js';
 import { computeReach } from './reach.js';
 import { enumerateGoalCandidates, routeProbabilityFor } from './opportunities.js';
 import { rosterOf } from './strike/prowess.js';
-import { untappedAfterAttacks } from './strike/taps.js';
+import { likelyTaps, untappedOdds } from './strike/taps.js';
 import { allyLossOnArrival } from './ally-restriction.js';
 import { unseenDeckCards } from './deck-reach.js';
 import type { OwnDeckList } from '../../../types.js';
@@ -610,7 +610,9 @@ function buildComputeOrganization(
         const roster = rosterOf({ characters: characterIds as unknown as CardInstanceId[] },
           view.self.characters, cardPool)
           .map(target => ({ ...target, status: CardStatus.Untapped }));
-        workable = untappedAfterAttacks(roster, attacks) > 0;
+        // Workable when a tap is more likely than not to survive the attacks,
+        // the defence facing them with that as its only goal.
+        workable = likelyTaps(untappedOdds(roster, attacks, cardPool, 'any-tap')) > 0;
       }
       workableCache.set(key, workable);
     }

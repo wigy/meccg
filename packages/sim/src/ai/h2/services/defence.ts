@@ -56,6 +56,7 @@ import { boostForRace, boostInPlay } from './attack-modifiers.js';
 import type { Standing } from './standing.js';
 import type { StrikeTarget } from './strike/prowess.js';
 import type { AttackProfile } from './strike/sequence.js';
+import type { CharacterFate } from './strike/strike-model.js';
 import { resolveAttacks } from './strike/sequence.js';
 
 /**
@@ -113,6 +114,12 @@ export interface Defence {
   harmWithout(instanceId: string | readonly string[], roster: readonly StrikeTarget[], slots: number): number;
   /** The attack the harm was computed against when none is named. */
   readonly typical: TypicalAttack;
+  /**
+   * What one character ending a strike in `fate` costs, as a positive TSD —
+   * the per-character pricer `harmFrom` sums. Exposed so a caller searching
+   * defence plans of its own (`strike/taps`) prices harm on the same scale.
+   */
+  harmOf(fate: CharacterFate, target: StrikeTarget): number;
 }
 
 /** The creature fields this service averages. */
@@ -269,8 +276,27 @@ function buildComputeDefence(
     return standing.tsd - standing.tsdAfter({ [source]: -points });
   };
 
+  const harmOf = (fate: CharacterFate, target: StrikeTarget): number => {
+    // Shape-independent by construction: the tempo constants and the
+    // character's own printed points. Anything that varies with which
+    // company he is in — the influence attempt a tap forfeits, the
+    // followers a loss reverts — would make this a function of the shape
+    // it is being used to compare, which is how the loop happened.
+    switch (fate) {
+      case 'tapped':
+        return tunables.tapTempoCost;
+      case 'wounded':
+        return tunables.woundTempoCost;
+      case 'eliminated':
+        return tunables.eliminationTempoCost + ownMpLoss(target);
+      default:
+        return 0;
+    }
+  };
+
   return {
     typical,
+    harmOf,
 
     expectedHarm(roster: readonly StrikeTarget[], slots: number): number {
       if (roster.length === 0 || slots <= 0) return 0;
@@ -311,23 +337,7 @@ function buildComputeDefence(
         (a.instanceId as string) < (b.instanceId as string) ? -1 : 1);
       const result = resolveAttacks(
         canonical, cardPool, profiles,
-        (outcome, target) => {
-          // Shape-independent by construction: the tempo constants and the
-          // character's own printed points. Anything that varies with which
-          // company he is in — the influence attempt a tap forfeits, the
-          // followers a loss reverts — would make this a function of the shape
-          // it is being used to compare, which is how the loop happened.
-          switch (outcome.character) {
-            case 'tapped':
-              return -tunables.tapTempoCost;
-            case 'wounded':
-              return -tunables.woundTempoCost;
-            case 'eliminated':
-              return -(tunables.eliminationTempoCost + ownMpLoss(target));
-            default:
-              return 0;
-          }
-        },
+        (outcome, target) => -harmOf(outcome.character, target),
         // Harm suffered is priced negative here, so an attacker-chooses profile
         // must be told which way is up before it maximises anything.
         //
