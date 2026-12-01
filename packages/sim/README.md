@@ -31,6 +31,55 @@ Available agents: `random` (uniform over viable actions), `heuristic` (the
 (Heuristics 2, see below), `mc` (flat Monte-Carlo rollouts over the real
 reducer, see below), `bc` and `search` (learned policies).
 
+## The sequential gate
+
+`gate --sprt` is the promotion test of the AI improvement plan
+(`specs/2026-12-01-ai-player-improvement-plan.md`, items A1–A2). It plays
+**duplicate pairs**: one seed and one deck pair, played twice with the
+challenger and champion swapped across seats and decks. Shuffles and dice come
+from the seed, so both games of a pair see the same luck. Agent random streams
+are keyed by role, not seat, so two copies of one agent play different games.
+The test is a pentanomial GSPRT (pair scores 0, ¼, ½, ¾, 1) with α = β = 0.05.
+It is evaluated after every completed pair and stops, killing its workers, as
+soon as the LLR leaves ±2.94. It passes only when it accepts H1.
+
+```sh
+# Gainer test ([0, 30] Elo), deck pair rotating through the approved pool
+npm run gate -w @meccg/sim -- --challenger mc --champion heuristic \
+  --sprt gainer --deck-pool train --jobs 20 [--max-pairs 4000]
+
+# Then a non-regression test ([-20, 0]) against each gauntlet member
+npm run gate -w @meccg/sim -- --challenger mc --champion heuristic \
+  --sprt gainer --deck-pool train --gauntlet 'heuristic;h2' --jobs 20
+
+# Final confirmation on matchups the rotation never measured
+npm run gate -w @meccg/sim -- --challenger mc --champion heuristic \
+  --sprt gainer --deck-pool held-out --jobs 20
+```
+
+- `--sprt elo0,elo1` sets explicit bounds; `gainer` is `[0, 30]` and
+  `non-regression` is `[-20, 0]`. `--alpha`/`--beta` change the error rates.
+- `--deck-pool train` rotates every pair of approved decks except the held-out
+  ones (`HELD_OUT_DECKS` in `src/deck-rotation.ts`). `held-out` rotates every
+  pair that contains a held-out deck, for confirmation only. A comma list of
+  deck ids rotates those decks. Without `--deck-pool`, the fixed `--decks`
+  pair is used.
+- The report prints the pentanomial counts, the paired Elo interval, the
+  per-matchup score, and the **pentanomial/trinomial variance ratio**: the
+  fraction of games the pairing still needs compared with independent games.
+- Any pair with a non-completed game fails the gate.
+
+Measured on the first runs (2026-12-01, train rotation):
+
+| Match | Decision | Pairs | Elo (95%) | Variance ratio |
+|---|---|---|---|---|
+| A/A: `noisy-heuristic:0.1` vs itself | H0 accepted | 433 | +4 [−17, +24] | 0.82 |
+| `h2` vs `heuristic` | H1 accepted | 29 | +199 [+104, +333] | 1.06 (29 pairs, noisy) |
+
+A deterministic agent against itself is not an A/A test. `heuristic` vs
+`heuristic` repeats the same game in each seating, so every pair splits 1–0
+and the test learns nothing. Use a stochastic agent.
+
 ## Heuristics 1 reads its weights as a ranking
 
 `heuristic` plays the highest-weighted action and breaks ties uniformly at

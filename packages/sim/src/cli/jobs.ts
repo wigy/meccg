@@ -55,3 +55,50 @@ export function runChildren(scriptPath: string, argLists: readonly (readonly str
     });
   })));
 }
+
+/** A running child process that can be stopped early. */
+export interface ChildHandle {
+  /** Resolves with the exit code once the child exits (null when killed). */
+  readonly exited: Promise<number | null>;
+  /** Captured stderr so far (tail), for error reports. */
+  stderrTail(): string;
+  /** Stops the child and everything it spawned. Safe to call more than once. */
+  kill(): void;
+}
+
+/**
+ * Starts one CLI script as a child that can be killed mid-run — the
+ * sequential gate stops its workers as soon as the test decides. The child
+ * leads its own process group, so `kill` reaches the `node` process that
+ * `npx tsx` starts and any worker threads or processes it owns.
+ */
+export function startChild(scriptPath: string, argList: readonly string[]): ChildHandle {
+  const child = spawn('npx', ['tsx', scriptPath, ...argList], {
+    stdio: ['ignore', 'ignore', 'pipe'],
+    detached: true,
+  });
+  let stderr = '';
+  child.stderr.on('data', (chunk: Buffer) => {
+    stderr = (stderr + chunk.toString()).slice(-4000);
+  });
+  let done = false;
+  const exited = new Promise<number | null>((resolve, reject) => {
+    child.on('error', reject);
+    child.on('close', code => {
+      done = true;
+      resolve(code);
+    });
+  });
+  return {
+    exited,
+    stderrTail: () => stderr,
+    kill: () => {
+      if (done || child.pid === undefined) return;
+      try {
+        process.kill(-child.pid, 'SIGTERM');
+      } catch {
+        // Already gone.
+      }
+    },
+  };
+}
