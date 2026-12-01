@@ -78,6 +78,24 @@ describe('Many Foes He Fought (td-131)', () => {
     expect(viableActions(after, PLAYER_1, 'enable-multi-strike-option')).toHaveLength(0);
   });
 
+  test('NOT offered as a generic no-op play-short-event in the pre-assignment window', () => {
+    // Regression (game mwmvlkx8-ssow1d): the generic resource short-event
+    // path also offered the card as a bare `play-short-event`, which
+    // discarded it without enabling the option — the defender then could
+    // not assign multiple strikes to their warrior.
+    const base = makeCompanyCombatState({
+      characters: [ARAGORN, THEODEN],
+      creatureRace: Race.Orc,
+      creatureProwess: 5,
+      creatureBody: 9,
+      strikesTotal: 3,
+    });
+    const state = addCardToHand(base, RESOURCE_PLAYER, MANY_FOES_HE_FOUGHT);
+
+    expect(viableActions(state, PLAYER_1, 'play-short-event')).toHaveLength(0);
+    expect(viableActions(state, PLAYER_1, 'enable-multi-strike-option')).toHaveLength(1);
+  });
+
   // ─── Rule 3: playing it enables the option and discards the card ─────────
 
   test('playing it discards the card and records the required skill for this attack', () => {
