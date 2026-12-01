@@ -36,9 +36,9 @@ import {
   findCharInstanceId, findHandCardId, addP1CardsInPlay,
   PLAYER_1, PLAYER_2, RESOURCE_PLAYER,
   BILBO, GANDALF, GIMLI, BREE, EDORAS, MORIA,
-  AND_FORTH_HE_HASTENED, makeMHState,
+  AND_FORTH_HE_HASTENED, CRAM, makeMHState,
 } from '../test-helpers.js';
-import type { CardDefinitionId, CardInstanceId, GameState, PlayShortEventAction, SitePhaseState } from '../../index.js';
+import type { ActivateGrantedAction, CardDefinitionId, CardInstanceId, GameState, PlayShortEventAction, SitePhaseState } from '../../index.js';
 import { computeLegalActions } from '../../engine/legal-actions/index.js';
 
 const FIREWORKS = 'dm-130' as CardDefinitionId;
@@ -527,5 +527,59 @@ describe('Fireworks (dm-130)', () => {
     expect(resolved.activeConstraints.filter(c => c.kind.type === 'skip-next-untap')).toHaveLength(0);
     // And Forth He Hastened itself is still spent/discarded as normal.
     expect(resolved.players[RESOURCE_PLAYER].discardPile.some(c => c.instanceId === hastenedCardId)).toBe(true);
+  });
+
+  // ── Bug e9266738a6f019d7: Cram's untap-bearer must honor the skip too ──────
+
+  test('Cram (td-105) discarded to untap the sage still triggers the skip — stays tapped, Fireworks discarded', () => {
+    // Reported in bug e9266738a6f019d7 (game mwmmjj6e-k6vrga, seq 771):
+    // Círdan was tapped by Fireworks, then his Cram was discarded to "untap
+    // bearer". The granted-action untap bypassed the skip-next-untap
+    // constraint — Círdan untapped (and went on to tap again to play an
+    // item) while Fireworks stayed attached until the next untap phase.
+    const state = fireworksState({ site: BREE, chars: [BILBO] });
+    const sageId = findCharInstanceId(state, RESOURCE_PLAYER, BILBO);
+    const cardId = findHandCardId(state, RESOURCE_PLAYER, FIREWORKS);
+    const played = playPermanentEventAndResolve(state, PLAYER_1, cardId, sageId, { targetSiteDefinitionId: BREE });
+    const rolled = dispatch(
+      { ...played, cheatRollTotal: 8 },
+      { type: 'resolve-dice-check', player: PLAYER_1, explanation: '' },
+    );
+    expect(rolled.players[RESOURCE_PLAYER].characters[sageId].status).toBe(CardStatus.Tapped);
+
+    // Give the tapped sage a Cram.
+    const cramId = mint();
+    const sage = rolled.players[RESOURCE_PLAYER].characters[sageId];
+    const withCram: GameState = {
+      ...rolled,
+      players: [
+        {
+          ...rolled.players[RESOURCE_PLAYER],
+          characters: {
+            ...rolled.players[RESOURCE_PLAYER].characters,
+            [sageId as string]: { ...sage, items: [...sage.items, { instanceId: cramId, definitionId: CRAM, status: CardStatus.Untapped }] },
+          },
+        },
+        rolled.players[1],
+      ] as typeof rolled.players,
+    };
+
+    const cramAction = viableActions(withCram, PLAYER_1, 'activate-granted-action')
+      .map(ea => ea.action as ActivateGrantedAction)
+      .find(a => a.sourceCardId === cramId && a.actionId === 'untap-bearer');
+    expect(cramAction).toBeDefined();
+
+    const after = resolveChain(dispatch(withCram, cramAction!));
+    const sageAfter = after.players[RESOURCE_PLAYER].characters[sageId];
+
+    // The sage stays tapped — the untap was replaced by the Fireworks skip.
+    expect(sageAfter.status).toBe(CardStatus.Tapped);
+    // Fireworks is discarded and the one-shot constraint consumed.
+    expect(sageAfter.items.some(i => i.instanceId === cardId)).toBe(false);
+    expect(after.players[RESOURCE_PLAYER].discardPile.some(c => c.instanceId === cardId)).toBe(true);
+    expect(after.activeConstraints.filter(c => c.kind.type === 'skip-next-untap')).toHaveLength(0);
+    // Cram itself is still discarded as the cost.
+    expect(sageAfter.items.some(i => i.instanceId === cramId)).toBe(false);
+    expect(after.players[RESOURCE_PLAYER].discardPile.some(c => c.instanceId === cramId)).toBe(true);
   });
 });
