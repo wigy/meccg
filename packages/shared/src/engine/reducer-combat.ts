@@ -204,6 +204,7 @@ function handleAssignStrike(state: GameState, action: GameAction, combat: Combat
 
   // CvCC assignment: no excess strikes — each attacker character backs one strike
   if (combat.isCvCC) {
+    combat = withLiveCvccStrikes(state, combat);
     newAssignments = handleCvCCAssignment(combat, action);
     logDetail(`CvCC: assignment updated — ${newAssignments.length} assignment(s), attacker ${action.attackingCharacterId as string} → defender ${action.characterId as string}`);
 
@@ -305,6 +306,29 @@ function countCvCCPairedAttackers(
       .filter(Boolean),
   );
   return paired.size;
+}
+
+/**
+ * CoE 3.V: a CvCC attack has "one strike for each member of the attacking
+ * company", counted when the attack is declared. A member who leaves the
+ * company before strikes are assigned (e.g. eliminated by a failed body check
+ * from A Malady Without Healing played on it) can no longer commit a strike,
+ * so its strike goes with it. Without this, the assignment phases wait for a
+ * pairing no one can make: the defender-any phase offers no action and the
+ * game deadlocks.
+ *
+ * Returns `combat` with `strikesTotal` lowered to the attacking company's
+ * current size when that is smaller; otherwise `combat` unchanged.
+ */
+function withLiveCvccStrikes(state: GameState, combat: CombatState): CombatState {
+  const source = combat.attackSource;
+  if (source.type !== 'company-attack') return combat;
+  const attacker = playerById(state, combat.attackingPlayerId);
+  const company = attacker ? companyById(attacker.companies, source.attackingCompanyId) : null;
+  const live = company ? company.characters.length : 0;
+  if (live >= combat.strikesTotal) return combat;
+  logDetail(`CvCC: attacking company now has ${live} member(s) — strikes ${combat.strikesTotal} → ${live}`);
+  return { ...combat, strikesTotal: live };
 }
 
 /**
@@ -688,10 +712,15 @@ function handleCombatPass(state: GameState, action: GameAction, combat: CombatSt
       };
     }
 
-    if (combat.assignmentPhase === 'attacker') {
-      // Attacker done — check if any unpaired attackers remain
+    if (combat.assignmentPhase === 'attacker' || combat.assignmentPhase === 'defender-any') {
+      combat = withLiveCvccStrikes(state, combat);
+      // A pass in defender-any is offered only when nothing is left to pair
+      // (see cvccDefenderAnyAssignActions): go straight to resolution.
       const pairedCount = countCvCCPairedAttackers(combat, combat.strikeAssignments);
-      if (pairedCount < combat.strikesTotal) {
+      if (combat.assignmentPhase === 'defender-any') {
+        logDetail(`CvCC: defender passed defender-any with ${pairedCount} of ${combat.strikesTotal} attacker(s) paired`);
+      }
+      if (combat.assignmentPhase === 'attacker' && pairedCount < combat.strikesTotal) {
         // Only enter defender-any if there are unassigned defending characters left.
         // If all defenders already have an assignment, excess attackers are resolved
         // as a prowess pool (Step 2 of each strike sequence) — skip defender-any.

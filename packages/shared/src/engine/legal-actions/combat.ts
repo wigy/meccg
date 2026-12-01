@@ -1170,14 +1170,24 @@ function cvccDefenderAnyAssignActions(
     id => !usedAttackerIds.has(id as string),
   );
 
-  if (unpairedAttackers.length === 0) return [];
+  // Nothing left to pair — an attacker left the company after the attack was
+  // declared, taking its strike with it (CoE 3.V). Pass ends the assignment;
+  // with no action offered at all the game would deadlock.
+  const pass: EvaluatedAction[] = [{ action: { type: 'pass', player: playerId }, viable: true }];
+  if (unpairedAttackers.length === 0) {
+    logDetail('CvCC defender-any: every remaining attacker is paired — pass to resolve');
+    return pass;
+  }
 
   // Only offer defenders that have not yet received any strike assignment.
   // Defenders already assigned (reservation or full pair) are not "remaining characters".
   const assignedDefIds = new Set(combat.strikeAssignments.map(a => a.characterId as string));
   const unassignedDefs = defCompany.characters.filter(id => !assignedDefIds.has(id as string));
 
-  if (unassignedDefs.length === 0) return [];
+  if (unassignedDefs.length === 0) {
+    logDetail('CvCC defender-any: no unassigned defenders remain — pass to resolve');
+    return pass;
+  }
 
   const actions: EvaluatedAction[] = [];
   for (const atkId of unpairedAttackers) {

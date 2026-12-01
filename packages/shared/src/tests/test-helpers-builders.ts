@@ -1814,6 +1814,32 @@ export function withAvatarEliminated(
 }
 
 /**
+ * Eliminate a character mid-play: remove it from its company and the
+ * character map and put its card in the owner's out-of-play pile. Stands in
+ * for an elimination the test does not need to stage (e.g. a failed body
+ * check from A Malady Without Healing) when only the departure matters.
+ * The character must carry no items, allies or followers.
+ */
+export function withCharacterEliminated(
+  state: GameState,
+  playerIdx: number,
+  characterId: CardInstanceId,
+): GameState {
+  const player = state.players[playerIdx];
+  const character = player.characters[characterId];
+  const characters = { ...player.characters };
+  delete characters[characterId];
+  const updated = {
+    ...player,
+    characters,
+    companies: player.companies.map(c => ({ ...c, characters: c.characters.filter(id => id !== characterId) })),
+    outOfPlayPile: [...player.outOfPlayPile, { instanceId: characterId, definitionId: character.definitionId }],
+  };
+  const players = state.players.map((p, i) => (i === playerIdx ? updated : p)) as unknown as typeof state.players;
+  return { ...state, players };
+}
+
+/**
  * Place an on-guard card on a player's company and return the updated
  * GameState + card. Cards are placed face-down by default; pass
  * `revealed: true` to place a pre-revealed card (e.g. for testing the
