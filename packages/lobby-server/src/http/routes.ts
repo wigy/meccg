@@ -37,6 +37,7 @@
  * - POST /api/admin/mail-all — send a mail to every non-system player (admin session)
  * - GET /api/saves/check?opponent=NAME — check if a saved game exists
  * - POST /api/saves/delete — delete saved game files for an opponent
+ * - GET /api/system/mail/:player/unread — unread count of a player's inbox, as the Mail badge counts it (master key)
  * - GET /api/system/ai-requests[?all=true] — list unhandled (or with all=true, every) AI request (master key)
  * - GET /api/system/players — all accounts with name, display name, email, credits (master key)
  * - GET /api/system/players/:name/credits — read credit balance (master key)
@@ -1304,6 +1305,14 @@ export async function handleRequest(req: http.IncomingMessage, res: http.ServerR
       if (!deleted) { sendJson(res, 404, { error: 'Message not found' }); return; }
       lobbyLog.log('system-mail-delete', { player: playerName, msgId });
       sendJson(res, 200, { ok: true });
+      return;
+    }
+
+    // The Mail badge's count for an inbox, e.g. 'admin', so an outside
+    // dashboard can say there is mail waiting without reading any of it.
+    const systemUnreadMatch = urlPath.match(/^\/api\/system\/mail\/([a-z-]+)\/unread$/);
+    if (systemUnreadMatch && method === 'GET') {
+      sendJson(res, 200, { unreadCount: countUnread(systemUnreadMatch[1]) });
       return;
     }
 
