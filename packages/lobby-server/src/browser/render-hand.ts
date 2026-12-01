@@ -886,6 +886,16 @@ export function hazardPlayLabel(
     const factionDef = factionDefId ? cardPool[factionDefId as string] : undefined;
     label = `Play on ${factionDef?.name ?? (action.targetFactionInstanceId as string)}`;
   }
+  // Per-card play-options (Returned Beyond All Hope as-35): one action per
+  // candidate card (e.g. each eligible creature in the discard pile), so name
+  // the option and the card it picks — otherwise every choice reads "Play
+  // hazard" and the player cannot tell which card they are taking.
+  if (action.optionTargetInstanceId) {
+    const optDefId = instanceLookup(action.optionTargetInstanceId);
+    const optName = optDefId && cardPool ? cardPool[optDefId as string]?.name : undefined;
+    const optionText = action.optionId ? action.optionId.replace(/-/g, ' ') : 'choose';
+    label = `${label} (${optionText}: ${optName ?? (action.optionTargetInstanceId as string)})`;
+  }
   // Tap-an-agent hazards (To Get You Away dm-92): one action per tappable
   // agent and, for take-prisoner strikes, per prison site — name both.
   if (action.agentInstanceId && cardPool) {
