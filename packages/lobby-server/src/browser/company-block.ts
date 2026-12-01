@@ -1713,7 +1713,7 @@ export function findOpponentInfluenceTargetActions(
  * Returns `null` when the card image cannot be created.
  */
 export function renderInPlayCardImage(
-  card: { readonly instanceId: CardInstanceId; readonly definitionId: CardDefinitionId; readonly status?: string; readonly attachedToSite?: CardDefinitionId },
+  card: { readonly instanceId: CardInstanceId; readonly definitionId: CardDefinitionId; readonly status?: string; readonly attachedToSite?: CardDefinitionId; readonly attachedTo?: CardInstanceId },
   view: PlayerView,
   cardPool: Readonly<Record<string, CardDefinition>>,
   onAction?: (action: GameAction) => void,
@@ -1979,19 +1979,48 @@ export function renderInPlayCardImage(
     const siteName = cardPool[card.attachedToSite as string]?.name;
     if (siteName) {
       img.dataset.attachedSiteName = siteName;
-      const wrapper = document.createElement('div');
-      wrapper.className = 'company-card-wrapper';
-      wrapper.appendChild(img);
-      const badge = document.createElement('div');
-      badge.className = 'company-card-site-badge';
-      badge.textContent = siteName;
-      badge.title = siteName;
-      wrapper.appendChild(badge);
-      return wrapper;
+      return wrapWithBadge(img, siteName);
     }
   }
 
+  // A permanent event placed on a faction (Trouble on All Borders as-40)
+  // stays in the flat cards-in-play row — the faction is not a character —
+  // so name the faction it sits on, as the site badge does for a siege.
+  const factionName = attachedFactionName(card.attachedTo, cardPool);
+  if (factionName) {
+    img.dataset.attachedFactionName = factionName;
+    return wrapWithBadge(img, factionName);
+  }
+
   return img;
+}
+
+/** Wrap an in-play card image with a caption badge beneath it. */
+function wrapWithBadge(img: HTMLElement, text: string): HTMLElement {
+  const wrapper = document.createElement('div');
+  wrapper.className = 'company-card-wrapper';
+  wrapper.appendChild(img);
+  const badge = document.createElement('div');
+  badge.className = 'company-card-site-badge';
+  badge.textContent = text;
+  badge.title = text;
+  wrapper.appendChild(badge);
+  return wrapper;
+}
+
+/**
+ * Name of the faction a card in play is attached to (`CardInPlay.attachedTo`),
+ * or `undefined` when it is not attached or attached to a non-faction.
+ */
+export function attachedFactionName(
+  attachedTo: CardInstanceId | undefined,
+  cardPool: Readonly<Record<string, CardDefinition>>,
+): string | undefined {
+  if (!attachedTo) return undefined;
+  const defId = getCachedInstanceLookup()(attachedTo);
+  const def = defId ? cardPool[defId as string] : undefined;
+  if (!def || !def.cardType.endsWith('-faction')) return undefined;
+  return def.name;
 }
 
 export function renderCardsInPlayRow(
@@ -2041,7 +2070,7 @@ export function renderCardsInPlayRow(
   row.className = 'cards-in-play-row';
   row.style.setProperty('--company-scale', '0.6');
 
-  const renderGroup = (cards: readonly { instanceId: CardInstanceId; definitionId: CardDefinitionId; status?: string; attachedToSite?: CardDefinitionId }[], className: string) => {
+  const renderGroup = (cards: readonly { instanceId: CardInstanceId; definitionId: CardDefinitionId; status?: string; attachedToSite?: CardDefinitionId; attachedTo?: CardInstanceId }[], className: string) => {
     if (cards.length === 0) return;
     const group = document.createElement('div');
     group.className = className;
