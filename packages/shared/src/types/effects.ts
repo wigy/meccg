@@ -11173,6 +11173,7 @@ export type CardEffect =
   | CharacterTapExtraMHPhaseEffect
   | RegionMovementLimitEffect
   | FwSiteAlignmentRestrictionEffect
+  | DenyOpponentWizardhavenEffect
   | ProhibitCompanyEventsEffect
   | HazardLimitEnvironmentEffect
   | HazardLimitFacingAttackEffect
@@ -12317,6 +12318,30 @@ export interface FwSiteAlignmentRestrictionEffect extends EffectBase {
    * (e.g. `["haven"]` with `require: "minion"` bars hero Haven cards).
    */
   readonly siteTypes: readonly SiteType[];
+}
+
+/**
+ * Bars every *other* Fallen-wizard player from using the Wizardhaven
+ * (`fallen-wizard-site`) card for the named location while the carrying card
+ * is in play under its controller.
+ *
+ * Only the Wizardhaven printing is barred — the opponent may still use the
+ * hero or minion card for the same place. The controller's own use of the
+ * Wizardhaven is unaffected.
+ *
+ * Consumed wherever a player brings a site card into use
+ * (`wizardhavenUseDenied` in `reducer-utils.ts`): declaring movement
+ * (`organization-companies.ts` `planMovementActions`) and bringing a
+ * character into play at a site (`organization-characters.ts`
+ * `findPlayableSites`).
+ *
+ * Used by The Fortress of Isen (wh-68) / Fortress of the Towers (wh-69):
+ * "Other Fallen-wizards may not use the Wizardhaven [{H}] card for Isengard."
+ */
+export interface DenyOpponentWizardhavenEffect extends EffectBase {
+  readonly type: 'deny-opponent-wizardhaven';
+  /** Printed name of the location whose Wizardhaven card is barred. */
+  readonly site: string;
 }
 
 /**

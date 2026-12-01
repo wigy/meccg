@@ -1330,6 +1330,10 @@
         "condition": { "player.avatar": { "$in": ["Alatar", "Pallando", "Saruman"] } }
       },
       {
+        "type": "deny-opponent-wizardhaven",
+        "site": "Isengard"
+      },
+      {
         "type": "on-event",
         "event": "self-enters-play",
         "apply": {
@@ -1366,6 +1370,10 @@
         "type": "play-condition",
         "requires": "player-state",
         "condition": { "player.avatar": { "$in": ["Alatar", "Pallando", "Saruman"] } }
+      },
+      {
+        "type": "deny-opponent-wizardhaven",
+        "site": "The White Towers"
       },
       {
         "type": "on-event",

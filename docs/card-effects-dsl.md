@@ -16905,6 +16905,29 @@ and `revealNewSiteActions` (`legal-actions/movement-hazard.ts`) lifts the region
 half of the Balrog lock and caps region paths at that same allowance. Used by
 Out He Sprang (ba-71).
 
+### 52-2. `deny-opponent-wizardhaven`
+
+Bars every *other* Fallen-wizard player from using the Wizardhaven
+(`fallen-wizard-site`) card for the named location while the carrying card is
+in play under its controller.
+
+| Field | Required | Description |
+|-------|----------|-------------|
+| `site` | yes | Printed name of the location whose Wizardhaven card is barred. |
+
+```json
+{ "type": "deny-opponent-wizardhaven", "site": "Isengard" }
+```
+
+Behaviour (`wizardhavenUseDenied` in `reducer-utils.ts`): only cards in an
+*opponent's* `cardsInPlay` count, so the controller keeps using their own
+Wizardhaven; hero and minion printings of the same location stay usable. The
+check drops the barred Wizardhaven from movement destinations
+(`planMovementActions`, both site-deck and sibling-company candidates) and from
+the sites a character may be brought into play at (`findPlayableSites`). Used by
+The Fortress of Isen (wh-68) and Fortress of the Towers (wh-69): "Other
+Fallen-wizards may not use the Wizardhaven [{H}] card for Isengard."
+
 ### 53. `site-item-trap`
 
 Carried by a hazard **permanent-event** attached to a site (via

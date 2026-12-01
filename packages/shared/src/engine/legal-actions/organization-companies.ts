@@ -31,7 +31,7 @@ import { matchesCondition } from '../../effects/condition-matcher.js';
 import { SiteType, Race, RegionType } from '../../types/common.js';
 import { resolveInstanceId } from '../../types/state.js';
 import { logDetail } from './log.js';
-import { playerById, defById, getCardEffects, companyEffectiveSizeExemptingLeaders, companyHasImmobileCharacter, isHavenForPlayer, generalInfluenceControlLimit, isSiteProtectedForPlayer, inPlayNamesForPlayerDeep, siteDeniesCompanyMove, siteForbidsStorage, fwSiteVersionForbidden, fwSiteUsageForbidden, wouldViolateRingwraithComposition, isDarkhavenSiteDef, companyAllyRingwraithMode, findCardEffect, hasCardEffect } from '../reducer-utils.js';
+import { playerById, defById, getCardEffects, companyEffectiveSizeExemptingLeaders, companyHasImmobileCharacter, isHavenForPlayer, generalInfluenceControlLimit, isSiteProtectedForPlayer, inPlayNamesForPlayerDeep, siteDeniesCompanyMove, siteForbidsStorage, fwSiteVersionForbidden, fwSiteUsageForbidden, wizardhavenUseDenied, wouldViolateRingwraithComposition, isDarkhavenSiteDef, companyAllyRingwraithMode, findCardEffect, hasCardEffect } from '../reducer-utils.js';
 import { siteHasOpponentCompany } from '../evil-hour.js';
 import { companyHasUnlimitedSize, buildCompanyCharacterContext } from '../company-composition.js';
 import { companyStoresAsDarkhaven } from '../pending.js';
@@ -650,6 +650,7 @@ export function planMovementActions(state: GameState, playerId: PlayerId): Evalu
       if (!siteDef || !isSiteCard(siteDef)) continue;
       if (fwSiteVersionForbidden(state, player, siteDef)) continue;
       if (fwSiteUsageForbidden(state, player, company, siteDef)) continue;
+      if (wizardhavenUseDenied(state, player, siteDef)) continue;
       candidateSites.push(siteDef);
       siteInstMap.set(siteDef.id, siteCard.instanceId);
     }
@@ -679,6 +680,7 @@ export function planMovementActions(state: GameState, playerId: PlayerId): Evalu
         // on it either.
         if (fwSiteVersionForbidden(state, player, siblingDef)) continue;
         if (fwSiteUsageForbidden(state, player, company, siblingDef)) continue;
+        if (wizardhavenUseDenied(state, player, siblingDef)) continue;
         candidateSites.push(siblingDef);
         siteInstMap.set(siblingDef.id, siblingSite.instanceId);
         logDetail(`  sibling-in-play destination ${siblingDef.name} via company ${sibling.id as string}`);
