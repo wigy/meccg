@@ -2763,6 +2763,13 @@ export function cvccAttackPermitted(
  * the attack outright (site prohibitions beat `cvcc-attack-permission` grants).
  * Backs Rivendell (as-160): "A minion company may not attack another company
  * at this site."
+ *
+ * Also denies the attack when the defending company sits at a site carrying a
+ * `cancel-attacks-at-site` flag owned by the defender — Chambers in the Royal
+ * Court (wh-97) / Hidden Haven (wh-75): "If one of your companies is at this
+ * site, all attacks against it are canceled." A CvCC attack is an attack
+ * (CoE 3.V), so it would be canceled immediately; the engine simply never
+ * lets it be declared.
  */
 export function siteDeniesCompanyAttack(
   state: GameState,
@@ -2771,6 +2778,11 @@ export function siteDeniesCompanyAttack(
   defender: PlayerState,
   defenderCompany: Company,
 ): boolean {
+  const defenderSiteDefId = defenderCompany.currentSite?.definitionId;
+  if (hasSiteFlagForPlayer(state.activeConstraints, 'cancel-attacks-at-site', defenderSiteDefId, defender.id)) {
+    logDetail(`CvCC attack denied: attacks against ${defenderCompany.id} are canceled at its site (cancel-attacks-at-site)`);
+    return true;
+  }
   const ctx = buildCvCCContext(state, attacker, attackerCompany, defender, defenderCompany);
   const siteDefIds = [attackerCompany.currentSite?.definitionId, defenderCompany.currentSite?.definitionId];
   for (const siteDefId of siteDefIds) {
