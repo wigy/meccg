@@ -64,6 +64,7 @@
  * | 9 | discarded when the site leaves play                            | OK     |
  * |10 | cannot be duplicated on a given site                          | OK     |
  * |11 | Stage resource: contributes 1 stage point while in play       | OK     |
+ * |6b | company-vs-company attacks on a company at the site are denied | OK     |
  *
  * Playable: YES
  */
@@ -72,11 +73,13 @@ import { describe, test, expect, beforeEach } from 'vitest';
 import {
   PLAYER_1, PLAYER_2, RESOURCE_PLAYER, HAZARD_PLAYER,
   resetMint, buildFallenWizardOrgPhaseState, playPermanentEventAndResolve,
+  buildTestState, viableActions, companyIdAt,
 } from '../test-helpers.js';
-import { computeLegalActions, SiteType, Phase, CardStatus } from '../../index.js';
+import { computeLegalActions, reduce, SiteType, Phase, CardStatus, Alignment } from '../../index.js';
 import type {
   CardDefinitionId, CardInstanceId, GameState, SitePhaseState,
 } from '../../index.js';
+import type { ActiveConstraint, ConstraintId } from '../../types/pending.js';
 import { getEffectiveSiteType, siteAttacksCanceled } from '../../engine/effective.js';
 import { isHavenForPlayer, isWizardhavenConversionFor, discardOrphanedSiteAttachedEvents, defById } from '../../engine/reducer-utils.js';
 
@@ -383,5 +386,79 @@ describe('Chambers in the Royal Court (wh-97)', () => {
     expect(swept.players[RESOURCE_PLAYER].cardsInPlay.some(c => c.definitionId === CHAMBERS)).toBe(false);
     expect(swept.players[RESOURCE_PLAYER].discardPile.some(c => c.definitionId === CHAMBERS)).toBe(true);
     expect(swept.activeConstraints.filter(c => c.source === sourceId)).toHaveLength(0);
+  });
+
+  // ── Rule 6b: company-vs-company attacks are attacks too ─────────────────────
+
+  describe('company-vs-company attack against a company at the converted site', () => {
+    // Bug report (game mwfcxt92-twq7wj, turn 34): a Ringwraith company at the
+    // minion Dol Amroth declared a CvCC attack on a Fallen-wizard company at the
+    // hero Dol Amroth carrying Chambers. "All attacks against it are canceled"
+    // covers CvCC (CoE 3.V: CvCC is a single attack), so it must not be offered.
+    const DOL_AMROTH_HERO = 'tw-386' as CardDefinitionId;
+    const DOL_AMROTH_MINION = 'le-366' as CardDefinitionId;
+    const PERCHEN = 'as-4' as CardDefinitionId; // minion Man character
+
+    const CVCC_SITE_STATE: SitePhaseState = {
+      phase: Phase.Site,
+      step: 'declare-company-attack',
+      activeCompanyIndex: 0,
+      handledCompanyIds: [],
+      siteEntered: true,
+      resourcePlayed: false,
+      minorItemAvailable: false,
+      hoardBountyAvailable: false,
+      thoroughSearchAvailable: false,
+      declaredAgentAttack: null,
+      automaticAttacksResolved: 0,
+      awaitingOnGuardReveal: false,
+      pendingResourceAction: null,
+      opponentInteractionThisTurn: null,
+      pendingOpponentInfluence: null,
+    };
+
+    function cvccState(withChambers: boolean): GameState {
+      const base = buildTestState({
+        activePlayer: PLAYER_1,
+        phase: Phase.Site,
+        players: [
+          { id: PLAYER_1, alignment: Alignment.Ringwraith, companies: [{ site: DOL_AMROTH_MINION, characters: [PERCHEN] }], hand: [], siteDeck: [] },
+          { id: PLAYER_2, alignment: Alignment.FallenWizard, companies: [{ site: DOL_AMROTH_HERO, characters: [ARAGORN] }], hand: [], siteDeck: [] },
+        ],
+      });
+      const constraint: ActiveConstraint = {
+        id: 'c-test-chambers' as ConstraintId,
+        source: 'p2-chambers' as CardInstanceId,
+        sourceDefinitionId: CHAMBERS,
+        scope: { kind: 'until-cleared' },
+        target: { kind: 'player', playerId: PLAYER_2 },
+        kind: { type: 'site-flag', flag: 'cancel-attacks-at-site', siteDefinitionId: DOL_AMROTH_HERO },
+      };
+      return {
+        ...base,
+        activeConstraints: withChambers ? [...base.activeConstraints, constraint] : base.activeConstraints,
+        phaseState: CVCC_SITE_STATE,
+      };
+    }
+
+    test('control: without Chambers the CvCC attack is offered', () => {
+      expect(viableActions(cvccState(false), PLAYER_1, 'declare-company-attack')).toHaveLength(1);
+    });
+
+    test('with Chambers the CvCC attack is not offered', () => {
+      expect(viableActions(cvccState(true), PLAYER_1, 'declare-company-attack')).toHaveLength(0);
+    });
+
+    test('reducer rejects a forced CvCC declaration against the protected company', () => {
+      const state = cvccState(true);
+      const result = reduce(state, {
+        type: 'declare-company-attack',
+        player: PLAYER_1,
+        attackingCompanyId: companyIdAt(state, 0),
+        targetCompanyId: companyIdAt(state, 1),
+      });
+      expect(result.error).toBeDefined();
+      expect(result.state.combat).toBeNull();
+    });
   });
 });
