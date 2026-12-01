@@ -119,7 +119,7 @@ export interface Defence {
    * the per-character pricer `harmFrom` sums. Exposed so a caller searching
    * defence plans of its own (`strike/taps`) prices harm on the same scale.
    */
-  harmOf(fate: CharacterFate, target: StrikeTarget): number;
+  readonly harmOf: (fate: CharacterFate, target: StrikeTarget) => number;
 }
 
 /** The creature fields this service averages. */
