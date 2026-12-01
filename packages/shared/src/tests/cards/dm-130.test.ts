@@ -40,6 +40,8 @@ import {
 } from '../test-helpers.js';
 import type { CardDefinitionId, CardInstanceId, GameState, PlayShortEventAction, SitePhaseState } from '../../index.js';
 import { computeLegalActions } from '../../engine/legal-actions/index.js';
+import { MINAS_TIRITH } from '../../index.js';
+import type { ConstraintId } from '../../index.js';
 
 const FIREWORKS = 'dm-130' as CardDefinitionId;
 // No Strangers at this Time (as-51): "This site … never untaps for you" — a
@@ -119,6 +121,35 @@ describe('Fireworks (dm-130)', () => {
   test('NOT offered when the site is untapped (tapped-site-only)', () => {
     const state = fireworksState({ site: BREE, chars: [BILBO], siteStatus: CardStatus.Untapped });
     expect(viableActions(state, PLAYER_1, 'play-permanent-event')).toHaveLength(0);
+  });
+
+  test('offered at a tapped Minas Tirith made a Haven by The White Tree (bug 034ed92c91989e7e)', () => {
+    // Reported in bug 034ed92c91989e7e (game mwlubaxc-1n6xnb, seq 1227): with
+    // The White Tree (tw-348) in play, Fireworks was not playable at a tapped
+    // Minas Tirith. The White Tree makes Minas Tirith a Haven only "for the
+    // purposes of healing and playing hazards" — for a resource it is still
+    // a Free-hold — but the site play-target filter's `effectiveSiteType`
+    // honoured the haven override for every purpose.
+    const base = fireworksState({ site: MINAS_TIRITH, chars: [BILBO], siteStatus: CardStatus.Tapped });
+    const state: GameState = {
+      ...base,
+      activeConstraints: [
+        ...base.activeConstraints,
+        {
+          id: 'c-white-tree' as ConstraintId,
+          source: mint(),
+          sourceDefinitionId: 'tw-348' as CardDefinitionId,
+          scope: { kind: 'until-cleared' },
+          target: { kind: 'player', playerId: PLAYER_1 },
+          kind: {
+            type: 'attribute-modifier', attribute: 'site.type', op: 'override', value: 'haven',
+            filter: { 'site.definitionId': MINAS_TIRITH as string },
+            excludesCharacterPlay: true,
+          },
+        } as GameState['activeConstraints'][number],
+      ],
+    };
+    expect(viableActions(state, PLAYER_1, 'play-permanent-event')).toHaveLength(1);
   });
 
   test('NOT offered at a tapped non-Border/Free-hold site (Ruins & Lairs)', () => {
