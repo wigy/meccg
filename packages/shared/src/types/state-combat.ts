@@ -921,12 +921,18 @@ export interface CombatState {
    * host; otherwise the attacking creature (`creatureInstanceId`) is placed
    * off to the side with it (`settlePendingHeldCreature`,
    * `engine/held-creature.ts`). At most one per attack.
+   *
+   * Bring Our Curses Home (dm-48) sets `condition: 'character-eliminated'`
+   * (`hold-creature-if-character-eliminated`): the creature is held only if
+   * any character was eliminated by the attack, otherwise the host is
+   * discarded. Absent `condition` = the Foes Shall Fall strike-based rule.
    */
   readonly pendingHeldCreature?: {
     readonly hostInstanceId: CardInstanceId;
     readonly targetCharacterId: CardInstanceId;
     readonly strikeIndex: number;
     readonly creatureInstanceId: CardInstanceId;
+    readonly condition?: 'character-eliminated';
   };
   /**
    * True when the creature carries `combat-attacker-chooses-defenders`

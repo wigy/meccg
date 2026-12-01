@@ -21140,6 +21140,16 @@ every movement/hazard phase. Mechanics live in `engine/held-creature.ts`.
 { "type": "held-creature-attack" }
 ```
 
+**Variant — `hold-creature-if-character-eliminated` (Bring Our Curses Home
+dm-48).** Same holder mechanics, but the settlement at attack end is keyed on
+the whole attack: if **no** character was eliminated by the attack (no strike
+with `result: 'eliminated'`) the card is discarded; otherwise the creature's
+card is placed with it. If the creature was defeated it is not available and
+the card is discarded. The card's `play-target` uses
+`targetScope: "defending-company"`, so during the `resolve-strike` window it
+may be played on any matching character of the defending company, not only
+the one facing the current strike.
+
 ### 91. Character-targeted `multi-strike-allowance` / `post-attack-check` / `return-to-hand-at-end-of-turn` add-constraints (Skin-changer)
 
 Three turn-scoped constraints a short event installs on its play-target
