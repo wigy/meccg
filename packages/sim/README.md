@@ -51,6 +51,16 @@ with `jobs`. Measured on one game each at `rollouts=4/candidates=4/turns=1`
 against the round-robin agent, decomposed cost about 96 ms per decision and
 halving about 103 ms, so equal playouts is close to equal wall-clock.
 
+Gate result (2026-12-01, train rotation, gainer SPRT [0, 30]): decomposed
+against the halving champion, both at 4 rollouts × 4 candidates, **failed**.
+H0 was accepted after 50 pairs at **−78 Elo [−143, −18]** (score 39.0%,
+39W–61L, no failures). The likely reason is the budget. Sixteen playouts
+split across three levels leave about five per level, too few to separate
+groups, while halving spends all sixteen on Heuristics 1's top four. The
+MTG result this item followed was measured at far larger budgets. The mode
+stays opt-in. It is worth retrying only at budgets where each level gets
+dozens of playouts.
+
 ## The sequential gate
 
 `gate --sprt` is the promotion test of the AI improvement plan
