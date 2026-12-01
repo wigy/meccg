@@ -30,7 +30,7 @@ import { resolveDef, enemyRaceContext, getEffectiveSkills } from '../effects/ind
 import { canPayCost } from '../cost-evaluator.js';
 import { heroResourceShortEventActions } from './long-event.js';
 import { buildPlayOptionContext, getPlayTargetEffect, grantedActionActivations, playerStateGateMet } from './organization.js';
-import { attackSourceCreatureInstanceId, findCharacterCompany, playerById, getCardEffects, getOnEventEffects, companyById, defById, defNamesOf, itemKeywordsOf, isCovertCompany, findDuplicationLimitEffect, findPlayConditionEffect, inPlayNamesForPlayerDeep, isCardNameInPlayForPlayer, isCardNameInPlayOrCharacters, isCombatReactiveShortEvent, untappedAltPermanentEvents, countCopiesInPlay, companyShadowMagicUsers, resolveCreatureBodyForCheck, findCardEffect, hasCardEffect, characterHasRequiredRace, unpairedResourcePairingCards } from '../reducer-utils.js';
+import { attackSourceCreatureInstanceId, isHazardCreatureOrEventDef, findCharacterCompany, playerById, getCardEffects, getOnEventEffects, companyById, defById, defNamesOf, itemKeywordsOf, isCovertCompany, findDuplicationLimitEffect, findPlayConditionEffect, inPlayNamesForPlayerDeep, isCardNameInPlayForPlayer, isCardNameInPlayOrCharacters, isCombatReactiveShortEvent, untappedAltPermanentEvents, countCopiesInPlay, companyShadowMagicUsers, resolveCreatureBodyForCheck, findCardEffect, hasCardEffect, characterHasRequiredRace, unpairedResourcePairingCards } from '../reducer-utils.js';
 import { holdableAttackCreatureInstanceId } from '../held-creature.js';
 import { countConstraintsFromDefinition, constraintsOnCompany, multiStrikeAllowance } from '../pending.js';
 import { allyEffectiveBody } from '../ally-stats.js';
@@ -4145,8 +4145,24 @@ function modifyAttackActions(
   // automatic-attack" here, reusing the same from-hand machinery as a card
   // played straight from hand (rule 2.V.i: on-guard hazards that affect
   // automatic-attacks).
+  //
+  // CoE rule 3.i: the hazard player may only take hazard actions before
+  // strike assignment "if combat is taking place during a movement/hazard
+  // phase". Outside the M/H phase (e.g. a site-phase automatic-attack) a
+  // hazard in the attacker's hand cannot be played — it can only reach the
+  // attack as an on-guard reveal (rule 2.V.i).
+  const hazardHandPlayAllowed = playerId !== combat.attackingPlayerId
+    || state.phaseState.phase === Phase.MovementHazard;
   const candidateCards: { instanceId: CardInstanceId; definitionId: CardDefinitionId }[] =
-    player.hand.map(c => ({ instanceId: c.instanceId, definitionId: c.definitionId }));
+    player.hand
+      .filter(c => {
+        if (hazardHandPlayAllowed) return true;
+        const def = defById(state, c.definitionId);
+        if (!isHazardCreatureOrEventDef(def)) return true;
+        logDetail(`Modify-attack (from hand) ${c.definitionId as string}: hazard not playable from hand outside the M/H phase (rule 3.i)`);
+        return false;
+      })
+      .map(c => ({ instanceId: c.instanceId, definitionId: c.definitionId }));
   if (playerId === combat.attackingPlayerId) {
     const defender = playerById(state, combat.defendingPlayerId);
     const defendingCompany = defender ? companyById(defender.companies, combat.companyId) : undefined;
