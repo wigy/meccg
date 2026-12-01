@@ -31,6 +31,14 @@ Available agents: `random` (uniform over viable actions), `heuristic` (the
 (Heuristics 2, see below), `mc` (flat Monte-Carlo rollouts over the real
 reducer, see below), `bc` and `search` (learned policies).
 
+`mc` takes `/`-separated keys: `rollouts`, `candidates`, `turns`, `decisions`,
+`ms`, `jobs`, `sites`, `fallback`, and `alloc`. `alloc=halving` spends the same
+`rollouts × candidates` playouts by **Sequential Halving**: ⌈log₂ K⌉ phases,
+each keeping the better half of the candidates by mean. All candidates in a
+round still share one world and one playout seed (common random numbers).
+Round-robin stays the default. Halving is ignored under an `ms` budget, which
+has no fixed budget to split.
+
 ## The sequential gate
 
 `gate --sprt` is the promotion test of the AI improvement plan
