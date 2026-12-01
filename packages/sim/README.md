@@ -39,6 +39,13 @@ round still share one world and one playout seed (common random numbers).
 Round-robin stays the default. Halving is ignored under an `ms` budget, which
 has no fixed budget to split.
 
+Gate result (2026-12-01, train rotation, gainer SPRT [0, 30]): halving at 4
+rollouts × 4 candidates against round-robin at the same budget accepted H1
+after 156 pairs, **+48 Elo [+13, +85]** (score 56.9%, 176W–133L–3D, no
+failures). Both spend the same playouts, so the gain costs no time. For
+comparison, quadrupling round-robin's rollouts bought only about +20 Elo
+(item A3), so spending the same playouts better beat spending more of them.
+
 ## The sequential gate
 
 `gate --sprt` is the promotion test of the AI improvement plan
