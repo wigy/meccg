@@ -840,8 +840,11 @@ export function playCharacterActions(
         // leader unless at a haven. Applies to joining an existing company
         // by playing a character into it, exactly as it does to merges and
         // in-company moves (see `wouldViolateLeaderRestriction` call sites).
+        // At a haven the exemption still does not cover a company that has
+        // already planned movement — it would leave with more than one leader.
         if (joined
-          && !isHavenForPlayer(site.siteDef, player.alignment, { state, siteDefinitionId: site.siteDef.id, playerId })
+          && (!isHavenForPlayer(site.siteDef, player.alignment, { state, siteDefinitionId: site.siteDef.id, playerId })
+            || joined.destinationSite)
           && wouldViolateLeaderRestriction(state, [...joined.characters, cardInstanceId], joined.id)) {
           logDetail(`  → skip ${site.siteName}: ${joined.id as string} would hold more than one leader away from a haven (rule 3.26)`);
           continue;
@@ -965,8 +968,11 @@ export function playCharacterActions(
         // leader unless at a haven. Applies to joining an existing company
         // by playing a character into it, exactly as it does to merges and
         // in-company moves (see `wouldViolateLeaderRestriction` call sites).
+        // At a haven the exemption still does not cover a company that has
+        // already planned movement — it would leave with more than one leader.
         if (companyHere
-          && !isHavenForPlayer(site.siteDef, player.alignment, { state, siteDefinitionId: site.siteDef.id, playerId })
+          && (!isHavenForPlayer(site.siteDef, player.alignment, { state, siteDefinitionId: site.siteDef.id, playerId })
+            || companyHere.destinationSite)
           && wouldViolateLeaderRestriction(state, [...companyHere.characters, cardInstanceId], companyHere.id)) {
           logDetail(`  → skip ${site.siteName}: ${companyHere.id as string} would hold more than one leader away from a haven (rule 3.26)`);
           continue;
