@@ -66,7 +66,7 @@ import {
 import { renderSiteArea } from './company-site.js';
 import { renderCharacterColumn } from './company-character.js';
 import { getHazardLimitLabel } from './render-player-names.js';
-import { showCharacterActionTooltip, showGrantedActionTooltip, showInPlayGrantedActionMenu, buildGrantedActionMenuItems, showOpponentInfluenceMenu, GRANTED_ACTION_LABELS } from './company-modals.js';
+import { showCharacterActionTooltip, showGrantedActionTooltip, ownCompanyNameResolver, showInPlayGrantedActionMenu, buildGrantedActionMenuItems, showOpponentInfluenceMenu, GRANTED_ACTION_LABELS } from './company-modals.js';
 import { showTooltipMenu, type TooltipMenuItem } from './tooltip-menu.js';
 import { resolveItemClick, isSelfDiscardGrantedAction, type BlockedMoveToInfluence } from './company-actions.js';
 import { switchToAllCompanies } from './company-view.js';
@@ -1253,7 +1253,7 @@ export function renderCompanyBlock(
         cls: 'company-card--transfer-source',
         handler: (e) => {
           e.stopPropagation();
-          showGrantedActionTooltip(e.currentTarget as HTMLElement, grantedActionsForChar, onAction);
+          showGrantedActionTooltip(e.currentTarget as HTMLElement, grantedActionsForChar, onAction, undefined, ownCompanyNameResolver(view, cardPool));
         },
       };
     }
