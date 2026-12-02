@@ -91,6 +91,57 @@ heuristic playout step costs no more than a uniform one, the gain is free in
 wall-clock. Sampled-heuristic rollouts become the champion's default
 candidate for the next items.
 
+## PIMC diagnostics: is strategy fusion costing games?
+
+`npm run pimc-diagnostics` (item B4 of the improvement plan) measures MECCG
+stand-ins for the three properties Long et al. (AAAI 2010) found predict
+how much Perfect-Information Monte Carlo loses to strategy fusion:
+
+- **Leaf correlation (lc).** Positions are taken from finished self-play games
+  and grouped by turns before the end. Every candidate move is played to the
+  end of the game on the true state, with one playout seed shared by all
+  siblings, under sampled Heuristics 1 with ε = 0.25 uniform moves. lc is
+  the fraction of samples where all siblings produce the same winner.
+- **Bias (b).** The mean of |2p − 1|, where p is the actor's win rate across a
+  sample's siblings.
+- **Disambiguation (df).** From each seat's side, how often an opponent move
+  reveals a hidden hand card, and what share of the opponent's hidden hand at
+  a turn's start is known by the next turn. "Revealed" means
+  `GameState.revealedInstances`.
+
+Measured 2026-12-01 on the training deck rotation: 30 games per row, 2
+positions per bucket per game, 6 siblings and 3 seeds, so 180 samples per
+cell. Every playout reached the end of its game.
+
+| Turns before the end | lc, H1 self-play | lc, H2 vs H1 | bias, H1 | bias, H2 |
+|---|---|---|---|---|
+| 0 | 92% | 95% | 96% | 98% |
+| 1 | 82% | 91% | 89% | 95% |
+| 2 | 82% | 83% | 88% | 92% |
+| 3–4 | 77% | 76% | 85% | 84% |
+| 5–8 | 73% | 71% | 84% | 82% |
+| 9–16 | 45% | 62% | 66% | 77% |
+
+| Disambiguation | H1 self-play | H2 vs H1 |
+|---|---|---|
+| opponent moves revealing a hidden hand card | 6% | 5% |
+| hidden hand known by the next turn | 15% | 15% |
+| unidentified cards in the opponent's hand | 7.2 | 7.2 |
+
+**Reading.** Within two turns of the end, MECCG sits in Skat's region
+(lc ≈ 0.8–1.0), where Long et al. found PIMC close to equilibrium play.
+Further out, correlation falls to roughly half to two thirds: early and
+mid-game choices really do decide who wins. Disambiguation is far below Skat's
+df ≈ 0.6. Opponent moves rarely reveal a hand card, so information sets barely
+shrink. Low correlation with slow disambiguation is the region Long et al.
+flag as the one where fusion costs real games. By the plan's B4 rule, that
+argues for scheduling **D1 (tree search done right) earlier** rather than last.
+
+Two caveats. These are proxies, not Long et al.'s exact quantities, which
+they defined on synthetic trees. And the playouts use one stochastic
+heuristic for both seats, so the numbers describe the game as that policy
+plays it.
+
 ## The sequential gate
 
 `gate --sprt` is the promotion test of the AI improvement plan

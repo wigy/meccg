@@ -7,12 +7,12 @@
 
 import { describe, test, expect } from 'vitest';
 import {
-  createGame, reduce, loadCardPool, Alignment, UNKNOWN_SITE, UNKNOWN_CARD, CardStatus, PALLANDO, THE_GREAT_HUNT,
+  createGame, createGameQuickStart, reduce, loadCardPool, Alignment, UNKNOWN_SITE, UNKNOWN_CARD, CardStatus, PALLANDO, THE_GREAT_HUNT,
 } from '@meccg/shared';
 import type {
   GameState, GameConfig, GameAction, PlayerId, CardDefinitionId, CardInstanceId, CompanyId, ViewCard,
 } from '@meccg/shared';
-import { projectPlayerView, projectSpectatorView } from './projection.js';
+import { projectPlayerView, projectReplayView, projectSpectatorView } from './projection.js';
 
 const ALICE = 'p1' as PlayerId;
 const BOB = 'p2' as PlayerId;
@@ -1119,5 +1119,54 @@ describe("The opponent's revealed cards are remembered (revealedInstances)", () 
     expect(revealed.some(c => c.definitionId === BALIN)).toBe(true);
     expect(revealed.some(c => c.instanceId === inSideboard)).toBe(false);
     expect(revealed.some(c => c.instanceId === onGuard)).toBe(false);
+  });
+});
+
+describe('Movement preview is private to its owner', () => {
+  const QS_RIVENDELL = 'tw-421' as CardDefinitionId; // hero haven
+  const QS_BREE = 'tw-378' as CardDefinitionId; // border-hold, nearest haven Rivendell
+  const QS_LORIEN = 'tw-408' as CardDefinitionId;
+  const quickStart = (): GameState => createGameQuickStart({
+    players: [
+      { id: ALICE, name: 'Alice', alignment: Alignment.Wizard, startingCharacters: [ARAGORN],
+        playDeck: [], siteDeck: [QS_RIVENDELL, QS_BREE], sideboard: [] },
+      { id: BOB, name: 'Bob', alignment: Alignment.Wizard, startingCharacters: [BALIN],
+        playDeck: [], siteDeck: [QS_LORIEN, QS_BREE], sideboard: [] },
+    ],
+    seed: 7,
+  }, pool);
+
+  test('the owner sees a preview for each of their own companies', () => {
+    const state = quickStart();
+    const view = projectPlayerView(state, ALICE);
+    const companyId = state.players[0].companies[0].id as string;
+    expect(Object.keys(view.self.movementPreview ?? {})).toEqual([companyId]);
+    const bree = state.players[0].siteDeck.find(c => c.definitionId === QS_BREE)!;
+    expect(view.self.movementPreview?.[companyId].destinations.some(d => d.instanceId === bree.instanceId)).toBe(true);
+  });
+
+  test("a player's view never carries the opponent's preview", () => {
+    const state = quickStart();
+    const view = projectPlayerView(state, BOB);
+    const aliceCompany = state.players[0].companies[0].id as string;
+    expect(view.self.movementPreview?.[aliceCompany]).toBeUndefined();
+    expect(JSON.stringify(view.opponent)).not.toContain('movementPreview');
+  });
+
+  test('spectator and replay views carry no preview', () => {
+    const state = quickStart();
+    expect(projectSpectatorView(state).self.movementPreview).toBeUndefined();
+    expect(projectReplayView(state, ALICE).self.movementPreview).toBeUndefined();
+  });
+
+  test('no preview during setup', () => {
+    const state = createGame({
+      players: [
+        { id: ALICE, name: 'Alice', alignment: Alignment.Wizard, draftPool: [ARAGORN], playDeck: [], siteDeck: [RIVENDELL], sideboard: [] },
+        { id: BOB, name: 'Bob', alignment: Alignment.Wizard, draftPool: [BALIN], playDeck: [], siteDeck: [RIVENDELL], sideboard: [] },
+      ],
+      seed: 3,
+    }, pool);
+    expect(projectPlayerView(state, ALICE).self.movementPreview).toBeUndefined();
   });
 });

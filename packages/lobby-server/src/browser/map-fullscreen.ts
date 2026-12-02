@@ -21,6 +21,7 @@ import type {
   OpponentCompanyView,
   AgentInPlay,
   OpponentAgentView,
+  GameAction,
 } from '@meccg/shared';
 import { getTitleCharacter } from '@meccg/shared';
 import { getUnderDeepsCoordinates } from './map-under-deeps.js';
@@ -34,6 +35,7 @@ import {
   resolveHomesitePosition,
   resolveSitePosition,
 } from './map-markers.js';
+import { buildPossibleMovesLayer, getPossibleMovesPreference, setPossibleMovesPreference } from './map-movement-preview.js';
 
 /**
  * The scaffolding every full-screen map overlay shares — returned by
@@ -48,6 +50,8 @@ export interface MapOverlay {
   readonly close: () => void;
   /** Redraw the map for the current layer mode (e.g. after a hover change). */
   readonly rerender: () => void;
+  /** The layer button bar, so overlays can add their own layer toggles. */
+  readonly layerBar: HTMLElement;
 }
 
 /**
@@ -174,7 +178,7 @@ export function createMapOverlay(
   });
 
   document.body.appendChild(overlay);
-  return { overlay, inner, close, rerender: renderMap };
+  return { overlay, inner, close, rerender: renderMap, layerBar };
 }
 
 /**
@@ -187,6 +191,10 @@ export function createMapOverlay(
  * @param onPlanMovement - When given and the focused company may declare
  * movement, a "Plan movement" button is shown that closes this overlay and
  * calls back with the company id (the caller opens the destination picker).
+ * @param onAction - When given, a "Possible moves" marker whose destination
+ * has a viable `plan-movement` action right now is clickable and sends it.
+ * @param forcePossibleMoves - Turn the "Possible moves" layer on (and remember
+ * it), e.g. when opened from the discard prompt's Map button.
  */
 export function openFullMap(
   view: PlayerView,
@@ -194,11 +202,28 @@ export function openFullMap(
   cardPool: Readonly<Record<string, CardDefinition>>,
   onSelectCompany: (idx: number) => void,
   onPlanMovement?: (companyId: string) => void,
+  onAction?: (action: GameAction) => void,
+  forcePossibleMoves = false,
 ): void {
-  const { inner, close } = createMapOverlay((mapContainer) => {
+  if (forcePossibleMoves) setPossibleMovesPreference(true);
+  const { inner, close, rerender, layerBar } = createMapOverlay((mapContainer, mode) => {
     // Movement lines (always shown)
     const moveLines = buildMovementLinesLayer(view, cardPool, '0.4');
     if (moveLines) mapContainer.appendChild(moveLines);
+
+    // "Possible moves" for the focused company (server-computed preview),
+    // drawn beneath the company dots so those stay clickable.
+    const focused = view.self.companies[activeCompanyIndex];
+    if (focused && mode === 'surface' && getPossibleMovesPreference()) {
+      const layer = buildPossibleMovesLayer(
+        view,
+        focused.id as string,
+        companyLabel(focused, view, cardPool),
+        cardPool,
+        onAction ? (action) => { close(); onAction(action); } : undefined,
+      );
+      if (layer) mapContainer.appendChild(layer);
+    }
 
     // Dots layer
     const dotsLayer = document.createElement('div');
@@ -283,6 +308,22 @@ export function openFullMap(
       mapContainer.appendChild(badge);
     }
   });
+
+  // "Possible moves" layer toggle, persisted like the movement-picker view.
+  if (view.self.movementPreview) {
+    const movesBtn = document.createElement('button');
+    movesBtn.className = 'map-layer-btn map-layer-btn--toggle';
+    movesBtn.textContent = 'Possible moves';
+    movesBtn.title = 'Show where the focused company could move next Organization phase';
+    const syncMovesBtn = () => movesBtn.classList.toggle('map-layer-btn--active', getPossibleMovesPreference());
+    syncMovesBtn();
+    movesBtn.addEventListener('click', () => {
+      setPossibleMovesPreference(!getPossibleMovesPreference());
+      syncMovesBtn();
+      rerender();
+    });
+    layerBar.appendChild(movesBtn);
+  }
 
   // "Plan movement" — switch this overlay into the destination picker for
   // the focused company when it may declare movement right now.
