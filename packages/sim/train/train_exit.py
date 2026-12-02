@@ -242,6 +242,7 @@ def evaluate(net, examples, global_width, prior_width, batch_size):
     value_hit = value_n = 0
     value_sq = 0.0
     value_rows = 0
+    searched_hit = searched_n = 0
     with torch.no_grad():
         for start in range(0, len(examples), batch_size):
             batch = examples[start : start + batch_size]
@@ -271,6 +272,9 @@ def evaluate(net, examples, global_width, prior_width, batch_size):
                 if z != 0:
                     value_n += 1
                     value_hit += int((float(v[i]) > 0) == (z > 0))
+                    if d["q"]:
+                        searched_n += 1
+                        searched_hit += int((float(v[i]) > 0) == (z > 0))
     net.train()
     return {
         "q_rmse_tsd": math.sqrt(sq_err / max(weight_sum, 1e-9)),
@@ -281,6 +285,7 @@ def evaluate(net, examples, global_width, prior_width, batch_size):
         "h1_top1_best": h1_hit / top_n if top_n and prior_width else float("nan"),
         "value_sign": value_hit / value_n if value_n else float("nan"),
         "value_mse": value_sq / value_rows if value_rows else float("nan"),
+        "value_sign_searched": searched_hit / searched_n if searched_n else float("nan"),
     }
 
 
@@ -324,8 +329,15 @@ def main():
     if not examples:
         raise SystemExit("no usable decisions (no completed games?)")
     games = sorted({d["game"] for d, _, _ in examples})
-    random.shuffle(games)
-    held = set(games[: max(1, int(len(games) * args.holdout))]) if len(games) > 1 else set()
+    # Hold out the same games of each file whatever else is loaded, so adding
+    # a file (say, value-only outcome games) leaves the other files' holdout
+    # unchanged and runs stay comparable.
+    held = set()
+    for file_index in sorted({g // 1_000_000 for g in games}):
+        in_file = [g for g in games if g // 1_000_000 == file_index]
+        random.Random(args.seed * 1009 + file_index).shuffle(in_file)
+        if len(in_file) > 1:
+            held.update(in_file[: max(1, int(len(in_file) * args.holdout))])
     train = [e for e in examples if e[0]["game"] not in held]
     test = [e for e in examples if e[0]["game"] in held]
     global_width = header["globalWidth"]
@@ -366,7 +378,7 @@ def main():
             m = evaluate(net, test, global_width, prior_width, args.batch)
             line += (f" | holdout q-rmse {m['q_rmse_tsd']:.2f} TSD, pair order {m['pair_order']:.3f} "
                      f"({m['pairs']}), top-1 best {m['top1_best']:.3f} ({m['informative']}), "
-                     f"value sign {m['value_sign']:.3f}, value mse {m['value_mse']:.3f}")
+                     f"value sign {m['value_sign']:.3f} (searched {m['value_sign_searched']:.3f}), value mse {m['value_mse']:.3f}")
             if prior_width:
                 line += f", H1 pick top-1 {m['h1_top1_best']:.3f}"
         print(f"epoch {epoch + 1}/{args.epochs}: {line}")
