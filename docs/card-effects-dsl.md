@@ -21286,3 +21286,36 @@ second copy on the same target ("Cannot be duplicated on a given Dragon").
 { "type": "duplication-limit", "scope": "target", "max": 1 },
 { "type": "dragon-hoard", "freeItemsByRotation": [1, 2, 3] }
 ```
+
+### 94. `progress-on-site-entry` + `discard-self-when-ally-leaves` (Padding Feet)
+
+```json
+{ "type": "play-window", "phase": "site" },
+{ "type": "play-target", "target": "character", "filter": { "$and": [
+  { "company.sameSiteOpponentHeroRaces": { "$includes": "hobbit" } },
+  { "company.characterCount": 1 },
+  { "$or": [
+    { "$and": [{ "target.skills": { "$includes": "scout" } }, { "company.allyCount": 0 }] },
+    { "$and": [{ "company.allyCount": 1 }, { "company.allyNames": { "$includes": "Stinker" } }] }
+  ] }
+] } },
+{ "type": "discard-self-when-ally-leaves", "allyName": "Stinker" },
+{ "type": "progress-on-site-entry", "condition": { "site.opponentHeroRaces": { "$includes": "hobbit" } } },
+{ "type": "play-flag", "flag": "no-auto-untap" },
+{ "type": "storable-at", "siteTypes": ["haven"], "requiresInverted": true, "marshallingPoints": 3 }
+```
+
+- **`progress-on-site-entry`** — when the bearer's company enters its site
+  during a site phase and `condition` holds, the card goes untapped → tapped,
+  or tapped → inverted. Fires at most once per site phase, never in the site
+  phase the card was played in. Condition context: `site.name`,
+  `site.opponentHeroRaces`, `bearer.race`, `bearer.skills`.
+- **`discard-self-when-ally-leaves`** — at play, binds the card to the named
+  ally in the bearer's company (if present); the card is discarded once that
+  ally leaves the company.
+- Site-phase character `play-target` filters can read `company.characterCount`,
+  `company.allyCount`, `company.allyNames` and
+  `company.sameSiteOpponentHeroRaces` (races in opponent hero companies at a
+  site of the same name).
+- `storable-at` `requiresInverted` / `requiresTapped` also apply to cards borne
+  by a character.

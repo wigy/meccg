@@ -12,6 +12,7 @@
  * helpers from this module to push entries onto the chain stack.
  */
 
+import { bindItemToCompanyAlly } from './site-entry-progress.js';
 import type { GameState, GameAction, PlayerId, PlayerState, CardInstance, CardInstanceId, CardDefinitionId, ChainState, ChainEntry, ChainEntryPayload, ChainRestriction, Company, CreatureKeyingMatch, DeferredPassive, CombatState, CreatureCard, PendingEffect, CancelReturnToOriginAction, CounterCancelAttackAction, SiteInPlay } from '../index.js';
 import type { HavenJumpOffer, PostAttackEffect, StrikeAssignment } from '../types/state-combat.js';
 import { nextStrikePhase } from './combat-strike.js';
@@ -2875,6 +2876,9 @@ function resolvePermanentEvent(
     } else {
       logDetail(`Attaching "${def?.name ?? card.definitionId}" to character ${targetCharId as string} (${isResource ? 'items' : 'hazards'})`);
       working = placeMove('in-play-on-character');
+      // discard-self-when-ally-leaves (Padding Feet as-96): bind the card to
+      // the named ally in the bearer's company, if any, at play time.
+      if (isResource) working = bindItemToCompanyAlly(working, targetCharId, card.instanceId);
     }
   } else {
     // General permanent event — add to cardsInPlay. Site-targeting permanent
