@@ -16905,6 +16905,29 @@ and `revealNewSiteActions` (`legal-actions/movement-hazard.ts`) lifts the region
 half of the Balrog lock and caps region paths at that same allowance. Used by
 Out He Sprang (ba-71).
 
+### 52-2. `deny-opponent-wizardhaven`
+
+Bars every *other* Fallen-wizard player from using the Wizardhaven
+(`fallen-wizard-site`) card for the named location while the carrying card is
+in play under its controller.
+
+| Field | Required | Description |
+|-------|----------|-------------|
+| `site` | yes | Printed name of the location whose Wizardhaven card is barred. |
+
+```json
+{ "type": "deny-opponent-wizardhaven", "site": "Isengard" }
+```
+
+Behaviour (`wizardhavenUseDenied` in `reducer-utils.ts`): only cards in an
+*opponent's* `cardsInPlay` count, so the controller keeps using their own
+Wizardhaven; hero and minion printings of the same location stay usable. The
+check drops the barred Wizardhaven from movement destinations
+(`planMovementActions`, both site-deck and sibling-company candidates) and from
+the sites a character may be brought into play at (`findPlayableSites`). Used by
+The Fortress of Isen (wh-68) and Fortress of the Towers (wh-69): "Other
+Fallen-wizards may not use the Wizardhaven [{H}] card for Isengard."
+
 ### 53. `site-item-trap`
 
 Carried by a hazard **permanent-event** attached to a site (via
@@ -21139,6 +21162,16 @@ every movement/hazard phase. Mechanics live in `engine/held-creature.ts`.
   "apply": { "type": "hold-creature-if-strike-not-defeated" } }
 { "type": "held-creature-attack" }
 ```
+
+**Variant — `hold-creature-if-character-eliminated` (Bring Our Curses Home
+dm-48).** Same holder mechanics, but the settlement at attack end is keyed on
+the whole attack: if **no** character was eliminated by the attack (no strike
+with `result: 'eliminated'`) the card is discarded; otherwise the creature's
+card is placed with it. If the creature was defeated it is not available and
+the card is discarded. The card's `play-target` uses
+`targetScope: "defending-company"`, so during the `resolve-strike` window it
+may be played on any matching character of the defending company, not only
+the one facing the current strike.
 
 ### 91. Character-targeted `multi-strike-allowance` / `post-attack-check` / `return-to-hand-at-end-of-turn` add-constraints (Skin-changer)
 

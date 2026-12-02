@@ -39,7 +39,9 @@ import {
   CardStatus,
   handCardId, charIdAt, dispatch, resolveChain,
   expectCharStatus, expectInDiscardPile, RESOURCE_PLAYER,
+  attachHazardToChar, HAZARD_PLAYER,
 } from '../test-helpers.js';
+import { recomputeDerived } from '../../engine/recompute-derived.js';
 import type {
   CardDefinitionId,
   CardInstanceId,
@@ -50,6 +52,9 @@ import { computeLegalActions } from '../../engine/legal-actions/index.js';
 import { addConstraint, enqueueResolution } from '../../engine/pending.js';
 
 const DRAGON_SICKNESS = 'td-18' as CardDefinitionId;
+const LURE_OF_THE_SENSES = 'tw-60' as CardDefinitionId; // +2 CP corruption card
+const LURE_OF_NATURE = 'tw-58' as CardDefinitionId;     // +2 CP corruption card
+const LURE_OF_EXPEDIENCE = 'tw-57' as CardDefinitionId; // +2 CP corruption card
 
 describe('Halfling Strength (tw-253)', () => {
   beforeEach(() => resetMint());
@@ -589,7 +594,10 @@ describe('Halfling Strength (tw-253)', () => {
     // Regression: handleDeclareCorruptionCheck used to resolve the check
     // immediately whenever no company mate could tap for +1 support, closing
     // the window before a lone hobbit's Halfling Strength could ever be played.
-    const base = buildTestState({
+    // Bilbo carries three Lures (CP 6 vs his +4 check modifier) so his check
+    // can actually fail — a check that cannot fail resolves immediately with
+    // no window at all.
+    const built = buildTestState({
       activePlayer: PLAYER_1,
       phase: Phase.FreeCouncil,
       players: [
@@ -597,6 +605,9 @@ describe('Halfling Strength (tw-253)', () => {
         { id: PLAYER_2, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand: [], siteDeck: [MINAS_TIRITH] },
       ],
     });
+    let base = attachHazardToChar(built, RESOURCE_PLAYER, BILBO, LURE_OF_THE_SENSES, HAZARD_PLAYER);
+    base = attachHazardToChar(base, RESOURCE_PLAYER, BILBO, LURE_OF_EXPEDIENCE, HAZARD_PLAYER);
+    base = recomputeDerived(attachHazardToChar(base, RESOURCE_PLAYER, BILBO, LURE_OF_NATURE, HAZARD_PLAYER));
     const bilboId = charIdAt(base, RESOURCE_PLAYER);
 
     const fcState: FreeCouncilPhaseState = {

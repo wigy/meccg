@@ -4853,7 +4853,7 @@
         "type": "play-target",
         "target": "character",
         "filter": {
-          "target.race": "wizard"
+          "target.race": { "$in": ["wizard", "fallen-wizard"] }
         }
       },
       {

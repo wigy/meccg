@@ -1228,3 +1228,44 @@ describe('a hazard event that does nothing to the company it is played on', () =
     expect(hazardsModule.evaluate(play, context)!.expectedTsd).toBeGreaterThan(0);
   });
 });
+
+describe('a hazard event placed on a faction (Trouble on All Borders)', () => {
+  // Bug 66fd10f3ac59d274: the AI played two Trouble on All Borders on a
+  // minion opponent's own minion factions — attacks that only ever detain
+  // them — while its own hero factions were in play. The card stays on the
+  // faction, so it does not remove it; and its attack "is detainment if the
+  // company and faction are both minion or both hero".
+  function troubleScores() {
+    const { view, cardPool, standing } = position();
+    const trouble = { instanceId: 'test-toab', definitionId: 'as-40' };
+    const minionFaction = { instanceId: 'test-hillmen', definitionId: 'le-269', status: 'untapped' };
+    const heroFaction = { instanceId: 'test-rangers', definitionId: 'tw-310', status: 'untapped' };
+    const patched = {
+      ...view,
+      self: { ...view.self, hand: [...view.self.hand, trouble], cardsInPlay: [...view.self.cardsInPlay, heroFaction] },
+      opponent: { ...view.opponent, alignment: 'ringwraith', cardsInPlay: [...view.opponent.cardsInPlay, minionFaction] },
+    } as unknown as PlayerView;
+    const score = (target: string) => hazardsModule.evaluate({
+      type: 'play-hazard',
+      player: view.self.id,
+      cardInstanceId: trouble.instanceId,
+      targetCompanyId: view.opponent.companies[0].id,
+      targetFactionInstanceId: target,
+    } as unknown as GameAction, {
+      view: patched, cardPool, legalActions: [], tunables: DEFAULT_TUNABLES, standing,
+    });
+    return { onMinion: score(minionFaction.instanceId), onHero: score(heroFaction.instanceId) };
+  }
+
+  test('is not priced as taking the faction out of play', () => {
+    const { onMinion } = troubleScores();
+    expect(onMinion).not.toBeNull();
+    expect(JSON.stringify(onMinion!.rationale)).not.toContain('out of play');
+  });
+
+  test('prefers a faction whose attack is a real one against a minion opponent', () => {
+    const { onMinion, onHero } = troubleScores();
+    expect(JSON.stringify(onMinion!.rationale)).toContain('only detain');
+    expect(onHero!.expectedTsd).toBeGreaterThan(onMinion!.expectedTsd);
+  });
+});

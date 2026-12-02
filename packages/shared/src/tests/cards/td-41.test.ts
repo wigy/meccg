@@ -49,6 +49,7 @@
  * | 8 | A lone character's company gets a separate extra M/H phase        | IMPLEMENTED |
  * | 9 | After all M/H phases the char may rejoin (merge) his company      | IMPLEMENTED |
  * | 10| Declining the rejoin keeps the company separate (flags cleared)  | IMPLEMENTED |
+ * | 11| NOT playable outside an attack (M/H play-hazards, no combat)     | IMPLEMENTED |
  *
  * Playable: YES
  */
@@ -62,7 +63,7 @@ import {
   viableActions, dispatch, executeAction,
   findCharInstanceId, companyIdAt, handCardId,
 } from '../test-helpers.js';
-import { Phase, Alignment, Race } from '../../index.js';
+import { Phase, Alignment, Race, reduce } from '../../index.js';
 import type {
   GameState, CombatState, CardDefinitionId, CardInstanceId,
   MovementHazardPhaseState, PlayHazardAction, PendingResolution,
@@ -131,6 +132,31 @@ describe('Left Behind (td-41)', () => {
     const struck = findCharInstanceId(base, RESOURCE_PLAYER, ARAGORN);
     const state: GameState = { ...base, phaseState: makeMHState({ activeCompanyIndex: 0 }), combat: combatState(base, struck, 4) };
     expect(viableActions(state, PLAYER_2, 'play-hazard')).toHaveLength(0);
+  });
+
+  test('NOT playable during movement/hazard play-hazards when no attack is in progress', () => {
+    // Regression (game mwsmwjkt-07k1o0, seq 745): Left Behind was played on a
+    // character of a company moving Bree → Rivendell with no combat at all.
+    const base = buildTestState({
+      phase: Phase.Organization,
+      activePlayer: PLAYER_1,
+      players: [
+        { id: PLAYER_1, companies: [{ site: RIVENDELL, characters: [ARAGORN, LEGOLAS], destinationSite: MORIA }], hand: [], siteDeck: [MINAS_TIRITH] },
+        { id: PLAYER_2, alignment: Alignment.Wizard, companies: [{ site: LORIEN, characters: [] }], hand: [LEFT_BEHIND], siteDeck: [MINAS_TIRITH] },
+      ],
+    });
+    const state: GameState = { ...base, phaseState: makeMHState({ activeCompanyIndex: 0 }), combat: null };
+    const cardId = handCardId(state, HAZARD_PLAYER);
+
+    const offered = viableActions(state, PLAYER_2, 'play-hazard')
+      .filter(a => (a.action as PlayHazardAction).cardInstanceId === cardId);
+    expect(offered).toHaveLength(0);
+
+    // A direct dispatch is rejected too — the card stays in hand.
+    const legolasId = findCharInstanceId(base, RESOURCE_PLAYER, LEGOLAS);
+    const result = reduce(state, { type: 'play-hazard', player: PLAYER_2, cardInstanceId: cardId, targetCompanyId: companyIdAt(state, RESOURCE_PLAYER), targetCharacterId: legolasId });
+    expect(result.error).toBeDefined();
+    expect(result.state.players[HAZARD_PLAYER].hand.some(c => c.instanceId === cardId)).toBe(true);
   });
 
   test('NOT offered on a Wizard character (Gandalf excluded)', () => {

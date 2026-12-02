@@ -28,13 +28,13 @@ import { describe, test, expect, beforeEach } from 'vitest';
 import {
   PLAYER_1, PLAYER_2,
   ARAGORN, LEGOLAS, GIMLI, BILBO,
-  LITTLE_SNUFFLER, CONCEALMENT, STEALTH,
+  LITTLE_SNUFFLER, CONCEALMENT, STEALTH, ORC_PATROL,
   RIVENDELL, LORIEN, MORIA, MINAS_TIRITH,
   buildTestState, resetMint, makeMHState, buildSitePhaseState,
-  resolveChain,
+  resolveChain, playCreatureHazardAndResolve, viableActions,
   handCardId, companyIdAt, charIdAt, dispatch, expectInPile, RESOURCE_PLAYER, HAZARD_PLAYER,
 } from '../test-helpers.js';
-import { computeLegalActions, Phase, SiteType } from '../../index.js';
+import { computeLegalActions, Phase, SiteType, RegionType } from '../../index.js';
 import type { CardInstanceId } from '../../index.js';
 import { addConstraint } from '../../engine/pending.js';
 
@@ -554,5 +554,55 @@ describe('Little Snuffler (dm-108)', () => {
     const bodyAction = bodyActions.find(a => a.viable && a.action.type === 'body-check-roll');
     expect(bodyAction).toBeDefined();
     expect((bodyAction!.action as { need?: number }).need).toBe(9);
+  });
+  test('REGRESSION: Concealment cannot cancel a later attack after an undefeated Little Snuffler (bug report: game mx4sddof-fcqi69, seq 150)', () => {
+    // Bug report: "Could use concealment". Two Little Snuffler attacks were not
+    // defeated in the M/H phase, leaving deny-scout-resources on the company,
+    // yet the defender played Concealment ("Scout only") to cancel a later
+    // creature attack in the same M/H phase. The constraint was only enforced
+    // in the Site phase and never in the combat cancel-attack window.
+    const base = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.MovementHazard,
+      recompute: true,
+      players: [
+        { id: PLAYER_1, companies: [{ site: MORIA, characters: [ARAGORN] }], hand: [CONCEALMENT], siteDeck: [MINAS_TIRITH] },
+        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand: [ORC_PATROL], siteDeck: [RIVENDELL] },
+      ],
+    });
+    const mhState = makeMHState({
+      activeCompanyIndex: 0,
+      resolvedSitePath: [RegionType.Wilderness],
+      resolvedSitePathNames: ['Hithaeglir'],
+      destinationSiteType: SiteType.RuinsAndLairs,
+      destinationSiteName: 'Moria',
+    });
+    const stateAtMH = { ...base, phaseState: mhState };
+    const companyId = companyIdAt(stateAtMH, RESOURCE_PLAYER);
+
+    const constrained = addConstraint(stateAtMH, {
+      source: 'fake-creature' as CardInstanceId,
+      sourceDefinitionId: LITTLE_SNUFFLER,
+      scope: { kind: 'turn' },
+      target: { kind: 'company', companyId },
+      kind: { type: 'deny-scout-resources' },
+    });
+
+    const orcPatrolId = handCardId(constrained, HAZARD_PLAYER);
+    const combatState = playCreatureHazardAndResolve(
+      constrained, PLAYER_2, orcPatrolId, companyId,
+      { method: 'region-type', value: 'wilderness' },
+    );
+    expect(combatState.combat).not.toBeNull();
+
+    // Aragorn is an untapped scout, but Concealment requires a scout → denied.
+    expect(viableActions(combatState, PLAYER_1, 'cancel-attack')).toHaveLength(0);
+
+    // Control: without the constraint, Concealment is offered.
+    const unconstrained = playCreatureHazardAndResolve(
+      stateAtMH, PLAYER_2, orcPatrolId, companyId,
+      { method: 'region-type', value: 'wilderness' },
+    );
+    expect(viableActions(unconstrained, PLAYER_1, 'cancel-attack')).toHaveLength(1);
   });
 });
