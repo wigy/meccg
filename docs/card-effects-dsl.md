@@ -11421,6 +11421,15 @@ Fields:
   "shadow-hold": "Orcs" }`). A site type absent from the map falls back to the
   attack entry's printed `creatureType`. Applied to the first attack and every
   `remainingAttacks` entry so the whole sequence shares the resolved race.
+- `creatureTypeFromSiteAutoAttack: boolean` — copy every triggered attack's
+  creature type from the **first automatic-attack** of the active company's
+  current site, at play time (Seize Prisoners le-227: "attack type as first
+  automatic-attack at site"). A site with no automatic-attack keeps the
+  printed `creatureType`.
+- `keepMandatory: boolean` — the post-attack keep is compulsory: while any
+  eligible character is untapped, the `select-card-bearer` resolution offers
+  no `pass` decline (Seize Prisoners le-227: "Otherwise, tap a character in
+  the company"). Absent → the optional "you may tap" keep of Rescue Prisoners.
 
 **Restricting the keep target.** After the attacks, the bearer offered by the
 `select-card-bearer` resolution honours the card's `play-target: character`

@@ -3035,8 +3035,19 @@ export function selectCardBearerActions(
     });
   }
 
-  // Always offer a pass so the player can decline and discard the card
-  actions.push({ action: { type: 'pass', player: actor }, viable: true });
+  // Offer a pass so the player can decline and discard the card ("you may
+  // tap 1 character", Rescue Prisoners tw-315) — unless the card's keep is
+  // mandatory (`keepMandatory`, Seize Prisoners le-227: "Otherwise, tap a
+  // character in the company"), in which case the decline is withheld while
+  // at least one eligible bearer exists.
+  const keepMandatory = sourceDef
+    ? getCardEffects(sourceDef).some(e => e.type === 'trigger-attack-on-play' && e.keepMandatory === true)
+    : false;
+  if (keepMandatory && actions.length > 0) {
+    logDetail(`select-card-bearer: "${cardLabel}" keep is mandatory — no decline offered (${actions.length} eligible bearer(s))`);
+  } else {
+    actions.push({ action: { type: 'pass', player: actor }, viable: true });
+  }
 
   return actions;
 }
