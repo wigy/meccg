@@ -71,6 +71,16 @@ export interface ConsideredAction {
   readonly weight: number;
 }
 
+/** Root statistics of one searched decision; see {@link AgentDecision.search}. */
+export interface RootSearchStats {
+  readonly unit: 'tsd';
+  readonly actions: readonly GameAction[];
+  /** Mean playout value per action; -Infinity when it has no valid playout. */
+  readonly means: readonly number[];
+  /** Playouts per action. */
+  readonly counts: readonly number[];
+}
+
 /**
  * An agent's decision: the chosen action plus, optionally, the full weighted
  * candidate list and a free-form note. The extras feed the decision log and
@@ -97,6 +107,14 @@ export interface AgentDecision {
    * ordering is meaningful and the differences are not".
    */
   readonly weightUnit?: 'tsd';
+  /**
+   * Raw root statistics of a search that decided this move: per searched
+   * candidate, its mean playout value (in `unit`) and its playout count.
+   * Absent when the move was not searched (forced, or delegated to a
+   * fallback). Training reads these as soft Q targets (item C1 of
+   * specs/2026-12-01-ai-player-improvement-plan.md), never the chosen move.
+   */
+  readonly search?: RootSearchStats;
   /** Optional free-form remark about the reasoning (shown in transcripts). */
   readonly note?: string;
 }

@@ -140,7 +140,7 @@ interface Tally {
  * replacing it. The fallback's own pick is always included, so the agent can
  * never do worse than "the fallback's move was not even considered".
  */
-function shortlist(
+export function shortlist(
   context: AgentContext,
   fallback: Agent,
   limit: number,
@@ -401,6 +401,12 @@ export function createMcAgent(options: McAgentOptions = {}): Agent {
         // units, and mislabelling those would let a consumer subtract H1's
         // weight soup as though it were score.
         weightUnit: 'tsd',
+        search: {
+          unit: 'tsd',
+          actions,
+          means: tallies.map(meanOf),
+          counts: tallies.map(t => t.count),
+        },
         // The reported weights are TSD *above the worst candidate* (see
         // buildConsidered), not absolute TSD — say so, or a watcher reads
         // the ranking as a score differential it is not.

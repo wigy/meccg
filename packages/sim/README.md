@@ -29,7 +29,8 @@ npm run replay -w @meccg/sim -- path/to/replay.jsonl [--verify] [--steps] [--qui
 Available agents: `random` (uniform over viable actions), `heuristic` (the
 "Smart-AI" strategy, lifted from the text client into `src/ai/`), `h2`
 (Heuristics 2, see below), `mc` (flat Monte-Carlo rollouts over the real
-reducer, see below), `bc` and `search` (learned policies).
+reducer, see below), `bc` and `search` (learned policies), and `apprentice`
+(the expert-iteration Q network, see `train/README.md`).
 
 `mc` takes `/`-separated keys: `rollouts`, `candidates`, `turns`, `decisions`,
 `ms`, `jobs`, `sites`, `fallback`, and `alloc`. `alloc=halving` spends the same
