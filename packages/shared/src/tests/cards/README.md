@@ -6,7 +6,7 @@
 
 | Total Cards | Certified | Remaining | Progress |
 |:-----------:|:---------:|:---------:|:--------:|
-| 1444 | 1444 | 0 | 100.0% |
+| 1445 | 1445 | 0 | 100.0% |
 
 ## Category Breakdown
 
@@ -15,7 +15,7 @@
 | AS | 135 | 135 | 100.0% |
 | BA | 101 | 101 | 100.0% |
 | DM | 163 | 163 | 100.0% |
-| LE | 353 | 353 | 100.0% |
+| LE | 354 | 354 | 100.0% |
 | TD | 156 | 156 | 100.0% |
 | TW | 431 | 431 | 100.0% |
 | WH | 105 | 105 | 100.0% |
@@ -557,6 +557,7 @@
 | le-142 | Thrice Outnumbered | — | 11 | ☑ |
 | le-143 | Tidings of Bold Spies | — | 7 | ☑ |
 | le-146 | Veils Flung Away | — | 15 | ☑ |
+| le-147 | Waiting Shadow | — | 9 | ☑ |
 | le-148 | Wake of War | — | 7 | ☑ |
 | le-149 | Weariness of the Heart | — | 4 | ☑ |
 | le-150 | Webs of Fear & Treachery | — | 13 | ☑ |

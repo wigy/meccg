@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.250.0 — 2026-12-02
+
+Waiting Shadow Falls
+
+### Cards
+
+- Waiting Shadow (le-147) certified: taps an untapped Orc, Troll or Man of the defender's choice in the target company, or any one character while Doors of Night is in play (#3598)
+
+### Game Engine
+
+- New `company-tap-one-character` hazard short-event effect, reusing the Stench of Mordor tap-one-character resolution with an optional per-character filter (#3598)
+- Company play-target filters gain `target.untappedRaces` and `inPlay` context, so race- and Doors of Night-conditional company targeting is expressed in the DSL (#3598)
+
+### Documentation
+
+- README project status and card test progress refreshed
+
 ## 0.249.0 — 2026-12-02
 
 Smarter Influence and Click-to-Target Events
