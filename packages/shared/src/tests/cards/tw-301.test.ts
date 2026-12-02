@@ -71,6 +71,7 @@ const FAR_SIGHT = 'tw-238' as CardDefinitionId;       // "Sage only" resource ev
 const RINGLORE = 'tw-318' as CardDefinitionId;        // "Sage only" resource event
 const DESPAIR_OF_THE_HEART = 'tw-27' as CardDefinitionId; // hazard-event, keywords: ["corruption"]
 const BANE_OF_ITHIL_STONE = 'tw-13' as CardDefinitionId;  // hazard-event, eventType "permanent", bare in cardsInPlay
+const UVATHA_THE_HORSEMAN = 'tw-107' as CardDefinitionId; // dual creature/permanent-event Nazgûl
 
 const OPPONENT_BANE_INSTANCE = 'p2-bane' as CardInstanceId;
 const OPPONENT_BANE: CardInPlay = {
@@ -274,6 +275,22 @@ describe('Palantír of Osgiliath (tw-301)', () => {
     const pending = after.pendingResolutions.filter(r => r.actor === PLAYER_1);
     expect(pending.length).toBe(1);
     expect(pending[0].kind.type).toBe('corruption-check');
+  });
+
+  test('can discard a Nazgûl played as a permanent-event (Ûvatha the Horseman)', () => {
+    const uvathaInstance = 'p2-uvatha' as CardInstanceId;
+    const uvatha: CardInPlay = {
+      instanceId: uvathaInstance,
+      definitionId: UVATHA_THE_HORSEMAN,
+      status: CardStatus.Untapped,
+    };
+    const state = buildOrgState({ opponentCardsInPlay: [uvatha] });
+    const actions = grantActions(state, 'osgiliath-discard-hazard-permanent-event');
+    expect(actions.map(a => a.targetCardId)).toEqual([uvathaInstance]);
+
+    const after = dispatch(state, actions[0]);
+    expect(after.players[HAZARD_PLAYER].cardsInPlay).toHaveLength(0);
+    expect(after.players[HAZARD_PLAYER].discardPile.some(c => c.instanceId === uvathaInstance)).toBe(true);
   });
 
   // ── Effect 4: tap to duplicate Amon Sûl's ability (look at opponent's hand) ──
