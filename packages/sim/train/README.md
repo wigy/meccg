@@ -175,3 +175,39 @@ Gen 0 is not good enough to run inside the search (C2) yet.
 - ONNX was deliberately skipped for now: the net is ~35k parameters, so a
   hand-mirrored TS forward pass is simpler than carrying `onnxruntime-node`
   plus Python `onnx` wheels. Revisit when the net grows (P4+).
+
+### Lever 2: how noisy are the targets?
+
+`npm run target-noise` searches the same position twice with independent
+random streams and compares the two root statistics. Pair agreement over the
+pairs both searches tell apart is the ceiling for the apprentice's holdout
+pair order. The search cannot order a pair more consistently against itself
+than that. The positions are 193 states from Heuristics 1 self-play over the
+train rotation (40 games, seed 3000, up to 5 per game), all at 8 candidates:
+
+| expert | flat | best agrees | pair agrees | retest ties | s/search |
+|---|---|---|---|---|---|
+| flat, 16 rollouts (gen 0) | 53.4% | 74.4% | 69.2% | 28.5% | 3.97 |
+| flat, 64 | 47.7% | 78.2% | 76.1% | 9.5% | 13.22 |
+| flat, 16, B2 playouts | 49.2% | 66.3% | 71.8% | 18.2% | 3.17 |
+| **flat, 64, B2 playouts** | 45.6% | 66.7% | **76.4%** | **7.3%** | **6.66** |
+| halving, 16, B2 playouts | 46.1% | 61.5% | 66.1% | 14.0% | 3.09 |
+| halving, 64, B2 playouts | 42.5% | 62.2% | 69.4% | 10.1% | 11.75 |
+| flat, 16, 2 turns, B2 playouts | 27.5% | 49.3% | 60.7% | 15.4% | 3.74 |
+| flat, 32, 2 turns, B2 playouts | 23.3% | 56.1% | 64.8% | 12.4% | 7.11 |
+
+B2 playouts are `policy=sample/eps=0.25`. A tie for best counts as agreeing
+on the best, which flatters the tie-prone uniform searches in that column.
+
+- **Gen 0's targets were noisy.** A second search orders only 69% of pairs
+  the same way and ties 28% of the pairs the first one split.
+- **Flat samples are structure, not noise.** A quarter of the budget or four
+  times the budget leaves about half the positions flat at a one-turn
+  horizon. Only a longer horizon reduces that, and two turns make every
+  target noisier.
+- **Halving is a good player and a poor teacher.** It stops sampling the
+  candidates it drops early, so their means stay noisy, and it never
+  measures the gap between them precisely. Its retest agreement is below
+  flat allocation at the same budget.
+- **The step-2 expert** is `mc:rollouts=64/candidates=8/turns=1/policy=sample/eps=0.25`.
+  It is as reliable as flat 64 with uniform playouts at half the cost.
