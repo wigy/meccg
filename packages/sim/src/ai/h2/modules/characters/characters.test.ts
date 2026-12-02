@@ -19,6 +19,7 @@ import { testMarshallingPoints, testWinProbModel } from '../../test-support.js';
 import { loadScenario, scenarioView } from '../../scenario-store.js';
 import { loadWinProbModel } from '../../core/winprob.js';
 import { charactersModule } from './characters.js';
+import { musterDispersesExposure } from '../../services/organization.js';
 
 const SCORER = 'tw-scorer';
 const CHEAP = 'tw-cheap';
@@ -185,6 +186,92 @@ describe('the general influence reserve (off by default)', () => {
     const evaluation = charactersModule.evaluate(play(SCORER), context)!;
     expect(evaluation.expectedTsd).toBeLessThan(0);
     expect(JSON.stringify(evaluation.rationale)).toContain('not played');
+  });
+});
+
+describe('whose influence a played character goes under', () => {
+  /** Engine-shaped play of a hand card under `controlledBy`. */
+  function playUnder(definitionId: string, controlledBy: string): GameAction {
+    return {
+      type: 'play-character', characterInstanceId: `card-${definitionId}`, atSite: 'site-1', controlledBy,
+    } as unknown as GameAction;
+  }
+
+  /** The fixture with a 3-MP faction already in play. */
+  function withFactionInPlay(context: ModuleContext): ModuleContext {
+    (context.view.self as unknown as { cardsInPlay: unknown[] }).cardsInPlay
+      .push({ instanceId: 'faction-1', definitionId: FACTION });
+    return context;
+  }
+
+  test('a follower play beats the same character under general influence when nothing needs the holder', () => {
+    const context = contextWith(BALANCED, BALANCED, 4, 'general');
+    const general = charactersModule.evaluate(playUnder(CHEAP, 'general'), context)!;
+    const follower = charactersModule.evaluate(playUnder(CHEAP, 'held-1'), context)!;
+    expect(follower.utility).toBeGreaterThan(general.utility);
+    expect(follower.expectedTsd - general.expectedTsd).toBeCloseTo(DEFAULT_TUNABLES.followerPlayTsd, 9);
+    expect(JSON.stringify(follower.rationale)).toContain('whose influence holds him');
+  });
+
+  test('a general-influence play that crowds out a waiting MP character costs the headroom', () => {
+    // 8 of 20 free fits Elrond (mind 8); the hobbit under general influence
+    // leaves 7 and blocks him, under the leader's direct influence it does not.
+    const context = contextWith(BALANCED, BALANCED, 12, 'general');
+    const general = charactersModule.evaluate(playUnder(CHEAP, 'general'), context)!;
+    const follower = charactersModule.evaluate(playUnder(CHEAP, 'held-1'), context)!;
+    expect(follower.expectedTsd - general.expectedTsd).toBeGreaterThan(DEFAULT_TUNABLES.followerPlayTsd);
+  });
+
+  test('a general-influence play that exposes a faction to Muster Disperses costs the exposure', () => {
+    // A hand with no MP character, so the headroom term is silent and only
+    // the exposure separates the variants.
+    const context = withFactionInPlay(contextWith(BALANCED, BALANCED, 12, 'general'));
+    const self = context.view.self as unknown as { hand: { definitionId: string }[] };
+    self.hand = self.hand.filter(card => card.definitionId === CHEAP);
+    const general = charactersModule.evaluate(playUnder(CHEAP, 'general'), context)!;
+    const follower = charactersModule.evaluate(playUnder(CHEAP, 'held-1'), context)!;
+    expect(follower.expectedTsd - general.expectedTsd).toBeGreaterThan(DEFAULT_TUNABLES.followerPlayTsd);
+    expect(JSON.stringify(general.rationale)).toContain('Muster Disperses');
+  });
+
+  test('the general-influence variant wins when the holder must keep his influence for a committed faction', () => {
+    const base = contextWith(BALANCED, BALANCED, 4, 'general');
+    (base.view.self.hand as unknown as { instanceId: string; definitionId: string }[])
+      .push({ instanceId: `card-${FACTION}`, definitionId: FACTION });
+    const commitment: Commitment = {
+      turn: base.view.turnNumber,
+      plans: [{
+        id: `factions/card-${FACTION}@${SITE}`,
+        module: 'factions',
+        goal: {
+          label: 'influence Rangers of the North at Test Hold',
+          source: 'faction',
+          mp: 3,
+          cardInstanceId: `card-${FACTION}` as unknown as never,
+          siteDefinitionId: SITE,
+        },
+        payoffTsd: 3,
+        deadline: base.view.turnNumber + 6,
+        requirements: [],
+        steps: [],
+      }],
+      dropped: [],
+    };
+    const context = { ...base, commitment };
+    const general = charactersModule.evaluate(playUnder(CHEAP, 'general'), context)!;
+    const follower = charactersModule.evaluate(playUnder(CHEAP, 'held-1'), context)!;
+    expect(general.utility).toBeGreaterThan(follower.utility);
+  });
+
+  test('Muster Disperses exposure falls as unused general influence rises, and is gone at 9', () => {
+    const context = withFactionInPlay(contextWith(BALANCED, BALANCED));
+    const exposure = (free: number): number =>
+      musterDispersesExposure(context.view, context.cardPool, context.standing, DEFAULT_TUNABLES, free);
+    expect(exposure(0)).toBeGreaterThan(0);
+    for (let free = 0; free < 12; free++) expect(exposure(free + 1)).toBeLessThanOrEqual(exposure(free));
+    expect(exposure(9)).toBe(0);
+    expect(musterDispersesExposure(context.view, context.cardPool, context.standing,
+      withTunable(DEFAULT_TUNABLES, 'giExposureWeight', 0), 0)).toBe(0);
   });
 });
 
