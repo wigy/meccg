@@ -4590,7 +4590,7 @@ function playHazardsActionsForCompany(
             // so the overlap is identical and only the derived keys differ.
             if (playTarget.filter && siteDef && isSiteCard(siteDef)) {
               const siteCtx = {
-                ...buildSiteFilterContext(state, siteDef, destSiteInstanceId),
+                ...buildSiteFilterContext(state, siteDef, destSiteInstanceId, true),
                 ...sitePlayTargetContext(state, siteDef),
               };
               if (!matchesCondition(playTarget.filter, siteCtx)) {
