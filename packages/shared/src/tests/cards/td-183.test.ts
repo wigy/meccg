@@ -34,7 +34,8 @@
  *  - Rule 1: the shared `item-play-site` DSL effect (hoard-keyword filter).
  *  - Rule 2: `stat-modifier` `direct-influence` +2.
  *  - Rules 3-4: a new `grant-action` (`restore-item`) with cost
- *    `{ discard: "named-stored-card", discardCardName: "Reforging" }` and
+ *    `{ discard: "named-stored-card", discardCardName: "Reforging",
+ *    placeWithSource: true }` (the Reforging stays in play bound to the item) and
  *    apply `restore-item`, which flags the item's `ItemInPlay.restored`.
  *    A paired `restored-item-stats` effect then overrides the item's printed
  *    marshalling/corruption points once that flag is set
@@ -210,7 +211,7 @@ describe('Horn of Defiance (td-183)', () => {
     expect(offered).toBe(false);
   });
 
-  test('activating discards the stored Reforging and marks the item restored, updating its marshalling/corruption points', () => {
+  test('activating places the stored Reforging with the item and marks it restored, updating its marshalling/corruption points', () => {
     const base = buildTestState({
       activePlayer: PLAYER_1,
       phase: Phase.Organization,
@@ -242,9 +243,10 @@ describe('Horn of Defiance (td-183)', () => {
     const item = aragorn.items.find(i => i.definitionId === HORN_OF_DEFIANCE);
     expect(item?.restored).toBe(true);
 
-    // The stored Reforging is gone from the kill pile and discarded.
+    // The stored Reforging leaves the kill pile and is placed with the item.
     expect(after.players[RESOURCE_PLAYER].killPile.some(c => c.definitionId === REFORGING)).toBe(false);
-    expect(after.players[RESOURCE_PLAYER].discardPile.some(c => c.definitionId === REFORGING)).toBe(true);
+    expect(after.players[RESOURCE_PLAYER].discardPile.some(c => c.definitionId === REFORGING)).toBe(false);
+    expect(after.players[RESOURCE_PLAYER].cardsInPlay.find(c => c.definitionId === REFORGING)?.attachedToItem).toBe(item?.instanceId);
 
     // After restoring: 3 MP / 2 CP replace the printed 1 / 1.
     expect(after.players[RESOURCE_PLAYER].marshallingPoints.item).toBe(3);
