@@ -211,3 +211,22 @@ on the best, which flatters the tie-prone uniform searches in that column.
   flat allocation at the same budget.
 - **The step-2 expert** is `mc:rollouts=64/candidates=8/turns=1/policy=sample/eps=0.25`.
   It is as reliable as flat 64 with uniform playouts at half the cost.
+
+#### The step-2 export: cleaner targets, no measurable gain
+
+The same 200 seeds were exported with the step-2 expert, with B2 playouts
+for the cheap search too. That gave 25,982 samples. The flat share fell from
+47.5% to 39.6%, because sampled-heuristic playouts reach the horizon more
+often. Same trainer settings as lever 1 (12 epochs, prior input):
+
+| | lever 1 (flat 16) | step 2 (flat 64, B2) |
+|---|---|---|
+| holdout top-1 best / H1 pick | 49.6% / 41.8% | 44.6% / 42.2% |
+| holdout pair order | 56.1% | 56.0% |
+| gate vs Heuristics 1 (`@8`, gainer) | −107 [−181, −41] | **−89 [−159, −25]**, H0 after 46 pairs, 34W–57L–1D |
+
+The holdout columns are measured against different targets, so only the gate
+compares them. The two gates overlap almost entirely. Cleaner targets did
+not move the apprentice measurably. The noise was real, but it was not what
+held the apprentice back. The likelier limit is what one-turn targets can
+say at all, and how much 200 games can teach a 27k-parameter net.
