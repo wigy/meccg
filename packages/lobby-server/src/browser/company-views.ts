@@ -203,7 +203,7 @@ export function renderSingleView(
           setFocusedCompanyId(view.self.companies[idx]?.id ?? null);
           setSavedFocusedCompanyId(view.self.companies[idx]?.id ?? null);
           rerender();
-        }, (companyId) => openMovementMap(view, cardPool, companyId, lastOnAction));
+        }, (companyId) => openMovementMap(view, cardPool, companyId, lastOnAction), lastOnAction);
       });
     }
   };

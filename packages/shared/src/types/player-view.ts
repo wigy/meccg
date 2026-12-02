@@ -242,6 +242,49 @@ export interface SelfView {
   readonly deckExhaustionCount: number;
   /** This player's most recent dice roll, or null before the first roll. */
   readonly lastDiceRoll: TwoDiceSix | null;
+  /**
+   * Informational movement preview: for each of this player's companies, the
+   * destinations it could declare movement to in an Organization phase if
+   * nothing changed in between. Computed server-side from the same rules as
+   * `plan-movement` (see `computeCompanyMovementPreview`) so the client never
+   * re-implements reachability. Only ever sent to the owning player — it is
+   * derived from the private site deck. Absent for spectator/replay views.
+   */
+  readonly movementPreview?: Readonly<Record<string, CompanyMovementPreview>>;
+}
+
+/**
+ * How a previewed destination would be reached: printed starter movement,
+ * region movement, Under-deeps / Deep Mines movement, or a special movement
+ * granted by a card (Gwaihir, Eagle-mounts, Paths of the Dead, sea crossings).
+ */
+export type MovementPreviewType = 'starter' | 'region' | 'under-deeps' | 'special';
+
+/** One destination in a company's {@link SelfView.movementPreview}. */
+export interface MovementPreviewEntry {
+  /** Definition ID of the destination site card. */
+  readonly siteDefinitionId: CardDefinitionId;
+  /** Instance ID of the site card that would be used (site deck or in play). */
+  readonly instanceId: CardInstanceId;
+  /** How the destination would be reached. */
+  readonly movementType: MovementPreviewType;
+  /** For region movement: number of consecutive regions travelled. */
+  readonly regionDistance?: number;
+  /** Whether the site card comes from the site deck or is already in play. */
+  readonly source: 'site-deck' | 'in-play';
+}
+
+/**
+ * Movement preview for one company. `note` explains a turn-scoped gate that
+ * currently prevents declaring any of the listed moves (e.g. an unpaid
+ * movement tax or a stationary lock) — the destinations are still listed so
+ * the player can plan ahead.
+ */
+export interface CompanyMovementPreview {
+  /** Reachable destinations, in the same order `plan-movement` offers them. */
+  readonly destinations: readonly MovementPreviewEntry[];
+  /** Human-readable reason the moves are currently blocked, if any. */
+  readonly note?: string;
 }
 
 // ---- Combined player view ----
