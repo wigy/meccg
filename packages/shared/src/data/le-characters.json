@@ -2092,8 +2092,19 @@
     "marshallingCategory": "character",
     "corruptionModifier": 0,
     "homesite": "Any Dark-hold",
-    "effects": [],
-    "text": "Discard on a body check result of 7 or 8. -1 to all corruption checks."
+    "discardBodyCheck": [
+      7,
+      8
+    ],
+    "effects": [
+      {
+        "type": "check-modifier",
+        "check": "corruption",
+        "value": -1
+      }
+    ],
+    "text": "Discard on a body check result of 7 or 8. -1 to all corruption checks.",
+    "certified": "2026-12-02"
   },
   {
     "cardType": "minion-character",
