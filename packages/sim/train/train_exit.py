@@ -18,6 +18,11 @@ an architecture constant.
 - **Auxiliary heads** predict the game's outcome, each seat's final
   marshalling points by category, and the game length (KataGo found
   auxiliary targets speed learning up).
+- **Heuristics 1's prior is an input** when the export carries one
+  (`priorWidth` in the header): its weight share, tie flag and rank for each
+  candidate join the candidate's features. The targets are still playout
+  values, so the net learns where the heuristic is wrong rather than
+  copying it.
 - **Generations aggregate**: `--data` takes several files, and `--init`
   warm-starts from earlier weights instead of training from scratch.
 
@@ -77,8 +82,9 @@ DIM_PRESETS = {
 class ExitNet(nn.Module):
     """Action-in Q network with value and auxiliary heads."""
 
-    def __init__(self, content, action_types, global_width, dims):
+    def __init__(self, content, action_types, global_width, dims, prior_width=0):
         super().__init__()
+        self.prior_width = prior_width
         d_card, d_type, d_zone, d_ent, d_glob, d_state, d_cand, d_score = dims
         # The content table is data, not a parameter: the TS side rebuilds it
         # from the card pool, and the self-test proves the two agree.
@@ -89,7 +95,7 @@ class ExitNet(nn.Module):
         self.ent_lin = nn.Linear(d_zone + 2 * d_card + len(ENTITY_NUMERIC_COLS), d_ent)
         self.glob_lin = nn.Linear(global_width, d_glob)
         self.torso = nn.Linear(d_ent + d_glob, d_state)
-        self.cand_lin = nn.Linear(d_type + d_card + len(CAND_NUMERIC_COLS), d_cand)
+        self.cand_lin = nn.Linear(d_type + d_card + len(CAND_NUMERIC_COLS) + prior_width, d_cand)
         self.q1 = nn.Linear(d_state + d_cand, d_score)
         self.q2 = nn.Linear(d_score, 1)
         self.value1 = nn.Linear(d_state + global_width, d_score // 2)
@@ -111,13 +117,15 @@ class ExitNet(nn.Module):
         g = F.relu(self.glob_lin(glob))
         return F.relu(self.torso(torch.cat([g, pooled], dim=1)))
 
-    def forward(self, glob, entities, entity_mask, candidates):
-        """-> q [B,C] in [-1,1], value [B] in [-1,1], aux [B,AUX_WIDTH]."""
+    def forward(self, glob, entities, entity_mask, candidates, prior):
+        """-> q [B,C] in [-1,1], value [B] in [-1,1], aux [B,AUX_WIDTH].
+        `prior` [B,C,prior_width] is Heuristics 1's opinion of each candidate
+        (an input, never a target); width 0 when the net does not read it."""
         state = self.encode_state(glob, entities, entity_mask)
         act = self.emb_type(candidates[:, :, CAND_TYPE_COL].long())
         refs = self.cards(candidates[:, :, CAND_REF_COLS]).mean(dim=2)
         nums = candidates[:, :, CAND_NUMERIC_COLS]
-        cand = F.relu(self.cand_lin(torch.cat([act, refs, nums], dim=2)))
+        cand = F.relu(self.cand_lin(torch.cat([act, refs, nums, prior], dim=2)))
         expanded = state.unsqueeze(1).expand(-1, cand.shape[1], -1)
         q = torch.tanh(self.q2(F.relu(self.q1(torch.cat([expanded, cand], dim=2))))).squeeze(2)
         head_in = torch.cat([state, glob], dim=1)
@@ -151,7 +159,7 @@ def load_dataset(paths):
         if header is None:
             header = file_header
         else:
-            for key in ("featureSpecVersion", "vocabHash", "cardContentVersion"):
+            for key in ("featureSpecVersion", "vocabHash", "cardContentVersion", "priorWidth", "priorVersion"):
                 if file_header.get(key) != header.get(key):
                     raise SystemExit(f"{path}: {key} differs from {paths[0]}")
         for d in decisions:
@@ -169,7 +177,7 @@ def load_dataset(paths):
     return header, examples
 
 
-def collate(batch, global_width):
+def collate(batch, global_width, prior_width):
     size = len(batch)
     max_e = max(1, max(len(d["entities"]) for d, _, _ in batch))
     max_c = max(len(d["candidates"]) for d, _, _ in batch)
@@ -177,6 +185,7 @@ def collate(batch, global_width):
     entities = torch.zeros(size, max_e, ENTITY_WIDTH)
     entity_mask = torch.zeros(size, max_e)
     candidates = torch.zeros(size, max_c, CAND_WIDTH)
+    prior = torch.zeros(size, max_c, prior_width)
     target = torch.zeros(size, max_c)
     weight = torch.zeros(size, max_c)
     value = torch.zeros(size)
@@ -189,13 +198,16 @@ def collate(batch, global_width):
             entity_mask[i, : ents.shape[0]] = 1.0
         cands = torch.tensor(d["candidates"])
         candidates[i, : cands.shape[0]] = cands
+        if prior_width:
+            p = torch.tensor(d["prior"])
+            prior[i, : p.shape[0]] = p
         total = sum(count for _, _, count in d["q"])
         for index, mean, count in d["q"]:
             target[i, index] = max(-1.0, min(1.0, mean / Q_SCALE))
             weight[i, index] = count / total
         value[i] = z
         aux[i] = torch.tensor(a)
-    return glob, entities, entity_mask, candidates, target, weight, value, aux
+    return glob, entities, entity_mask, candidates, prior, target, weight, value, aux
 
 
 def q_losses(q, target, weight):
@@ -207,20 +219,22 @@ def q_losses(q, target, weight):
     return plain.mean(), centred.mean()
 
 
-def evaluate(net, examples, global_width, batch_size):
+def evaluate(net, examples, global_width, prior_width, batch_size):
     """Holdout diagnostics. Q error in TSD; on decisions whose searched
     candidates differ in value, how often the net orders a pair the way the
-    search did and picks the search's best. These describe the fit only —
+    search did and picks the search's best. With a prior, `h1_top1_best` is
+    the same hit rate for Heuristics 1's own pick: the bar a reranker has to
+    clear. These describe the fit only —
     whether the apprentice plays better is a gate's question."""
     net.eval()
     sq_err = weight_sum = 0.0
-    pairs = agree = top_n = top_hit = 0
+    pairs = agree = top_n = top_hit = h1_hit = 0
     value_hit = value_n = 0
     with torch.no_grad():
         for start in range(0, len(examples), batch_size):
             batch = examples[start : start + batch_size]
-            glob, ents, emask, cands, target, weight, value, _ = collate(batch, global_width)
-            q, v, _ = net(glob, ents, emask, cands)
+            glob, ents, emask, cands, prior, target, weight, value, _ = collate(batch, global_width, prior_width)
+            q, v, _ = net(glob, ents, emask, cands, prior)
             sq_err += float((weight * (q - target) ** 2).sum()) * Q_SCALE ** 2
             weight_sum += float(weight.sum())
             for i, (d, z, _) in enumerate(batch):
@@ -237,6 +251,9 @@ def evaluate(net, examples, global_width, batch_size):
                     pick = max(searched, key=lambda s: float(q[i, s[0]]))[0]
                     top_n += 1
                     top_hit += int(dict(searched)[pick] == best)
+                    if prior_width:
+                        h1_pick = max(searched, key=lambda s: d["prior"][s[0]][0])[0]
+                        h1_hit += int(dict(searched)[h1_pick] == best)
                 if z != 0:
                     value_n += 1
                     value_hit += int((float(v[i]) > 0) == (z > 0))
@@ -247,6 +264,7 @@ def evaluate(net, examples, global_width, batch_size):
         "pairs": pairs,
         "top1_best": top_hit / top_n if top_n else float("nan"),
         "informative": top_n,
+        "h1_top1_best": h1_hit / top_n if top_n and prior_width else float("nan"),
         "value_sign": value_hit / value_n if value_n else float("nan"),
     }
 
@@ -295,14 +313,16 @@ def main():
     train = [e for e in examples if e[0]["game"] not in held]
     test = [e for e in examples if e[0]["game"] in held]
     global_width = header["globalWidth"]
+    prior_width = header.get("priorWidth", 0)
     content = torch.tensor(header["cardContent"], dtype=torch.float32)
     dims = DIM_PRESETS[args.dims]
-    net = ExitNet(content, header["actionTypeCount"], global_width, dims)
+    net = ExitNet(content, header["actionTypeCount"], global_width, dims, prior_width)
     if args.init:
         load_init(net, args.init)
     params = sum(p.numel() for p in net.parameters())
     print(f"data: {len(examples)} decisions from {len(games)} games "
-          f"({len(train)} train / {len(test)} holdout); net '{args.dims}', {params} parameters")
+          f"({len(train)} train / {len(test)} holdout); net '{args.dims}', {params} parameters, "
+          f"prior width {prior_width}")
 
     optimizer = torch.optim.Adam(net.parameters(), lr=args.lr)
     for epoch in range(args.epochs):
@@ -310,8 +330,9 @@ def main():
         totals = [0.0, 0.0, 0.0, 0.0]
         batches = 0
         for start in range(0, len(train), args.batch):
-            glob, ents, emask, cands, target, weight, value, aux = collate(train[start : start + args.batch], global_width)
-            q, v, a = net(glob, ents, emask, cands)
+            glob, ents, emask, cands, prior, target, weight, value, aux = collate(
+                train[start : start + args.batch], global_width, prior_width)
+            q, v, a = net(glob, ents, emask, cands, prior)
             plain, centred = q_losses(q, target, weight)
             value_loss = F.mse_loss(v, value)
             aux_loss = F.mse_loss(a, aux)
@@ -325,10 +346,12 @@ def main():
         line = " ".join(f"{name} {total / max(batches, 1):.4f}"
                         for name, total in zip(("q", "rank", "value", "aux"), totals))
         if test:
-            m = evaluate(net, test, global_width, args.batch)
+            m = evaluate(net, test, global_width, prior_width, args.batch)
             line += (f" | holdout q-rmse {m['q_rmse_tsd']:.2f} TSD, pair order {m['pair_order']:.3f} "
                      f"({m['pairs']}), top-1 best {m['top1_best']:.3f} ({m['informative']}), "
                      f"value sign {m['value_sign']:.3f}")
+            if prior_width:
+                line += f", H1 pick top-1 {m['h1_top1_best']:.3f}"
         print(f"epoch {epoch + 1}/{args.epochs}: {line}")
 
     # Self-test: a few real examples and this network's outputs on them.
@@ -337,10 +360,11 @@ def main():
     self_test = []
     with torch.no_grad():
         for d, _, _ in picks:
-            glob, ents, emask, cands, *_ = collate([(d, 0.0, [0.0] * AUX_WIDTH)], global_width)
-            q, v, a = net(glob, ents, emask, cands)
+            glob, ents, emask, cands, prior, *_ = collate([(d, 0.0, [0.0] * AUX_WIDTH)], global_width, prior_width)
+            q, v, a = net(glob, ents, emask, cands, prior)
             self_test.append({
                 "global": d["global"], "entities": d["entities"], "candidates": d["candidates"],
+                **({"prior": d["prior"]} if prior_width else {}),
                 "q": [round(float(x), 6) for x in q[0]], "value": round(float(v[0]), 6),
                 "aux": [round(float(x), 6) for x in a[0]],
             })
@@ -355,6 +379,8 @@ def main():
         "actionTypeCount": header["actionTypeCount"],
         "globalWidth": global_width,
         "contentWidth": int(content.shape[1]),
+        "priorWidth": prior_width,
+        "priorVersion": header.get("priorVersion"),
         "qScale": Q_SCALE,
         "dims": {"preset": args.dims, "values": list(dims)},
         "trainedOn": {"files": args.data, "decisions": len(examples), "games": len(games),

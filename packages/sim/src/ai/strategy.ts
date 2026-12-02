@@ -72,7 +72,7 @@ export function sampleWeighted(weighted: WeightedAction[], random: () => number 
  * floating-point rounding created and hand the decision to whichever candidate
  * the legal-action list happened to list first.
  */
-const TIE_TOLERANCE = 1e-9;
+export const TIE_TOLERANCE = 1e-9;
 
 /**
  * Pick the highest-weighted action, breaking ties uniformly at random.

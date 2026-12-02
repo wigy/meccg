@@ -93,6 +93,14 @@ npm run gate -w @meccg/sim -- --challenger apprentice:apprentice-g1.json \
   stats, skills, race, keywords and card-effect DSL primitives. The net maps
   a row to a card vector with one linear layer, so an unseen card borrows
   from cards it resembles.
+- **Heuristics 1's prior is an input.** Each sample carries, per candidate,
+  Heuristics 1's weight over the decision's largest weight, a tie-with-best
+  flag and its rank (`heuristicPrior` in `src/exit-data.ts`). The net reads
+  them next to the candidate's own features, so it has to learn a correction
+  to the heuristic, not a ranking from scratch. The targets stay playout
+  values: nothing is copied from the heuristic's choice. The holdout report
+  adds `H1 pick top-1`, the rate at which Heuristics 1's own pick is the
+  search's best: the bar the apprentice has to clear.
 - **Losses.** Count-weighted squared error on Q (TSD / 30), the same error
   with each decision's mean removed (the ranking term), and auxiliary heads
   for the outcome, both seats' final MP by category, and the game length.
