@@ -32,6 +32,59 @@ Available agents: `random` (uniform over viable actions), `heuristic` (the
 reducer, see below), `bc` and `search` (learned policies), and `apprentice`
 (the expert-iteration Q network, see `train/README.md`).
 
+`mc` takes `/`-separated keys: `rollouts`, `candidates`, `turns`, `decisions`,
+`ms`, `jobs`, `sites`, `fallback`, and `alloc`. `alloc=halving` spends the same
+`rollouts × candidates` playouts by **Sequential Halving**: ⌈log₂ K⌉ phases,
+each keeping the better half of the candidates by mean. All candidates in a
+round still share one world and one playout seed (common random numbers).
+Round-robin stays the default. Halving is ignored under an `ms` budget, which
+has no fixed budget to split.
+
+`alloc=decomposed` searches **every** forward action rather than a
+heuristic-ranked shortlist, in levels: action type → card → action. Each level
+runs Sequential Halving over its groups, and a group's value is the pooled mean
+of all its members' playouts, so "play card X" is judged on all of X's targets
+together. The total budget is the same `rollouts × candidates` playouts.
+`candidates` caps the groups per level, ranked by the fallback's weights, and
+the fallback's own pick always survives the cap. A level also narrows to as
+many groups as its share of the budget can afford. This mode runs serially even
+with `jobs`. Measured on one game each at `rollouts=4/candidates=4/turns=1`
+against the round-robin agent, decomposed cost about 96 ms per decision and
+halving about 103 ms, so equal playouts is close to equal wall-clock.
+
+Gate result (2026-12-01, train rotation, gainer SPRT [0, 30]): decomposed
+against the halving champion, both at 4 rollouts × 4 candidates, **failed**.
+H0 was accepted after 50 pairs at **−78 Elo [−143, −18]** (score 39.0%,
+39W–61L, no failures). The likely reason is the budget. Sixteen playouts
+split across three levels leave about five per level, too few to separate
+groups, while halving spends all sixteen on Heuristics 1's top four. The
+MTG result this item followed was measured at far larger budgets. The mode
+stays opt-in. It is worth retrying only at budgets where each level gets
+dozens of playouts.
+
+`policy=heuristic|sample` replaces the uniform playout policy with Heuristics 1:
+`heuristic` plays its argmax and `sample` samples from its weights. `eps=ε`
+mixes in a uniform move with probability ε. For example,
+`policy=sample/eps=0.25` is the spec's lead B2 candidate. Measured over 156
+playouts from 39 positions (one-turn horizon): a heuristic step costs about the
+same as a uniform one (~1 ms, dominated by computing legal actions). Far fewer
+playouts end on the cycle guard instead of reaching the horizon:
+
+| policy | ms/rollout | horizon | cycle guard |
+|---|---|---|---|
+| uniform | 28.8 | 83 | 73 |
+| `sample`, ε = 0.25 | 28.1 | 116 | 38 |
+| `heuristic` | 26.5 | 123 | 31 |
+
+Gate result (2026-12-02, train rotation, gainer SPRT [0, 30]):
+`policy=sample/eps=0.25` with halving, against plain halving, both at 4
+rollouts × 4 candidates, **passed**. H1 was accepted after 140 pairs at
+**+51 Elo [+14, +90]** (score 57.3%, 156W–115L–9D, no failures, 2.0 h).
+Pentanomial 19/4/73/5/39. It scored above 50% in 7 of the 10 deck matchups. Since a
+heuristic playout step costs no more than a uniform one, the gain is free in
+wall-clock. Sampled-heuristic rollouts become the champion's default
+candidate for the next items.
+
 ## The sequential gate
 
 `gate --sprt` is the promotion test of the AI improvement plan
