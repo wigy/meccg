@@ -103,6 +103,55 @@ npm run gate -w @meccg/sim -- --challenger apprentice:apprentice-g1.json \
   is the lever if the share stays that high.
 - The weights carry a self-test that `src/agents/apprentice-agent.ts`
   replays on load, as the BC weights do.
+- **The raw agent mirrors the search.** Views the exporting search hands to
+  Heuristics 1 (mid-chain, combat, pending effects) carry no targets, so the
+  apprentice hands them over too. `apprentice:path@8` also ranks only
+  Heuristics 1's top 8 forward moves, the shortlist the search scored.
+
+### Generation 0: built, gated, and far behind
+
+Export: 200 self-play games of `mc:rollouts=16/candidates=8/turns=1` (cheap
+`2×4` on the other 75% of decisions), train rotation, seed 1000. All 200
+completed (25.9 turns on average). They gave **26,130 samples** in 3 h 47 min
+on 8 nice-19 jobs, which shared the CPU with a gate for the first 2.5 h.
+**47.5%** of samples are flat (every candidate the same value). On the rest,
+the best and worst candidates differ by a median of only 0.75 TSD.
+
+Training (12 epochs, `full` net, 27k parameters, 93 s on CPU), holdout by
+game:
+
+| metric | apprentice | random pick |
+|---|---|---|
+| top-1 best (non-flat) | 46.5% | 36.5% |
+| pair order (non-flat) | 55.5% | 50% |
+| Q RMSE | 2.30 TSD | — |
+| value sign | 64% | 50% |
+
+The value head overfits from epoch 5 on: train loss keeps falling while the
+holdout sign accuracy does not improve. Two hundred outcomes are too few.
+
+Gates against Heuristics 1 (train rotation, duplicate pairs):
+
+| challenger | test | result |
+|---|---|---|
+| `apprentice:g0` (all forward moves, before delegation) | non-regression | **−417 [−858, −289]**, H0 after 21 pairs |
+| `apprentice:g0@8` (H1 shortlist + delegation) | gainer | **−368 [−655, −250]**, H0 after 21 pairs, 4W–37L–1D |
+
+The search that produced the targets is about +200 against Heuristics 1
+(§ *Flat Monte-Carlo* in the package README). Its distilled ranking, even
+confined to Heuristics 1's own top 8, plays far worse than Heuristics 1's own
+argmax. A 10-point top-1 edge over a random pick is not enough to beat a prior
+that is already better than random. The next levers, in order:
+
+1. **Give the net the prior.** Add Heuristics 1's weight for each candidate as
+   an input feature. The targets stay playout values, so nothing is cloned,
+   and the net only has to learn a correction. Gate it as a reranker.
+2. **Less noisy targets.** Sixteen playouts per candidate leave a 0.75 TSD
+   median spread inside the noise. Raise the full search to 32–64 rollouts on
+   fewer decisions, or use halving with the B2 policy.
+3. **More games for the value head** before C2 relies on it.
+
+Gen 0 is not good enough to run inside the search (C2) yet.
 
 ## Notes
 

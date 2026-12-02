@@ -38,6 +38,9 @@ import {
 } from '../features/index.js';
 import type { CardVocab, StateFeatures, ActionFeatures } from '../features/index.js';
 import { forwardActions } from '../ai/regress.js';
+import { isDeterminizableView } from '../search/determinize.js';
+import { shortlist } from './mc-agent.js';
+import { createHeuristicAgent } from './heuristic-agent.js';
 import { createCycleGuard } from '../cycle-guard.js';
 import { viewSignature } from '../state-signature.js';
 
@@ -272,24 +275,42 @@ export function loadApprenticeModel(
   return model;
 }
 
+/** Options of {@link createApprenticeAgent}. */
+export interface ApprenticeAgentOptions {
+  /**
+   * Rank only Heuristics 1's top `maxCandidates` forward moves, the
+   * shortlist the exporting search scored (its `candidates`). Unset ranks
+   * every forward move, most of which the net has never seen a target for.
+   */
+  readonly maxCandidates?: number;
+}
+
 /**
  * Creates the raw apprentice agent: the legal, forward-moving candidate with
- * the highest Q. A per-game cycle guard redirects it off a costless loop the
- * way it does for Heuristics 1.
+ * the highest Q. Views the exporting search delegated (mid-chain, combat,
+ * pending effects) go to Heuristics 1 the same way, since the net has no
+ * targets for them. A per-game cycle guard redirects it off a costless loop
+ * the way it does for Heuristics 1.
  */
-export function createApprenticeAgent(weightsPath: string): Agent {
+export function createApprenticeAgent(weightsPath: string, options: ApprenticeAgentOptions = {}): Agent {
   let model: ApprenticeModel | null = null;
   let modelPool: Readonly<Record<string, CardDefinition>> | null = null;
   let vocab: CardVocab | null = null;
   const cycleGuard = createCycleGuard();
+  const fallback = createHeuristicAgent();
+  const maxCandidates = options.maxCandidates;
 
   return {
     name: 'apprentice',
     startGame(): void {
       cycleGuard.reset();
+      fallback.startGame?.();
     },
     chooseAction(context: AgentContext): AgentDecision {
       if (context.legalActions.length === 1) return { action: context.legalActions[0], note: 'forced' };
+      // The search that produced the targets hands these views to
+      // Heuristics 1, so the net has never seen a target for them.
+      if (!isDeterminizableView(context.view)) return fallback.chooseAction(context);
       if (model === null || modelPool !== context.cardPool) {
         model = loadApprenticeModel(weightsPath, context.cardPool);
         modelPool = context.cardPool;
@@ -300,7 +321,9 @@ export function createApprenticeAgent(weightsPath: string): Agent {
       const out = apprenticeForward(model, state, actions);
 
       const qOf = new Map<GameAction, number>(context.view.legalActions.map((e, i) => [e.action, out.q[i]]));
-      const forward = forwardActions(context.legalActions);
+      const forward = maxCandidates === undefined
+        ? forwardActions(context.legalActions)
+        : shortlist(context, fallback, maxCandidates);
       const signature = viewSignature(context.view);
       const pool = cycleGuard.allow(signature, forward.length > 0 ? forward : context.legalActions);
       let best = pool[0];

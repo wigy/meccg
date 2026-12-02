@@ -21,7 +21,7 @@ import {
   buildCardVocab, buildCardContentTable, cardContentVector, CARD_CONTENT_NAMES, CARD_CONTENT_WIDTH,
 } from './features/index.js';
 import { loadApprenticeModel, runApprenticeSelfTest, createApprenticeAgent } from './agents/apprentice-agent.js';
-import { createMcAgent } from './agents/mc-agent.js';
+import { createMcAgent, shortlist } from './agents/mc-agent.js';
 import { createHeuristicAgent } from './agents/heuristic-agent.js';
 import { rootTargets } from './exit-data.js';
 import { playGame } from './runner.js';
@@ -74,6 +74,25 @@ describe('the apprentice network', () => {
     // The runner ends the game as an engine error if an agent returns an
     // action outside the legal set.
     expect(run.result.outcome === 'completed' || run.result.outcome === 'decision-limit').toBe(true);
+  }, 120_000);
+
+  test('with a candidate cap it picks only from Heuristics 1\'s shortlist', () => {
+    const apprentice = createApprenticeAgent(FIXTURE, { maxCandidates: 2 });
+    const h1 = createHeuristicAgent();
+    let checked = 0;
+    const probe: Agent = {
+      name: 'probe',
+      chooseAction(context: AgentContext): AgentDecision {
+        const decision = apprentice.chooseAction(context);
+        if (decision.considered) {
+          expect(shortlist(context, h1, 2)).toContain(decision.action);
+          checked++;
+        }
+        return decision;
+      },
+    };
+    playGame({ agents: [probe, createHeuristicAgent()], decks: DECKS, seed: 4243, maxDecisions: 200 });
+    expect(checked).toBeGreaterThan(0);
   }, 120_000);
 });
 

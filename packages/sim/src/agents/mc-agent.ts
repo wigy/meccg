@@ -112,7 +112,7 @@ interface Tally {
  * replacing it. The fallback's own pick is always included, so the agent can
  * never do worse than "the fallback's move was not even considered".
  */
-function shortlist(
+export function shortlist(
   context: AgentContext,
   fallback: Agent,
   limit: number,

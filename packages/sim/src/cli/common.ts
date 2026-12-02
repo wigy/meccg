@@ -244,8 +244,14 @@ export function resolveAgent(spec: string): Agent {
     }
     case 'apprentice': {
       // The expert-iteration apprentice's raw argmax (item C1).
-      if (param === undefined) throw new Error('apprentice expects a weights path: apprentice:path/to/weights.json');
-      return createApprenticeAgent(param);
+      // `apprentice:path@8` ranks only Heuristics 1's top 8, as the search
+      // that produced its targets did.
+      if (param === undefined) throw new Error('apprentice expects a weights path: apprentice:path/to/weights.json[@candidates]');
+      const at = param.lastIndexOf('@');
+      if (at < 0) return createApprenticeAgent(param);
+      const maxCandidates = Number(param.slice(at + 1));
+      if (!Number.isInteger(maxCandidates) || maxCandidates < 2) throw new Error(`apprentice: bad candidate count in '${param}'`);
+      return createApprenticeAgent(param.slice(0, at), { maxCandidates });
     }
     case 'bc': {
       if (param === undefined) throw new Error('bc expects a weights path: bc:path/to/weights.json[@temperature|@class]');
