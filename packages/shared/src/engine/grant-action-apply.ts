@@ -165,8 +165,9 @@ function runGrantApply(
 
   // Reforging family of hoard items (Horn of Defiance td-183, Ringil td-184,
   // Belegennon td-185): "A stored Reforging may be placed with this item to
-  // 'restore' it." The cost already discarded the stored Reforging
-  // (`applyCost`'s `discard: "named-stored-card"` branch); this just flags
+  // 'restore' it." The cost already placed the stored Reforging with this
+  // item (`applyCost`'s `discard: "named-stored-card"` + `placeWithSource`
+  // branch — it stays in play, bound via `attachedToItem`); this just flags
   // the source item itself — it stays right where it is, on its bearer.
   if (apply.type === 'restore-item') {
     const itemIdx = char.items.findIndex(i => i.instanceId === ctx.action.sourceCardId);

@@ -1919,6 +1919,21 @@ function recomputePlayer(state: GameState, player: PlayerState, inPlayNames: rea
       mp = addPinnedCardMp(mp, def, card.mpPinned);
       continue;
     }
+    // A stored card placed with an item (a Reforging restoring Ringil td-184
+    // and its hoard-item family) is still worth its stored `storable-at` MP.
+    if (card.placedFromStore) {
+      const storable = getCardEffects(def).find(e => e.type === 'storable-at') as
+        | { type: 'storable-at'; marshallingPoints?: number }
+        | undefined;
+      const value = storable?.marshallingPoints;
+      if (value !== undefined && value !== 0) {
+        const cat = hasMarshallingPoints(def) ? def.marshallingCategory : ('misc' as MarshallingCategory);
+        mp = { ...mp, [cat]: mp[cat] + value };
+      } else {
+        mp = addMP(mp, def, player.alignment);
+      }
+      continue;
+    }
     // Give Welcome to the Unexpected (wh-99): a matching unique non-character
     // card in play (faction / misc permanent-event) scores the override value,
     // taking precedence over its printed / §4-clamped MP.

@@ -735,7 +735,8 @@
         "anyPhase": true,
         "cost": {
           "discard": "named-stored-card",
-          "discardCardName": "Reforging"
+          "discardCardName": "Reforging",
+          "placeWithSource": true
         },
         "apply": {
           "type": "restore-item"
@@ -797,12 +798,7 @@
         "stat": "prowess",
         "value": 5,
         "max": 11,
-        "when": {
-          "$and": [
-            { "bearer.skills": { "$includes": "warrior" } },
-            { "item.restored": true }
-          ]
-        }
+        "when": { "item.restored": true }
       },
       {
         "type": "grant-action",
@@ -810,7 +806,8 @@
         "anyPhase": true,
         "cost": {
           "discard": "named-stored-card",
-          "discardCardName": "Reforging"
+          "discardCardName": "Reforging",
+          "placeWithSource": true
         },
         "apply": {
           "type": "restore-item"
@@ -864,7 +861,8 @@
         "anyPhase": true,
         "cost": {
           "discard": "named-stored-card",
-          "discardCardName": "Reforging"
+          "discardCardName": "Reforging",
+          "placeWithSource": true
         },
         "apply": {
           "type": "restore-item"
