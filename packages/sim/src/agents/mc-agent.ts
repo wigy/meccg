@@ -84,6 +84,15 @@ export interface McAgentOptions {
   readonly timeMs?: number;
   /** Agent used where the determinizer does not apply (default heuristic). */
   readonly fallback?: Agent;
+  /**
+   * Agent whose `considered` weights choose the root shortlist (default: the
+   * fallback). Item C2 of the improvement plan puts the expert-iteration
+   * apprentice here as a root pruner; the fallback still decides the views
+   * the search cannot handle. A given ranker also orders a short list that
+   * needs no cutting, and since tied means keep the earlier candidate, it
+   * breaks every tie.
+   */
+  readonly ranker?: Agent;
   /** Hidden-site policy passed through to the determinizer (default sample). */
   readonly unknownSites?: 'sample' | 'inert';
   /**
@@ -139,17 +148,20 @@ interface Tally {
  * prior: the search refines a competent policy's shortlist instead of
  * replacing it. The fallback's own pick is always included, so the agent can
  * never do worse than "the fallback's move was not even considered".
+ * `alwaysRank` orders even a list short enough to keep whole, so the
+ * ranker's order breaks ties downstream.
  */
 export function shortlist(
   context: AgentContext,
   fallback: Agent,
   limit: number,
+  alwaysRank = false,
 ): readonly GameAction[] {
   // The engine has already marked the candidates that undo this phase's
   // progress. Searching them wastes rollouts on moves that cannot improve the
   // position and lets the agent oscillate — see `ai/regress`.
   const actions = forwardActions(context.legalActions);
-  if (actions.length <= limit) return actions;
+  if (actions.length <= limit && !alwaysRank) return actions;
 
   const decision = fallback.chooseAction(context);
   const weights = new Map<GameAction, number>();
@@ -192,6 +204,7 @@ export function createMcAgent(options: McAgentOptions = {}): Agent {
   const horizonTurns = Math.max(1, options.horizonTurns ?? 2);
   const maxDecisions = Math.max(1, options.maxDecisions ?? horizonTurns * 120);
   const fallback = options.fallback ?? createHeuristicAgent();
+  const ranker = options.ranker ?? fallback;
   const timeMs = options.timeMs;
   const jobs = Math.max(1, options.jobs ?? 1);
   // In time-budget mode with no explicit rollouts, let the budget end the
@@ -221,6 +234,11 @@ export function createMcAgent(options: McAgentOptions = {}): Agent {
       return isDeterminizableView(context.view);
     },
 
+    startGame(): void {
+      fallback.startGame?.();
+      if (ranker !== fallback) ranker.startGame?.();
+    },
+
     chooseAction(context: AgentContext): AgentDecision {
       if (context.legalActions.length === 1) return { action: context.legalActions[0], note: 'forced' };
       if (!isDeterminizableView(context.view)) return fallback.chooseAction(context);
@@ -230,7 +248,7 @@ export function createMcAgent(options: McAgentOptions = {}): Agent {
       const searchDecomposed = decomposed && timeMs === undefined;
       const actions = searchDecomposed
         ? forwardActions(context.legalActions)
-        : shortlist(context, fallback, maxCandidates);
+        : shortlist(context, ranker, maxCandidates, options.ranker !== undefined);
       const view = context.view;
       const searcher: PlayerId = view.self.id;
       const playerIds: [PlayerId, PlayerId] = view.selfIndex === 0

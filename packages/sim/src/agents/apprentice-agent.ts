@@ -344,7 +344,10 @@ export function createApprenticeAgent(weightsPath: string, options: ApprenticeAg
       cycleGuard.taken(signature, best);
       return {
         action: best,
-        considered: context.legalActions.map(action => ({ action, weight: ((qOf.get(action) ?? -1) + 1) / 2 })),
+        // Only the candidates it ranked: with a shortlist cap the net has no
+        // business vouching for moves outside it (it was never trained on
+        // them), and a search that ranks by these weights must not see them.
+        considered: pool.map(action => ({ action, weight: ((qOf.get(action) ?? -1) + 1) / 2 })),
         note: `apprentice Q ${((qOf.get(best) ?? 0) * model.file.qScale).toFixed(2)} TSD, value ${out.value.toFixed(3)}`,
       };
     },

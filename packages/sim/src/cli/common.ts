@@ -98,7 +98,7 @@ function parseMcOptions(param: string | undefined): McAgentOptions {
   const options: {
     rollouts?: number; horizonTurns?: number; maxDecisions?: number;
     maxCandidates?: number; timeMs?: number; jobs?: number;
-    unknownSites?: 'sample' | 'inert'; fallback?: Agent;
+    unknownSites?: 'sample' | 'inert'; fallback?: Agent; ranker?: Agent;
     allocation?: 'round-robin' | 'halving' | 'decomposed';
     rolloutPolicy?: { kind: 'uniform' | 'heuristic' | 'sample'; epsilon?: number };
   } = {};
@@ -106,7 +106,16 @@ function parseMcOptions(param: string | undefined): McAgentOptions {
   // strings (consistent with SIM_JOBS); an explicit jobs= key wins.
   const envJobs = Number(process.env.SIM_MC_JOBS ?? 1) || 1;
   if (envJobs > 1) options.jobs = envJobs;
-  for (const part of param.split('/')) {
+  // `rank=<agent spec>` must come last: its value runs to the end of the
+  // spec, so it may contain '/' (a weights path does).
+  const rankAt = param.startsWith('rank=') ? 0 : param.indexOf('/rank=');
+  if (rankAt >= 0) {
+    const value = param.slice(rankAt + (rankAt === 0 ? 'rank='.length : '/rank='.length));
+    if (value.length === 0) throw new Error('mc rank expects an agent spec, e.g. rank=apprentice:path/to/weights.json@8');
+    options.ranker = resolveAgent(value);
+    param = param.slice(0, rankAt);
+  }
+  for (const part of param.length === 0 ? [] : param.split('/')) {
     const eq = part.indexOf('=');
     if (eq < 0) throw new Error(`mc expects key=value parameters separated by "/", got "${part}"`);
     const key = part.slice(0, eq).trim();
@@ -150,7 +159,7 @@ function parseMcOptions(param: string | undefined): McAgentOptions {
       // Nested specs are not supported: the fallback is itself an agent
       // spec, and allowing commas inside it would break this parser.
       case 'fallback': options.fallback = resolveAgent(value); break;
-      default: throw new Error(`mc: unknown parameter "${key}" — expected rollouts, turns, decisions, candidates, ms, jobs, sites, alloc, policy, eps, fallback`);
+      default: throw new Error(`mc: unknown parameter "${key}" — expected rollouts, turns, decisions, candidates, ms, jobs, sites, alloc, policy, eps, fallback, rank (last)`);
     }
   }
   return options;
