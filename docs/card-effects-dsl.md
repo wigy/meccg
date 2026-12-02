@@ -13090,6 +13090,7 @@ the attack's race (e.g. `{ "attack.race": "Spider" }`).
 | `autoRescue` | no | Auto-rescue spec: `{ bodyCheckModifier, autoRescueThreshold }`. Data-only — not yet wired into the engine (dm-58 does not test it). |
 | `discardRings` | no | When true, ring items are discarded along with the prisoner's other possessions on capture, overriding the default CoE 8.35/3.III.3 rule that lets a prisoner keep its rings. |
 | `untapBodyCheck` | no | `{ modifier }` — at the start of each of the prisoner's untap phases, `enterUntapPhase` (`reducer-untap.ts`) enqueues a `dice-check` (roll 2d6 + `modifier` vs the character's effective body, rolled by the host's owner per CoE 3.I.1) that eliminates the character on failure via the `eliminate-character` dice-check branch. Elimination also drops the character from the host's prisoner bookkeeping (`removePrisonerFromHost`, `reducer-utils.ts`), discarding the (now-empty) host card if it lived only in the `HazardHost` record. Unlike `autoRescue`, surviving has no further effect. |
+| `untapRingDiscardRoll` | no | `{ threshold }` — at the start of each of the prisoner's owner's untap phases, `enterUntapPhase` (`reducer-untap.ts`) enqueues one `dice-check` per ring item (keyword `ring` or subtype `gold-ring`) the prisoner still bears, rolled by the prisoner's own player; a 2d6 result below `threshold` discards that ring (`onFail` `move` from `in-play` to discard). |
 
 ```json
 {
@@ -13101,7 +13102,7 @@ the attack's race (e.g. `{ "attack.race": "Spider" }`).
 }
 ```
 
-Used by Flies and Spiders (dm-58, `autoRescue`) and Spells of the Barrow-wights (dm-90, `discardRings` + `untapBodyCheck`).
+Used by Flies and Spiders (dm-58, `autoRescue`) Spells of the Barrow-wights (dm-90, `discardRings` + `untapBodyCheck`), and Waylaid, Wounded, and Orc-dragged (dm-99, `untapRingDiscardRoll` + three rescue-attacks).
 
 ---
 

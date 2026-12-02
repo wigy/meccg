@@ -562,6 +562,17 @@ function performUntap(state: GameState): GameState {
 }
 
 /**
+ * A ring is any card carrying the `ring` keyword or the `gold-ring` subtype
+ * (mirrors the ring test in `bindPrisoner`, `combat-hazard-play.ts`).
+ */
+function isRingDef(def: ReturnType<typeof defById>): boolean {
+  if (!def) return false;
+  const keywords: readonly string[] = 'keywords' in def ? (def as { keywords?: readonly string[] }).keywords ?? [] : [];
+  const subtype = 'subtype' in def ? (def as { subtype?: string }).subtype : undefined;
+  return keywords.includes('ring') || subtype === 'gold-ring';
+}
+
+/**
  * At the start of each of a prisoner's untap phases, some hazard hosts
  * (Spells of the Barrow-wights dm-90) require a periodic body check for the
  * character they hold — failure eliminates the character, which (CoE 3.III.4)
@@ -570,7 +581,9 @@ function performUntap(state: GameState): GameState {
  * constraint whose host carries a `take-prisoner` effect with
  * `untapBodyCheck`, and enqueues one `dice-check` resolution per match —
  * rolled by the host's owner (CoE 3.I.1: the player who doesn't control the
- * entity rolls).
+ * entity rolls). Hosts with `untapRingDiscardRoll` (Waylaid, Wounded, and
+ * Orc-dragged dm-99) additionally enqueue a ring-loss roll per ring the
+ * prisoner bears, rolled by the prisoner's own player.
  */
 function enqueuePrisonerUntapBodyChecks(state: GameState): GameState {
   const activeId = state.activePlayer;
@@ -589,9 +602,39 @@ function enqueuePrisonerUntapBodyChecks(state: GameState): GameState {
     if (!host) continue;
     const hostDef = defById(state, host.hostCard.definitionId);
     const effect = findCardEffect(hostDef, 'take-prisoner');
-    if (!effect?.untapBodyCheck) continue;
+    if (!effect) continue;
     const charDef = defById(state, charInPlay.definitionId);
     const charName = charDef?.name ?? String(characterId);
+    if (effect.untapRingDiscardRoll) {
+      // Waylaid, Wounded, and Orc-dragged (dm-99): the prisoner's own player
+      // rolls for each ring the prisoner still bears; a result below the
+      // threshold discards that ring.
+      const threshold = effect.untapRingDiscardRoll.threshold;
+      for (const item of charInPlay.items) {
+        const itemDef = defById(state, item.definitionId);
+        if (!isRingDef(itemDef)) continue;
+        const ringName = itemDef?.name ?? String(item.instanceId);
+        logDetail(`Untap: enqueuing ring-loss roll for prisoner ${charName}'s ${ringName} (discard if < ${threshold}), rolled by ${player.id as string}`);
+        next = enqueueResolution(next, {
+          source: host.hostCard.instanceId,
+          actor: player.id,
+          scope: { kind: 'phase', phase: Phase.Untap },
+          kind: {
+            type: 'dice-check',
+            label: `Prisoner ring roll: ${ringName} (${charName})`,
+            roller: player.id,
+            modifiers: [],
+            threshold,
+            comparison: 'gte',
+            requireTargetPresent: true,
+            targetInstanceId: item.instanceId,
+            onFail: { type: 'move', select: 'target', from: 'in-play', to: 'discard', toOwner: 'source-owner' },
+            continuation: { kind: 'dequeue-only' },
+          },
+        });
+      }
+    }
+    if (!effect.untapBodyCheck) continue;
     const body = charInPlay.effectiveStats.body;
     const modifier = effect.untapBodyCheck.modifier;
     logDetail(`Untap: enqueuing periodic body check for prisoner ${charName} (body ${body}${modifier ? `, modifier ${modifier}` : ''}), rolled by ${host.ownedBy as string}`);

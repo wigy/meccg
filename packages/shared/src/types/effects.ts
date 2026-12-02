@@ -12707,6 +12707,21 @@ export interface TakePrisonerEffect extends EffectBase {
   readonly untapBodyCheck?: {
     readonly modifier: number;
   };
+  /**
+   * Recurring ring-loss roll for a prisoner that still bears a ring (CoE
+   * 8.35 lets a prisoner keep its rings). At the start of each of the
+   * prisoner's owner's untap phases, `enterUntapPhase` (`reducer-untap.ts`)
+   * enqueues one `dice-check` per ring item the prisoner bears — rolled by
+   * the prisoner's own player — and discards that ring if the 2d6 result is
+   * less than `threshold`.
+   *
+   * Used by Waylaid, Wounded, and Orc-dragged (dm-99): "If the Hobbit bears a
+   * ring, his player makes a roll at the start of each of his untap
+   * phases—if the result is less than 7, discard the ring."
+   */
+  readonly untapRingDiscardRoll?: {
+    readonly threshold: number;
+  };
 }
 
 /**
