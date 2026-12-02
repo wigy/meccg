@@ -46,6 +46,28 @@ failures). Both spend the same playouts, so the gain costs no time. For
 comparison, quadrupling round-robin's rollouts bought only about +20 Elo
 (item A3), so spending the same playouts better beat spending more of them.
 
+`alloc=decomposed` searches **every** forward action rather than a
+heuristic-ranked shortlist, in levels: action type → card → action. Each level
+runs Sequential Halving over its groups, and a group's value is the pooled mean
+of all its members' playouts, so "play card X" is judged on all of X's targets
+together. The total budget is the same `rollouts × candidates` playouts.
+`candidates` caps the groups per level, ranked by the fallback's weights, and
+the fallback's own pick always survives the cap. A level also narrows to as
+many groups as its share of the budget can afford. This mode runs serially even
+with `jobs`. Measured on one game each at `rollouts=4/candidates=4/turns=1`
+against the round-robin agent, decomposed cost about 96 ms per decision and
+halving about 103 ms, so equal playouts is close to equal wall-clock.
+
+Gate result (2026-12-01, train rotation, gainer SPRT [0, 30]): decomposed
+against the halving champion, both at 4 rollouts × 4 candidates, **failed**.
+H0 was accepted after 50 pairs at **−78 Elo [−143, −18]** (score 39.0%,
+39W–61L, no failures). The likely reason is the budget. Sixteen playouts
+split across three levels leave about five per level, too few to separate
+groups, while halving spends all sixteen on Heuristics 1's top four. The
+MTG result this item followed was measured at far larger budgets. The mode
+stays opt-in. It is worth retrying only at budgets where each level gets
+dozens of playouts.
+
 ## The sequential gate
 
 `gate --sprt` is the promotion test of the AI improvement plan
