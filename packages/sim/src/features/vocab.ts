@@ -20,6 +20,8 @@ export interface CardVocab {
   readonly hash: string;
   /** Maps a definition ID to its 1-based index; 0 for unknown/absent. */
   indexOf(definitionId: string | null | undefined): number;
+  /** The definition ID behind each index: `ids[i]` has index `i + 1`. */
+  readonly ids: readonly string[];
 }
 
 /** FNV-1a 32-bit hash, hex-encoded. */
@@ -75,6 +77,7 @@ export function buildCardVocab(cardPool: Readonly<Record<string, CardDefinition>
   return {
     size: ids.length,
     hash: fnv1a(ids.join('\n')),
+    ids,
     indexOf: definitionId =>
       definitionId === null || definitionId === undefined
         ? 0
