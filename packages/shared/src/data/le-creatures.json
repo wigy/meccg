@@ -1061,12 +1061,14 @@
     "keyedTo": [
       {
         "regionTypes": [
+          "wilderness",
           "wilderness"
         ]
       }
     ],
     "effects": [],
-    "text": "Giant. One strike."
+    "text": "Giant. One strike.",
+    "certified": "2026-12-02"
   },
   {
     "cardType": "hazard-creature",
