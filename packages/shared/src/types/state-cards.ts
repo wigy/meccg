@@ -174,6 +174,13 @@ export interface ItemInPlay {
    * being discarded").
    */
   readonly combinedWithInstanceId?: CardInstanceId;
+  /**
+   * The ally this card was played "controlling" (a `discard-self-when-ally-leaves`
+   * effect, Padding Feet as-96: "discard this card if Stinker leaves the
+   * company"). When that ally is no longer with a character in the bearer's
+   * company, `sweepAllyBoundItems` discards this card.
+   */
+  readonly boundToAllyInstanceId?: CardInstanceId;
 }
 
 /**

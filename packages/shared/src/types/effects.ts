@@ -6363,6 +6363,50 @@ export interface TapAtSiteEffect extends EffectBase {
 }
 
 /**
+ * Advances the source card one step along untapped → tapped → inverted each
+ * time its bearer's company **enters its site** during a site phase while
+ * `condition` holds. Evaluated as a prev/next `siteEntered` edge on the active
+ * company (`applySiteEntryProgress`, `engine/site-entry-progress.ts`), so it
+ * fires at most once per site phase — "(site must be entered)" — and never in
+ * the site phase the card was played in (the company had already entered
+ * before it could play the card). Pair with `play-flag: "no-auto-untap"` so
+ * the tap is permanent, and with `storable-at` `requiresInverted` to gate
+ * scoring on the inverted state.
+ *
+ * Condition context: `site.name`, `site.opponentHeroRaces` (races of every
+ * character in an opponent hero (Wizard-player) company at the same site,
+ * matched by site name), `bearer.race`, `bearer.skills`.
+ *
+ * Used by Padding Feet (as-96): "If during a following site phase target
+ * character is at the same site as the Hobbit, tap this card (site must be
+ * entered). … If then during a following site phase, target character is at
+ * the same site as the Hobbit, invert this card".
+ */
+export interface ProgressOnSiteEntryEffect extends EffectBase {
+  readonly type: 'progress-on-site-entry';
+  /** Gate evaluated at the moment of entry; absent = always. */
+  readonly condition?: Condition;
+}
+
+/**
+ * Binds the source card (a resource permanent-event borne as a character's
+ * item) to a named ally that was in the bearer's company when it was played:
+ * the play resolution stamps the ally's instance on `ItemInPlay.boundToAllyInstanceId`,
+ * and the `sweepAllyBoundItems` postReduce sweep discards the card as soon as
+ * that ally is no longer controlled by a character in the bearer's company.
+ * Played without such an ally present, the card is not bound and never
+ * discarded by this effect.
+ *
+ * Used by Padding Feet (as-96): "Also playable on a lone minion controlling
+ * Stinker (discard this card if Stinker leaves the company)."
+ */
+export interface DiscardSelfWhenAllyLeavesEffect extends EffectBase {
+  readonly type: 'discard-self-when-ally-leaves';
+  /** Name of the ally whose departure discards the card. */
+  readonly allyName: string;
+}
+
+/**
  * A passive item-play tax at named sites, declared on an in-play hazard
  * permanent-event that names the affected sites directly (matched by name
  * against the company's current site, like {@link TapAtSiteEffect}, since
@@ -11084,6 +11128,8 @@ export type CardEffect =
   | ItemPlayCorruptionCheckEffect
   | AgentAttackBoostEffect
   | TapAtSiteEffect
+  | ProgressOnSiteEntryEffect
+  | DiscardSelfWhenAllyLeavesEffect
   | PlayTargetEffect
   | PlayOptionEffect
   | PlayWindowEffect
