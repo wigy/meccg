@@ -1082,6 +1082,24 @@ function computeEffectiveStats(
       corruptionPoints += itemDef.corruptionPoints;
       if (trackCorruptionSources && itemDef.corruptionPoints > 0) corruptionSources.push(itemDef.corruptionPoints);
     }
+
+    // Permanent events placed with a borne item (Barrow-blade dm-119 on its
+    // Dagger, Map to Mithril td-133 reattached to a weapon) live in a player's
+    // `cardsInPlay` bound via `attachedToItem`. Their printed corruption points
+    // go to the item's bearer — regardless of whether the item is the one in
+    // use (rule 9.15: corruption comes from bearing, not using).
+    if (!bearerIsBalrogAvatar) {
+      for (const p of state.players) {
+        for (const cip of p.cardsInPlay) {
+          if (cip.attachedToItem !== item.instanceId) continue;
+          const evDef = resolveDef(state, cip.instanceId);
+          if (evDef && 'corruptionPoints' in evDef && typeof evDef.corruptionPoints === 'number' && evDef.corruptionPoints > 0) {
+            corruptionPoints += evDef.corruptionPoints;
+            if (trackCorruptionSources) corruptionSources.push(evDef.corruptionPoints);
+          }
+        }
+      }
+    }
   }
 
   for (const hazard of char.hazards) {
