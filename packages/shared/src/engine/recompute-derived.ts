@@ -2179,7 +2179,20 @@ function recomputePlayer(state: GameState, player: PlayerState, inPlayNames: rea
     // CoE 3.v: an opposing character eliminated in company vs. company combat
     // "counts as kill MPs for the opposing player" — its printed MP value
     // (combat-strike.ts places it in the attacker's killPile).
+    //
+    // A character card may instead print its own kill MP value (My Precious
+    // dm-29: "Any player whose character eliminates My Precious receives -1
+    // kill MPs"), which overrides the printed MP. Per CRF 22 the My Precious
+    // penalty "does not give -1 MP to minions", so negative printed kill MP
+    // is ignored for Ringwraith and Balrog players.
     if (isCharacterCard(def)) {
+      const printedKillMp = 'killMarshallingPoints' in def ? def.killMarshallingPoints : undefined;
+      if (typeof printedKillMp === 'number') {
+        const isMinionPlayer = player.alignment === Alignment.Ringwraith || player.alignment === Alignment.Balrog;
+        if (printedKillMp < 0 && !isMinionPlayer) mp = { ...mp, kill: mp.kill + printedKillMp };
+        else if (printedKillMp > 0) mp = { ...mp, kill: mp.kill + printedKillMp };
+        continue;
+      }
       if (def.marshallingPoints > 0) mp = { ...mp, kill: mp.kill + def.marshallingPoints };
       continue;
     }
