@@ -202,6 +202,14 @@ export function createMcAgent(options: McAgentOptions = {}): Agent {
   return {
     name: options.name ?? `mc:${rounds}@${horizonTurns}t${halving ? 'sh' : decomposed ? 'dc' : ''}${jobs > 1 ? `x${jobs}` : ''}`,
 
+    // The fallback carries per-game state (Heuristics 1's cycle guard). Not
+    // resetting it let one game's positions narrow the next game's
+    // shortlists, so a game played after others differed from the same seed
+    // played alone, and a failing seed could not be replayed on its own.
+    startGame(): void {
+      fallback.startGame?.();
+    },
+
     // The same test `chooseAction` uses below to decide whether to search at
     // all. Publishing it lets a composing agent tell "the rollouts looked at
     // this" apart from "the rollouts handed it to Heuristics 1", which are

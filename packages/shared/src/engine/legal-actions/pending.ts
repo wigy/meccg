@@ -2923,10 +2923,40 @@ function requiresScout(effects: readonly CardEffect[]): boolean {
 }
 
 /**
+ * Little Snuffler (dm-108): true when an active, unsuppressed
+ * `deny-scout-resources` constraint targets `companyId` and the card
+ * `def` is a resource requiring a scout. "If attack is not defeated, any
+ * resource that requires a scout in target company cannot be played for
+ * the rest of the turn" — so this covers every window of the turn,
+ * including combat, where scout cards such as Concealment (tw-204) are
+ * offered as `cancel-attack` actions by the combat legal-action computer
+ * (which does not run through {@link applyConstraints}).
+ */
+export function isScoutResourceDeniedForCompany(
+  state: GameState,
+  companyId: CompanyId,
+  def: CardDefinition,
+): boolean {
+  const effects = getCardEffects(def);
+  if (effects.length === 0 || !requiresScout(effects)) return false;
+  for (const c of state.activeConstraints) {
+    if (c.kind.type !== 'deny-scout-resources') continue;
+    if (c.target.kind !== 'company' || c.target.companyId !== companyId) continue;
+    if (constraintSuppressedByCancelEffect(state, c)) continue;
+    logDetail(`Constraint ${c.id as string} (deny-scout-resources): "${def.name}" requires a scout in company ${companyId as string} — denied`);
+    return true;
+  }
+  return false;
+}
+
+/**
  * Little Snuffler constraint: when the creature's attack is not defeated,
  * resources that require a scout in the target company cannot be played
  * for the rest of the turn. Drops play-short-event and play-permanent-event
- * actions whose card definition has scout-requiring effects.
+ * actions whose card definition has scout-requiring effects, in whichever
+ * phase (M/H or Site) the target company is the active company. Combat
+ * cancel-attack plays are gated separately via
+ * {@link isScoutResourceDeniedForCompany}.
  */
 function applyDenyScoutResources(
   state: GameState,
@@ -2935,7 +2965,6 @@ function applyDenyScoutResources(
   constraint: ActiveConstraint,
 ): EvaluatedAction[] {
   if (constraint.target.kind !== 'company') return base;
-  if (state.phaseState.phase !== Phase.Site) return base;
   const targetCompanyId = constraint.target.companyId;
   if (activeCompanyId(state) !== targetCompanyId) return base;
 

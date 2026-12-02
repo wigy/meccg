@@ -106,6 +106,8 @@ export function freeCouncilActions(state: GameState, playerId: PlayerId): Evalua
     const ccParts = [`CP ${cp}`];
     if (modifier !== 0) ccParts.push(`modifier ${formatSignedNumber(modifier)}`);
     logDetail(`Corruption check available for '${charDef?.name ?? charId}' (CP ${cp}, modifier ${formatSignedNumber(modifier)})`);
+    const cannotFail = freeCouncilCheckCannotFail(state, playerId, charId, modifier);
+    if (cannotFail) logDetail(`Corruption check for '${charDef?.name ?? charId}' cannot fail — flagged for automatic resolution`);
     actions.push({
       type: 'corruption-check',
       player: playerId,
@@ -114,7 +116,8 @@ export function freeCouncilActions(state: GameState, playerId: PlayerId): Evalua
       corruptionModifier: modifier,
       possessions,
       need: ccNeed,
-      explanation: `Need roll > ${cp - modifier} (${ccParts.join(', ')})`,
+      explanation: `Need roll > ${cp - modifier} (${ccParts.join(', ')})${cannotFail ? ' — cannot fail' : ''}`,
+      ...(cannotFail ? { cannotFail: true } : {}),
     });
   }
 
@@ -240,4 +243,51 @@ function supportActions(
   // Pass resolves the pending check with accumulated support
   actions.push({ type: 'pass', player: playerId });
   return actions;
+}
+
+/** Lowest possible unmodified 2d6 corruption-check roll. */
+const MIN_CORRUPTION_ROLL = 2;
+
+/**
+ * True when a Free Council corruption check for `characterId` cannot fail
+ * whatever the dice show: even the minimum roll of 2, plus `baseModifier`
+ * and every active corruption check-modifier constraint that will apply at
+ * resolution (one-shot and lasting character-targeted ones, company-wide
+ * ones gated by their `when`), beats the character's corruption point
+ * total (CoE 7.1). A constraint granting an automatic success also counts.
+ *
+ * Such a check has no decision in it — no support tap, reactive play or
+ * ordering choice can change its outcome — so the engine resolves it
+ * without opening a support window and the client may declare it
+ * automatically (bug report a4886a38a7166660).
+ */
+export function freeCouncilCheckCannotFail(
+  state: GameState,
+  playerId: PlayerId,
+  characterId: CardInstanceId,
+  baseModifier: number,
+): boolean {
+  const player = playerById(state, playerId);
+  const char = player?.characters[characterId];
+  if (!player || !char) return false;
+  let constraintModifier = 0;
+  for (const constraint of state.activeConstraints) {
+    if (constraint.kind.type !== 'check-modifier' || constraint.kind.check !== 'corruption') continue;
+    if (constraint.target.kind === 'character' && constraint.target.characterId === characterId) {
+      if (constraint.kind.autoPass) return true;
+      constraintModifier += constraint.kind.value;
+    }
+  }
+  const company = findCharacterCompany(player.companies, characterId);
+  const charDef = defById(state, char.definitionId);
+  if (company && isCharacterCard(charDef)) {
+    const targetCtx = { target: { cardType: charDef.cardType, race: charDef.race, name: charDef.name } } as Record<string, unknown>;
+    for (const constraint of state.activeConstraints) {
+      if (constraint.kind.type !== 'check-modifier' || constraint.kind.check !== 'corruption') continue;
+      if (constraint.target.kind !== 'company' || constraint.target.companyId !== company.id) continue;
+      if (constraint.kind.when && !matchesCondition(constraint.kind.when, targetCtx)) continue;
+      constraintModifier += constraint.kind.value;
+    }
+  }
+  return MIN_CORRUPTION_ROLL + baseModifier + constraintModifier > char.effectiveStats.corruptionPoints;
 }

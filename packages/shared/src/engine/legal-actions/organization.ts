@@ -2063,11 +2063,15 @@ export function grantedActionActivations(state: GameState, playerId: PlayerId, p
         // `targetCardId` (Keys to the White Towers wh-89 — "discard the
         // Fortress of the Towers card if in play by another player"). If the
         // opponent has no matching card in play, the mode is not offered.
+        // Filters match the card's effective in-play definition, so a dual
+        // creature/event Nazgûl played as a permanent-event (Ûvatha the
+        // Horseman tw-107) counts as a hazard permanent-event (Palantír of
+        // Osgiliath tw-301 — "force the discard of any hazard permanent-event").
         if (effect.targets?.scope === 'opponent-cards-in-play') {
           const opponent = state.players.find(p => p.id !== playerId);
           const inPlayTargets = (opponent?.cardsInPlay ?? []).filter(c => {
             const cDef = defById(state, c.definitionId);
-            return !!cDef && (!effect.targets?.filter || matchesDefinition(cDef, effect.targets.filter));
+            return !!cDef && (!effect.targets?.filter || matchesDefinition(effectiveInPlayDef(cDef), effect.targets.filter));
           });
           if (inPlayTargets.length === 0) {
             logDetail(`Grant-action ${effect.action} on ${def?.name ?? '?'}: no matching card in opponent's play area`);

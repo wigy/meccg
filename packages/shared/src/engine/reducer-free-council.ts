@@ -22,6 +22,7 @@ import { isCharacterCard } from '../types/cards.js';
 import type { ReducerResult } from './reducer-utils.js';
 import { modifyCorruptionCheckGrantActions } from './legal-actions/organization.js';
 import { reactiveCorruptionCheckPlays } from './legal-actions/pending.js';
+import { freeCouncilCheckCannotFail } from './legal-actions/free-council.js';
 import { rollDiceForPlayer, classifyCorruptionOutcome, clonePlayers, cleanupEmptyCompanies, updatePlayer, updateCharacter, findCharacterCompany, playerById, defById, toCardInstance, hasEliminatedAvatar, findCardEffect } from './reducer-utils.js';
 import { handleGrantActionApply } from './grant-action-apply.js';
 import { freeOrDiscardFollowers } from './follower-dispersal.js';
@@ -126,8 +127,9 @@ export function handleFreeCouncil(state: GameState, action: GameAction): Reducer
  * either player can play resource/character actions that would reduce the
  * check or prevent a discard (CoE 10.3.i), before the dice roll resolves.
  *
- * If none of those reactive options are available, the check resolves
- * immediately to avoid an unnecessary pass step.
+ * If none of those reactive options are available, or the check cannot
+ * fail whatever the roll, it resolves immediately to avoid an unnecessary
+ * pass step.
  */
 function handleDeclareCorruptionCheck(
   state: GameState,
@@ -154,6 +156,14 @@ function handleDeclareCorruptionCheck(
       supportCount: 0,
     },
   };
+
+  // A check that cannot fail whatever the roll has nothing to decide —
+  // tapping supporters or playing reactive cards would only waste them —
+  // so resolve it straight away instead of opening the support window.
+  if (freeCouncilCheckCannotFail(state, action.player, action.characterId, action.corruptionModifier)) {
+    logDetail(`Free Council: corruption check for ${charName} cannot fail — resolving immediately`);
+    return resolveCorruptionCheck({ ...state, phaseState: newFcState }, newFcState);
+  }
 
   // Check if there are any eligible supporters (untapped characters in same company)
   const company = findCharacterCompany(player.companies, action.characterId);

@@ -330,6 +330,13 @@ export const organizationEvaluator: ActionEvaluator = {
             && context.legalActions.some(a => a.type === 'plan-movement' && a.companyId === company.id);
           return canAlreadyMove ? 0 : 8;
         }
+        // Returning one of our own permanent events to hand (command cards
+        // like I'll Report You le-196, Great Shadow ba-62) gains nothing by
+        // itself, and the replay is then the top-scored play — the AI looped
+        // return/replay until the cycle guard tripped (bug report: game
+        // mx2qf1xu-0lwq7w, stateSeq 943-987, eleven I'll Report You cycles in
+        // one organization phase). Score it below pass so it is never chosen.
+        if (action.actionId === 'return-self-to-hand') return 0;
         // Removing attached hazards is high value when likely to succeed.
         return 8;
       }
