@@ -365,23 +365,15 @@ describe('Dwarven Ring of Thrár\'s Tribe (as-124)', () => {
     expect(afterFetch1.players[0].hand.some(c => c.definitionId === OLD_TREASURE)).toBe(true);
     expect(afterFetch1.players[0].discardPile.some(c => c.definitionId === OLD_TREASURE)).toBe(false);
 
-    // Second pick: pass (only one minor item was available)
-    const fetchActions2 = computeLegalActions(afterFetch1, PLAYER_1)
-      .filter(ea => ea.viable && ea.action.type === 'fetch-from-pile');
-    // No more minor items available, so only pass is offered
-    const afterPass: GameState = dispatch(afterFetch1, { type: 'pass', player: PLAYER_1 });
-
-    // After all picks, pending effects should be cleared
-    expect(afterPass.pendingEffects).toHaveLength(0);
+    // No more minor items available, so the fetch ends without a second pick
+    expect(afterFetch1.pendingEffects).toHaveLength(0);
 
     // Corruption check modified by +2 should be enqueued for Drór
-    const cc = afterPass.pendingResolutions.find(
+    const cc = afterFetch1.pendingResolutions.find(
       r => r.kind.type === 'corruption-check' && r.kind.characterId === drorId,
     );
     expect(cc).toBeDefined();
     expect((cc!.kind as { type: string; modifier: number }).modifier).toBe(2);
-
-    void fetchActions2;
   });
 
   test('fetching a minor item from play deck places it in hand', () => {

@@ -16,8 +16,8 @@ import type { PlayRestrictionEffect, TapDiscardInPlayEffect, TapTakeItemEffect }
 import { Alignment, CardStatus } from '../../types/common.js';
 import { Phase } from '../../types/state-phases.js';
 import { matchesContext } from '../../effects/condition-matcher.js';
-import { matchesDefinitionAcrossAlignment, playerById, defById, getCardEffects, findFallenWizardAvatarName, isCardPlayableAtSiteDef, agentHomeSiteMatchesTypes, collectTapDiscardInPlayTargets, collectTapTakeItemCandidates } from '../reducer-utils.js';
-import { isAvatarCharacter, isSiteCard } from '../../types/cards.js';
+import { playerById, defById, getCardEffects, findFallenWizardAvatarName, collectTapDiscardInPlayTargets, collectTapTakeItemCandidates, collectFetchFromPileCandidates } from '../reducer-utils.js';
+import { isAvatarCharacter } from '../../types/cards.js';
 import { resolveInstanceId } from '../../types/state.js';
 import { getPlayerIndex, canNegotiateEarlyCouncil } from '../../state-utils.js';
 import { setupActions } from './setup.js';
@@ -141,37 +141,11 @@ function fetchFromPileLegalActions(state: GameState, playerId: PlayerId, effect:
   const current = state.pendingEffects[0];
   const sourceCardId = current.type === 'card-effect' ? current.cardInstanceId : undefined;
 
-  // Site-playability restriction (Strider ba-1: "playable at his current
-  // site") — the qualifying site was captured when the fetch was enqueued.
-  const requiredSite = effect.playableAtSite !== undefined ? defById(state, effect.playableAtSite) : undefined;
-
-  for (const source of effect.source) {
-    const pile = source === 'sideboard' ? player.sideboard
-      : (source === 'deck' || source === 'play-deck') ? player.playDeck
-      : player.discardPile;
-    const pileSource: 'sideboard' | 'discard-pile' | 'deck' = source === 'sideboard' ? 'sideboard'
-      : (source === 'deck' || source === 'play-deck') ? 'deck'
-      : 'discard-pile';
-    for (const card of pile) {
-      if (card.instanceId === sourceCardId) continue;
-      const def = defById(state, card.definitionId);
-      if (!def || !matchesDefinitionAcrossAlignment(def, effect.filter, player.alignment)) continue;
-      // Home-site-type restriction (Inner Cunning dm-68 mode 2).
-      if (effect.homeSiteTypes && effect.homeSiteTypes.length > 0
-        && !agentHomeSiteMatchesTypes(state, def as { homesite?: string }, effect.homeSiteTypes)) {
-        continue;
-      }
-      if (effect.playableAtSite !== undefined) {
-        if (!isSiteCard(requiredSite) || !isCardPlayableAtSiteDef(def, requiredSite, state, player)) {
-          logDetail(`fetch-from-pile: ${def.name ?? (card.definitionId as string)} filtered out — not playable at ${requiredSite?.name ?? (effect.playableAtSite as string)}`);
-          continue;
-        }
-      }
-      actions.push({
-        action: { type: 'fetch-from-pile', player: playerId, cardInstanceId: card.instanceId, source: pileSource, to: dest },
-        viable: true,
-      });
-    }
+  for (const { cardInstanceId, source } of collectFetchFromPileCandidates(state, player, effect, sourceCardId)) {
+    actions.push({
+      action: { type: 'fetch-from-pile', player: playerId, cardInstanceId, source, to: dest },
+      viable: true,
+    });
   }
 
   actions.push({ action: { type: 'pass', player: playerId }, viable: true });

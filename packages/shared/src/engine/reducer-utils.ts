@@ -978,6 +978,50 @@ export function collectTapTakeItemCandidates(
 }
 
 /**
+ * Cards in `player`'s piles that a `fetch-to-deck` pending effect may fetch:
+ * every card in the effect's `source` piles whose definition matches the
+ * effect's `filter`, honouring the `homeSiteTypes` (Inner Cunning dm-68) and
+ * `playableAtSite` (Strider ba-1) restrictions. The triggering event card
+ * (`sourceCardId`) is never a candidate. Shared by the legal-action generator
+ * and the reducer, which ends a multi-pick fetch early once nothing eligible
+ * remains (Longbottom Leaf ba-30 with a single resource in the sideboard).
+ */
+export function collectFetchFromPileCandidates(
+  state: GameState,
+  player: PlayerState,
+  effect: FetchToDeckEffect,
+  sourceCardId: CardInstanceId | undefined,
+): { cardInstanceId: CardInstanceId; source: 'sideboard' | 'discard-pile' | 'deck' }[] {
+  const candidates: { cardInstanceId: CardInstanceId; source: 'sideboard' | 'discard-pile' | 'deck' }[] = [];
+  const requiredSite = effect.playableAtSite !== undefined ? defById(state, effect.playableAtSite) : undefined;
+  for (const source of effect.source) {
+    const pile = source === 'sideboard' ? player.sideboard
+      : (source === 'deck' || source === 'play-deck') ? player.playDeck
+      : player.discardPile;
+    const pileSource: 'sideboard' | 'discard-pile' | 'deck' = source === 'sideboard' ? 'sideboard'
+      : (source === 'deck' || source === 'play-deck') ? 'deck'
+      : 'discard-pile';
+    for (const card of pile) {
+      if (card.instanceId === sourceCardId) continue;
+      const def = defById(state, card.definitionId);
+      if (!def || !matchesDefinitionAcrossAlignment(def, effect.filter, player.alignment)) continue;
+      if (effect.homeSiteTypes && effect.homeSiteTypes.length > 0
+        && !agentHomeSiteMatchesTypes(state, def as { homesite?: string }, effect.homeSiteTypes)) {
+        continue;
+      }
+      if (effect.playableAtSite !== undefined) {
+        if (!isSiteCard(requiredSite) || !isCardPlayableAtSiteDef(def, requiredSite, state, player)) {
+          logDetail(`fetch-from-pile: ${def.name ?? (card.definitionId as string)} filtered out — not playable at ${requiredSite?.name ?? (effect.playableAtSite as string)}`);
+          continue;
+        }
+      }
+      candidates.push({ cardInstanceId: card.instanceId, source: pileSource });
+    }
+  }
+  return candidates;
+}
+
+/**
  * Returns `true` when the given site definition carries an
  * `allow-creature-by-race` site-rule that grants the given creature definition a
  * keying bypass at the site: the rule's `race` matches the creature's race and,
@@ -8375,7 +8419,15 @@ export function handleFetchFromPile(state: GameState, action: GameAction): Reduc
 
   // Decrement the count; if more picks remain, re-enqueue with count-1 so the
   // player is prompted for the next pick (e.g. Vilya's 3-card fetch).
-  const newCount = current.effect.type === 'fetch-to-deck' ? current.effect.count - 1 : 0;
+  // When no eligible card remains for the next pick ("up to two" with only
+  // one matching card — Longbottom Leaf ba-30), the fetch ends now instead of
+  // leaving a dead pending effect that blocks the rest of the phase.
+  let newCount = current.effect.count - 1;
+  if (newCount > 0
+    && collectFetchFromPileCandidates(state, newPlayers[playerIndex], current.effect, current.cardInstanceId).length === 0) {
+    logDetail(`Fetch: no eligible cards remain for ${newCount} further pick(s) — ending fetch`);
+    newCount = 0;
+  }
   const remaining = newCount > 0
     ? [{ ...current, effect: { ...current.effect, count: newCount } } as import('../types/state-combat.js').PendingEffect, ...state.pendingEffects.slice(1)]
     : state.pendingEffects.slice(1);
