@@ -5133,6 +5133,22 @@ export interface TriggerAttackOnPlayEffect extends EffectBase {
    */
   readonly creatureTypeBySiteType?: Readonly<Record<string, string>>;
   /**
+   * When true, the creature type of every triggered attack is copied at play
+   * time from the **first automatic-attack** of the active company's current
+   * site (Seize Prisoners le-227: "attack type as first automatic-attack at
+   * site"). A site without automatic-attacks falls back to the printed
+   * `creatureType`.
+   */
+  readonly creatureTypeFromSiteAutoAttack?: boolean;
+  /**
+   * When true, the post-attack keep is mandatory: if any eligible character
+   * remains untapped, the `select-card-bearer` resolution offers no decline
+   * (Seize Prisoners le-227: "Otherwise, tap a character in the company").
+   * Default (absent) keeps the optional "you may tap" form of Rescue
+   * Prisoners tw-315.
+   */
+  readonly keepMandatory?: boolean;
+  /**
    * When true, after bearer selection (the `move-to-mp-pile` keep branch)
    * discard every **unique** faction card in play — belonging to *either*
    * player — that is playable at the company's current site (Invade Their
@@ -6390,6 +6406,50 @@ export interface TapAtSiteEffect extends EffectBase {
   readonly type: 'tap-at-site';
   /** Site names (matched against the bearer company's current site) that trigger the tap. */
   readonly siteNames: readonly string[];
+}
+
+/**
+ * Advances the source card one step along untapped → tapped → inverted each
+ * time its bearer's company **enters its site** during a site phase while
+ * `condition` holds. Evaluated as a prev/next `siteEntered` edge on the active
+ * company (`applySiteEntryProgress`, `engine/site-entry-progress.ts`), so it
+ * fires at most once per site phase — "(site must be entered)" — and never in
+ * the site phase the card was played in (the company had already entered
+ * before it could play the card). Pair with `play-flag: "no-auto-untap"` so
+ * the tap is permanent, and with `storable-at` `requiresInverted` to gate
+ * scoring on the inverted state.
+ *
+ * Condition context: `site.name`, `site.opponentHeroRaces` (races of every
+ * character in an opponent hero (Wizard-player) company at the same site,
+ * matched by site name), `bearer.race`, `bearer.skills`.
+ *
+ * Used by Padding Feet (as-96): "If during a following site phase target
+ * character is at the same site as the Hobbit, tap this card (site must be
+ * entered). … If then during a following site phase, target character is at
+ * the same site as the Hobbit, invert this card".
+ */
+export interface ProgressOnSiteEntryEffect extends EffectBase {
+  readonly type: 'progress-on-site-entry';
+  /** Gate evaluated at the moment of entry; absent = always. */
+  readonly condition?: Condition;
+}
+
+/**
+ * Binds the source card (a resource permanent-event borne as a character's
+ * item) to a named ally that was in the bearer's company when it was played:
+ * the play resolution stamps the ally's instance on `ItemInPlay.boundToAllyInstanceId`,
+ * and the `sweepAllyBoundItems` postReduce sweep discards the card as soon as
+ * that ally is no longer controlled by a character in the bearer's company.
+ * Played without such an ally present, the card is not bound and never
+ * discarded by this effect.
+ *
+ * Used by Padding Feet (as-96): "Also playable on a lone minion controlling
+ * Stinker (discard this card if Stinker leaves the company)."
+ */
+export interface DiscardSelfWhenAllyLeavesEffect extends EffectBase {
+  readonly type: 'discard-self-when-ally-leaves';
+  /** Name of the ally whose departure discards the card. */
+  readonly allyName: string;
 }
 
 /**
@@ -8164,6 +8224,15 @@ export interface StorableAtEffect extends EffectBase {
   readonly siteTypes?: readonly SiteType[];
   /** Override marshalling points when stored (replaces the card's base MP). */
   readonly marshallingPoints?: number;
+  /**
+   * When present, only the **first** stored copy of this card (by name, in the
+   * storing player's marshalling-point pile, in storing order) is worth
+   * {@link marshallingPoints}; every later copy is worth this value instead.
+   * Kill All But NOT the Halflings (le-201): "Only the first Kill All But NOT
+   * the Halflings stored is worth 5 marshalling points, all others are only
+   * worth 1 point each."
+   */
+  readonly subsequentMarshallingPoints?: number;
   /**
    * When true the card may only be stored once it is itself **tapped**
    * ({@link CardStatus.Tapped}). Used by Pass the Doors of Dol Guldur
@@ -11119,6 +11188,8 @@ export type CardEffect =
   | ItemPlayCorruptionCheckEffect
   | AgentAttackBoostEffect
   | TapAtSiteEffect
+  | ProgressOnSiteEntryEffect
+  | DiscardSelfWhenAllyLeavesEffect
   | PlayTargetEffect
   | PlayOptionEffect
   | PlayWindowEffect
@@ -12743,6 +12814,21 @@ export interface TakePrisonerEffect extends EffectBase {
    */
   readonly untapBodyCheck?: {
     readonly modifier: number;
+  };
+  /**
+   * Recurring ring-loss roll for a prisoner that still bears a ring (CoE
+   * 8.35 lets a prisoner keep its rings). At the start of each of the
+   * prisoner's owner's untap phases, `enterUntapPhase` (`reducer-untap.ts`)
+   * enqueues one `dice-check` per ring item the prisoner bears — rolled by
+   * the prisoner's own player — and discards that ring if the 2d6 result is
+   * less than `threshold`.
+   *
+   * Used by Waylaid, Wounded, and Orc-dragged (dm-99): "If the Hobbit bears a
+   * ring, his player makes a roll at the start of each of his untap
+   * phases—if the result is less than 7, discard the ring."
+   */
+  readonly untapRingDiscardRoll?: {
+    readonly threshold: number;
   };
 }
 

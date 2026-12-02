@@ -12,6 +12,7 @@
  * helpers from this module to push entries onto the chain stack.
  */
 
+import { bindItemToCompanyAlly } from './site-entry-progress.js';
 import type { GameState, GameAction, PlayerId, PlayerState, CardInstance, CardInstanceId, CardDefinitionId, ChainState, ChainEntry, ChainEntryPayload, ChainRestriction, Company, CreatureKeyingMatch, DeferredPassive, CombatState, CreatureCard, PendingEffect, CancelReturnToOriginAction, CounterCancelAttackAction, SiteInPlay } from '../index.js';
 import type { HavenJumpOffer, PostAttackEffect, StrikeAssignment } from '../types/state-combat.js';
 import { nextStrikePhase } from './combat-strike.js';
@@ -2875,6 +2876,9 @@ function resolvePermanentEvent(
     } else {
       logDetail(`Attaching "${def?.name ?? card.definitionId}" to character ${targetCharId as string} (${isResource ? 'items' : 'hazards'})`);
       working = placeMove('in-play-on-character');
+      // discard-self-when-ally-leaves (Padding Feet as-96): bind the card to
+      // the named ally in the bearer's company, if any, at play time.
+      if (isResource) working = bindItemToCompanyAlly(working, targetCharId, card.instanceId);
     }
   } else {
     // General permanent event — add to cardsInPlay. Site-targeting permanent
@@ -3521,6 +3525,27 @@ function resolvePermanentEvent(
             logDetail(`"${def?.name ?? '?'}" creatureTypeBySiteType: site type ${siteType ?? '?'} → ${mappedRace} attacks`);
             firstAttack = { ...firstAttack, creatureType: mappedRace };
             remaining = remaining.map(a => ({ ...a, creatureType: mappedRace }));
+          }
+        }
+
+        // Dynamic creature race from the site itself: copy the race of the
+        // site's first automatic-attack (Seize Prisoners le-227: "attack type
+        // as first automatic-attack at site").
+        if (triggerEffect.creatureTypeFromSiteAutoAttack) {
+          const activeCompany = defPlayer.companies.find(co => co.id === companyId);
+          const siteDef = activeCompany?.currentSite
+            ? defById(newState, activeCompany.currentSite.definitionId)
+            : undefined;
+          const autoAttacks = siteDef && 'automaticAttacks' in siteDef
+            ? (siteDef as { automaticAttacks?: readonly { creatureType: string }[] }).automaticAttacks
+            : undefined;
+          const siteRace = autoAttacks?.[0]?.creatureType;
+          if (siteRace) {
+            logDetail(`"${def?.name ?? '?'}" creatureTypeFromSiteAutoAttack: ${siteDef?.name ?? '?'} first automatic-attack is ${siteRace} → ${siteRace} attacks`);
+            firstAttack = { ...firstAttack, creatureType: siteRace };
+            remaining = remaining.map(a => ({ ...a, creatureType: siteRace }));
+          } else {
+            logDetail(`"${def?.name ?? '?'}" creatureTypeFromSiteAutoAttack: site ${siteDef?.name ?? '?'} has no automatic-attack — keeping printed ${firstAttack.creatureType}`);
           }
         }
 

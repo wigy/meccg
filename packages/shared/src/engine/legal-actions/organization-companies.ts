@@ -1610,6 +1610,20 @@ export function storeItemActions(state: GameState, playerId: PlayerId, onlyCompa
           isStorable = false;
         }
 
+        // `storable-at` `requiresTapped` / `requiresInverted` on a
+        // character-borne card (Padding Feet as-96: "If inverted, this card
+        // may be stored at a Darkhaven").
+        if (isStorable && storableEffect) {
+          const gate = storableEffect as { requiresTapped?: boolean; requiresInverted?: boolean };
+          if (gate.requiresInverted && item.status !== CardStatus.Inverted) {
+            logDetail(`  → not storable: ${itemDef.name} on ${charName} is ${item.status} — storable only once inverted`);
+            isStorable = false;
+          } else if (gate.requiresTapped && item.status !== CardStatus.Tapped) {
+            logDetail(`  → not storable: ${itemDef.name} on ${charName} is ${item.status} — storable only once tapped`);
+            isStorable = false;
+          }
+        }
+
         if (!isStorable) continue;
 
         const itemName = itemDef.name ?? '?';

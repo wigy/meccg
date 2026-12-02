@@ -98,6 +98,7 @@ function parseMcOptions(param: string | undefined): McAgentOptions {
     rollouts?: number; horizonTurns?: number; maxDecisions?: number;
     maxCandidates?: number; timeMs?: number; jobs?: number;
     unknownSites?: 'sample' | 'inert'; fallback?: Agent;
+    allocation?: 'round-robin' | 'halving' | 'decomposed';
   } = {};
   // SIM_MC_JOBS parallelizes per-decision search without touching spec
   // strings (consistent with SIM_JOBS); an explicit jobs= key wins.
@@ -126,10 +127,16 @@ function parseMcOptions(param: string | undefined): McAgentOptions {
         }
         options.unknownSites = value;
         break;
+      case 'alloc':
+        if (value !== 'round-robin' && value !== 'halving' && value !== 'decomposed') {
+          throw new Error(`mc alloc expects "round-robin", "halving" or "decomposed", got "${value}"`);
+        }
+        options.allocation = value;
+        break;
       // Nested specs are not supported: the fallback is itself an agent
       // spec, and allowing commas inside it would break this parser.
       case 'fallback': options.fallback = resolveAgent(value); break;
-      default: throw new Error(`mc: unknown parameter "${key}" — expected rollouts, turns, decisions, candidates, ms, jobs, sites, fallback`);
+      default: throw new Error(`mc: unknown parameter "${key}" — expected rollouts, turns, decisions, candidates, ms, jobs, sites, alloc, fallback`);
     }
   }
   return options;

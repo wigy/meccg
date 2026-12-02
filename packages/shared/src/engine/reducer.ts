@@ -45,6 +45,7 @@ import { sweepSacrificeOfForm, sweepSacrificeOfFormReturn } from './sacrifice-of
 import { sweepOrphanedStoredCreatures } from './creature-storage.js';
 import { sweepOrphanedHeldCreatures } from './held-creature.js';
 import { applyNeverUntapsLock } from './never-untaps.js';
+import { applySiteEntryProgress, sweepAllyBoundItems } from './site-entry-progress.js';
 
 /**
  * Post-action housekeeping: sweep manifestation cascades (METD §4.2) and
@@ -71,7 +72,7 @@ function postReduce(state: GameState, prevState?: GameState): GameState {
   // cascade so a cascade-swept at-home is caught too.
   const afterCascade = applyManifestationCascade(afterLeaves);
   const afterHoardInversion = prevState ? invertHoardedDragons(prevState, afterCascade) : afterCascade;
-  const swept = sweepTapAtSiteItems(sweepKeywordReplaced(sweepProhibitedCompanyEvents(sweepDiscardSelfWhenCompany(sweepReturnSelfToHandWhen(sweepDiscardSelfWhen(sweepGreatHuntDiscards(sweepFallenWizardSpecific(sweepNoBetterUseCaptures(sweepPressGang(sweepSetAside(discardOrphanedLongEventAttachedEvents(discardOrphanedFactionAttachedEvents(discardOrphanedStoredAttachedEvents(discardOrphanedItemAttachedEvents(discardOrphanedConvertedAllyEvents(discardOrphanedAgentAttachedEvents(discardOrphanedSiteAttachedEvents(discardOrphanedControlledFactions(discardOrphanedHoards(afterHoardInversion))))))))))))))))))));
+  const swept = sweepAllyBoundItems(sweepTapAtSiteItems(sweepKeywordReplaced(sweepProhibitedCompanyEvents(sweepDiscardSelfWhenCompany(sweepReturnSelfToHandWhen(sweepDiscardSelfWhen(sweepGreatHuntDiscards(sweepFallenWizardSpecific(sweepNoBetterUseCaptures(sweepPressGang(sweepSetAside(discardOrphanedLongEventAttachedEvents(discardOrphanedFactionAttachedEvents(discardOrphanedStoredAttachedEvents(discardOrphanedItemAttachedEvents(discardOrphanedConvertedAllyEvents(discardOrphanedAgentAttachedEvents(discardOrphanedSiteAttachedEvents(discardOrphanedControlledFactions(discardOrphanedHoards(afterHoardInversion)))))))))))))))))))));
   // The Will of Sauron (tw-100): when the card retaining hazard long-events left
   // play this step, every hazard long-event goes with it. Runs *after* the
   // single-state sweeps so a retainer discarded by its own `discard-self-when`
@@ -131,10 +132,16 @@ function postReduce(state: GameState, prevState?: GameState): GameState {
   const afterNeverUntaps = prevState
     ? applyNeverUntapsLock(prevState, afterHeldCreatureSweep)
     : afterHeldCreatureSweep;
+  // Padding Feet (as-96): a `progress-on-site-entry` card advances
+  // untapped → tapped → inverted when its bearer's company has just entered
+  // its site (prev/next `siteEntered` edge).
+  const afterSiteEntryProgress = prevState
+    ? applySiteEntryProgress(prevState, afterNeverUntaps)
+    : afterNeverUntaps;
   // Noose of the Sea (td-51): lift organization-phase resource short-event
   // constraints out of play for affected companies (and restore them once
   // the suspension lapses) — see `short-event-suspension.ts`.
-  const afterSuspension = sweepSuspendedShortEventConstraints(afterNeverUntaps);
+  const afterSuspension = sweepSuspendedShortEventConstraints(afterSiteEntryProgress);
   // Legendary Hoard (td-127): a hoard that left play by a path unaware of its
   // held inverted Dragon releases the Dragon to the pile it was headed for.
   const afterHoardRelease = releaseInvertedDragons(prevState ? [prevState, afterHoardInversion] : [afterHoardInversion], afterSuspension);

@@ -1972,8 +1972,59 @@
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/WaylaidWoundedandOrcdragged.jpg",
     "unique": false,
     "eventType": "permanent",
-    "effects": [],
-    "text": "Playable on a Hobbit facing a strike from an Orc attack. Target Hobbit receives +2 prowess against the strike. If strike is successful, he is not harmed and is taken prisoner at a Dark-hold [{D}], Shadow-hold [{S}], or Ruins & Lairs [{R}]. If the Hobbit bears a ring, his player makes a roll at the start of each of his untap phases—if the result is less that 7, discard the ring.Rescue-attacks (3): Orcs — 3 strikes with 6 prowess, Orcs — 4 strikes with 7 prowess, Orcs — 5 strikes with 8 prowess."
+    "effects": [
+      {
+        "type": "play-window",
+        "phase": "combat",
+        "step": "resolve-strike"
+      },
+      {
+        "type": "play-target",
+        "target": "character",
+        "filter": {
+          "target.race": "hobbit",
+          "attack.race": "orc"
+        }
+      },
+      {
+        "type": "on-event",
+        "event": "self-enters-play-combat",
+        "apply": {
+          "type": "modify-current-strike-prowess",
+          "value": -2
+        }
+      },
+      {
+        "type": "take-prisoner",
+        "rescueSiteTypes": [
+          "dark-hold",
+          "shadow-hold",
+          "ruins-and-lairs"
+        ],
+        "rescueAttacks": [
+          {
+            "race": "orc",
+            "strikes": 3,
+            "prowess": 6
+          },
+          {
+            "race": "orc",
+            "strikes": 4,
+            "prowess": 7
+          },
+          {
+            "race": "orc",
+            "strikes": 5,
+            "prowess": 8
+          }
+        ],
+        "untapRingDiscardRoll": {
+          "threshold": 7
+        }
+      }
+    ],
+    "text": "Playable on a Hobbit facing a strike from an Orc attack. Target Hobbit receives +2 prowess against the strike. If strike is successful, he is not harmed and is taken prisoner at a Dark-hold [{D}], Shadow-hold [{S}], or Ruins & Lairs [{R}]. If the Hobbit bears a ring, his player makes a roll at the start of each of his untap phases—if the result is less that 7, discard the ring.Rescue-attacks (3): Orcs — 3 strikes with 6 prowess, Orcs — 4 strikes with 7 prowess, Orcs — 5 strikes with 8 prowess.",
+    "certified": "2026-12-02"
   },
   {
     "cardType": "hazard-event",
