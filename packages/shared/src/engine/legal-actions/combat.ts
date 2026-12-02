@@ -40,6 +40,7 @@ import { cvccSides } from '../cvcc-sides.js';
 import { pickActiveItemsForCharacter } from '../item-slots.js';
 import { noBetterUseAlreadyUsed } from '../no-better-use.js';
 import { combatJoinCharacterActions } from './combat-join-character.js';
+import { isScoutResourceDeniedForCompany } from './pending.js';
 import { strikeProwessTerms } from '../strike-prowess.js';
 
 /**
@@ -3190,6 +3191,14 @@ function cancelAttackActions(
     // (as-82): "Playable if you are Sauron" via player.playsAsSauron.
     if (!playerStateGateMet(state, player, playerId, cardDef)) {
       logDetail(`Cancel-attack ${handCard.definitionId as string}: play-condition player-state not satisfied`);
+      continue;
+    }
+
+    // Little Snuffler (dm-108): after its attack was not defeated, no
+    // resource requiring a scout (e.g. Concealment tw-204) may be played
+    // in the target company for the rest of the turn.
+    if (cardDef && isScoutResourceDeniedForCompany(state, combat.companyId, cardDef)) {
+      logDetail(`Cancel-attack ${handCard.definitionId as string}: scout resources denied for company ${combat.companyId as string} (Little Snuffler)`);
       continue;
     }
 
