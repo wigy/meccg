@@ -17,6 +17,7 @@ import {
   VIEW_KEY, DEV_MODE_KEY, AUTO_PASS_KEY, LARGE_PREVIEW_KEY,
 } from './app-state.js';
 import { applyLargeCardPreview } from './render-card-preview.js';
+import { UNDO_WINDOW_KEY, isUndoWindowEnabled, flushPending } from './pending-action.js';
 import { connect, disconnect, resetVisualBoard, setLobbyCallbacks, sendAction } from './game-connection.js';
 import { startReplay } from './replay.js';
 import { connectPseudoAi } from './pseudo-ai.js';
@@ -395,4 +396,13 @@ applyLargeCardPreview(document.body, largePreviewToggle.checked);
 largePreviewToggle.addEventListener('change', () => {
   localStorage.setItem(LARGE_PREVIEW_KEY, String(largePreviewToggle.checked));
   applyLargeCardPreview(document.body, largePreviewToggle.checked);
+});
+
+const undoWindowToggle = document.getElementById('undo-window-toggle') as HTMLInputElement;
+undoWindowToggle.checked = isUndoWindowEnabled();
+
+undoWindowToggle.addEventListener('change', () => {
+  localStorage.setItem(UNDO_WINDOW_KEY, String(undoWindowToggle.checked));
+  // Turning the window off sends a move that is currently being held.
+  if (!undoWindowToggle.checked) flushPending();
 });
