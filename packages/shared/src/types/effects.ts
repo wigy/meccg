@@ -5133,6 +5133,22 @@ export interface TriggerAttackOnPlayEffect extends EffectBase {
    */
   readonly creatureTypeBySiteType?: Readonly<Record<string, string>>;
   /**
+   * When true, the creature type of every triggered attack is copied at play
+   * time from the **first automatic-attack** of the active company's current
+   * site (Seize Prisoners le-227: "attack type as first automatic-attack at
+   * site"). A site without automatic-attacks falls back to the printed
+   * `creatureType`.
+   */
+  readonly creatureTypeFromSiteAutoAttack?: boolean;
+  /**
+   * When true, the post-attack keep is mandatory: if any eligible character
+   * remains untapped, the `select-card-bearer` resolution offers no decline
+   * (Seize Prisoners le-227: "Otherwise, tap a character in the company").
+   * Default (absent) keeps the optional "you may tap" form of Rescue
+   * Prisoners tw-315.
+   */
+  readonly keepMandatory?: boolean;
+  /**
    * When true, after bearer selection (the `move-to-mp-pile` keep branch)
    * discard every **unique** faction card in play — belonging to *either*
    * player — that is playable at the company's current site (Invade Their

@@ -3524,6 +3524,27 @@ function resolvePermanentEvent(
           }
         }
 
+        // Dynamic creature race from the site itself: copy the race of the
+        // site's first automatic-attack (Seize Prisoners le-227: "attack type
+        // as first automatic-attack at site").
+        if (triggerEffect.creatureTypeFromSiteAutoAttack) {
+          const activeCompany = defPlayer.companies.find(co => co.id === companyId);
+          const siteDef = activeCompany?.currentSite
+            ? defById(newState, activeCompany.currentSite.definitionId)
+            : undefined;
+          const autoAttacks = siteDef && 'automaticAttacks' in siteDef
+            ? (siteDef as { automaticAttacks?: readonly { creatureType: string }[] }).automaticAttacks
+            : undefined;
+          const siteRace = autoAttacks?.[0]?.creatureType;
+          if (siteRace) {
+            logDetail(`"${def?.name ?? '?'}" creatureTypeFromSiteAutoAttack: ${siteDef?.name ?? '?'} first automatic-attack is ${siteRace} → ${siteRace} attacks`);
+            firstAttack = { ...firstAttack, creatureType: siteRace };
+            remaining = remaining.map(a => ({ ...a, creatureType: siteRace }));
+          } else {
+            logDetail(`"${def?.name ?? '?'}" creatureTypeFromSiteAutoAttack: site ${siteDef?.name ?? '?'} has no automatic-attack — keeping printed ${firstAttack.creatureType}`);
+          }
+        }
+
         const creatureRace = normalizeCreatureRace(firstAttack.creatureType);
         const effectiveProwess = resolveAttackProwess(
           newState, firstAttack.prowess, inPlayNames, creatureRace, true, undefined,
