@@ -17,7 +17,7 @@ import { describe, test, expect, beforeEach } from 'vitest';
 import { Phase, CardDefinitionId, Alignment, CompanyId, CardStatus, THE_MITHRIL_COAT } from '../../../index.js';
 import {
   buildTestState, PLAYER_1, PLAYER_2, resetMint,
-  dispatch, viableActions, assertEveryInstanceReachable,
+  dispatch, viableActions, assertEveryInstanceReachable, withCharacterEliminated,
 } from '../../test-helpers.js';
 import type { CharacterEntry } from '../../test-helpers.js';
 import type { SitePhaseState } from '../../../index.js';
@@ -517,5 +517,59 @@ describe('Rule 8.38 — Company vs Company Combat', () => {
     expect(s.players[0].discardPile.some(c => c.instanceId === coatId)).toBe(true);
     // Belt-and-braces: every minted instance is still reachable somewhere.
     assertEveryInstanceReachable(s);
+  });
+
+  test('CvCC: an attacker eliminated before assignment takes its strike with it', () => {
+    // Regression (sim seed 116): a two-character company declared an attack
+    // (2 strikes), then one attacker was eliminated by its own player's
+    // A Malady Without Healing before strikes were assigned. The defender
+    // paired the remaining attacker in defender-any, but the engine still
+    // waited for a second pairing that no attacker could make: no player had
+    // a viable action and the game deadlocked.
+    const state = buildCvCCState({ siteEntered: true, p1Characters: [ARAGORN, DENETHOR], p2Characters: [PERCHEN, MAUHUR] });
+    let s = dispatch(state, { type: 'pass', player: PLAYER_1 });
+    s = dispatch(s, viableActions(s, PLAYER_1, 'declare-company-attack')[0].action);
+    expect(s.combat?.strikesTotal).toBe(2);
+
+    const [aragornId, denethorId] = s.players[0].companies[0].characters;
+    s = withCharacterEliminated(s, 0, denethorId);
+
+    // Defender and attacker both pass without pairing → defender-any.
+    s = dispatch(s, { type: 'pass', player: PLAYER_2 });
+    s = dispatch(s, { type: 'pass', player: PLAYER_1 });
+    expect(s.combat?.assignmentPhase).toBe('defender-any');
+
+    // The defender pairs the one remaining attacker: assignment is complete.
+    const pairings = viableActions(s, PLAYER_2, 'assign-strike');
+    expect(pairings.every(a => (a.action as { attackingCharacterId?: string }).attackingCharacterId === aragornId)).toBe(true);
+    s = dispatch(s, pairings[0].action);
+    expect(s.combat?.assignmentPhase).toBe('done');
+    expect(s.combat?.strikesTotal).toBe(1);
+    expect(s.combat?.phase).toBe('resolve-strike');
+  });
+
+  test('CvCC: defender-any offers pass when its last unpaired attacker has left the company', () => {
+    const state = buildCvCCState({ siteEntered: true, p1Characters: [ARAGORN, DENETHOR], p2Characters: [PERCHEN, MAUHUR] });
+    let s = dispatch(state, { type: 'pass', player: PLAYER_1 });
+    s = dispatch(s, viableActions(s, PLAYER_1, 'declare-company-attack')[0].action);
+    const denethorId = s.players[0].companies[0].characters[1];
+
+    // Defender passes; the attacker pairs one character and passes, leaving
+    // Denethor II unpaired → defender-any.
+    s = dispatch(s, { type: 'pass', player: PLAYER_2 });
+    const aragornPairing = viableActions(s, PLAYER_1, 'assign-strike')
+      .find(a => (a.action as { attackingCharacterId?: string }).attackingCharacterId !== denethorId)!;
+    s = dispatch(s, aragornPairing.action);
+    s = dispatch(s, { type: 'pass', player: PLAYER_1 });
+    expect(s.combat?.assignmentPhase).toBe('defender-any');
+
+    // Denethor II leaves the company: nothing is left to pair, so the
+    // defender's only action is to pass, which ends the assignment.
+    s = withCharacterEliminated(s, 0, denethorId);
+    expect(viableActions(s, PLAYER_2, 'assign-strike')).toHaveLength(0);
+    expect(viableActions(s, PLAYER_2, 'pass')).toHaveLength(1);
+    s = dispatch(s, { type: 'pass', player: PLAYER_2 });
+    expect(s.combat?.assignmentPhase).toBe('done');
+    expect(s.combat?.strikesTotal).toBe(1);
   });
 });
