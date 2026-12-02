@@ -3038,6 +3038,37 @@ export function fwSiteUsageForbidden(
 }
 
 /**
+ * Whether an opponent's in-play `deny-opponent-wizardhaven` effect bars
+ * `player` from using the Wizardhaven (`fallen-wizard-site`) card `siteDef`.
+ *
+ * The Fortress of Isen (wh-68) / Fortress of the Towers (wh-69): "Other
+ * Fallen-wizards may not use the Wizardhaven [{H}] card for Isengard." Only
+ * cards controlled by *another* player count — the controller keeps using
+ * their own Wizardhaven — and only the Wizardhaven printing of the named
+ * location is barred.
+ */
+export function wizardhavenUseDenied(
+  state: GameState,
+  player: PlayerState,
+  siteDef: SiteCard,
+): boolean {
+  if (siteDef.cardType !== 'fallen-wizard-site') return false;
+  for (const other of state.players) {
+    if (other.id === player.id) continue;
+    for (const card of other.cardsInPlay) {
+      const def = defById(state, card.definitionId);
+      if (!def) continue;
+      for (const eff of getCardEffects(def)) {
+        if (eff.type !== 'deny-opponent-wizardhaven' || eff.site !== siteDef.name) continue;
+        logDetail(`${def.name} (${other.id as string}): ${player.id as string} may not use the Wizardhaven card for ${siteDef.name}`);
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+/**
  * The result of a corruption check on a character, before any cards are moved.
  *
  * - `success` — the roll exceeded the corruption point total; nothing happens.
