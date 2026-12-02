@@ -3750,7 +3750,20 @@ function playHazardsActionsForCompany(
             const cDef = ch ? defById(state, ch.definitionId) : undefined;
             return cDef && isCharacterCard(cDef) ? [cDef.race] : [];
           });
+          // Races of the untapped characters only (Waiting Shadow le-147:
+          // "Playable on a company with an untapped Orc, Troll, or Man
+          // character").
+          const companyUntappedRaces = targetCompany.characters.flatMap(cId => {
+            const ch = resourcePlayer.characters[cId];
+            if (!ch || ch.status !== CardStatus.Untapped) return [];
+            const cDef = defById(state, ch.definitionId);
+            return cDef && isCharacterCard(cDef) ? [cDef.race] : [];
+          });
           const companyCtx = {
+            // Names of cards in play, so a filter can carry a Doors of Night
+            // alternative (Waiting Shadow le-147: "If Doors of Night is in
+            // play, the company need not contain an Orc, Troll, or Man").
+            inPlay: buildInPlayNames(state),
             target: {
               siteType: compSiteType,
               siteKeywords: compSiteKeywords,
@@ -3763,6 +3776,7 @@ function playHazardsActionsForCompany(
               hasRingwraith,
               itemSubtypes: companyItemSubtypes,
               races: companyRaces,
+              untappedRaces: companyUntappedRaces,
             },
           };
           if (shortPlayTarget.filter && !matchesContext(shortPlayTarget.filter, companyCtx)) {
