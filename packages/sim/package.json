@@ -33,6 +33,7 @@
     "hand-flow": "npx tsx src/cli/hand-flow.ts",
     "headtohead": "npx tsx src/cli/headtohead.ts",
     "scale": "npx tsx src/cli/scale.ts",
+    "pimc-diagnostics": "npx tsx src/cli/pimc-diagnostics.ts",
     "mc-horizon-probe": "npx tsx src/cli/mc-horizon-probe.ts"
   },
   "dependencies": {

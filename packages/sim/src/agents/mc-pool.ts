@@ -25,6 +25,7 @@ import * as path from 'path';
 import { Worker } from 'worker_threads';
 import type { GameAction, PlayerId, PlayerView } from '@meccg/shared';
 import type { McDecisionMessage } from './mc-worker.js';
+import type { RolloutPolicySpec } from '../search/rollout-policy.js';
 
 /** One searched decision's inputs. */
 export interface McPoolDecision {
@@ -40,6 +41,8 @@ export interface McPoolDecision {
   readonly searcher: PlayerId;
   /** Wall-clock budget; undefined = run every round (reproducible mode). */
   readonly timeMs: number | undefined;
+  /** Playout policy; undefined = uniform. */
+  readonly rolloutPolicy?: RolloutPolicySpec;
 }
 
 /**
@@ -148,6 +151,7 @@ export class McPool {
       unknownSites: decision.unknownSites,
       playerIds: decision.playerIds,
       searcher: decision.searcher,
+      rolloutPolicy: decision.rolloutPolicy,
       results: resultsSab,
       control: controlSab,
     };

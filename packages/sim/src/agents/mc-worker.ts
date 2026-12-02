@@ -26,6 +26,8 @@ import type { GameAction, PlayerId, PlayerView } from '@meccg/shared';
 import { determinizeNull } from '../search/determinize-null.js';
 import { rollout } from '../search/rollout.js';
 import { createRandomStream } from '../random-stream.js';
+import { createRolloutPolicy } from '../search/rollout-policy.js';
+import type { RolloutPolicySpec } from '../search/rollout-policy.js';
 
 /** Broadcast sent by the pool once per searched decision. */
 export interface McDecisionMessage {
@@ -39,6 +41,8 @@ export interface McDecisionMessage {
   readonly unknownSites: 'sample' | 'inert' | undefined;
   readonly playerIds: readonly [PlayerId, PlayerId];
   readonly searcher: PlayerId;
+  /** Playout policy; undefined = uniform. */
+  readonly rolloutPolicy?: RolloutPolicySpec;
   /** rounds × actions Float64 matrix, NaN-initialized. */
   readonly results: SharedArrayBuffer;
   /** [0] = done-worker counter, [1] = stop flag. */
@@ -56,6 +60,7 @@ parentPort?.on('message', (message: McDecisionMessage) => {
   const results = new Float64Array(message.results);
   const control = new Int32Array(message.control);
   const candidateCount = message.actions.length;
+  const policy = createRolloutPolicy(message.rolloutPolicy, cardPool);
 
   try {
     for (let round = workerIndex; round < message.roundCap; round += workerCount) {
@@ -85,6 +90,7 @@ parentPort?.on('message', (message: McDecisionMessage) => {
             horizonTurns: message.horizonTurns,
             maxDecisions: message.maxDecisions,
             random: createRandomStream(roundSeed ^ 0x2545f491),
+            policy,
           });
           results[round * candidateCount + i] = result.tsd;
         }
