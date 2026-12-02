@@ -230,3 +230,21 @@ describe('mc agent', () => {
     expect(contextFor(widest).legalActions).toContain(decision.action);
   }, 120_000);
 });
+
+describe('per-game state', () => {
+  test('startGame reaches the fallback, so one game cannot shape the next', () => {
+    // Regression: the fallback's cycle guard kept every earlier game's
+    // positions, so a seed played after others differed from the same seed
+    // played alone (sim seed 116 deadlocked only as a worker's sixth game).
+    let resets = 0;
+    const fallback: Agent = {
+      name: 'probe',
+      startGame() { resets++; },
+      chooseAction: (context: AgentContext) => ({ action: context.legalActions[0] }),
+    };
+    const agent = createMcAgent({ rollouts: 1, fallback });
+    agent.startGame?.();
+    agent.startGame?.();
+    expect(resets).toBe(2);
+  });
+});

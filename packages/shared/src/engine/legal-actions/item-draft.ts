@@ -116,8 +116,23 @@ export function itemDraftActions(state: GameState, playerId: PlayerId): Evaluate
       continue;
     }
 
-    logDetail(`Item '${itemName}' can be assigned to ${allCharIds.length} character(s)`);
-    for (const charId of allCharIds) {
+    // "Cannot be duplicated on a given character" (Blazon of the Eye le-302):
+    // a character already carrying a copy may not receive another one, even
+    // during the starting item draft.
+    const charDupLimit = findDuplicationLimitEffect(itemDef, 'character');
+    const eligibleCharIds = charDupLimit
+      ? allCharIds.filter(charId => {
+        const copiesOnChar = (player.characters[charId]?.items ?? []).filter(i => i.definitionId === defId).length;
+        if (copiesOnChar >= charDupLimit.max) {
+          logDetail(`${itemName}: cannot be duplicated on character ${String(charId)} (${copiesOnChar} already attached)`);
+          return false;
+        }
+        return true;
+      })
+      : allCharIds;
+
+    logDetail(`Item '${itemName}' can be assigned to ${eligibleCharIds.length}/${allCharIds.length} character(s)`);
+    for (const charId of eligibleCharIds) {
       evaluated.push({
         action: { type: 'assign-starting-item', player: playerId, itemDefId: defId, characterInstanceId: charId },
         viable: true,

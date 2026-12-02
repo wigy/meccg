@@ -7,6 +7,7 @@
  * dies and the lobby relaunches it.
  */
 
+import { playedCardDefIdForPopup, showPlayedCardPopup } from './played-card-popup.js';
 import type { CardDefinitionId, CardInstanceId, ClientMessage, EvaluatedAction, GameAction, ServerMessage, StateMessage } from '@meccg/shared';
 import { buildAgentNames, buildCompanyNames, buildInstanceLookup, canonicalActionKey, describeAction, isMetaAction } from '@meccg/shared';
 import {
@@ -492,6 +493,22 @@ export function getAutoPassAction(legalActions: readonly EvaluatedAction[]): Gam
 }
 
 /**
+ * A Free Council corruption check that cannot fail whatever the roll
+ * (flagged `cannotFail` by the engine), or `null` if none is on offer.
+ *
+ * Such a check carries no decision — support taps and reactive plays cannot
+ * change its outcome and the engine resolves it without a support window —
+ * so the client declares it on the player's behalf, independent of the
+ * auto-pass toggle, sparing a click per safe character when wrapping up
+ * many companies (bug report a4886a38a7166660). Checks that can fail are
+ * always left to the player.
+ */
+export function getAutoCorruptionCheckAction(legalActions: readonly EvaluatedAction[]): GameAction | null {
+  const safe = legalActions.find(a => a.viable && a.action.type === 'corruption-check' && a.action.cannotFail === true);
+  return safe ? safe.action : null;
+}
+
+/**
  * Optional card plays / ability uses that auto-pass must never fire, even
  * when one is the player's lone viable action. Such a play is never forced:
  * when it is offered without a `pass` alongside, the game is waiting on the
@@ -600,6 +617,10 @@ export async function renderStateMessage(msg: StateMessage): Promise<void> {
         showNotification(desc, { cardPool, opponent: msg.view.opponent.name });
       }
     }
+    // Pop up the face of a card the opponent just played (e.g. a strike
+    // event such as Risky Blow) so its effect on the board is obvious.
+    const popupDefId = playedCardDefIdForPopup(msg.lastAction, msg.view.self.id as string, actionLookup, cardPool);
+    if (popupDefId) showPlayedCardPopup(popupDefId, cardPool);
     // A dedicated entry when a player picks a creature race (e.g. Two or
     // Three Tribes Present), so the opponent can see the choice clearly.
     if (msg.lastAction.type === 'play-hazard' && msg.lastAction.chosenCreatureRace) {
@@ -632,13 +653,16 @@ export async function renderStateMessage(msg: StateMessage): Promise<void> {
   }
   renderBoard(msg);
   // Auto-pass: if exactly one real viable action, send it after a delay.
+  // A Free Council corruption check that cannot fail is declared the same
+  // way even with the toggle off (see getAutoCorruptionCheckAction).
   // Roll actions are excluded — the player must press Roll themselves
   // so the dice-roll moment is a deliberate choice.
   if (appState.autoPassTimer) { clearTimeout(appState.autoPassTimer); appState.autoPassTimer = null; }
   // A replay has no socket to act on, and its own transport drives the
   // frames — an auto-pass timer here would only fight the playback clock.
-  if (!appState.replaying && localStorage.getItem(AUTO_PASS_KEY) === 'true') {
-    const autoPassAction = getAutoPassAction(msg.view.legalActions);
+  if (!appState.replaying) {
+    const autoPassAction = getAutoCorruptionCheckAction(msg.view.legalActions)
+      ?? (localStorage.getItem(AUTO_PASS_KEY) === 'true' ? getAutoPassAction(msg.view.legalActions) : null);
     if (autoPassAction) {
       appState.autoPassTimer = setTimeout(() => {
         appState.autoPassTimer = null;

@@ -343,6 +343,45 @@ export function balrogSwapMenuItems(
 }
 
 /**
+ * Find the character-replacement actions that bring a given hand card into
+ * play in place of an in-play character: `manifestation-swap` (Strider ba-1
+ * → Aragorn II) and `discard-to-recruit` (Folco Boffin dm-180 → any Hobbit).
+ * The hand card's normal `play-character` is non-viable in these situations
+ * (e.g. "Strider, a manifestation of the same entity, is already in play"),
+ * so without this lookup the card rendered dimmed with no click handler and
+ * the replacement was unreachable from the browser (bug 14ba4885540d9e1f).
+ */
+function findCharacterReplaceActions(
+  instanceId: CardInstanceId | null,
+  legalActions: readonly GameAction[],
+): GameAction[] {
+  if (!instanceId) return [];
+  return actionsOfTypeFor(legalActions, ['manifestation-swap', 'discard-to-recruit'], instanceId);
+}
+
+/**
+ * Menu for a hand character that may replace an in-play character — one
+ * entry per replaceable character, naming the character being removed from
+ * the game (manifestation swap) or discarded (discard-to-recruit).
+ */
+export function characterReplaceMenuItems(
+  actions: readonly GameAction[],
+  onAction: (action: GameAction) => void,
+  cardPool: Readonly<Record<string, CardDefinition>>,
+): TooltipMenuItem[] {
+  const cachedInstanceLookup = getCachedInstanceLookup();
+  return actions.flatMap(action => {
+    if (action.type !== 'manifestation-swap' && action.type !== 'discard-to-recruit') return [];
+    const defId = cachedInstanceLookup(action.characterId);
+    const name = (defId ? cardPool[defId as string]?.name : undefined) ?? (action.characterId as string);
+    const label = action.type === 'manifestation-swap'
+      ? `Replace ${name} (removed from the game)`
+      : `Replace ${name} (discarded)`;
+    return [{ label, onClick: () => onAction(action) }];
+  });
+}
+
+/**
  * Find the play-agent-hazard action for a given agent card instance.
  * Each agent card has at most one such action.
  */
@@ -885,6 +924,16 @@ export function hazardPlayLabel(
     const factionDefId = instanceLookup(action.targetFactionInstanceId);
     const factionDef = factionDefId ? cardPool[factionDefId as string] : undefined;
     label = `Play on ${factionDef?.name ?? (action.targetFactionInstanceId as string)}`;
+  }
+  // Per-card play-options (Returned Beyond All Hope as-35): one action per
+  // candidate card (e.g. each eligible creature in the discard pile), so name
+  // the option and the card it picks — otherwise every choice reads "Play
+  // hazard" and the player cannot tell which card they are taking.
+  if (action.optionTargetInstanceId) {
+    const optDefId = instanceLookup(action.optionTargetInstanceId);
+    const optName = optDefId && cardPool ? cardPool[optDefId as string]?.name : undefined;
+    const optionText = action.optionId ? action.optionId.replace(/-/g, ' ') : 'choose';
+    label = `${label} (${optionText}: ${optName ?? (action.optionTargetInstanceId as string)})`;
   }
   // Tap-an-agent hazards (To Get You Away dm-92): one action per tappable
   // agent and, for take-prisoner strikes, per prison site — name both.
@@ -1548,6 +1597,7 @@ export function renderHand(
       ? viable.find(a => a.type === 'reshuffle-card-from-hand' && a.cardInstanceId === cardInstanceId)
       : undefined;
     const balrogSwapActions = findBalrogSwapActions(cardInstanceId, viable);
+    const characterReplaceActions = findCharacterReplaceActions(cardInstanceId, viable);
     const startingCompanyEventActions = findStartingCompanyEventActions(cardDefId, viable);
     const isStartingCompanyEvent = startingCompanyEventActions.length > 0;
     const nonViableReason = !action && !isItemDraft && !isPlayChar && !isShortEvent && !isHazard && !isAgentHazard && !isAlly && !isResource && !isPermanentEventWithCharTarget && !isPermanentEventWithLongEventTarget && !isPermanentEventWithFactionTarget && !isInfluence && !isCancelAttack && !isModifyAttack && !isStrikeEvent && !isRingAfterTest && !isPlacementOffer && !isDragonAmbushOffer && !isSiteAutoAttack && !isConvertCreatureToAlly && !isSacrificeOfForm && !isRevealedCardPlay && !isDeclareBurglary && !isItemCacheStore && !discardAction && !onGuardAction && !isStartingCompanyEvent && !reshuffleAction
@@ -2116,6 +2166,16 @@ export function renderHand(
             ? view.self.companies.find(c => c.id === liveFocusedCompanyId)?.currentSite?.definitionId
             : undefined;
           onAction(findCardAction(cardDefId, viable, cachedInstanceLookup, liveFocusedSiteDefId, liveFocusedCompanyId ?? undefined) ?? action);
+        });
+      }
+    } else if (characterReplaceActions.length > 0) {
+      // Manifestation swap / discard-to-recruit: the hand character enters
+      // play in place of an in-play character (Strider → Aragorn II). Always
+      // confirm via menu — the replaced card leaves play irrevocably.
+      img.className = 'hand-card hand-card-playable';
+      if (onAction) {
+        img.addEventListener('click', (e) => {
+          showCursorTooltipMenu(e, characterReplaceMenuItems(characterReplaceActions, onAction, cardPool));
         });
       }
     } else if (discardAction || reshuffleAction) {

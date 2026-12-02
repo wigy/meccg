@@ -253,14 +253,20 @@ export function handleCombatPlayHazard(
             targetCharacterId: targetCharId,
           },
         };
-      } else if (eff.apply.type === 'hold-creature-if-strike-not-defeated') {
-        // Foes Shall Fall (dm-59): the card is attached above; once the
-        // attack ends `settlePendingHeldCreature` (held-creature.ts) either
-        // discards it (strike defeated) or places the attacking creature's
-        // card off to the side with it.
+      } else if (eff.apply.type === 'hold-creature-if-strike-not-defeated'
+        || eff.apply.type === 'hold-creature-if-character-eliminated') {
+        // Foes Shall Fall (dm-59) / Bring Our Curses Home (dm-48): the card
+        // is attached above; once the attack ends `settlePendingHeldCreature`
+        // (held-creature.ts) either discards it or places the attacking
+        // creature's card off to the side with it — keyed on the struck
+        // character's strike (dm-59) or on any character being eliminated by
+        // the attack (dm-48).
         const creatureInstanceId = holdableAttackCreatureInstanceId(workingCombat);
         if (creatureInstanceId) {
-          logDetail(`Combat play-hazard: "${def.name}" will hold the attacking creature if the strike against ${targetCharId as string} is not defeated`);
+          const byElimination = eff.apply.type === 'hold-creature-if-character-eliminated';
+          logDetail(byElimination
+            ? `Combat play-hazard: "${def.name}" will hold the attacking creature if any character is eliminated by the attack`
+            : `Combat play-hazard: "${def.name}" will hold the attacking creature if the strike against ${targetCharId as string} is not defeated`);
           workingCombat = {
             ...workingCombat,
             pendingHeldCreature: {
@@ -268,6 +274,7 @@ export function handleCombatPlayHazard(
               targetCharacterId: targetCharId,
               strikeIndex: workingCombat.currentStrikeIndex,
               creatureInstanceId,
+              ...(byElimination ? { condition: 'character-eliminated' as const } : {}),
             },
           };
         }

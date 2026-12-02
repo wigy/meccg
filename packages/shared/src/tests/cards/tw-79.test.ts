@@ -52,6 +52,7 @@ import { Phase, SiteType } from '../../index.js';
 import type { CardDefinitionId } from '../../index.js';
 
 const PICK_POCKET = 'tw-79' as CardDefinitionId;
+const PICK_POCKET_ALT = 'tw-80' as CardDefinitionId;
 
 const FREE_HOLD_KEYING = { method: 'site-type' as const, value: SiteType.FreeHold };
 const BORDER_HOLD_KEYING = { method: 'site-type' as const, value: SiteType.BorderHold };
@@ -263,5 +264,38 @@ describe('Pick-pocket (tw-79)', () => {
     expect(state.combat).toBeNull();
     expectCharItemCount(state, RESOURCE_PLAYER, ARAGORN, 1);
     expect(state.players[RESOURCE_PLAYER].characters[charId].status).not.toBe(CardStatus.Inverted);
+  });
+
+  // ─── Alternate printing tw-80 ─────────────────────────────────────────────
+
+  test('alternate printing tw-80: attacker assigns, successful strike discards an item instead of wounding', () => {
+    // Regression: tw-80 (second Pick-pocket printing) had no effects, so a
+    // successful strike wounded the defender and forced a body check.
+    const state = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.MovementHazard,
+      recompute: true,
+      players: [
+        { id: PLAYER_1, companies: [{ site: MORIA, characters: [ARAGORN, LEGOLAS] }], hand: [], siteDeck: [MINAS_TIRITH] },
+        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand: [PICK_POCKET_ALT], siteDeck: [RIVENDELL] },
+      ],
+    });
+    const ready = { ...state, phaseState: buildBorderHoldMHState() };
+    const cardId = handCardId(ready, HAZARD_PLAYER);
+    const companyId = companyIdAt(ready, RESOURCE_PLAYER);
+    const afterChain = playCreatureHazardAndResolve(ready, PLAYER_2, cardId, companyId, BORDER_HOLD_KEYING);
+    expect(afterChain.combat!.strikeEffect).toBe('discard-item-character');
+
+    const withItem = attachItemToChar(afterChain, RESOURCE_PLAYER, ARAGORN, DAGGER_OF_WESTERNESSE);
+    const afterPass = dispatch(withItem, { type: 'pass', player: PLAYER_1 });
+    expect(viableActions(afterPass, PLAYER_1, 'assign-strike')).toHaveLength(0);
+    expect(viableActions(afterPass, PLAYER_2, 'assign-strike').length).toBeGreaterThan(0);
+
+    const charId = findCharInstanceId(afterPass, RESOURCE_PLAYER, ARAGORN);
+    let s = dispatch(afterPass, { type: 'assign-strike', player: PLAYER_2, characterId: charId });
+    s = executeAction(s, PLAYER_1, 'resolve-strike', 2);
+
+    expect(s.combat!.phase).toBe('discard-item-from-company');
+    expect(s.players[RESOURCE_PLAYER].characters[charId].status).not.toBe(CardStatus.Inverted);
   });
 });
