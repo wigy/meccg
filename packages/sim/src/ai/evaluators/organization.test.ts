@@ -661,3 +661,25 @@ describe('organizationEvaluator Ringwraith company composition', () => {
     expect(organizationEvaluator.score(action, context)).toBe(0);
   });
 });
+
+describe('organizationEvaluator activate-granted-action return-self-to-hand', () => {
+  // Regression: the AI returned its own I'll Report You (le-196) to hand and
+  // immediately replayed it on the same leader, over and over within one
+  // organization phase (bug report: game mx2qf1xu-0lwq7w, stateSeq 943-987).
+  // The free return scored 8 (above pass 5) and the replay scored higher still.
+  test('scores 0 so the AI never bounces its own permanent event to hand', () => {
+    const view = { self: { hand: [], siteDeck: [], companies: [] } } as unknown as PlayerView;
+    const action = {
+      type: 'activate-granted-action',
+      player: 'p2',
+      characterId: 'p2-197',
+      sourceCardId: 'p2-23',
+      sourceCardDefinitionId: 'le-196',
+      actionId: 'return-self-to-hand',
+      rollThreshold: 0,
+    } as unknown as GameAction;
+    const pass = { type: 'pass', player: 'p2' } as unknown as GameAction;
+    const context: AiContext = { view, cardPool: POOL, legalActions: [action, pass] };
+    expect(organizationEvaluator.score(action, context)).toBe(0);
+  });
+});
