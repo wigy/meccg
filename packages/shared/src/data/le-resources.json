@@ -3945,6 +3945,7 @@
     "eventType": "permanent",
     "marshallingPoints": 0,
     "marshallingCategory": "misc",
+    "certified": "2026-12-02",
     "effects": [
       {
         "type": "deck-restriction",
@@ -3961,6 +3962,16 @@
           "deck.alignment": "balrog"
         },
         "reason": "rule 1.23"
+      },
+      { "type": "play-target", "target": "site", "filter": { "name": "Bag End" } },
+      { "type": "play-target", "target": "character" },
+      { "type": "trigger-attack-on-play", "creatureType": "Hobbit", "strikes": 4, "prowess": 6 },
+      { "type": "play-flag", "flag": "bearer-cannot-untap-until-stored" },
+      {
+        "type": "storable-at",
+        "sites": ["Barad-dûr"],
+        "marshallingPoints": 5,
+        "subsequentMarshallingPoints": 1
       }
     ],
     "text": "Playable during the site phase on a company at Bag End. It faces a Hobbit attack (4 strikes with 6 prowess). If no characters are untapped after the attack, discard this card. Otherwise, you may tap one character in the company and put this card under his control. No marshalling points are received and that character may not untap until this card is stored at Barad-dûr during his organization phase. Only the first Kill All But NOT the Halflings stored is worth 5 marshalling points, all others are only worth 1 point each. Cannot be included in a Balrog's/Fallen-wizard's deck."
@@ -4626,8 +4637,32 @@
     "eventType": "permanent",
     "marshallingPoints": 0,
     "marshallingCategory": "misc",
-    "effects": [],
-    "text": "Playable during the site phase at an already tapped Free-hold [{F}]. The company faces an attack (attack type as first automatic-attack at site—3 strikes with 8 prowess). If no characters are untapped after the attack, discard Seize Prisoners. Otherwise, tap a character in the company and put Seize Prisoners under his control. No marshalling points are received and that character may not untap until Seize Prisoners is stored at a Darkhaven [{DH}], Shadow-hold [{S}], or Dark-hold [{D}] during his organization phase. Cannot be duplicated at a given site."
+    "effects": [
+      {
+        "type": "play-target",
+        "target": "site",
+        "filter": { "siteType": "free-hold" }
+      },
+      { "type": "play-flag", "flag": "tapped-site-only" },
+      { "type": "play-target", "target": "character" },
+      {
+        "type": "storable-at",
+        "siteTypes": ["haven", "shadow-hold", "dark-hold"],
+        "marshallingPoints": 2
+      },
+      { "type": "duplication-limit", "scope": "site", "max": 1 },
+      {
+        "type": "trigger-attack-on-play",
+        "creatureType": "Men",
+        "strikes": 3,
+        "prowess": 8,
+        "creatureTypeFromSiteAutoAttack": true,
+        "keepMandatory": true
+      },
+      { "type": "play-flag", "flag": "bearer-cannot-untap-until-stored" }
+    ],
+    "text": "Playable during the site phase at an already tapped Free-hold [{F}]. The company faces an attack (attack type as first automatic-attack at site—3 strikes with 8 prowess). If no characters are untapped after the attack, discard Seize Prisoners. Otherwise, tap a character in the company and put Seize Prisoners under his control. No marshalling points are received and that character may not untap until Seize Prisoners is stored at a Darkhaven [{DH}], Shadow-hold [{S}], or Dark-hold [{D}] during his organization phase. Cannot be duplicated at a given site.",
+    "certified": "2026-12-02"
   },
   {
     "cardType": "minion-resource-event",

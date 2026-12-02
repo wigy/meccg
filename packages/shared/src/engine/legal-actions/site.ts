@@ -21,6 +21,7 @@ import { CardStatus, Race } from '../../types/common.js';
 import { Phase } from '../../types/state-phases.js';
 import { resolveInstanceId, ownerOf } from '../../types/state.js';
 import { isSetAsideCard } from '../set-aside.js';
+import { companyAllyInstances, sameSiteOpponentHeroRaces as sameSiteOpponentHeroRaces_ } from '../site-entry-progress.js';
 import { itemPlaySitePlayerContext, collectFactionCardEffects, raceForCardTextFilter, hasSiteFlag, hasSiteFlagForPlayer, isSiteProtectedForPlayer, isWizardhavenConversionFor, canAttackAlignment, companyAttemptSupportBonus, cvccAttackPermitted, siteDeniesCompanyAttack, matchesDefinition, siteRuleAllowsCreatureByRace, siteRegionTypeOf, playerById, defById, getCardEffects, getLeaderControlEffect, leaderControlEligibility, collectFactionInfluenceRestriction, collectPlayerInPlayInfluenceEffects, collectGlobalCheckModifier, countCopiesInPlay, countCopiesDeclaredInChain, countPlayerHeldCopies, countAttachedInCompany, countPermanentEventCopiesAtSite, countPermanentEventCopiesDeclaredInChainAtSite, countItemAttachedCopies, defNamesOf, isCardNameInPlayOrCharacters, isCardNameInPlayForPlayer, isCovertCompany, companyBlocksJoins, companyHasNoAllyRestriction, findDuplicationLimitEffect, countCompanyBoundCopies, countCompanyBoundCopiesDeclaredInChain, findAllyPlayGrant, allyPlayGrantAllowsAlly, findPlayerAllyPlayGrant, grantedActionUsedThisTurn, isHavenForPlayer, findPlayConditionEffect, findPlayConditionEffects, namedDiscardCandidates, companyKeywordDiscardCandidates, keywordDiscardCandidates, companyItemDiscardCandidates, siteHasTechnologyItemUnlock, siteHasWarForgesItemUnlock, siteEddyLock, siteFactionInfluenceModifier, effectiveGeneralInfluence, rescuablePrisonersAtSite, selectCompanyActions, parseHomesiteNames, matchesCompanyContextCondition, getOpponentInfluenceOverride, siteFactionLockedByAgentHomeSite, influenceModificationsNullified, activePlayerDeckSize, siteMatchesEntry, siteHasDragonAtHomeVictory, characterHomeSiteRegions, buildFactionCheckContext, buildFactionControllerContext, regionTypeCounts, agentAttackIsMandatory, companySkipsSiteOnGuardCards, onGuardEventDuplicationBlocked, hasCardEffect, findCardEffect } from '../reducer-utils.js';
 import { collectCharacterEffects, collectCompanyAllyEffects, checkConditionalEffects, resolveCheckModifier, resolveAutoInfluenceFaction, resolveStatModifiers, normalizeCreatureRace, getEffectiveSkills, resolveDef } from '../effects/index.js';
 import type { ResolverContext } from '../effects/index.js';
@@ -1859,6 +1860,8 @@ export function playResourcesActions(
                 })
                 .filter((n): n is string => !!n)
             : [];
+          const companyAllies = companyAllyInstances(player, company);
+          const sameSiteOpponentHeroRaces = sameSiteOpponentHeroRaces_(state, getPlayerIndex(state, playerId), company);
           for (const charId of company.characters) {
             const ch = player.characters[charId];
             if (!ch) continue;
@@ -1884,7 +1887,17 @@ export function playResourcesActions(
                 // play windows.
                 dragonAtHomeVictorySiteId: ch.dragonAtHomeVictorySiteId,
               },
-              company: { covert: isCovertCompany(company, player, state), siteCharacterNames },
+              company: {
+                covert: isCovertCompany(company, player, state),
+                siteCharacterNames,
+                // Padding Feet (as-96): "lone … (no other characters or
+                // allies in his company) at the same site as an opponent hero
+                // company containing a Hobbit" / "lone minion controlling Stinker".
+                characterCount: company.characters.length,
+                allyCount: companyAllies.length,
+                allyNames: companyAllies.map(a => defById(state, a.definitionId)?.name).filter((n): n is string => !!n),
+                sameSiteOpponentHeroRaces,
+              },
             };
             if (charPlayTarget.filter && !matchesCondition(charPlayTarget.filter, ctx)) continue;
             if (charDupLimit) {
