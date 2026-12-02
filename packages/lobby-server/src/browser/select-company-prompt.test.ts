@@ -22,6 +22,11 @@
  * reuses {@link selectCompanyPrompt}'s viable-action check, so it agrees with
  * the banner and stays off whenever a pending resolution has taken over legal
  * actions.
+ *
+ * Also covers bug report 14bd6cbba1a8238d (game mwv2k6vr-pv3gh6, seq 337):
+ * the hazard player's rule 2.IV.6.1 forced-join choice names opponent
+ * companies, which the overview never made clickable (and the banner told the
+ * player to click their own companies), freezing the game.
  */
 
 import './test-dom-bootstrap.js';
@@ -71,7 +76,17 @@ const supportCorruptionCheck: EvaluatedAction = {
 } as unknown as EvaluatedAction;
 
 const viewWith = (phase: Phase, legalActions: EvaluatedAction[]): PlayerView =>
-  ({ phaseState: { phase }, legalActions } as unknown as PlayerView);
+  ({
+    phaseState: { phase },
+    legalActions,
+    self: { companies: [{ id: 'company-p1-0' }] },
+    opponent: { companies: [{ id: 'company-p2-1' }, { id: 'company-p2-3' }] },
+  } as unknown as PlayerView);
+
+const keepOpponentCompany = (companyId: string): EvaluatedAction => ({
+  action: { type: 'select-company', player: 'p1', companyId },
+  viable: true,
+} as EvaluatedAction);
 
 describe('selectCompanyPrompt', () => {
   test('prompts during the Movement/Hazard select-company step', () => {
@@ -102,5 +117,20 @@ describe('selectCompanyPrompt', () => {
       viewWith(Phase.MovementHazard, [pendingCorruptionCheck, supportCorruptionCheck]),
     );
     expect(prompt).toBeNull();
+  });
+
+  test('explains the hazard player\'s rule 2.IV.6.1 forced-join choice of opponent companies', () => {
+    // Bug report 14bd6cbba1a8238d (game mwv2k6vr-pv3gh6, seq 337): two of the
+    // opponent's companies could not legally join at Site phase start, so the
+    // hazard player had to pick which one remains. The banner told them to
+    // "click one of your companies" and the opponent company blocks were not
+    // clickable, freezing the game.
+    const prompt = selectCompanyPrompt(viewWith(Phase.Site, [
+      keepOpponentCompany('company-p2-1'),
+      keepOpponentCompany('company-p2-3'),
+    ]));
+    expect(prompt).not.toBeNull();
+    expect(prompt?.detail).toContain('opponent');
+    expect(prompt?.detail).toContain('sites of origin');
   });
 });
