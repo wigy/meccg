@@ -211,3 +211,49 @@ on the best, which flatters the tie-prone uniform searches in that column.
   flat allocation at the same budget.
 - **The step-2 expert** is `mc:rollouts=64/candidates=8/turns=1/policy=sample/eps=0.25`.
   It is as reliable as flat 64 with uniform playouts at half the cost.
+
+#### The step-2 export: cleaner targets, no measurable gain
+
+The same 200 seeds were exported with the step-2 expert, with B2 playouts
+for the cheap search too. That gave 25,982 samples. The flat share fell from
+47.5% to 39.6%, because sampled-heuristic playouts reach the horizon more
+often. Same trainer settings as lever 1 (12 epochs, prior input):
+
+| | lever 1 (flat 16) | step 2 (flat 64, B2) |
+|---|---|---|
+| holdout top-1 best / H1 pick | 49.6% / 41.8% | 44.6% / 42.2% |
+| holdout pair order | 56.1% | 56.0% |
+| gate vs Heuristics 1 (`@8`, gainer) | −107 [−181, −41] | **−89 [−159, −25]**, H0 after 46 pairs, 34W–57L–1D |
+
+The holdout columns are measured against different targets, so only the gate
+compares them. The two gates overlap almost entirely. Cleaner targets did
+not move the apprentice measurably. The noise was real, but it was not what
+held the apprentice back. The likelier limit is what one-turn targets can
+say at all, and how much 200 games can teach a 27k-parameter net.
+
+### Lever 3: outcome games for the value head
+
+The value head overfit on 200 outcomes: its holdout sign accuracy peaked
+around epoch 4 and then fell. The exporter's `--value-fraction f` writes a
+cheap-search decision as a **value-only sample**: the state, no candidates,
+no Q targets, and only the game's outcome and auxiliary targets. A separate
+coin chooses these samples, so the games themselves do not change. With
+`--full-fraction 0`, a game needs no full search at all.
+
+2,000 such games (cheap `mc:2×4` with B2 playouts, seed 20000, 3%) gave
+47,825 value-only samples in about 4 h on 22 jobs. Both runs below train on
+the step-2 export, with the same held-out games: the holdout is now chosen
+per file, so adding a file leaves the others' split unchanged.
+
+| after 12 epochs | step-2 data | + 2,000 outcome games |
+|---|---|---|
+| value sign, searched holdout | 53.6% (peak 62.5% at epoch 4) | **66.1%** (65–68% throughout) |
+| value MSE, holdout | 1.43 (rising from 0.85) | **0.82** (flat) |
+| pair order | 58.3% | 58.8% |
+| Q RMSE | 2.67 TSD | 2.60 TSD |
+| gate vs Heuristics 1 (`@8`) | −89 [−159, −25] (the step-2 gate) | −106 [−184, −38] |
+
+The overfitting is gone: the value head holds its accuracy instead of
+memorizing 200 games. The Q head barely moves, and neither does raw play,
+which reads only Q. This lever is for the value head, which C3 (value
+truncation) will use.
