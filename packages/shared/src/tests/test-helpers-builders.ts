@@ -3405,6 +3405,28 @@ export function setupCombatWithCaveDrake(opts: {
 }
 
 /**
+ * Start a {@link setupCombatWithCaveDrake} creature attack and have the
+ * defender assign its (single) strike to `strikeTargetDefId`, leaving the
+ * combat in `resolve-strike` — the window for combat-played hazards such as
+ * Bring Our Curses Home (dm-48), which may then target a *different*
+ * company member than the one facing the strike.
+ */
+export function setupCombatStrikeAssignedTo(opts: {
+  heroChars: readonly CharacterEntry[];
+  creatureDefId: CardDefinitionId;
+  extraHazardHand?: readonly CardDefinitionId[];
+  strikeTargetDefId: CardDefinitionId;
+}): GameState {
+  const combat = setupCombatWithCaveDrake({
+    heroChars: opts.heroChars, creatureDefId: opts.creatureDefId, extraHazardHand: opts.extraHazardHand,
+  });
+  const targetId = findCharInstanceId(combat, RESOURCE_PLAYER, opts.strikeTargetDefId);
+  const state = dispatch(combat, { type: 'assign-strike', player: PLAYER_1, characterId: targetId });
+  expect(state.combat?.phase).toBe('resolve-strike');
+  return state;
+}
+
+/**
  * Resolve a Cave-drake's two strikes against the named defender: the
  * defender passes the cancel window, then the attacker assigns both
  * strikes. Returns the state ready for strike resolution.

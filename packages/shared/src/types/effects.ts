@@ -2414,6 +2414,7 @@ export type TriggeredActionType =
   | 'force-body-check-on-strike-failure'
   | 'attach-corruption-on-strike-wound'
   | 'hold-creature-if-strike-not-defeated'
+  | 'hold-creature-if-character-eliminated'
   | 'move'
   | 'place-item-on-character'
   | 'place-source-with-item'
@@ -4080,6 +4081,22 @@ export interface HoldCreatureIfStrikeNotDefeatedAction extends TriggeredActionBa
   readonly type: 'hold-creature-if-strike-not-defeated';
 }
 
+/**
+ * `hold-creature-if-character-eliminated` — Bring Our Curses Home (dm-48): a
+ * permanent hazard-event played on a character whose company is facing a
+ * hazard-creature attack. Like {@link HoldCreatureIfStrikeNotDefeatedAction}
+ * the card attaches at once and `CombatState.pendingHeldCreature` records it
+ * (with `condition: 'character-eliminated'`). When the attack ends
+ * (`settlePendingHeldCreature`): if **no** character was eliminated by the
+ * attack the card is discarded; otherwise the attacking creature's card is
+ * placed off to the side with it. If the creature itself was defeated the
+ * card is discarded. Pairs with {@link HeldCreatureAttackEffect}.
+ * Type-only marker.
+ */
+export interface HoldCreatureIfCharacterEliminatedAction extends TriggeredActionBase {
+  readonly type: 'hold-creature-if-character-eliminated';
+}
+
 /** `transform-site` — override all versions of the bearer's current site's type, optionally with a bespoke attack (Vile Fumes). */
 export interface TransformSiteAction extends TriggeredActionBase {
   readonly type: 'transform-site';
@@ -4323,6 +4340,7 @@ export type TriggeredAction =
   | ForceBodyCheckOnStrikeFailureAction
   | AttachCorruptionOnStrikeWoundAction
   | HoldCreatureIfStrikeNotDefeatedAction
+  | HoldCreatureIfCharacterEliminatedAction
   | TransformSiteAction
   | UntapSiteAction
   | LockCompanyMovementAction
@@ -6454,8 +6472,13 @@ export interface PlayTargetEffect extends EffectBase {
    * `'any-player'`, candidates are drawn from **both** players' characters so a
    * resource event may target an opponent's character (A Malady Without Healing
    * le-159: "May target an opponent's character"). Absent = own characters only.
+   * `'defending-company'` applies to combat-window hazard plays (`play-window`
+   * combat/resolve-strike): candidates are every character in the defending
+   * company rather than only the one facing the current strike (Bring Our
+   * Curses Home dm-48: "Playable on a non-Wizard character whose company is
+   * facing a hazard creature attack").
    */
-  readonly targetScope?: 'any-player';
+  readonly targetScope?: 'any-player' | 'defending-company';
   /**
    * Play-condition for A Malady Without Healing (le-159): the card is only
    * playable on a target character sitting at the **same site** as a
