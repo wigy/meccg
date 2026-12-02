@@ -52,7 +52,7 @@ import { applyCost } from './cost-evaluator.js';
 import { isDetainmentAttack, defenderAlignmentLabel } from './detainment.js';
 import { isReduceAttacksToOneInPlay, getActiveAutoAttacks, installPendingAttackModifier, duplicatePendingAttackModifier } from './manifestations.js';
 import { resolveWinConditionRoll } from './reducer-win-conditions.js';
-import { interceptSkipNextUntap } from './reducer-untap.js';
+import { interceptSkipNextUntap } from './skip-next-untap.js';
 import { revealInstances } from './visibility.js';
 import { findRevealAndAttackEffect, kickoffGreatHunt } from './great-hunt.js';
 import { endAhuntAttackIfSourceLeftPlay } from './combat-cancel.js';

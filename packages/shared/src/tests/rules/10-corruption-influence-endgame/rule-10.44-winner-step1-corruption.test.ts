@@ -372,4 +372,57 @@ describe('Rule 10.44 — Step 1: Corruption Checks', () => {
       .find((a): a is CorruptionCheckAction => a.type === 'corruption-check' && a.characterId === aragornId);
     expect(check?.corruptionPoints).toBe(cpBefore - 2);
   });
+
+  test('A check that cannot fail is flagged and resolves without a support window (bug report a4886a38a7166660)', () => {
+    // Aragorn has 0 corruption points, so even a roll of 2 passes: there is
+    // nothing to decide, and Legolas (untapped, same company) must not be
+    // offered a pointless support tap. Gandalf carries two Lures (CP 4) and
+    // can fail, so his check stays a manual, flag-less declaration.
+    const LURE_OF_THE_SENSES = 'tw-60' as CardDefinitionId;
+    const LURE_OF_NATURE = 'tw-58' as CardDefinitionId;
+    const base = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.FreeCouncil,
+      players: [
+        { id: PLAYER_1, companies: [{ site: RIVENDELL, characters: [ARAGORN, LEGOLAS, GANDALF] }], hand: [], siteDeck: [MINAS_TIRITH] },
+        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [] }], hand: [], siteDeck: [RIVENDELL] },
+      ],
+    });
+    let withHazard = attachHazardToChar(base, RESOURCE_PLAYER, GANDALF, LURE_OF_THE_SENSES, HAZARD_PLAYER);
+    withHazard = attachHazardToChar(withHazard, RESOURCE_PLAYER, GANDALF, LURE_OF_NATURE, HAZARD_PLAYER);
+    withHazard = recomputeDerived(withHazard);
+    const aragornId = findCharInstanceId(withHazard, RESOURCE_PLAYER, ARAGORN);
+    const legolasId = findCharInstanceId(withHazard, RESOURCE_PLAYER, LEGOLAS);
+    const gandalfId = findCharInstanceId(withHazard, RESOURCE_PLAYER, GANDALF);
+
+    const fcState: FreeCouncilPhaseState = {
+      phase: Phase.FreeCouncil,
+      tiebreaker: false,
+      step: 'corruption-checks',
+      currentPlayer: PLAYER_1,
+      checkedCharacters: [],
+      firstPlayerDone: false,
+      pendingCheck: null,
+    };
+    const state = { ...withHazard, cheatRollTotal: 2, phaseState: fcState };
+
+    const checks = viableFor(state, PLAYER_1)
+      .map(a => a.action)
+      .filter((a): a is CorruptionCheckAction => a.type === 'corruption-check');
+    const aragornCheck = checks.find(a => a.characterId === aragornId)!;
+    const gandalfCheck = checks.find(a => a.characterId === gandalfId)!;
+    expect(aragornCheck.cannotFail).toBe(true);
+    expect(gandalfCheck.cannotFail).toBeUndefined();
+
+    const after = dispatch(state, aragornCheck);
+    const afterFc = after.phaseState as FreeCouncilPhaseState;
+    expect(afterFc.pendingCheck).toBeNull();
+    expect(afterFc.checkedCharacters).toContain(aragornId);
+    expect(after.players[RESOURCE_PLAYER].characters[aragornId]).toBeDefined();
+    expect(after.players[RESOURCE_PLAYER].characters[legolasId].status).toBe(CardStatus.Untapped);
+
+    // Gandalf's check can fail, so declaring it still opens the support window.
+    const afterGandalf = dispatch(state, gandalfCheck);
+    expect((afterGandalf.phaseState as FreeCouncilPhaseState).pendingCheck?.characterId).toBe(gandalfId);
+  });
 });

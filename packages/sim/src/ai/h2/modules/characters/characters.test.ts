@@ -517,13 +517,31 @@ describe('the organization potential', () => {
     expect(withSecondGoal).toBeGreaterThan(-0.005);
   });
 
-  test('behind Mount Gundabad\'s Orcs the second goal prices no singleton split', () => {
-    // Two Orc strikes tap a lone character before he can play anything, so
-    // the spun-off singleton serves nothing whether or not a second item is
-    // in hand.
+  test('behind Mount Gundabad\'s Orcs the old tap rule prices no singleton split', () => {
+    // Under the old rule (`exactTapOdds = 0`) a tap survives only when even a
+    // roll of 2 at −3 cannot lose the strike, so two Orc strikes tap any lone
+    // character before he can play anything and the spun-off singleton serves
+    // nothing whether or not a second item is in hand.
+    const oldRule = withTunable(DEFAULT_TUNABLES, 'exactTapOdds', 0);
+    const withOldRule = (id: string): ModuleContext => {
+      const context = scenarioContext(id);
+      return { ...context, tunables: oldRule, standing: computeStanding(context.view, model, oldRule) };
+    };
+    const withSecondGoal = bestSplitUtility(withOldRule('organization/trailing-split-two-goals'));
+    const withoutSecondGoal = bestSplitUtility(withOldRule('organization/trailing-split-no-second-goal'));
+    expect(withSecondGoal).toBeCloseTo(withoutSecondGoal, 9);
+  });
+
+  test('behind Mount Gundabad\'s Orcs exact tap odds let a singleton serve the second goal', () => {
+    // A prowess-5 singleton facing the Orcs' strike plus the excess one stays
+    // untapped at 5 − 3 − 1 = 1 against 8 and keeps his tap on a 7 or better:
+    // 58%, more likely than not. The second goal is reachable, so it shows
+    // through in the split's price — but the Orcs still keep it from paying
+    // for the split outright.
     const withSecondGoal = bestSplitUtility(scenarioContext('organization/trailing-split-two-goals'));
     const withoutSecondGoal = bestSplitUtility(scenarioContext('organization/trailing-split-no-second-goal'));
-    expect(withSecondGoal).toBeCloseTo(withoutSecondGoal, 9);
+    expect(withSecondGoal).toBeGreaterThan(withoutSecondGoal);
+    expect(withSecondGoal).toBeLessThan(0);
   });
 
   test('trailing with no second goal: the split is refused', () => {

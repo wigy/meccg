@@ -35,6 +35,12 @@ export interface SequentialTestConfig {
   /** Deck pairs the seeds rotate through (one entry = fixed decks). */
   readonly deckPairs: readonly DeckPair[];
   readonly maxDecisions: number;
+  /**
+   * Stop as soon as the test decides (default true). False plays all
+   * `maxPairs` — a fixed-length match, the right source for an Elo estimate,
+   * since stopping on a boundary biases it.
+   */
+  readonly stopEarly?: boolean;
 }
 
 /** The challenger's record on one deck matchup. */
@@ -168,7 +174,7 @@ export async function runSequentialTest(config: SequentialTestConfig): Promise<S
       }
 
       for (const worker of workers) {
-        if (worker.finished && worker.code !== 0 && status.decision === 'continue') {
+        if (worker.finished && worker.code !== 0) {
           throw new Error(`pair worker exited ${worker.code}: ${worker.child.stderrTail()}`);
         }
       }
@@ -180,7 +186,7 @@ export async function runSequentialTest(config: SequentialTestConfig): Promise<S
         console.log(`  … ${status.pairs} pairs, LLR ${status.llr.toFixed(2)} [${status.lower.toFixed(2)}, ${status.upper.toFixed(2)}], Elo ${signed(elo.elo)}`);
       }
 
-      if (status.decision !== 'continue' || allFinished) break;
+      if ((status.decision !== 'continue' && config.stopEarly !== false) || allFinished) break;
     }
     killAll();
     return {

@@ -19,7 +19,7 @@
  * | # | Rule                                                       | Status      | Notes                                                        |
  * |---|------------------------------------------------------------|-------------|--------------------------------------------------------------|
  * | 1 | Spell — counts as a spell card for cards keyed to spells   | IMPLEMENTED | `keywords: ["spell"]`, read as `source.keywords` by the check |
- * | 2 | Wizard only                                                | IMPLEMENTED | play-target character filter `target.race: wizard`            |
+ * | 2 | Wizard only (a Fallen-wizard avatar counts — CoE g.wiz.F1) | IMPLEMENTED | play-target filter `target.race $in [wizard, fallen-wizard]`  |
  * | 3 | Only if a character in HIS company has a gold ring         | IMPLEMENTED | (wizard × gold ring in his company) crossing in the emitter   |
  * | 4 | Playable during any phase of the Wizard's turn              | IMPLEMENTED | no play-window — CoE rule 2.1.1 default (resource short-events are legal in any phase of their own turn unless restricted) |
  * | 5 | No tap cost — the Wizard is not tapped                     | IMPLEMENTED | play-target has no cost                                       |
@@ -53,7 +53,7 @@ import { describe, test, expect, beforeEach } from 'vitest';
 import {
   PLAYER_1, PLAYER_2,
   FRODO, ARAGORN, LEGOLAS, PRECIOUS_GOLD_RING,
-  RIVENDELL, LORIEN, MORIA, MINAS_TIRITH, BREE,
+  RIVENDELL, LORIEN, MORIA, MINAS_TIRITH, BREE, ISENGARD,
   Phase, CardStatus,
   buildTestState, resetMint,
   findCharInstanceId, viableActions, getCharacter, makeSitePhase, makeMHState,
@@ -68,6 +68,7 @@ import type {
   PlayShortEventAction, ChooseGoldRingTestRollAction, CorruptionCheckAction,
   PlayRingAfterTestAction,
 } from '../../index.js';
+import { Alignment } from '../../index.js';
 
 // ── Card under test ──────────────────────────────────────────────────────────
 const WIZARDS_TEST = 'tw-365' as CardDefinitionId;
@@ -77,6 +78,7 @@ const PALLANDO = 'tw-175' as CardDefinitionId;          // Wizard, no own modifi
 const MAGIC_RING_STEALTH = 'tw-274' as CardDefinitionId; // special, magic-ring
 const DWARVEN_RING = 'tw-213' as CardDefinitionId;       // special, dwarven-ring
 const WIZARDS_STAFF = 'td-170' as CardDefinitionId;      // +2 to spell corruption checks
+const GANDALF_FW = 'wh-4' as CardDefinitionId;          // Fallen-wizard avatar
 
 /**
  * Organization-phase state: the Wizard and Frodo (bearing the Precious Gold
@@ -215,6 +217,33 @@ describe("Wizard's Test (tw-365)", () => {
     });
 
     expect(viableActions(state, PLAYER_1, 'play-short-event')).toHaveLength(0);
+  });
+
+  test('playable by a Fallen-wizard avatar whose company holds a gold ring (CoE g.wiz.F1)', () => {
+    // Regression: a Fallen-wizard player with Gandalf (wh-4) bearing a
+    // Precious Gold Ring could not play Wizard's Test. CoE g.wiz.F1: card
+    // text referring to a Fallen-wizard player's "Wizard" refers to that
+    // player's Fallen-wizard avatar.
+    const state = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.Organization,
+      recompute: true,
+      players: [
+        {
+          id: PLAYER_1,
+          alignment: Alignment.FallenWizard,
+          companies: [{ site: ISENGARD, characters: [{ defId: GANDALF_FW, items: [PRECIOUS_GOLD_RING] }] }],
+          hand: [WIZARDS_TEST],
+          siteDeck: [MORIA],
+        },
+        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand: [], siteDeck: [MINAS_TIRITH] },
+      ],
+    });
+    const gandalf = getCharacter(state, RESOURCE_PLAYER, GANDALF_FW);
+
+    const action = playAction(state);
+    expect(action.targetGoldRingInstanceId).toBe(gandalf.items[0].instanceId);
+    expect(action.targetCharacterId).toBe(findCharInstanceId(state, RESOURCE_PLAYER, GANDALF_FW));
   });
 
   test('also playable during the site phase (CoE 2.1.1: resource short-events are legal in any phase of the resource player\'s turn)', () => {

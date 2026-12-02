@@ -14,8 +14,14 @@ import type { GameAction } from '@meccg/shared';
  * has no card or character click handler, so without a button the engine's
  * storage offer was legal yet unreachable — the defender could only Pass
  * (game mv74l794-dn391b, seq 1605 and 1611).
+ *
+ * `haven-join-attack` (Alatar tw-117, assign-strikes `cancel-window`) names a
+ * character sitting at a Haven in a *different* company from the attacked
+ * one, so the combat view has no character click target for it — the offer
+ * was legal yet unreachable and the defender could only Pass
+ * (game mwkct44x-yl1o5d, seq 769).
  */
-const BUTTON_ACTION_TYPES = new Set(['resolve-strike', 'body-check-roll', 'agent-strike-roll', 'allocate-cvcc-excess', 'store-creature-in-item']);
+const BUTTON_ACTION_TYPES = new Set(['resolve-strike', 'body-check-roll', 'agent-strike-roll', 'allocate-cvcc-excess', 'store-creature-in-item', 'haven-join-attack']);
 
 /**
  * Whether a combat action belongs in the generic bottom-right button stack
@@ -66,6 +72,7 @@ export function combatButtonLabel(action: GameAction, hasStayUntappedOption: boo
   if (action.type === 'allocate-cvcc-excess') return 'Assign −1';
   if (action.type === 'cancel-attack' && action.mode === 'free-later-cancel') return 'Cancel Attack (Free)';
   if (action.type === 'store-creature-in-item') return 'Store Creature';
+  if (action.type === 'haven-join-attack') return 'Join Attack';
   if (action.type === 'pass') return 'Pass';
   return action.type;
 }

@@ -388,12 +388,11 @@ describe('Dwarven Ring of Thélor\'s Tribe (as-123)', () => {
     const fetches = viableActions(afterActivation, PLAYER_1, 'fetch-from-pile');
     const afterFetch = dispatch(afterActivation, fetches[0].action);
 
-    // Now pass to complete the second pick slot
-    const passes = viableActions(afterFetch, PLAYER_1, 'pass');
-    const afterPass = dispatch(afterFetch, passes[0].action);
+    // No eligible card remains for the second pick, so the fetch ends at once
+    expect(afterFetch.pendingEffects).toHaveLength(0);
 
     // Corruption check should be pending for the Dwarf bearer
-    const pending = afterPass.pendingResolutions.filter(r => r.actor === PLAYER_1);
+    const pending = afterFetch.pendingResolutions.filter(r => r.actor === PLAYER_1);
     expect(pending.length).toBeGreaterThanOrEqual(1);
     const corruptionCheck = pending.find(r => r.kind.type === 'corruption-check');
     expect(corruptionCheck).toBeDefined();

@@ -206,6 +206,14 @@ export interface Tunables {
    */
   readonly travelNoTapShare: number;
   /**
+   * 1 prices plays behind a site's automatic attacks with the exact tap odds
+   * of `strike/plan`, net of the risk taken to keep the taps
+   * (`playsNetOfRisk`); 0 restores the old rule, which kept a tap only when a
+   * roll of 2 at −3 could not lose the strike. A temporary A/B switch for the
+   * head-to-head gate (`h2:all/exactTapOdds=0`); remove once decided.
+   */
+  readonly exactTapOdds: number;
+  /**
    * The share of a creature's plan contribution a *held* hazard is worth —
    * what `card-price` quotes for keeping it in hand, discarding it, or fetching
    * it from the sideboard.
@@ -819,6 +827,7 @@ export const DEFAULT_TUNABLES: Tunables = {
   deckPlanMinRate: 0.5,
   deckPlanKeepTsd: 0,
   travelNoTapShare: 0,
+  exactTapOdds: 1,
   heldHazardShare: 0.5,
   hazardTieBreak: 0,
   favouriteCharacterTsd: 2,

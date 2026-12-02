@@ -17,7 +17,8 @@
  *   card that can be held (gates the `attack.holdableCreature` play-target
  *   context field);
  * - {@link settlePendingHeldCreature} — the end-of-attack resolution of a
- *   freshly played holder (`hold-creature-if-strike-not-defeated`);
+ *   freshly played holder (`hold-creature-if-strike-not-defeated`, or
+ *   `hold-creature-if-character-eliminated` for Bring Our Curses Home dm-48);
  * - {@link nextHeldCreatureAttack} / {@link liftHeldCreature} — the
  *   start-of-M/H recurring attack (driven from `handleOrderEffects`);
  * - {@link settleHeldCreatureAttack} — return the creature to its holder
@@ -143,6 +144,9 @@ export function settlePendingHeldCreature(state: GameState, combat: CombatState)
     logDetail(`${label}: no longer in play at the end of the attack — creature not held`);
     return state;
   }
+  if (pending.condition === 'character-eliminated') {
+    return settleHeldIfCharacterEliminated(state, combat, loc, label, pending.creatureInstanceId);
+  }
   const strike = combat.strikeAssignments[pending.strikeIndex];
   const defeated = strike?.characterId === pending.targetCharacterId && strike.result === 'success';
   if (defeated) {
@@ -156,6 +160,35 @@ export function settlePendingHeldCreature(state: GameState, combat: CombatState)
     return state;
   }
   logDetail(`${label}: strike not defeated (${strike?.result ?? 'no result'}) — placing "${cardName(state, taken.creature.definitionId, '?')}" off to the side with it`);
+  return updateHolder(taken.state, loc, h => ({ ...h, heldCreature: taken.creature }));
+}
+
+/**
+ * Bring Our Curses Home (dm-48) settlement: "Discard this card if no
+ * character is eliminated by the attack. If any character is eliminated,
+ * place creature's card with this card." Also discards the card when the
+ * creature was defeated by the attack (it then sits in the defender's kill
+ * pile — "Discard this card if associated creature is defeated").
+ */
+function settleHeldIfCharacterEliminated(
+  state: GameState,
+  combat: CombatState,
+  loc: HolderLocation,
+  label: string,
+  creatureInstanceId: CardInstanceId,
+): GameState {
+  const eliminated = combat.strikeAssignments.some(a => a.result === 'eliminated');
+  if (!eliminated) {
+    logDetail(`${label}: no character was eliminated by the attack — discarding`);
+    return discardHolder(state, loc);
+  }
+  const attackerIdx = getPlayerIndex(state, combat.attackingPlayerId);
+  const taken = takeUndefeatedCreature(state, attackerIdx, creatureInstanceId);
+  if (!taken) {
+    logDetail(`${label}: a character was eliminated, but the creature card is no longer available (defeated) — discarding`);
+    return discardHolder(state, loc);
+  }
+  logDetail(`${label}: a character was eliminated by the attack — placing "${cardName(state, taken.creature.definitionId, '?')}" off to the side with it`);
   return updateHolder(taken.state, loc, h => ({ ...h, heldCreature: taken.creature }));
 }
 
