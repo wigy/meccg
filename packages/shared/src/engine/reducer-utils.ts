@@ -7646,8 +7646,40 @@ export function makeCombatState(
   state: GameState,
   fields: Omit<CombatState, 'strikeAssignments' | 'currentStrikeIndex' | 'phase' | 'bodyCheckTarget'>,
 ): CombatState {
+  const attackerChoosesDefenders = fields.attackerChoosesDefenders ?? false;
+  const inPlayNames = buildInPlayNames(state);
+  const multiAttackCount = fields.multiAttackCount ?? 1;
+  if (multiAttackCount > 1 && fields.strikesPerAttack !== undefined) {
+    // Multi-attack creature (Assassin tw-8: three attacks of one strike
+    // each). `strikesTotal` pools every attack's strikes, but a strike
+    // reduction such as More Alert than Most's "-1 strike, minimum 1"
+    // applies to each attack individually — reducing the pooled total would
+    // collapse three one-strike attacks into a single attack, so one
+    // cancel-attack (Concealment) would then cancel all of them.
+    const excess = fields.excessStrikesPerAttack ?? 0;
+    const perAttackFull = fields.strikesPerAttack + excess;
+    const reducedPerAttack = resolveAttackerChosenStrikeReduction(
+      state, perAttackFull, attackerChoosesDefenders, inPlayNames,
+    );
+    const reduction = Math.max(0, perAttackFull - reducedPerAttack);
+    const newExcess = Math.max(0, excess - reduction);
+    const newStrikesPerAttack = fields.strikesPerAttack - (reduction - (excess - newExcess));
+    if (reduction > 0) {
+      logDetail(`Attacker-chosen strike reduction per attack: ${perAttackFull} → ${reducedPerAttack} strike(s) for each of ${multiAttackCount} attack(s)`);
+    }
+    return {
+      strikeAssignments: [],
+      currentStrikeIndex: 0,
+      phase: 'assign-strikes',
+      bodyCheckTarget: null,
+      ...fields,
+      strikesTotal: fields.strikesTotal - (fields.strikesPerAttack - newStrikesPerAttack) * multiAttackCount,
+      strikesPerAttack: newStrikesPerAttack,
+      excessStrikesPerAttack: fields.excessStrikesPerAttack !== undefined && newExcess > 0 ? newExcess : undefined,
+    };
+  }
   const strikesTotal = resolveAttackerChosenStrikeReduction(
-    state, fields.strikesTotal, fields.attackerChoosesDefenders ?? false, buildInPlayNames(state),
+    state, fields.strikesTotal, attackerChoosesDefenders, inPlayNames,
   );
   return {
     strikeAssignments: [],
