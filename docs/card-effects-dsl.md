@@ -8639,6 +8639,18 @@ The store handler stamps the stored pile entry with `storedAtSite` (the site
 definition it was stored at), which "stored there" references such as
 `play-with-stored-card` match against.
 
+**`subsequentMarshallingPoints` — only the first stored copy scores full MP.**
+Kill All But NOT the Halflings (le-201): "Only the first Kill All But NOT the
+Halflings stored is worth 5 marshalling points, all others are only worth 1
+point each." The earliest same-named card in the player's marshalling-point
+pile (stored in order) scores `marshallingPoints`; each later copy scores
+`subsequentMarshallingPoints`.
+
+```json
+{ "type": "storable-at", "sites": ["Barad-dûr"],
+  "marshallingPoints": 5, "subsequentMarshallingPoints": 1 }
+```
+
 **`requiresTapped` — storable only once the card itself is tapped.** Pass the
 Doors of Dol Guldur (dm-154): "*If tapped*, this card can be stored at a Haven
 [{H}]". The store action is withheld until the card's own `status` is
@@ -11421,6 +11433,15 @@ Fields:
   "shadow-hold": "Orcs" }`). A site type absent from the map falls back to the
   attack entry's printed `creatureType`. Applied to the first attack and every
   `remainingAttacks` entry so the whole sequence shares the resolved race.
+- `creatureTypeFromSiteAutoAttack: boolean` — copy every triggered attack's
+  creature type from the **first automatic-attack** of the active company's
+  current site, at play time (Seize Prisoners le-227: "attack type as first
+  automatic-attack at site"). A site with no automatic-attack keeps the
+  printed `creatureType`.
+- `keepMandatory: boolean` — the post-attack keep is compulsory: while any
+  eligible character is untapped, the `select-card-bearer` resolution offers
+  no `pass` decline (Seize Prisoners le-227: "Otherwise, tap a character in
+  the company"). Absent → the optional "you may tap" keep of Rescue Prisoners.
 
 **Restricting the keep target.** After the attacks, the bearer offered by the
 `select-card-bearer` resolution honours the card's `play-target: character`
@@ -13090,6 +13111,7 @@ the attack's race (e.g. `{ "attack.race": "Spider" }`).
 | `autoRescue` | no | Auto-rescue spec: `{ bodyCheckModifier, autoRescueThreshold }`. Data-only — not yet wired into the engine (dm-58 does not test it). |
 | `discardRings` | no | When true, ring items are discarded along with the prisoner's other possessions on capture, overriding the default CoE 8.35/3.III.3 rule that lets a prisoner keep its rings. |
 | `untapBodyCheck` | no | `{ modifier }` — at the start of each of the prisoner's untap phases, `enterUntapPhase` (`reducer-untap.ts`) enqueues a `dice-check` (roll 2d6 + `modifier` vs the character's effective body, rolled by the host's owner per CoE 3.I.1) that eliminates the character on failure via the `eliminate-character` dice-check branch. Elimination also drops the character from the host's prisoner bookkeeping (`removePrisonerFromHost`, `reducer-utils.ts`), discarding the (now-empty) host card if it lived only in the `HazardHost` record. Unlike `autoRescue`, surviving has no further effect. |
+| `untapRingDiscardRoll` | no | `{ threshold }` — at the start of each of the prisoner's owner's untap phases, `enterUntapPhase` (`reducer-untap.ts`) enqueues one `dice-check` per ring item (keyword `ring` or subtype `gold-ring`) the prisoner still bears, rolled by the prisoner's own player; a 2d6 result below `threshold` discards that ring (`onFail` `move` from `in-play` to discard). |
 
 ```json
 {
@@ -13101,7 +13123,7 @@ the attack's race (e.g. `{ "attack.race": "Spider" }`).
 }
 ```
 
-Used by Flies and Spiders (dm-58, `autoRescue`) and Spells of the Barrow-wights (dm-90, `discardRings` + `untapBodyCheck`).
+Used by Flies and Spiders (dm-58, `autoRescue`) Spells of the Barrow-wights (dm-90, `discardRings` + `untapBodyCheck`), and Waylaid, Wounded, and Orc-dragged (dm-99, `untapRingDiscardRoll` + three rescue-attacks).
 
 ---
 
@@ -21277,3 +21299,36 @@ second copy on the same target ("Cannot be duplicated on a given Dragon").
 { "type": "duplication-limit", "scope": "target", "max": 1 },
 { "type": "dragon-hoard", "freeItemsByRotation": [1, 2, 3] }
 ```
+
+### 94. `progress-on-site-entry` + `discard-self-when-ally-leaves` (Padding Feet)
+
+```json
+{ "type": "play-window", "phase": "site" },
+{ "type": "play-target", "target": "character", "filter": { "$and": [
+  { "company.sameSiteOpponentHeroRaces": { "$includes": "hobbit" } },
+  { "company.characterCount": 1 },
+  { "$or": [
+    { "$and": [{ "target.skills": { "$includes": "scout" } }, { "company.allyCount": 0 }] },
+    { "$and": [{ "company.allyCount": 1 }, { "company.allyNames": { "$includes": "Stinker" } }] }
+  ] }
+] } },
+{ "type": "discard-self-when-ally-leaves", "allyName": "Stinker" },
+{ "type": "progress-on-site-entry", "condition": { "site.opponentHeroRaces": { "$includes": "hobbit" } } },
+{ "type": "play-flag", "flag": "no-auto-untap" },
+{ "type": "storable-at", "siteTypes": ["haven"], "requiresInverted": true, "marshallingPoints": 3 }
+```
+
+- **`progress-on-site-entry`** — when the bearer's company enters its site
+  during a site phase and `condition` holds, the card goes untapped → tapped,
+  or tapped → inverted. Fires at most once per site phase, never in the site
+  phase the card was played in. Condition context: `site.name`,
+  `site.opponentHeroRaces`, `bearer.race`, `bearer.skills`.
+- **`discard-self-when-ally-leaves`** — at play, binds the card to the named
+  ally in the bearer's company (if present); the card is discarded once that
+  ally leaves the company.
+- Site-phase character `play-target` filters can read `company.characterCount`,
+  `company.allyCount`, `company.allyNames` and
+  `company.sameSiteOpponentHeroRaces` (races in opponent hero companies at a
+  site of the same name).
+- `storable-at` `requiresInverted` / `requiresTapped` also apply to cards borne
+  by a character.

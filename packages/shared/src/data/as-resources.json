@@ -1978,6 +1978,78 @@
     "marshallingCategory": "misc",
     "effects": [
       {
+        "type": "play-window",
+        "phase": "site"
+      },
+      {
+        "type": "play-target",
+        "target": "character",
+        "filter": {
+          "$and": [
+            {
+              "company.sameSiteOpponentHeroRaces": {
+                "$includes": "hobbit"
+              }
+            },
+            {
+              "company.characterCount": 1
+            },
+            {
+              "$or": [
+                {
+                  "$and": [
+                    {
+                      "target.skills": {
+                        "$includes": "scout"
+                      }
+                    },
+                    {
+                      "company.allyCount": 0
+                    }
+                  ]
+                },
+                {
+                  "$and": [
+                    {
+                      "company.allyCount": 1
+                    },
+                    {
+                      "company.allyNames": {
+                        "$includes": "Stinker"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "type": "discard-self-when-ally-leaves",
+        "allyName": "Stinker"
+      },
+      {
+        "type": "progress-on-site-entry",
+        "condition": {
+          "site.opponentHeroRaces": {
+            "$includes": "hobbit"
+          }
+        }
+      },
+      {
+        "type": "play-flag",
+        "flag": "no-auto-untap"
+      },
+      {
+        "type": "storable-at",
+        "siteTypes": [
+          "haven"
+        ],
+        "requiresInverted": true,
+        "marshallingPoints": 3
+      },
+      {
         "type": "deck-restriction",
         "rule": "excluded-from-deck",
         "when": {
@@ -1986,7 +2058,8 @@
         "reason": "rule 1.23"
       }
     ],
-    "text": "Playable during the site phase on a lone scout minion (no other characters or allies in his company) at the same site as an opponent hero company containing a Hobbit. Also playable on a lone minion controlling Stinker (discard this card if Stinker leaves the company). If during a following site phase target character is at the same site as the Hobbit, tap this card (site must be entered). This card never untaps. If then during a following site phase, target character is at the same site as the Hobbit, invert this card (rotate it 180˚) (site must be entered). If inverted, this card may be stored at a Darkhaven [{DH}]—only if stored do you receive its marshalling points. Cannot be included in a Balrog's deck."
+    "text": "Playable during the site phase on a lone scout minion (no other characters or allies in his company) at the same site as an opponent hero company containing a Hobbit. Also playable on a lone minion controlling Stinker (discard this card if Stinker leaves the company). If during a following site phase target character is at the same site as the Hobbit, tap this card (site must be entered). This card never untaps. If then during a following site phase, target character is at the same site as the Hobbit, invert this card (rotate it 180˚) (site must be entered). If inverted, this card may be stored at a Darkhaven [{DH}]—only if stored do you receive its marshalling points. Cannot be included in a Balrog's deck.",
+    "certified": "2026-12-02"
   },
   {
     "cardType": "minion-resource-event",
