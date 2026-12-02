@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.249.0 — 2026-12-02
+
+Smarter Influence and Click-to-Target Events
+
+### Web Client
+
+- Character-targeted short events (e.g. Gifts as Given of Old) are played by selecting the card and clicking the highlighted character, so non-unique characters such as Orc Captains can be told apart (#3597)
+- Remaining target menus disambiguate duplicate character names by controller, company site or position (#3597)
+
+### AI
+
+- Both AIs play and stack characters under leaders' spare direct influence, keeping general influence free for new characters and against Muster Disperses (#3596)
+
 ## 0.248.0 — 2026-12-02
 
 Move Previews, Undo Window and Sharper Search
