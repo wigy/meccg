@@ -29,6 +29,7 @@
  */
 
 import { pageHistoryUp, pageHistoryDown, scrollHistory } from './render.js';
+import { cancelPending, hasPending } from './pending-action.js';
 import { openFullMap } from './map-fullscreen.js';
 import { openMovementMap } from './map-site-picker.js';
 import { getLastView, getLastCardPool, getLastOnAction, getFocusedCompanyId, setFocusedCompanyId, setSavedFocusedCompanyId, rerender } from './company-view-state.js';
@@ -682,6 +683,13 @@ export function installKeyboardShortcuts(): void {
     // capture arrow / Enter / Escape. Other shortcuts are suppressed while a
     // menu is open so they can't fire by accident.
     if (handlePopupMenuKey(e)) return;
+
+    // Ctrl+Z / Cmd+Z takes back a move held in the undo window.
+    if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z') && hasPending()) {
+      e.preventDefault();
+      cancelPending();
+      return;
+    }
 
     if (e.key === 'Shift') {
       if (!shiftLabelsShown) showShortcutLabels();
