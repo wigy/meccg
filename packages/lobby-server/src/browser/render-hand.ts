@@ -42,6 +42,7 @@ import { combatButtonLabel } from './combat-button-label.js';
 import { cancelAttackTargetNoun } from './cancel-attack-targets.js';
 import { showCursorTooltipMenu, type TooltipMenuItem } from './tooltip-menu.js';
 import { getFocusedCompanyId } from './company-view-state.js';
+import { isPlainCharTargetShortEvent, characterChoiceName } from './short-event-targets.js';
 
 // ---- Card action finders ----
 
@@ -770,6 +771,16 @@ export function buildShortEventTargetChoices(
   // List the permanent-event mode first and name both modes, so the menu
   // doesn't render two indistinguishable "Play" buttons (msg b0f0abbaaaffed68).
   const hasPermanentMode = actions.some(a => a.type === 'play-permanent-event');
+  // Every character named by a choice, so same-named non-unique characters
+  // (several Orc Captains) get context in their labels instead of rendering as
+  // identical "Play on Orc Captain" buttons.
+  const charTargetIds: CardInstanceId[] = [];
+  const transferDestIds: CardInstanceId[] = [];
+  for (const a of actions) {
+    if (a.type !== 'play-short-event') continue;
+    if (a.targetCharacterId) charTargetIds.push(a.targetCharacterId);
+    if (a.transferToCharacterId) transferDestIds.push(a.transferToCharacterId);
+  }
   for (const action of actions) {
     if (action.type !== 'play-permanent-event') continue;
     playChoices.push({ label: 'Play as permanent-event', action });
@@ -816,9 +827,7 @@ export function buildShortEventTargetChoices(
       label = scoutDef ? scoutDef.name : '?';
     } else if (action.targetCharacterId) {
       // Character-targeted short events with no tap cost (e.g. Vilya on Elrond)
-      const charDefId = lookup(action.targetCharacterId);
-      const charDef = charDefId ? cardPool[charDefId as string] : undefined;
-      const charName = charDef ? charDef.name : '?';
+      const charName = characterChoiceName(action.targetCharacterId, view, cardPool, charTargetIds, lookup);
       // Gold-ring-test cards (Wizard's Test tw-365, Test of Fire le-239) offer
       // one action per gold ring in the target's company — same target
       // character, different targetGoldRingInstanceId. Without the ring's
@@ -836,9 +845,7 @@ export function buildShortEventTargetChoices(
         const itemDefId = lookup(action.transferItemInstanceId);
         const itemDef = itemDefId ? cardPool[itemDefId as string] : undefined;
         const itemName = itemDef ? itemDef.name : '?';
-        const destDefId = lookup(action.transferToCharacterId);
-        const destDef = destDefId ? cardPool[destDefId as string] : undefined;
-        const destName = destDef ? destDef.name : '?';
+        const destName = characterChoiceName(action.transferToCharacterId, view, cardPool, transferDestIds, lookup);
         label = `Transfer ${itemName} to ${destName}`;
       } else if (action.targetGoldRingInstanceId) {
         const ringDefId = lookup(action.targetGoldRingInstanceId);
@@ -895,6 +902,17 @@ function showShortEventTargetMenu(
 }
 
 /**
+ * The other choices offered alongside a character-targeting hazard play, so
+ * {@link hazardPlayLabel} can tell same-named target characters apart.
+ */
+export interface HazardTargetContext {
+  /** The player's view, for character controllers and company sites. */
+  readonly view: PlayerView;
+  /** Every target character named by the choices in the same menu. */
+  readonly targetIds: readonly CardInstanceId[];
+}
+
+/**
  * Label one non-keyed `play-hazard` choice in the hazard play menu.
  *
  * Hazards offered once per target must name that target, or the menu shows
@@ -904,18 +922,29 @@ function showShortEventTargetMenu(
  * dm-74, Inner Cunning dm-68) names the agent through `agentNames` — the
  * agent-id → name map built by `buildAgentNames`. A hazard played by tapping
  * an agent names the tapped agent and, if it takes a prisoner, the prison site.
+ * When `targetContext` is given, a target character whose name is shared with
+ * another choice is told apart via {@link characterChoiceName}.
  */
 export function hazardPlayLabel(
   action: PlayHazardAction,
   instanceLookup: (id: CardInstanceId) => CardDefinitionId | undefined,
   agentNames: Readonly<Record<string, string>>,
   cardPool?: Readonly<Record<string, CardDefinition>>,
+  targetContext?: HazardTargetContext,
 ): string {
   let label = 'Play hazard';
   if (action.targetCharacterId && cardPool) {
     const charDefId = instanceLookup(action.targetCharacterId);
     const charDef = charDefId ? cardPool[charDefId as string] : undefined;
-    label = charDef ? `Play on ${charDef.name}` : `Play on ${action.targetCharacterId as string}`;
+    if (charDef && targetContext) {
+      // Same-named target characters (several Orc Captains) get context.
+      const name = characterChoiceName(
+        action.targetCharacterId, targetContext.view, cardPool, targetContext.targetIds, instanceLookup,
+      );
+      label = `Play on ${name}`;
+    } else {
+      label = charDef ? `Play on ${charDef.name}` : `Play on ${action.targetCharacterId as string}`;
+    }
   } else if (action.targetAgentId) {
     label = `Play on agent ${agentNames[action.targetAgentId as string] ?? 'agent'}`;
   } else if (action.targetFactionInstanceId && cardPool) {
@@ -968,9 +997,16 @@ function showHazardKeyingMenu(
   onAction: (action: GameAction) => void,
   onGuardAction?: GameAction,
   cardPool?: Readonly<Record<string, CardDefinition>>,
+  view?: PlayerView,
 ): void {
   const cachedInstanceLookup = getCachedInstanceLookup();
   const items: TooltipMenuItem[] = [];
+  const targetContext: HazardTargetContext | undefined = view
+    ? {
+      view,
+      targetIds: actions.flatMap(a => (a.type === 'play-hazard' && a.targetCharacterId ? [a.targetCharacterId] : [])),
+    }
+    : undefined;
 
   for (const action of actions) {
     if (action.type !== 'play-hazard' || !action.keyedBy) continue;
@@ -1010,7 +1046,7 @@ function showHazardKeyingMenu(
   // Non-keyed hazard events (single play action without keying)
   for (const action of actions) {
     if (action.type !== 'play-hazard' || action.keyedBy) continue;
-    const label = hazardPlayLabel(action, cachedInstanceLookup, appState.lastCompanyNames, cardPool);
+    const label = hazardPlayLabel(action, cachedInstanceLookup, appState.lastCompanyNames, cardPool, targetContext);
     items.push({ label, onClick: () => onAction(action) });
   }
 
@@ -1473,7 +1509,10 @@ export function renderHand(
   const hasDiscardOnlyShortEvents = viable.some(
     a => a.type === 'play-short-event' && a.discardTargetInstanceId && !a.targetScoutInstanceId,
   );
-  const hasShortEventTargeting = hasScoutShortEvents || hasDiscardOnlyShortEvents;
+  // Plain character-targeted short events (Gifts as Given of Old le-188) also
+  // use the select-then-click-a-character flow, so keep the cache alive.
+  const hasPlainCharShortEvents = viable.some(isPlainCharTargetShortEvent);
+  const hasShortEventTargeting = hasScoutShortEvents || hasDiscardOnlyShortEvents || hasPlainCharShortEvents;
   if (onAction && hasShortEventTargeting) {
     shortEventRenderCache.set({ view, cardPool, onAction });
     const selectedSE = getSelectedShortEvent();
@@ -1739,6 +1778,29 @@ export function renderHand(
             showShortEventTargetMenu(e, shortEventActions, view, cardPool, onAction);
           });
         }
+      } else if (
+        shortEventActions.length > 0
+        && shortEventActions.every(isPlainCharTargetShortEvent)
+        && new Set(shortEventActions.map(a => a.targetCharacterId)).size > 1
+      ) {
+        // Character-targeted short events (Gifts as Given of Old le-188): the
+        // player clicks the character on the board rather than picking from a
+        // menu, so several same-named characters (non-unique Orc Captains)
+        // can't be confused. Several play-options on one character show a
+        // small menu on that character (company-block.ts).
+        const selectedSE = getSelectedShortEvent();
+        const isSESelected = selectedSE === cardInstanceId;
+        img.className = isSESelected ? 'hand-card hand-card-selected' : 'hand-card hand-card-playable';
+        if (onAction && cardInstanceId) {
+          const instId = cardInstanceId;
+          img.addEventListener('click', () => {
+            setSelectedShortEvent(isSESelected ? null : instId);
+            setTargetingInstruction(
+              getSelectedShortEvent() ? `Click a highlighted character to play ${def.name}` : null,
+            );
+            reRenderFromCache(shortEventRenderCache);
+          });
+        }
       } else if (hasScoutTargets && shortEventActions.length > 1) {
         // Two-step character targeting flow
         const selectedSE = getSelectedShortEvent();
@@ -1819,7 +1881,7 @@ export function renderHand(
             img.addEventListener('click', () => onAction(playActions[0]));
           } else {
             img.addEventListener('click', (e) => {
-              showHazardKeyingMenu(e, playActions, onAction, onGuardAction, cardPool);
+              showHazardKeyingMenu(e, playActions, onAction, onGuardAction, cardPool, view);
             });
           }
         }
@@ -2217,7 +2279,7 @@ export function renderHand(
       img.className = 'hand-card hand-card-dimmed';
       if (onAction) {
         img.addEventListener('click', (e) => {
-          showHazardKeyingMenu(e, [], onAction, onGuardAction, cardPool);
+          showHazardKeyingMenu(e, [], onAction, onGuardAction, cardPool, view);
         });
       }
     } else {

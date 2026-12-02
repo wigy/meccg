@@ -51,6 +51,7 @@ import type {
 import { cardImageProxyPath, isAttachedToPresentSite, cardsAttachedToCompany, isAttachedToPresentCompany, isAttachedToPresentCharacter, Phase, CardStatus, viableActions, getTitleCharacter } from '@meccg/shared';
 import type { CardDefinitionId } from '@meccg/shared';
 import { createCardImage, createCardImageFromDefId, inPlayCardDefs, storedCardDefs, actionsOfTypeFor, permanentEventCardTargetId } from './render-utils.js';
+import { isPlainCharTargetShortEvent } from './short-event-targets.js';
 import { getSelectedFactionForInfluence, clearFactionInfluenceSelection, getSelectedResourceForPlay, clearResourcePlaySelection, getSelectedAllyForPlay, clearAllyPlaySelection, getSelectedHazardForPlay, clearHazardPlaySelection, getSelectedInfluencerForOpponent, setSelectedInfluencerForOpponent, clearOpponentInfluenceSelection, getSelectedShortEvent, clearShortEventSelection, setTargetingInstruction, getSelectedPermanentEventForPlay, clearPermanentEventPlaySelection, getSelectedPermanentEventForLongEventTarget, clearPermanentEventLongEventTargetSelection, getSelectedTapAltPermanentEvent, setSelectedTapAltPermanentEvent, clearTapAltPermanentEventSelection } from './render.js';
 import {
   getCachedInstanceLookup,
@@ -285,6 +286,14 @@ interface CharacterTargetingMode {
   readonly label?: (action: GameAction, nameOf: (id: CardInstanceId) => string) => string;
 }
 
+/**
+ * Menu label for one of several short-event plays on the same clicked
+ * character: the play-option name (e.g. "influence boost"), or a plain "Play".
+ */
+function shortEventVariantLabel(a: PlayShortEventAction): string {
+  return a.optionId ? a.optionId.replace(/-/g, ' ') : 'Play';
+}
+
 /** The first viable action matching `pred`, as a 0- or 1-element list. */
 function firstMatch(viable: readonly GameAction[], pred: (a: GameAction) => boolean): readonly GameAction[] {
   const action = viable.find(pred);
@@ -292,13 +301,19 @@ function firstMatch(viable: readonly GameAction[], pred: (a: GameAction) => bool
 }
 
 const CHARACTER_TARGETING_MODES: readonly CharacterTargetingMode[] = [
-  // Short-event character targeting (e.g. Stealth → scout)
+  // Short-event character targeting: a scout to tap (e.g. Stealth) or a
+  // plain target character (e.g. Gifts as Given of Old le-188). A card with
+  // several play-options yields one action per option on the same character
+  // → menu naming the option.
   {
     selected: getSelectedShortEvent,
     clear: clearShortEventSelection,
-    find: (viable, selected, charInstId) => firstMatch(viable,
-      a => a.type === 'play-short-event' && a.cardInstanceId === selected && a.targetScoutInstanceId === charInstId,
+    find: (viable, selected, charInstId) => viable.filter(
+      a => a.type === 'play-short-event' && a.cardInstanceId === selected
+        && (a.targetScoutInstanceId === charInstId
+          || (isPlainCharTargetShortEvent(a) && a.targetCharacterId === charInstId)),
     ),
+    label: a => shortEventVariantLabel(a as PlayShortEventAction),
   },
   // Faction influence targeting: plain vs. leader-control variants
   {
