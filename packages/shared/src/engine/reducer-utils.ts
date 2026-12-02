@@ -3038,6 +3038,37 @@ export function fwSiteUsageForbidden(
 }
 
 /**
+ * Whether an opponent's in-play `deny-opponent-wizardhaven` effect bars
+ * `player` from using the Wizardhaven (`fallen-wizard-site`) card `siteDef`.
+ *
+ * The Fortress of Isen (wh-68) / Fortress of the Towers (wh-69): "Other
+ * Fallen-wizards may not use the Wizardhaven [{H}] card for Isengard." Only
+ * cards controlled by *another* player count — the controller keeps using
+ * their own Wizardhaven — and only the Wizardhaven printing of the named
+ * location is barred.
+ */
+export function wizardhavenUseDenied(
+  state: GameState,
+  player: PlayerState,
+  siteDef: SiteCard,
+): boolean {
+  if (siteDef.cardType !== 'fallen-wizard-site') return false;
+  for (const other of state.players) {
+    if (other.id === player.id) continue;
+    for (const card of other.cardsInPlay) {
+      const def = defById(state, card.definitionId);
+      if (!def) continue;
+      for (const eff of getCardEffects(def)) {
+        if (eff.type !== 'deny-opponent-wizardhaven' || eff.site !== siteDef.name) continue;
+        logDetail(`${def.name} (${other.id as string}): ${player.id as string} may not use the Wizardhaven card for ${siteDef.name}`);
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+/**
  * The result of a corruption check on a character, before any cards are moved.
  *
  * - `success` — the roll exceeded the corruption point total; nothing happens.
@@ -7646,8 +7677,40 @@ export function makeCombatState(
   state: GameState,
   fields: Omit<CombatState, 'strikeAssignments' | 'currentStrikeIndex' | 'phase' | 'bodyCheckTarget'>,
 ): CombatState {
+  const attackerChoosesDefenders = fields.attackerChoosesDefenders ?? false;
+  const inPlayNames = buildInPlayNames(state);
+  const multiAttackCount = fields.multiAttackCount ?? 1;
+  if (multiAttackCount > 1 && fields.strikesPerAttack !== undefined) {
+    // Multi-attack creature (Assassin tw-8: three attacks of one strike
+    // each). `strikesTotal` pools every attack's strikes, but a strike
+    // reduction such as More Alert than Most's "-1 strike, minimum 1"
+    // applies to each attack individually — reducing the pooled total would
+    // collapse three one-strike attacks into a single attack, so one
+    // cancel-attack (Concealment) would then cancel all of them.
+    const excess = fields.excessStrikesPerAttack ?? 0;
+    const perAttackFull = fields.strikesPerAttack + excess;
+    const reducedPerAttack = resolveAttackerChosenStrikeReduction(
+      state, perAttackFull, attackerChoosesDefenders, inPlayNames,
+    );
+    const reduction = Math.max(0, perAttackFull - reducedPerAttack);
+    const newExcess = Math.max(0, excess - reduction);
+    const newStrikesPerAttack = fields.strikesPerAttack - (reduction - (excess - newExcess));
+    if (reduction > 0) {
+      logDetail(`Attacker-chosen strike reduction per attack: ${perAttackFull} → ${reducedPerAttack} strike(s) for each of ${multiAttackCount} attack(s)`);
+    }
+    return {
+      strikeAssignments: [],
+      currentStrikeIndex: 0,
+      phase: 'assign-strikes',
+      bodyCheckTarget: null,
+      ...fields,
+      strikesTotal: fields.strikesTotal - (fields.strikesPerAttack - newStrikesPerAttack) * multiAttackCount,
+      strikesPerAttack: newStrikesPerAttack,
+      excessStrikesPerAttack: fields.excessStrikesPerAttack !== undefined && newExcess > 0 ? newExcess : undefined,
+    };
+  }
   const strikesTotal = resolveAttackerChosenStrikeReduction(
-    state, fields.strikesTotal, fields.attackerChoosesDefenders ?? false, buildInPlayNames(state),
+    state, fields.strikesTotal, attackerChoosesDefenders, inPlayNames,
   );
   return {
     strikeAssignments: [],

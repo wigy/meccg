@@ -29,9 +29,10 @@ import {
   PLAYER_1, PLAYER_2, RESOURCE_PLAYER,
   findCharInstanceId, makeSitePhase,
   firstFactionInfluenceAttempt,
+  createGame, pool, runActions, draftInstId, dispatch, Alignment,
 } from '../test-helpers.js';
-import { computeLegalActions } from '../../index.js';
-import type { CardDefinitionId } from '../../index.js';
+import { computeLegalActions, SetupStep } from '../../index.js';
+import type { CardDefinitionId, GameConfig } from '../../index.js';
 
 const BLAZON_OF_THE_EYE = 'le-302' as CardDefinitionId;
 const GOBLINS_OF_GOBLIN_GATE = 'le-265' as CardDefinitionId;
@@ -39,10 +40,13 @@ const GOBLINS_OF_GOBLIN_GATE = 'le-265' as CardDefinitionId;
 const CIRYAHER = 'le-6' as CardDefinitionId;      // dúnadan scout/sage, DI 2, no effects
 const GORBAG = 'le-11' as CardDefinitionId;       // orc warrior/scout, DI 0
 const LAGDUF = 'le-18' as CardDefinitionId;       // orc warrior, DI 0, no effects
+const ORC_CAPTAIN = 'le-31' as CardDefinitionId;  // orc warrior leader
+const ASTERNAK = 'le-1' as CardDefinitionId;
 
 const GOBLIN_GATE = 'le-378' as CardDefinitionId; // shadow-hold (minor items playable)
 const DOL_GULDUR = 'le-367' as CardDefinitionId;  // minion haven (site deck filler)
 const MINAS_MORGUL = 'le-390' as CardDefinitionId;// minion haven
+const VARIAG_CAMP = 'le-411' as CardDefinitionId;
 
 describe('Blazon of the Eye (le-302)', () => {
   beforeEach(() => resetMint());
@@ -164,5 +168,58 @@ describe('Blazon of the Eye (le-302)', () => {
         && a.action.attachToCharacterId === ciryaherId,
     );
     expect(onCiryaher).toBeDefined();
+  });
+
+  test('item draft: second starting Blazon cannot be assigned to the same character', () => {
+    // Regression (bug report, game mwo7qmzp-aaemir): both starting Blazons
+    // of the Eye were assigned to the same Orc Captain during the item draft.
+    const config: GameConfig = {
+      players: [
+        {
+          id: PLAYER_1,
+          name: 'Alice',
+          alignment: Alignment.Ringwraith,
+          draftPool: [ORC_CAPTAIN, LAGDUF, BLAZON_OF_THE_EYE, BLAZON_OF_THE_EYE],
+          playDeck: [],
+          siteDeck: [MINAS_MORGUL, DOL_GULDUR, VARIAG_CAMP],
+          sideboard: [],
+        },
+        {
+          id: PLAYER_2,
+          name: 'Bob',
+          alignment: Alignment.Ringwraith,
+          draftPool: [ASTERNAK],
+          playDeck: [],
+          siteDeck: [DOL_GULDUR, MINAS_MORGUL, VARIAG_CAMP],
+          sideboard: [],
+        },
+      ],
+      seed: 42,
+    };
+    let state = createGame(config, pool);
+    state = runActions(state, [
+      { type: 'draft-pick', player: PLAYER_1, characterInstanceId: draftInstId(state, 0, ORC_CAPTAIN) },
+      { type: 'draft-pick', player: PLAYER_2, characterInstanceId: draftInstId(state, 1, ASTERNAK) },
+      { type: 'draft-pick', player: PLAYER_1, characterInstanceId: draftInstId(state, 0, LAGDUF) },
+      { type: 'draft-stop', player: PLAYER_1 },
+    ]);
+    if (state.phaseState.phase !== 'setup' || state.phaseState.setupStep.step !== SetupStep.ItemDraft) {
+      throw new Error('Expected item draft');
+    }
+
+    const captainId = findCharInstanceId(state, RESOURCE_PLAYER, ORC_CAPTAIN);
+    const lagdufId = findCharInstanceId(state, RESOURCE_PLAYER, LAGDUF);
+    state = dispatch(state, {
+      type: 'assign-starting-item',
+      player: PLAYER_1,
+      itemDefId: BLAZON_OF_THE_EYE,
+      characterInstanceId: captainId,
+    });
+
+    const assignTargets = computeLegalActions(state, PLAYER_1)
+      .filter(a => a.viable && a.action.type === 'assign-starting-item')
+      .map(a => (a.action as { characterInstanceId: string }).characterInstanceId);
+    expect(assignTargets).not.toContain(captainId);
+    expect(assignTargets).toContain(lagdufId);
   });
 });

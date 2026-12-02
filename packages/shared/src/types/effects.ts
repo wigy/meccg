@@ -2414,6 +2414,7 @@ export type TriggeredActionType =
   | 'force-body-check-on-strike-failure'
   | 'attach-corruption-on-strike-wound'
   | 'hold-creature-if-strike-not-defeated'
+  | 'hold-creature-if-character-eliminated'
   | 'move'
   | 'place-item-on-character'
   | 'place-source-with-item'
@@ -4080,6 +4081,22 @@ export interface HoldCreatureIfStrikeNotDefeatedAction extends TriggeredActionBa
   readonly type: 'hold-creature-if-strike-not-defeated';
 }
 
+/**
+ * `hold-creature-if-character-eliminated` — Bring Our Curses Home (dm-48): a
+ * permanent hazard-event played on a character whose company is facing a
+ * hazard-creature attack. Like {@link HoldCreatureIfStrikeNotDefeatedAction}
+ * the card attaches at once and `CombatState.pendingHeldCreature` records it
+ * (with `condition: 'character-eliminated'`). When the attack ends
+ * (`settlePendingHeldCreature`): if **no** character was eliminated by the
+ * attack the card is discarded; otherwise the attacking creature's card is
+ * placed off to the side with it. If the creature itself was defeated the
+ * card is discarded. Pairs with {@link HeldCreatureAttackEffect}.
+ * Type-only marker.
+ */
+export interface HoldCreatureIfCharacterEliminatedAction extends TriggeredActionBase {
+  readonly type: 'hold-creature-if-character-eliminated';
+}
+
 /** `transform-site` — override all versions of the bearer's current site's type, optionally with a bespoke attack (Vile Fumes). */
 export interface TransformSiteAction extends TriggeredActionBase {
   readonly type: 'transform-site';
@@ -4323,6 +4340,7 @@ export type TriggeredAction =
   | ForceBodyCheckOnStrikeFailureAction
   | AttachCorruptionOnStrikeWoundAction
   | HoldCreatureIfStrikeNotDefeatedAction
+  | HoldCreatureIfCharacterEliminatedAction
   | TransformSiteAction
   | UntapSiteAction
   | LockCompanyMovementAction
@@ -4961,7 +4979,7 @@ export interface CombatStrikeEffectEffect extends EffectBase {
  *   by Ent-draughts (tw-227): "This item may not be … stored" and The One
  *   Ring (tw-347, le-326 — rule g.sto.1: "The One Ring cannot be stored").
  */
-export type PlayFlag = 'does-not-tap-site' | 'home-site-only' | 'playable-as-resource' | 'playable-as-hazard' | 'playable-as-event' | 'no-hazard-limit' | 'not-starting-character' | 'no-starting-company' | 'tapped-site-only' | 'untapped-site-required' | 'allow-store-eot' | 'tap-site-on-play' | 'tap-character-on-play' | 'tap-bearer-on-play' | 'healing-affects-all' | 'no-direct-influence' | 'no-attack' | 'no-attack-site-keyed' | 'playable-at-tapped-site' | 'no-auto-untap' | 'reduce-attacks-to-one' | 'combat-defender-prowess-from-mind' | 'can-use-palantir' | 'buddy-play' | 'block-company-joins' | 'no-allies-in-company' | 'bearer-cannot-untap-until-stored' | 'grants-followers' | 'hazard-agent-only' | 'no-tap-on-play' | 'influences-factions' | 'bearer-cannot-use-items' | 'bearer-cannot-move' | 'agent-may-move-to-haven' | 'remove-from-game' | 'rescues-prisoners' | 'no-transfer' | 'no-store' | 'bearer-never-untaps';
+export type PlayFlag = 'does-not-tap-site' | 'home-site-only' | 'playable-as-resource' | 'playable-as-hazard' | 'playable-as-event' | 'no-hazard-limit' | 'not-starting-character' | 'no-starting-company' | 'tapped-site-only' | 'untapped-site-required' | 'allow-store-eot' | 'tap-site-on-play' | 'tap-character-on-play' | 'tap-bearer-on-play' | 'healing-affects-all' | 'no-direct-influence' | 'no-attack' | 'no-attack-site-keyed' | 'playable-at-tapped-site' | 'no-auto-untap' | 'reduce-attacks-to-one' | 'combat-defender-prowess-from-mind' | 'can-use-palantir' | 'buddy-play' | 'block-company-joins' | 'no-allies-in-company' | 'bearer-cannot-untap-until-stored' | 'grants-followers' | 'hazard-agent-only' | 'no-tap-on-play' | 'influences-factions' | 'bearer-cannot-use-items' | 'bearer-cannot-move' | 'agent-may-move-to-haven' | 'remove-from-game' | 'rescues-prisoners' | 'no-transfer' | 'no-store' | 'bearer-never-untaps' | 'playable-any-time';
 
 /**
  * Declares a closed play-flag keyword on a card. See {@link PlayFlag}
@@ -6454,8 +6472,13 @@ export interface PlayTargetEffect extends EffectBase {
    * `'any-player'`, candidates are drawn from **both** players' characters so a
    * resource event may target an opponent's character (A Malady Without Healing
    * le-159: "May target an opponent's character"). Absent = own characters only.
+   * `'defending-company'` applies to combat-window hazard plays (`play-window`
+   * combat/resolve-strike): candidates are every character in the defending
+   * company rather than only the one facing the current strike (Bring Our
+   * Curses Home dm-48: "Playable on a non-Wizard character whose company is
+   * facing a hazard creature attack").
    */
-  readonly targetScope?: 'any-player';
+  readonly targetScope?: 'any-player' | 'defending-company';
   /**
    * Play-condition for A Malady Without Healing (le-159): the card is only
    * playable on a target character sitting at the **same site** as a
@@ -11173,6 +11196,7 @@ export type CardEffect =
   | CharacterTapExtraMHPhaseEffect
   | RegionMovementLimitEffect
   | FwSiteAlignmentRestrictionEffect
+  | DenyOpponentWizardhavenEffect
   | ProhibitCompanyEventsEffect
   | HazardLimitEnvironmentEffect
   | HazardLimitFacingAttackEffect
@@ -12317,6 +12341,30 @@ export interface FwSiteAlignmentRestrictionEffect extends EffectBase {
    * (e.g. `["haven"]` with `require: "minion"` bars hero Haven cards).
    */
   readonly siteTypes: readonly SiteType[];
+}
+
+/**
+ * Bars every *other* Fallen-wizard player from using the Wizardhaven
+ * (`fallen-wizard-site`) card for the named location while the carrying card
+ * is in play under its controller.
+ *
+ * Only the Wizardhaven printing is barred — the opponent may still use the
+ * hero or minion card for the same place. The controller's own use of the
+ * Wizardhaven is unaffected.
+ *
+ * Consumed wherever a player brings a site card into use
+ * (`wizardhavenUseDenied` in `reducer-utils.ts`): declaring movement
+ * (`organization-companies.ts` `planMovementActions`) and bringing a
+ * character into play at a site (`organization-characters.ts`
+ * `findPlayableSites`).
+ *
+ * Used by The Fortress of Isen (wh-68) / Fortress of the Towers (wh-69):
+ * "Other Fallen-wizards may not use the Wizardhaven [{H}] card for Isengard."
+ */
+export interface DenyOpponentWizardhavenEffect extends EffectBase {
+  readonly type: 'deny-opponent-wizardhaven';
+  /** Printed name of the location whose Wizardhaven card is barred. */
+  readonly site: string;
 }
 
 /**

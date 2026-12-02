@@ -18,6 +18,10 @@ export function createNoisyHeuristicAgent(epsilon = 0.5): Agent {
   const inner = createHeuristicAgent();
   return {
     name: `noisy-heuristic:${epsilon}`,
+    // Heuristics 1's cycle guard is per-game state; see Agent.startGame.
+    startGame(): void {
+      inner.startGame?.();
+    },
     chooseAction(context: AgentContext): AgentDecision {
       if (context.random() < epsilon) {
         const index = Math.floor(context.random() * context.legalActions.length);

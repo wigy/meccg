@@ -34,7 +34,7 @@ import { matchesCondition } from '../../effects/condition-matcher.js';
 import { SiteType, Race, RegionType } from '../../types/common.js';
 import { resolveInstanceId } from '../../types/state.js';
 import { logDetail } from './log.js';
-import { playerById, defById, getCardEffects, companyEffectiveSizeExemptingLeaders, companyHasImmobileCharacter, isHavenForPlayer, generalInfluenceControlLimit, isSiteProtectedForPlayer, inPlayNamesForPlayerDeep, siteDeniesCompanyMove, siteForbidsStorage, fwSiteVersionForbidden, fwSiteUsageForbidden, wouldViolateRingwraithComposition, isDarkhavenSiteDef, companyAllyRingwraithMode, findCardEffect, hasCardEffect } from '../reducer-utils.js';
+import { playerById, defById, getCardEffects, companyEffectiveSizeExemptingLeaders, companyHasImmobileCharacter, isHavenForPlayer, generalInfluenceControlLimit, isSiteProtectedForPlayer, inPlayNamesForPlayerDeep, siteDeniesCompanyMove, siteForbidsStorage, fwSiteVersionForbidden, fwSiteUsageForbidden, wizardhavenUseDenied, wouldViolateRingwraithComposition, isDarkhavenSiteDef, companyAllyRingwraithMode, findCardEffect, hasCardEffect } from '../reducer-utils.js';
 import { siteHasOpponentCompany } from '../evil-hour.js';
 import { companyHasUnlimitedSize, buildCompanyCharacterContext } from '../company-composition.js';
 import { companyStoresAsDarkhaven } from '../pending.js';
@@ -653,6 +653,7 @@ export function computeCompanyMovementPreview(
     if (!siteDef || !isSiteCard(siteDef)) continue;
     if (fwSiteVersionForbidden(state, player, siteDef)) continue;
     if (fwSiteUsageForbidden(state, player, company, siteDef)) continue;
+    if (wizardhavenUseDenied(state, player, siteDef)) continue;
     candidateSites.push(siteDef);
     siteInstMap.set(siteDef.id, siteCard.instanceId);
   }
@@ -682,6 +683,7 @@ export function computeCompanyMovementPreview(
       // on it either.
       if (fwSiteVersionForbidden(state, player, siblingDef)) continue;
       if (fwSiteUsageForbidden(state, player, company, siblingDef)) continue;
+      if (wizardhavenUseDenied(state, player, siblingDef)) continue;
       candidateSites.push(siblingDef);
       siteInstMap.set(siblingDef.id, siblingSite.instanceId);
       logDetail(`  sibling-in-play destination ${siblingDef.name} via company ${sibling.id as string}`);
@@ -1794,6 +1796,14 @@ export function moveToCompanyActions(state: GameState, playerId: PlayerId): Eval
             logDetail(`  → skip: move ${charDef.name} to ${targetCompany.id as string} — leader restriction (rule 3.26)`);
             continue;
           }
+        } else if (targetCompany.destinationSite
+          && wouldViolateLeaderRestriction(state, resultingCharIds, targetCompany.id)) {
+          // The haven exemption does not cover a company that has already
+          // planned movement: it will leave the haven with more than one
+          // leader, which plan-movement itself forbids (the
+          // more-than-one-leader check in movement planning).
+          logDetail(`  → skip: move ${charDef.name} to ${targetCompany.id as string} — leader restriction (rule 2.II.3.1.3): target has planned movement away from the haven`);
+          continue;
         }
 
         // Rule 3.07 is lifted only at a **Darkhaven**, not at any haven, so it
@@ -2023,6 +2033,10 @@ export function joinCompositionViolation(
     if (wouldViolateLeaderRestriction(state, mergedCharIds, target.id)) {
       return 'leader restriction (rule 3.26)';
     }
+  } else if (target.destinationSite && wouldViolateLeaderRestriction(state, mergedCharIds, target.id)) {
+    // At a haven, but the surviving company has planned movement and would
+    // leave with more than one leader (rule 2.II.3.1.3).
+    return 'leader restriction (rule 2.II.3.1.3): company has planned movement away from the haven';
   }
 
   // Rule 3.07 is lifted only at a **Darkhaven**, not at any haven, so it is

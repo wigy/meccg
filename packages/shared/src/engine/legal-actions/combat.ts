@@ -1170,14 +1170,24 @@ function cvccDefenderAnyAssignActions(
     id => !usedAttackerIds.has(id as string),
   );
 
-  if (unpairedAttackers.length === 0) return [];
+  // Nothing left to pair — an attacker left the company after the attack was
+  // declared, taking its strike with it (CoE 3.V). Pass ends the assignment;
+  // with no action offered at all the game would deadlock.
+  const pass: EvaluatedAction[] = [{ action: { type: 'pass', player: playerId }, viable: true }];
+  if (unpairedAttackers.length === 0) {
+    logDetail('CvCC defender-any: every remaining attacker is paired — pass to resolve');
+    return pass;
+  }
 
   // Only offer defenders that have not yet received any strike assignment.
   // Defenders already assigned (reservation or full pair) are not "remaining characters".
   const assignedDefIds = new Set(combat.strikeAssignments.map(a => a.characterId as string));
   const unassignedDefs = defCompany.characters.filter(id => !assignedDefIds.has(id as string));
 
-  if (unassignedDefs.length === 0) return [];
+  if (unassignedDefs.length === 0) {
+    logDetail('CvCC defender-any: no unassigned defenders remain — pass to resolve');
+    return pass;
+  }
 
   const actions: EvaluatedAction[] = [];
   for (const atkId of unpairedAttackers) {
@@ -5312,11 +5322,8 @@ function combatHazardPermanentPlays(
 
   const defender = playerById(state, combat.defendingPlayerId);
   if (!defender) return [];
-  const targetCharId = currentStrike.characterId;
-  const targetChar = defender.characters[targetCharId];
-  if (!targetChar) return [];
-  const targetDef = defById(state, targetChar.definitionId);
-  if (!targetDef || !isCharacterCard(targetDef)) return [];
+  const strikeCharId = currentStrike.characterId;
+  const defendingCompany = defender.companies.find(c => c.id === combat.companyId);
 
   const results: EvaluatedAction[] = [];
   for (const handCard of attacker.hand) {
@@ -5342,39 +5349,12 @@ function combatHazardPermanentPlays(
       continue;
     }
 
-    const playTarget = findCardEffect(def, 'play-target');
-    if (playTarget && playTarget.target === 'character' && playTarget.filter) {
-      const possessionNames = defNamesOf(state, targetChar.items);
-      const itemKeywords = itemKeywordsOf(state, targetChar.items);
-      // Include `attack` in context so filters like `{ "attack.race": "Spider" }` and
-      // `{ "attack.prowess": { "$gte": 12 } }` (Wound of Long Burden, dm-102) work.
-      const ctx = {
-        target: {
-          race: targetDef.race,
-          skills: targetDef.skills,
-          name: targetDef.name,
-          mind: targetDef.mind,
-          possessions: possessionNames,
-          itemKeywords,
-        },
-        attack: {
-          race: combat.creatureRace ?? null,
-          prowess: combat.strikeProwess,
-          // Foes Shall Fall (dm-59): "facing a strike from a ... hazard
-          // creature attack" whose creature card can be placed with it.
-          holdableCreature: holdableAttackCreatureInstanceId(combat) !== null,
-        },
-      };
-      if (!matchesCondition(playTarget.filter, ctx)) {
-        logDetail(`Combat play-hazard "${def.name}" filter excludes ${targetDef.name}`);
-        continue;
-      }
-    }
-
-    // Foes Shall Fall (dm-59): an attack's creature card can be placed with
-    // only one card — at most one holder per attack.
+    // Foes Shall Fall (dm-59) / Bring Our Curses Home (dm-48): an attack's
+    // creature card can be placed with only one card — at most one holder
+    // per attack.
     const holdsCreature = getOnEventEffects(def, 'self-enters-play-combat')
-      .some(e => e.apply.type === 'hold-creature-if-strike-not-defeated');
+      .some(e => e.apply.type === 'hold-creature-if-strike-not-defeated'
+        || e.apply.type === 'hold-creature-if-character-eliminated');
     if (holdsCreature && (combat.pendingHeldCreature || holdableAttackCreatureInstanceId(combat) === null)) {
       logDetail(`Combat play-hazard "${def.name}": attack's creature card cannot be held (no hazard-creature card, or already claimed this attack)`);
       continue;
@@ -5396,60 +5376,105 @@ function combatHazardPermanentPlays(
       }
     }
 
-    // Per-character duplication limit: skip if a copy is already on the target.
-    // A combat-reactive short event (e.g. Dragon's Blood td-14) never attaches
-    // to `targetChar.hazards` — it resolves and discards immediately — so its
-    // copies are tracked instead via attack-scoped `attack-card-played`
-    // constraint markers targeted at the character (installed in
-    // `handleCombatPlayHazard`, `combat-hazard-play.ts`), mirroring how the
-    // company-wide limit below tracks `company-stat-modifier` markers.
-    const charDupLimit = findDuplicationLimitEffect(def, 'character');
-    if (charDupLimit) {
-      const copies = isCombatReactiveShortEvent(def)
-        ? state.activeConstraints.filter(
-            c => c.target.kind === 'character' && c.target.characterId === targetCharId
-              && c.kind.type === 'attack-card-played' && defById(state, c.sourceDefinitionId)?.name === def.name,
-          ).length
-        : targetChar.hazards.filter(h => {
-            const hDef = defById(state, h.definitionId);
-            return hDef && hDef.name === def.name;
-          }).length;
-      if (copies >= charDupLimit.max) {
-        logDetail(`Combat play-hazard "${def.name}" already on ${targetDef.name} (${copies}/${charDupLimit.max})`);
-        continue;
+    // Candidate targets: by default only the character facing the current
+    // strike. A `play-target` with `targetScope: 'defending-company'` (Bring
+    // Our Curses Home dm-48: "Playable on a non-Wizard character whose company
+    // is facing a hazard creature attack") may target any character in the
+    // defending company.
+    const playTarget = findCardEffect(def, 'play-target');
+    const candidateIds: readonly CardInstanceId[] = playTarget?.targetScope === 'defending-company'
+      ? (defendingCompany?.characters ?? [strikeCharId])
+      : [strikeCharId];
+
+    for (const targetCharId of candidateIds) {
+      const targetChar = defender.characters[targetCharId];
+      if (!targetChar) continue;
+      const targetDef = defById(state, targetChar.definitionId);
+      if (!targetDef || !isCharacterCard(targetDef)) continue;
+
+      if (playTarget && playTarget.target === 'character' && playTarget.filter) {
+        const possessionNames = defNamesOf(state, targetChar.items);
+        const itemKeywords = itemKeywordsOf(state, targetChar.items);
+        // Include `attack` in context so filters like `{ "attack.race": "Spider" }` and
+        // `{ "attack.prowess": { "$gte": 12 } }` (Wound of Long Burden, dm-102) work.
+        const ctx = {
+          target: {
+            race: targetDef.race,
+            skills: targetDef.skills,
+            name: targetDef.name,
+            mind: targetDef.mind,
+            possessions: possessionNames,
+            itemKeywords,
+          },
+          attack: {
+            race: combat.creatureRace ?? null,
+            prowess: combat.strikeProwess,
+            // Foes Shall Fall (dm-59): "facing a strike from a ... hazard
+            // creature attack" whose creature card can be placed with it.
+            holdableCreature: holdableAttackCreatureInstanceId(combat) !== null,
+          },
+        };
+        if (!matchesCondition(playTarget.filter, ctx)) {
+          logDetail(`Combat play-hazard "${def.name}" filter excludes ${targetDef.name}`);
+          continue;
+        }
       }
-    }
 
-    const companyId = findCharacterCompany(defender.companies, targetCharId)?.id;
-    if (!companyId) continue;
-
-    // Company-wide duplication limit (e.g. Words of Power and Terror tw-115:
-    // "Cannot be duplicated on a given company") — checked against active
-    // `company-stat-modifier` constraints on the company sourced from a card
-    // of the same name, since these short events discard immediately rather
-    // than staying attached (see isCombatReactiveShortEvent).
-    const companyDupLimit = findDuplicationLimitEffect(def, 'company');
-    if (companyDupLimit) {
-      const copiesOnCompany = constraintsOnCompany(state, companyId).filter(
-        c => c.kind.type === 'company-stat-modifier' && defById(state, c.sourceDefinitionId)?.name === def.name,
-      ).length;
-      if (copiesOnCompany >= companyDupLimit.max) {
-        logDetail(`Combat play-hazard "${def.name}" already active on company ${companyId as string} (${copiesOnCompany}/${companyDupLimit.max})`);
-        continue;
+      // Per-character duplication limit: skip if a copy is already on the target.
+      // A combat-reactive short event (e.g. Dragon's Blood td-14) never attaches
+      // to `targetChar.hazards` — it resolves and discards immediately — so its
+      // copies are tracked instead via attack-scoped `attack-card-played`
+      // constraint markers targeted at the character (installed in
+      // `handleCombatPlayHazard`, `combat-hazard-play.ts`), mirroring how the
+      // company-wide limit below tracks `company-stat-modifier` markers.
+      const charDupLimit = findDuplicationLimitEffect(def, 'character');
+      if (charDupLimit) {
+        const copies = isCombatReactiveShortEvent(def)
+          ? state.activeConstraints.filter(
+              c => c.target.kind === 'character' && c.target.characterId === targetCharId
+                && c.kind.type === 'attack-card-played' && defById(state, c.sourceDefinitionId)?.name === def.name,
+            ).length
+          : targetChar.hazards.filter(h => {
+              const hDef = defById(state, h.definitionId);
+              return hDef && hDef.name === def.name;
+            }).length;
+        if (copies >= charDupLimit.max) {
+          logDetail(`Combat play-hazard "${def.name}" already on ${targetDef.name} (${copies}/${charDupLimit.max})`);
+          continue;
+        }
       }
-    }
 
-    logDetail(`Combat play-hazard "${def.name}" playable on ${targetDef.name}`);
-    results.push({
-      action: {
-        type: 'play-hazard',
-        player: playerId,
-        cardInstanceId: handCard.instanceId,
-        targetCompanyId: companyId,
-        targetCharacterId: targetCharId,
-      },
-      viable: true,
-    });
+      const companyId = findCharacterCompany(defender.companies, targetCharId)?.id;
+      if (!companyId) continue;
+
+      // Company-wide duplication limit (e.g. Words of Power and Terror tw-115:
+      // "Cannot be duplicated on a given company") — checked against active
+      // `company-stat-modifier` constraints on the company sourced from a card
+      // of the same name, since these short events discard immediately rather
+      // than staying attached (see isCombatReactiveShortEvent).
+      const companyDupLimit = findDuplicationLimitEffect(def, 'company');
+      if (companyDupLimit) {
+        const copiesOnCompany = constraintsOnCompany(state, companyId).filter(
+          c => c.kind.type === 'company-stat-modifier' && defById(state, c.sourceDefinitionId)?.name === def.name,
+        ).length;
+        if (copiesOnCompany >= companyDupLimit.max) {
+          logDetail(`Combat play-hazard "${def.name}" already active on company ${companyId as string} (${copiesOnCompany}/${companyDupLimit.max})`);
+          continue;
+        }
+      }
+
+      logDetail(`Combat play-hazard "${def.name}" playable on ${targetDef.name}`);
+      results.push({
+        action: {
+          type: 'play-hazard',
+          player: playerId,
+          cardInstanceId: handCard.instanceId,
+          targetCompanyId: companyId,
+          targetCharacterId: targetCharId,
+        },
+        viable: true,
+      });
+    }
   }
   return results;
 }
