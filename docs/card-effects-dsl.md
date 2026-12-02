@@ -8639,6 +8639,18 @@ The store handler stamps the stored pile entry with `storedAtSite` (the site
 definition it was stored at), which "stored there" references such as
 `play-with-stored-card` match against.
 
+**`subsequentMarshallingPoints` — only the first stored copy scores full MP.**
+Kill All But NOT the Halflings (le-201): "Only the first Kill All But NOT the
+Halflings stored is worth 5 marshalling points, all others are only worth 1
+point each." The earliest same-named card in the player's marshalling-point
+pile (stored in order) scores `marshallingPoints`; each later copy scores
+`subsequentMarshallingPoints`.
+
+```json
+{ "type": "storable-at", "sites": ["Barad-dûr"],
+  "marshallingPoints": 5, "subsequentMarshallingPoints": 1 }
+```
+
 **`requiresTapped` — storable only once the card itself is tapped.** Pass the
 Doors of Dol Guldur (dm-154): "*If tapped*, this card can be stored at a Haven
 [{H}]". The store action is withheld until the card's own `status` is
