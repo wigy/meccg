@@ -8225,6 +8225,15 @@ export interface StorableAtEffect extends EffectBase {
   /** Override marshalling points when stored (replaces the card's base MP). */
   readonly marshallingPoints?: number;
   /**
+   * When present, only the **first** stored copy of this card (by name, in the
+   * storing player's marshalling-point pile, in storing order) is worth
+   * {@link marshallingPoints}; every later copy is worth this value instead.
+   * Kill All But NOT the Halflings (le-201): "Only the first Kill All But NOT
+   * the Halflings stored is worth 5 marshalling points, all others are only
+   * worth 1 point each."
+   */
+  readonly subsequentMarshallingPoints?: number;
+  /**
    * When true the card may only be stored once it is itself **tapped**
    * ({@link CardStatus.Tapped}). Used by Pass the Doors of Dol Guldur
    * (dm-154): "If tapped, this card can be stored at a Haven [{H}]" — the

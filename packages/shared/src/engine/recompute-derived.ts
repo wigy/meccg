@@ -2112,9 +2112,18 @@ function recomputePlayer(state: GameState, player: PlayerState, inPlayNames: rea
     }
 
     // Stored items: storable-at effect grants MP (overriding base MP when set).
-    const storableEffect = effects?.find(e => e.type === 'storable-at') as
-      | { type: 'storable-at'; marshallingPoints?: number }
+    const storableEffectRaw = effects?.find(e => e.type === 'storable-at') as
+      | { type: 'storable-at'; marshallingPoints?: number; subsequentMarshallingPoints?: number }
       | undefined;
+    // "Only the first <card> stored is worth N, all others are only worth M"
+    // (Kill All But NOT the Halflings le-201): any same-named card stored
+    // earlier in this pile demotes this copy to `subsequentMarshallingPoints`.
+    const storableEffect = storableEffectRaw?.subsequentMarshallingPoints !== undefined
+      && player.killPile
+        .slice(0, player.killPile.indexOf(card))
+        .some(c => resolveDef(state, c.instanceId)?.name === def.name)
+      ? { ...storableEffectRaw, marshallingPoints: storableEffectRaw.subsequentMarshallingPoints }
+      : storableEffectRaw;
     if (storableEffect) {
       // Wizard's Trove (wh-85) "Alternatively" mode: a `storage-site-transfer`
       // event in play placed "with the stored card" (`attachedToStored`) and
