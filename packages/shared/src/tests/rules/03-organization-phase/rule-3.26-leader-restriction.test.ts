@@ -22,10 +22,10 @@ import {
   ARAGORN,
   MORIA, MINAS_TIRITH, RIVENDELL, LORIEN,
   Alignment,
-  viableActions,
+  viableActions, runActions,
 } from '../../test-helpers.js';
 import type { GameState } from '../../../index.js';
-import type { PlanMovementAction, PlayCharacterAction } from '../../../types/actions-organization.js';
+import type { MergeCompaniesAction, MoveToCompanyAction, PlanMovementAction, PlayCharacterAction } from '../../../types/actions-organization.js';
 
 // Minion characters with Leader keyword
 const ORC_CAPTAIN = 'le-31' as CardDefinitionId;   // Orc, Leader, mind 5
@@ -226,5 +226,69 @@ describe('Rule 3.26 — Leader Restriction', () => {
     const playsHaven = viableActions(stateHaven, PLAYER_1, 'play-character')
       .map(ea => ea.action as PlayCharacterAction);
     expect(playsHaven.some(p => p.atSite === havenSite)).toBe(true);
+  });
+
+  test('A second leader cannot join, at a haven, a company that has already planned movement away from it', () => {
+    // Reproduces a reported bug (game mwo7qmzp-aaemir): at Minas Morgul (a
+    // Darkhaven) a company holding one Orc Captain planned movement to
+    // Barad-dûr, then a second Orc Captain was moved into it. The haven
+    // exemption let the move through, and the company left for a dark-hold
+    // with two leaders. A company with more than one leader may not declare
+    // movement at all (test above), so joining a leader to a company whose
+    // movement is already declared must be refused as well.
+    const built = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.Organization,
+      players: [
+        {
+          id: PLAYER_1,
+          alignment: Alignment.Ringwraith,
+          companies: [
+            { site: MINAS_MORGUL, characters: [ORC_CAPTAIN] },
+            { site: MINAS_MORGUL, characters: [GORBAG, GRISHNAKH] },
+          ],
+          hand: [],
+          siteDeck: [BARAD_DUR],
+        },
+        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [ARAGORN] }], hand: [], siteDeck: [RIVENDELL] },
+      ],
+    });
+    const sharedSite = built.players[0].companies[0].currentSite!;
+    const state: GameState = {
+      ...built,
+      players: [
+        {
+          ...built.players[0],
+          companies: built.players[0].companies.map((c, i) =>
+            i === 1 ? { ...c, currentSite: sharedSite, siteCardOwned: false } : c,
+          ),
+        },
+        built.players[1],
+      ],
+    };
+    const movingCompany = state.players[0].companies[0].id;
+    const gorbagId = state.players[0].companies[1].characters.find(
+      id => state.players[0].characters[id]?.definitionId === GORBAG,
+    )!;
+
+    const leaderMovesInto = (s: GameState) => viableActions(s, PLAYER_1, 'move-to-company')
+      .map(ea => ea.action as MoveToCompanyAction)
+      .filter(a => a.characterInstanceId === gorbagId && a.targetCompanyId === movingCompany);
+    const mergesInto = (s: GameState) => viableActions(s, PLAYER_1, 'merge-companies')
+      .map(ea => ea.action as MergeCompaniesAction)
+      .filter(a => a.targetCompanyId === movingCompany);
+
+    // Control: with no planned movement the haven exemption applies.
+    expect(leaderMovesInto(state)).toHaveLength(1);
+    expect(mergesInto(state)).toHaveLength(1);
+
+    const plan = viableActions(state, PLAYER_1, 'plan-movement')
+      .map(ea => ea.action as PlanMovementAction)
+      .find(a => a.companyId === movingCompany)!;
+    const planned = runActions(state, [plan]);
+    expect(planned.players[0].companies[0].destinationSite).not.toBeNull();
+
+    expect(leaderMovesInto(planned)).toHaveLength(0);
+    expect(mergesInto(planned)).toHaveLength(0);
   });
 });

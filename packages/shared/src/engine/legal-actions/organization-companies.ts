@@ -1710,6 +1710,14 @@ export function moveToCompanyActions(state: GameState, playerId: PlayerId): Eval
             logDetail(`  → skip: move ${charDef.name} to ${targetCompany.id as string} — leader restriction (rule 3.26)`);
             continue;
           }
+        } else if (targetCompany.destinationSite
+          && wouldViolateLeaderRestriction(state, resultingCharIds, targetCompany.id)) {
+          // The haven exemption does not cover a company that has already
+          // planned movement: it will leave the haven with more than one
+          // leader, which plan-movement itself forbids (the
+          // more-than-one-leader check in movement planning).
+          logDetail(`  → skip: move ${charDef.name} to ${targetCompany.id as string} — leader restriction (rule 2.II.3.1.3): target has planned movement away from the haven`);
+          continue;
         }
 
         // Rule 3.07 is lifted only at a **Darkhaven**, not at any haven, so it
@@ -1939,6 +1947,10 @@ export function joinCompositionViolation(
     if (wouldViolateLeaderRestriction(state, mergedCharIds, target.id)) {
       return 'leader restriction (rule 3.26)';
     }
+  } else if (target.destinationSite && wouldViolateLeaderRestriction(state, mergedCharIds, target.id)) {
+    // At a haven, but the surviving company has planned movement and would
+    // leave with more than one leader (rule 2.II.3.1.3).
+    return 'leader restriction (rule 2.II.3.1.3): company has planned movement away from the haven';
   }
 
   // Rule 3.07 is lifted only at a **Darkhaven**, not at any haven, so it is
