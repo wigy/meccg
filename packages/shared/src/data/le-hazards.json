@@ -2142,8 +2142,29 @@
     "keywords": [
       "environment"
     ],
-    "effects": [],
-    "text": "Environment. Playable on a company with an untapped Orc, Troll, or Man character. Tap an Orc, Troll, or Man character in that company (defender’s choice). If Doors of Night is in play, the company need not contain an Orc, Troll, or Man and any one character in that company is tapped (defender’s choice)."
+    "effects": [
+      {
+        "type": "play-target",
+        "target": "company",
+        "filter": {
+          "$or": [
+            { "inPlay": "Doors of Night" },
+            { "target.untappedRaces": { "$in": ["orc", "troll", "man"] } }
+          ]
+        }
+      },
+      {
+        "type": "company-tap-one-character",
+        "filter": {
+          "$or": [
+            { "inPlay": "Doors of Night" },
+            { "target.race": { "$in": ["orc", "troll", "man"] } }
+          ]
+        }
+      }
+    ],
+    "text": "Environment. Playable on a company with an untapped Orc, Troll, or Man character. Tap an Orc, Troll, or Man character in that company (defender’s choice). If Doors of Night is in play, the company need not contain an Orc, Troll, or Man and any one character in that company is tapped (defender’s choice).",
+    "certified": "2026-12-02"
   },
   {
     "cardType": "hazard-event",

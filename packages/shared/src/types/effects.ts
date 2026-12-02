@@ -9252,6 +9252,30 @@ export interface DiscardItemOrWoundCharacterEffect extends EffectBase {
 }
 
 /**
+ * When this hazard short-event resolves on the active movement/hazard
+ * company, one untapped character in that company matching the optional
+ * {@link filter} must be tapped — the defending player (the company's
+ * controller) chooses which. Resolved via the shared `tap-one-character`
+ * {@link PendingResolution} (Stench of Mordor le-141), carrying the filter so
+ * only matching characters are offered. With no eligible untapped character
+ * at resolution the event resolves as a no-op.
+ *
+ * Used by Waiting Shadow (le-147): "Tap an Orc, Troll, or Man character in
+ * that company (defender's choice). If Doors of Night is in play, ... any one
+ * character in that company is tapped (defender's choice)."
+ */
+export interface CompanyTapOneCharacterEffect extends EffectBase {
+  readonly type: 'company-tap-one-character';
+  /**
+   * Optional per-character filter, evaluated at resolution against
+   * `{ target: { race, name, skills, cardType }, inPlay }` (`inPlay` = names
+   * of cards in play, so a Doors of Night alternative can widen the pool via
+   * `$or`). Absent = every untapped character qualifies.
+   */
+  readonly filter?: Condition;
+}
+
+/**
  * When this resource short-event resolves on a company, roll 2d6 for each
  * hazard permanent-event attached to characters in that company. If the roll
  * exceeds the hazard's `removalNumber` (or 8 if not set), the hazard is
@@ -11223,6 +11247,7 @@ export type CardEffect =
   | CompanyStrikeEffect
   | CompanyTapCharactersEffect
   | CompanyTapRollEffect
+  | CompanyTapOneCharacterEffect
   | DiscardItemOrWoundCharacterEffect
   | SeizedByTerrorCheckEffect
   | LeftBehindSplitEffect

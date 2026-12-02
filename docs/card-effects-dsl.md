@@ -15362,6 +15362,43 @@ no roll, no mind gate).
 
 Used by: *Heedless Revelry* (le-114).
 
+### 44b2. `company-tap-one-character`
+
+A hazard short-event effect, company-targeting like `company-tap-roll`, that
+on chain resolution during the M/H phase **taps one untapped character** of
+the active company matching the optional `filter`, chosen by the defending
+player (the company's controller).
+
+| Field | Required | Description |
+|-------|----------|-------------|
+| `filter` | no | DSL condition evaluated per character against `{ target: { race, name, skills, cardType }, inPlay }`. Absent = any untapped character. `inPlay` lets a Doors of Night alternative widen the pool via `$or`. |
+
+```json
+{
+  "type": "company-tap-one-character",
+  "filter": {
+    "$or": [
+      { "inPlay": "Doors of Night" },
+      { "target.race": { "$in": ["orc", "troll", "man"] } }
+    ]
+  }
+}
+```
+
+**Resolution**: `chain-reducer.ts` enqueues the shared `tap-one-character`
+{@link PendingResolution} (also used by Stench of Mordor's site-phase tap)
+carrying the `filter`; `tapOneCharacterCandidates`
+(`legal-actions/pending.ts`) offers one `tap-character-by-effect` per eligible
+character and the reducer rejects ineligible picks. With no eligible untapped
+character at resolution the entry resolves as a no-op.
+
+The **company** `play-target` filter context additionally exposes
+`target.untappedRaces` (races of the company's untapped characters) and the
+top-level `inPlay` card-name list, for gates like "Playable on a company with
+an untapped Orc, Troll, or Man character" with a Doors of Night bypass.
+
+Used by: *Waiting Shadow* (le-147).
+
 ### 44c. `discard-item-or-wound-character`
 
 A hazard short-event effect, company-targeting like `company-tap-roll`, that

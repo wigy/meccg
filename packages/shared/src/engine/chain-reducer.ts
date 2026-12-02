@@ -40,7 +40,7 @@ import { arrivalModeEffects, buildArrivalContext } from './arrival-modes.js';
 import { siteAttacksCanceled, getEffectiveSiteType } from './effective.js';
 import { allyEffectiveMind, allyEffectiveProwess } from './ally-stats.js';
 import { addConstraint, removeConstraint, enqueueResolution, enqueueCorruptionCheck, characterPossessions, characterPossessionsById, hasCancelReturnAndSiteTap } from './pending.js';
-import { eligibleCompanyDiscardItems } from './legal-actions/pending.js';
+import { eligibleCompanyDiscardItems, tapOneCharacterCandidates } from './legal-actions/pending.js';
 import { findCreatureKeyingMatches } from './legal-actions/movement-hazard.js';
 import { Phase } from '../types/state-phases.js';
 import { currentHazardLimit } from './hazard-limit.js';
@@ -6804,6 +6804,46 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
         }
         logDetail(`discard-item-or-wound-character "${ratsCardDef?.name ?? '?'}": no eligible item or unwounded character — no-op`);
       }
+    }
+  }
+
+  // Waiting Shadow (le-147): company-tap-one-character — hazard short event
+  // that taps one untapped character of the active M/H company matching the
+  // effect filter, chosen by the defending player. Enqueues the shared
+  // tap-one-character pending resolution (Stench of Mordor le-141) carrying
+  // the filter; with no eligible untapped character at resolution (e.g. the
+  // only Orc tapped in response) the entry resolves as a no-op.
+  if (entry.payload.type === 'short-event'
+    && !entry.payload.targetCharacterId
+    && !entry.negated
+    && entry.card
+    && current.phaseState.phase === Phase.MovementHazard) {
+    const tapOneCardDef = defById(current, entry.card.definitionId);
+    const tapOneEffect = findCardEffect(tapOneCardDef, 'company-tap-one-character');
+    if (tapOneEffect) {
+      const activePlayerId = current.activePlayer!;
+      const activeIndex = getPlayerIndex(current, activePlayerId);
+      const company = current.players[activeIndex].companies[current.phaseState.activeCompanyIndex];
+      const candidates = company ? tapOneCharacterCandidates(current, company.id, tapOneEffect.filter) : [];
+      if (company && candidates.length > 0) {
+        logDetail(
+          `company-tap-one-character "${tapOneCardDef?.name ?? '?'}": ` +
+          `${candidates.length} eligible untapped character(s) in company ${company.id as string} — defender chooses one to tap`,
+        );
+        current = enqueueResolution(current, {
+          source: entry.card.instanceId,
+          actor: activePlayerId,
+          scope: { kind: 'phase-step', phase: Phase.MovementHazard, step: 'play-hazards' },
+          kind: {
+            type: 'tap-one-character',
+            companyId: company.id,
+            sourceDefinitionId: entry.card.definitionId,
+            ...(tapOneEffect.filter ? { filter: tapOneEffect.filter } : {}),
+          },
+        });
+        return { state: current, needsInput: true };
+      }
+      logDetail(`company-tap-one-character "${tapOneCardDef?.name ?? '?'}": no eligible untapped character — no-op`);
     }
   }
 
