@@ -8484,3 +8484,29 @@ body.replaying #hand-arc.kbd-peek {
   background: rgba(211, 47, 47, 0.3);
   color: #ffb0b0;
 }
+
+/* Transient popup showing the face of a card the opponent just played
+ * (see played-card-popup.ts). Never intercepts clicks. */
+.played-card-popup {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 900;
+  pointer-events: none;
+  opacity: 1;
+  transition: opacity 0.4s ease-out;
+  filter: drop-shadow(0 0 1.5rem rgba(0, 0, 0, 0.8));
+}
+
+.played-card-popup--fading {
+  opacity: 0;
+}
+
+.played-card-popup-img {
+  display: block;
+  width: 14rem;
+  max-width: 40vw;
+  height: auto;
+  border-radius: 0.6rem;
+}

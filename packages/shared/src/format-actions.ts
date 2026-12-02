@@ -422,7 +422,12 @@ export function describeAction(
         return `${base} (tap agent ${instName(action.agentInstanceId)}; prisoner held at ${instName(action.prisonSiteInstanceId)})`;
       }
       if (action.keyedBy) return `${base} (keyed by ${action.keyedBy.method}: ${action.keyedBy.value})${raceTag}`;
-      return `${base}${raceTag}${modeTag}`;
+      // Per-card play-options (Returned Beyond All Hope as-35) emit one action
+      // per candidate card — name the option and the chosen card.
+      const optionTag = action.optionTargetInstanceId
+        ? ` (${action.optionId ? `${humanizeOptionId(action.optionId)}: ` : ''}${instName(action.optionTargetInstanceId)})`
+        : '';
+      return `${base}${raceTag}${modeTag}${optionTag}`;
     }
     case 'sideboard-with-nazgul':
       return `Tap and discard ${instName(action.cardInstanceId)} to fetch hazards from sideboard (${action.destination === 'deck' ? 'to play deck' : 'to discard pile'})`;
@@ -432,6 +437,9 @@ export function describeAction(
       const tapTag = action.tapped ? ' [tapped]' : '';
       if (action.excess) {
         return `Assign excess strike to ${instName(action.characterId)}${tapTag} (-1 prowess)`;
+      }
+      if (action.allStrikes) {
+        return `${instName(action.characterId)}${tapTag} faces all strikes`;
       }
       if (action.extraSequence) {
         return `Assign additional strike to ${instName(action.characterId)}${tapTag} (multi-strike-option)`;

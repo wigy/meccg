@@ -587,6 +587,7 @@
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/Barrowblade.jpg",
     "unique": false,
     "eventType": "permanent",
+    "corruptionPoints": 1,
     "marshallingPoints": 1,
     "marshallingCategory": "item",
     "effects": [
@@ -617,11 +618,6 @@
           "reason": "combat",
           "enemy.race": { "$in": ["undead", "ringwraith"] }
         }
-      },
-      {
-        "type": "stat-modifier",
-        "stat": "corruption-points",
-        "value": 1
       },
       {
         "type": "duplication-limit",

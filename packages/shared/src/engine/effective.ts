@@ -193,6 +193,12 @@ export function siteNameOf(state: GameState, siteDefinitionId: CardDefinitionId 
  * whether a character may be played/recruited at the site; every other
  * consumer (hazard keying, movement, item/faction/ally playability, healing)
  * should omit it so those overrides still apply in full.
+ *
+ * `excludeHealingAndHazardOverrides`: when true, also skips any override
+ * flagged `excludesCharacterPlay` (The White Tree tw-348), because that
+ * override exists only "for the purposes of healing and playing hazards".
+ * Pass this when matching a *resource* event's site play-target filter, so
+ * e.g. Fireworks (dm-130) still sees Minas Tirith as the Free-hold it is.
  */
 export function getEffectiveSiteType(
   state: GameState,
@@ -200,6 +206,7 @@ export function getEffectiveSiteType(
   printedType: SiteType,
   siteInstanceId?: CardInstanceId,
   excludeCharacterPlayOverrides = false,
+  excludeHealingAndHazardOverrides = false,
 ): SiteType {
   // Roots of the Earth (ba-74): a `site-instance-transform` retypes a specific
   // Under-deeps instance and every other version differently. This is the
@@ -235,7 +242,7 @@ export function getEffectiveSiteType(
     // `healingOnly`, but honoured by the character-recruiting-specific
     // callers (`excludeCharacterPlayOverrides: true`).
     if (c.kind.characterPlayOnly && !excludeCharacterPlayOverrides) continue;
-    if (excludeCharacterPlayOverrides && c.kind.excludesCharacterPlay) continue;
+    if ((excludeCharacterPlayOverrides || excludeHealingAndHazardOverrides) && c.kind.excludesCharacterPlay) continue;
     if (!siteConstraintFilterMatches(c.kind.filter, siteDefinitionId, siteNameOf(state, siteDefinitionId), printedType)) continue;
     value = c.kind.value as SiteType;
   }
@@ -422,11 +429,18 @@ export function siteAttacksCanceled(
  * (`legal-actions/movement-hazard.ts`) — so all three evaluate identical
  * predicates. Callers may spread extra keys on top for context only they can
  * compute (e.g. `isUnderDeepsSurface`).
+ *
+ * `forHazard`: pass true when matching a *hazard*'s site filter. Otherwise
+ * (resource play-targets, the default) `effectiveSiteType` ignores overrides
+ * scoped to healing and hazards only — The White Tree (tw-348) makes Minas
+ * Tirith a Haven "for the purposes of healing and playing hazards", so a
+ * resource such as Fireworks (dm-130) still sees it as a Free-hold.
  */
 export function buildSiteFilterContext(
   state: GameState,
   siteDef: CardDefinition,
   siteInstanceId?: CardInstanceId,
+  forHazard = false,
 ): Record<string, unknown> {
   const base = { ...(siteDef as unknown as Record<string, unknown>) };
   if (!isSiteCard(siteDef)) return base;
@@ -437,7 +451,7 @@ export function buildSiteFilterContext(
   return {
     ...base,
     regionType: siteRegionTypeOf(state, siteDef),
-    effectiveSiteType: getEffectiveSiteType(state, siteDefId, siteDef.siteType, siteInstanceId),
+    effectiveSiteType: getEffectiveSiteType(state, siteDefId, siteDef.siteType, siteInstanceId, false, !forHazard),
     isWizardhaven,
     isProtected,
   };

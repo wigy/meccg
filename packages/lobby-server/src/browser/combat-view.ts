@@ -46,6 +46,7 @@ import { resolveCardElement } from './combat-arrow-card-el.js';
 import { resolveFaceStrikeOnTapAction } from './combat-face-strike-action.js';
 import { resolveCancelByTapAllyAction } from './combat-cancel-by-tap-ally-action.js';
 import { resolveTapCombatBoostAction, tapCombatBoostChoices } from './combat-tap-boost-action.js';
+import { assignStrikeChoices } from './combat-assign-strike-choices.js';
 import { strikeResultDisplay, strikeArrowStyle } from './strike-result-display.js';
 import type { CardInstanceId, CardDefinitionId } from '@meccg/shared';
 import { createCardImage, createCardImageFromDefId, inPlayCardDefs, storedCardDefs, findIsolatingEventName } from './render-utils.js';
@@ -893,12 +894,19 @@ function renderCombatCharacterColumn(
       img.classList.add('combat-card--assignable');
     }
     img.style.cursor = 'pointer';
-    const action = assignActions.find(a => a.characterId === char.instanceId);
-    if (action) {
+    // A character may be offered several assign-strike variants (e.g. Horn of
+    // Defiance's "face all strikes" alongside the plain assignment); open a
+    // menu then so no variant is hidden behind the first one.
+    const choices = assignStrikeChoices(assignActions, charIdStr);
+    if (choices.length > 0) {
       img.addEventListener('click', (e) => {
         e.stopPropagation();
         clearSelectedCvCCAttacker();
-        onAction(action);
+        if (choices.length === 1) {
+          onAction(choices[0].action);
+        } else {
+          showTooltipMenu(img, choices.map(c => ({ label: c.label, onClick: () => onAction(c.action) })));
+        }
       });
     }
   } else if ((isSupportable || cancelStrikeMap.has(charIdStr)) && combat.phase === 'resolve-strike') {

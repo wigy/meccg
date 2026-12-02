@@ -14,14 +14,17 @@
  *
  * Keying:
  *   - Base {S}{D}: shadow-hold or dark-hold destination site
- *   - Alt: any of the 10 named Pûkel regions in the site path
+ *   - Alt: Ruins & Lairs destination site located in one of the 10 named
+ *     Pûkel regions (the card does NOT allow keying to the regions
+ *     themselves — a company merely moving through e.g. Enedhwaith to a
+ *     non-R&L site cannot be attacked by it)
  *
  * Engine support:
  * | # | Feature                            | Status      | Notes                             |
  * |---|-------------------------------------|-------------|-----------------------------------|
  * | 1 | Two strikes, prowess 11             | IMPLEMENTED | structural data                   |
  * | 2 | Base keying {S}{D}: shadow/dark-hold| IMPLEMENTED | siteTypes in keyedTo              |
- * | 3 | Alt keying: named Pûkel regions     | IMPLEMENTED | regionNames in keyedTo            |
+ * | 3 | Alt keying: R&L in Pûkel regions    | IMPLEMENTED | siteTypes + destinationSite.region|
  *
  * Playable: YES.
  */
@@ -39,13 +42,19 @@ import {
   RESOURCE_PLAYER, HAZARD_PLAYER,
 } from '../test-helpers.js';
 import { Phase, RegionType, SiteType } from '../../index.js';
-import type { CardDefinitionId } from '../../index.js';
+import type { CardDefinitionId, GameState } from '../../index.js';
 
 const PUKEL_MEN = 'tw-82' as CardDefinitionId;
 const SHADOW_HOLD_KEYING = { method: 'site-type' as const, value: 'shadow-hold' };
 const DARK_HOLD_KEYING = { method: 'site-type' as const, value: 'dark-hold' };
-const ANDRAST_KEYING = { method: 'region-name' as const, value: 'Andrast' };
-const DUNLAND_KEYING = { method: 'region-name' as const, value: 'Dunland' };
+const RL_KEYING = { method: 'site-type' as const, value: 'ruins-and-lairs' };
+
+/** Ruins & Lairs in Enedhwaith — inside the Pûkel regions. */
+const RUINED_SIGNAL_TOWER = 'tw-422' as CardDefinitionId;
+/** Border-hold in Rohan — inside the Pûkel regions, but not a R&L. */
+const DUNHARROW = 'tw-389' as CardDefinitionId;
+/** Border-hold in Cardolan — outside the Pûkel regions. */
+const OLD_FOREST = 'tw-417' as CardDefinitionId;
 
 describe('Pûkel-men (tw-82)', () => {
   beforeEach(() => resetMint());
@@ -96,42 +105,78 @@ describe('Pûkel-men (tw-82)', () => {
     expect(afterChain.combat!.strikeProwess).toBe(11);
   });
 
-  // ─── Alt keying: named Pûkel region ──────────────────────────────────────
+  // ─── Alt keying: R&L sites in the named Pûkel regions ─────────────────────
 
-  test('playable keyed to Andrast (named region alt keying)', () => {
-    const state = baseState([PUKEL_MEN]);
-    const mhState = makeMHState({
-      resolvedSitePath: [RegionType.Wilderness],
-      resolvedSitePathNames: ['Andrast'],
-      destinationSiteType: SiteType.RuinsAndLairs,
-      destinationSiteName: 'Andrast',
+  /** State where PLAYER_1's company is moving to `dest` and PLAYER_2 holds Pûkel-men. */
+  function movingTo(dest: CardDefinitionId): GameState {
+    return buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.MovementHazard,
+      recompute: true,
+      players: [
+        { id: PLAYER_1, companies: [{ site: RIVENDELL, characters: [ARAGORN], destinationSite: dest }], hand: [], siteDeck: [dest] },
+        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand: [PUKEL_MEN], siteDeck: [MINAS_TIRITH] },
+      ],
     });
-    const ready = { ...state, phaseState: mhState };
+  }
+
+  function pukelPlays(ready: GameState) {
+    const pukelId = handCardId(ready, HAZARD_PLAYER);
+    const companyId = companyIdAt(ready, RESOURCE_PLAYER);
+    return viableActions(ready, PLAYER_2, 'play-hazard')
+      .filter(a => a.action.type === 'play-hazard' && (a.action).cardInstanceId === pukelId
+        && (a.action).targetCompanyId === companyId);
+  }
+
+  test('playable at Ruined Signal Tower (R&L in Enedhwaith) via site-type keying', () => {
+    const state = movingTo(RUINED_SIGNAL_TOWER);
+    const ready: GameState = {
+      ...state,
+      phaseState: makeMHState({
+        resolvedSitePath: [RegionType.Wilderness],
+        resolvedSitePathNames: ['Enedhwaith'],
+        destinationSiteType: SiteType.RuinsAndLairs,
+        destinationSiteName: 'Ruined Signal Tower',
+      }),
+    };
     const pukelId = handCardId(ready, HAZARD_PLAYER);
     const companyId = companyIdAt(ready, RESOURCE_PLAYER);
 
-    const afterChain = playCreatureHazardAndResolve(ready, PLAYER_2, pukelId, companyId, ANDRAST_KEYING);
+    const afterChain = playCreatureHazardAndResolve(ready, PLAYER_2, pukelId, companyId, RL_KEYING);
     expect(afterChain.combat).not.toBeNull();
     expect(afterChain.combat!.strikesTotal).toBe(2);
     expect(afterChain.combat!.strikeProwess).toBe(11);
   });
 
-  test('playable keyed to Dunland (named region alt keying)', () => {
-    const state = baseState([PUKEL_MEN]);
-    const mhState = makeMHState({
-      resolvedSitePath: [RegionType.Border],
-      resolvedSitePathNames: ['Dunland'],
-      destinationSiteType: SiteType.RuinsAndLairs,
-      destinationSiteName: 'Isengard',
-    });
-    const ready = { ...state, phaseState: mhState };
-    const pukelId = handCardId(ready, HAZARD_PLAYER);
-    const companyId = companyIdAt(ready, RESOURCE_PLAYER);
+  test('NOT playable at Dunharrow (Border-hold in Rohan) — wrong site type', () => {
+    const state = movingTo(DUNHARROW);
+    const ready: GameState = {
+      ...state,
+      phaseState: makeMHState({
+        resolvedSitePath: [RegionType.Border],
+        resolvedSitePathNames: ['Rohan'],
+        destinationSiteType: SiteType.BorderHold,
+        destinationSiteName: 'Dunharrow',
+      }),
+    };
+    expect(pukelPlays(ready)).toHaveLength(0);
+  });
 
-    const afterChain = playCreatureHazardAndResolve(ready, PLAYER_2, pukelId, companyId, DUNLAND_KEYING);
-    expect(afterChain.combat).not.toBeNull();
-    expect(afterChain.combat!.strikesTotal).toBe(2);
-    expect(afterChain.combat!.strikeProwess).toBe(11);
+  test('NOT keyable to a Pûkel region on the path (Enedhwaith → Old Forest)', () => {
+    // Regression (game mx3azlk4-nwjkvo): Pûkel-men was offered keyed to the
+    // region Enedhwaith for a company moving through it to Old Forest, a
+    // Border-hold in Cardolan. The card only allows R&L sites in the regions.
+    const state = movingTo(OLD_FOREST);
+    const ready: GameState = {
+      ...state,
+      phaseState: makeMHState({
+        resolvedSitePath: [RegionType.Wilderness, RegionType.Wilderness],
+        resolvedSitePathNames: ['Enedhwaith', 'Cardolan'],
+        destinationSiteType: SiteType.BorderHold,
+        destinationSiteName: 'Old Forest',
+      }),
+    };
+    expect(pukelPlays(ready)).toHaveLength(0);
   });
 
   // ─── Not playable: unrelated path ────────────────────────────────────────

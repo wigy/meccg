@@ -84,6 +84,13 @@ export interface CorruptionCheckAction {
   readonly need: number;
   /** Human-readable breakdown of the target number and modifiers. */
   readonly explanation: string;
+  /**
+   * Set on Free Council checks that cannot fail whatever the roll (even a 2
+   * plus every applicable modifier beats the corruption point total). The
+   * browser client declares these automatically, and the engine resolves
+   * them without opening a support window.
+   */
+  readonly cannotFail?: boolean;
 }
 
 /**
