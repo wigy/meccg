@@ -29,10 +29,7 @@
  */
 
 import { pageHistoryUp, pageHistoryDown, scrollHistory } from './render.js';
-import { openFullMap } from './map-fullscreen.js';
-import { openMovementMap } from './map-site-picker.js';
-import { getLastView, getLastCardPool, getLastOnAction, getFocusedCompanyId, setFocusedCompanyId, setSavedFocusedCompanyId, rerender } from './company-view-state.js';
-import { areCoordinatesLoaded } from './map-coordinates.js';
+import { toggleGameMap } from './map-open.js';
 import { askAi } from './ask-ai.js';
 
 /** Digit keys in the order 1..9,0 — first 10 hand-card slots. */
@@ -784,25 +781,7 @@ export function installKeyboardShortcuts(): void {
 
     if (e.key === 'End') {
       e.preventDefault();
-      const existing = document.querySelector<HTMLElement>('.map-fullscreen-overlay');
-      if (existing) {
-        existing.querySelector<HTMLButtonElement>('.map-fullscreen-close')?.click();
-        return;
-      }
-      const view = getLastView();
-      const pool = getLastCardPool();
-      const onAction = getLastOnAction();
-      if (view && pool && areCoordinatesLoaded()) {
-        const focusedId = getFocusedCompanyId();
-        const selfIdx = focusedId
-          ? view.self.companies.findIndex(c => c.id === focusedId)
-          : 0;
-        openFullMap(view, selfIdx < 0 ? 0 : selfIdx, pool, (idx) => {
-          setFocusedCompanyId(view.self.companies[idx]?.id ?? null);
-          setSavedFocusedCompanyId(view.self.companies[idx]?.id ?? null);
-          rerender();
-        }, onAction ? (companyId) => openMovementMap(view, pool, companyId, onAction) : undefined);
-      }
+      toggleGameMap();
       return;
     }
 

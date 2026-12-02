@@ -20,6 +20,9 @@ import type {
   CardDefinition,
   CardDefinitionId,
   Alignment as AlignmentType,
+  MovementPreviewEntry,
+  MovementPreviewType,
+  CompanyMovementPreview,
 } from '../../index.js';
 import { hasFollowerGrantPermission, hasPlayFlag } from '../../effects/play-flags.js';
 import { buildMovementMap, getReachableSites, withExtraRegionAdjacency } from '../../movement-map.js';
@@ -587,508 +590,589 @@ export function companyMovementTaxUnpaid(
 }
 
 /**
- * Computes plan-movement actions for each company.
- * For every company, emits one viable action per reachable site in the player's
- * site deck, determined by the movement map (starter and region movement),
- * plus Under-deeps movement when applicable.
- * Companies that already have a destination planned are skipped.
+ * Computes the destinations `company` could declare movement to, applying
+ * every reachability rule `plan-movement` uses (site-deck and sibling-in-play
+ * candidates, Fallen-wizard site-version locks, deny-company-move, leader
+ * limits, rule 2.II.7.1, Eagle/Gwaihir and other special movement, region
+ * distance caps and reductions, Anduin-style adjacency shortcuts, A More Evil
+ * Hour, acts-as-site origins, Ringwraith limits and rule 3.07, Under-deeps
+ * and Deep Mines passes).
+ *
+ * It deliberately skips the "this turn" gates that `planMovementActions`
+ * applies on top — an already-declared destination, a `company-cannot-move`
+ * lock, an immobile character, an unpaid movement tax — so the same rules can
+ * feed both the Organization-phase `plan-movement` actions and the
+ * informational movement preview shown in the player view during any phase.
+ *
+ * Entries are returned in the order `plan-movement` actions are offered.
  */
-export function planMovementActions(state: GameState, playerId: PlayerId): EvaluatedAction[] {
+export function computeCompanyMovementPreview(
+  state: GameState,
+  playerId: PlayerId,
+  company: Company,
+): MovementPreviewEntry[] {
   const player = playerById(state, playerId)!;
-  const actions: EvaluatedAction[] = [];
+  const out: MovementPreviewEntry[] = [];
+  if (!company.currentSite) return out;
   // Build the movement map for this player's alignment so same-named sites of
   // the opposing side don't pollute its haven/region topology. The candidate
   // sites already come from the player's (single-alignment) site deck.
   const movementMap = buildMovementMap(state.cardPool, player.alignment);
+  const deckInstanceIds = new Set<string>(player.siteDeck.map(c => c.instanceId as string));
+  const add = (
+    siteDefinitionId: CardDefinitionId,
+    movementType: MovementPreviewType,
+    instanceId: CardInstanceId,
+    regionDistance?: number,
+  ): void => {
+    out.push({
+      siteDefinitionId,
+      instanceId,
+      movementType,
+      ...(movementType === 'region' && regionDistance !== undefined ? { regionDistance } : {}),
+      source: deckInstanceIds.has(instanceId as string) ? 'site-deck' : 'in-play',
+    });
+  };
 
-  for (const company of player.companies) {
-    if (!company.currentSite) continue;
-    if (company.destinationSite !== null) continue;
-    // Hide in Dark Places (le-192) locks its scout's company stationary for the
-    // turn via a `company-cannot-move` constraint — such a company may not
-    // declare movement.
-    if (state.activeConstraints.some(
-      c => c.kind.type === 'company-cannot-move'
-        && c.target.kind === 'company'
-        && c.target.companyId === company.id,
-    )) {
-      logDetail(`Company ${company.id as string} is locked stationary (company-cannot-move) — no movement offered`);
-      continue;
-    }
+  const currentSiteDef = resolveDef(state, company.currentSite.instanceId);
+  if (!currentSiteDef || !isSiteCard(currentSiteDef)) return out;
 
-    // A company containing a character who may not move (Shifter of Hues wh-115
-    // on Radagast) cannot move; splitting the others off is the way around it.
-    if (companyHasImmobileCharacter(state, player, company)) {
-      logDetail(`Company ${company.id as string} holds a character with bearer-cannot-move — no movement offered`);
-      continue;
-    }
+  // Build candidate sites from the player's site deck
+  const candidateSites: SiteCard[] = [];
+  // Keyed by definitionId, not name: a Fallen-wizard's location deck can hold
+  // both a hero and a minion/Fallen-wizard printing of the same-named place
+  // (e.g. hero "The White Towers" tw-430 and Wizardhaven "The White Towers"
+  // wh-58) as genuinely distinct, independently-usable cards. Keying by name
+  // would let one clobber the other's instance mapping below.
+  const siteInstMap = new Map<CardDefinitionId, CardInstanceId>();
+  // Heart Grown Cold (wh-21) and its kin lock which alignment of a site card a
+  // Fallen-wizard may use for a location. A barred version is dropped before it
+  // can claim its definitionId → instance slot.
+  for (const siteCard of player.siteDeck) {
+    const siteDef = defById(state, siteCard.definitionId);
+    if (!siteDef || !isSiteCard(siteDef)) continue;
+    if (fwSiteVersionForbidden(state, player, siteDef)) continue;
+    if (fwSiteUsageForbidden(state, player, company, siteDef)) continue;
+    candidateSites.push(siteDef);
+    siteInstMap.set(siteDef.id, siteCard.instanceId);
+  }
 
-    // Enchanted Stream (as-27): the bound company may not voluntarily move to a
-    // new site until it has tapped its untapped characters (to a max of two)
-    // toward the movement tax this org phase. Until paid, offer no movement; the
-    // `pay-movement-tax` actions are emitted by `payMovementTaxActions`.
-    if (companyMovementTaxUnpaid(state, player, company)) {
-      continue;
-    }
-
-    const currentSiteDef = resolveDef(state, company.currentSite.instanceId);
-    if (!currentSiteDef || !isSiteCard(currentSiteDef)) continue;
-
-    // Build candidate sites from the player's site deck
-    const candidateSites: SiteCard[] = [];
-    // Keyed by definitionId, not name: a Fallen-wizard's location deck can hold
-    // both a hero and a minion/Fallen-wizard printing of the same-named place
-    // (e.g. hero "The White Towers" tw-430 and Wizardhaven "The White Towers"
-    // wh-58) as genuinely distinct, independently-usable cards. Keying by name
-    // would let one clobber the other's instance mapping below.
-    const siteInstMap = new Map<CardDefinitionId, CardInstanceId>();
-    // Heart Grown Cold (wh-21) and its kin lock which alignment of a site card a
-    // Fallen-wizard may use for a location. A barred version is dropped before it
-    // can claim its definitionId → instance slot.
-    for (const siteCard of player.siteDeck) {
-      const siteDef = defById(state, siteCard.definitionId);
-      if (!siteDef || !isSiteCard(siteDef)) continue;
-      if (fwSiteVersionForbidden(state, player, siteDef)) continue;
-      if (fwSiteUsageForbidden(state, player, company, siteDef)) continue;
-      candidateSites.push(siteDef);
-      siteInstMap.set(siteDef.id, siteCard.instanceId);
-    }
-
-    // Rule 3.37 / 3.39: a company may declare movement to a site card that
-    // this player already has in play, either:
-    //   (a) as another company's currentSite, or
-    //   (b) as another company's pending destinationSite (face-down movement
-    //       already declared this organization phase).
-    // Such a destination is not drawn from the site deck; the card instance
-    // is shared.
-    for (const sibling of player.companies) {
-      if (sibling.id === company.id) continue;
-      const siblingSites = [sibling.currentSite, sibling.destinationSite];
-      for (const siblingSite of siblingSites) {
-        if (!siblingSite) continue;
-        if (siblingSite.instanceId === company.currentSite.instanceId) continue;
-        const siblingDef = defById(state, siblingSite.definitionId);
-        if (!siblingDef || !isSiteCard(siblingDef)) continue;
-        // If this exact definition already claimed a slot (e.g. currentSite
-        // and destinationSite of two different siblings resolving to the same
-        // card, or a deck candidate for this precise printing), don't add a
-        // second entry for it.
-        if (siteInstMap.has(siblingDef.id)) continue;
-        // The same alignment lock applies to a site already in play: a
-        // Fallen-wizard barred from the hero card cannot join a sibling standing
-        // on it either.
-        if (fwSiteVersionForbidden(state, player, siblingDef)) continue;
-        if (fwSiteUsageForbidden(state, player, company, siblingDef)) continue;
-        candidateSites.push(siblingDef);
-        siteInstMap.set(siblingDef.id, siblingSite.instanceId);
-        logDetail(`  sibling-in-play destination ${siblingDef.name} via company ${sibling.id as string}`);
-      }
-    }
-
-    // A deny-company-move site-rule (Rivendell as-160: "A Ringwraith may not
-    // move to this site") drops the destination for a matching company across
-    // every movement pass (regular, Eagle/Gwaihir, Under-deeps, Deep Mines).
-    for (let i = candidateSites.length - 1; i >= 0; i--) {
-      if (siteDeniesCompanyMove(state, player, company, candidateSites[i])) {
-        candidateSites.splice(i, 1);
-      }
-    }
-
-    // Rule 3.26 (glossary "leader": "cannot be in a company with another
-    // leader unless at a haven") applies to moving companies too, not just to
-    // organizing them. Per rule 2.IV.5, a company is not considered "at" any
-    // site from the moment its new site is revealed until immediately before
-    // the site phase — so a company already holding more than one Leader can
-    // never legally declare movement at all, not even haven to haven,
-    // because doing so necessarily passes through that "moving state" while
-    // still over the limit (confirmed CoE ruling, forum topic 5356).
-    if (wouldViolateLeaderRestriction(state, company.characters, company.id)) {
-      logDetail(`Company ${company.id as string}: has more than one leader — cannot declare movement at all (${candidateSites.length} candidates dropped)`);
-      candidateSites.length = 0;
-    }
-
-    // Rule 2.II.7.1: no two companies sharing an origin may declare movement
-    // to the same new site during one organization phase. Drop any candidate
-    // whose definition is already another sibling-at-same-origin's
-    // destinationSite. Compare by definitionId, not instanceId, because two
-    // companies at the same named site may hold different card instances.
-    const blockedByRule_2_II_7_1 = new Set<string>(); // definitionIds
-    for (const sibling of player.companies) {
-      if (sibling.id === company.id) continue;
-      if (!sibling.currentSite) continue;
-      if (sibling.currentSite.definitionId !== company.currentSite.definitionId) continue;
-      if (sibling.destinationSite) {
-        blockedByRule_2_II_7_1.add(sibling.destinationSite.definitionId as string);
-      }
-    }
-
-    // Gwaihir special movement (tw-251): can reach any site not in a
-    // Shadow-land [{s}] or Dark-domain [{d}] region — a REGION-type
-    // exclusion, per the card's printed lowercase symbols.
-    if (company.specialMovement === 'gwaihir') {
-      // MEAS §6(b): Eagle-mounts and Gwaihir cannot move to or from an
-      // Under-deeps site. When the origin is Under-deeps, special movement is
-      // unavailable entirely.
-      if (currentSiteDef.keywords?.includes('under-deeps')) {
-        logDetail(`Company ${company.id as string} at ${currentSiteDef.name} is under-deeps — excluded from Eagle/Gwaihir movement`);
-        continue;
-      }
-      const regionTypeMap = buildRegionTypeMap(state);
-      logDetail(`Company ${company.id as string} at ${currentSiteDef.name}: Gwaihir special movement — filtering sites`);
-      for (const siteDef of candidateSites) {
-        const destInstId = siteInstMap.get(siteDef.id);
-        if (!destInstId) continue;
-        if (blockedByRule_2_II_7_1.has(siteDef.id)) {
-          logDetail(`  ${siteDef.name} blocked by rule 2.II.7.1 (sibling at same origin already targets it)`);
-          continue;
-        }
-        // MEAS §6(b): an Under-deeps destination is never reachable by Eagle/Gwaihir.
-        if (siteDef.keywords?.includes('under-deeps')) {
-          logDetail(`  ${siteDef.name} is under-deeps — excluded from Eagle/Gwaihir movement`);
-          continue;
-        }
-        // Exclude sites in Shadow-land (shadow) or Dark-domain (dark) regions
-        const regionType = siteDef.region ? regionTypeMap.get(siteDef.region) : undefined;
-        if (regionType === 'shadow' || regionType === 'dark') {
-          logDetail(`  ${siteDef.name} in ${siteDef.region} (${regionType}) — excluded by Gwaihir`);
-          continue;
-        }
-        logDetail(`  ${siteDef.name} in ${siteDef.region ?? '?'} (${regionType ?? '?'}) — reachable via Gwaihir`);
-        actions.push(regressable(state, planMovement(playerId, company.id, destInstId)));
-      }
-      continue;
-    }
-
-    // Eagle-mounts special movement (tw-220): can reach any site that is not
-    // itself a Shadow-hold [{S}] or Dark-hold [{D}] — a SITE-type exclusion,
-    // per the card's printed uppercase symbols. Distinct from Gwaihir's
-    // region-type exclusion above: e.g. Moria is a Shadow-hold sitting in a
-    // wilderness region, so it is reachable via Gwaihir but not Eagle-mounts.
-    if (company.specialMovement === 'eagle-mounts') {
-      // MEAS §6(b): Eagle-mounts and Gwaihir cannot move to or from an
-      // Under-deeps site. When the origin is Under-deeps, special movement is
-      // unavailable entirely.
-      if (currentSiteDef.keywords?.includes('under-deeps')) {
-        logDetail(`Company ${company.id as string} at ${currentSiteDef.name} is under-deeps — excluded from Eagle/Gwaihir movement`);
-        continue;
-      }
-      logDetail(`Company ${company.id as string} at ${currentSiteDef.name}: Eagle-mounts special movement — filtering sites`);
-      for (const siteDef of candidateSites) {
-        const destInstId = siteInstMap.get(siteDef.id);
-        if (!destInstId) continue;
-        if (blockedByRule_2_II_7_1.has(siteDef.id)) {
-          logDetail(`  ${siteDef.name} blocked by rule 2.II.7.1 (sibling at same origin already targets it)`);
-          continue;
-        }
-        // MEAS §6(b): an Under-deeps destination is never reachable by Eagle/Gwaihir.
-        if (siteDef.keywords?.includes('under-deeps')) {
-          logDetail(`  ${siteDef.name} is under-deeps — excluded from Eagle-mounts movement`);
-          continue;
-        }
-        // Exclude sites that are themselves a Shadow-hold or Dark-hold
-        if (siteDef.siteType === 'shadow-hold' || siteDef.siteType === 'dark-hold') {
-          logDetail(`  ${siteDef.name} is a ${siteDef.siteType} — excluded by Eagle-mounts`);
-          continue;
-        }
-        logDetail(`  ${siteDef.name} (${siteDef.siteType}) — reachable via Eagle-mounts`);
-        actions.push(regressable(state, planMovement(playerId, company.id, destInstId)));
-      }
-      continue;
-    }
-
-    // Paths of the Dead (tw-302, CoE IE 2018 erratum): the company may move
-    // directly to the Vale of Erech site, regardless of region adjacency.
-    if (company.specialMovement === 'paths-of-the-dead') {
-      logDetail(`Company ${company.id as string} at ${currentSiteDef.name}: Paths of the Dead special movement — Vale of Erech only`);
-      for (const siteDef of candidateSites) {
-        if (siteDef.name !== 'Vale of Erech') continue;
-        const destInstId = siteInstMap.get(siteDef.id);
-        if (!destInstId) continue;
-        if (blockedByRule_2_II_7_1.has(siteDef.id)) {
-          logDetail(`  ${siteDef.name} blocked by rule 2.II.7.1 (sibling at same origin already targets it)`);
-          continue;
-        }
-        logDetail(`  ${siteDef.name} reachable via Paths of the Dead`);
-        actions.push(regressable(state, planMovement(playerId, company.id, destInstId)));
-      }
-      continue;
-    }
-
-    // Belegaer (td-100): sea-crossing special movement between the coastal
-    // regions it lists. The card's own play-target already required the
-    // company's origin to be in one of these regions; here we filter
-    // candidate destinations to sites in the same region list.
-    if (company.specialMovement === 'belegaer') {
-      logDetail(`Company ${company.id as string} at ${currentSiteDef.name}: Belegaer special movement — filtering to coastal-region sites`);
-      for (const siteDef of candidateSites) {
-        if (siteDef.id === currentSiteDef.id) continue;
-        if (!siteDef.region || !BELEGAER_REGIONS.includes(siteDef.region)) continue;
-        const destInstId = siteInstMap.get(siteDef.id);
-        if (!destInstId) continue;
-        if (blockedByRule_2_II_7_1.has(siteDef.id)) {
-          logDetail(`  ${siteDef.name} blocked by rule 2.II.7.1 (sibling at same origin already targets it)`);
-          continue;
-        }
-        logDetail(`  ${siteDef.name} in ${siteDef.region} reachable via Belegaer`);
-        actions.push(regressable(state, planMovement(playerId, company.id, destInstId)));
-      }
-      continue;
-    }
-
-    // Named-region crossing (Forod td-117, and siblings Harad td-121, Rhûn
-    // td-147): the generic, data-driven form of the Belegaer mechanic above —
-    // the region list comes from the granting card's own effect data
-    // (`company.crossingRegions`) instead of a hardcoded per-card constant.
-    if (company.specialMovement === 'named-region-crossing') {
-      const crossingRegions = company.crossingRegions ?? [];
-      logDetail(`Company ${company.id as string} at ${currentSiteDef.name}: named-region-crossing special movement — filtering to [${crossingRegions.join(', ')}]`);
-      for (const siteDef of candidateSites) {
-        if (siteDef.id === currentSiteDef.id) continue;
-        if (!siteDef.region || !crossingRegions.includes(siteDef.region)) continue;
-        const destInstId = siteInstMap.get(siteDef.id);
-        if (!destInstId) continue;
-        if (blockedByRule_2_II_7_1.has(siteDef.id)) {
-          logDetail(`  ${siteDef.name} blocked by rule 2.II.7.1 (sibling at same origin already targets it)`);
-          continue;
-        }
-        logDetail(`  ${siteDef.name} in ${siteDef.region} reachable via named-region-crossing`);
-        actions.push(regressable(state, planMovement(playerId, company.id, destInstId)));
-      }
-      continue;
-    }
-
-    // CoE 3.44 / MEAS §3: region movement spans a maximum of 4 consecutive
-    // regions, or 6 when an effect grants extra region distance. The total is
-    // hard-capped at 6 no matter how much extra distance is granted.
-    const MAX_EXTENDED_REGION_DISTANCE = BASE_MAX_REGION_DISTANCE + 2;
-    const requestedMaxRegions = BASE_MAX_REGION_DISTANCE + (company.extraRegionDistance ?? 0) + collectPassiveMovementBonus(state, company.characters, player);
-    const cappedMaxRegions = Math.min(requestedMaxRegions, MAX_EXTENDED_REGION_DISTANCE);
-    if (cappedMaxRegions < requestedMaxRegions) {
-      logDetail(`Company ${company.id as string}: region distance capped at ${MAX_EXTENDED_REGION_DISTANCE} (requested ${requestedMaxRegions})`);
-    }
-    // Environment hazards (e.g. No Way Forward) reduce the max region distance
-    // game-wide, never below the environment's floor.
-    let effectiveMaxRegions = applyRegionMovementReduction(state, cappedMaxRegions);
-    if (effectiveMaxRegions < cappedMaxRegions) {
-      logDetail(`Company ${company.id as string}: region distance reduced to ${effectiveMaxRegions} by an in-play environment (was ${cappedMaxRegions})`);
-    }
-    // A company-bound movement restriction (Going Ever Under Dark ba-37) hard-
-    // caps region distance ("limited in all cases to N regions maximum") and
-    // forbids starter movement.
-    const moveRestriction = companyMovementRestrictions(player, company, state);
-    if (moveRestriction?.regionMovementMax != null && moveRestriction.regionMovementMax < effectiveMaxRegions) {
-      logDetail(`Company ${company.id as string}: region distance capped at ${moveRestriction.regionMovementMax} by a movement-restriction card (was ${effectiveMaxRegions})`);
-      effectiveMaxRegions = moveRestriction.regionMovementMax;
-    }
-    const currentIsUD = currentSiteDef.keywords?.includes('under-deeps') ?? false;
-    // Under-deeps sites are only reachable via under-deeps movement (handled below), never via
-    // regular starter/region movement. When already at an under-deeps site, regular movement
-    // does not apply at all.
-    // Deep Mines (wh-55) is reachable only via its own descent pass (below),
-    // never via ordinary starter/region movement — exclude it here too.
-    const regularCandidates = currentIsUD
-      ? []
-      : candidateSites.filter(s => !(s.keywords?.includes('under-deeps') ?? false) && !isDeepMinesSite(s));
-    // A More Evil Hour (ba-48): the targeted company may move up to two
-    // additional regions when moving to — or away from — a site holding an
-    // opponent's company. When its *origin* holds one, the +2 applies to the
-    // whole leaving move (any destination); otherwise the +2 applies only to
-    // destinations that themselves hold an opponent's company.
-    const evilHour = company.evilHourMovementBonus === true;
-    const originHasOpp = evilHour && siteHasOpponentCompany(state, playerId, currentSiteDef.name);
-    const planMax = originHasOpp ? effectiveMaxRegions + 2 : effectiveMaxRegions;
-    // Anduin River (tw-191) and the "mountain-crossing" family: a
-    // region-adjacency-shortcut constraint on this company (from tapping a
-    // ranger to play the card) widens which region pairs count as adjacent,
-    // so a destination reachable only via the shortcut appears here too.
-    // Must be consulted here — plan-movement never re-runs once a
-    // destination is declared (see the early-continue above) — so this is
-    // the only chance for the shortcut to affect which sites this company
-    // may newly declare movement to.
-    const shortcutPairs = state.activeConstraints
-      .filter(c => c.kind.type === 'region-adjacency-shortcut'
-        && c.target.kind === 'company' && c.target.companyId === company.id)
-      .flatMap(c => (c.kind as { pairs: readonly (readonly [string, string])[] }).pairs);
-    let companyMovementMap = shortcutPairs.length > 0
-      ? withExtraRegionAdjacency(movementMap, shortcutPairs)
-      : movementMap;
-    // Wondrous Maps (td-171) / Refuge (td-145): the company's `currentSite`
-    // is an `acts-as-site` virtual site — its synthesized definition has no
-    // static `region` (see `synthesizeActsAsSiteDefinition`), so it is
-    // invisible to the shared movement graph. Patch in the company's
-    // dynamically-recorded `virtualSiteRegionName` (captured on arrival) so
-    // `getReachableSites` can compute region-movement reachability from it.
-    const currentActsAsSite = findCardEffect(currentSiteDef, 'acts-as-site');
-    if (currentActsAsSite && company.virtualSiteRegionName) {
-      const patchedSiteRegion = new Map(companyMovementMap.siteRegion);
-      patchedSiteRegion.set(currentSiteDef.name, company.virtualSiteRegionName);
-      companyMovementMap = { ...companyMovementMap, siteRegion: patchedSiteRegion };
-    }
-    let reachable = getReachableSites(companyMovementMap, currentSiteDef, regularCandidates, planMax);
-    // "The company may only leave the site using region movement" —
-    // Starter Movement destinations are never legal from an acts-as-site
-    // virtual site (there is no printed site path to key off in the first
-    // place, so this is mostly a defensive filter).
-    if (currentActsAsSite?.leaveRequiresRegionMovement) {
-      reachable = reachable.filter(r => r.movementType === 'region');
-    }
-    if (evilHour && !originHasOpp) {
-      const extended = getReachableSites(companyMovementMap, currentSiteDef, regularCandidates, effectiveMaxRegions + 2);
-      const seenExt = new Set(reachable.map(r => `${r.site.name}:${r.movementType}`));
-      for (const r of extended) {
-        if (r.movementType !== 'region') continue;
-        if (seenExt.has(`${r.site.name}:${r.movementType}`)) continue;
-        if (siteHasOpponentCompany(state, playerId, r.site.name)) {
-          logDetail(`Company ${company.id as string}: A More Evil Hour extends region reach to opponent-occupied ${r.site.name}`);
-          reachable.push(r);
-        }
-      }
-    }
-
-    // MEWH §7: a Fallen-wizard's companies must use region movement — they may
-    // not use starter (printed-path) movement between adjacent sites/havens.
-    if (player.alignment === 'fallen-wizard') {
-      const beforeStarter = reachable.length;
-      reachable = reachable.filter(r => r.movementType === 'region');
-      if (reachable.length !== beforeStarter) {
-        logDetail(`Company ${company.id as string}: Fallen-wizard must use region movement — dropped ${beforeStarter - reachable.length} starter destination(s)`);
-      }
-    }
-
-    // A company-bound movement restriction (Going Ever Under Dark ba-37)
-    // forbids starter movement: drop every starter-only destination.
-    if (moveRestriction?.noStarterMovement) {
-      const beforeStarter = reachable.length;
-      reachable = reachable.filter(r => r.movementType !== 'starter');
-      if (reachable.length !== beforeStarter) {
-        logDetail(`Company ${company.id as string}: movement-restriction forbids starter movement — dropped ${beforeStarter - reachable.length} starter destination(s)`);
-      }
-    }
-
-    // MELE §1.2: Ringwraith movement restrictions.
-    // Check whether this company has a Ringwraith avatar.
-    const hasRingwraithAvatar = player.alignment === 'ringwraith' && companyContainsRingwraithAvatar(state, player, company);
-
-    // Rule 3.07 (2.II.2.1.R3): a company mixing a Ringwraith with a
-    // non-Ringwraith character is legal only while sitting at a Darkhaven —
-    // moving takes it away from that Darkhaven for the whole trip, so no
-    // destination (Darkhaven or not) can be planned until the mix is
-    // resolved. Without this guard the game accepts a `plan-movement` that
-    // `declare-path` (movement-hazard.ts) is guaranteed to refuse later,
-    // silently stranding the company at its origin having wasted its
-    // movement/hazard phase.
-    if (hasRingwraithAvatar && wouldViolateRingwraithComposition(state, company.characters)) {
-      logDetail(`Company ${company.id as string}: mixes a Ringwraith with a non-Ringwraith character — rule 3.07 forbids any movement away from ${currentSiteDef.name} — no destination offered`);
-      continue;
-    }
-
-    if (hasRingwraithAvatar) {
-      const hasModeCard = ringwraithHasModeCard(state, company, player);
-      const originIsDarkhaven = isDarkhavenSiteDef(currentSiteDef);
-
-      // Gate (rule 2.II.7.R1): a company containing a Ringwraith may only move to a
-      // non-Darkhaven site if the Ringwraith is in a mode AND its site of origin is a
-      // Darkhaven. Without either condition, only Darkhaven destinations are legal —
-      // a Ringwraith in mode cannot hop between non-Darkhaven sites indefinitely; it
-      // must return to a Darkhaven before leaving for another non-Darkhaven site.
-      if (!hasModeCard || !originIsDarkhaven) {
-        const before = reachable.length;
-        reachable = reachable.filter(r => r.site.siteType === SiteType.Haven);
-        const why = !hasModeCard ? 'no mode card' : `origin ${currentSiteDef.name} is not a Darkhaven`;
-        logDetail(`Company ${company.id as string}: Ringwraith ${why} — restricted to Darkhaven destinations (${before} → ${reachable.length})`);
-      }
-
-      // Ringwraith companies may never move through Coastal Seas regions (MELE §1.1).
-      const beforeCoastal = reachable.length;
-      reachable = reachable.filter(r => !(r.site.sitePath ?? []).includes(RegionType.Coastal));
-      if (reachable.length !== beforeCoastal) {
-        logDetail(`Company ${company.id as string}: filtered out ${beforeCoastal - reachable.length} Coastal Seas destination(s) for Ringwraith`);
-      }
-
-      // Rule 2.II.7.R1: a company that contains a Ringwraith can only use
-      // Starter Movement or Under-deeps Movement — Region Movement is never
-      // available, mode or no mode. (Under-deeps candidates are computed in a
-      // separate pass below, so only Region-movement entries need dropping here.)
-      const beforeRegion = reachable.length;
-      reachable = reachable.filter(r => r.movementType !== 'region');
-      if (reachable.length !== beforeRegion) {
-        logDetail(`Company ${company.id as string}: filtered out ${beforeRegion - reachable.length} Region-movement destination(s) — Ringwraith companies may only use Starter or Under-deeps movement`);
-      }
-    }
-
-    // Deduplicate: a site reachable by both starter and region movement only needs one action
-    const seen = new Set<string>();
-    logDetail(`Company ${company.id as string} at ${currentSiteDef.name}: ${reachable.length} reachable site(s)`);
-
-    for (const r of reachable) {
-      const destInstId = siteInstMap.get(r.site.id);
-      if (!destInstId) continue;
-      if (seen.has(destInstId as string)) continue;
-      seen.add(destInstId as string);
-      if (blockedByRule_2_II_7_1.has(r.site.id)) {
-        logDetail(`  ${r.site.name} blocked by rule 2.II.7.1 (sibling at same origin already targets it)`);
-        continue;
-      }
-      actions.push(regressable(state, planMovement(playerId, company.id, destInstId)));
-    }
-
-    // --- Under-deeps movement pass ---
-    // A company-bound movement restriction (Crept Along Carefully ba-29) may
-    // forbid Under-deeps movement outright ("cannot … move to an Under-deeps
-    // site") — skip the entire pass rather than offering destinations that
-    // would never be declarable.
-    const udReachable = moveRestriction?.noUnderDeepsMovement
-      ? []
-      : getUnderDeepsReachable(state, currentSiteDef, candidateSites, playerId);
-    if (moveRestriction?.noUnderDeepsMovement) {
-      logDetail(`Company ${company.id as string}: movement-restriction forbids Under-deeps movement — pass skipped`);
-    }
-    logDetail(`Company ${company.id as string} at ${currentSiteDef.name}: ${udReachable.length} Under-deeps destination(s)`);
-    for (const dest of udReachable) {
-      const destInstId = siteInstMap.get(dest.id);
-      if (!destInstId) continue;
-      if (seen.has(destInstId as string)) continue;
-      seen.add(destInstId as string);
-      if (blockedByRule_2_II_7_1.has(dest.id)) {
-        logDetail(`  ${dest.name} blocked by rule 2.II.7.1 (sibling at same origin already targets it)`);
-        continue;
-      }
-      logDetail(`  Under-deeps destination: ${dest.name}`);
-      actions.push(regressable(state, planMovement(playerId, company.id, destInstId)));
-    }
-
-    // --- Deep Mines descent / ascent pass (wh-55) ---
-    // A company may descend to a Deep Mines site only from one of the moving
-    // Fallen-wizard's protected Wizardhavens and only while he has more than six
-    // stage points (roll 0, resolved as Under-deeps movement). Rule 2.II.7.1
-    // ("no two same-origin companies to the same new site definition") already
-    // enforces the card's "Cannot be duplicated on a given Wizardhaven" clause.
-    // The adjacency runs both ways ("the movement roll required to move between
-    // them is 0"), so a company already at Deep Mines may ascend back to a
-    // protected Wizardhaven (no stage-point gate on the way out).
-    const originIsDeepMines = isDeepMinesSite(currentSiteDef);
-    for (const dest of candidateSites) {
-      const legal = originIsDeepMines
-        ? isDeepMinesAscentLegal(state, currentSiteDef, dest, dest.id, player)
-        : isDeepMinesDescentLegal(state, currentSiteDef, company.currentSite.definitionId, dest, player);
-      if (!legal) continue;
-      const destInstId = siteInstMap.get(dest.id);
-      if (!destInstId) continue;
-      if (seen.has(destInstId as string)) continue;
-      seen.add(destInstId as string);
-      if (blockedByRule_2_II_7_1.has(dest.id)) {
-        logDetail(`  ${dest.name} blocked by rule 2.II.7.1 (sibling at same origin already targets Deep Mines)`);
-        continue;
-      }
-      logDetail(originIsDeepMines
-        ? `  Deep Mines ascent destination: ${dest.name} (from ${currentSiteDef.name})`
-        : `  Deep Mines descent destination: ${dest.name} (from protected Wizardhaven ${currentSiteDef.name}, ${player.stagePoints} stage points)`);
-      actions.push(regressable(state, planMovement(playerId, company.id, destInstId)));
+  // Rule 3.37 / 3.39: a company may declare movement to a site card that
+  // this player already has in play, either:
+  //   (a) as another company's currentSite, or
+  //   (b) as another company's pending destinationSite (face-down movement
+  //       already declared this organization phase).
+  // Such a destination is not drawn from the site deck; the card instance
+  // is shared.
+  for (const sibling of player.companies) {
+    if (sibling.id === company.id) continue;
+    const siblingSites = [sibling.currentSite, sibling.destinationSite];
+    for (const siblingSite of siblingSites) {
+      if (!siblingSite) continue;
+      if (siblingSite.instanceId === company.currentSite.instanceId) continue;
+      const siblingDef = defById(state, siblingSite.definitionId);
+      if (!siblingDef || !isSiteCard(siblingDef)) continue;
+      // If this exact definition already claimed a slot (e.g. currentSite
+      // and destinationSite of two different siblings resolving to the same
+      // card, or a deck candidate for this precise printing), don't add a
+      // second entry for it.
+      if (siteInstMap.has(siblingDef.id)) continue;
+      // The same alignment lock applies to a site already in play: a
+      // Fallen-wizard barred from the hero card cannot join a sibling standing
+      // on it either.
+      if (fwSiteVersionForbidden(state, player, siblingDef)) continue;
+      if (fwSiteUsageForbidden(state, player, company, siblingDef)) continue;
+      candidateSites.push(siblingDef);
+      siteInstMap.set(siblingDef.id, siblingSite.instanceId);
+      logDetail(`  sibling-in-play destination ${siblingDef.name} via company ${sibling.id as string}`);
     }
   }
 
+  // A deny-company-move site-rule (Rivendell as-160: "A Ringwraith may not
+  // move to this site") drops the destination for a matching company across
+  // every movement pass (regular, Eagle/Gwaihir, Under-deeps, Deep Mines).
+  for (let i = candidateSites.length - 1; i >= 0; i--) {
+    if (siteDeniesCompanyMove(state, player, company, candidateSites[i])) {
+      candidateSites.splice(i, 1);
+    }
+  }
+
+  // Rule 3.26 (glossary "leader": "cannot be in a company with another
+  // leader unless at a haven") applies to moving companies too, not just to
+  // organizing them. Per rule 2.IV.5, a company is not considered "at" any
+  // site from the moment its new site is revealed until immediately before
+  // the site phase — so a company already holding more than one Leader can
+  // never legally declare movement at all, not even haven to haven,
+  // because doing so necessarily passes through that "moving state" while
+  // still over the limit (confirmed CoE ruling, forum topic 5356).
+  if (wouldViolateLeaderRestriction(state, company.characters, company.id)) {
+    logDetail(`Company ${company.id as string}: has more than one leader — cannot declare movement at all (${candidateSites.length} candidates dropped)`);
+    candidateSites.length = 0;
+  }
+
+  // Rule 2.II.7.1: no two companies sharing an origin may declare movement
+  // to the same new site during one organization phase. Drop any candidate
+  // whose definition is already another sibling-at-same-origin's
+  // destinationSite. Compare by definitionId, not instanceId, because two
+  // companies at the same named site may hold different card instances.
+  const blockedByRule_2_II_7_1 = new Set<string>(); // definitionIds
+  for (const sibling of player.companies) {
+    if (sibling.id === company.id) continue;
+    if (!sibling.currentSite) continue;
+    if (sibling.currentSite.definitionId !== company.currentSite.definitionId) continue;
+    if (sibling.destinationSite) {
+      blockedByRule_2_II_7_1.add(sibling.destinationSite.definitionId as string);
+    }
+  }
+
+  // Gwaihir special movement (tw-251): can reach any site not in a
+  // Shadow-land [{s}] or Dark-domain [{d}] region — a REGION-type
+  // exclusion, per the card's printed lowercase symbols.
+  if (company.specialMovement === 'gwaihir') {
+    // MEAS §6(b): Eagle-mounts and Gwaihir cannot move to or from an
+    // Under-deeps site. When the origin is Under-deeps, special movement is
+    // unavailable entirely.
+    if (currentSiteDef.keywords?.includes('under-deeps')) {
+      logDetail(`Company ${company.id as string} at ${currentSiteDef.name} is under-deeps — excluded from Eagle/Gwaihir movement`);
+      return out;
+    }
+    const regionTypeMap = buildRegionTypeMap(state);
+    logDetail(`Company ${company.id as string} at ${currentSiteDef.name}: Gwaihir special movement — filtering sites`);
+    for (const siteDef of candidateSites) {
+      const destInstId = siteInstMap.get(siteDef.id);
+      if (!destInstId) continue;
+      if (blockedByRule_2_II_7_1.has(siteDef.id)) {
+        logDetail(`  ${siteDef.name} blocked by rule 2.II.7.1 (sibling at same origin already targets it)`);
+        continue;
+      }
+      // MEAS §6(b): an Under-deeps destination is never reachable by Eagle/Gwaihir.
+      if (siteDef.keywords?.includes('under-deeps')) {
+        logDetail(`  ${siteDef.name} is under-deeps — excluded from Eagle/Gwaihir movement`);
+        continue;
+      }
+      // Exclude sites in Shadow-land (shadow) or Dark-domain (dark) regions
+      const regionType = siteDef.region ? regionTypeMap.get(siteDef.region) : undefined;
+      if (regionType === 'shadow' || regionType === 'dark') {
+        logDetail(`  ${siteDef.name} in ${siteDef.region} (${regionType}) — excluded by Gwaihir`);
+        continue;
+      }
+      logDetail(`  ${siteDef.name} in ${siteDef.region ?? '?'} (${regionType ?? '?'}) — reachable via Gwaihir`);
+      add(siteDef.id, 'special', destInstId);
+    }
+    return out;
+  }
+
+  // Eagle-mounts special movement (tw-220): can reach any site that is not
+  // itself a Shadow-hold [{S}] or Dark-hold [{D}] — a SITE-type exclusion,
+  // per the card's printed uppercase symbols. Distinct from Gwaihir's
+  // region-type exclusion above: e.g. Moria is a Shadow-hold sitting in a
+  // wilderness region, so it is reachable via Gwaihir but not Eagle-mounts.
+  if (company.specialMovement === 'eagle-mounts') {
+    // MEAS §6(b): Eagle-mounts and Gwaihir cannot move to or from an
+    // Under-deeps site. When the origin is Under-deeps, special movement is
+    // unavailable entirely.
+    if (currentSiteDef.keywords?.includes('under-deeps')) {
+      logDetail(`Company ${company.id as string} at ${currentSiteDef.name} is under-deeps — excluded from Eagle/Gwaihir movement`);
+      return out;
+    }
+    logDetail(`Company ${company.id as string} at ${currentSiteDef.name}: Eagle-mounts special movement — filtering sites`);
+    for (const siteDef of candidateSites) {
+      const destInstId = siteInstMap.get(siteDef.id);
+      if (!destInstId) continue;
+      if (blockedByRule_2_II_7_1.has(siteDef.id)) {
+        logDetail(`  ${siteDef.name} blocked by rule 2.II.7.1 (sibling at same origin already targets it)`);
+        continue;
+      }
+      // MEAS §6(b): an Under-deeps destination is never reachable by Eagle/Gwaihir.
+      if (siteDef.keywords?.includes('under-deeps')) {
+        logDetail(`  ${siteDef.name} is under-deeps — excluded from Eagle-mounts movement`);
+        continue;
+      }
+      // Exclude sites that are themselves a Shadow-hold or Dark-hold
+      if (siteDef.siteType === 'shadow-hold' || siteDef.siteType === 'dark-hold') {
+        logDetail(`  ${siteDef.name} is a ${siteDef.siteType} — excluded by Eagle-mounts`);
+        continue;
+      }
+      logDetail(`  ${siteDef.name} (${siteDef.siteType}) — reachable via Eagle-mounts`);
+      add(siteDef.id, 'special', destInstId);
+    }
+    return out;
+  }
+
+  // Paths of the Dead (tw-302, CoE IE 2018 erratum): the company may move
+  // directly to the Vale of Erech site, regardless of region adjacency.
+  if (company.specialMovement === 'paths-of-the-dead') {
+    logDetail(`Company ${company.id as string} at ${currentSiteDef.name}: Paths of the Dead special movement — Vale of Erech only`);
+    for (const siteDef of candidateSites) {
+      if (siteDef.name !== 'Vale of Erech') continue;
+      const destInstId = siteInstMap.get(siteDef.id);
+      if (!destInstId) continue;
+      if (blockedByRule_2_II_7_1.has(siteDef.id)) {
+        logDetail(`  ${siteDef.name} blocked by rule 2.II.7.1 (sibling at same origin already targets it)`);
+        continue;
+      }
+      logDetail(`  ${siteDef.name} reachable via Paths of the Dead`);
+      add(siteDef.id, 'special', destInstId);
+    }
+    return out;
+  }
+
+  // Belegaer (td-100): sea-crossing special movement between the coastal
+  // regions it lists. The card's own play-target already required the
+  // company's origin to be in one of these regions; here we filter
+  // candidate destinations to sites in the same region list.
+  if (company.specialMovement === 'belegaer') {
+    logDetail(`Company ${company.id as string} at ${currentSiteDef.name}: Belegaer special movement — filtering to coastal-region sites`);
+    for (const siteDef of candidateSites) {
+      if (siteDef.id === currentSiteDef.id) continue;
+      if (!siteDef.region || !BELEGAER_REGIONS.includes(siteDef.region)) continue;
+      const destInstId = siteInstMap.get(siteDef.id);
+      if (!destInstId) continue;
+      if (blockedByRule_2_II_7_1.has(siteDef.id)) {
+        logDetail(`  ${siteDef.name} blocked by rule 2.II.7.1 (sibling at same origin already targets it)`);
+        continue;
+      }
+      logDetail(`  ${siteDef.name} in ${siteDef.region} reachable via Belegaer`);
+      add(siteDef.id, 'special', destInstId);
+    }
+    return out;
+  }
+
+  // Named-region crossing (Forod td-117, and siblings Harad td-121, Rhûn
+  // td-147): the generic, data-driven form of the Belegaer mechanic above —
+  // the region list comes from the granting card's own effect data
+  // (`company.crossingRegions`) instead of a hardcoded per-card constant.
+  if (company.specialMovement === 'named-region-crossing') {
+    const crossingRegions = company.crossingRegions ?? [];
+    logDetail(`Company ${company.id as string} at ${currentSiteDef.name}: named-region-crossing special movement — filtering to [${crossingRegions.join(', ')}]`);
+    for (const siteDef of candidateSites) {
+      if (siteDef.id === currentSiteDef.id) continue;
+      if (!siteDef.region || !crossingRegions.includes(siteDef.region)) continue;
+      const destInstId = siteInstMap.get(siteDef.id);
+      if (!destInstId) continue;
+      if (blockedByRule_2_II_7_1.has(siteDef.id)) {
+        logDetail(`  ${siteDef.name} blocked by rule 2.II.7.1 (sibling at same origin already targets it)`);
+        continue;
+      }
+      logDetail(`  ${siteDef.name} in ${siteDef.region} reachable via named-region-crossing`);
+      add(siteDef.id, 'special', destInstId);
+    }
+    return out;
+  }
+
+  // CoE 3.44 / MEAS §3: region movement spans a maximum of 4 consecutive
+  // regions, or 6 when an effect grants extra region distance. The total is
+  // hard-capped at 6 no matter how much extra distance is granted.
+  const MAX_EXTENDED_REGION_DISTANCE = BASE_MAX_REGION_DISTANCE + 2;
+  const requestedMaxRegions = BASE_MAX_REGION_DISTANCE + (company.extraRegionDistance ?? 0) + collectPassiveMovementBonus(state, company.characters, player);
+  const cappedMaxRegions = Math.min(requestedMaxRegions, MAX_EXTENDED_REGION_DISTANCE);
+  if (cappedMaxRegions < requestedMaxRegions) {
+    logDetail(`Company ${company.id as string}: region distance capped at ${MAX_EXTENDED_REGION_DISTANCE} (requested ${requestedMaxRegions})`);
+  }
+  // Environment hazards (e.g. No Way Forward) reduce the max region distance
+  // game-wide, never below the environment's floor.
+  let effectiveMaxRegions = applyRegionMovementReduction(state, cappedMaxRegions);
+  if (effectiveMaxRegions < cappedMaxRegions) {
+    logDetail(`Company ${company.id as string}: region distance reduced to ${effectiveMaxRegions} by an in-play environment (was ${cappedMaxRegions})`);
+  }
+  // A company-bound movement restriction (Going Ever Under Dark ba-37) hard-
+  // caps region distance ("limited in all cases to N regions maximum") and
+  // forbids starter movement.
+  const moveRestriction = companyMovementRestrictions(player, company, state);
+  if (moveRestriction?.regionMovementMax != null && moveRestriction.regionMovementMax < effectiveMaxRegions) {
+    logDetail(`Company ${company.id as string}: region distance capped at ${moveRestriction.regionMovementMax} by a movement-restriction card (was ${effectiveMaxRegions})`);
+    effectiveMaxRegions = moveRestriction.regionMovementMax;
+  }
+  const currentIsUD = currentSiteDef.keywords?.includes('under-deeps') ?? false;
+  // Under-deeps sites are only reachable via under-deeps movement (handled below), never via
+  // regular starter/region movement. When already at an under-deeps site, regular movement
+  // does not apply at all.
+  // Deep Mines (wh-55) is reachable only via its own descent pass (below),
+  // never via ordinary starter/region movement — exclude it here too.
+  const regularCandidates = currentIsUD
+    ? []
+    : candidateSites.filter(s => !(s.keywords?.includes('under-deeps') ?? false) && !isDeepMinesSite(s));
+  // A More Evil Hour (ba-48): the targeted company may move up to two
+  // additional regions when moving to — or away from — a site holding an
+  // opponent's company. When its *origin* holds one, the +2 applies to the
+  // whole leaving move (any destination); otherwise the +2 applies only to
+  // destinations that themselves hold an opponent's company.
+  const evilHour = company.evilHourMovementBonus === true;
+  const originHasOpp = evilHour && siteHasOpponentCompany(state, playerId, currentSiteDef.name);
+  const planMax = originHasOpp ? effectiveMaxRegions + 2 : effectiveMaxRegions;
+  // Anduin River (tw-191) and the "mountain-crossing" family: a
+  // region-adjacency-shortcut constraint on this company (from tapping a
+  // ranger to play the card) widens which region pairs count as adjacent,
+  // so a destination reachable only via the shortcut appears here too.
+  // Must be consulted here — plan-movement never re-runs once a
+  // destination is declared (see the early-continue above) — so this is
+  // the only chance for the shortcut to affect which sites this company
+  // may newly declare movement to.
+  const shortcutPairs = state.activeConstraints
+    .filter(c => c.kind.type === 'region-adjacency-shortcut'
+      && c.target.kind === 'company' && c.target.companyId === company.id)
+    .flatMap(c => (c.kind as { pairs: readonly (readonly [string, string])[] }).pairs);
+  let companyMovementMap = shortcutPairs.length > 0
+    ? withExtraRegionAdjacency(movementMap, shortcutPairs)
+    : movementMap;
+  // Wondrous Maps (td-171) / Refuge (td-145): the company's `currentSite`
+  // is an `acts-as-site` virtual site — its synthesized definition has no
+  // static `region` (see `synthesizeActsAsSiteDefinition`), so it is
+  // invisible to the shared movement graph. Patch in the company's
+  // dynamically-recorded `virtualSiteRegionName` (captured on arrival) so
+  // `getReachableSites` can compute region-movement reachability from it.
+  const currentActsAsSite = findCardEffect(currentSiteDef, 'acts-as-site');
+  if (currentActsAsSite && company.virtualSiteRegionName) {
+    const patchedSiteRegion = new Map(companyMovementMap.siteRegion);
+    patchedSiteRegion.set(currentSiteDef.name, company.virtualSiteRegionName);
+    companyMovementMap = { ...companyMovementMap, siteRegion: patchedSiteRegion };
+  }
+  let reachable = getReachableSites(companyMovementMap, currentSiteDef, regularCandidates, planMax);
+  // "The company may only leave the site using region movement" —
+  // Starter Movement destinations are never legal from an acts-as-site
+  // virtual site (there is no printed site path to key off in the first
+  // place, so this is mostly a defensive filter).
+  if (currentActsAsSite?.leaveRequiresRegionMovement) {
+    reachable = reachable.filter(r => r.movementType === 'region');
+  }
+  if (evilHour && !originHasOpp) {
+    const extended = getReachableSites(companyMovementMap, currentSiteDef, regularCandidates, effectiveMaxRegions + 2);
+    const seenExt = new Set(reachable.map(r => `${r.site.name}:${r.movementType}`));
+    for (const r of extended) {
+      if (r.movementType !== 'region') continue;
+      if (seenExt.has(`${r.site.name}:${r.movementType}`)) continue;
+      if (siteHasOpponentCompany(state, playerId, r.site.name)) {
+        logDetail(`Company ${company.id as string}: A More Evil Hour extends region reach to opponent-occupied ${r.site.name}`);
+        reachable.push(r);
+      }
+    }
+  }
+
+  // MEWH §7: a Fallen-wizard's companies must use region movement — they may
+  // not use starter (printed-path) movement between adjacent sites/havens.
+  if (player.alignment === 'fallen-wizard') {
+    const beforeStarter = reachable.length;
+    reachable = reachable.filter(r => r.movementType === 'region');
+    if (reachable.length !== beforeStarter) {
+      logDetail(`Company ${company.id as string}: Fallen-wizard must use region movement — dropped ${beforeStarter - reachable.length} starter destination(s)`);
+    }
+  }
+
+  // A company-bound movement restriction (Going Ever Under Dark ba-37)
+  // forbids starter movement: drop every starter-only destination.
+  if (moveRestriction?.noStarterMovement) {
+    const beforeStarter = reachable.length;
+    reachable = reachable.filter(r => r.movementType !== 'starter');
+    if (reachable.length !== beforeStarter) {
+      logDetail(`Company ${company.id as string}: movement-restriction forbids starter movement — dropped ${beforeStarter - reachable.length} starter destination(s)`);
+    }
+  }
+
+  // MELE §1.2: Ringwraith movement restrictions.
+  // Check whether this company has a Ringwraith avatar.
+  const hasRingwraithAvatar = player.alignment === 'ringwraith' && companyContainsRingwraithAvatar(state, player, company);
+
+  // Rule 3.07 (2.II.2.1.R3): a company mixing a Ringwraith with a
+  // non-Ringwraith character is legal only while sitting at a Darkhaven —
+  // moving takes it away from that Darkhaven for the whole trip, so no
+  // destination (Darkhaven or not) can be planned until the mix is
+  // resolved. Without this guard the game accepts a `plan-movement` that
+  // `declare-path` (movement-hazard.ts) is guaranteed to refuse later,
+  // silently stranding the company at its origin having wasted its
+  // movement/hazard phase.
+  if (hasRingwraithAvatar && wouldViolateRingwraithComposition(state, company.characters)) {
+    logDetail(`Company ${company.id as string}: mixes a Ringwraith with a non-Ringwraith character — rule 3.07 forbids any movement away from ${currentSiteDef.name} — no destination offered`);
+    return out;
+  }
+
+  if (hasRingwraithAvatar) {
+    const hasModeCard = ringwraithHasModeCard(state, company, player);
+    const originIsDarkhaven = isDarkhavenSiteDef(currentSiteDef);
+
+    // Gate (rule 2.II.7.R1): a company containing a Ringwraith may only move to a
+    // non-Darkhaven site if the Ringwraith is in a mode AND its site of origin is a
+    // Darkhaven. Without either condition, only Darkhaven destinations are legal —
+    // a Ringwraith in mode cannot hop between non-Darkhaven sites indefinitely; it
+    // must return to a Darkhaven before leaving for another non-Darkhaven site.
+    if (!hasModeCard || !originIsDarkhaven) {
+      const before = reachable.length;
+      reachable = reachable.filter(r => r.site.siteType === SiteType.Haven);
+      const why = !hasModeCard ? 'no mode card' : `origin ${currentSiteDef.name} is not a Darkhaven`;
+      logDetail(`Company ${company.id as string}: Ringwraith ${why} — restricted to Darkhaven destinations (${before} → ${reachable.length})`);
+    }
+
+    // Ringwraith companies may never move through Coastal Seas regions (MELE §1.1).
+    const beforeCoastal = reachable.length;
+    reachable = reachable.filter(r => !(r.site.sitePath ?? []).includes(RegionType.Coastal));
+    if (reachable.length !== beforeCoastal) {
+      logDetail(`Company ${company.id as string}: filtered out ${beforeCoastal - reachable.length} Coastal Seas destination(s) for Ringwraith`);
+    }
+
+    // Rule 2.II.7.R1: a company that contains a Ringwraith can only use
+    // Starter Movement or Under-deeps Movement — Region Movement is never
+    // available, mode or no mode. (Under-deeps candidates are computed in a
+    // separate pass below, so only Region-movement entries need dropping here.)
+    const beforeRegion = reachable.length;
+    reachable = reachable.filter(r => r.movementType !== 'region');
+    if (reachable.length !== beforeRegion) {
+      logDetail(`Company ${company.id as string}: filtered out ${beforeRegion - reachable.length} Region-movement destination(s) — Ringwraith companies may only use Starter or Under-deeps movement`);
+    }
+  }
+
+  // Deduplicate: a site reachable by both starter and region movement only needs one action
+  const seen = new Set<string>();
+  logDetail(`Company ${company.id as string} at ${currentSiteDef.name}: ${reachable.length} reachable site(s)`);
+
+  for (const r of reachable) {
+    const destInstId = siteInstMap.get(r.site.id);
+    if (!destInstId) continue;
+    if (seen.has(destInstId as string)) continue;
+    seen.add(destInstId as string);
+    if (blockedByRule_2_II_7_1.has(r.site.id)) {
+      logDetail(`  ${r.site.name} blocked by rule 2.II.7.1 (sibling at same origin already targets it)`);
+      continue;
+    }
+    add(r.site.id, r.movementType, destInstId, r.regionDistance);
+  }
+
+  // --- Under-deeps movement pass ---
+  // A company-bound movement restriction (Crept Along Carefully ba-29) may
+  // forbid Under-deeps movement outright ("cannot … move to an Under-deeps
+  // site") — skip the entire pass rather than offering destinations that
+  // would never be declarable.
+  const udReachable = moveRestriction?.noUnderDeepsMovement
+    ? []
+    : getUnderDeepsReachable(state, currentSiteDef, candidateSites, playerId);
+  if (moveRestriction?.noUnderDeepsMovement) {
+    logDetail(`Company ${company.id as string}: movement-restriction forbids Under-deeps movement — pass skipped`);
+  }
+  logDetail(`Company ${company.id as string} at ${currentSiteDef.name}: ${udReachable.length} Under-deeps destination(s)`);
+  for (const dest of udReachable) {
+    const destInstId = siteInstMap.get(dest.id);
+    if (!destInstId) continue;
+    if (seen.has(destInstId as string)) continue;
+    seen.add(destInstId as string);
+    if (blockedByRule_2_II_7_1.has(dest.id)) {
+      logDetail(`  ${dest.name} blocked by rule 2.II.7.1 (sibling at same origin already targets it)`);
+      continue;
+    }
+    logDetail(`  Under-deeps destination: ${dest.name}`);
+    add(dest.id, 'under-deeps', destInstId);
+  }
+
+  // --- Deep Mines descent / ascent pass (wh-55) ---
+  // A company may descend to a Deep Mines site only from one of the moving
+  // Fallen-wizard's protected Wizardhavens and only while he has more than six
+  // stage points (roll 0, resolved as Under-deeps movement). Rule 2.II.7.1
+  // ("no two same-origin companies to the same new site definition") already
+  // enforces the card's "Cannot be duplicated on a given Wizardhaven" clause.
+  // The adjacency runs both ways ("the movement roll required to move between
+  // them is 0"), so a company already at Deep Mines may ascend back to a
+  // protected Wizardhaven (no stage-point gate on the way out).
+  const originIsDeepMines = isDeepMinesSite(currentSiteDef);
+  for (const dest of candidateSites) {
+    const legal = originIsDeepMines
+      ? isDeepMinesAscentLegal(state, currentSiteDef, dest, dest.id, player)
+      : isDeepMinesDescentLegal(state, currentSiteDef, company.currentSite.definitionId, dest, player);
+    if (!legal) continue;
+    const destInstId = siteInstMap.get(dest.id);
+    if (!destInstId) continue;
+    if (seen.has(destInstId as string)) continue;
+    seen.add(destInstId as string);
+    if (blockedByRule_2_II_7_1.has(dest.id)) {
+      logDetail(`  ${dest.name} blocked by rule 2.II.7.1 (sibling at same origin already targets Deep Mines)`);
+      continue;
+    }
+    logDetail(originIsDeepMines
+      ? `  Deep Mines ascent destination: ${dest.name} (from ${currentSiteDef.name})`
+      : `  Deep Mines descent destination: ${dest.name} (from protected Wizardhaven ${currentSiteDef.name}, ${player.stagePoints} stage points)`);
+    add(dest.id, 'under-deeps', destInstId);
+  }
+
+  return out;
+}
+
+/**
+ * Describes a turn-scoped gate that currently stops `company` from declaring
+ * any movement, or `null` when none applies. Used both to suppress
+ * `plan-movement` actions and to annotate the movement preview.
+ */
+export function companyMovementBlockedReason(
+  state: GameState,
+  player: PlayerState,
+  company: Company,
+): string | null {
+  if (company.destinationSite !== null) return 'movement already declared this turn';
+  // Hide in Dark Places (le-192) locks its scout's company stationary for the
+  // turn via a `company-cannot-move` constraint.
+  if (state.activeConstraints.some(
+    c => c.kind.type === 'company-cannot-move'
+      && c.target.kind === 'company'
+      && c.target.companyId === company.id,
+  )) {
+    logDetail(`Company ${company.id as string} is locked stationary (company-cannot-move) — no movement offered`);
+    return 'locked stationary this turn';
+  }
+  // A company containing a character who may not move (Shifter of Hues wh-115
+  // on Radagast) cannot move; splitting the others off is the way around it.
+  if (companyHasImmobileCharacter(state, player, company)) {
+    logDetail(`Company ${company.id as string} holds a character with bearer-cannot-move — no movement offered`);
+    return 'a character in the company cannot move';
+  }
+  // Enchanted Stream (as-27): the bound company may not voluntarily move until
+  // it has paid the movement tax this org phase; `pay-movement-tax` actions
+  // are emitted by `payMovementTaxActions`.
+  if (companyMovementTaxUnpaid(state, player, company)) {
+    return 'movement tax not yet paid';
+  }
+  return null;
+}
+
+/**
+ * Computes plan-movement actions for each company.
+ * For every company, emits one viable action per reachable site in the player's
+ * site deck, determined by the movement map (starter and region movement),
+ * plus Under-deeps movement when applicable.
+ * Companies that already have a destination planned, or that are otherwise
+ * barred from moving this turn, are skipped.
+ */
+export function planMovementActions(state: GameState, playerId: PlayerId): EvaluatedAction[] {
+  const player = playerById(state, playerId)!;
+  const actions: EvaluatedAction[] = [];
+  for (const company of player.companies) {
+    if (!company.currentSite) continue;
+    if (companyMovementBlockedReason(state, player, company) !== null) continue;
+    for (const entry of computeCompanyMovementPreview(state, playerId, company)) {
+      actions.push(regressable(state, planMovement(playerId, company.id, entry.instanceId)));
+    }
+  }
   return actions;
 }
+
+/**
+ * Computes the informational movement preview for every company of
+ * `playerId`, independent of the current phase. Companies currently barred
+ * from moving still list their destinations, annotated with a `note`.
+ */
+export function computeMovementPreview(
+  state: GameState,
+  playerId: PlayerId,
+): Record<string, CompanyMovementPreview> {
+  const player = playerById(state, playerId);
+  const result: Record<string, CompanyMovementPreview> = {};
+  if (!player) return result;
+  for (const company of player.companies) {
+    if (!company.currentSite) continue;
+    const destinations = computeCompanyMovementPreview(state, playerId, company);
+    // An already-declared destination is a property of the current
+    // Organization phase only; the preview looks ahead, so it is not a note.
+    const reason = companyMovementBlockedReason(state, player, company);
+    const note = reason !== null && reason !== 'movement already declared this turn' ? reason : undefined;
+    result[company.id as string] = note ? { destinations, note } : { destinations };
+  }
+  return result;
+}
+
 
 /**
  * Builds a map from region name to its region type by scanning the card pool.
