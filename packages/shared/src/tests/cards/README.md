@@ -6,7 +6,7 @@
 
 | Total Cards | Certified | Remaining | Progress |
 |:-----------:|:---------:|:---------:|:--------:|
-| 1445 | 1445 | 0 | 100.0% |
+| 1446 | 1446 | 0 | 100.0% |
 
 ## Category Breakdown
 
@@ -16,7 +16,7 @@
 | BA | 101 | 101 | 100.0% |
 | DM | 163 | 163 | 100.0% |
 | LE | 354 | 354 | 100.0% |
-| TD | 156 | 156 | 100.0% |
+| TD | 157 | 157 | 100.0% |
 | TW | 431 | 431 | 100.0% |
 | WH | 105 | 105 | 100.0% |
 
@@ -804,6 +804,7 @@
 | td-36 | Itangast | — | 8 | ☑ |
 | td-37 | Itangast Ahunt | — | 13 | ☑ |
 | td-38 | Itangast at Home | — | 8 | ☑ |
+| td-39 | Known to an Ounce | — | 13 | ☑ |
 | td-40 | Land-drake | — | 6 | ☑ |
 | td-41 | Left Behind | — | 11 | ☑ |
 | td-42 | Lesser Spiders | — | 9 | ☑ |

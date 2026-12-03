@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.252.0 — 2026-12-03
+
+Known to an Ounce Sets Its Trap
+
+### Cards
+
+- Known to an Ounce (td-39) certified: a hazard permanent-event played on a hoard site or on an at-home Dragon manifestation; any item played at the site (or at the Dragon's lair) forces the company to face all of the site's automatic-attacks again (#3603)
+
+### Game Engine
+
+- Hazard site targets can now also target in-play permanent-events (`orPermanentEvent`), with per-target duplication limits (#3603)
+- Site item traps generalised: Troll-purse specifics (prowess bonus, prisoner taking, Orc/Troll automatic-attack requirement) are now opt-in fields; traps on a Dragon at-home card match its lair site (#3603)
+- Traps attached to a permanent-event are discarded when their target manifestation leaves play (#3603)
+
+### Documentation
+
+- README project status and card test progress refreshed
+
 ## 0.251.0 — 2026-12-03
 
 The Apprentice Learns to Prune
