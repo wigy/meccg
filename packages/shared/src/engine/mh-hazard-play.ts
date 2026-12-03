@@ -1238,6 +1238,10 @@ export function handlePlayHazardCard(
         // Trouble on All Borders (as-40): the unique faction in play (either
         // player's) this hazard permanent-event attaches to via `attachedTo`.
         targetFactionInstanceId: action.type === 'play-hazard' ? action.targetFactionInstanceId : undefined,
+        // Known to an Ounce (td-39): the Dragon at-home manifestation (either
+        // player's) this site-trap is played on instead of a hoard site; the
+        // chain resolver binds it via `attachedTo`.
+        targetPermanentEventInstanceId: action.type === 'play-hazard' ? action.targetPermanentEventInstanceId : undefined,
       }
     : { type: 'long-event' };
   newState = initiateOrPushChain(newState, action.player, handCard, payload, !bypassesLimit);

@@ -17000,11 +17000,22 @@ automatic-attacks at the time of rescue.
 
 | Field | Required | Description |
 |-------|----------|-------------|
-| `prowessBonus` | yes | Prowess added to each re-faced automatic-attack. |
+| `prowessBonus` | no | Prowess added to each re-faced automatic-attack (default 0). |
+| `takesPrisoner` | no | `true`: a successful re-faced strike takes the character prisoner at the site instead of wounding (Troll-purse). Absent: strikes resolve normally. |
+| `requiresOrcOrTrollAutoAttack` | no | `true`: the host site must have an Orc or Troll automatic-attack (Troll-purse). |
 
 ```json
-{ "type": "site-item-trap", "prowessBonus": 3 }
+{ "type": "site-item-trap", "prowessBonus": 3, "takesPrisoner": true, "requiresOrcOrTrollAutoAttack": true }
 ```
+
+Known to an Ounce (td-39) uses a bare `{ "type": "site-item-trap" }` with
+`play-target` `target: "site"`, `filter: { "keywords": { "$includes": "hoard" } }`
+and `orPermanentEvent: { "target.atHome": true }`: played on a Dragon at-home
+manifestation it is bound via `attachedTo` and traps that Dragon's lair (the site
+whose `lairOf` equals the at-home card's `manifestId`); it is discarded once the
+target leaves play (`discardOrphanedPermanentEventAttachedTraps`). Traps of
+either player trigger ("any item is played"). `duplication-limit` scope `target`
+caps copies per targeted manifestation.
 
 Behaviour:
 

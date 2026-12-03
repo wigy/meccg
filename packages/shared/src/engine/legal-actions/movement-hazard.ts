@@ -27,6 +27,7 @@ import { isUnderDeepsAdjacent, isDeepMinesSite, isDeepMinesDescentLegal, isDeepM
 import type { TapHazardCardForLimitAction, PayHazardLimitToUntapCardAction, DiscardCardForHazardLimitAction } from '../../types/actions-movement-hazard.js';
 import { resolveInstanceId } from '../../types/state.js';
 import { getActiveAutoAttacks, manifestationOfEntityInPlay } from '../manifestations.js';
+import { isAtHomeDef } from '../legendary-hoard.js';
 import { normalizeCreatureRace } from '../effects/resolver.js';
 import { resolveHandSize, isWardedAgainst, resolveDef } from '../effects/index.js';
 import { cardName, matchesDefinition, playerById, isNazgulPermanentEvent, untappedAltPermanentEvents, getCardEffects, defById, countCopiesInPlay, countCompanyBoundCopies, countCompanyBoundCopiesDeclaredInChain, countPermanentEventCopiesAtSite, defNamesOf, itemKeywordsOf, itemSubtypesOf, isCardNameInPlayOrCharacters, findDuplicationLimitEffect, findPlayConditionEffect, permanentEventSiteResourceSubtypes, activePlayerDeckSize, cardPlayerDeckSize, selectCompanyActions, parseHomesiteNames, filterSideboardByDef, buildTargetCompanyConditionContext, agentHomeSiteMatchesTypes, isAgentCharacter, siteRuleAllowsCreatureByRace, countSpawnCardsInPlay, stageCardsHeld, agentCurrentSiteName, agentMatchesFilter, regionTypeCounts, satisfiedRegionTypes, deriveFacedRaces, matchesFollowsAttackKeyedTo, raceForCardTextFilter, wouldViolateRingwraithComposition, countUnresolvedChainHazards, hazardPlayer, countFactionAttachedCopies, isDarkhavenSiteDef, siteRegionTypeOf, findCardEffect, hasCardEffect } from '../reducer-utils.js';
@@ -4590,6 +4591,13 @@ function playHazardsActionsForCompany(
           });
         }
       } else if (isSiteTargeting) {
+        // `orPermanentEvent` (Known to an Ounce td-39: "…or on a Dragon at
+        // home manifestation"): the alternative permanent-event targets are
+        // offered alongside the site target, independent of whether the
+        // site itself qualifies.
+        if (playTarget.orPermanentEvent) {
+          actions.push(...alternativePermanentEventTargetActions(state, def, handCard.definitionId, playTarget.orPermanentEvent, action));
+        }
         // The destination site of the active company is the canonical
         // target — that's the site the company is moving to, which is
         // exactly what River cares about.
@@ -4630,8 +4638,8 @@ function playHazardsActionsForCompany(
             // site-item-trap (Troll-purse dm-95): "Playable on a site with an
             // Orc or Troll automatic-attack." The candidate site must have at
             // least one Orc/Troll automatic-attack.
-            const hasItemTrap = hasCardEffect(def, 'site-item-trap');
-            if (hasItemTrap) {
+            const itemTrap = findCardEffect(def, 'site-item-trap');
+            if (itemTrap?.requiresOrcOrTrollAutoAttack) {
               const orcTrollAutoAttack = siteDef && isSiteCard(siteDef)
                 && getActiveAutoAttacks(state, siteDef, destSiteInstanceId).some(aa => {
                   const race = normalizeCreatureRace(aa.creatureType);
@@ -6464,4 +6472,58 @@ function agentPrisonSiteOptions(
     options.push(site.instanceId);
   }
   return options;
+}
+
+/**
+ * The alternative `play-hazard` actions of a site-targeting hazard
+ * permanent-event whose `play-target` carries `orPermanentEvent` (Known to an
+ * Ounce td-39: "or on a Dragon at home manifestation"): one action per in-play
+ * permanent-event of *either* player matching the condition (context
+ * `{ target: { name, keywords, atHome, manifestId } }`, as Legendary Hoard
+ * td-127), riding on `targetPermanentEventInstanceId`. A `duplication-limit`
+ * scope `target` ("Cannot be duplicated on a given … Dragon manifestation")
+ * marks a target already carrying a copy (in play or declared on the chain)
+ * non-viable.
+ */
+function alternativePermanentEventTargetActions(
+  state: GameState,
+  def: CardDefinition,
+  definitionId: CardDefinitionId,
+  condition: Condition,
+  action: PlayHazardAction,
+): EvaluatedAction[] {
+  const out: EvaluatedAction[] = [];
+  const targetDupLimit = findDuplicationLimitEffect(def, 'target');
+  for (const owner of state.players) {
+    for (const cip of owner.cardsInPlay) {
+      if (cip.setAsideHost !== undefined) continue;
+      const targetDef = defById(state, cip.definitionId);
+      if (!targetDef || !('eventType' in targetDef) || targetDef.eventType !== 'permanent') continue;
+      const ctx = {
+        target: {
+          name: targetDef.name,
+          keywords: (targetDef as { keywords?: readonly string[] }).keywords ?? [],
+          atHome: isAtHomeDef(targetDef),
+          manifestId: (targetDef as { manifestId?: string }).manifestId,
+        },
+      };
+      if (!matchesCondition(condition, ctx)) continue;
+      const targetAction: PlayHazardAction = { ...action, targetPermanentEventInstanceId: cip.instanceId };
+      if (targetDupLimit) {
+        const onTarget = state.players
+          .flatMap(p => p.cardsInPlay)
+          .filter(c => c.attachedTo === cip.instanceId && defById(state, c.definitionId)?.name === def.name).length
+          + (state.chain?.entries ?? []).filter(e => !e.resolved && !e.negated && e.card?.definitionId === definitionId
+            && e.payload.type === 'permanent-event' && e.payload.targetPermanentEventInstanceId === cip.instanceId).length;
+        if (onTarget >= targetDupLimit.max) {
+          logDetail(`Hazard "${def.name}": ${targetDef.name} already carries ${onTarget} cop(ies) — cannot be duplicated on it`);
+          out.push({ action: targetAction, viable: false, reason: `${def.name} cannot be duplicated on ${targetDef.name}` });
+          continue;
+        }
+      }
+      logDetail(`Hazard "${def.name}" playable on ${owner.id as string}'s permanent-event ${targetDef.name}`);
+      out.push({ action: targetAction, viable: true });
+    }
+  }
+  return out;
 }

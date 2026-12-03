@@ -1276,8 +1276,35 @@
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/td/KnowntoanOunce.jpg",
     "unique": false,
     "eventType": "permanent",
-    "effects": [],
-    "text": "Playable on a site that contains a hoard or on a Dragon at home manifestation. If any item is played at the site or at the site associated with the Dragon at home manifestation, the site’s automatic-attacks are again faced.Discard this card when the associated site or Dragon manifestation leaves play. Cannot be duplicated on a given site or Dragon manifestation."
+    "effects": [
+      {
+        "type": "play-target",
+        "target": "site",
+        "filter": {
+          "keywords": {
+            "$includes": "hoard"
+          }
+        },
+        "orPermanentEvent": {
+          "target.atHome": true
+        }
+      },
+      {
+        "type": "site-item-trap"
+      },
+      {
+        "type": "duplication-limit",
+        "scope": "site",
+        "max": 1
+      },
+      {
+        "type": "duplication-limit",
+        "scope": "target",
+        "max": 1
+      }
+    ],
+    "text": "Playable on a site that contains a hoard or on a Dragon at home manifestation. If any item is played at the site or at the site associated with the Dragon at home manifestation, the site’s automatic-attacks are again faced.Discard this card when the associated site or Dragon manifestation leaves play. Cannot be duplicated on a given site or Dragon manifestation.",
+    "certified": "2026-12-03"
   },
   {
     "cardType": "hazard-event",

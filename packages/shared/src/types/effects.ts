@@ -6568,6 +6568,19 @@ export interface PlayTargetEffect extends EffectBase {
    */
   readonly filter?: Condition;
   /**
+   * Hazard-side `site` target only: the card may **alternatively** be played
+   * on an in-play permanent-event (either player's) matching this condition,
+   * evaluated against `{ target: { name, keywords, atHome, manifestId } }`
+   * (`atHome` true for a `dragon-at-home` card — the Legendary Hoard td-127
+   * context). One extra `play-hazard` action per candidate, riding on
+   * `targetPermanentEventInstanceId`; on resolution the card is bound via
+   * `CardInPlay.attachedTo` and discarded once the target leaves play. A
+   * `duplication-limit` scope `target` caps copies per targeted card. Used by
+   * Known to an Ounce (td-39): "Playable on a site that contains a hoard or on
+   * a Dragon at home manifestation."
+   */
+  readonly orPermanentEvent?: Condition;
+  /**
    * When `target` is `"site"` and this is `false`, the card may be played at
    * both tapped and untapped sites, overriding the default untapped-only
    * restriction for allies. Absent or `true` means the normal tapped check
@@ -13028,8 +13041,10 @@ export interface AutoAttackBoostEffect extends EffectBase {
 }
 
 /**
- * Troll-purse (dm-95): a hazard permanent-event attached to a site that has
- * an Orc or Troll automatic-attack. When the resource player plays any item
+ * Troll-purse (dm-95) / Known to an Ounce (td-39): a hazard permanent-event
+ * bound to a site (`attachedToSite`) — or, for td-39, to a Dragon at-home
+ * manifestation (`attachedTo`, trapping that Dragon's lair). Troll-purse's
+ * host site must have an Orc or Troll automatic-attack. When the resource player plays any item
  * at the bound site during the site phase, the company must face all of the
  * site's automatic-attacks again, each with prowess modified by
  * {@link prowessBonus}. A successful strike does not wound the character;
@@ -13042,8 +13057,20 @@ export interface AutoAttackBoostEffect extends EffectBase {
  */
 export interface SiteItemTrapEffect extends EffectBase {
   readonly type: 'site-item-trap';
-  /** Prowess added to each re-faced automatic-attack (Troll-purse: +3). */
-  readonly prowessBonus: number;
+  /** Prowess added to each re-faced automatic-attack (Troll-purse: +3; absent = 0). */
+  readonly prowessBonus?: number;
+  /**
+   * When true, a successful strike of a re-faced attack takes the character
+   * prisoner at the site instead of wounding it (Troll-purse dm-95). Absent =
+   * the re-faced attacks resolve normally (Known to an Ounce td-39).
+   */
+  readonly takesPrisoner?: boolean;
+  /**
+   * Troll-purse (dm-95): the host site must have an Orc or Troll
+   * automatic-attack ("Playable on a site with an Orc or Troll
+   * automatic-attack"), checked by the M/H site-targeting play path.
+   */
+  readonly requiresOrcOrTrollAutoAttack?: boolean;
 }
 
 /**
