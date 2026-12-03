@@ -48,6 +48,8 @@ import { McPool } from './mc-pool.js';
 import { halvingSchedule } from './mc-halving.js';
 import { decomposedSearch } from './mc-decomposed.js';
 import { createRolloutPolicy, rolloutPolicyLabel } from '../search/rollout-policy.js';
+import { createLeafValue } from '../search/leaf-value.js';
+import type { LeafValueSpec, LeafValue } from '../search/leaf-value.js';
 import type { RolloutPolicySpec } from '../search/rollout-policy.js';
 
 export { halvingSchedule } from './mc-halving.js';
@@ -121,6 +123,12 @@ export interface McAgentOptions {
    * projection per step, so compare them at equal wall-clock (`ms`).
    */
   readonly rolloutPolicy?: RolloutPolicySpec;
+  /**
+   * Value truncation (item C3): blend the apprentice's value head into the
+   * score of every playout that stops before the game ends. See
+   * `search/leaf-value`. Unset or λ = 0 is the plain search.
+   */
+  readonly leafValue?: LeafValueSpec;
   /** Name reported in replays and statistics. */
   readonly name?: string;
 }
@@ -222,9 +230,11 @@ export function createMcAgent(options: McAgentOptions = {}): Agent {
   // Built lazily: the card pool arrives with the first decision.
   let rolloutPolicy: ReturnType<typeof createRolloutPolicy>;
   let rolloutPolicyBuilt = false;
+  const leafSpec = options.leafValue !== undefined && options.leafValue.lambda > 0 ? options.leafValue : undefined;
+  let leaf: LeafValue | undefined;
 
   return {
-    name: options.name ?? `mc:${rounds}@${horizonTurns}t${halving ? 'sh' : decomposed ? 'dc' : ''}${policySpec ? `-${rolloutPolicyLabel(policySpec)}` : ''}${jobs > 1 ? `x${jobs}` : ''}`,
+    name: options.name ?? `mc:${rounds}@${horizonTurns}t${halving ? 'sh' : decomposed ? 'dc' : ''}${policySpec ? `-${rolloutPolicyLabel(policySpec)}` : ''}${leafSpec ? `-v${leafSpec.lambda}` : ''}${jobs > 1 ? `x${jobs}` : ''}`,
 
     // The same test `chooseAction` uses below to decide whether to search at
     // all. Publishing it lets a composing agent tell "the rollouts looked at
@@ -257,6 +267,7 @@ export function createMcAgent(options: McAgentOptions = {}): Agent {
       const cardPool = context.cardPool;
       if (!rolloutPolicyBuilt) {
         rolloutPolicy = createRolloutPolicy(policySpec, cardPool);
+        leaf = createLeafValue(leafSpec, cardPool);
         rolloutPolicyBuilt = true;
       }
 
@@ -300,6 +311,7 @@ export function createMcAgent(options: McAgentOptions = {}): Agent {
             maxDecisions,
             random: createRandomStream(roundSeed ^ 0x2545f491),
             policy: rolloutPolicy,
+            leaf,
           });
           tallies[i].sum += result.tsd;
           tallies[i].count += 1;
@@ -327,6 +339,7 @@ export function createMcAgent(options: McAgentOptions = {}): Agent {
             searcher,
             timeMs: budgetMs,
             rolloutPolicy: policySpec,
+            leafValue: leafSpec,
           });
           for (let round = 0; round < count; round++) {
             for (let k = 0; k < indices.length; k++) {
