@@ -23,12 +23,14 @@ import {
 import { loadApprenticeModel, runApprenticeSelfTest, createApprenticeAgent } from './agents/apprentice-agent.js';
 import { createMcAgent, shortlist } from './agents/mc-agent.js';
 import { createHeuristicAgent } from './agents/heuristic-agent.js';
-import { rootTargets } from './exit-data.js';
+import { rootTargets, heuristicPrior, PRIOR_WIDTH } from './exit-data.js';
 import { playGame } from './runner.js';
 import { loadDeck } from './decks.js';
 import type { Agent, AgentContext, AgentDecision } from './types.js';
 
 const FIXTURE = path.join(__dirname, '..', 'test-fixtures', 'apprentice-mini-weights.json');
+/** A mini net that also reads Heuristics 1's prior (`priorWidth` 3). */
+const PRIOR_FIXTURE = path.join(__dirname, '..', 'test-fixtures', 'apprentice-prior-mini-weights.json');
 const POOL = loadCardPool();
 const DECKS: [ReturnType<typeof loadDeck>, ReturnType<typeof loadDeck>] =
   [loadDeck('challenge-deck-a'), loadDeck('challenge-deck-b')];
@@ -64,6 +66,12 @@ describe('the apprentice network', () => {
     expect(runApprenticeSelfTest(model)).toBeLessThan(1e-4);
   });
 
+  test('a net that reads the prior reproduces the trainer too', () => {
+    const model = loadApprenticeModel(PRIOR_FIXTURE, POOL);
+    expect(model.file.priorWidth).toBe(PRIOR_WIDTH);
+    expect(runApprenticeSelfTest(model)).toBeLessThan(1e-4);
+  });
+
   test('plays a game returning only legal actions', () => {
     const run = playGame({
       agents: [createApprenticeAgent(FIXTURE), createHeuristicAgent()],
@@ -92,6 +100,38 @@ describe('the apprentice network', () => {
       },
     };
     playGame({ agents: [probe, createHeuristicAgent()], decks: DECKS, seed: 4243, maxDecisions: 200 });
+    expect(checked).toBeGreaterThan(0);
+  }, 120_000);
+});
+
+describe('Heuristics 1 prior', () => {
+  test('one row per candidate: weight share, tie flag, rank', () => {
+    let checked = 0;
+    const probe: Agent = {
+      name: 'probe',
+      chooseAction(context: AgentContext): AgentDecision {
+        const prior = heuristicPrior(context);
+        expect(prior).toHaveLength(context.view.legalActions.length);
+        const weighed = prior.filter(row => row[0] !== 0 || row[1] !== 0 || row[2] !== 0);
+        if (weighed.length >= 2) {
+          for (const row of prior) {
+            expect(row).toHaveLength(PRIOR_WIDTH);
+            expect(row[0]).toBeLessThanOrEqual(1);
+            expect(row[2]).toBeGreaterThanOrEqual(0);
+            expect(row[2]).toBeLessThanOrEqual(1);
+          }
+          // The top-ranked candidate carries the largest weight and the tie flag.
+          const top = prior.find(row => row[2] === 1)!;
+          expect(top[1]).toBe(1);
+          expect(top[0]).toBe(Math.max(...prior.map(row => row[0])));
+          // Asking again gives the same answer: the prior has no state.
+          expect(heuristicPrior(context)).toEqual(prior);
+          checked++;
+        }
+        return createHeuristicAgent().chooseAction(context);
+      },
+    };
+    playGame({ agents: [probe, createHeuristicAgent()], decks: DECKS, seed: 91, maxDecisions: 120 });
     expect(checked).toBeGreaterThan(0);
   }, 120_000);
 });

@@ -20,6 +20,9 @@
  * winner, the game length, and each seat's final marshalling points by
  * category.
  *
+ * Each sample also carries Heuristics 1's weight, tie flag and rank for every
+ * candidate (`prior`), which the apprentice reads as an input feature.
+ *
  * Output is JSONL: a header line (`k: 'h'`, with the card-content table),
  * decision lines (`k: 'd'`), and result lines (`k: 'r'`). `--jobs N` fans the
  * batch over N children and merges their shards in seed order, so the
@@ -56,7 +59,7 @@ import { rotationPairs, deckPairForSeed } from '../deck-rotation.js';
 import { createRandomStream } from '../random-stream.js';
 import { parseCliArgs, numberFlag, stringFlag, resolveAgent } from './common.js';
 import { sliceGames, runChildren } from './jobs.js';
-import { rootTargets } from '../exit-data.js';
+import { rootTargets, heuristicPrior, PRIOR_WIDTH, PRIOR_VERSION } from '../exit-data.js';
 
 const args = parseCliArgs(process.argv.slice(2));
 const games = numberFlag(args, 'games', 20);
@@ -84,7 +87,7 @@ function headerRecord(vocab: CardVocab): Record<string, unknown> {
   return {
     k: 'h',
     kind: 'meccg-exit-data',
-    formatVersion: 1,
+    formatVersion: 2,
     featureSpecVersion: FEATURE_SPEC_VERSION,
     cardContentVersion: CARD_CONTENT_VERSION,
     vocabSize: vocab.size,
@@ -93,6 +96,9 @@ function headerRecord(vocab: CardVocab): Record<string, unknown> {
     globalWidth: GLOBAL_FEATURE_WIDTH,
     entityWidth: ENTITY_FEATURE_WIDTH,
     actionWidth: ACTION_FEATURE_WIDTH,
+    // Heuristics 1's opinion of each candidate, an input (see heuristicPrior).
+    priorWidth: PRIOR_WIDTH,
+    priorVersion: PRIOR_VERSION,
     cardContentNames: CARD_CONTENT_NAMES,
     cardContent: buildCardContentTable(loadCardPool(), vocab),
     // Targets are mean playout TSD (CoE 10.3 tournament-score differential;
@@ -162,6 +168,7 @@ function runSerial(): void {
               entities: state.entities,
               candidates: actions.candidates,
               mask: actions.mask,
+              prior: heuristicPrior(context),
               q: targets,
             }) + '\n');
             samples++;

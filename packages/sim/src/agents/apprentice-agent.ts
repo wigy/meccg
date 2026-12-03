@@ -41,6 +41,7 @@ import { forwardActions } from '../ai/regress.js';
 import { isDeterminizableView } from '../search/determinize.js';
 import { shortlist } from './mc-agent.js';
 import { createHeuristicAgent } from './heuristic-agent.js';
+import { heuristicPrior, PRIOR_VERSION, PRIOR_WIDTH } from '../exit-data.js';
 import { createCycleGuard } from '../cycle-guard.js';
 import { viewSignature } from '../state-signature.js';
 
@@ -55,6 +56,7 @@ interface SelfTestCase {
   readonly global: readonly number[];
   readonly entities: readonly (readonly number[])[];
   readonly candidates: readonly (readonly number[])[];
+  readonly prior?: readonly (readonly number[])[];
   readonly q: readonly number[];
   readonly value: number;
   readonly aux: readonly number[];
@@ -70,6 +72,9 @@ export interface ApprenticeWeightsFile {
   readonly vocabHash: string;
   readonly globalWidth: number;
   readonly contentWidth: number;
+  /** Columns of Heuristics 1's prior per candidate; absent or 0 = not read. */
+  readonly priorWidth?: number;
+  readonly priorVersion?: number;
   readonly qScale: number;
   readonly weights: Readonly<Record<string, TensorJson>>;
   readonly selfTest: readonly SelfTestCase[];
@@ -174,6 +179,10 @@ export function buildApprenticeModel(
   if (file.vocabHash !== vocab.hash) {
     throw new Error(`apprentice: card vocabulary mismatch (weights ${file.vocabHash}, pool ${vocab.hash})`);
   }
+  const priorWidth = file.priorWidth ?? 0;
+  if (priorWidth !== 0 && (priorWidth !== PRIOR_WIDTH || file.priorVersion !== PRIOR_VERSION)) {
+    throw new Error(`apprentice: prior v${file.priorVersion} (${priorWidth} wide), runtime v${PRIOR_VERSION} (${PRIOR_WIDTH})`);
+  }
   const w = file.weights;
   return {
     file,
@@ -208,7 +217,9 @@ export function apprenticeForward(
   model: ApprenticeModel,
   state: Pick<StateFeatures, 'global' | 'entities'>,
   actions: Pick<ActionFeatures, 'candidates'>,
+  prior: readonly (readonly number[])[] = [],
 ): ApprenticeOutput {
+  const priorWidth = model.file.priorWidth ?? 0;
   const dEnt = model.entLin.b.length;
   const pooled = new Float64Array(dEnt);
   for (const row of state.entities) {
@@ -224,7 +235,7 @@ export function apprenticeForward(
   const g = relu(apply(model.globLin, state.global));
   const torso = relu(apply(model.torso, concat(g, pooled)));
 
-  const q = actions.candidates.map(candidate => {
+  const q = actions.candidates.map((candidate, index) => {
     const refs = new Float64Array(model.cardLin.b.length);
     for (const c of CAND_REF_COLS) {
       const v = cardVector(model, candidate[c]);
@@ -234,6 +245,7 @@ export function apprenticeForward(
       model.embType[candidate[CAND_TYPE_COL]],
       refs,
       CAND_NUMERIC_COLS.map(c => candidate[c]),
+      priorWidth === 0 ? [] : prior[index] ?? new Array<number>(priorWidth).fill(0),
     )));
     const hidden = relu(apply(model.q1, concat(torso, cand)));
     return Math.tanh(apply(model.q2, hidden)[0]);
@@ -250,7 +262,7 @@ export function apprenticeForward(
 export function runApprenticeSelfTest(model: ApprenticeModel): number {
   let worst = 0;
   for (const test of model.file.selfTest) {
-    const out = apprenticeForward(model, test, test);
+    const out = apprenticeForward(model, test, test, test.prior);
     out.q.forEach((q, i) => { worst = Math.max(worst, Math.abs(q - test.q[i])); });
     worst = Math.max(worst, Math.abs(out.value - test.value));
     out.aux.forEach((a, i) => { worst = Math.max(worst, Math.abs(a - test.aux[i])); });
@@ -318,7 +330,8 @@ export function createApprenticeAgent(weightsPath: string, options: ApprenticeAg
       }
       const state = featurizeState(context.view, context.cardPool, vocab!);
       const actions = featurizeActions(context.view, context.cardPool, vocab!);
-      const out = apprenticeForward(model, state, actions);
+      const prior = (model.file.priorWidth ?? 0) > 0 ? heuristicPrior(context) : [];
+      const out = apprenticeForward(model, state, actions, prior);
 
       const qOf = new Map<GameAction, number>(context.view.legalActions.map((e, i) => [e.action, out.q[i]]));
       const forward = maxCandidates === undefined
