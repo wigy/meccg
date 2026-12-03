@@ -244,6 +244,10 @@ export function createMcAgent(options: McAgentOptions = {}): Agent {
       return isDeterminizableView(context.view);
     },
 
+    // The fallback carries per-game state (Heuristics 1's cycle guard). Not
+    // resetting it let one game's positions narrow the next game's
+    // shortlists, so a game played after others differed from the same seed
+    // played alone, and a failing seed could not be replayed on its own.
     startGame(): void {
       fallback.startGame?.();
       if (ranker !== fallback) ranker.startGame?.();

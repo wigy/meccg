@@ -136,7 +136,7 @@ export interface ItemInPlay {
   readonly playedAtSiteDefId?: CardDefinitionId;
   /**
    * Set by a `restore-item` grant-action apply once a stored "Reforging" has
-   * been discarded to "restore" this item — a permanent, one-way flag (the
+   * been placed with this item to "restore" it — a permanent, one-way flag (the
    * Reforging family of hoard items: Horn of Defiance td-183, Ringil td-184,
    * Belegennon td-185). A `restored-item-stats` effect on the item's own
    * definition then overrides its printed marshalling/corruption points
@@ -174,6 +174,13 @@ export interface ItemInPlay {
    * being discarded").
    */
   readonly combinedWithInstanceId?: CardInstanceId;
+  /**
+   * The ally this card was played "controlling" (a `discard-self-when-ally-leaves`
+   * effect, Padding Feet as-96: "discard this card if Stinker leaves the
+   * company"). When that ally is no longer with a character in the bearer's
+   * company, `sweepAllyBoundItems` discards this card.
+   */
+  readonly boundToAllyInstanceId?: CardInstanceId;
 }
 
 /**
@@ -260,6 +267,14 @@ export interface CardInPlay {
    * (dm-119): "play this with the Dagger [of Westernesse]".
    */
   readonly attachedToItem?: CardInstanceId;
+  /**
+   * Set on a card moved out of its player's marshalling-point pile and placed
+   * with an item (see {@link attachedToItem}) by a `placeWithSource`
+   * `named-stored-card` cost — a stored Reforging placed with Ringil (td-184)
+   * and the rest of its hoard-item family to restore it. The card is still
+   * worth its stored (`storable-at`) marshalling points while so placed.
+   */
+  readonly placedFromStore?: true;
   /**
    * If this permanent event is attached to one of its controller's own
    * in-play *resource long-events* rather than to a character, item, or

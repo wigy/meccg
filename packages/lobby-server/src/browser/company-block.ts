@@ -51,6 +51,7 @@ import type {
 import { cardImageProxyPath, isAttachedToPresentSite, cardsAttachedToCompany, isAttachedToPresentCompany, isAttachedToPresentCharacter, Phase, CardStatus, viableActions, getTitleCharacter } from '@meccg/shared';
 import type { CardDefinitionId } from '@meccg/shared';
 import { createCardImage, createCardImageFromDefId, inPlayCardDefs, storedCardDefs, actionsOfTypeFor, permanentEventCardTargetId } from './render-utils.js';
+import { isPlainCharTargetShortEvent } from './short-event-targets.js';
 import { getSelectedFactionForInfluence, clearFactionInfluenceSelection, getSelectedResourceForPlay, clearResourcePlaySelection, getSelectedAllyForPlay, clearAllyPlaySelection, getSelectedHazardForPlay, clearHazardPlaySelection, getSelectedInfluencerForOpponent, setSelectedInfluencerForOpponent, clearOpponentInfluenceSelection, getSelectedShortEvent, clearShortEventSelection, setTargetingInstruction, getSelectedPermanentEventForPlay, clearPermanentEventPlaySelection, getSelectedPermanentEventForLongEventTarget, clearPermanentEventLongEventTargetSelection, getSelectedTapAltPermanentEvent, setSelectedTapAltPermanentEvent, clearTapAltPermanentEventSelection } from './render.js';
 import {
   getCachedInstanceLookup,
@@ -66,7 +67,7 @@ import {
 import { renderSiteArea } from './company-site.js';
 import { renderCharacterColumn } from './company-character.js';
 import { getHazardLimitLabel } from './render-player-names.js';
-import { showCharacterActionTooltip, showGrantedActionTooltip, showInPlayGrantedActionMenu, buildGrantedActionMenuItems, showOpponentInfluenceMenu, GRANTED_ACTION_LABELS } from './company-modals.js';
+import { showCharacterActionTooltip, showGrantedActionTooltip, ownCompanyNameResolver, showInPlayGrantedActionMenu, buildGrantedActionMenuItems, showOpponentInfluenceMenu, GRANTED_ACTION_LABELS } from './company-modals.js';
 import { showTooltipMenu, type TooltipMenuItem } from './tooltip-menu.js';
 import { resolveItemClick, isSelfDiscardGrantedAction, type BlockedMoveToInfluence } from './company-actions.js';
 import { switchToAllCompanies } from './company-view.js';
@@ -285,6 +286,14 @@ interface CharacterTargetingMode {
   readonly label?: (action: GameAction, nameOf: (id: CardInstanceId) => string) => string;
 }
 
+/**
+ * Menu label for one of several short-event plays on the same clicked
+ * character: the play-option name (e.g. "influence boost"), or a plain "Play".
+ */
+function shortEventVariantLabel(a: PlayShortEventAction): string {
+  return a.optionId ? a.optionId.replace(/-/g, ' ') : 'Play';
+}
+
 /** The first viable action matching `pred`, as a 0- or 1-element list. */
 function firstMatch(viable: readonly GameAction[], pred: (a: GameAction) => boolean): readonly GameAction[] {
   const action = viable.find(pred);
@@ -292,13 +301,19 @@ function firstMatch(viable: readonly GameAction[], pred: (a: GameAction) => bool
 }
 
 const CHARACTER_TARGETING_MODES: readonly CharacterTargetingMode[] = [
-  // Short-event character targeting (e.g. Stealth → scout)
+  // Short-event character targeting: a scout to tap (e.g. Stealth) or a
+  // plain target character (e.g. Gifts as Given of Old le-188). A card with
+  // several play-options yields one action per option on the same character
+  // → menu naming the option.
   {
     selected: getSelectedShortEvent,
     clear: clearShortEventSelection,
-    find: (viable, selected, charInstId) => firstMatch(viable,
-      a => a.type === 'play-short-event' && a.cardInstanceId === selected && a.targetScoutInstanceId === charInstId,
+    find: (viable, selected, charInstId) => viable.filter(
+      a => a.type === 'play-short-event' && a.cardInstanceId === selected
+        && (a.targetScoutInstanceId === charInstId
+          || (isPlainCharTargetShortEvent(a) && a.targetCharacterId === charInstId)),
     ),
+    label: a => shortEventVariantLabel(a as PlayShortEventAction),
   },
   // Faction influence targeting: plain vs. leader-control variants
   {
@@ -1253,7 +1268,7 @@ export function renderCompanyBlock(
         cls: 'company-card--transfer-source',
         handler: (e) => {
           e.stopPropagation();
-          showGrantedActionTooltip(e.currentTarget as HTMLElement, grantedActionsForChar, onAction);
+          showGrantedActionTooltip(e.currentTarget as HTMLElement, grantedActionsForChar, onAction, undefined, ownCompanyNameResolver(view, cardPool));
         },
       };
     }
@@ -1713,7 +1728,7 @@ export function findOpponentInfluenceTargetActions(
  * Returns `null` when the card image cannot be created.
  */
 export function renderInPlayCardImage(
-  card: { readonly instanceId: CardInstanceId; readonly definitionId: CardDefinitionId; readonly status?: string; readonly attachedToSite?: CardDefinitionId },
+  card: { readonly instanceId: CardInstanceId; readonly definitionId: CardDefinitionId; readonly status?: string; readonly attachedToSite?: CardDefinitionId; readonly attachedTo?: CardInstanceId },
   view: PlayerView,
   cardPool: Readonly<Record<string, CardDefinition>>,
   onAction?: (action: GameAction) => void,
@@ -1979,19 +1994,48 @@ export function renderInPlayCardImage(
     const siteName = cardPool[card.attachedToSite as string]?.name;
     if (siteName) {
       img.dataset.attachedSiteName = siteName;
-      const wrapper = document.createElement('div');
-      wrapper.className = 'company-card-wrapper';
-      wrapper.appendChild(img);
-      const badge = document.createElement('div');
-      badge.className = 'company-card-site-badge';
-      badge.textContent = siteName;
-      badge.title = siteName;
-      wrapper.appendChild(badge);
-      return wrapper;
+      return wrapWithBadge(img, siteName);
     }
   }
 
+  // A permanent event placed on a faction (Trouble on All Borders as-40)
+  // stays in the flat cards-in-play row — the faction is not a character —
+  // so name the faction it sits on, as the site badge does for a siege.
+  const factionName = attachedFactionName(card.attachedTo, cardPool);
+  if (factionName) {
+    img.dataset.attachedFactionName = factionName;
+    return wrapWithBadge(img, factionName);
+  }
+
   return img;
+}
+
+/** Wrap an in-play card image with a caption badge beneath it. */
+function wrapWithBadge(img: HTMLElement, text: string): HTMLElement {
+  const wrapper = document.createElement('div');
+  wrapper.className = 'company-card-wrapper';
+  wrapper.appendChild(img);
+  const badge = document.createElement('div');
+  badge.className = 'company-card-site-badge';
+  badge.textContent = text;
+  badge.title = text;
+  wrapper.appendChild(badge);
+  return wrapper;
+}
+
+/**
+ * Name of the faction a card in play is attached to (`CardInPlay.attachedTo`),
+ * or `undefined` when it is not attached or attached to a non-faction.
+ */
+export function attachedFactionName(
+  attachedTo: CardInstanceId | undefined,
+  cardPool: Readonly<Record<string, CardDefinition>>,
+): string | undefined {
+  if (!attachedTo) return undefined;
+  const defId = getCachedInstanceLookup()(attachedTo);
+  const def = defId ? cardPool[defId as string] : undefined;
+  if (!def || !def.cardType.endsWith('-faction')) return undefined;
+  return def.name;
 }
 
 export function renderCardsInPlayRow(
@@ -2041,7 +2085,7 @@ export function renderCardsInPlayRow(
   row.className = 'cards-in-play-row';
   row.style.setProperty('--company-scale', '0.6');
 
-  const renderGroup = (cards: readonly { instanceId: CardInstanceId; definitionId: CardDefinitionId; status?: string; attachedToSite?: CardDefinitionId }[], className: string) => {
+  const renderGroup = (cards: readonly { instanceId: CardInstanceId; definitionId: CardDefinitionId; status?: string; attachedToSite?: CardDefinitionId; attachedTo?: CardInstanceId }[], className: string) => {
     if (cards.length === 0) return;
     const group = document.createElement('div');
     group.className = className;

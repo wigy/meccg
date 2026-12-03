@@ -70,7 +70,7 @@ import { leaf, node } from '../../core/rationale.js';
 import { scoredEvaluation } from '../../core/evaluation.js';
 import { computeBudget } from '../../services/budget.js';
 import { computeCharacterValue } from '../../services/character-value.js';
-import type { ArrangedCompany } from '../../services/organization.js';
+import type { ArrangedCompany, ArrangementValue } from '../../services/organization.js';
 import { computeOrganization } from '../../services/organization.js';
 import { namedCharacter } from '../../core/action-fields.js';
 import type { Plan, PlanStep } from '../../core/plan.js';
@@ -434,6 +434,32 @@ function tapsNamedCharacter(action: GameAction, context: ModuleContext): boolean
   return grant === undefined || grant.cost?.tap !== undefined;
 }
 
+
+/**
+ * The organization potential's change from playing a hand character under
+ * `controlledBy`, in TSD: `E[after] − E[before]` of the whole arrangement with
+ * him imagined in play (`Arrangement.played`).
+ */
+function influenceTerm(
+  context: ModuleContext,
+  mind: number,
+  characterInstanceId: CardInstanceId,
+  controlledBy: 'general' | CardInstanceId,
+): { deltaTsd: number; before: ArrangementValue; after: ArrangementValue } {
+  const { view, cardPool, standing, tunables } = context;
+  const organization = computeOrganization(view, cardPool, standing, tunables, context.commitment, context.ownDeck);
+  const current = organization.current();
+  // The baseline must also drop him from the hand's headroom candidates:
+  // otherwise the room he would have filled is charged against his own play,
+  // cancelling the potential his points are credited with above. Held at mind
+  // 0 he spends nothing — the arrangement as it stands, less his candidacy.
+  const before = organization.valueOf({
+    ...current, played: { characterInstanceId, mind: 0, controlledBy: 'general' },
+  });
+  const after = organization.valueOf({ ...current, played: { characterInstanceId, mind, controlledBy } });
+  return { deltaTsd: after.expectedTsd - before.expectedTsd, before, after };
+}
+
 export const charactersModule: H2Module = {
   name: 'characters',
   ownedActionTypes: OWNED_ACTION_TYPES,
@@ -656,9 +682,23 @@ export const charactersModule: H2Module = {
     const reserve = tunables.generalInfluenceReserveSafe
       - (tunables.generalInfluenceReserveSafe - tunables.generalInfluenceReserveRisky) * lambda;
     const breaksReserve = !character.avatar && usesGeneral && freeAfter < reserve;
-    const dtsd = breaksReserve
+    // Whose influence holds him is priced by the same organization potential
+    // `move-to-influence` reads: the arrangement with him imagined in play
+    // under `controlledBy`, against the arrangement as it stands. Under the
+    // general pool that spends headroom and raises Muster Disperses exposure;
+    // under a holder's direct influence it spends the holder's free direct
+    // influence, which the matching's faction `checkP` reads. Playing under
+    // direct influence and playing under general influence then moving him
+    // across therefore price the same — no artificial two-step path.
+    const influence = controlledBy === undefined
+      ? null
+      : influenceTerm(context, character.mind ?? 0, named as CardInstanceId, controlledBy);
+    const followerBonus = !usesGeneral && influence !== null && influence.deltaTsd >= 0
+      ? tunables.followerPlayTsd : 0;
+    const influenceTsd = (influence?.deltaTsd ?? 0) + followerBonus;
+    const dtsd = (breaksReserve
       ? netTsdDelta({ realized: 0, potential: -presence }, tunables)
-      : netTsdDelta({ realized: gain + avatarBonus, potential: presence }, tunables);
+      : netTsdDelta({ realized: gain + avatarBonus, potential: presence }, tunables)) + influenceTsd;
     const outcomes: Outcome[] = [{
       p: 1,
       label: `play ${character.name} — ${character.marshallingPoints} ${character.source} MP, mind ${character.mind}`
@@ -683,6 +723,32 @@ export const charactersModule: H2Module = {
         note: `${budget.freeGeneralInfluence} of ${budget.generalInfluence} general influence free — `
           + 'the cost is reported, not priced',
       }),
+      ...(influence ? [node('whose influence holds him', influenceTsd, [
+        leaf('controlled by', usesGeneral ? 'general influence'
+          : budget.characters[controlledBy as string]?.name ?? (controlledBy as string)),
+        leaf('general influence free after', influence.after.freeGeneralInfluence, {
+          note: `${influence.before.freeGeneralInfluence} free before`,
+        }),
+        ...(!usesGeneral ? [leaf('holder\'s free direct influence after',
+          (budget.characters[controlledBy as string]?.freeDirectInfluence ?? 0) - (character.mind ?? 0), {
+            note: 'what is left for an influence attempt against a faction (reducer-site.ts)',
+          })] : []),
+        leaf('faction exposure to Muster Disperses', -influence.after.exposureTsd, {
+          unit: 'tsd',
+          tunable: 'giExposureWeight',
+          note: `${(-influence.before.exposureTsd).toFixed(2)} before`,
+        }),
+        leaf('potential difference', influence.deltaTsd, {
+          unit: 'tsd',
+          note: 'E[organization] with him in play under this control, less as it stands — headroom, '
+            + 'exposure and faction checks',
+        }),
+        ...(followerBonus > 0 ? [leaf('general influence kept free', followerBonus, {
+          unit: 'tsd',
+          tunable: 'followerPlayTsd',
+          note: 'a follower costs the pool nothing',
+        })] : []),
+      ], { unit: 'tsd' })] : []),
       ...(breaksReserve ? [leaf('general influence left after', freeAfter, {
         tunable: 'generalInfluenceReserveSafe',
         note: `below the ${reserve.toFixed(1)} kept free at this risk posture — not played`,

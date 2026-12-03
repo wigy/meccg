@@ -6,7 +6,7 @@
 
 | Total Rules | Implemented | Remaining | Progress |
 |:-----------:|:-----------:|:---------:|:--------:|
-| 353 | 306 | 47 | 86.7% |
+| 354 | 307 | 47 | 86.7% |
 
 ## Section Breakdown
 

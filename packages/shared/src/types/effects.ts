@@ -2267,6 +2267,18 @@ export interface ActionCost {
    */
   readonly discardCardName?: string;
   /**
+   * For `discard: "named-stored-card"` on an ordinary (bearer-owned)
+   * grant-action only — instead of discarding the chosen stored card, move it
+   * out of the marshalling-point pile into `cardsInPlay` bound to the source
+   * item (`attachedToItem`, flagged `placedFromStore`). It keeps scoring its
+   * stored marshalling points and is discarded with the item if the item
+   * leaves play. The Reforging family of hoard items (Horn of Defiance
+   * td-183, Ringil td-184, Belegennon td-185): "A stored Reforging may be
+   * *placed with* this item to 'restore' it" — unlike Andúril (tw-192), whose
+   * text explicitly *discards* the stored Reforging.
+   */
+  readonly placeWithSource?: boolean;
+  /**
    * The entity to wound (set to Inverted). "bearer" wounds the character
    * carrying the source; "character" wounds the targeted character; "self"
    * wounds the actor.
@@ -2414,6 +2426,7 @@ export type TriggeredActionType =
   | 'force-body-check-on-strike-failure'
   | 'attach-corruption-on-strike-wound'
   | 'hold-creature-if-strike-not-defeated'
+  | 'hold-creature-if-character-eliminated'
   | 'move'
   | 'place-item-on-character'
   | 'place-source-with-item'
@@ -4080,6 +4093,22 @@ export interface HoldCreatureIfStrikeNotDefeatedAction extends TriggeredActionBa
   readonly type: 'hold-creature-if-strike-not-defeated';
 }
 
+/**
+ * `hold-creature-if-character-eliminated` — Bring Our Curses Home (dm-48): a
+ * permanent hazard-event played on a character whose company is facing a
+ * hazard-creature attack. Like {@link HoldCreatureIfStrikeNotDefeatedAction}
+ * the card attaches at once and `CombatState.pendingHeldCreature` records it
+ * (with `condition: 'character-eliminated'`). When the attack ends
+ * (`settlePendingHeldCreature`): if **no** character was eliminated by the
+ * attack the card is discarded; otherwise the attacking creature's card is
+ * placed off to the side with it. If the creature itself was defeated the
+ * card is discarded. Pairs with {@link HeldCreatureAttackEffect}.
+ * Type-only marker.
+ */
+export interface HoldCreatureIfCharacterEliminatedAction extends TriggeredActionBase {
+  readonly type: 'hold-creature-if-character-eliminated';
+}
+
 /** `transform-site` — override all versions of the bearer's current site's type, optionally with a bespoke attack (Vile Fumes). */
 export interface TransformSiteAction extends TriggeredActionBase {
   readonly type: 'transform-site';
@@ -4323,6 +4352,7 @@ export type TriggeredAction =
   | ForceBodyCheckOnStrikeFailureAction
   | AttachCorruptionOnStrikeWoundAction
   | HoldCreatureIfStrikeNotDefeatedAction
+  | HoldCreatureIfCharacterEliminatedAction
   | TransformSiteAction
   | UntapSiteAction
   | LockCompanyMovementAction
@@ -4961,7 +4991,7 @@ export interface CombatStrikeEffectEffect extends EffectBase {
  *   by Ent-draughts (tw-227): "This item may not be … stored" and The One
  *   Ring (tw-347, le-326 — rule g.sto.1: "The One Ring cannot be stored").
  */
-export type PlayFlag = 'does-not-tap-site' | 'home-site-only' | 'playable-as-resource' | 'playable-as-hazard' | 'playable-as-event' | 'no-hazard-limit' | 'not-starting-character' | 'no-starting-company' | 'tapped-site-only' | 'untapped-site-required' | 'allow-store-eot' | 'tap-site-on-play' | 'tap-character-on-play' | 'tap-bearer-on-play' | 'healing-affects-all' | 'no-direct-influence' | 'no-attack' | 'no-attack-site-keyed' | 'playable-at-tapped-site' | 'no-auto-untap' | 'reduce-attacks-to-one' | 'combat-defender-prowess-from-mind' | 'can-use-palantir' | 'buddy-play' | 'block-company-joins' | 'no-allies-in-company' | 'bearer-cannot-untap-until-stored' | 'grants-followers' | 'hazard-agent-only' | 'no-tap-on-play' | 'influences-factions' | 'bearer-cannot-use-items' | 'bearer-cannot-move' | 'agent-may-move-to-haven' | 'remove-from-game' | 'rescues-prisoners' | 'no-transfer' | 'no-store' | 'bearer-never-untaps';
+export type PlayFlag = 'does-not-tap-site' | 'home-site-only' | 'playable-as-resource' | 'playable-as-hazard' | 'playable-as-event' | 'no-hazard-limit' | 'not-starting-character' | 'no-starting-company' | 'tapped-site-only' | 'untapped-site-required' | 'allow-store-eot' | 'tap-site-on-play' | 'tap-character-on-play' | 'tap-bearer-on-play' | 'healing-affects-all' | 'no-direct-influence' | 'no-attack' | 'no-attack-site-keyed' | 'playable-at-tapped-site' | 'no-auto-untap' | 'reduce-attacks-to-one' | 'combat-defender-prowess-from-mind' | 'can-use-palantir' | 'buddy-play' | 'block-company-joins' | 'no-allies-in-company' | 'bearer-cannot-untap-until-stored' | 'grants-followers' | 'hazard-agent-only' | 'no-tap-on-play' | 'influences-factions' | 'bearer-cannot-use-items' | 'bearer-cannot-move' | 'agent-may-move-to-haven' | 'remove-from-game' | 'rescues-prisoners' | 'no-transfer' | 'no-store' | 'bearer-never-untaps' | 'playable-any-time';
 
 /**
  * Declares a closed play-flag keyword on a card. See {@link PlayFlag}
@@ -5102,6 +5132,22 @@ export interface TriggerAttackOnPlayEffect extends EffectBase {
    * from the map falls back to the attack entry's printed `creatureType`.
    */
   readonly creatureTypeBySiteType?: Readonly<Record<string, string>>;
+  /**
+   * When true, the creature type of every triggered attack is copied at play
+   * time from the **first automatic-attack** of the active company's current
+   * site (Seize Prisoners le-227: "attack type as first automatic-attack at
+   * site"). A site without automatic-attacks falls back to the printed
+   * `creatureType`.
+   */
+  readonly creatureTypeFromSiteAutoAttack?: boolean;
+  /**
+   * When true, the post-attack keep is mandatory: if any eligible character
+   * remains untapped, the `select-card-bearer` resolution offers no decline
+   * (Seize Prisoners le-227: "Otherwise, tap a character in the company").
+   * Default (absent) keeps the optional "you may tap" form of Rescue
+   * Prisoners tw-315.
+   */
+  readonly keepMandatory?: boolean;
   /**
    * When true, after bearer selection (the `move-to-mp-pile` keep branch)
    * discard every **unique** faction card in play — belonging to *either*
@@ -6363,6 +6409,50 @@ export interface TapAtSiteEffect extends EffectBase {
 }
 
 /**
+ * Advances the source card one step along untapped → tapped → inverted each
+ * time its bearer's company **enters its site** during a site phase while
+ * `condition` holds. Evaluated as a prev/next `siteEntered` edge on the active
+ * company (`applySiteEntryProgress`, `engine/site-entry-progress.ts`), so it
+ * fires at most once per site phase — "(site must be entered)" — and never in
+ * the site phase the card was played in (the company had already entered
+ * before it could play the card). Pair with `play-flag: "no-auto-untap"` so
+ * the tap is permanent, and with `storable-at` `requiresInverted` to gate
+ * scoring on the inverted state.
+ *
+ * Condition context: `site.name`, `site.opponentHeroRaces` (races of every
+ * character in an opponent hero (Wizard-player) company at the same site,
+ * matched by site name), `bearer.race`, `bearer.skills`.
+ *
+ * Used by Padding Feet (as-96): "If during a following site phase target
+ * character is at the same site as the Hobbit, tap this card (site must be
+ * entered). … If then during a following site phase, target character is at
+ * the same site as the Hobbit, invert this card".
+ */
+export interface ProgressOnSiteEntryEffect extends EffectBase {
+  readonly type: 'progress-on-site-entry';
+  /** Gate evaluated at the moment of entry; absent = always. */
+  readonly condition?: Condition;
+}
+
+/**
+ * Binds the source card (a resource permanent-event borne as a character's
+ * item) to a named ally that was in the bearer's company when it was played:
+ * the play resolution stamps the ally's instance on `ItemInPlay.boundToAllyInstanceId`,
+ * and the `sweepAllyBoundItems` postReduce sweep discards the card as soon as
+ * that ally is no longer controlled by a character in the bearer's company.
+ * Played without such an ally present, the card is not bound and never
+ * discarded by this effect.
+ *
+ * Used by Padding Feet (as-96): "Also playable on a lone minion controlling
+ * Stinker (discard this card if Stinker leaves the company)."
+ */
+export interface DiscardSelfWhenAllyLeavesEffect extends EffectBase {
+  readonly type: 'discard-self-when-ally-leaves';
+  /** Name of the ally whose departure discards the card. */
+  readonly allyName: string;
+}
+
+/**
  * A passive item-play tax at named sites, declared on an in-play hazard
  * permanent-event that names the affected sites directly (matched by name
  * against the company's current site, like {@link TapAtSiteEffect}, since
@@ -6454,8 +6544,13 @@ export interface PlayTargetEffect extends EffectBase {
    * `'any-player'`, candidates are drawn from **both** players' characters so a
    * resource event may target an opponent's character (A Malady Without Healing
    * le-159: "May target an opponent's character"). Absent = own characters only.
+   * `'defending-company'` applies to combat-window hazard plays (`play-window`
+   * combat/resolve-strike): candidates are every character in the defending
+   * company rather than only the one facing the current strike (Bring Our
+   * Curses Home dm-48: "Playable on a non-Wizard character whose company is
+   * facing a hazard creature attack").
    */
-  readonly targetScope?: 'any-player';
+  readonly targetScope?: 'any-player' | 'defending-company';
   /**
    * Play-condition for A Malady Without Healing (le-159): the card is only
    * playable on a target character sitting at the **same site** as a
@@ -6472,6 +6567,19 @@ export interface PlayTargetEffect extends EffectBase {
    * scope qualifies.
    */
   readonly filter?: Condition;
+  /**
+   * Hazard-side `site` target only: the card may **alternatively** be played
+   * on an in-play permanent-event (either player's) matching this condition,
+   * evaluated against `{ target: { name, keywords, atHome, manifestId } }`
+   * (`atHome` true for a `dragon-at-home` card — the Legendary Hoard td-127
+   * context). One extra `play-hazard` action per candidate, riding on
+   * `targetPermanentEventInstanceId`; on resolution the card is bound via
+   * `CardInPlay.attachedTo` and discarded once the target leaves play. A
+   * `duplication-limit` scope `target` caps copies per targeted card. Used by
+   * Known to an Ounce (td-39): "Playable on a site that contains a hoard or on
+   * a Dragon at home manifestation."
+   */
+  readonly orPermanentEvent?: Condition;
   /**
    * When `target` is `"site"` and this is `false`, the card may be played at
    * both tapped and untapped sites, overriding the default untapped-only
@@ -8130,6 +8238,15 @@ export interface StorableAtEffect extends EffectBase {
   /** Override marshalling points when stored (replaces the card's base MP). */
   readonly marshallingPoints?: number;
   /**
+   * When present, only the **first** stored copy of this card (by name, in the
+   * storing player's marshalling-point pile, in storing order) is worth
+   * {@link marshallingPoints}; every later copy is worth this value instead.
+   * Kill All But NOT the Halflings (le-201): "Only the first Kill All But NOT
+   * the Halflings stored is worth 5 marshalling points, all others are only
+   * worth 1 point each."
+   */
+  readonly subsequentMarshallingPoints?: number;
+  /**
    * When true the card may only be stored once it is itself **tapped**
    * ({@link CardStatus.Tapped}). Used by Pass the Doors of Dol Guldur
    * (dm-154): "If tapped, this card can be stored at a Haven [{H}]" — the
@@ -9145,6 +9262,30 @@ export interface DiscardItemOrWoundCharacterEffect extends EffectBase {
    * `{ "subtype": "minor" }`). Absent = every item qualifies.
    */
   readonly itemFilter?: Condition;
+}
+
+/**
+ * When this hazard short-event resolves on the active movement/hazard
+ * company, one untapped character in that company matching the optional
+ * {@link filter} must be tapped — the defending player (the company's
+ * controller) chooses which. Resolved via the shared `tap-one-character`
+ * {@link PendingResolution} (Stench of Mordor le-141), carrying the filter so
+ * only matching characters are offered. With no eligible untapped character
+ * at resolution the event resolves as a no-op.
+ *
+ * Used by Waiting Shadow (le-147): "Tap an Orc, Troll, or Man character in
+ * that company (defender's choice). If Doors of Night is in play, ... any one
+ * character in that company is tapped (defender's choice)."
+ */
+export interface CompanyTapOneCharacterEffect extends EffectBase {
+  readonly type: 'company-tap-one-character';
+  /**
+   * Optional per-character filter, evaluated at resolution against
+   * `{ target: { race, name, skills, cardType }, inPlay }` (`inPlay` = names
+   * of cards in play, so a Doors of Night alternative can widen the pool via
+   * `$or`). Absent = every untapped character qualifies.
+   */
+  readonly filter?: Condition;
 }
 
 /**
@@ -11084,6 +11225,8 @@ export type CardEffect =
   | ItemPlayCorruptionCheckEffect
   | AgentAttackBoostEffect
   | TapAtSiteEffect
+  | ProgressOnSiteEntryEffect
+  | DiscardSelfWhenAllyLeavesEffect
   | PlayTargetEffect
   | PlayOptionEffect
   | PlayWindowEffect
@@ -11117,6 +11260,7 @@ export type CardEffect =
   | CompanyStrikeEffect
   | CompanyTapCharactersEffect
   | CompanyTapRollEffect
+  | CompanyTapOneCharacterEffect
   | DiscardItemOrWoundCharacterEffect
   | SeizedByTerrorCheckEffect
   | LeftBehindSplitEffect
@@ -11173,6 +11317,7 @@ export type CardEffect =
   | CharacterTapExtraMHPhaseEffect
   | RegionMovementLimitEffect
   | FwSiteAlignmentRestrictionEffect
+  | DenyOpponentWizardhavenEffect
   | ProhibitCompanyEventsEffect
   | HazardLimitEnvironmentEffect
   | HazardLimitFacingAttackEffect
@@ -12320,6 +12465,30 @@ export interface FwSiteAlignmentRestrictionEffect extends EffectBase {
 }
 
 /**
+ * Bars every *other* Fallen-wizard player from using the Wizardhaven
+ * (`fallen-wizard-site`) card for the named location while the carrying card
+ * is in play under its controller.
+ *
+ * Only the Wizardhaven printing is barred — the opponent may still use the
+ * hero or minion card for the same place. The controller's own use of the
+ * Wizardhaven is unaffected.
+ *
+ * Consumed wherever a player brings a site card into use
+ * (`wizardhavenUseDenied` in `reducer-utils.ts`): declaring movement
+ * (`organization-companies.ts` `planMovementActions`) and bringing a
+ * character into play at a site (`organization-characters.ts`
+ * `findPlayableSites`).
+ *
+ * Used by The Fortress of Isen (wh-68) / Fortress of the Towers (wh-69):
+ * "Other Fallen-wizards may not use the Wizardhaven [{H}] card for Isengard."
+ */
+export interface DenyOpponentWizardhavenEffect extends EffectBase {
+  readonly type: 'deny-opponent-wizardhaven';
+  /** Printed name of the location whose Wizardhaven card is barred. */
+  readonly site: string;
+}
+
+/**
  * Environment effect that suppresses **resource permanent-events played on a
  * company as a whole** (e.g. Fellowship tw-240) for every company that
  * contains a character of {@link companyHasRace}.
@@ -12684,6 +12853,21 @@ export interface TakePrisonerEffect extends EffectBase {
   readonly untapBodyCheck?: {
     readonly modifier: number;
   };
+  /**
+   * Recurring ring-loss roll for a prisoner that still bears a ring (CoE
+   * 8.35 lets a prisoner keep its rings). At the start of each of the
+   * prisoner's owner's untap phases, `enterUntapPhase` (`reducer-untap.ts`)
+   * enqueues one `dice-check` per ring item the prisoner bears — rolled by
+   * the prisoner's own player — and discards that ring if the 2d6 result is
+   * less than `threshold`.
+   *
+   * Used by Waylaid, Wounded, and Orc-dragged (dm-99): "If the Hobbit bears a
+   * ring, his player makes a roll at the start of each of his untap
+   * phases—if the result is less than 7, discard the ring."
+   */
+  readonly untapRingDiscardRoll?: {
+    readonly threshold: number;
+  };
 }
 
 /**
@@ -12857,8 +13041,10 @@ export interface AutoAttackBoostEffect extends EffectBase {
 }
 
 /**
- * Troll-purse (dm-95): a hazard permanent-event attached to a site that has
- * an Orc or Troll automatic-attack. When the resource player plays any item
+ * Troll-purse (dm-95) / Known to an Ounce (td-39): a hazard permanent-event
+ * bound to a site (`attachedToSite`) — or, for td-39, to a Dragon at-home
+ * manifestation (`attachedTo`, trapping that Dragon's lair). Troll-purse's
+ * host site must have an Orc or Troll automatic-attack. When the resource player plays any item
  * at the bound site during the site phase, the company must face all of the
  * site's automatic-attacks again, each with prowess modified by
  * {@link prowessBonus}. A successful strike does not wound the character;
@@ -12871,8 +13057,20 @@ export interface AutoAttackBoostEffect extends EffectBase {
  */
 export interface SiteItemTrapEffect extends EffectBase {
   readonly type: 'site-item-trap';
-  /** Prowess added to each re-faced automatic-attack (Troll-purse: +3). */
-  readonly prowessBonus: number;
+  /** Prowess added to each re-faced automatic-attack (Troll-purse: +3; absent = 0). */
+  readonly prowessBonus?: number;
+  /**
+   * When true, a successful strike of a re-faced attack takes the character
+   * prisoner at the site instead of wounding it (Troll-purse dm-95). Absent =
+   * the re-faced attacks resolve normally (Known to an Ounce td-39).
+   */
+  readonly takesPrisoner?: boolean;
+  /**
+   * Troll-purse (dm-95): the host site must have an Orc or Troll
+   * automatic-attack ("Playable on a site with an Orc or Troll
+   * automatic-attack"), checked by the M/H site-targeting play path.
+   */
+  readonly requiresOrcOrTrollAutoAttack?: boolean;
 }
 
 /**

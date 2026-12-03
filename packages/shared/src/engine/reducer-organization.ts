@@ -1710,6 +1710,18 @@ export function handleStoreItem(state: GameState, action: GameAction): ReducerRe
     return { state, error: `${storeItemDef?.name ?? 'This item'} may never be stored` };
   }
 
+  // `storable-at` `requiresTapped` / `requiresInverted` on a character-borne
+  // card (Padding Feet as-96: "If inverted, this card may be stored").
+  const storeStorable = findCardEffect(storeItemDef, 'storable-at');
+  if (storeItemEntry && storeStorable?.requiresInverted && storeItemEntry.status !== CardStatus.Inverted) {
+    logDetail(`Store item rejected: ${storeItemDef?.name ?? '?'} must be inverted before it can be stored (is ${storeItemEntry.status})`);
+    return { state, error: `${storeItemDef?.name ?? '?'} must be inverted before it can be stored` };
+  }
+  if (storeItemEntry && storeStorable?.requiresTapped && storeItemEntry.status !== CardStatus.Tapped) {
+    logDetail(`Store item rejected: ${storeItemDef?.name ?? '?'} must be tapped before it can be stored (is ${storeItemEntry.status})`);
+    return { state, error: `${storeItemDef?.name ?? '?'} must be tapped before it can be stored` };
+  }
+
   const removed = removeAttachment(player, 'items', itemInstId);
   if (!removed || removed.charId !== charId) return { state, error: 'Item not found on character' };
   const item = removed.attachment;

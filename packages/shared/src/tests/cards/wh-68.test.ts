@@ -37,7 +37,7 @@
  * | 4 | playable only if you are Alatar/Pallando/Saruman          | OK     |
  * | 5 | playable on Isengard (bound to the site)                  | OK     |
  * | 6 | Isengard is protected                                     | OK (site-protected) |
- * | 7 | other Fallen-wizards may not Wizardhaven Isengard         | no-op (single-Fallen-wizard, two-player engine) |
+ * | 7 | other Fallen-wizards may not Wizardhaven Isengard         | OK (deny-opponent-wizardhaven) |
  * | 8 | opponent cannot play MP-giving cards at Isengard          | OK     |
  * | 9 | discard when the site is discarded / returned to its deck | OK     |
  *
@@ -52,7 +52,7 @@ import { discardOrphanedSiteAttachedEvents } from '../../engine/reducer-utils.js
 import {
   buildTestState, resetMint, viableActions, pool, Phase,
   PLAYER_1, PLAYER_2, RESOURCE_PLAYER,
-  RIVENDELL, MINAS_TIRITH, ARAGORN,
+  RIVENDELL, MINAS_TIRITH, ARAGORN, KILI,
   buildFallenWizardOrgPhaseState, buildFallenWizardSitePhaseState, buildSitePhaseState, playPermanentEventAndResolve,
 } from '../test-helpers.js';
 
@@ -239,6 +239,71 @@ describe('The Fortress of Isen (wh-68)', () => {
     const hauberk = handInstance(base, HAUBERK);
     const owned: GameState = { ...base, activeConstraints: [siteProtectedConstraint(PLAYER_1, HIMRING)] };
     expect(canPlay(owned, PLAYER_1, hauberk)).toBe(true);
+  });
+
+  // ── Rule 7: other Fallen-wizards may not use the Wizardhaven card ────────
+
+  /**
+   * Organization phase for Fallen-wizard PLAYER_1 (company at Rivendell,
+   * Kili in hand, Wizardhaven Isengard in the site deck) against
+   * Fallen-wizard PLAYER_2. The Fortress of Isen is placed in `fortressOwner`'s
+   * cards in play, bound to Isengard.
+   */
+  function rivalFwState(fortressOwner: PlayerId | null): GameState {
+    const fortress = { ...inPlay(FORTRESS_OF_ISEN, 'fortress-1'), attachedToSite: ISENGARD_WH };
+    return recomputeDerived(buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.Organization,
+      players: [
+        {
+          id: PLAYER_1, alignment: Alignment.FallenWizard,
+          companies: [{ site: RIVENDELL, characters: [ARAGORN] }],
+          hand: [KILI], siteDeck: [ISENGARD_WH],
+          cardsInPlay: fortressOwner === PLAYER_1 ? [fortress] : [],
+        },
+        {
+          id: PLAYER_2, alignment: Alignment.FallenWizard,
+          companies: [{ site: ISENGARD_WH, characters: [SARUMAN_FW] }],
+          hand: [], siteDeck: [],
+          cardsInPlay: fortressOwner === PLAYER_2 ? [fortress] : [],
+        },
+      ],
+    }));
+  }
+
+  function isengardInstance(state: GameState): CardInstanceId {
+    return state.players[RESOURCE_PLAYER].siteDeck.find(c => c.definitionId === ISENGARD_WH)!.instanceId;
+  }
+
+  function canPlayCharacterAtIsengard(state: GameState): boolean {
+    const site = isengardInstance(state);
+    return viableActions(state, PLAYER_1, 'play-character')
+      .some(a => (a.action as { atSite?: CardInstanceId }).atSite === site);
+  }
+
+  function canMoveToIsengard(state: GameState): boolean {
+    const site = isengardInstance(state);
+    return viableActions(state, PLAYER_1, 'plan-movement')
+      .some(a => (a.action as { destinationSite?: CardInstanceId }).destinationSite === site);
+  }
+
+  // Regression (bug report mws860lp-1phm27, seq 161): Saruman had The Fortress
+  // of Isen on his Wizardhaven Isengard, yet the opposing Alatar player brought
+  // a character into play at their own Wizardhaven Isengard.
+  test('[bug mws860lp-1phm27] an opposing Fallen-wizard may not bring a character into play at the Wizardhaven Isengard', () => {
+    expect(canPlayCharacterAtIsengard(rivalFwState(null))).toBe(true);
+    expect(canPlayCharacterAtIsengard(rivalFwState(PLAYER_2))).toBe(false);
+  });
+
+  test('an opposing Fallen-wizard may not move to the Wizardhaven Isengard', () => {
+    expect(canMoveToIsengard(rivalFwState(null))).toBe(true);
+    expect(canMoveToIsengard(rivalFwState(PLAYER_2))).toBe(false);
+  });
+
+  test('the Fortress owner still uses their own Wizardhaven Isengard', () => {
+    const state = rivalFwState(PLAYER_1);
+    expect(canPlayCharacterAtIsengard(state)).toBe(true);
+    expect(canMoveToIsengard(state)).toBe(true);
   });
 
   // ── Rule 9: discard when the bound site leaves play ────────────────────────

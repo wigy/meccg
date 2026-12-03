@@ -305,4 +305,46 @@ describe('Map to Mithril (td-133)', () => {
     expect(getCharacter(withCard, RESOURCE_PLAYER, LEGOLAS).effectiveStats.prowess)
       .toBe(getCharacter(baseline, RESOURCE_PLAYER, LEGOLAS).effectiveStats.prowess);
   });
+
+  // ── Corruption: Map to Mithril carries 2 corruption points ─────────────────
+
+  test('gives its Dwarf bearer 2 corruption points while it sits as his item', () => {
+    // Bug report (game mwiypcko-zdn74h): Balin bearing two Maps to Mithril and
+    // a Dwarven Axe was computed at CP 2 (the Axe only).
+    const withCard = dwarfHoldState({ mapTapped: false });
+    const gimliCp = getCharacter(withCard, RESOURCE_PLAYER, GIMLI).effectiveStats.corruptionPoints;
+    const legolasCp = getCharacter(withCard, RESOURCE_PLAYER, LEGOLAS).effectiveStats.corruptionPoints;
+    const attached = dispatch(dwarfHoldState(), attachActions(dwarfHoldState())[0].action);
+    // Once moved onto Legolas's Dagger, the 2 CP leave Gimli for Legolas.
+    expect(getCharacter(attached, RESOURCE_PLAYER, GIMLI).effectiveStats.corruptionPoints).toBe(gimliCp - 2);
+    expect(getCharacter(attached, RESOURCE_PLAYER, LEGOLAS).effectiveStats.corruptionPoints).toBe(legolasCp + 2);
+    expect(gimliCp).toBeGreaterThanOrEqual(2);
+  });
+
+  test('its 2 corruption points follow the weapon even when that weapon is not the one in use', () => {
+    let state = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.Organization,
+      recompute: true,
+      players: [
+        {
+          id: PLAYER_1,
+          companies: [{
+            site: BLUE_MOUNTAIN_DWARF_HOLD,
+            characters: [
+              { defId: GIMLI, items: [MAP_TO_MITHRIL] },
+              { defId: LEGOLAS, items: [GLAMDRING, DAGGER_OF_WESTERNESSE] },
+            ],
+          }],
+          hand: [],
+          siteDeck: [MINAS_TIRITH],
+        },
+        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [ARAGORN] }], hand: [], siteDeck: [MINAS_TIRITH] },
+      ],
+    });
+    state = setItemStatus(state, RESOURCE_PLAYER, GIMLI, MAP_TO_MITHRIL, CardStatus.Tapped);
+    const beforeCp = getCharacter(state, RESOURCE_PLAYER, LEGOLAS).effectiveStats.corruptionPoints;
+    const after = dispatch(state, attachActions(state)[0].action);
+    expect(getCharacter(after, RESOURCE_PLAYER, LEGOLAS).effectiveStats.corruptionPoints).toBe(beforeCp + 2);
+  });
 });

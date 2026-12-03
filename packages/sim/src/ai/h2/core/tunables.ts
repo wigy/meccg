@@ -206,6 +206,14 @@ export interface Tunables {
    */
   readonly travelNoTapShare: number;
   /**
+   * 1 prices plays behind a site's automatic attacks with the exact tap odds
+   * of `strike/plan`, net of the risk taken to keep the taps
+   * (`playsNetOfRisk`); 0 restores the old rule, which kept a tap only when a
+   * roll of 2 at −3 could not lose the strike. A temporary A/B switch for the
+   * head-to-head gate (`h2:all/exactTapOdds=0`); remove once decided.
+   */
+  readonly exactTapOdds: number;
+  /**
    * The share of a creature's plan contribution a *held* hazard is worth —
    * what `card-price` quotes for keeping it in hand, discarding it, or fetching
    * it from the sideboard.
@@ -774,6 +782,31 @@ export interface Tunables {
    */
   readonly generalInfluenceReserveRisky: number;
   /**
+   * The belief, as a probability weight, that the opponent holds a hazard
+   * rolling against the player's unused general influence (Muster Disperses,
+   * tw and le). `services/organization` charges each own faction in play its
+   * marshalling-point worth times P(2d6 + unused general influence < 11)
+   * times this weight, so keeping the pool free — stacking followers under
+   * direct influence instead — is priced once factions are out, rather than
+   * enforced by the flat reserve above.
+   *
+   * Small by default: like the reserve, protection is only worth what the
+   * opponent's deck makes it worth, and a head-to-head gate decides it.
+   */
+  readonly giExposureWeight: number;
+  /**
+   * TSD credited to a character played under another's direct influence
+   * rather than the general pool, when everything else prices the two the
+   * same. Free general influence is room for the next character drawn and the
+   * cushion against hazards that roll against it; the organization potential
+   * only sees the characters it can name, so without this a follower play and
+   * a general-influence play tied and the softmax took either at random —
+   * and the general pool filled up while leaders' direct influence sat idle.
+   * Any real cost the follower carries (a faction check the holder can no
+   * longer make) outweighs it.
+   */
+  readonly followerPlayTsd: number;
+  /**
    * What one Fallen-wizard stage point is worth, in TSD, beyond the
    * marshalling points the stage card happens to carry.
    *
@@ -819,6 +852,7 @@ export const DEFAULT_TUNABLES: Tunables = {
   deckPlanMinRate: 0.5,
   deckPlanKeepTsd: 0,
   travelNoTapShare: 0,
+  exactTapOdds: 1,
   heldHazardShare: 0.5,
   hazardTieBreak: 0,
   favouriteCharacterTsd: 2,
@@ -861,6 +895,8 @@ export const DEFAULT_TUNABLES: Tunables = {
   characterInPlayTsd: 1,
   generalInfluenceReserveSafe: 0,
   generalInfluenceReserveRisky: 0,
+  giExposureWeight: 0.25,
+  followerPlayTsd: 0.1,
   stagePointTsd: 0.5,
 };
 

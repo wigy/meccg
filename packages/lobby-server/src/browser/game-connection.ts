@@ -7,6 +7,7 @@
  * dies and the lobby relaunches it.
  */
 
+import { playedCardDefIdForPopup, showPlayedCardPopup } from './played-card-popup.js';
 import type { CardDefinitionId, CardInstanceId, ClientMessage, EvaluatedAction, GameAction, ServerMessage, StateMessage } from '@meccg/shared';
 import { buildAgentNames, buildCompanyNames, buildInstanceLookup, canonicalActionKey, describeAction, isMetaAction } from '@meccg/shared';
 import {
@@ -29,6 +30,7 @@ import { diceRollCaption, diceRollLogLine, diceRollNotification, isLegacyDiscard
 import { recordRollHistoryLine } from './roll-history.js';
 import { buildToolbarStatusText } from './render-toolbar-status.js';
 import { applyTapPreview } from './tap-preview.js';
+import { queueAction, hasPending, dropPending, resetUndoAllowance, reconcilePending } from './pending-action.js';
 
 // Forward-declared function references set by the lobby module to avoid
 // circular imports. The lobby module calls setLobbyCallbacks() at startup.
@@ -101,11 +103,33 @@ setAskAiSender((requestId: string, agent: string, mode: 'now' | 'last-move') => 
   appState.ws.send(JSON.stringify(msg));
 });
 
-/** Send a game action to the server. */
-export function sendAction(action: GameAction): void {
+/**
+ * The last state message rendered. Kept so an undo of a pending action can
+ * re-render the same decision (see `pending-action.ts`).
+ */
+let lastStateMsg: StateMessage | null = null;
+
+/** Whether the current game may hold actions in the undo window. */
+function undoWindowApplies(): boolean {
+  return lastStateMsg !== null
+    && !appState.replaying
+    && !appState.spectating
+    && appState.currentTutorialStep === null;
+}
+
+/** Guards shared by every send path. Returns `true` if sending is allowed. */
+function canSendAction(): boolean {
+  if (!appState.ws || appState.ws.readyState !== WebSocket.OPEN) return false;
+  if (awaitingResponse) return false; // Prevent double-sends before next state
+  if (hasPending()) return false; // Input is locked during the undo window
+  if (Date.now() < appState.autoPassInputLockUntil) return false; // See autoPassInputLockUntil doc.
+  return true;
+}
+
+/** Put an action on the wire: log line, socket send, `finished` handling. */
+function doSendAction(action: GameAction): void {
   if (!appState.ws || appState.ws.readyState !== WebSocket.OPEN) return;
-  if (awaitingResponse) return; // Prevent double-sends before next state
-  if (Date.now() < appState.autoPassInputLockUntil) return; // See autoPassInputLockUntil doc.
+  if (awaitingResponse) return;
   awaitingResponse = true;
 
   // Snapshot log entry count before adding action log line
@@ -122,6 +146,38 @@ export function sendAction(action: GameAction): void {
   }
 }
 
+/**
+ * Send a game action to the server. Player-chosen actions are held in the
+ * undo window first (see `pending-action.ts`), unless the window does not
+ * apply (replay, spectating, tutorial, setting off, exempt action, or the
+ * undo for this decision has been used).
+ */
+export function sendAction(action: GameAction): void {
+  if (!canSendAction()) return;
+  if (!undoWindowApplies()) {
+    doSendAction(action);
+    return;
+  }
+  const description = describeAction(action, cardPool, appState.lastInstanceLookup, appState.lastCompanyNames, appState.lastPlayerNames);
+  const result = queueAction(action, doSendAction, {
+    description,
+    onCancel: () => {
+      if (lastStateMsg) renderBoard(lastStateMsg);
+    },
+  });
+  // A held move must not be overtaken by an auto-pass on the same decision.
+  if (result === 'queued' && appState.autoPassTimer) {
+    clearTimeout(appState.autoPassTimer);
+    appState.autoPassTimer = null;
+  }
+}
+
+/** Send an action immediately, bypassing the undo window (auto-pass). */
+function sendActionNow(action: GameAction): void {
+  if (!canSendAction()) return;
+  doSendAction(action);
+}
+
 /** Disconnect from the game server and return to the lobby or connect form. */
 export function disconnect(): void {
   if (appState.replaying && replayExitFn) {
@@ -129,6 +185,8 @@ export function disconnect(): void {
     return;
   }
   appState.autoReconnect = false;
+  dropPending();
+  lastStateMsg = null;
   clearPlayerName();
   if (appState.ws) {
     appState.ws.close();
@@ -435,6 +493,22 @@ export function getAutoPassAction(legalActions: readonly EvaluatedAction[]): Gam
 }
 
 /**
+ * A Free Council corruption check that cannot fail whatever the roll
+ * (flagged `cannotFail` by the engine), or `null` if none is on offer.
+ *
+ * Such a check carries no decision — support taps and reactive plays cannot
+ * change its outcome and the engine resolves it without a support window —
+ * so the client declares it on the player's behalf, independent of the
+ * auto-pass toggle, sparing a click per safe character when wrapping up
+ * many companies (bug report a4886a38a7166660). Checks that can fail are
+ * always left to the player.
+ */
+export function getAutoCorruptionCheckAction(legalActions: readonly EvaluatedAction[]): GameAction | null {
+  const safe = legalActions.find(a => a.viable && a.action.type === 'corruption-check' && a.action.cannotFail === true);
+  return safe ? safe.action : null;
+}
+
+/**
  * Optional card plays / ability uses that auto-pass must never fire, even
  * when one is the player's lone viable action. Such a play is never forced:
  * when it is offered without a `pass` alongside, the game is waiting on the
@@ -476,6 +550,13 @@ export async function renderStateMessage(msg: StateMessage): Promise<void> {
   // state, so the outcome isn't spoiled while dice are still rolling.
   await waitForDice();
   clearAwaitingResponse();
+  // A new decision point: a held move survives only while it is still
+  // legal, and the player gets a fresh undo.
+  if (reconcilePending(msg.view.legalActions)) {
+    showNotification('Move no longer available', true);
+  }
+  resetUndoAllowance();
+  lastStateMsg = msg;
   appState.currentStateSeq = msg.view.stateSeq;
   appState.currentTurnNumber = msg.view.turnNumber;
   appState.currentPhase = msg.view.phaseState.phase;
@@ -536,6 +617,10 @@ export async function renderStateMessage(msg: StateMessage): Promise<void> {
         showNotification(desc, { cardPool, opponent: msg.view.opponent.name });
       }
     }
+    // Pop up the face of a card the opponent just played (e.g. a strike
+    // event such as Risky Blow) so its effect on the board is obvious.
+    const popupDefId = playedCardDefIdForPopup(msg.lastAction, msg.view.self.id as string, actionLookup, cardPool);
+    if (popupDefId) showPlayedCardPopup(popupDefId, cardPool);
     // A dedicated entry when a player picks a creature race (e.g. Two or
     // Three Tribes Present), so the opponent can see the choice clearly.
     if (msg.lastAction.type === 'play-hazard' && msg.lastAction.chosenCreatureRace) {
@@ -566,6 +651,40 @@ export async function renderStateMessage(msg: StateMessage): Promise<void> {
   if (msg.view.combat?.isCvCC) {
     appState.prevCombatAttackingPlayerId = msg.view.combat.attackingPlayerId;
   }
+  renderBoard(msg);
+  // Auto-pass: if exactly one real viable action, send it after a delay.
+  // A Free Council corruption check that cannot fail is declared the same
+  // way even with the toggle off (see getAutoCorruptionCheckAction).
+  // Roll actions are excluded — the player must press Roll themselves
+  // so the dice-roll moment is a deliberate choice.
+  if (appState.autoPassTimer) { clearTimeout(appState.autoPassTimer); appState.autoPassTimer = null; }
+  // A replay has no socket to act on, and its own transport drives the
+  // frames — an auto-pass timer here would only fight the playback clock.
+  if (!appState.replaying) {
+    const autoPassAction = getAutoCorruptionCheckAction(msg.view.legalActions)
+      ?? (localStorage.getItem(AUTO_PASS_KEY) === 'true' ? getAutoPassAction(msg.view.legalActions) : null);
+    if (autoPassAction) {
+      appState.autoPassTimer = setTimeout(() => {
+        appState.autoPassTimer = null;
+        sendActionNow(autoPassAction);
+        // A click already in flight toward the button auto-pass just
+        // pressed on the player's behalf would otherwise land on the
+        // freshly re-rendered next-phase button in the same screen
+        // position once the response arrives, silently skipping a phase.
+        // Hold off accepting further input for a beat so the player has
+        // time to see the board change before it reacts to their click.
+        appState.autoPassInputLockUntil = Date.now() + AUTO_PASS_INPUT_LOCK_MS;
+      }, 1500);
+    }
+  }
+}
+
+/**
+ * Render the board and action affordances for a state message. Split out of
+ * `renderStateMessage` so an undo can redraw the same decision without
+ * repeating the log lines and notifications of the state update.
+ */
+function renderBoard(msg: StateMessage): void {
   // Snapshot card positions before clearing DOM for FLIP animation
   snapshotPositions();
   // The tutorial panel renders FIRST: it depends only on the view, and
@@ -663,28 +782,6 @@ export async function renderStateMessage(msg: StateMessage): Promise<void> {
     setTargetingInstruction(CHOOSE_REVEALED_CARD_HINT);
   } else {
     clearSelectionState();
-  }
-  // Auto-pass: if exactly one real viable action, send it after a delay.
-  // Roll actions are excluded — the player must press Roll themselves
-  // so the dice-roll moment is a deliberate choice.
-  if (appState.autoPassTimer) { clearTimeout(appState.autoPassTimer); appState.autoPassTimer = null; }
-  // A replay has no socket to act on, and its own transport drives the
-  // frames — an auto-pass timer here would only fight the playback clock.
-  if (!appState.replaying && localStorage.getItem(AUTO_PASS_KEY) === 'true') {
-    const autoPassAction = getAutoPassAction(msg.view.legalActions);
-    if (autoPassAction) {
-      appState.autoPassTimer = setTimeout(() => {
-        appState.autoPassTimer = null;
-        sendAction(autoPassAction);
-        // A click already in flight toward the button auto-pass just
-        // pressed on the player's behalf would otherwise land on the
-        // freshly re-rendered next-phase button in the same screen
-        // position once the response arrives, silently skipping a phase.
-        // Hold off accepting further input for a beat so the player has
-        // time to see the board change before it reacts to their click.
-        appState.autoPassInputLockUntil = Date.now() + AUTO_PASS_INPUT_LOCK_MS;
-      }, 1500);
-    }
   }
 }
 
@@ -887,6 +984,8 @@ export function connect(name: string): void {
   };
 
   appState.ws.onclose = () => {
+    // A held move was never sent; drop it rather than send it to a new socket.
+    dropPending();
     if (appState.autoReconnect) {
       if (appState.spectating) {
         // A spectator has no player slot to rejoin: the game ended (server

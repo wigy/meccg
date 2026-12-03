@@ -1,5 +1,134 @@
 # Changelog
 
+## 0.252.0 — 2026-12-03
+
+Known to an Ounce Sets Its Trap
+
+### Cards
+
+- Known to an Ounce (td-39) certified: a hazard permanent-event played on a hoard site or on an at-home Dragon manifestation; any item played at the site (or at the Dragon's lair) forces the company to face all of the site's automatic-attacks again (#3603)
+
+### Game Engine
+
+- Hazard site targets can now also target in-play permanent-events (`orPermanentEvent`), with per-target duplication limits (#3603)
+- Site item traps generalised: Troll-purse specifics (prowess bonus, prisoner taking, Orc/Troll automatic-attack requirement) are now opt-in fields; traps on a Dragon at-home card match its lair site (#3603)
+- Traps attached to a permanent-event are discarded when their target manifestation leaves play (#3603)
+
+### Documentation
+
+- README project status and card test progress refreshed
+
+## 0.251.0 — 2026-12-03
+
+The Apprentice Learns to Prune
+
+### Game Engine
+
+- My Precious (dm-29): the -1 kill marshalling point is now scored for the player who eliminates him (#3599)
+
+### AI/Simulation
+
+- The apprentice network now receives Heuristics 1's per-candidate prior as an input (#3600)
+- New `target-noise` tool measures the test-retest reliability of a search's root statistics; the noise probe shows flat 64 rollouts with sampled-heuristic playouts as the most reliable teacher per second (#3600)
+- Cheap outcome games export value-only samples used to train the value and auxiliary heads, curbing value-head overfitting (searched holdout sign accuracy 54% -> 66%) (#3601)
+- A ranker agent can now choose and order the Monte Carlo root shortlist, letting the apprentice act as a root pruner (#3602)
+- Experiment records: cleaner targets gate at -89 Elo vs Heuristics 1; apprentice as root pruner gates at -97 Elo; Heuristics 1 tie-ordering control +27 Elo, inconclusive (#3600, #3602)
+
+### Documentation
+
+- README project status and card test progress refreshed
+
+## 0.250.0 — 2026-12-02
+
+Waiting Shadow Falls
+
+### Cards
+
+- Waiting Shadow (le-147) certified: taps an untapped Orc, Troll or Man of the defender's choice in the target company, or any one character while Doors of Night is in play (#3598)
+
+### Game Engine
+
+- New `company-tap-one-character` hazard short-event effect, reusing the Stench of Mordor tap-one-character resolution with an optional per-character filter (#3598)
+- Company play-target filters gain `target.untappedRaces` and `inPlay` context, so race- and Doors of Night-conditional company targeting is expressed in the DSL (#3598)
+
+### Documentation
+
+- README project status and card test progress refreshed
+
+## 0.249.0 — 2026-12-02
+
+Smarter Influence and Click-to-Target Events
+
+### Web Client
+
+- Character-targeted short events (e.g. Gifts as Given of Old) are played by selecting the card and clicking the highlighted character, so non-unique characters such as Orc Captains can be told apart (#3597)
+- Remaining target menus disambiguate duplicate character names by controller, company site or position (#3597)
+
+### AI
+
+- Both AIs play and stack characters under leaders' spare direct influence, keeping general influence free for new characters and against Muster Disperses (#3596)
+
+## 0.248.0 — 2026-12-02
+
+Move Previews, Undo Window and Sharper Search
+
+### Web Client
+
+- Map shows the possible moves of the selected company in every phase, not only when planning movement (#3586)
+- Chosen moves get a 2-second undo window before they are committed (#3585)
+- Cards the opponent plays pop up face-up so they are not missed (#3569)
+- Strider → Aragorn II manifestation swap is clickable from the hand (#3578)
+- Horn of Defiance "face all strikes" choice and Alatar's haven Join Attack are offered as combat-view buttons (#3574, #3552)
+- Hazard player can pick the surviving opponent company on a failed forced join instead of freezing the game (#3576)
+- Play-option hazard choices name the chosen card (Returned Beyond All Hope), and company-targeted granted actions are labelled by company (Dwar the Ringwraith) (#3580, #3555)
+- Trouble on All Borders shows a faction badge while in play (#3556)
+
+### Game Engine
+
+- Free Council corruption checks that cannot fail are resolved automatically (#3568)
+- A second leader can no longer join a company with planned movement at a haven (#3563)
+- Starting item draft enforces the per-character duplication limit (#3560)
+- Combat vs. combat-company (CvCC) no longer deadlocks when an attacker leaves before strike assignment (#3561)
+- Multi-pick fetches (Longbottom Leaf, Dwarven Ring) end once no eligible card remains (#3577)
+- Hazards played from hand can only modify attacks during the movement/hazard phase (#3583)
+- Granted-action untaps (Cram) respect Fireworks' skip-next-untap (#3559)
+
+### Cards
+
+- Bring Our Curses Home (dm-48) implemented as a combat-window hazard (#3553)
+- Little Snuffler denies Concealment and other scout resources in combat and M/H, not only in the site phase (#3584)
+- Pûkel-men alternate keying uses Ruins & Lairs sites in the named regions (#3582)
+- Ringil restore gives +5 prowess to any bearer and Reforging stays with the item (#3579)
+- Left Behind is no longer playable outside an attack (#3573)
+- Many Sorrows Befall and similar chain-cancel short-events are limited to the opponent's M/H phase (#3572)
+- Fortress of Isen / Towers bar other Fallen-wizards from the Wizardhaven site (#3571)
+- Pick-pocket (tw-80) gains its missing combat effects (#3566)
+- More Alert than Most strike reduction applies per Assassin attack, so Concealment no longer cancels all of them (#3565)
+- Many Foes He Fought is no longer offered as a no-op short event (#3558)
+- Fireworks is playable at Minas Tirith while The White Tree is in play (#3557)
+- Wizard's Test is playable by Fallen-wizard avatars (#3554)
+- Palantír of Osgiliath can discard Nazgûl played as permanent-events (#3551)
+- Map to Mithril and other item-attached events count their corruption points (#3550)
+
+### Card Certification
+
+- Certified Seize Prisoners (le-227), Padding Feet (as-96), Kill All But NOT the Halflings (le-201), Waylaid, Wounded, and Orc-dragged (dm-99), Orc Sniffler (le-33), Giant (le-74) and Pick-pocket (tw-80) (#3588–#3594)
+
+### AI / Simulation
+
+- Monte-Carlo agent gains heuristic rollout policies (+51 Elo) (#3587)
+- Sequential Halving root allocation gives +48 Elo at equal budget; a decomposed root search was tried and rejected at -78 Elo (#3570, #3575)
+- New `scale` tool prices a budget doubling in Elo: the first rollout doubling is worth about +25 Elo, the second nothing (#3564)
+- PIMC diagnostics measure leaf correlation, bias and disambiguation (#3548)
+- Expert-iteration apprentice pipeline (data, trainer, inference); generation 0 gates at -368 Elo vs. Heuristics 1 (#3595)
+- Heuristics 2 prices plays behind automatic attacks by exact tap odds using a combat outcome calculator (#3549)
+- Heuristic AI stops looping return-to-hand/replay on its own command cards, leaves havens with nothing left to do, and picks better Trouble on All Borders targets (#3581, #3567, #3556)
+- Wrapped Heuristics 1 state is reset between games in the MC and noisy agents (#3562)
+
+### Documentation
+
+- README project status and card/rule test matrices refreshed
+
 ## 0.247.0 — 2026-12-01
 
 Unread Mail Count for Dashboards
