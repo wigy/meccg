@@ -23,6 +23,9 @@ an architecture constant.
   candidate join the candidate's features. The targets are still playout
   values, so the net learns where the heuristic is wrong rather than
   copying it.
+- **Value-only samples** (no candidates, `q: []`) from cheap outcome games
+  train the value and auxiliary heads only; the Q loss averages over the
+  rows that have targets.
 - **Generations aggregate**: `--data` takes several files, and `--init`
   warm-starts from earlier weights instead of training from scratch.
 
@@ -39,7 +42,7 @@ Usage:
   python3 train_exit.py --data exit.jsonl [--data older.jsonl ...] --out apprentice.json
     [--init previous.json] [--epochs 8] [--batch 64] [--lr 1e-3] [--holdout 0.2]
     [--seed 0] [--dims full|mini|large] [--value-weight 0.5] [--aux-weight 0.1]
-    [--rank-weight 1.0]
+    [--rank-weight 1.0] [--weight-decay 0]
 """
 
 import argparse
@@ -180,7 +183,8 @@ def load_dataset(paths):
 def collate(batch, global_width, prior_width):
     size = len(batch)
     max_e = max(1, max(len(d["entities"]) for d, _, _ in batch))
-    max_c = max(len(d["candidates"]) for d, _, _ in batch)
+    # Value-only samples carry no candidates; keep one padded column.
+    max_c = max(1, max(len(d.get("candidates", [])) for d, _, _ in batch))
     glob = torch.zeros(size, global_width)
     entities = torch.zeros(size, max_e, ENTITY_WIDTH)
     entity_mask = torch.zeros(size, max_e)
@@ -196,12 +200,13 @@ def collate(batch, global_width, prior_width):
             ents = torch.tensor(d["entities"])
             entities[i, : ents.shape[0]] = ents
             entity_mask[i, : ents.shape[0]] = 1.0
-        cands = torch.tensor(d["candidates"])
-        candidates[i, : cands.shape[0]] = cands
-        if prior_width:
+        if d.get("candidates"):
+            cands = torch.tensor(d["candidates"])
+            candidates[i, : cands.shape[0]] = cands
+        if prior_width and d.get("prior"):
             p = torch.tensor(d["prior"])
             prior[i, : p.shape[0]] = p
-        total = sum(count for _, _, count in d["q"])
+        total = sum(count for _, _, count in d["q"]) or 1
         for index, mean, count in d["q"]:
             target[i, index] = max(-1.0, min(1.0, mean / Q_SCALE))
             weight[i, index] = count / total
@@ -211,12 +216,17 @@ def collate(batch, global_width, prior_width):
 
 
 def q_losses(q, target, weight):
-    """(plain, centred) count-weighted squared errors, mean over decisions."""
+    """(plain, centred) count-weighted squared errors, mean over the
+    decisions that have Q targets (value-only samples have none)."""
+    has_q = weight.sum(dim=1) > 0
+    if not bool(has_q.any()):
+        zero = q.sum() * 0.0
+        return zero, zero
     plain = (weight * (q - target) ** 2).sum(dim=1)
     q_mean = (weight * q).sum(dim=1, keepdim=True)
     t_mean = (weight * target).sum(dim=1, keepdim=True)
     centred = (weight * ((q - q_mean) - (target - t_mean)) ** 2).sum(dim=1)
-    return plain.mean(), centred.mean()
+    return plain[has_q].mean(), centred[has_q].mean()
 
 
 def evaluate(net, examples, global_width, prior_width, batch_size):
@@ -230,6 +240,9 @@ def evaluate(net, examples, global_width, prior_width, batch_size):
     sq_err = weight_sum = 0.0
     pairs = agree = top_n = top_hit = h1_hit = 0
     value_hit = value_n = 0
+    value_sq = 0.0
+    value_rows = 0
+    searched_hit = searched_n = 0
     with torch.no_grad():
         for start in range(0, len(examples), batch_size):
             batch = examples[start : start + batch_size]
@@ -237,6 +250,8 @@ def evaluate(net, examples, global_width, prior_width, batch_size):
             q, v, _ = net(glob, ents, emask, cands, prior)
             sq_err += float((weight * (q - target) ** 2).sum()) * Q_SCALE ** 2
             weight_sum += float(weight.sum())
+            value_sq += float(((v - value) ** 2).sum())
+            value_rows += len(batch)
             for i, (d, z, _) in enumerate(batch):
                 searched = [(index, mean) for index, mean, _ in d["q"]]
                 if len({mean for _, mean in searched}) > 1:
@@ -257,6 +272,9 @@ def evaluate(net, examples, global_width, prior_width, batch_size):
                 if z != 0:
                     value_n += 1
                     value_hit += int((float(v[i]) > 0) == (z > 0))
+                    if d["q"]:
+                        searched_n += 1
+                        searched_hit += int((float(v[i]) > 0) == (z > 0))
     net.train()
     return {
         "q_rmse_tsd": math.sqrt(sq_err / max(weight_sum, 1e-9)),
@@ -266,6 +284,8 @@ def evaluate(net, examples, global_width, prior_width, batch_size):
         "informative": top_n,
         "h1_top1_best": h1_hit / top_n if top_n and prior_width else float("nan"),
         "value_sign": value_hit / value_n if value_n else float("nan"),
+        "value_mse": value_sq / value_rows if value_rows else float("nan"),
+        "value_sign_searched": searched_hit / searched_n if searched_n else float("nan"),
     }
 
 
@@ -300,6 +320,7 @@ def main():
     parser.add_argument("--value-weight", type=float, default=0.5)
     parser.add_argument("--aux-weight", type=float, default=0.1)
     parser.add_argument("--rank-weight", type=float, default=1.0)
+    parser.add_argument("--weight-decay", type=float, default=0.0)
     args = parser.parse_args()
 
     random.seed(args.seed)
@@ -308,8 +329,15 @@ def main():
     if not examples:
         raise SystemExit("no usable decisions (no completed games?)")
     games = sorted({d["game"] for d, _, _ in examples})
-    random.shuffle(games)
-    held = set(games[: max(1, int(len(games) * args.holdout))]) if len(games) > 1 else set()
+    # Hold out the same games of each file whatever else is loaded, so adding
+    # a file (say, value-only outcome games) leaves the other files' holdout
+    # unchanged and runs stay comparable.
+    held = set()
+    for file_index in sorted({g // 1_000_000 for g in games}):
+        in_file = [g for g in games if g // 1_000_000 == file_index]
+        random.Random(args.seed * 1009 + file_index).shuffle(in_file)
+        if len(in_file) > 1:
+            held.update(in_file[: max(1, int(len(in_file) * args.holdout))])
     train = [e for e in examples if e[0]["game"] not in held]
     test = [e for e in examples if e[0]["game"] in held]
     global_width = header["globalWidth"]
@@ -320,11 +348,12 @@ def main():
     if args.init:
         load_init(net, args.init)
     params = sum(p.numel() for p in net.parameters())
-    print(f"data: {len(examples)} decisions from {len(games)} games "
+    value_only = sum(1 for d, _, _ in examples if not d["q"])
+    print(f"data: {len(examples)} decisions ({value_only} value-only) from {len(games)} games "
           f"({len(train)} train / {len(test)} holdout); net '{args.dims}', {params} parameters, "
           f"prior width {prior_width}")
 
-    optimizer = torch.optim.Adam(net.parameters(), lr=args.lr)
+    optimizer = torch.optim.Adam(net.parameters(), lr=args.lr, weight_decay=args.weight_decay)
     for epoch in range(args.epochs):
         random.shuffle(train)
         totals = [0.0, 0.0, 0.0, 0.0]
@@ -349,14 +378,14 @@ def main():
             m = evaluate(net, test, global_width, prior_width, args.batch)
             line += (f" | holdout q-rmse {m['q_rmse_tsd']:.2f} TSD, pair order {m['pair_order']:.3f} "
                      f"({m['pairs']}), top-1 best {m['top1_best']:.3f} ({m['informative']}), "
-                     f"value sign {m['value_sign']:.3f}")
+                     f"value sign {m['value_sign']:.3f} (searched {m['value_sign_searched']:.3f}), value mse {m['value_mse']:.3f}")
             if prior_width:
                 line += f", H1 pick top-1 {m['h1_top1_best']:.3f}"
         print(f"epoch {epoch + 1}/{args.epochs}: {line}")
 
     # Self-test: a few real examples and this network's outputs on them.
     net.eval()
-    picks = (test or train)[:3]
+    picks = [e for e in (test or train) if e[0]["q"]][:3]
     self_test = []
     with torch.no_grad():
         for d, _, _ in picks:
