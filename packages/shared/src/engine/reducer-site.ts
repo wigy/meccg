@@ -1862,12 +1862,44 @@ function handleSiteAutomaticAttacks(
 }
 
 /**
- * Troll-purse (dm-95): when an item is played at a site bearing an opponent's
- * Troll-purse, the company must face all the site's automatic-attacks again.
- * If such a trap exists at the active company's site, initiate the first
- * re-faced attack and enter the `troll-purse-attacks` site sub-step; the rest
- * are sequenced by {@link handleSiteTrollPurseAttacks}. Returns null if no
- * trap is bound to the company's current site.
+ * The in-play `site-item-trap` host (either player's) trapping the site
+ * `siteDef`, if any:
+ * - Troll-purse (dm-95) / Known to an Ounce (td-39) played on a site — bound
+ *   via `attachedToSite` to that site definition;
+ * - Known to an Ounce played on a Dragon at-home manifestation — bound via
+ *   `attachedTo` to the at-home card, trapping that Dragon's lair (the site
+ *   whose `lairOf` matches the at-home card's `manifestId`).
+ */
+function findSiteItemTrap(
+  state: GameState,
+  siteDef: import('../types/cards.js').SiteCard,
+): { hostInstanceId: CardInstanceId; effect: import('../types/effects.js').SiteItemTrapEffect } | null {
+  const lairOf = (siteDef as { lairOf?: string }).lairOf;
+  for (const p of state.players) {
+    for (const card of p.cardsInPlay) {
+      const effect = findCardEffect(defById(state, card.definitionId), 'site-item-trap');
+      if (!effect) continue;
+      if (card.attachedToSite === siteDef.id) return { hostInstanceId: card.instanceId, effect };
+      if (card.attachedTo !== undefined && lairOf !== undefined) {
+        const target = state.players.flatMap(q => q.cardsInPlay).find(c => c.instanceId === card.attachedTo);
+        const targetDef = target ? defById(state, target.definitionId) : undefined;
+        if (targetDef && (targetDef as { manifestId?: string }).manifestId === lairOf
+          && getCardEffects(targetDef).some(e => e.type === 'dragon-at-home')) {
+          return { hostInstanceId: card.instanceId, effect };
+        }
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Troll-purse (dm-95) / Known to an Ounce (td-39): when any item is played at
+ * a trapped site, the company must face all the site's automatic-attacks
+ * again. If such a trap exists at the active company's site, initiate the
+ * first re-faced attack and enter the `troll-purse-attacks` site sub-step; the
+ * rest are sequenced by {@link handleSiteTrollPurseAttacks}. Returns null if
+ * no trap applies to the company's current site.
  */
 function maybeTriggerSiteItemTrap(
   state: GameState,
@@ -1877,32 +1909,23 @@ function maybeTriggerSiteItemTrap(
   const player = state.players[playerIndex];
   const company = player.companies[companyIndex];
   if (!company?.currentSite) return null;
-  const siteDefId = company.currentSite.definitionId;
-  const siteDef = defById(state, siteDefId);
+  const siteDef = defById(state, company.currentSite.definitionId);
   if (!siteDef || !isSiteCard(siteDef)) return null;
   const autoAttacks = getActiveAutoAttacks(state, siteDef, company.currentSite.instanceId);
   if (autoAttacks.length === 0) return null;
 
-  // Find an opponent's Troll-purse attached to this site's location.
-  const opponent = state.players[1 - playerIndex];
-  let hostInstanceId: CardInstanceId | undefined;
-  let prowessBonus = 0;
-  for (const card of opponent.cardsInPlay) {
-    if (card.attachedToSite !== siteDefId) continue;
-    const def = defById(state, card.definitionId);
-    const eff = findCardEffect(def, 'site-item-trap');
-    if (eff) {
-      hostInstanceId = card.instanceId;
-      prowessBonus = eff.prowessBonus;
-      break;
-    }
-  }
-  if (!hostInstanceId) return null;
+  const trap = findSiteItemTrap(state, siteDef);
+  if (!trap) return null;
+  const hostInstanceId = trap.hostInstanceId;
+  const prowessBonus = trap.effect.prowessBonus ?? 0;
+  const hostName = resolveDef(state, hostInstanceId)?.name ?? 'site-item-trap';
 
-  logDetail(`Troll-purse: item played at ${siteDef.name} — company re-faces ${autoAttacks.length} automatic-attack(s) at +${prowessBonus} prowess`);
+  logDetail(`${hostName}: item played at ${siteDef.name} — company re-faces ${autoAttacks.length} automatic-attack(s) at +${prowessBonus} prowess${trap.effect.takesPrisoner ? ' (prisoner on success)' : ''}`);
   const combat = buildSiteRepeatedAttackCombat(state, company, siteDef, autoAttacks[0], 0, {
     prowessBonus,
-    trollPursePrisoner: { hostInstanceId, siteInstanceId: company.currentSite.instanceId },
+    ...(trap.effect.takesPrisoner
+      ? { trollPursePrisoner: { hostInstanceId, siteInstanceId: company.currentSite.instanceId } }
+      : {}),
   });
   const siteState = requirePhaseState(state, Phase.Site);
   return {
@@ -1950,9 +1973,12 @@ function handleSiteTrollPurseAttacks(
 
   const aa = autoAttacks[reface.resolved];
   logDetail(`Troll-purse: re-facing automatic-attack ${reface.resolved + 1}/${autoAttacks.length} (+${reface.prowessBonus} prowess)`);
+  const takesPrisoner = findCardEffect(resolveDef(state, reface.hostInstanceId), 'site-item-trap')?.takesPrisoner === true;
   const combat = buildSiteRepeatedAttackCombat(state, company, siteDef as import('../types/cards.js').SiteCard, aa, reface.resolved, {
     prowessBonus: reface.prowessBonus,
-    trollPursePrisoner: { hostInstanceId: reface.hostInstanceId, siteInstanceId: company.currentSite!.instanceId },
+    ...(takesPrisoner
+      ? { trollPursePrisoner: { hostInstanceId: reface.hostInstanceId, siteInstanceId: company.currentSite!.instanceId } }
+      : {}),
   });
   return {
     state: {
@@ -3594,8 +3620,8 @@ export function handleSitePlayHeroResource(
   // play is "playing a stage card" just as much as a stage permanent-event is.
   afterAttach = fireStageCardPlayedTriggers(afterAttach, playerIndex, def);
 
-  // Troll-purse (dm-95): playing an item at a site bearing an opponent's
-  // Troll-purse forces the company to re-face all the site's automatic-attacks
+  // Troll-purse (dm-95) / Known to an Ounce (td-39): playing an item at a
+  // trapped site forces the company to re-face all the site's automatic-attacks
   // (+3 prowess, prisoner-on-success). If triggered, the first re-faced attack
   // is initiated now and the site enters the 'troll-purse-attacks' sub-step.
   if (isItem) {

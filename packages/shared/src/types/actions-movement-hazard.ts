@@ -162,6 +162,13 @@ export interface PlayHazardAction {
    */
   readonly targetNazgulInstanceId?: CardInstanceId;
   /**
+   * For a site-targeting hazard permanent-event with a `play-target`
+   * `orPermanentEvent` alternative (Known to an Ounce td-39: "or on a Dragon
+   * at home manifestation"), the in-play permanent-event instance (either
+   * player's) the card is played on. Bound via `CardInPlay.attachedTo`.
+   */
+  readonly targetPermanentEventInstanceId?: CardInstanceId;
+  /**
    * For hazard short-events with a creature-race-choice effect (e.g. Two
    * or Three Tribes Present), the race the player announced when playing.
    */

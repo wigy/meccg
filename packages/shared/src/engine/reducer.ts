@@ -72,7 +72,7 @@ function postReduce(state: GameState, prevState?: GameState): GameState {
   // cascade so a cascade-swept at-home is caught too.
   const afterCascade = applyManifestationCascade(afterLeaves);
   const afterHoardInversion = prevState ? invertHoardedDragons(prevState, afterCascade) : afterCascade;
-  const swept = sweepAllyBoundItems(sweepTapAtSiteItems(sweepKeywordReplaced(sweepProhibitedCompanyEvents(sweepDiscardSelfWhenCompany(sweepReturnSelfToHandWhen(sweepDiscardSelfWhen(sweepGreatHuntDiscards(sweepFallenWizardSpecific(sweepNoBetterUseCaptures(sweepPressGang(sweepSetAside(discardOrphanedLongEventAttachedEvents(discardOrphanedFactionAttachedEvents(discardOrphanedStoredAttachedEvents(discardOrphanedItemAttachedEvents(discardOrphanedConvertedAllyEvents(discardOrphanedAgentAttachedEvents(discardOrphanedSiteAttachedEvents(discardOrphanedControlledFactions(discardOrphanedHoards(afterHoardInversion)))))))))))))))))))));
+  const swept = sweepAllyBoundItems(sweepTapAtSiteItems(sweepKeywordReplaced(sweepProhibitedCompanyEvents(sweepDiscardSelfWhenCompany(sweepReturnSelfToHandWhen(sweepDiscardSelfWhen(sweepGreatHuntDiscards(sweepFallenWizardSpecific(sweepNoBetterUseCaptures(sweepPressGang(sweepSetAside(discardOrphanedLongEventAttachedEvents(discardOrphanedFactionAttachedEvents(discardOrphanedPermanentEventAttachedTraps(discardOrphanedStoredAttachedEvents(discardOrphanedItemAttachedEvents(discardOrphanedConvertedAllyEvents(discardOrphanedAgentAttachedEvents(discardOrphanedSiteAttachedEvents(discardOrphanedControlledFactions(discardOrphanedHoards(afterHoardInversion))))))))))))))))))))));
   // The Will of Sauron (tw-100): when the card retaining hazard long-events left
   // play this step, every hazard long-event goes with it. Runs *after* the
   // single-state sweeps so a retainer discarded by its own `discard-self-when`
@@ -150,7 +150,7 @@ function postReduce(state: GameState, prevState?: GameState): GameState {
 
 export type { ReducerResult } from './reducer-utils.js';
 import type { ReducerResult } from './reducer-utils.js';
-import { handleFetchFromPile, resolvePendingEffect, discardOrphanedControlledFactions, discardOrphanedSiteAttachedEvents, discardOrphanedAgentAttachedEvents, discardOrphanedConvertedAllyEvents, discardOrphanedItemAttachedEvents, discardOrphanedFactionAttachedEvents, discardOrphanedStoredAttachedEvents, sweepProhibitedCompanyEvents, sweepTapAtSiteItems } from './reducer-utils.js';
+import { handleFetchFromPile, resolvePendingEffect, discardOrphanedControlledFactions, discardOrphanedSiteAttachedEvents, discardOrphanedAgentAttachedEvents, discardOrphanedConvertedAllyEvents, discardOrphanedItemAttachedEvents, discardOrphanedFactionAttachedEvents, discardOrphanedPermanentEventAttachedTraps, discardOrphanedStoredAttachedEvents, sweepProhibitedCompanyEvents, sweepTapAtSiteItems } from './reducer-utils.js';
 import { applyTapDiscardInPlay } from './short-event-discard.js';
 import { applyTapTakeItem } from './tap-take-item.js';
 import { recordCardPlayed } from './card-play-prohibition.js';

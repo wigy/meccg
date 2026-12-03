@@ -7206,6 +7206,36 @@ export function discardOrphanedFactionAttachedEvents(state: GameState): GameStat
 }
 
 /**
+ * Discard `site-item-trap` permanent events bound to an in-play
+ * permanent-event (`CardInPlay.attachedTo`) once that target has left play.
+ * Known to an Ounce (td-39) played on a Dragon at-home manifestation:
+ * "Discard this card when the associated … Dragon manifestation leaves play."
+ * (The site-bound mode is covered by {@link discardOrphanedSiteAttachedEvents}.)
+ */
+export function discardOrphanedPermanentEventAttachedTraps(state: GameState): GameState {
+  const inPlayIds = new Set<string>();
+  for (const p of state.players) {
+    for (const c of p.cardsInPlay) inPlayIds.add(c.instanceId as string);
+  }
+  const { state: next, removedInstanceIds } = discardCardsInPlayWhere(
+    state,
+    card => card.attachedTo !== undefined
+      && !inPlayIds.has(card.attachedTo as string)
+      && hasCardEffect(defById(state, card.definitionId), 'site-item-trap'),
+    card => {
+      const def = state.cardPool[card.definitionId];
+      logDetail(`site-item-trap: discarding "${def?.name ?? card.definitionId}" — target permanent-event ${card.attachedTo as string} left play`);
+    },
+  );
+  if (removedInstanceIds.length === 0) return state;
+  const removedSources = new Set(removedInstanceIds.map(id => id as string));
+  return {
+    ...next,
+    activeConstraints: next.activeConstraints.filter(c => !removedSources.has(c.source as string)),
+  };
+}
+
+/**
  * Discard permanent events placed "with" a stored card
  * ({@link CardInPlay.attachedToStored} — Wizard's Trove wh-85
  * `storage-site-transfer` mode) once the stored card is no longer in the
