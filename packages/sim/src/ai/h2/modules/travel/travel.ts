@@ -61,7 +61,8 @@ import { computeBeliefs } from '../../services/beliefs.js';
 import type { Beliefs } from '../../services/beliefs.js';
 import { automaticAttacksOf, computeDefence } from '../../services/defence.js';
 import { rosterOf } from '../../services/strike/prowess.js';
-import { untappedAfterAttacks } from '../../services/strike/taps.js';
+import type { AttackProfile } from '../../services/strike/sequence.js';
+import { likelyTaps, playsNetOfRisk, untappedAfterAttacks } from '../../services/strike/taps.js';
 import { computeReach } from '../../services/reach.js';
 import { computeDrawValue } from '../../services/draw-value.js';
 import type { SiteExposure } from '../../services/exposure.js';
@@ -105,7 +106,50 @@ interface Destination {
   readonly tapsAvailable: number;
 }
 
-export { untappedAfterAttacks };
+/** Certainty of exactly `taps` taps. */
+function certainTaps(taps: number): readonly number[] {
+  const odds = new Array<number>(Math.max(0, taps) + 1).fill(0);
+  odds[Math.max(0, taps)] = 1;
+  return odds;
+}
+
+/**
+ * What `playable` is worth to a company that must face `attacks` first, with at
+ * most `cap` taps to spend: the plays net of the extra risk the defence takes
+ * to keep taps for them (`playsNetOfRisk`), and the odds of the taps left.
+ * With no attacks it is the first `cap` cards, for certain.
+ *
+ * The harm of facing the attacks *at all* is not in here — the callers charge
+ * it separately with `Defence.harmFrom`, on the same scale.
+ */
+function playsBehind(
+  context: ModuleContext,
+  company: { readonly characters: readonly CardInstanceId[] } | undefined,
+  attacks: readonly AttackProfile[],
+  cap: number,
+  playable: readonly PlayableCard[],
+): { readonly credited: number; readonly odds: readonly number[] } {
+  const taps = Math.max(0, cap);
+  if (company === undefined || attacks.length === 0) {
+    return { credited: tsdOf(playable.slice(0, taps)), odds: certainTaps(taps) };
+  }
+  if (context.tunables.exactTapOdds === 0) {
+    const left = Math.min(taps, untappedAfterAttacks(
+      rosterOf(company, context.view.self.characters, context.cardPool), attacks));
+    return { credited: tsdOf(playable.slice(0, left)), odds: certainTaps(left) };
+  }
+  const playValues = Array.from({ length: taps + 1 }, (_, k) => tsdOf(playable.slice(0, k)));
+  const defence = computeDefence(context.view, context.cardPool, context.standing, context.tunables);
+  return playsNetOfRisk(
+    rosterOf(company, context.view.self.characters, context.cardPool),
+    attacks, context.cardPool, playValues, defence.harmOf,
+  );
+}
+
+/** Total TSD of a run of playable cards. */
+function tsdOf(cards: readonly PlayableCard[]): number {
+  return cards.reduce((sum, c) => sum + c.tsd, 0);
+}
 
 /** The window a card is played in once its company stands on the site. */
 const SITE_WINDOW = windowOf({ phaseState: { phase: Phase.Site }, activePlayer: 'self' }, 'self');
@@ -410,8 +454,16 @@ function routed(
  * cross no region at all — is the part of
  * every move's crossing that staying cannot save, and it is not charged. What
  * is still charged is each route's crossing *beyond* the cheapest exit, which
- * is the real difference between one way out and another. Zero at a haven,
- * and at an untapped site the company can still work.
+ * is the real difference between one way out and another. Zero at an untapped
+ * site the company can still work.
+ *
+ * A haven is spent in the same way once it has nothing left to do for the
+ * company: nobody aboard is wounded, so staying heals no one, and nothing in
+ * hand is playable there. It was exempt outright, and a healthy company with
+ * a Scroll of Isildur in hand sat at Edhellond from turn 15 to turn 23 of
+ * game mwqhmpk2-y4ho5m — the trip to Tolfalas, one movement away, priced a
+ * hair below staying by its three region crossings and the site's automatic
+ * attack, every turn. A haven that still heals or plays is charged in full.
  *
  * An untapped site whose own automatic attacks would leave nobody untapped
  * (`nobodyLeftToPlay`) is spent for this company in the same way: entering
@@ -428,10 +480,14 @@ function spentSiteExitCost(
   const company = context.view.self.companies.find(c => (c.id as string) === companyId);
   const origin = company?.currentSite;
   if (!company || !origin) return 0;
-  if (origin.status === CardStatus.Untapped && !nobodyLeftToPlay) return 0;
   const originId = origin.definitionId as string;
   const originDef = context.cardPool[originId] as unknown as { siteType?: string; name?: string } | undefined;
-  if (!originDef || originDef.siteType === 'haven') return 0;
+  if (!originDef) return 0;
+  if (originDef.siteType === 'haven') {
+    if (!idleAtHaven(context, companyId, originId)) return 0;
+  } else if (origin.status === CardStatus.Untapped && !nobodyLeftToPlay) {
+    return 0;
+  }
 
   const exposure = computeExposure(context.view, context.cardPool);
   const reach = computeReach(context.cardPool);
@@ -457,6 +513,22 @@ function spentSiteExitCost(
 }
 
 /**
+ * Whether a company standing at a haven has no reason to stay there: nobody
+ * aboard is wounded (a haven heals only those who stay) and nothing in hand is
+ * playable at the haven itself. See `spentSiteExitCost`.
+ */
+function idleAtHaven(context: ModuleContext, companyId: string, havenDefinitionId: string): boolean {
+  const company = context.view.self.companies.find(c => (c.id as string) === companyId);
+  if (!company) return false;
+  const wounded = company.characters.some(id => {
+    const ch = context.view.self.characters[id];
+    return ch !== undefined && ch.status !== CardStatus.Untapped && ch.status !== CardStatus.Tapped;
+  });
+  if (wounded) return false;
+  return playableAt(context, havenDefinitionId, companyId).length === 0;
+}
+
+/**
  * The arithmetic of one destination, separated from the evaluation of it.
  *
  * `cancel-movement` needs exactly this number with the sign flipped —
@@ -475,20 +547,16 @@ function destinationValue(context: ModuleContext, destination: Destination): Des
   // Cards that can actually be played are bounded by taps available: a company
   // standing on a pile of playable cards with everyone tapped scores none of
   // them. `budget` supplies the constraint rather than the module guessing it,
-  // less the characters the site's own automatic attacks will tap — see
-  // `untappedAfterAttacks`.
-  const tapsAvailable = company !== undefined && automatic.length > 0
-    ? Math.min(
-      destination.tapsAvailable,
-      untappedAfterAttacks(rosterOf(company, context.view.self.characters, context.cardPool), automatic),
-    )
-    : destination.tapsAvailable;
+  // less the characters the site's own automatic attacks will tap. Those are
+  // odds, not a count, and keeping a tap has a price: see `playsBehind`. The
+  // likely count only names the plays.
+  const there = playsBehind(context, company, automatic, destination.tapsAvailable, playable);
+  const tapsAvailable = Math.min(destination.tapsAvailable, likelyTaps(there.odds));
   const playableNow = playable.slice(0, Math.max(0, tapsAvailable));
-  const realized = playableNow.reduce((sum, c) => sum + c.tsd, 0);
+  const realized = there.credited;
   const beyondTaps = playable.length - playableNow.length;
   // Cards that fit the site but not this turn's taps are unlocked, not banked.
-  const potential = tunables.travelNoTapShare
-    * playable.slice(playableNow.length).reduce((sum, c) => sum + c.tsd, 0);
+  const potential = tunables.travelNoTapShare * tsdOf(playable.slice(playableNow.length));
   // Distance is charged by what is likely to be waiting on it rather than by
   // its length alone: each region crossed is an opportunity for the opponent
   // to answer, and `beliefs` estimates how likely they are to have something
@@ -513,11 +581,9 @@ function destinationValue(context: ModuleContext, destination: Destination): Des
   // `enter-site` itself priced the same entry at zero taps and declined it.
   const originId = company?.currentSite?.definitionId;
   const originAttacks = originId === undefined ? [] : automaticAttacksOf(context.cardPool, originId as string);
-  const tapsHere = company !== undefined && originAttacks.length > 0
-    ? Math.min(
-      destination.tapsAvailable,
-      untappedAfterAttacks(rosterOf(company, context.view.self.characters, context.cardPool), originAttacks),
-    )
+  const tapsHere = originAttacks.length > 0 && company !== undefined
+    ? Math.min(destination.tapsAvailable, likelyTaps(
+      playsBehind(context, company, originAttacks, destination.tapsAvailable, []).odds))
     : destination.tapsAvailable;
   // …less the part of it a company on a spent site pays whether it leaves now
   // or later — see `spentSiteExitCost`, scaled by `spentSiteExitShare`.
@@ -684,9 +750,15 @@ function destinationValue(context: ModuleContext, destination: Destination): Des
   // (game mvdparjz-nnjb3o, turn 4). Bounded by the same taps as the
   // destination's plays, and nothing once the site is tapped.
   //
-  const bankedHere = playableHere.slice(0, Math.max(0, tapsHere));
+  //
+  // Banking them means entering, and entering means paying for the attacks:
+  // what staying forgoes is what `enter-site` would score, never below zero.
   const forgone = company?.currentSite?.status === CardStatus.Untapped
-    ? bankedHere.reduce((sum, c) => sum + c.tsd, 0)
+    ? Math.max(0, playsBehind(context, company, originAttacks, destination.tapsAvailable, playableHere).credited
+      - (company !== undefined && originAttacks.length > 0 && tunables.exactTapOdds !== 0
+        ? computeDefence(context.view, context.cardPool, context.standing, context.tunables).harmFrom(
+          rosterOf(company, context.view.self.characters, context.cardPool), originAttacks)
+        : 0))
     : 0;
 
   const dtsd = netTsdDelta(
@@ -759,8 +831,9 @@ function destinationValue(context: ModuleContext, destination: Destination): Des
     ...(forgone > 0
       ? [leaf('plays given up here', forgone, {
         unit: 'tsd',
-        note: `${bankedHere.map(c => c.name).join(', ')} `
-          + 'playable where the company stands — staying banks them',
+        note: `${playableHere.slice(0, Math.max(1, destination.tapsAvailable)).map(c => c.name).join(', ')} `
+          + 'playable where the company stands — staying banks them, net of the risk taken to keep '
+          + 'a tap through its automatic attacks',
       })]
       : []),
     ...(havenToHaven ? [] : [leaf('resource draws', draws, {
@@ -854,9 +927,11 @@ function evaluateEnterSite(context: ModuleContext, action: GameAction): Evaluati
   const roster = rosterOf(company, view.self.characters, cardPool);
   const automatic = automaticAttacksOf(cardPool, siteDefinitionId);
   const playable = playableAt(context, siteDefinitionId, company.id);
-  const taps = Math.min(budget.untappedIn(company.id).length, untappedAfterAttacks(roster, automatic));
+  const untappedNow = budget.untappedIn(company.id).length;
+  const behind = playsBehind(context, company, automatic, untappedNow, playable);
+  const taps = Math.min(untappedNow, likelyTaps(behind.odds));
   const playableNow = playable.slice(0, Math.max(0, taps));
-  const realized = playableNow.reduce((sum, c) => sum + c.tsd, 0);
+  const realized = behind.credited;
 
   // What entering costs: the site's own attacks, priced against this roster.
   const defence = computeDefence(view, cardPool, standing, tunables);
@@ -892,7 +967,12 @@ function evaluateEnterSite(context: ModuleContext, action: GameAction): Evaluati
         ? `each a ${(creatureShare * 100).toFixed(0)}% chance of being a creature`
         : 'nothing was placed',
     }),
-    leaf('taps available', taps, { note: 'untapped once the automatic attacks have been faced' }),
+    leaf('taps available', taps, {
+      note: automatic.length > 0
+        ? `likely untapped once the automatic attacks have been faced; plays worth ${realized.toFixed(1)} tsd `
+          + 'net of the risk taken to keep the taps'
+        : 'untapped characters to play with',
+    }),
   ];
   for (const card of playableNow) {
     detail.push(leaf(card.name, card.tsd, {

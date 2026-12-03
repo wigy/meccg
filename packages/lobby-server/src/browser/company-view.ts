@@ -253,15 +253,27 @@ function renderOpponentInfluenceDefendBanner(
  * targeting hints — is hidden, so this prompt is the only on-screen text telling
  * the player what the game is waiting for. Returns a prompt only when the viewer
  * actually holds the choice (a viable `select-company` action in their legal
- * actions), so the waiting opponent never sees it.
+ * actions), so the waiting opponent never sees it. When every choice names an
+ * opponent company (the hazard player's rule 2.IV.6.1 forced-join choice), the
+ * prompt explains that instead.
  *
  * Exported for unit testing (pure — no DOM access).
  */
 export function selectCompanyPrompt(
   view: PlayerView,
 ): { readonly title: string; readonly detail: string } | null {
-  const hasSelectCompany = viableActions(view.legalActions).some(a => a.type === 'select-company');
-  if (!hasSelectCompany) return null;
+  const selectable = viableActions(view.legalActions).filter(a => a.type === 'select-company');
+  if (selectable.length === 0) return null;
+  // Rule 2.IV.6.1 forced-join failure: the hazard player picks which of the
+  // resource player's companies stays at the shared site, so the choices are
+  // the opponent's companies rather than the viewer's own.
+  const opponentIds = new Set(view.opponent.companies.map(c => c.id as string));
+  if (selectable.every(a => opponentIds.has(a.companyId as string))) {
+    return {
+      title: 'Select a Company',
+      detail: 'Your opponent\'s companies cannot join at this site. Click the one company that remains; the others return to their sites of origin.',
+    };
+  }
   return {
     title: 'Select a Company',
     detail: view.phaseState.phase === Phase.Site

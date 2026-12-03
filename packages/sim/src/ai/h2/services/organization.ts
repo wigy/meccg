@@ -53,7 +53,7 @@ import { automaticAttacksOf, computeDefence, hazardSlots } from './defence.js';
 import { computeReach } from './reach.js';
 import { enumerateGoalCandidates, routeProbabilityFor } from './opportunities.js';
 import { rosterOf } from './strike/prowess.js';
-import { untappedAfterAttacks } from './strike/taps.js';
+import { likelyTaps, untappedAfterAttacks, untappedOdds } from './strike/taps.js';
 import { allyLossOnArrival } from './ally-restriction.js';
 import { unseenDeckCards } from './deck-reach.js';
 import type { OwnDeckList } from '../../../types.js';
@@ -255,6 +255,25 @@ export interface Arrangement {
    * assignment are the same arrangement.
    */
   readonly controllers?: Readonly<Record<string, string>>;
+  /**
+   * A character from hand imagined already in play, held by `controlledBy`
+   * (`'general'` or the instance ID of the character whose direct influence
+   * holds him). He joins no roster — `play-character` prices only the
+   * influence his control spends, which is the whole difference between its
+   * general-influence and direct-influence variants: the general pool's
+   * headroom and Muster Disperses exposure, or the holder's free direct
+   * influence for faction checks. He is dropped from the hand's headroom
+   * candidates, since a card cannot be played into the room it fills.
+   */
+  readonly played?: PlayedCharacter;
+}
+
+/** A hand character imagined in play for {@link Arrangement.played}. */
+export interface PlayedCharacter {
+  readonly characterInstanceId: CardInstanceId;
+  /** His mind — the influence that holds him. */
+  readonly mind: number;
+  readonly controlledBy: 'general' | CardInstanceId;
 }
 
 /** One goal the matching gave to one company. */
@@ -284,6 +303,14 @@ export interface ArrangementValue {
   readonly opportunityTsd: number;
   /** The general-influence headroom term alone. */
   readonly headroomTsd: number;
+  /**
+   * The expected loss of own factions to Muster Disperses at the
+   * arrangement's unused general influence, as a positive quantity — see
+   * {@link musterDispersesExposure}.
+   */
+  readonly exposureTsd: number;
+  /** The unused general influence the arrangement leaves. */
+  readonly freeGeneralInfluence: number;
   /** `E[X] = −harm + opportunity`. */
   readonly expectedTsd: number;
   /** The outcome distribution `X`: a shift folded with one Bernoulli per goal. */
@@ -410,8 +437,49 @@ function goalList(
   return { goals: goals.slice(0, tunables.organizationGoalCap), capBound };
 }
 
+/**
+ * The total a Muster Disperses roll must reach for the faction to stay: the
+ * faction is discarded unless 2d6 plus its player's unused general influence
+ * is at least 11 (tw and le printings alike).
+ */
+const MUSTER_DISPERSES_SURVIVES_AT = 11;
+
+/**
+ * Expected TSD lost to Muster Disperses on the player's own factions, given
+ * the unused general influence `freeGi`.
+ *
+ * Each faction in play is lost with P(2d6 + freeGi < 11) if the opponent plays
+ * the card on it; that is weighted by the faction's own marshalling-point
+ * worth and by `giExposureWeight`, the stand-in belief that the opponent holds
+ * such a hazard. Monotone non-increasing in `freeGi`, and zero from 9 free —
+ * which is what the strong players' "keep 9 free once factions are out" rule
+ * buys. Mirrors the opponent-side pricing in `hazards/event-families.ts`.
+ */
+export function musterDispersesExposure(
+  view: PlayerView,
+  cardPool: Readonly<Record<string, CardDefinition>>,
+  standing: Standing,
+  tunables: Tunables,
+  freeGi: number,
+): number {
+  if (tunables.giExposureWeight <= 0) return 0;
+  const pLost = 1 - pAtLeast(MUSTER_DISPERSES_SURVIVES_AT - freeGi);
+  if (pLost <= 0) return 0;
+  let worth = 0;
+  for (const card of view.self.cardsInPlay ?? []) {
+    const def = cardPool[card.definitionId];
+    if (!def || !isFactionCard(def)) continue;
+    const mp = def.marshallingPoints ?? 0;
+    if (mp <= 0) continue;
+    worth += Math.max(0, standing.tsd - standing.tsdAfter({ faction: -mp }));
+  }
+  return worth * pLost * tunables.giExposureWeight;
+}
+
 /** A hand character the general-influence headroom could unlock. */
 interface HeadroomCandidate {
+  /** The hand card, for hand candidates; absent for deck candidates. */
+  readonly instanceId?: CardInstanceId;
   readonly name: string;
   readonly mind: number;
   /** `potentialDiscount ×` his marginal-MP TSD. */
@@ -451,7 +519,10 @@ function headroomCandidates(
     }
   }
   const hand = view.self.hand
-    .map(card => headroomCandidate(card.definitionId as string, cardPool, standing, tunables, 1))
+    .map((card): HeadroomCandidate | null => {
+      const found = headroomCandidate(card.definitionId as string, cardPool, standing, tunables, 1);
+      return found ? { ...found, instanceId: card.instanceId } : null;
+    })
     .filter((found): found is HeadroomCandidate => found !== null);
   return { hand, deck };
 }
@@ -610,7 +681,11 @@ function buildComputeOrganization(
         const roster = rosterOf({ characters: characterIds as unknown as CardInstanceId[] },
           view.self.characters, cardPool)
           .map(target => ({ ...target, status: CardStatus.Untapped }));
-        workable = untappedAfterAttacks(roster, attacks) > 0;
+        // Workable when a tap is more likely than not to survive the attacks,
+        // the defence facing them with that as its only goal.
+        workable = tunables.exactTapOdds === 0
+          ? untappedAfterAttacks(roster, attacks) > 0
+          : likelyTaps(untappedOdds(roster, attacks, cardPool, 'any-tap')) > 0;
       }
       workableCache.set(key, workable);
     }
@@ -648,6 +723,14 @@ function buildComputeOrganization(
       // un-stacking charges it again.
       if (controller !== 'general' && baseline === 'general') freeGi += mindOf(cardPool, view, id);
       if (controller === 'general' && baseline !== 'general') freeGi -= mindOf(cardPool, view, id);
+    }
+    const played = arrangement.played;
+    if (played) {
+      if (played.controlledBy === 'general') freeGi -= played.mind;
+      else {
+        const holder = played.controlledBy as string;
+        heldMind.set(holder, (heldMind.get(holder) ?? 0) + played.mind);
+      }
     }
     const freeDirectInfluence = (id: string): number => {
       const character = view.self.characters[id as CardInstanceId];
@@ -800,7 +883,8 @@ function buildComputeOrganization(
     // MP-bearing character in hand the pool could now fit, credited at his
     // discounted marginal TSD. A function of `freeGeneralInfluence` alone,
     // hence part of Φ.
-    const fitting = headroom.filter(candidate => candidate.mind <= freeGi);
+    const fitting = headroom.filter(candidate => candidate.mind <= freeGi
+      && candidate.instanceId !== played?.characterInstanceId);
     const unlocked = fitting.reduce<HeadroomCandidate | null>(
       (bestSoFar, candidate) => (bestSoFar === null || candidate.creditTsd > bestSoFar.creditTsd
         ? candidate : bestSoFar),
@@ -812,7 +896,10 @@ function buildComputeOrganization(
     const headroomTsd = (unlocked?.creditTsd ?? 0) + deckHeadroomTsd;
 
     const opportunityTsd = best.total + headroomTsd;
-    const shift = -harmTsd + headroomTsd;
+    // What the unused pool shields: own factions against Muster Disperses.
+    // A function of `freeGeneralInfluence` alone, like the headroom.
+    const exposureTsd = musterDispersesExposure(view, cardPool, standing, tunables, freeGi);
+    const shift = -harmTsd + headroomTsd - exposureTsd;
 
     // Fold the Bernoullis onto the deterministic shift, in goal-list order —
     // an order fixed by the position, not by the arrangement.
@@ -838,7 +925,7 @@ function buildComputeOrganization(
         : 'the shape pays off no goal',
     }));
 
-    const expectedTsd = -harmTsd + opportunityTsd;
+    const expectedTsd = -harmTsd + opportunityTsd - exposureTsd;
     const scored = standing.score(outcomes);
 
     const detail: Rationale[] = companies.map((company, index) => {
@@ -862,6 +949,13 @@ function buildComputeOrganization(
         ? `${freeGi} free fits ${unlocked.name} (mind ${unlocked.mind})`
         : `${freeGi} free fits no marshalling-point character waiting in hand`,
     }));
+    if (exposureTsd > 0) {
+      detail.push(leaf('faction exposure to Muster Disperses', -exposureTsd, {
+        unit: 'tsd',
+        tunable: 'giExposureWeight',
+        note: `${freeGi} general influence unused — a faction survives only on 2d6 + unused ≥ 11`,
+      }));
+    }
     if (deckHeadroomTsd > 0) {
       detail.push(leaf('room for characters still in the deck', deckHeadroomTsd, {
         unit: 'tsd',
@@ -880,6 +974,8 @@ function buildComputeOrganization(
       harmTsd,
       opportunityTsd,
       headroomTsd,
+      exposureTsd,
+      freeGeneralInfluence: freeGi,
       expectedTsd,
       outcomes,
       assignments,

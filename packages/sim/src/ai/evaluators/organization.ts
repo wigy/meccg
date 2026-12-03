@@ -13,7 +13,7 @@
  */
 
 import type { CardInstanceId, GameAction } from '@meccg/shared';
-import { Race, RegionType } from '@meccg/shared';
+import { CardStatus, GENERAL_INFLUENCE, Race, RegionType, isFactionCard } from '@meccg/shared';
 import type { ActionEvaluator } from './types.js';
 import type { AiContext } from '../strategy.js';
 import {
@@ -30,6 +30,7 @@ import {
   hasUntapSource,
   storeItemMpGain,
   hasDirectlyPlayableMovement,
+  resourcePlayableAt,
 } from './common.js';
 
 /** Definition ID of Great Ship (tw-248) — see the `play-short-event` case below. */
@@ -51,6 +52,167 @@ const REBUILD_BONUS = 100;
  */
 function hasNoCharactersInPlay(view: AiContext['view']): boolean {
   return Object.keys(view.self.characters ?? {}).length === 0;
+}
+
+/**
+ * Bonus for playing a character under another character's direct influence
+ * instead of general influence. The engine offers both variants of the same
+ * character with otherwise identical stats, so without it the two tied and
+ * the general pool filled while leaders' direct influence sat idle — leaving
+ * factions exposed to Muster Disperses (bug report: "AI almost never puts
+ * characters under DI").
+ */
+const DIRECT_INFLUENCE_PLAY_BONUS = 3;
+
+/**
+ * Penalty for a direct-influence play that leaves the holder short of the
+ * free direct influence a faction attempt planned this turn needs: the
+ * general-influence variant of the same character then wins.
+ */
+const RESERVED_INFLUENCER_PENALTY = 5;
+
+/**
+ * Unused general influence that makes a faction safe from Muster Disperses:
+ * it is discarded unless 2d6 + unused general influence ≥ 11, and the
+ * lowest roll is 2.
+ */
+const SAFE_UNUSED_GENERAL_INFLUENCE = 9;
+
+/**
+ * Weight of a `move-to-influence` that stacks a general-influence character
+ * under a holder's spare direct influence for a concrete reason (the freed
+ * general influence lets a character in hand be played, or it shields a
+ * faction in play). Above `pass` (5), below a good play (20+).
+ */
+const USEFUL_INFLUENCE_MOVE = 7;
+
+/** The 2d6 roll an influence attempt is planned around. */
+const EXPECTED_INFLUENCE_ROLL = 7;
+
+/** Mind cost of a character in play, 0 for an avatar or unknown card. */
+function mindInPlay(view: AiContext['view'], pool: AiContext['cardPool'], id: CardInstanceId): number {
+  const ch = view.self.characters?.[id];
+  const def = ch ? lookupDef(pool, ch.definitionId) : undefined;
+  return isCharacter(def) ? def.mind ?? 0 : 0;
+}
+
+/**
+ * A character's direct influence not already spent holding followers — what
+ * an influence attempt or a new follower can use.
+ */
+function freeDirectInfluence(view: AiContext['view'], pool: AiContext['cardPool'], id: CardInstanceId): number {
+  const ch = view.self.characters?.[id];
+  if (!ch) return 0;
+  const committed = (ch.followers ?? []).reduce((sum, f) => sum + mindInPlay(view, pool, f), 0);
+  return (ch.effectiveStats?.directInfluence ?? 0) - committed;
+}
+
+/** The player's unused general influence. */
+function freeGeneralInfluence(view: AiContext['view']): number {
+  return (view.self.generalInfluence ?? GENERAL_INFLUENCE) - (view.self.generalInfluenceUsed ?? 0);
+}
+
+/** True when the player has a faction in play that Muster Disperses could target. */
+function hasFactionInPlay(view: AiContext['view'], pool: AiContext['cardPool']): boolean {
+  return (view.self.cardsInPlay ?? []).some(c => isFactionCard(lookupDef(pool, c.definitionId)));
+}
+
+/**
+ * Free direct influence each character must keep for a faction attempt this
+ * turn, by instance ID: for every faction in hand playable at a company's
+ * current or destination site, the company's best untapped influencer must
+ * keep `influenceNumber − 7` (the DI that makes an average roll succeed).
+ * Characters absent from the map have no planned attempt to protect.
+ */
+function reservedDirectInfluence(
+  view: AiContext['view'],
+  pool: AiContext['cardPool'],
+): Map<CardInstanceId, number> {
+  const reserved = new Map<CardInstanceId, number>();
+  const factions = view.self.hand
+    .map(c => lookupDef(pool, c.definitionId))
+    .filter(isFactionCard);
+  if (factions.length === 0) return reserved;
+  for (const company of view.self.companies ?? []) {
+    const sites = [company.currentSite, company.destinationSite]
+      .filter((s): s is NonNullable<typeof s> => s != null)
+      .map(s => lookupDef(pool, s.definitionId))
+      .filter(isSite);
+    const need = factions
+      .filter(f => sites.some(site => resourcePlayableAt(f, site, view.self.alignment)))
+      .reduce((most, f) => Math.max(most, f.influenceNumber - EXPECTED_INFLUENCE_ROLL), -Infinity);
+    if (need === -Infinity) continue;
+    const untapped = company.characters
+      .filter(id => view.self.characters?.[id]?.status === CardStatus.Untapped);
+    if (untapped.length === 0) continue;
+    const best = untapped.reduce((a, b) => (freeDirectInfluence(view, pool, b) > freeDirectInfluence(view, pool, a) ? b : a));
+    reserved.set(best, Math.max(reserved.get(best) ?? 0, Math.max(0, need)));
+  }
+  return reserved;
+}
+
+/**
+ * True when holding `mind` more under `holder` would leave him short of the
+ * free direct influence a planned faction attempt needs.
+ */
+function starvesPlannedAttempt(
+  view: AiContext['view'],
+  pool: AiContext['cardPool'],
+  holder: CardInstanceId,
+  mind: number,
+): boolean {
+  const need = reservedDirectInfluence(view, pool).get(holder);
+  if (need === undefined) return false;
+  return freeDirectInfluence(view, pool, holder) - mind < need;
+}
+
+/**
+ * Score a `move-to-influence`. Only one direction is ever worth doing for a
+ * given position, so moves cannot loop:
+ *
+ * - **Stacking** a general-influence character under a holder's spare direct
+ *   influence scores {@link USEFUL_INFLUENCE_MOVE} when the freed general
+ *   influence lets a character waiting in hand be played, or a faction is in
+ *   play with less than {@link SAFE_UNUSED_GENERAL_INFLUENCE} unused general
+ *   influence (Muster Disperses) — unless the holder must keep that direct
+ *   influence for a faction attempt planned this turn.
+ * - **Un-stacking** to general influence scores the same only when it frees
+ *   the holder's direct influence for exactly such a planned attempt — the
+ *   case the stacking rule refuses, so the two never alternate.
+ * - Anything else (moving between holders, regressive undos, no concrete
+ *   benefit) scores at or below `pass`.
+ */
+function scoreMoveToInfluence(
+  action: Extract<GameAction, { type: 'move-to-influence' }>,
+  view: AiContext['view'],
+  pool: AiContext['cardPool'],
+): number {
+  if (action.regress) return 0;
+  const ch = view.self.characters?.[action.characterInstanceId];
+  if (!ch) return 0;
+  const mind = mindInPlay(view, pool, action.characterInstanceId);
+  const freeGi = freeGeneralInfluence(view);
+
+  if (action.controlledBy !== 'general') {
+    if (ch.controlledBy !== 'general') return 0;
+    if (starvesPlannedAttempt(view, pool, action.controlledBy, mind)) return 0;
+    const unlocksHandCharacter = view.self.hand.some(c => {
+      const def = lookupDef(pool, c.definitionId);
+      if (!isCharacter(def)) return false;
+      const handMind = def.mind ?? 0;
+      return handMind > freeGi && handMind <= freeGi + mind;
+    });
+    const shieldsFaction = hasFactionInPlay(view, pool) && freeGi < SAFE_UNUSED_GENERAL_INFLUENCE;
+    return unlocksHandCharacter || shieldsFaction ? USEFUL_INFLUENCE_MOVE : 2;
+  }
+
+  // Un-stacking: only to free the holder for a planned faction attempt.
+  if (ch.controlledBy === 'general' || mind > freeGi) return 0;
+  const holder = ch.controlledBy;
+  const need = reservedDirectInfluence(view, pool).get(holder);
+  if (need === undefined) return 0;
+  const free = freeDirectInfluence(view, pool, holder);
+  return free < need && free + mind >= need ? USEFUL_INFLUENCE_MOVE : 0;
 }
 
 /** Leader and Ringwraith/non-Ringwraith counts of a prospective company roster. */
@@ -111,12 +273,26 @@ export const organizationEvaluator: ActionEvaluator = {
         const def = lookupDef(pool, card.definitionId);
         if (!isCharacter(def)) return 1;
         const score = def.marshallingPoints * 5 + def.prowess + def.directInfluence * 2;
-        // Penalize heavy minds when influence pool is already strained.
         const mind = def.mind ?? 0;
-        const giUsed = view.self.generalInfluenceUsed;
-        const headroom = 20 - giUsed - mind;
-        const penalty = headroom < 0 ? 50 : (headroom < 3 ? 5 : 0);
-        const base = Math.max(1, score - penalty);
+        let base: number;
+        if (action.controlledBy === 'general') {
+          // Penalize heavy minds when influence pool is already strained.
+          const giUsed = view.self.generalInfluenceUsed;
+          const headroom = (view.self.generalInfluence ?? GENERAL_INFLUENCE) - giUsed - mind;
+          const penalty = headroom < 0 ? 50 : (headroom < 3 ? 5 : 0);
+          base = Math.max(1, score - penalty);
+        } else {
+          // Under a holder's direct influence the general pool is untouched,
+          // so no strain penalty — and the play beats its own general-
+          // influence variant, unless it takes direct influence a faction
+          // attempt planned this turn needs.
+          const starves = starvesPlannedAttempt(view, pool, action.controlledBy, mind);
+          // The floor drops to 0 when starving, so even a stat-less
+          // character's general-influence variant (floored at 1) wins.
+          base = starves
+            ? Math.max(0, score - RESERVED_INFLUENCER_PENALTY)
+            : score + DIRECT_INFLUENCE_PLAY_BONUS;
+        }
         // With nothing in play, card stats decide *which* character to bring
         // back but not *whether* to: any character beats passing, because
         // passing forfeits every later phase. Without this, Anborn (0 MP, 2
@@ -293,7 +469,7 @@ export const organizationEvaluator: ActionEvaluator = {
         return 2;
 
       case 'move-to-influence':
-        return 2;
+        return scoreMoveToInfluence(action, view, pool);
 
       case 'store-item': {
         // Only store when it yields additional marshalling points. A
@@ -330,6 +506,13 @@ export const organizationEvaluator: ActionEvaluator = {
             && context.legalActions.some(a => a.type === 'plan-movement' && a.companyId === company.id);
           return canAlreadyMove ? 0 : 8;
         }
+        // Returning one of our own permanent events to hand (command cards
+        // like I'll Report You le-196, Great Shadow ba-62) gains nothing by
+        // itself, and the replay is then the top-scored play — the AI looped
+        // return/replay until the cycle guard tripped (bug report: game
+        // mx2qf1xu-0lwq7w, stateSeq 943-987, eleven I'll Report You cycles in
+        // one organization phase). Score it below pass so it is never chosen.
+        if (action.actionId === 'return-self-to-hand') return 0;
         // Removing attached hazards is high value when likely to succeed.
         return 8;
       }

@@ -17,7 +17,7 @@ import { logDetail } from './log.js';
 import { evaluateAction } from '../../rules/evaluator.js';
 import { CHARACTER_PLAY_RULES } from '../../rules/definitions/character-play.js';
 import { resolveDef } from '../effects/index.js';
-import { findPlayerAvatar, matchesDefinition, characterEntries, findCharacterCompany, playerById, defById, companyBlocksJoins, getCardEffects, isHavenForPlayer, generalInfluenceControlLimit, isUniqueCharacterInPlay, playerPlaysAsSauron, playerHasNoCharacterPlayLimit, wouldViolateRingwraithComposition, isDarkhavenSiteDef, siteRegionTypeOf, parseHomesiteNames, ringwraithFollowerSlotCount, hasCardEffect } from '../reducer-utils.js';
+import { findPlayerAvatar, matchesDefinition, characterEntries, findCharacterCompany, playerById, defById, companyBlocksJoins, getCardEffects, isHavenForPlayer, generalInfluenceControlLimit, isUniqueCharacterInPlay, playerPlaysAsSauron, playerHasNoCharacterPlayLimit, wouldViolateRingwraithComposition, isDarkhavenSiteDef, siteRegionTypeOf, parseHomesiteNames, ringwraithFollowerSlotCount, hasCardEffect, wizardhavenUseDenied } from '../reducer-utils.js';
 import { blockingManifestationForCharacterPlay } from '../manifestations.js';
 import { companyAtSiteInstance, companyExemptsCharacterFromInfluence, companyExemptsCharacterFromPlayLimit } from '../company-composition.js';
 import { wouldViolateLeaderRestriction } from './organization-companies.js';
@@ -267,11 +267,7 @@ function characterPlayLimitReached(
  */
 function findPlayableSites(
   state: GameState,
-  player: {
-    readonly companies: readonly import('../../index.js').Company[];
-    readonly siteDeck: readonly import('../../index.js').CardInstance[];
-    readonly alignment: Alignment;
-  },
+  player: PlayerState,
   charDef: CharacterCard,
   avatarInPlay: boolean,
   /**
@@ -310,6 +306,9 @@ function findPlayableSites(
 
     const siteDef = resolveDef(state, siteId);
     if (!isSiteCard(siteDef)) continue;
+    // The Fortress of Isen (wh-68) / Fortress of the Towers (wh-69): an
+    // opponent's card may bar this player from using the Wizardhaven card.
+    if (wizardhavenUseDenied(state, player, siteDef)) continue;
 
     // A site converted into a Wizardhaven (Hidden Haven, wh-75) lets the
     // Fallen-wizard bring characters into play there, just like a printed
@@ -349,6 +348,7 @@ function findPlayableSites(
     const siteDef = defById(state, siteCard.definitionId);
     if (!siteDef || !isSiteCard(siteDef)) continue;
     if (seenSiteNames.has(siteDef.name)) continue;
+    if (wizardhavenUseDenied(state, player, siteDef)) continue;
 
     let isHaven = siteDef.siteType === SiteType.Haven;
     if (isHaven && extraHavenNames && !extraHavenNames.includes(siteDef.name)) isHaven = false;
@@ -840,8 +840,11 @@ export function playCharacterActions(
         // leader unless at a haven. Applies to joining an existing company
         // by playing a character into it, exactly as it does to merges and
         // in-company moves (see `wouldViolateLeaderRestriction` call sites).
+        // At a haven the exemption still does not cover a company that has
+        // already planned movement — it would leave with more than one leader.
         if (joined
-          && !isHavenForPlayer(site.siteDef, player.alignment, { state, siteDefinitionId: site.siteDef.id, playerId })
+          && (!isHavenForPlayer(site.siteDef, player.alignment, { state, siteDefinitionId: site.siteDef.id, playerId })
+            || joined.destinationSite)
           && wouldViolateLeaderRestriction(state, [...joined.characters, cardInstanceId], joined.id)) {
           logDetail(`  → skip ${site.siteName}: ${joined.id as string} would hold more than one leader away from a haven (rule 3.26)`);
           continue;
@@ -965,8 +968,11 @@ export function playCharacterActions(
         // leader unless at a haven. Applies to joining an existing company
         // by playing a character into it, exactly as it does to merges and
         // in-company moves (see `wouldViolateLeaderRestriction` call sites).
+        // At a haven the exemption still does not cover a company that has
+        // already planned movement — it would leave with more than one leader.
         if (companyHere
-          && !isHavenForPlayer(site.siteDef, player.alignment, { state, siteDefinitionId: site.siteDef.id, playerId })
+          && (!isHavenForPlayer(site.siteDef, player.alignment, { state, siteDefinitionId: site.siteDef.id, playerId })
+            || companyHere.destinationSite)
           && wouldViolateLeaderRestriction(state, [...companyHere.characters, cardInstanceId], companyHere.id)) {
           logDetail(`  → skip ${site.siteName}: ${companyHere.id as string} would hold more than one leader away from a haven (rule 3.26)`);
           continue;

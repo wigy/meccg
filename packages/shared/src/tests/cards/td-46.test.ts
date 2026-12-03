@@ -54,7 +54,7 @@ import type {
   CardDefinitionId, GameState, PlayHazardAction, PlayShortEventAction,
   CancelAttackAction, MovementHazardPhaseState,
 } from '../../index.js';
-import { RegionType, SiteType } from '../../index.js';
+import { RegionType, SiteType, Alignment } from '../../index.js';
 
 const MANY_SORROWS_BEFALL = 'td-46' as CardDefinitionId;
 const A_SHORT_REST = 'td-95' as CardDefinitionId;   // hero-resource-event, long — mode 1 target
@@ -62,6 +62,10 @@ const LAGDUF = 'le-18' as CardDefinitionId;          // minion warrior, orc — 
 const MORIA_MINION = 'le-392' as CardDefinitionId;   // shadow-hold
 
 const DISCARD_MODE = 'discard-resource-long-event';
+const DARK_TRYST = 'as-80' as CardDefinitionId;     // minion-resource-event, short — any of the player's phases
+const ASTERNAK = 'le-1' as CardDefinitionId;
+const MINAS_MORGUL = 'le-390' as CardDefinitionId;
+const DOL_GULDUR = 'le-367' as CardDefinitionId;
 
 describe('Many Sorrows Befall (td-46)', () => {
   beforeEach(() => resetMint());
@@ -231,5 +235,40 @@ describe('Many Sorrows Befall (td-46)', () => {
 
     expect(resolved.chain).toBeNull();
     expect(resolved.combat).toBeNull();
+  });
+
+  // ── CoE 2.1.2: hazards only during the opponent's movement/hazard phase ────
+
+  test('not offered against a resource short-event declared outside the movement/hazard phase', () => {
+    // Bug report (game mwtcfkyn-ztcdx3): the resource player played Dark
+    // Tryst during their organization phase and the hazard player was
+    // allowed to answer it with Many Sorrows Befall. The card has no "can
+    // be played at any time" clause, so CoE 2.1.2 confines it to the
+    // opponent's movement/hazard phase.
+    const state = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.Organization,
+      recompute: true,
+      players: [
+        {
+          id: PLAYER_1, alignment: Alignment.Ringwraith,
+          companies: [{ site: MINAS_MORGUL, characters: [ASTERNAK] }],
+          hand: [DARK_TRYST], siteDeck: [MINAS_MORGUL],
+          playDeck: [LAGDUF, LAGDUF, LAGDUF, LAGDUF],
+        },
+        {
+          id: PLAYER_2, alignment: Alignment.Ringwraith,
+          companies: [{ site: DOL_GULDUR, characters: [LAGDUF] }],
+          hand: [MANY_SORROWS_BEFALL], siteDeck: [DOL_GULDUR],
+        },
+      ],
+    });
+    const dtId = findHandCardId(state, RESOURCE_PLAYER, DARK_TRYST);
+    const afterTryst = dispatch(state, { type: 'play-short-event', player: PLAYER_1, cardInstanceId: dtId });
+    expect(afterTryst.chain).not.toBeNull();
+    expect(afterTryst.chain!.priority).toBe(PLAYER_2);
+
+    expect(viableActionsForHandCard(afterTryst, PLAYER_2, 'play-short-event', HAZARD_PLAYER, MANY_SORROWS_BEFALL))
+      .toHaveLength(0);
   });
 });

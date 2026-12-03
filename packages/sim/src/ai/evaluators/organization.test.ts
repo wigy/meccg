@@ -661,3 +661,142 @@ describe('organizationEvaluator Ringwraith company composition', () => {
     expect(organizationEvaluator.score(action, context)).toBe(0);
   });
 });
+
+describe('organizationEvaluator activate-granted-action return-self-to-hand', () => {
+  // Regression: the AI returned its own I'll Report You (le-196) to hand and
+  // immediately replayed it on the same leader, over and over within one
+  // organization phase (bug report: game mx2qf1xu-0lwq7w, stateSeq 943-987).
+  // The free return scored 8 (above pass 5) and the replay scored higher still.
+  test('scores 0 so the AI never bounces its own permanent event to hand', () => {
+    const view = { self: { hand: [], siteDeck: [], companies: [] } } as unknown as PlayerView;
+    const action = {
+      type: 'activate-granted-action',
+      player: 'p2',
+      characterId: 'p2-197',
+      sourceCardId: 'p2-23',
+      sourceCardDefinitionId: 'le-196',
+      actionId: 'return-self-to-hand',
+      rollThreshold: 0,
+    } as unknown as GameAction;
+    const pass = { type: 'pass', player: 'p2' } as unknown as GameAction;
+    const context: AiContext = { view, cardPool: POOL, legalActions: [action, pass] };
+    expect(organizationEvaluator.score(action, context)).toBe(0);
+  });
+});
+
+describe('organizationEvaluator direct influence', () => {
+  // Feature request: the AI almost never put characters under another
+  // character's direct influence, so its general influence filled up and its
+  // factions were exposed to Muster Disperses (discarded unless 2d6 + unused
+  // general influence ≥ 11).
+  const LEADER: CardDefinition = {
+    cardType: 'hero-character', name: 'Aragorn', prowess: 6, mind: 9, directInfluence: 3, marshallingPoints: 3,
+  } as unknown as CardDefinition;
+  const HOBBIT: CardDefinition = {
+    cardType: 'hero-character', name: 'Sam', prowess: 1, mind: 2, directInfluence: 0, marshallingPoints: 0,
+  } as unknown as CardDefinition;
+  const BIG: CardDefinition = {
+    cardType: 'hero-character', name: 'Elrond', prowess: 4, mind: 8, directInfluence: 4, marshallingPoints: 3,
+  } as unknown as CardDefinition;
+  const RANGERS: CardDefinition = {
+    cardType: 'hero-resource-faction', name: 'Rangers', influenceNumber: 10, marshallingPoints: 3,
+    playableAt: [{ site: 'Bree' }],
+  } as unknown as CardDefinition;
+  const BREE: CardDefinition = {
+    cardType: 'hero-site', name: 'Bree', siteType: 'border-hold', playableResources: [], sitePath: [],
+  } as unknown as CardDefinition;
+  const DI_POOL: Record<string, CardDefinition> = {
+    leader: LEADER, hobbit: HOBBIT, big: BIG, rangers: RANGERS, bree: BREE, 'tw-408': LORIEN,
+  };
+
+  interface Setup {
+    readonly hand?: readonly string[];
+    readonly giUsed?: number;
+    readonly samUnder?: 'general' | 'leader';
+    readonly factionInPlay?: boolean;
+    readonly site?: string;
+  }
+
+  /** Aragorn (DI 3) and Sam in one company, Sam held as given. */
+  function diView(setup: Setup): PlayerView {
+    const samUnder = setup.samUnder ?? 'general';
+    const char = (id: string, definitionId: string, di: number, followers: string[], controlledBy: string) => ({
+      instanceId: id, definitionId, status: 'untapped', items: [], allies: [], hazards: [],
+      followers, controlledBy, effectiveStats: { directInfluence: di },
+    });
+    return {
+      self: {
+        alignment: 'wizard',
+        hand: (setup.hand ?? []).map((d, i) => ({ instanceId: `h${i}`, definitionId: d })),
+        siteDeck: [],
+        generalInfluence: 20,
+        generalInfluenceUsed: setup.giUsed ?? 9,
+        cardsInPlay: setup.factionInPlay ? [{ instanceId: 'f1', definitionId: 'rangers' }] : [],
+        characters: {
+          aragorn: char('aragorn', 'leader', 3, samUnder === 'leader' ? ['sam'] : [], 'general'),
+          sam: char('sam', 'hobbit', 0, [], samUnder === 'leader' ? 'aragorn' : 'general'),
+        },
+        companies: [{
+          id: 'company-p2-0', characters: ['aragorn', 'sam'],
+          currentSite: { instanceId: 's1', definitionId: setup.site ?? 'tw-408' }, destinationSite: null,
+        }],
+      },
+    } as unknown as PlayerView;
+  }
+
+  const ctx = (view: PlayerView): AiContext => ({ view, cardPool: DI_POOL, legalActions: [PASS] });
+  const playHobbit = (controlledBy: string): GameAction => ({
+    type: 'play-character', player: 'p2', characterInstanceId: 'h0', atSite: 's1', controlledBy,
+  } as unknown as GameAction);
+  const moveSam = (controlledBy: string): GameAction => ({
+    type: 'move-to-influence', player: 'p2', characterInstanceId: 'sam', controlledBy,
+  } as unknown as GameAction);
+
+  test('a direct-influence play outscores the same character under general influence', () => {
+    const context = ctx(diView({ hand: ['hobbit'], samUnder: 'leader' }));
+    const general = organizationEvaluator.score(playHobbit('general'), context)!;
+    const follower = organizationEvaluator.score(playHobbit('aragorn'), context)!;
+    expect(follower).toBeGreaterThan(general);
+  });
+
+  test('a direct-influence play is not penalised by a strained general pool', () => {
+    const context = ctx(diView({ hand: ['hobbit'], giUsed: 19 }));
+    expect(organizationEvaluator.score(playHobbit('general'), context)).toBe(1);
+    expect(organizationEvaluator.score(playHobbit('aragorn'), context)!).toBeGreaterThan(3);
+  });
+
+  test('stacking a follower to shield a faction from Muster Disperses beats pass', () => {
+    const context = ctx(diView({ factionInPlay: true, giUsed: 13 }));
+    expect(organizationEvaluator.score(moveSam('aragorn'), context)!).toBeGreaterThan(5);
+  });
+
+  test('stacking a follower to make room for a character in hand beats pass', () => {
+    // 7 free does not fit Elrond (mind 8); moving Sam (mind 2) frees enough.
+    const context = ctx(diView({ hand: ['big'], giUsed: 13 }));
+    expect(organizationEvaluator.score(moveSam('aragorn'), context)!).toBeGreaterThan(5);
+  });
+
+  test('stacking with no concrete benefit stays below pass, and un-stacking scores 0', () => {
+    expect(organizationEvaluator.score(moveSam('aragorn'), ctx(diView({ giUsed: 4 })))!).toBeLessThan(5);
+    expect(organizationEvaluator.score(moveSam('general'), ctx(diView({ samUnder: 'leader', giUsed: 4 })))).toBe(0);
+  });
+
+  test('never stacks under the influencer a faction attempt at the company site needs', () => {
+    // Rangers (influence 10) at Bree: Aragorn must keep 3 free direct influence.
+    const context = ctx(diView({ hand: ['rangers', 'big'], factionInPlay: true, giUsed: 13, site: 'bree' }));
+    expect(organizationEvaluator.score(moveSam('aragorn'), context)).toBe(0);
+  });
+
+  test('un-stacks only to free the influencer for a planned faction attempt', () => {
+    const context = ctx(diView({ hand: ['rangers'], samUnder: 'leader', giUsed: 4, site: 'bree' }));
+    expect(organizationEvaluator.score(moveSam('general'), context)!).toBeGreaterThan(5);
+  });
+
+  test('a direct-influence play that starves a planned faction attempt loses to general influence', () => {
+    const view = diView({ hand: ['hobbit', 'rangers'], giUsed: 4, site: 'bree' });
+    const context = ctx(view);
+    const general = organizationEvaluator.score(playHobbit('general'), context)!;
+    const follower = organizationEvaluator.score(playHobbit('aragorn'), context)!;
+    expect(general).toBeGreaterThan(follower);
+  });
+});

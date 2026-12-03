@@ -2927,6 +2927,16 @@ function playHazardsActionsForCompany(
           continue;
         }
 
+        // Left Behind (td-41): "Playable on a non-Wizard character whose
+        // company is facing an attack of five strikes or more." It is only
+        // offered from inside combat (`leftBehindActions` in combat.ts);
+        // outside an attack there is nothing for it to be played against.
+        if (hasCardEffect(def, 'left-behind-split')) {
+          logDetail(`Hazard short-event "${def.name}": only playable while the company faces an attack — not playable outside combat`);
+          actions.push({ action, viable: false, reason: `${def.name}: playable only while the company is facing an attack` });
+          continue;
+        }
+
         // play-condition: card-in-play — some short-events require a named
         // card in play (e.g. Darkness Under Tree le-108 requires Doors of
         // Night before it may tap an Orc/Troll/Man character).
@@ -3740,7 +3750,20 @@ function playHazardsActionsForCompany(
             const cDef = ch ? defById(state, ch.definitionId) : undefined;
             return cDef && isCharacterCard(cDef) ? [cDef.race] : [];
           });
+          // Races of the untapped characters only (Waiting Shadow le-147:
+          // "Playable on a company with an untapped Orc, Troll, or Man
+          // character").
+          const companyUntappedRaces = targetCompany.characters.flatMap(cId => {
+            const ch = resourcePlayer.characters[cId];
+            if (!ch || ch.status !== CardStatus.Untapped) return [];
+            const cDef = defById(state, ch.definitionId);
+            return cDef && isCharacterCard(cDef) ? [cDef.race] : [];
+          });
           const companyCtx = {
+            // Names of cards in play, so a filter can carry a Doors of Night
+            // alternative (Waiting Shadow le-147: "If Doors of Night is in
+            // play, the company need not contain an Orc, Troll, or Man").
+            inPlay: buildInPlayNames(state),
             target: {
               siteType: compSiteType,
               siteKeywords: compSiteKeywords,
@@ -3753,6 +3776,7 @@ function playHazardsActionsForCompany(
               hasRingwraith,
               itemSubtypes: companyItemSubtypes,
               races: companyRaces,
+              untappedRaces: companyUntappedRaces,
             },
           };
           if (shortPlayTarget.filter && !matchesContext(shortPlayTarget.filter, companyCtx)) {
@@ -4590,7 +4614,7 @@ function playHazardsActionsForCompany(
             // so the overlap is identical and only the derived keys differ.
             if (playTarget.filter && siteDef && isSiteCard(siteDef)) {
               const siteCtx = {
-                ...buildSiteFilterContext(state, siteDef, destSiteInstanceId),
+                ...buildSiteFilterContext(state, siteDef, destSiteInstanceId, true),
                 ...sitePlayTargetContext(state, siteDef),
               };
               if (!matchesCondition(playTarget.filter, siteCtx)) {

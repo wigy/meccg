@@ -33,7 +33,7 @@ import type {
   CharacterDeckDraftPlayerState,
 } from '@meccg/shared';
 import { UNKNOWN_CARD, UNKNOWN_SITE, getPlayerIndex, Phase, effectiveGeneralInfluence, ownerOf, PALLANDO, THE_GREAT_HUNT } from '@meccg/shared';
-import { computeLegalActions, stampActionIds, defenderCombatProwess } from '@meccg/shared';
+import { computeLegalActions, stampActionIds, defenderCombatProwess, computeMovementPreview } from '@meccg/shared';
 import type { EvaluatedAction } from '@meccg/shared';
 
 /** Convert a pile of card instances to view cards (structurally identical). */
@@ -665,7 +665,31 @@ export function projectPlayerView(
   playerId: PlayerId,
   legalActions: readonly EvaluatedAction[] = computeLegalActions(state, playerId),
 ): PlayerView {
-  return buildPlayerView(state, playerId, stampActionIds(legalActions));
+  const view = buildPlayerView(state, playerId, stampActionIds(legalActions));
+  const movementPreview = movementPreviewFor(state, playerId);
+  return movementPreview ? { ...view, self: { ...view.self, movementPreview } } : view;
+}
+
+/** Phases in which the companies are on the board and may move again later. */
+const MOVEMENT_PREVIEW_PHASES: ReadonlySet<Phase> = new Set([
+  Phase.Untap,
+  Phase.Organization,
+  Phase.LongEvent,
+  Phase.MovementHazard,
+  Phase.Site,
+  Phase.EndOfTurn,
+]);
+
+/**
+ * The owning player's informational movement preview (see
+ * {@link SelfView.movementPreview}). Derived from the player's own private
+ * site deck, so it is attached only to that player's live view — never to the
+ * opponent's, a spectator's, or a replay. Omitted during setup and once the
+ * game is over, when no further movement is possible.
+ */
+function movementPreviewFor(state: GameState, playerId: PlayerId): SelfView['movementPreview'] {
+  if (!MOVEMENT_PREVIEW_PHASES.has(state.phaseState.phase)) return undefined;
+  return computeMovementPreview(state, playerId);
 }
 
 /**

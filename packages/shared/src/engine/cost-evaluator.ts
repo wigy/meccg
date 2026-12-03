@@ -170,12 +170,33 @@ export function applyCost(
     if (!stored) {
       return { error: `applyCost: no stored "${cost.discardCardName}" (${targetId as string}) found in the marshalling-point pile` };
     }
-    currentState = updatePlayer(currentState, context.playerIndex, p => ({
-      ...p,
-      killPile: removeById(p.killPile, targetId),
-      discardPile: [...p.discardPile, { instanceId: stored.instanceId, definitionId: stored.definitionId }],
-    }));
-    logDetail(`Cost (${label}): discarded stored "${cost.discardCardName}" from the marshalling-point pile`);
+    if (cost.placeWithSource) {
+      // "A stored Reforging may be placed with this item" (Ringil td-184 et
+      // al.): the stored card stays in play, bound to the source item, and
+      // keeps scoring its stored marshalling points.
+      if (!sourceCardId) {
+        return { error: `applyCost: placeWithSource requires a source item` };
+      }
+      currentState = updatePlayer(currentState, context.playerIndex, p => ({
+        ...p,
+        killPile: removeById(p.killPile, targetId),
+        cardsInPlay: [...p.cardsInPlay, {
+          instanceId: stored.instanceId,
+          definitionId: stored.definitionId,
+          status: CardStatus.Untapped,
+          attachedToItem: sourceCardId,
+          placedFromStore: true as const,
+        }],
+      }));
+      logDetail(`Cost (${label}): placed stored "${cost.discardCardName}" with item ${sourceCardId as string}`);
+    } else {
+      currentState = updatePlayer(currentState, context.playerIndex, p => ({
+        ...p,
+        killPile: removeById(p.killPile, targetId),
+        discardPile: [...p.discardPile, { instanceId: stored.instanceId, definitionId: stored.definitionId }],
+      }));
+      logDetail(`Cost (${label}): discarded stored "${cost.discardCardName}" from the marshalling-point pile`);
+    }
   }
 
   if (cost.check === 'corruption') {

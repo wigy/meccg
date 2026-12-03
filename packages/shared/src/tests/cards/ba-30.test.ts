@@ -254,21 +254,18 @@ describe('Longbottom Leaf (ba-30)', () => {
     const afterPlay = resolveChain(dispatch(state, { type: 'play-short-event', player: PLAYER_1, cardInstanceId: leafId }));
     const afterFetch = dispatch(afterPlay, { type: 'fetch-from-pile', player: PLAYER_1, cardInstanceId: glamdringId, source: 'sideboard' });
 
-    // Only one card was in the sideboard, but the effect allowed up to two, so
-    // the sub-flow re-prompts for the (unused) second pick with only `pass`
-    // available — no eligible cards remain.
-    expect(afterFetch.pendingEffects).toHaveLength(1);
-    expect(viableActions(afterFetch, PLAYER_1, 'fetch-from-pile')).toHaveLength(0);
-    expect(viableActions(afterFetch, PLAYER_1, 'pass')).toHaveLength(1);
-
-    // Passing ends the sub-flow and removes the leaf from the game.
-    const afterSubflowPass = dispatch(afterFetch, { type: 'pass', player: PLAYER_1 });
-    expect(afterSubflowPass.pendingEffects).toHaveLength(0);
-    expect(afterSubflowPass.players[0].outOfPlayPile.map(c => c.instanceId)).toContain(leafId);
+    // Bug report 83a5f530f64b8a1b: only one resource was in the sideboard,
+    // so after the first pick nothing eligible remains. The fetch must end
+    // right away instead of leaving a dead "up to two" prompt that blocks
+    // the phase with the leaf still on the table.
+    expect(afterFetch.pendingEffects).toHaveLength(0);
+    expect(afterFetch.players[0].cardsInPlay.map(c => c.instanceId)).not.toContain(leafId);
+    expect(afterFetch.players[0].outOfPlayPile.map(c => c.instanceId)).toContain(leafId);
+    expect(afterFetch.players[0].playDeck.map(c => c.instanceId)).toContain(glamdringId);
 
     // Normal long-event actions resume; passing again advances to the M/H phase.
-    expect(viableActions(afterSubflowPass, PLAYER_1, 'pass')).toHaveLength(1);
-    const afterPhasePass = dispatch(afterSubflowPass, { type: 'pass', player: PLAYER_1 });
+    expect(viableActions(afterFetch, PLAYER_1, 'pass')).toHaveLength(1);
+    const afterPhasePass = dispatch(afterFetch, { type: 'pass', player: PLAYER_1 });
     expect(afterPhasePass.phaseState.phase).toBe(Phase.MovementHazard);
   });
   // Feature request 743ac198cb83f81e: a hero player could not fetch Wild

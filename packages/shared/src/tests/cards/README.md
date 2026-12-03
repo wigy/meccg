@@ -6,18 +6,18 @@
 
 | Total Cards | Certified | Remaining | Progress |
 |:-----------:|:---------:|:---------:|:--------:|
-| 1436 | 1436 | 0 | 100.0% |
+| 1445 | 1445 | 0 | 100.0% |
 
 ## Category Breakdown
 
 | Category | Cards | Done | % |
 |:---------|:-----:|:----:|:-:|
-| AS | 134 | 134 | 100.0% |
+| AS | 135 | 135 | 100.0% |
 | BA | 101 | 101 | 100.0% |
-| DM | 161 | 161 | 100.0% |
-| LE | 349 | 349 | 100.0% |
+| DM | 163 | 163 | 100.0% |
+| LE | 354 | 354 | 100.0% |
 | TD | 156 | 156 | 100.0% |
-| TW | 430 | 430 | 100.0% |
+| TW | 431 | 431 | 100.0% |
 | WH | 105 | 105 | 100.0% |
 
 ## Detailed Test Matrix
@@ -98,6 +98,7 @@
 | as-88 | Hold Rebuilt and Repaired | — | 12 | ☑ |
 | as-90 | Join With That Power | — | 12 | ☑ |
 | as-94 | Orders from Lugbúrz | — | 15 | ☑ |
+| as-96 | Padding Feet | — | 17 | ☑ |
 | as-98 | Riven Gate | — | 6 | ☑ |
 | as-101 | Tokens to Show | — | 8 | ☑ |
 | as-102 | The Tormented Earth | — | 9 | ☑ |
@@ -182,7 +183,7 @@
 | ba-23 | The Reek | — | 8 | ☑ |
 | ba-24 | Spawn of Ungoliant | — | 10 | ☑ |
 | ba-25 | The Sun Shone Fiercely | — | 8 | ☑ |
-| ba-26 | Unabated in Malice | — | 18 | ☑ |
+| ba-26 | Unabated in Malice | — | 19 | ☑ |
 | ba-27 | Ungoliant's Progeny | — | 11 | ☑ |
 | ba-28 | Ungoliant's Foul Issue | — | 9 | ☑ |
 | ba-29 | Crept Along Carefully | — | 18 | ☑ |
@@ -303,6 +304,7 @@
 | dm-44 | Angmar Arises | — | 11 | ☑ |
 | dm-45 | An Unexpected Outpost | — | 14 | ☑ |
 | dm-46 | Aware of their Ways | — | 7 | ☑ |
+| dm-48 | Bring Our Curses Home | — | 5 | ☑ |
 | dm-49 | Chance of Being Lost | — | 11 | ☑ |
 | dm-50 | Cunning Foes | — | 8 | ☑ |
 | dm-51 | Doubled Vigilance | — | 18 | ☑ |
@@ -348,6 +350,7 @@
 | dm-96 | Twisted Tales | — | 16 | ☑ |
 | dm-97 | Two or Three Tribes Present | — | 6 | ☑ |
 | dm-98 | The Way is Shut | — | 8 | ☑ |
+| dm-99 | Waylaid, Wounded, and Orc-dragged | — | 12 | ☑ |
 | dm-100 | Which Might Be Lies | — | 6 | ☑ |
 | dm-101 | Will not Come Down | — | 15 | ☑ |
 | dm-102 | Wound of Long Burden | — | 8 | ☑ |
@@ -355,7 +358,7 @@
 | dm-105 | Bûthrakaur the Green | — | 15 | ☑ |
 | dm-106 | Chill Douser | — | 6 | ☑ |
 | dm-107 | Durin's Bane | — | 11 | ☑ |
-| dm-108 | Little Snuffler | — | 7 | ☑ |
+| dm-108 | Little Snuffler | — | 8 | ☑ |
 | dm-109 | Nameless Thing | — | 13 | ☑ |
 | dm-110 | Spider of the Môrlat | — | 19 | ☑ |
 | dm-111 | Stirring Bones | — | 6 | ☑ |
@@ -366,7 +369,7 @@
 | dm-116 | Armory | — | 12 | ☑ |
 | dm-117 | Await the Advent of Allies | — | 16 | ☑ |
 | dm-118 | Balance Between Powers | — | 24 | ☑ |
-| dm-119 | Barrow-blade | — | 12 | ☑ |
+| dm-119 | Barrow-blade | — | 13 | ☑ |
 | dm-120 | Choice of Lúthien | — | 16 | ☑ |
 | dm-121 | Crown of Flowers | — | 10 | ☑ |
 | dm-122 | Cup of Farewell | — | 12 | ☑ |
@@ -375,7 +378,7 @@
 | dm-125 | Enduring Tales | — | 6 | ☑ |
 | dm-126 | Eyes of Mandos | — | 8 | ☑ |
 | dm-129 | Fifteen Birds in Five Firtrees | — | 16 | ☑ |
-| dm-130 | Fireworks | — | 22 | ☑ |
+| dm-130 | Fireworks | — | 24 | ☑ |
 | dm-131 | First of the Order | — | 5 | ☑ |
 | dm-132 | Forewarned Is Forearmed | — | 18 | ☑ |
 | dm-134 | Hall of Fire | — | 15 | ☑ |
@@ -450,6 +453,7 @@
 | le-30 | Orc Brawler | — | 5 | ☑ |
 | le-31 | Orc Captain | — | 4 | ☑ |
 | le-32 | Orc Chieftain | — | 7 | ☑ |
+| le-33 | Orc Sniffler | — | 5 | ☑ |
 | le-34 | Orc Tracker | — | 5 | ☑ |
 | le-35 | Orc Veteran | — | 3 | ☑ |
 | le-36 | Ostisen | — | 3 | ☑ |
@@ -489,6 +493,7 @@
 | le-71 | Ent in Search of the Entwives | — | 13 | ☑ |
 | le-72 | Ghosts | — | 6 | ☑ |
 | le-73 | Ghouls | — | 9 | ☑ |
+| le-74 | Giant | — | 6 | ☑ |
 | le-75 | Giant Spiders | — | 8 | ☑ |
 | le-76 | Gondorian Rangers | — | 9 | ☑ |
 | le-77 | Hobgoblins | — | 4 | ☑ |
@@ -552,6 +557,7 @@
 | le-142 | Thrice Outnumbered | — | 11 | ☑ |
 | le-143 | Tidings of Bold Spies | — | 7 | ☑ |
 | le-146 | Veils Flung Away | — | 15 | ☑ |
+| le-147 | Waiting Shadow | — | 9 | ☑ |
 | le-148 | Wake of War | — | 7 | ☑ |
 | le-149 | Weariness of the Heart | — | 4 | ☑ |
 | le-150 | Webs of Fear & Treachery | — | 13 | ☑ |
@@ -592,6 +598,7 @@
 | le-195 | I’ll Be At Your Heels | — | 15 | ☑ |
 | le-196 | I’ll Report You | — | 18 | ☑ |
 | le-197 | In the Name of Mordor | — | 10 | ☑ |
+| le-201 | Kill All But NOT the Halflings | — | 8 | ☑ |
 | le-202 | Leg It Double Quick | — | 5 | ☑ |
 | le-203-the-lidless-eye | The Lidless Eye | — | 11 | ☑ |
 | le-204 | Messenger of Mordor | — | 8 | ☑ |
@@ -610,6 +617,7 @@
 | le-224 | Rumor of the One | — | 8 | ☑ |
 | le-225 | Ruse | — | 11 | ☑ |
 | le-226 | Secrets of Their Forging | — | 21 | ☑ |
+| le-227 | Seize Prisoners | — | 10 | ☑ |
 | le-228 | Skies of Fire | — | 9 | ☑ |
 | le-229 | Smart and Secret | — | 11 | ☑ |
 | le-230 | Smoke on the Wind | — | 11 | ☑ |
@@ -673,7 +681,7 @@
 | le-298 | Binding-ring | — | 6 | ☑ |
 | le-299 | Black Mace | — | 7 | ☑ |
 | le-300 | Black-hide Shield | — | 3 | ☑ |
-| le-302 | Blazon of the Eye | — | 4 | ☑ |
+| le-302 | Blazon of the Eye | — | 5 | ☑ |
 | le-303 | Bright Gold Ring | — | 18 | ☑ |
 | le-304 | Broad-headed Spear | — | 7 | ☑ |
 | le-310 | Foul-smelling Paste | — | 13 | ☑ |
@@ -797,12 +805,12 @@
 | td-37 | Itangast Ahunt | — | 13 | ☑ |
 | td-38 | Itangast at Home | — | 8 | ☑ |
 | td-40 | Land-drake | — | 6 | ☑ |
-| td-41 | Left Behind | — | 10 | ☑ |
+| td-41 | Left Behind | — | 11 | ☑ |
 | td-42 | Lesser Spiders | — | 9 | ☑ |
 | td-43 | Leucaruth Ahunt | — | 11 | ☑ |
 | td-44 | Leucaruth at Home | — | 14 | ☑ |
 | td-45 | Light-drake | — | 5 | ☑ |
-| td-46 | Many Sorrows Befall | — | 8 | ☑ |
+| td-46 | Many Sorrows Befall | — | 9 | ☑ |
 | td-47 | Marsh-drake | — | 7 | ☑ |
 | td-49 | Morgul-rats | — | 8 | ☑ |
 | td-51 | Noose of the Sea | — | 6 | ☑ |
@@ -876,9 +884,9 @@
 | td-128 | Look More Closely Later | — | 18 | ☑ |
 | td-129 | Lore of the Ages | — | 11 | ☑ |
 | td-130 | Magical Harp | — | 14 | ☑ |
-| td-131 | Many Foes He Fought | — | 9 | ☑ |
+| td-131 | Many Foes He Fought | — | 10 | ☑ |
 | td-132 | Many Turns and Doublings | — | 13 | ☑ |
-| td-133 | Map to Mithril | — | 14 | ☑ |
+| td-133 | Map to Mithril | — | 16 | ☑ |
 | td-134 | Marvels Told | — | 30 | ☑ |
 | td-135 | Master of Esgaroth | — | 11 | ☑ |
 | td-136 | Master of Wood, Water, or Hill | — | 16 | ☑ |
@@ -923,7 +931,7 @@
 | td-181 | Zarak Dûm | — | 10 | ☑ |
 | td-182 | Ireful Flames | — | 12 | ☑ |
 | td-183 | Horn of Defiance | — | 12 | ☑ |
-| td-184 | Ringil | — | 17 | ☑ |
+| td-184 | Ringil | — | 19 | ☑ |
 | td-185 | Belegennon | — | 14 | ☑ |
 | tw-1 | Abductor | — | 9 | ☑ |
 | tw-2 | Adûnaphel | — | 11 | ☑ |
@@ -1004,9 +1012,10 @@
 | tw-076 | Orc-warband | — | 3 | ☑ |
 | tw-77 | Orc-warriors | — | 6 | ☑ |
 | tw-078 | Orc-watch | — | 3 | ☑ |
-| tw-79 | Pick-pocket | — | 11 | ☑ |
+| tw-79 | Pick-pocket | — | 12 | ☑ |
+| tw-80 | Pick-pocket | — | 11 | ☑ |
 | tw-81 | Plague of Wights | — | 7 | ☑ |
-| tw-82 | Pûkel-men | — | 6 | ☑ |
+| tw-82 | Pûkel-men | — | 7 | ☑ |
 | tw-83 | Ren the Unclean | — | 11 | ☑ |
 | tw-084 | — | — | 15 | ☑ |
 | tw-85 | Rogrog | — | 6 | ☑ |
@@ -1127,7 +1136,7 @@
 | tw-201 | Book of Mazarbul | — | 17 | ☑ |
 | tw-202 | Bridge | — | 6 | ☑ |
 | tw-203 | Clear Skies | — | 5 | ☑ |
-| tw-204 | Concealment | — | 12 | ☑ |
+| tw-204 | Concealment | — | 13 | ☑ |
 | tw-205 | Cracks of Doom | — | 9 | ☑ |
 | tw-206 | Dagger of Westernesse | — | 3 | ☑ |
 | tw-207 | Dark Quarrels | — | 8 | ☑ |
@@ -1213,7 +1222,7 @@
 | tw-298 | Palantír of Elostirion | — | 12 | ☑ |
 | tw-299 | Palantír of Minas Tirith | — | 11 | ☑ |
 | tw-300 | Palantír of Orthanc | — | 10 | ☑ |
-| tw-301 | Palantír of Osgiliath | — | 18 | ☑ |
+| tw-301 | Palantír of Osgiliath | — | 19 | ☑ |
 | tw-302 | Paths of the Dead | — | 6 | ☑ |
 | tw-304 | Potion of Prowess | — | 11 | ☑ |
 | tw-305 | Praise to Elbereth | — | 11 | ☑ |
@@ -1272,7 +1281,7 @@
 | tw-362 | Wizard’s Laughter | — | 4 | ☑ |
 | tw-363 | Wizard’s Ring | — | 12 | ☑ |
 | tw-364 | Wizard’s River-horses | — | 9 | ☑ |
-| tw-365 | Wizard’s Test | — | 21 | ☑ |
+| tw-365 | Wizard’s Test | — | 22 | ☑ |
 | tw-366 | Wizard’s Voice | — | 9 | ☑ |
 | tw-367 | Wood-elves | — | 4 | ☑ |
 | tw-368 | Woodmen | — | 2 | ☑ |
@@ -1413,7 +1422,7 @@
 | wh-65 | Delver’s Harvest | — | 4 | ☑ |
 | wh-66 | Double-dealing | — | 10 | ☑ |
 | wh-67 | Earth-eater | — | 10 | ☑ |
-| wh-68 | The Fortress of Isen | — | 17 | ☑ |
+| wh-68 | The Fortress of Isen | — | 20 | ☑ |
 | wh-69 | Fortress of the Towers | — | 14 | ☑ |
 | wh-70 | Gatherer of Loyalties | — | 10 | ☑ |
 | wh-72 | Great Patron | — | 9 | ☑ |
@@ -1436,7 +1445,7 @@
 | wh-94 | Oromë’s Warders | — | 20 | ☑ |
 | wh-95 | Squire of the Hunt | — | 10 | ☑ |
 | wh-96 | Await the Onset | — | 11 | ☑ |
-| wh-97 | Chambers in the Royal Court | — | 15 | ☑ |
+| wh-97 | Chambers in the Royal Court | — | 18 | ☑ |
 | wh-98 | Gandalf’s Friend | — | 9 | ☑ |
 | wh-99 | Give Welcome to the Unexpected | — | 13 | ☑ |
 | wh-100 | Grey Embassy | — | 17 | ☑ |

@@ -60,7 +60,7 @@ const FELL_RIDER = 'le-183' as CardDefinitionId;
 // Non-avatar minion characters (cardType minion-character).
 const ORC_CAPTAIN = 'le-31' as CardDefinitionId;   // no inherent corruption modifier
 const LEAST_OF_GOLD_RINGS = 'le-315' as CardDefinitionId;  // minion item, CP 4
-const ORC_SNIFFLER = 'le-33' as CardDefinitionId;  // no inherent corruption modifier
+const SNAGA = 'le-41' as CardDefinitionId;  // no inherent corruption modifier
 
 // Minion Darkhavens (siteType haven, alignment ringwraith).
 const DOL_GULDUR = 'le-367' as CardDefinitionId;
@@ -273,7 +273,7 @@ describe('Ren the Ringwraith (le-56)', () => {
           companies: [
             { site: DOL_GULDUR, characters: [REN] },
             { site: MINAS_MORGUL, characters: [ORC_CAPTAIN] },
-            { site: MORIA, characters: [ORC_SNIFFLER] },
+            { site: MORIA, characters: [SNAGA] },
           ],
           hand: [], siteDeck: [MORIA],
         },
@@ -281,7 +281,7 @@ describe('Ren the Ringwraith (le-56)', () => {
       ],
     });
     const captainId = findCharInstanceId(state, RESOURCE_PLAYER, ORC_CAPTAIN);
-    const brawlerId = findCharInstanceId(state, RESOURCE_PLAYER, ORC_SNIFFLER);
+    const snagaId = findCharInstanceId(state, RESOURCE_PLAYER, SNAGA);
     const company1Id = companyIdAt(state, RESOURCE_PLAYER, 1);
 
     // Baseline: before activation, a check by the Orc Captain has no modifier
@@ -309,10 +309,10 @@ describe('Ren the Ringwraith (le-56)', () => {
 
     // A minion in a DIFFERENT (untargeted) company gets no modifier.
     {
-      const s = enqueueCorruptionCheck(state, PLAYER_1, brawlerId);
+      const s = enqueueCorruptionCheck(state, PLAYER_1, snagaId);
       const roll = viableActions(s, PLAYER_1, 'corruption-check')
         .map(ea => ea.action as CorruptionCheckAction)
-        .find(a => a.characterId === brawlerId)!;
+        .find(a => a.characterId === snagaId)!;
       expect(roll.corruptionModifier).toBe(0);
     }
   });
@@ -327,7 +327,7 @@ describe('Ren the Ringwraith (le-56)', () => {
           id: PLAYER_1, alignment: Alignment.Ringwraith,
           companies: [
             { site: DOL_GULDUR, characters: [REN] },
-            { site: MINAS_MORGUL, characters: [ORC_CAPTAIN, ORC_SNIFFLER] },
+            { site: MINAS_MORGUL, characters: [ORC_CAPTAIN, SNAGA] },
           ],
           hand: [], siteDeck: [MORIA],
         },
@@ -335,14 +335,14 @@ describe('Ren the Ringwraith (le-56)', () => {
       ],
     });
     const captainId = findCharInstanceId(state, RESOURCE_PLAYER, ORC_CAPTAIN);
-    const brawlerId = findCharInstanceId(state, RESOURCE_PLAYER, ORC_SNIFFLER);
+    const snagaId = findCharInstanceId(state, RESOURCE_PLAYER, SNAGA);
     const company1Id = companyIdAt(state, RESOURCE_PLAYER, 1);
 
     const grant = renGrants(state).find(g => g.targetCompanyId === company1Id)!;
     state = dispatch(state, grant);
 
     // Resolve the Orc Captain's check (cheat a passing roll) — the company-scoped
-    // constraint must survive for the Orc Brawler's later check in the same company.
+    // constraint must survive for the Snaga's later check in the same company.
     let s: GameState = enqueueCorruptionCheck(state, PLAYER_1, captainId);
     const captainRoll = viableActions(s, PLAYER_1, 'corruption-check')
       .map(ea => ea.action as CorruptionCheckAction)
@@ -350,13 +350,13 @@ describe('Ren the Ringwraith (le-56)', () => {
     expect(captainRoll.corruptionModifier).toBe(2);
     s = dispatch({ ...s, cheatRollTotal: 12 }, captainRoll);
 
-    // Constraint still present; the Orc Brawler's check also gets +2.
+    // Constraint still present; the Snaga's check also gets +2.
     expect(s.activeConstraints.some(c =>
       c.kind.type === 'check-modifier' && c.target.kind === 'company' && c.target.companyId === company1Id)).toBe(true);
-    s = enqueueCorruptionCheck(s, PLAYER_1, brawlerId);
+    s = enqueueCorruptionCheck(s, PLAYER_1, snagaId);
     const brawlerRoll = viableActions(s, PLAYER_1, 'corruption-check')
       .map(ea => ea.action as CorruptionCheckAction)
-      .find(a => a.characterId === brawlerId)!;
+      .find(a => a.characterId === snagaId)!;
     expect(brawlerRoll.corruptionModifier).toBe(2);
   });
 
