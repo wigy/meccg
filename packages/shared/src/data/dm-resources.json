@@ -883,7 +883,7 @@
           "$and": [
             { "attack.source": { "$in": ["creature", "on-guard-creature", "played-auto-attack"] } },
             { "enemy.unique": { "$ne": true } },
-            { "defender.inPlay": { "$includes": "Gates of Morning" } }
+            { "inPlay": { "$includes": "Gates of Morning" } }
           ]
         }
       },

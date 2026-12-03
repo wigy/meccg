@@ -2815,7 +2815,10 @@ function cancelAttackActions(
   const creatureUnique = (enemyCreatureDef as { unique?: boolean } | undefined)?.unique;
 
   const whenContext = (): Record<string, unknown> => {
-    const ctx: Record<string, unknown> = {};
+    // `inPlay` is the game-wide list of card names in play (either player),
+    // for gates like "if Gates of Morning is in play" — an environment counts
+    // no matter who played it (Fifteen Birds in Five Firtrees dm-129).
+    const ctx: Record<string, unknown> = { inPlay: buildInPlayNames(state) };
     if (combat.creatureRace || creatureUnique !== undefined) {
       ctx['enemy'] = { race: combat.creatureRace, unique: creatureUnique };
     }
@@ -3155,10 +3158,16 @@ function cancelAttackActions(
   const resourcePairingCardSatisfyingWhen = (when: NonNullable<CancelAttackEffect['when']>): CardInstanceId | undefined => {
     for (const pairing of pairingCards) {
       const ctx = whenContext();
+      // Reinterpret both the game-wide `inPlay` list and the attachment-aware
+      // `defender.inPlay` list under the Crown's assumptions.
+      const reinterpret = (names: readonly string[]): string[] => {
+        const out = names.filter(n => !pairing.assumeNotInPlay.includes(n));
+        for (const n of pairing.assumeInPlay) if (!out.includes(n)) out.push(n);
+        return out;
+      };
       const defender = ctx['defender'] as { inPlay: readonly string[] } & Record<string, unknown>;
-      const inPlay = defender.inPlay.filter(n => !pairing.assumeNotInPlay.includes(n));
-      for (const n of pairing.assumeInPlay) if (!inPlay.includes(n)) inPlay.push(n);
-      ctx['defender'] = { ...defender, inPlay };
+      ctx['defender'] = { ...defender, inPlay: reinterpret(defender.inPlay) };
+      ctx['inPlay'] = reinterpret(ctx['inPlay'] as readonly string[]);
       if (matchesCondition(when, ctx)) return pairing.instanceId;
     }
     return undefined;
@@ -3231,7 +3240,7 @@ function cancelAttackActions(
       // Gates of Morning were in play and Doors of Night were not." A hand
       // resource whose gate fails as-is may still be played with an unpaired
       // Crown if the gate holds under the Crown's reinterpretation of
-      // `defender.inPlay` (Fifteen Birds in Five Firtrees dm-129).
+      // `inPlay` / `defender.inPlay` (Fifteen Birds in Five Firtrees dm-129).
       const cofId = resourcePairingCardSatisfyingWhen(cancelEffect.when);
       if (!cofId) {
         logDetail(`Cancel-attack ${handCard.definitionId as string}: when condition not met (creature race: ${combat.creatureRace ?? 'none'})`);
