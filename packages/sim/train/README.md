@@ -257,3 +257,37 @@ The overfitting is gone: the value head holds its accuracy instead of
 memorizing 200 games. The Q head barely moves, and neither does raw play,
 which reads only Q. This lever is for the value head, which C3 (value
 truncation) will use.
+
+## C2: the apprentice inside the search
+
+`mc:…/rank=<agent spec>` hands the root shortlist to another agent: the
+search scores that agent's top `candidates` moves, in its order, and the
+fallback (Heuristics 1) still plays the views the search cannot handle.
+`rank=` must be the last key, because the agent spec may contain slashes.
+With a ranker the shortlist is ranked even when there are no more forward
+moves than `candidates`, so the ranker's order also breaks ties between
+equal means (the lower index wins).
+
+Gates against the champion, `mc:rollouts=4/candidates=4/turns=1/alloc=halving/policy=sample/eps=0.25`,
+gainer test, train rotation, duplicate pairs:
+
+| challenger: champion plus | result |
+| --- | --- |
+| `rank=apprentice:g0p@8` | **−97 [−172, −29]**, H0 after 48 pairs, 34W–60L–2D |
+| `rank=heuristic` (control) | **+27 [−0, +54]**, inconclusive at 300 pairs |
+
+The control ran to the 300-pair cap in 6.3 h: 315W–269L–16D.
+
+- **The apprentice is a worse pruner than Heuristics 1.** It picks four of
+  Heuristics 1's top eight, and the search then often never sees the move
+  Heuristics 1 would have searched. That costs about 100 Elo, close to the
+  raw apprentice's deficit against Heuristics 1.
+- **The control is the interesting result.** It changes only one thing:
+  Heuristics 1 now orders the shortlist even when every forward move fits,
+  so its preference breaks ties between equal playout means. Those ties are
+  common (about half of one-turn searches are flat). The gate scored above 50%
+  in 7 of 10 matchups but did not reach the bound; a confirmation run is
+  needed before the champion changes.
+- **The rollout-policy half of C2 is not built.** The net would run on every
+  playout step, including combat and chain positions it has no targets for,
+  and it does not yet rank root moves as well as Heuristics 1.
