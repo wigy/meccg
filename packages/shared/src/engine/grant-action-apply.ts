@@ -35,6 +35,7 @@ import { collectCharacterEffects, resolveCheckModifier, resolveDef } from './eff
 import { applyMove as applyMoveLocal } from './reducer-move.js';
 import { applyCost } from './cost-evaluator.js';
 import { noBetterUseHeldCharacter, removeCharacterPressedConstraint } from './no-better-use.js';
+import { hasSkipNextUntap, interceptSkipNextUntap } from './skip-next-untap.js';
 
 /**
  * Context for executing a grant-action apply: everything the inner
@@ -164,8 +165,9 @@ function runGrantApply(
 
   // Reforging family of hoard items (Horn of Defiance td-183, Ringil td-184,
   // Belegennon td-185): "A stored Reforging may be placed with this item to
-  // 'restore' it." The cost already discarded the stored Reforging
-  // (`applyCost`'s `discard: "named-stored-card"` branch); this just flags
+  // 'restore' it." The cost already placed the stored Reforging with this
+  // item (`applyCost`'s `discard: "named-stored-card"` + `placeWithSource`
+  // branch — it stays in play, bound via `attachedToItem`); this just flags
   // the source item itself — it stays right where it is, on its bearer.
   if (apply.type === 'restore-item') {
     const itemIdx = char.items.findIndex(i => i.instanceId === ctx.action.sourceCardId);
@@ -190,6 +192,15 @@ function runGrantApply(
     if (statusEnum === CardStatus.Untapped && characterHasCannotUntapConstraint(state, char.instanceId)) {
       logDetail(`Grant-action ${ctx.action.actionId}: ${ctx.charName} is locked by bearer-cannot-untap — untap has no effect`);
       return { updatedChar: char, effects: [], stateOps: [] };
+    }
+    // skip-next-untap (Fireworks dm-130, Fled into Darkness ba-18): "The next
+    // time the sage would otherwise become untapped make him tapped instead
+    // and discard this card." A granted-action untap (Cram td-105's
+    // untap-bearer) is such an untap — the character stays tapped and the
+    // constraint's source card is discarded.
+    if (statusEnum === CardStatus.Untapped && char.status === CardStatus.Tapped && hasSkipNextUntap(state, char.instanceId)) {
+      logDetail(`Grant-action ${ctx.action.actionId}: ${ctx.charName} has skip-next-untap — stays tapped instead`);
+      return { updatedChar: char, effects: [], stateOps: [s => interceptSkipNextUntap(s, char.instanceId).state] };
     }
     logDetail(`Grant-action ${ctx.action.actionId}: ${ctx.charName} → status ${apply.status}`);
     return { updatedChar: { ...char, status: statusEnum }, effects: [], stateOps: [] };
@@ -227,6 +238,12 @@ function runGrantApply(
       }
       logDetail(`Grant-action ${ctx.action.actionId}: ${targetName} is locked by bearer-cannot-untap — healed to tapped`);
       statusEnum = CardStatus.Tapped;
+    }
+    // skip-next-untap (Fireworks dm-130): a tapped target that would untap
+    // stays tapped instead and the constraint's source card is discarded.
+    if (statusEnum === CardStatus.Untapped && targetChar.status === CardStatus.Tapped && hasSkipNextUntap(state, targetCardId)) {
+      logDetail(`Grant-action ${ctx.action.actionId}: ${targetName} has skip-next-untap — stays tapped instead`);
+      return { updatedChar: char, effects: [], stateOps: [s => interceptSkipNextUntap(s, targetCardId).state] };
     }
     logDetail(`Grant-action ${ctx.action.actionId}: ${targetName} → status ${apply.status}`);
     const isHeal = targetChar.status === CardStatus.Inverted && statusEnum !== CardStatus.Inverted;

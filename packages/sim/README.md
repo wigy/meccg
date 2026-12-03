@@ -40,6 +40,13 @@ round still share one world and one playout seed (common random numbers).
 Round-robin stays the default. Halving is ignored under an `ms` budget, which
 has no fixed budget to split.
 
+Gate result (2026-12-01, train rotation, gainer SPRT [0, 30]): halving at 4
+rollouts × 4 candidates against round-robin at the same budget accepted H1
+after 156 pairs, **+48 Elo [+13, +85]** (score 56.9%, 176W–133L–3D, no
+failures). Both spend the same playouts, so the gain costs no time. For
+comparison, quadrupling round-robin's rollouts bought only about +20 Elo
+(item A3), so spending the same playouts better beat spending more of them.
+
 `alloc=decomposed` searches **every** forward action rather than a
 heuristic-ranked shortlist, in levels: action type → card → action. Each level
 runs Sequential Halving over its groups, and a group's value is the pooled mean
@@ -84,6 +91,57 @@ Pentanomial 19/4/73/5/39. It scored above 50% in 7 of the 10 deck matchups. Sinc
 heuristic playout step costs no more than a uniform one, the gain is free in
 wall-clock. Sampled-heuristic rollouts become the champion's default
 candidate for the next items.
+
+## PIMC diagnostics: is strategy fusion costing games?
+
+`npm run pimc-diagnostics` (item B4 of the improvement plan) measures MECCG
+stand-ins for the three properties Long et al. (AAAI 2010) found predict
+how much Perfect-Information Monte Carlo loses to strategy fusion:
+
+- **Leaf correlation (lc).** Positions are taken from finished self-play games
+  and grouped by turns before the end. Every candidate move is played to the
+  end of the game on the true state, with one playout seed shared by all
+  siblings, under sampled Heuristics 1 with ε = 0.25 uniform moves. lc is
+  the fraction of samples where all siblings produce the same winner.
+- **Bias (b).** The mean of |2p − 1|, where p is the actor's win rate across a
+  sample's siblings.
+- **Disambiguation (df).** From each seat's side, how often an opponent move
+  reveals a hidden hand card, and what share of the opponent's hidden hand at
+  a turn's start is known by the next turn. "Revealed" means
+  `GameState.revealedInstances`.
+
+Measured 2026-12-01 on the training deck rotation: 30 games per row, 2
+positions per bucket per game, 6 siblings and 3 seeds, so 180 samples per
+cell. Every playout reached the end of its game.
+
+| Turns before the end | lc, H1 self-play | lc, H2 vs H1 | bias, H1 | bias, H2 |
+|---|---|---|---|---|
+| 0 | 92% | 95% | 96% | 98% |
+| 1 | 82% | 91% | 89% | 95% |
+| 2 | 82% | 83% | 88% | 92% |
+| 3–4 | 77% | 76% | 85% | 84% |
+| 5–8 | 73% | 71% | 84% | 82% |
+| 9–16 | 45% | 62% | 66% | 77% |
+
+| Disambiguation | H1 self-play | H2 vs H1 |
+|---|---|---|
+| opponent moves revealing a hidden hand card | 6% | 5% |
+| hidden hand known by the next turn | 15% | 15% |
+| unidentified cards in the opponent's hand | 7.2 | 7.2 |
+
+**Reading.** Within two turns of the end, MECCG sits in Skat's region
+(lc ≈ 0.8–1.0), where Long et al. found PIMC close to equilibrium play.
+Further out, correlation falls to roughly half to two thirds: early and
+mid-game choices really do decide who wins. Disambiguation is far below Skat's
+df ≈ 0.6. Opponent moves rarely reveal a hand card, so information sets barely
+shrink. Low correlation with slow disambiguation is the region Long et al.
+flag as the one where fusion costs real games. By the plan's B4 rule, that
+argues for scheduling **D1 (tree search done right) earlier** rather than last.
+
+Two caveats. These are proxies, not Long et al.'s exact quantities, which
+they defined on synthetic trees. And the playouts use one stochastic
+heuristic for both seats, so the numbers describe the game as that policy
+plays it.
 
 ## The sequential gate
 
@@ -133,6 +191,46 @@ Measured on the first runs (2026-12-01, train rotation):
 A deterministic agent against itself is not an A/A test. `heuristic` vs
 `heuristic` repeats the same game in each seating, so every pair splits 1–0
 and the test learns nothing. Use a stochastic agent.
+
+## The price of a rollout doubling
+
+`scale` (item A3 of the plan) plays an agent at several budget multiples
+against itself at the base budget, a fixed 400 duplicate pairs per level, and
+fits Elo against log₂(budget) through the origin.
+
+```sh
+npm run scale -w @meccg/sim -- --agent 'mc:rollouts={n}/candidates=4/turns=1' \
+  --base 4 --multiples 2,4 --pairs 400 --deck-pool train --jobs 22 [--out scale.json]
+```
+
+Measured 2026-12-01 (train rotation, `mc` with 4 candidates and a one-turn
+horizon, base 4 rollouts):
+
+| Budget | Rollouts | Pairs | Games (W–L–D) | Score | Elo (95%) | Wall |
+|---|---|---|---|---|---|---|
+| ×2 | 8 | 399 | 418–361–19 | 53.6% | +25 [+3, +47] | 2.9 h |
+| ×4 | 16 | 400 | 413–368–19 | 52.8% | +20 [−1, +41] | 4.9 h |
+
+The through-origin fit gives **+13 ± 5 Elo per doubling** (95%: +3 to +22),
+but the two points do not lie on a line. The first doubling buys about +25
+Elo, and the second buys nothing measurable: ×4 is no stronger than ×2. At a
+one-turn horizon over four candidates, more playouts of the same kind stop
+paying soon. This makes cheaper or better playouts (B1, B2) a better use of
+time than more playouts.
+
+The exchange rate for engine work is therefore small: making `mc` twice as
+fast is worth at most about +25 Elo, and only once. Following the plan's rule,
+a change that alters per-decision cost is gated at equal wall-clock per
+decision, not at equal rollouts.
+
+Two caveats on this run:
+
+- One ×2 pair was left out because a game deadlocked in company-vs-company
+  combat (seed 116). That was an engine bug, fixed separately.
+- Each worker reused its agents across games, and the MC agent did not reset
+  its Heuristics 1 fallback between games (fixed separately). Both sides
+  carried history the same way, so the comparison is fair, but single games
+  are not reproducible from their seed alone.
 
 ## Heuristics 1 reads its weights as a ranking
 

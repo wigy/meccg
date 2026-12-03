@@ -153,3 +153,27 @@ describe('store-creature-in-item button (Elven Rope)', () => {
     expect(combatButtonLabel(storeAction(), false)).toBe('Store Creature');
   });
 });
+
+/**
+ * Regression test for bug report 4c221ab41bb93fa4 (game mwkct44x-yl1o5d,
+ * seq 769): "Trying to take attack with alatar, cant seem to see any options."
+ * Ûvatha the Horseman attacked another company while Alatar (tw-117) sat at a
+ * Haven; the engine offered `haven-join-attack` in the assign-strikes
+ * cancel-window, but the visual combat view had no button or click target for
+ * it (Alatar is not in the attacked company), so only Pass was clickable.
+ */
+describe('haven-join-attack button (Alatar)', () => {
+  const joinAction = (): GameAction => ({
+    type: 'haven-join-attack',
+    player: 'p1' as PlayerId,
+    characterId: 'p1-137' as CardInstanceId,
+  });
+
+  it('is rendered as a combat button', () => {
+    expect(isCombatActionButton(joinAction())).toBe(true);
+  });
+
+  it('is labelled "Join Attack"', () => {
+    expect(combatButtonLabel(joinAction(), false)).toBe('Join Attack');
+  });
+});

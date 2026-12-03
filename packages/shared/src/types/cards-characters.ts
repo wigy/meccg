@@ -134,6 +134,12 @@ export interface MinionCharacterCard {
   readonly directInfluence: number;
   /** Victory points awarded at the Free Council for having this character in play. */
   readonly marshallingPoints: number;
+  /**
+   * Printed kill MP awarded to the player whose character eliminates this
+   * card when it is in play as an agent hazard (e.g. My Precious dm-29: -1).
+   * When present it overrides `marshallingPoints` for kill-pile scoring.
+   */
+  readonly killMarshallingPoints?: number;
   /** Always 'character' -- used for scoring category calculations. */
   readonly marshallingCategory: MarshallingCategory.Character;
   /** The site name where this character can be played from hand into a company. */

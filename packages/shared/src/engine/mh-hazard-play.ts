@@ -899,6 +899,14 @@ export function handlePlayHazardCard(
   // --- Short event handling (via chain of effects) ---
   if (def.cardType === 'hazard-event' && def.eventType === 'short') {
 
+    // Left Behind (td-41) is only playable on a company facing an attack of
+    // 5+ strikes — combat plays route through combat-hazard-play.ts, so any
+    // play reaching the M/H play-hazards step is outside an attack.
+    if (findCardEffect(def, 'left-behind-split')) {
+      logDetail(`Play-hazards: rejecting "${def.name}" — playable only while the company is facing an attack`);
+      return { state, error: `${def.name} is playable only while the company is facing an attack` };
+    }
+
     // Pilfer Anything Unwatched (as-33): tap an untapped agent and roll to
     // return an opponent character (home site == agent's current site) to hand.
     const pilferEff = def.effects?.find(

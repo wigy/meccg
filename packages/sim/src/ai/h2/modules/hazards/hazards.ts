@@ -65,7 +65,7 @@
  * than a guess.
  */
 
-import { CardStatus, Phase, ownerOf } from '@meccg/shared';
+import { Alignment, CardStatus, Phase, ownerOf } from '@meccg/shared';
 import type {
   CardDefinition, CardInstanceId, CombatState, CreatureKeyingMatch, GameAction, OpponentCompanyView, PlayerView,
 } from '@meccg/shared';
@@ -1115,7 +1115,8 @@ function evaluateHazardEvent(
   if (tidings) return tidings;
 
   let gain: { tsd: number; reason: string; wasted?: boolean } = boostGain(cardPool[card.definitionId], card.definitionId as string, context, company)
-    ?? removalGain(record, context)
+    ?? factionAttackGain(cardPool[card.definitionId], record.targetFactionInstanceId, context)
+    ?? removalGain(cardPool[card.definitionId], record, context)
     ?? corruptionHazardGain(cardPool[card.definitionId], record.targetCharacterId as never, company, context)
     ?? siteDenialGain(cardPool[card.definitionId], record.targetSiteDefinitionId, company, context)
     ?? callOfHomeGain(cardPool[card.definitionId], record.targetCharacterId as never, context)
@@ -1215,13 +1216,61 @@ function duplicatedAutoAttacks(
   return evaluateBundle(action, plan, bundle, context, 1, `duplicate the site's automatic-attacks`, -refund);
 }
 
-/** What taking a named card out of the opponent's play is worth. */
+/** Whether an alignment is a minion one for detainment (Ringwraith or Balrog). */
+function isMinionSide(alignment: Alignment | string | undefined): boolean {
+  return alignment === Alignment.Ringwraith || alignment === Alignment.Balrog;
+}
+
+/**
+ * Trouble on All Borders (as-40) and the like: a permanent event that sits on
+ * a faction and gives the faction's attack to companies moving nearby. The
+ * attack "is detainment if the company and faction are both minion or both
+ * hero", so placed on a faction of the opponent's own side it only ever
+ * detains them. Such a play is marked wasted — kept, the card waits for a
+ * faction of the other side, whose attack is a real one (bug 66fd10f3ac59d274:
+ * the AI played two on the opponent's minion factions while hero factions
+ * were in play). A target of the other side falls through to the default
+ * rotation score.
+ */
+function factionAttackGain(
+  def: CardDefinition | undefined,
+  targetFactionId: string | undefined,
+  context: ModuleContext,
+): { tsd: number; reason: string; wasted?: boolean } | null {
+  if (!targetFactionId) return null;
+  const effects = (def as unknown as { effects?: readonly { type?: string; detainmentMatchesAttachedFactionAlignment?: boolean }[] } | undefined)?.effects ?? [];
+  if (!effects.some(e => e.type === 'ahunt-attack' && e.detainmentMatchesAttachedFactionAlignment)) return null;
+  const { view, cardPool } = context;
+  const target = [...view.self.cardsInPlay, ...view.opponent.cardsInPlay]
+    .find(c => (c.instanceId as string) === targetFactionId);
+  if (!target) return null;
+  const faction = cardPool[target.definitionId] as unknown as { name?: string; alignment?: Alignment } | undefined;
+  if (!faction?.alignment) return null;
+  if (isMinionSide(faction.alignment) !== isMinionSide(view.opponent.alignment)) return null;
+  return {
+    tsd: 0,
+    reason: `${faction.name ?? 'the faction'} is on their side — its attack would only detain them`,
+    wasted: true,
+  };
+}
+
+/**
+ * What taking a named card out of the opponent's play is worth.
+ *
+ * An event that stays in play on its faction (an `ahunt-attack` carrier such
+ * as Trouble on All Borders) does not remove it, so it is not priced here —
+ * otherwise the faction's MP were credited as lost and the AI preferred the
+ * opponent's factions as targets.
+ */
 function removalGain(
+  def: CardDefinition | undefined,
   record: { targetFactionInstanceId?: string; targetStoredItemInstanceId?: string },
   context: ModuleContext,
 ): { tsd: number; reason: string } | null {
   const targetId = record.targetFactionInstanceId ?? record.targetStoredItemInstanceId;
   if (!targetId) return null;
+  const effects = (def as unknown as { effects?: readonly { type?: string }[] } | undefined)?.effects ?? [];
+  if (effects.some(e => e.type === 'ahunt-attack')) return null;
   const { view, cardPool, standing } = context;
   const target = view.opponent.cardsInPlay.find(c => (c.instanceId as string) === targetId);
   if (!target) return null;

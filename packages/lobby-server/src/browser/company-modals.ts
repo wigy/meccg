@@ -11,6 +11,7 @@
  */
 
 import type {
+  PlayerView,
   GameAction,
   CardDefinition,
   CardInstanceId,
@@ -30,7 +31,7 @@ import type {
   DiscardCharacterOrgAction,
   DeclareBurglaryAction,
 } from '@meccg/shared';
-import { cardImageProxyPath, viableActions, CardStatus } from '@meccg/shared';
+import { buildCompanyNames, cardImageProxyPath, viableActions, CardStatus } from '@meccg/shared';
 import {
   getCachedInstanceLookup,
   getLastView,
@@ -712,6 +713,7 @@ export const GRANTED_ACTION_LABELS: Readonly<Record<string, string>> = {
   'anduril-combine-with-narsil': 'Combine with Narsil',
   'reforging-retrieve-item': 'Retrieve Item from Discard',
   'untap-site': 'Untap Site',
+  'company-stat-boost': 'Boost Company',
 };
 
 /**
@@ -805,11 +807,17 @@ export function showInPlayGrantedActionMenu(
  *   `characterId`), or the same character offering the ability once per
  *   (item, recipient) candidate pair (The Forge-master wh-117 — disambiguated
  *   by `targetCardId` / `recipientCharacterId`).
+ * @param resolveCompanyName - optional lookup that resolves a company ID to a
+ *   display name (e.g. "Dwar the Ringwraith's company at Dol Guldur"); used
+ *   when the same ability is offered once per target company (Dwar the
+ *   Ringwraith le-52 boosting "any one of your companies") — without it
+ *   every entry rendered identically (bug report 600c63150c8ad875).
  */
 export function buildGrantedActionMenuItems(
   actions: readonly ActivateGrantedAction[],
   onAction: (action: GameAction) => void,
   resolveName?: (id: CardInstanceId) => string | undefined,
+  resolveCompanyName?: (id: CompanyId) => string | undefined,
 ): TooltipMenuItem[] {
   // Detect when multiple entries share the same actionId so we know whether
   // appending disambiguating names is necessary.
@@ -880,7 +888,14 @@ export function buildGrantedActionMenuItems(
         : action.actionId === 'remove-self-on-roll'
           ? `${baseLabel} (tap)`
           : baseLabel;
-      if (resolveName && (actionIdCounts.get(action.actionId) ?? 0) > 1) {
+      const ambiguous = (actionIdCounts.get(action.actionId) ?? 0) > 1;
+      const companyName = ambiguous && action.targetCompanyId && resolveCompanyName
+        ? resolveCompanyName(action.targetCompanyId)
+        : undefined;
+      if (companyName) {
+        // Same ability offered once per target company — name the company.
+        label += ` — ${companyName}`;
+      } else if (resolveName && ambiguous) {
         if (action.targetCardId || action.recipientCharacterId) {
           // Same acting character, single-dimension ambiguity (only items or
           // only recipients vary) — name whichever varies.
@@ -909,20 +924,44 @@ export function buildGrantedActionMenuItems(
 }
 
 /**
+ * Build a resolver naming the viewing player's own companies for menu labels,
+ * e.g. "Dwar the Ringwraith's company at Dol Guldur". Used to tell apart the
+ * otherwise identical entries of a granted ability offered once per target
+ * company (Dwar the Ringwraith le-52, bug report 600c63150c8ad875).
+ */
+export function ownCompanyNameResolver(
+  view: PlayerView,
+  cardPool: Readonly<Record<string, CardDefinition>>,
+): (id: CompanyId) => string | undefined {
+  const names = buildCompanyNames(view.self.companies, view.self.characters, cardPool);
+  return (id: CompanyId) => {
+    const base = names[id as string];
+    if (!base) return undefined;
+    const company = view.self.companies.find(c => c.id === id);
+    const siteDefId = company?.currentSite?.definitionId;
+    const siteName = siteDefId ? cardPool[siteDefId as string]?.name : undefined;
+    return siteName ? `${base} at ${siteName}` : base;
+  };
+}
+
+/**
  * Show a tooltip menu for choosing between multiple granted actions on a single card
  * (e.g. Cram offers both untap-bearer and extra-region-movement).
  *
  * @param getCharacterName - optional lookup that resolves a card instance ID
  *   (character or item) to a display name; used to disambiguate entries that
  *   share an `actionId` (see {@link buildGrantedActionMenuItems}).
+ * @param getCompanyName - optional lookup naming a target company; used to
+ *   disambiguate entries offered once per target company.
  */
 export function showGrantedActionTooltip(
   anchor: HTMLElement,
   actions: ActivateGrantedAction[],
   onAction: (action: GameAction) => void,
   getCharacterName?: (id: CardInstanceId) => string | undefined,
+  getCompanyName?: (id: CompanyId) => string | undefined,
 ): void {
-  showTooltipMenu(anchor, buildGrantedActionMenuItems(actions, onAction, getCharacterName));
+  showTooltipMenu(anchor, buildGrantedActionMenuItems(actions, onAction, getCharacterName, getCompanyName));
 }
 
 /**

@@ -1082,6 +1082,24 @@ function computeEffectiveStats(
       corruptionPoints += itemDef.corruptionPoints;
       if (trackCorruptionSources && itemDef.corruptionPoints > 0) corruptionSources.push(itemDef.corruptionPoints);
     }
+
+    // Permanent events placed with a borne item (Barrow-blade dm-119 on its
+    // Dagger, Map to Mithril td-133 reattached to a weapon) live in a player's
+    // `cardsInPlay` bound via `attachedToItem`. Their printed corruption points
+    // go to the item's bearer — regardless of whether the item is the one in
+    // use (rule 9.15: corruption comes from bearing, not using).
+    if (!bearerIsBalrogAvatar) {
+      for (const p of state.players) {
+        for (const cip of p.cardsInPlay) {
+          if (cip.attachedToItem !== item.instanceId) continue;
+          const evDef = resolveDef(state, cip.instanceId);
+          if (evDef && 'corruptionPoints' in evDef && typeof evDef.corruptionPoints === 'number' && evDef.corruptionPoints > 0) {
+            corruptionPoints += evDef.corruptionPoints;
+            if (trackCorruptionSources) corruptionSources.push(evDef.corruptionPoints);
+          }
+        }
+      }
+    }
   }
 
   for (const hazard of char.hazards) {
@@ -1901,6 +1919,21 @@ function recomputePlayer(state: GameState, player: PlayerState, inPlayNames: rea
       mp = addPinnedCardMp(mp, def, card.mpPinned);
       continue;
     }
+    // A stored card placed with an item (a Reforging restoring Ringil td-184
+    // and its hoard-item family) is still worth its stored `storable-at` MP.
+    if (card.placedFromStore) {
+      const storable = getCardEffects(def).find(e => e.type === 'storable-at') as
+        | { type: 'storable-at'; marshallingPoints?: number }
+        | undefined;
+      const value = storable?.marshallingPoints;
+      if (value !== undefined && value !== 0) {
+        const cat = hasMarshallingPoints(def) ? def.marshallingCategory : ('misc' as MarshallingCategory);
+        mp = { ...mp, [cat]: mp[cat] + value };
+      } else {
+        mp = addMP(mp, def, player.alignment);
+      }
+      continue;
+    }
     // Give Welcome to the Unexpected (wh-99): a matching unique non-character
     // card in play (faction / misc permanent-event) scores the override value,
     // taking precedence over its printed / §4-clamped MP.
@@ -2079,9 +2112,18 @@ function recomputePlayer(state: GameState, player: PlayerState, inPlayNames: rea
     }
 
     // Stored items: storable-at effect grants MP (overriding base MP when set).
-    const storableEffect = effects?.find(e => e.type === 'storable-at') as
-      | { type: 'storable-at'; marshallingPoints?: number }
+    const storableEffectRaw = effects?.find(e => e.type === 'storable-at') as
+      | { type: 'storable-at'; marshallingPoints?: number; subsequentMarshallingPoints?: number }
       | undefined;
+    // "Only the first <card> stored is worth N, all others are only worth M"
+    // (Kill All But NOT the Halflings le-201): any same-named card stored
+    // earlier in this pile demotes this copy to `subsequentMarshallingPoints`.
+    const storableEffect = storableEffectRaw?.subsequentMarshallingPoints !== undefined
+      && player.killPile
+        .slice(0, player.killPile.indexOf(card))
+        .some(c => resolveDef(state, c.instanceId)?.name === def.name)
+      ? { ...storableEffectRaw, marshallingPoints: storableEffectRaw.subsequentMarshallingPoints }
+      : storableEffectRaw;
     if (storableEffect) {
       // Wizard's Trove (wh-85) "Alternatively" mode: a `storage-site-transfer`
       // event in play placed "with the stored card" (`attachedToStored`) and
@@ -2137,7 +2179,20 @@ function recomputePlayer(state: GameState, player: PlayerState, inPlayNames: rea
     // CoE 3.v: an opposing character eliminated in company vs. company combat
     // "counts as kill MPs for the opposing player" — its printed MP value
     // (combat-strike.ts places it in the attacker's killPile).
+    //
+    // A character card may instead print its own kill MP value (My Precious
+    // dm-29: "Any player whose character eliminates My Precious receives -1
+    // kill MPs"), which overrides the printed MP. Per CRF 22 the My Precious
+    // penalty "does not give -1 MP to minions", so negative printed kill MP
+    // is ignored for Ringwraith and Balrog players.
     if (isCharacterCard(def)) {
+      const printedKillMp = 'killMarshallingPoints' in def ? def.killMarshallingPoints : undefined;
+      if (typeof printedKillMp === 'number') {
+        const isMinionPlayer = player.alignment === Alignment.Ringwraith || player.alignment === Alignment.Balrog;
+        if (printedKillMp < 0 && !isMinionPlayer) mp = { ...mp, kill: mp.kill + printedKillMp };
+        else if (printedKillMp > 0) mp = { ...mp, kill: mp.kill + printedKillMp };
+        continue;
+      }
       if (def.marshallingPoints > 0) mp = { ...mp, kill: mp.kill + def.marshallingPoints };
       continue;
     }

@@ -53,7 +53,7 @@
  *   ORC_CAPTAIN (le-31)      - minion orc (company member for the path test)
  *   DOL_GULDUR (le-367)      - minion haven (site of origin)
  *   VARIAG_CAMP (le-411)     - minion border-hold (destination site)
- *   GIANT (le-74)            - hazard creature keyed only to Wilderness [{w}]
+ *   GIANT (le-74)            - hazard creature keyed to two Wilderness [{w}{w}]
  *   HOLLIN (tw-466)          - Wilderness region
  *   REDHORN_GATE (tw-481)    - Wilderness region
  *   IMLAD_MORGUL (tw-468)    - Shadow-land region
@@ -239,19 +239,19 @@ describe('Roam the Waste (ba-73)', () => {
   });
 
   test('the reduction denies keying a creature that could only key to the removed Wilderness', () => {
-    // Path is one Wilderness + one Shadow-land; a Giant keys only to Wilderness.
+    // Path is two Wilderness + one Shadow-land; a Giant needs two Wilderness [{w}{w}].
     const declarePath = (s: GameState) => dispatch(s, {
       type: 'declare-path', player: PLAYER_1, movementType: MovementType.Region,
-      regionPath: [HOLLIN, IMLAD_MORGUL],
+      regionPath: [HOLLIN, REDHORN_GATE, IMLAD_MORGUL],
     });
-    // Baseline: the Wilderness token is present → Giant is keyable.
+    // Baseline: both Wilderness tokens are present → Giant is keyable.
     const baseState = declarePath(movingBalrogCompany());
     const baseMh = baseState.phaseState as MovementHazardPhaseState;
     const giantDef = baseState.cardPool[GIANT] as CreatureCard;
     expect(checkCreatureKeying(baseState, giantDef, baseMh)).toBeUndefined();
 
-    // With Roam the Waste: the sole Wilderness token is removed → Giant cannot
-    // be keyed to this company's (now empty) site path.
+    // With Roam the Waste: one Wilderness token is removed → only a single
+    // Wilderness remains, so Giant can no longer be keyed to the site path.
     const reducedState = declarePath(withReduction(movingBalrogCompany()));
     const reducedMh = reducedState.phaseState as MovementHazardPhaseState;
     expect(checkCreatureKeying(reducedState, giantDef, reducedMh)).toBeDefined();

@@ -13,8 +13,9 @@ import { appState, cardPool } from './app-state.js';
 import { passButtonLabel } from './pass-button-label.js';
 import { classifyActionKind } from './button-classification.js';
 import { showTooltipMenu } from './tooltip-menu.js';
-import { buildGrantedActionMenuItems } from './company-modals.js';
+import { buildGrantedActionMenuItems, ownCompanyNameResolver } from './company-modals.js';
 import { showConfirm } from './dialog.js';
+import { toggleGameMap } from './map-open.js';
 
 /**
  * True when `passAction` is `draft-stop` and this player has drafted zero
@@ -177,10 +178,25 @@ export function renderPassButton(view: PlayerView, onAction: (action: GameAction
           const defId = appState.lastInstanceLookup(id);
           return defId ? cardPool[defId as string]?.name : undefined;
         };
-        showTooltipMenu(specialBtn, buildGrantedActionMenuItems(grantedActions, onAction, resolveName), { placement: 'over' });
+        const resolveCompanyName = ownCompanyNameResolver(view, cardPool);
+        showTooltipMenu(specialBtn, buildGrantedActionMenuItems(grantedActions, onAction, resolveName, resolveCompanyName), { placement: 'over' });
       };
       specialTier.appendChild(specialBtn);
     }
+  }
+
+  // While a discard choice is pending (end-of-turn discard, hand reduction,
+  // reset-hand), offer a "Map" button: players often want to check where
+  // their companies could go next turn before deciding what to discard. The
+  // map opens with the "Possible moves" layer on.
+  if (specialTier && view.self.movementPreview
+    && view.legalActions.some(ea => ea.viable && ea.action.type === 'discard-card')) {
+    const mapBtn = document.createElement('button');
+    mapBtn.className = 'special-action-btn discard-map-btn';
+    mapBtn.textContent = 'Map';
+    mapBtn.title = 'Show possible moves on the map (End)';
+    mapBtn.onclick = () => { toggleGameMap(true); };
+    specialTier.appendChild(mapBtn);
   }
 
   // A corruption-check action only belongs on the generic bottom button when

@@ -203,7 +203,7 @@ export function renderSingleView(
           setFocusedCompanyId(view.self.companies[idx]?.id ?? null);
           setSavedFocusedCompanyId(view.self.companies[idx]?.id ?? null);
           rerender();
-        }, (companyId) => openMovementMap(view, cardPool, companyId, lastOnAction));
+        }, (companyId) => openMovementMap(view, cardPool, companyId, lastOnAction), lastOnAction);
       });
     }
   };
@@ -300,7 +300,8 @@ export function renderAllCompaniesView(
   const bearerActs = getSelectCardBearerActions(view);
   const discardActs = getDiscardCharacterActions(view);
 
-  // Select-company actions (M/H phase company selection — also targets agents)
+  // Select-company actions (M/H / Site company selection — also targets agents,
+  // and opponent companies for the rule 2.IV.6.1 forced-join choice)
   const selectCompanyActions = new Map<string, SelectCompanyAction>();
   for (const a of viableActions(view.legalActions)) {
     if (a.type === 'select-company') {
@@ -464,6 +465,20 @@ export function renderAllCompaniesView(
   for (const company of view.opponent.companies) {
     if (visibleCompanyIds && !visibleCompanyIds.has(company.id)) continue;
     const block = renderCompanyBlock(company, view.opponent.characters, view, cardPool, 'opponent', { onAction: lastOnAction, renderedSiteInstances });
+
+    // Rule 2.IV.6.1: when the opponent's companies cannot legally join at a
+    // shared site, the hazard player (the viewer) picks the one that remains
+    // via `select-company` naming an opponent company.
+    const oppSelectAction = selectCompanyActions.get(company.id as string);
+    if (oppSelectAction) {
+      block.classList.add('company-block--target');
+      block.onclick = (e) => {
+        e.stopPropagation();
+        lastOnAction(oppSelectAction);
+      };
+      overview.appendChild(block);
+      continue;
+    }
 
     // When targeting, add click handlers to opponent cards
     if (oppInfluencer && oppInfluenceActions.length > 0 && lastOnAction) {

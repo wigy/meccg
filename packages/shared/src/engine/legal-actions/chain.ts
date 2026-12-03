@@ -310,12 +310,19 @@ function playShortEventChainActions(state: GameState, playerId: PlayerId): Evalu
  * and the declaring player's alignment (`declaredBy.alignment`) — Ire of
  * the East (wh-24) uses it to cancel "one minion short-event played by a
  * Fallen-wizard earlier in the same chain of effects".
+ *
+ * CoE rule 2.1.2: hazards are only playable during the opponent's
+ * movement/hazard phase. Cards lacking the `playable-any-time` play-flag
+ * (Many Sorrows Befall td-46, Searching Eye, Wrath of the West) are only
+ * offered to the hazard player during the M/H phase; Blind to the West and
+ * Ire of the East ("This card can be played at any time") carry the flag.
  */
 function playSkillCancelChainActions(state: GameState, playerId: PlayerId): EvaluatedAction[] {
   if (!state.chain) return [];
   const player = playerById(state, playerId)!;
   const pending = pendingChainCards(state);
   const actions: EvaluatedAction[] = [];
+  const inOpponentMH = state.phaseState.phase === Phase.MovementHazard && state.activePlayer !== playerId;
 
   for (const handCard of player.hand) {
     const def = defById(state, handCard.definitionId);
@@ -333,6 +340,10 @@ function playSkillCancelChainActions(state: GameState, playerId: PlayerId): Eval
         && (typeof e.apply?.requiredSkill === 'string' || e.apply?.filter != null),
     );
     if (!cancelEffect) continue;
+    if (!inOpponentMH && !hasPlayFlag(hazDef, 'playable-any-time')) {
+      logDetail(`Chain response: ${hazDef.name} is a hazard — only playable during the opponent's movement/hazard phase (CoE 2.1.2)`);
+      continue;
+    }
     const requiredSkill = cancelEffect.apply.requiredSkill;
     const filter = cancelEffect.apply.filter;
 

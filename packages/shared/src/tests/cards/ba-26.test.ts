@@ -263,6 +263,21 @@ describe('Unabated in Malice (ba-26)', () => {
     expect(pending.scope.kind).toBe('company-site-phase');
   });
 
+  test('regression (game mx3azlk4-nwjkvo, seq 1358): not playable from hand on a site-phase automatic-attack (rule 3.i)', () => {
+    // The hazard player played Unabated in Malice straight from hand on the
+    // automatic-attack their opponent faced during the site phase. Per CoE
+    // rule 3.i the hazard player may only take hazard actions before strike
+    // assignment during a movement/hazard phase; in the site phase it can
+    // only reach the automatic-attack as an on-guard reveal (rule 2.V.i).
+    const siteState = buildSitePhaseState({ site: MORIA, opponentHand: [UNABATED_IN_MALICE] });
+    const initiated = dispatch(setupAutoAttackStep(siteState), { type: 'pass', player: PLAYER_1 });
+
+    expect(initiated.combat).not.toBeNull();
+    expect(initiated.combat!.attackSource.type).toBe('automatic-attack');
+    expect(initiated.combat!.phase).toBe('assign-strikes');
+    expect(viableActions(initiated, PLAYER_2, 'modify-attack')).toHaveLength(0);
+  });
+
   test('the site automatic-attack initiated afterward carries the buff and arms cancel protection', () => {
     // Install the pending modifier exactly as the M/H open play above does,
     // then verify the site phase's automatic-attack initiation consumes it.

@@ -42,6 +42,7 @@ import { combatButtonLabel } from './combat-button-label.js';
 import { cancelAttackTargetNoun } from './cancel-attack-targets.js';
 import { showCursorTooltipMenu, type TooltipMenuItem } from './tooltip-menu.js';
 import { getFocusedCompanyId } from './company-view-state.js';
+import { isPlainCharTargetShortEvent, characterChoiceName } from './short-event-targets.js';
 
 // ---- Card action finders ----
 
@@ -340,6 +341,45 @@ export function balrogSwapMenuItems(
   }];
   if (onGuardAction) items.push({ label: 'Place on-guard', onClick: () => onAction(onGuardAction) });
   return items;
+}
+
+/**
+ * Find the character-replacement actions that bring a given hand card into
+ * play in place of an in-play character: `manifestation-swap` (Strider ba-1
+ * → Aragorn II) and `discard-to-recruit` (Folco Boffin dm-180 → any Hobbit).
+ * The hand card's normal `play-character` is non-viable in these situations
+ * (e.g. "Strider, a manifestation of the same entity, is already in play"),
+ * so without this lookup the card rendered dimmed with no click handler and
+ * the replacement was unreachable from the browser (bug 14ba4885540d9e1f).
+ */
+function findCharacterReplaceActions(
+  instanceId: CardInstanceId | null,
+  legalActions: readonly GameAction[],
+): GameAction[] {
+  if (!instanceId) return [];
+  return actionsOfTypeFor(legalActions, ['manifestation-swap', 'discard-to-recruit'], instanceId);
+}
+
+/**
+ * Menu for a hand character that may replace an in-play character — one
+ * entry per replaceable character, naming the character being removed from
+ * the game (manifestation swap) or discarded (discard-to-recruit).
+ */
+export function characterReplaceMenuItems(
+  actions: readonly GameAction[],
+  onAction: (action: GameAction) => void,
+  cardPool: Readonly<Record<string, CardDefinition>>,
+): TooltipMenuItem[] {
+  const cachedInstanceLookup = getCachedInstanceLookup();
+  return actions.flatMap(action => {
+    if (action.type !== 'manifestation-swap' && action.type !== 'discard-to-recruit') return [];
+    const defId = cachedInstanceLookup(action.characterId);
+    const name = (defId ? cardPool[defId as string]?.name : undefined) ?? (action.characterId as string);
+    const label = action.type === 'manifestation-swap'
+      ? `Replace ${name} (removed from the game)`
+      : `Replace ${name} (discarded)`;
+    return [{ label, onClick: () => onAction(action) }];
+  });
 }
 
 /**
@@ -731,6 +771,16 @@ export function buildShortEventTargetChoices(
   // List the permanent-event mode first and name both modes, so the menu
   // doesn't render two indistinguishable "Play" buttons (msg b0f0abbaaaffed68).
   const hasPermanentMode = actions.some(a => a.type === 'play-permanent-event');
+  // Every character named by a choice, so same-named non-unique characters
+  // (several Orc Captains) get context in their labels instead of rendering as
+  // identical "Play on Orc Captain" buttons.
+  const charTargetIds: CardInstanceId[] = [];
+  const transferDestIds: CardInstanceId[] = [];
+  for (const a of actions) {
+    if (a.type !== 'play-short-event') continue;
+    if (a.targetCharacterId) charTargetIds.push(a.targetCharacterId);
+    if (a.transferToCharacterId) transferDestIds.push(a.transferToCharacterId);
+  }
   for (const action of actions) {
     if (action.type !== 'play-permanent-event') continue;
     playChoices.push({ label: 'Play as permanent-event', action });
@@ -777,9 +827,7 @@ export function buildShortEventTargetChoices(
       label = scoutDef ? scoutDef.name : '?';
     } else if (action.targetCharacterId) {
       // Character-targeted short events with no tap cost (e.g. Vilya on Elrond)
-      const charDefId = lookup(action.targetCharacterId);
-      const charDef = charDefId ? cardPool[charDefId as string] : undefined;
-      const charName = charDef ? charDef.name : '?';
+      const charName = characterChoiceName(action.targetCharacterId, view, cardPool, charTargetIds, lookup);
       // Gold-ring-test cards (Wizard's Test tw-365, Test of Fire le-239) offer
       // one action per gold ring in the target's company — same target
       // character, different targetGoldRingInstanceId. Without the ring's
@@ -797,9 +845,7 @@ export function buildShortEventTargetChoices(
         const itemDefId = lookup(action.transferItemInstanceId);
         const itemDef = itemDefId ? cardPool[itemDefId as string] : undefined;
         const itemName = itemDef ? itemDef.name : '?';
-        const destDefId = lookup(action.transferToCharacterId);
-        const destDef = destDefId ? cardPool[destDefId as string] : undefined;
-        const destName = destDef ? destDef.name : '?';
+        const destName = characterChoiceName(action.transferToCharacterId, view, cardPool, transferDestIds, lookup);
         label = `Transfer ${itemName} to ${destName}`;
       } else if (action.targetGoldRingInstanceId) {
         const ringDefId = lookup(action.targetGoldRingInstanceId);
@@ -856,6 +902,17 @@ function showShortEventTargetMenu(
 }
 
 /**
+ * The other choices offered alongside a character-targeting hazard play, so
+ * {@link hazardPlayLabel} can tell same-named target characters apart.
+ */
+export interface HazardTargetContext {
+  /** The player's view, for character controllers and company sites. */
+  readonly view: PlayerView;
+  /** Every target character named by the choices in the same menu. */
+  readonly targetIds: readonly CardInstanceId[];
+}
+
+/**
  * Label one non-keyed `play-hazard` choice in the hazard play menu.
  *
  * Hazards offered once per target must name that target, or the menu shows
@@ -865,18 +922,29 @@ function showShortEventTargetMenu(
  * dm-74, Inner Cunning dm-68) names the agent through `agentNames` — the
  * agent-id → name map built by `buildAgentNames`. A hazard played by tapping
  * an agent names the tapped agent and, if it takes a prisoner, the prison site.
+ * When `targetContext` is given, a target character whose name is shared with
+ * another choice is told apart via {@link characterChoiceName}.
  */
 export function hazardPlayLabel(
   action: PlayHazardAction,
   instanceLookup: (id: CardInstanceId) => CardDefinitionId | undefined,
   agentNames: Readonly<Record<string, string>>,
   cardPool?: Readonly<Record<string, CardDefinition>>,
+  targetContext?: HazardTargetContext,
 ): string {
   let label = 'Play hazard';
   if (action.targetCharacterId && cardPool) {
     const charDefId = instanceLookup(action.targetCharacterId);
     const charDef = charDefId ? cardPool[charDefId as string] : undefined;
-    label = charDef ? `Play on ${charDef.name}` : `Play on ${action.targetCharacterId as string}`;
+    if (charDef && targetContext) {
+      // Same-named target characters (several Orc Captains) get context.
+      const name = characterChoiceName(
+        action.targetCharacterId, targetContext.view, cardPool, targetContext.targetIds, instanceLookup,
+      );
+      label = `Play on ${name}`;
+    } else {
+      label = charDef ? `Play on ${charDef.name}` : `Play on ${action.targetCharacterId as string}`;
+    }
   } else if (action.targetAgentId) {
     label = `Play on agent ${agentNames[action.targetAgentId as string] ?? 'agent'}`;
   } else if (action.targetFactionInstanceId && cardPool) {
@@ -885,6 +953,16 @@ export function hazardPlayLabel(
     const factionDefId = instanceLookup(action.targetFactionInstanceId);
     const factionDef = factionDefId ? cardPool[factionDefId as string] : undefined;
     label = `Play on ${factionDef?.name ?? (action.targetFactionInstanceId as string)}`;
+  }
+  // Per-card play-options (Returned Beyond All Hope as-35): one action per
+  // candidate card (e.g. each eligible creature in the discard pile), so name
+  // the option and the card it picks — otherwise every choice reads "Play
+  // hazard" and the player cannot tell which card they are taking.
+  if (action.optionTargetInstanceId) {
+    const optDefId = instanceLookup(action.optionTargetInstanceId);
+    const optName = optDefId && cardPool ? cardPool[optDefId as string]?.name : undefined;
+    const optionText = action.optionId ? action.optionId.replace(/-/g, ' ') : 'choose';
+    label = `${label} (${optionText}: ${optName ?? (action.optionTargetInstanceId as string)})`;
   }
   // Tap-an-agent hazards (To Get You Away dm-92): one action per tappable
   // agent and, for take-prisoner strikes, per prison site — name both.
@@ -919,9 +997,16 @@ function showHazardKeyingMenu(
   onAction: (action: GameAction) => void,
   onGuardAction?: GameAction,
   cardPool?: Readonly<Record<string, CardDefinition>>,
+  view?: PlayerView,
 ): void {
   const cachedInstanceLookup = getCachedInstanceLookup();
   const items: TooltipMenuItem[] = [];
+  const targetContext: HazardTargetContext | undefined = view
+    ? {
+      view,
+      targetIds: actions.flatMap(a => (a.type === 'play-hazard' && a.targetCharacterId ? [a.targetCharacterId] : [])),
+    }
+    : undefined;
 
   for (const action of actions) {
     if (action.type !== 'play-hazard' || !action.keyedBy) continue;
@@ -961,7 +1046,7 @@ function showHazardKeyingMenu(
   // Non-keyed hazard events (single play action without keying)
   for (const action of actions) {
     if (action.type !== 'play-hazard' || action.keyedBy) continue;
-    const label = hazardPlayLabel(action, cachedInstanceLookup, appState.lastCompanyNames, cardPool);
+    const label = hazardPlayLabel(action, cachedInstanceLookup, appState.lastCompanyNames, cardPool, targetContext);
     items.push({ label, onClick: () => onAction(action) });
   }
 
@@ -1424,7 +1509,10 @@ export function renderHand(
   const hasDiscardOnlyShortEvents = viable.some(
     a => a.type === 'play-short-event' && a.discardTargetInstanceId && !a.targetScoutInstanceId,
   );
-  const hasShortEventTargeting = hasScoutShortEvents || hasDiscardOnlyShortEvents;
+  // Plain character-targeted short events (Gifts as Given of Old le-188) also
+  // use the select-then-click-a-character flow, so keep the cache alive.
+  const hasPlainCharShortEvents = viable.some(isPlainCharTargetShortEvent);
+  const hasShortEventTargeting = hasScoutShortEvents || hasDiscardOnlyShortEvents || hasPlainCharShortEvents;
   if (onAction && hasShortEventTargeting) {
     shortEventRenderCache.set({ view, cardPool, onAction });
     const selectedSE = getSelectedShortEvent();
@@ -1548,6 +1636,7 @@ export function renderHand(
       ? viable.find(a => a.type === 'reshuffle-card-from-hand' && a.cardInstanceId === cardInstanceId)
       : undefined;
     const balrogSwapActions = findBalrogSwapActions(cardInstanceId, viable);
+    const characterReplaceActions = findCharacterReplaceActions(cardInstanceId, viable);
     const startingCompanyEventActions = findStartingCompanyEventActions(cardDefId, viable);
     const isStartingCompanyEvent = startingCompanyEventActions.length > 0;
     const nonViableReason = !action && !isItemDraft && !isPlayChar && !isShortEvent && !isHazard && !isAgentHazard && !isAlly && !isResource && !isPermanentEventWithCharTarget && !isPermanentEventWithLongEventTarget && !isPermanentEventWithFactionTarget && !isInfluence && !isCancelAttack && !isModifyAttack && !isStrikeEvent && !isRingAfterTest && !isPlacementOffer && !isDragonAmbushOffer && !isSiteAutoAttack && !isConvertCreatureToAlly && !isSacrificeOfForm && !isRevealedCardPlay && !isDeclareBurglary && !isItemCacheStore && !discardAction && !onGuardAction && !isStartingCompanyEvent && !reshuffleAction
@@ -1689,6 +1778,29 @@ export function renderHand(
             showShortEventTargetMenu(e, shortEventActions, view, cardPool, onAction);
           });
         }
+      } else if (
+        shortEventActions.length > 0
+        && shortEventActions.every(isPlainCharTargetShortEvent)
+        && new Set(shortEventActions.map(a => a.targetCharacterId)).size > 1
+      ) {
+        // Character-targeted short events (Gifts as Given of Old le-188): the
+        // player clicks the character on the board rather than picking from a
+        // menu, so several same-named characters (non-unique Orc Captains)
+        // can't be confused. Several play-options on one character show a
+        // small menu on that character (company-block.ts).
+        const selectedSE = getSelectedShortEvent();
+        const isSESelected = selectedSE === cardInstanceId;
+        img.className = isSESelected ? 'hand-card hand-card-selected' : 'hand-card hand-card-playable';
+        if (onAction && cardInstanceId) {
+          const instId = cardInstanceId;
+          img.addEventListener('click', () => {
+            setSelectedShortEvent(isSESelected ? null : instId);
+            setTargetingInstruction(
+              getSelectedShortEvent() ? `Click a highlighted character to play ${def.name}` : null,
+            );
+            reRenderFromCache(shortEventRenderCache);
+          });
+        }
       } else if (hasScoutTargets && shortEventActions.length > 1) {
         // Two-step character targeting flow
         const selectedSE = getSelectedShortEvent();
@@ -1769,7 +1881,7 @@ export function renderHand(
             img.addEventListener('click', () => onAction(playActions[0]));
           } else {
             img.addEventListener('click', (e) => {
-              showHazardKeyingMenu(e, playActions, onAction, onGuardAction, cardPool);
+              showHazardKeyingMenu(e, playActions, onAction, onGuardAction, cardPool, view);
             });
           }
         }
@@ -2118,6 +2230,16 @@ export function renderHand(
           onAction(findCardAction(cardDefId, viable, cachedInstanceLookup, liveFocusedSiteDefId, liveFocusedCompanyId ?? undefined) ?? action);
         });
       }
+    } else if (characterReplaceActions.length > 0) {
+      // Manifestation swap / discard-to-recruit: the hand character enters
+      // play in place of an in-play character (Strider → Aragorn II). Always
+      // confirm via menu — the replaced card leaves play irrevocably.
+      img.className = 'hand-card hand-card-playable';
+      if (onAction) {
+        img.addEventListener('click', (e) => {
+          showCursorTooltipMenu(e, characterReplaceMenuItems(characterReplaceActions, onAction, cardPool));
+        });
+      }
     } else if (discardAction || reshuffleAction) {
       // Never dispatch discard/reshuffle straight from the click: a misclick
       // during the end-of-turn / reset-hand / hand-reduction discard steps
@@ -2157,7 +2279,7 @@ export function renderHand(
       img.className = 'hand-card hand-card-dimmed';
       if (onAction) {
         img.addEventListener('click', (e) => {
-          showHazardKeyingMenu(e, [], onAction, onGuardAction, cardPool);
+          showHazardKeyingMenu(e, [], onAction, onGuardAction, cardPool, view);
         });
       }
     } else {
