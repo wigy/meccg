@@ -291,3 +291,69 @@ The control ran to the 300-pair cap in 6.3 h: 315W–269L–16D.
 - **The rollout-policy half of C2 is not built.** The net would run on every
   playout step, including combat and chain positions it has no targets for,
   and it does not yet rank root moves as well as Heuristics 1.
+
+## C3: value truncation
+
+`mc:…/value=<weights>.json/lambda=λ` scores every playout that stops before
+the game ends (`search/leaf-value`):
+
+```text
+leaf = λ · tsdOf(V) + (1 − λ) · TSD
+```
+
+`V` is the apprentice's value head on the searcher's projected view of the
+leaf. `tsdOf(V)` is the score differential at which the fitted
+win-probability model `W(tsd, turn)` gives the same chance of winning, so
+λ = 0 is exactly the plain search. The `value=` path may contain slashes;
+it runs to the first `.json`. The net costs about 2% per decision
+(317 → 322 ms for the champion), so gates at fixed rollouts are at equal
+wall-clock. The plan asks for a privileged full-state value head; this one
+reads views, because that is what the apprentice learned from.
+
+### Calibration: the value head passes
+
+`npm run value-calibration` plays 300 held-out games (seed 40000, cheap MC
+self-play, train rotation). At sampled positions it records the value head,
+`W` of the score, and four one-turn playouts under the champion's policy,
+each scored at its leaf. Apprentice `s3b` (lever 3), 2,328 positions:
+
+| predictor of the real outcome | log-loss | Brier | sign |
+|---|---|---|---|
+| `W(score)` at the position | 0.685 | 0.246 | 54.5% |
+| value head at the position | 0.634 | 0.219 | 65.5% |
+| 1 playout, λ = 0 (the champion's leaf) | 0.690 | 0.248 | 53.9% |
+| 1 playout, λ = 0.5 | 0.634 | 0.221 | 65.4% |
+| 1 playout, λ = 1 | 0.625 | 0.217 | 65.2% |
+| 4 playouts, λ = 1 | 0.620 | 0.215 | 65.9% |
+
+A one-turn playout scored by TSD is barely better than a coin; the value
+head beats it, which is the plan's bar.
+
+### Gates: the search gets worse with every λ
+
+Gainer gates against the champion,
+`mc:rollouts=4/candidates=4/turns=1/alloc=halving/policy=sample/eps=0.25`,
+train rotation, duplicate pairs, seeds from 50000:
+
+| λ | result |
+|---|---|
+| 0.25 | **−73 [−135, −15]**, H0 after 46 pairs |
+| 0.5 | **−157 [−268, −70]**, H0 after 26 pairs |
+| 1 | **−215 [−343, −124]**, H0 after 20 pairs |
+
+Calibration measures how well the head predicts the outcome of a position.
+The search needs something else: the difference between candidates in one
+position. On the calibration rows:
+
+- **Most of the head's skill is the position, not the move.** The value at
+  the position alone has log-loss 0.623 (logistic fit). Adding the playouts'
+  change in value improves it only to 0.618.
+- **Its noise across worlds is large against the move signal.** Four leaves
+  of one position, in different sampled worlds, differ by a standard
+  deviation of 0.055 in value.
+- **`tsdOf` amplifies it early.** `W` is flat early in the game (slope
+  0.047 per TSD point at turn 2), so a 0.055 wobble is worth about 2.3 TSD,
+  and a confident early value hits the ±30 clamp. Even λ = 0.25 lets the
+  head's noise outweigh the score signal.
+- The search also maximizes over the head's errors, which a calibration on
+  ordinary positions never sees.
