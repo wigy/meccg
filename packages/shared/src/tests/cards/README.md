@@ -286,7 +286,7 @@
 | dm-26 | Woffung | — | 3 | ☑ |
 | dm-27 | Wormtongue | — | 4 | ☑ |
 | dm-28 | Lobelia Sackville-Baggins | — | 5 | ☑ |
-| dm-29 | My Precious | — | 5 | ☑ |
+| dm-29 | My Precious | — | 7 | ☑ |
 | dm-30 | The Gem-deeps | — | 15 | ☑ |
 | dm-31 | Haudh-in-Gwanûr | — | 8 | ☑ |
 | dm-32 | Hermit’s Hill | — | 10 | ☑ |

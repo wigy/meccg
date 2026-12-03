@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.251.0 — 2026-12-03
+
+The Apprentice Learns to Prune
+
+### Game Engine
+
+- My Precious (dm-29): the -1 kill marshalling point is now scored for the player who eliminates him (#3599)
+
+### AI/Simulation
+
+- The apprentice network now receives Heuristics 1's per-candidate prior as an input (#3600)
+- New `target-noise` tool measures the test-retest reliability of a search's root statistics; the noise probe shows flat 64 rollouts with sampled-heuristic playouts as the most reliable teacher per second (#3600)
+- Cheap outcome games export value-only samples used to train the value and auxiliary heads, curbing value-head overfitting (searched holdout sign accuracy 54% -> 66%) (#3601)
+- A ranker agent can now choose and order the Monte Carlo root shortlist, letting the apprentice act as a root pruner (#3602)
+- Experiment records: cleaner targets gate at -89 Elo vs Heuristics 1; apprentice as root pruner gates at -97 Elo; Heuristics 1 tie-ordering control +27 Elo, inconclusive (#3600, #3602)
+
+### Documentation
+
+- README project status and card test progress refreshed
+
 ## 0.250.0 — 2026-12-02
 
 Waiting Shadow Falls
