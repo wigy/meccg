@@ -340,6 +340,7 @@ train rotation, duplicate pairs, seeds from 50000:
 | 0.25 | **−73 [−135, −15]**, H0 after 46 pairs |
 | 0.5 | **−157 [−268, −70]**, H0 after 26 pairs |
 | 1 | **−215 [−343, −124]**, H0 after 20 pairs |
+| 0.02 | **−129 [−223, −50]**, H0 after 31 pairs |
 
 Calibration measures how well the head predicts the outcome of a position.
 The search needs something else: the difference between candidates in one
@@ -357,3 +358,17 @@ position. On the calibration rows:
   head's noise outweigh the score signal.
 - The search also maximizes over the head's errors, which a calibration on
   ordinary positions never sees.
+
+**Even a tie-breaker loses.** At λ = 0.02 the head moves a leaf by about
+0.05 TSD, below one point of score, so it mostly decides between candidates
+whose playouts tie, which happens in about half of one-turn searches. That
+still costs 129 Elo. The champion already breaks those ties well: when it
+cuts the shortlist, it sorts it by Heuristics 1's weight, and tied means
+keep the earlier candidate. Any λ > 0 hands those choices to the value head,
+which ranks moves far worse than Heuristics 1 (λ = 1 is −215).
+
+**Verdict: no-go with this value head.** Truncation needs a head that tells
+moves apart, not one that knows the matchup. The next attempt should train
+on what the search compares: leaf states of playouts from the same root,
+with a target that is the difference between candidates (or the outcome of
+games continued from those leaves), and gate again from λ = 0.02 up.
