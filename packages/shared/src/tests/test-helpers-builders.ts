@@ -1814,6 +1814,32 @@ export function withAvatarEliminated(
 }
 
 /**
+ * Eliminate a character mid-play: remove it from its company and the
+ * character map and put its card in the owner's out-of-play pile. Stands in
+ * for an elimination the test does not need to stage (e.g. a failed body
+ * check from A Malady Without Healing) when only the departure matters.
+ * The character must carry no items, allies or followers.
+ */
+export function withCharacterEliminated(
+  state: GameState,
+  playerIdx: number,
+  characterId: CardInstanceId,
+): GameState {
+  const player = state.players[playerIdx];
+  const character = player.characters[characterId];
+  const characters = { ...player.characters };
+  delete characters[characterId];
+  const updated = {
+    ...player,
+    characters,
+    companies: player.companies.map(c => ({ ...c, characters: c.characters.filter(id => id !== characterId) })),
+    outOfPlayPile: [...player.outOfPlayPile, { instanceId: characterId, definitionId: character.definitionId }],
+  };
+  const players = state.players.map((p, i) => (i === playerIdx ? updated : p)) as unknown as typeof state.players;
+  return { ...state, players };
+}
+
+/**
  * Place an on-guard card on a player's company and return the updated
  * GameState + card. Cards are placed face-down by default; pass
  * `revealed: true` to place a pre-revealed card (e.g. for testing the
@@ -3402,6 +3428,28 @@ export function setupCombatWithCaveDrake(opts: {
   const s0 = playCreatureHazardAndResolve(gameState, PLAYER_2, creatureId, companyId, wildernessKeying);
   expect(s0.combat).not.toBeNull();
   return s0;
+}
+
+/**
+ * Start a {@link setupCombatWithCaveDrake} creature attack and have the
+ * defender assign its (single) strike to `strikeTargetDefId`, leaving the
+ * combat in `resolve-strike` — the window for combat-played hazards such as
+ * Bring Our Curses Home (dm-48), which may then target a *different*
+ * company member than the one facing the strike.
+ */
+export function setupCombatStrikeAssignedTo(opts: {
+  heroChars: readonly CharacterEntry[];
+  creatureDefId: CardDefinitionId;
+  extraHazardHand?: readonly CardDefinitionId[];
+  strikeTargetDefId: CardDefinitionId;
+}): GameState {
+  const combat = setupCombatWithCaveDrake({
+    heroChars: opts.heroChars, creatureDefId: opts.creatureDefId, extraHazardHand: opts.extraHazardHand,
+  });
+  const targetId = findCharInstanceId(combat, RESOURCE_PLAYER, opts.strikeTargetDefId);
+  const state = dispatch(combat, { type: 'assign-strike', player: PLAYER_1, characterId: targetId });
+  expect(state.combat?.phase).toBe('resolve-strike');
+  return state;
 }
 
 /**

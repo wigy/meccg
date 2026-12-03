@@ -42,12 +42,13 @@ import {
   PLAYER_1, PLAYER_2,
   ARAGORN,
   MORIA, LORIEN, RIVENDELL, MINAS_TIRITH,
+  recomputeDerived,
 } from '../test-helpers.js';
 import { countExtraAgentActions } from '../../engine/mh-agents.js';
 import { finalizeCombat } from '../../engine/combat-finalize.js';
 import { makeCombatState } from '../../engine/reducer-utils.js';
 import type { CardDefinitionId, CardInstanceId, CompanyId, AgentInPlay, GameState } from '../../index.js';
-import { Phase, CardStatus } from '../../index.js';
+import { Phase, CardStatus, Alignment } from '../../index.js';
 
 const MY_PRECIOUS = 'dm-29' as CardDefinitionId;
 const GOLLUM = 'tw-246' as CardDefinitionId;   // the ally manifestation of the same entity
@@ -216,5 +217,36 @@ describe('My Precious (dm-29)', () => {
     expect(afterPlay.players[0].characters[defCharId].allies.some(a => a.definitionId === GOLLUM)).toBe(true);
     expect(afterPlay.players[0].characters[defCharId].status).toBe(CardStatus.Tapped);
     expect(afterPlay.players[0].hand.some(c => c.definitionId === GOLLUM)).toBe(false);
+  });
+
+  // ─── Kill MP: -1 to whoever eliminates him ─────────────────────────────────
+
+  /** A state where the given alignment's player 1 holds a defeated My Precious in their kill pile. */
+  function preciousInKillPile(alignment: Alignment): GameState {
+    const state = buildTestState({
+      activePlayer: PLAYER_1, phase: Phase.MovementHazard,
+      players: [
+        { id: PLAYER_1, alignment, companies: [{ site: MORIA, characters: [ARAGORN] }], hand: [], siteDeck: [MINAS_TIRITH] },
+        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [] }], hand: [MY_PRECIOUS], siteDeck: [RIVENDELL] },
+      ],
+    });
+    const precious = state.players[1].hand[0];
+    return {
+      ...state,
+      players: [
+        { ...state.players[0], killPile: [precious] },
+        { ...state.players[1], hand: [] },
+      ] as typeof state.players,
+    };
+  }
+
+  test('a defeated My Precious in a hero player\'s kill pile scores -1 kill MP', () => {
+    const derived = recomputeDerived(preciousInKillPile(Alignment.Wizard));
+    expect(derived.players[0].marshallingPoints.kill).toBe(-1);
+  });
+
+  test('a defeated My Precious does not give -1 MP to minions (CRF 22)', () => {
+    const derived = recomputeDerived(preciousInKillPile(Alignment.Ringwraith));
+    expect(derived.players[0].marshallingPoints.kill).toBe(0);
   });
 });

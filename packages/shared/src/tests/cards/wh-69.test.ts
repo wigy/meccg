@@ -37,7 +37,7 @@
  * | 4 | playable only if you are Alatar/Pallando/Saruman          | OK     |
  * | 5 | playable on The White Towers (bound to the site)          | OK     |
  * | 6 | The White Towers is protected                             | OK (site-protected) |
- * | 7 | other Fallen-wizards may not Wizardhaven The White Towers | no-op (single-Fallen-wizard, two-player engine) |
+ * | 7 | other Fallen-wizards may not Wizardhaven The White Towers | OK (deny-opponent-wizardhaven) |
  * | 8 | opponent cannot play MP-giving cards at The White Towers  | OK     |
  * | 9 | discard when the site is discarded / returned to its deck | OK     |
  *

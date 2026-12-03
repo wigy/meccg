@@ -9,8 +9,8 @@
  */
 
 import { describe, expect, test } from 'vitest';
-import { computeLegalActions, loadCardPool } from '@meccg/shared';
-import type { CompanyId, GameAction } from '@meccg/shared';
+import { CardStatus, computeLegalActions, loadCardPool } from '@meccg/shared';
+import type { CardInstanceId, CompanyId, GameAction } from '@meccg/shared';
 import { ROUTE_STEP } from '../../core/plan.js';
 import type { Plan, PlanStep } from '../../core/plan.js';
 import { DEFAULT_TUNABLES } from '../../core/tunables.js';
@@ -18,7 +18,9 @@ import type { ModuleContext } from '../../core/types.js';
 import { computeStanding } from '../../services/standing.js';
 import { loadScenario, scenarioView } from '../../scenario-store.js';
 import { testWinProbModel } from '../../test-support.js';
-import { travelModule, untappedAfterAttacks } from './travel.js';
+import { travelModule } from './travel.js';
+import { NO_ABILITIES } from '../../services/strike/ability.js';
+import { likelyTaps, pTapsAtLeast, untappedOdds } from '../../services/strike/taps.js';
 
 /** An organization phase with companies, destinations and cards to play. */
 const SCENARIO = 'organization/turn14-company-planning';
@@ -553,6 +555,38 @@ describe('a company standing on a site it has already tapped', () => {
   });
 });
 
+describe('a healthy company idling at a haven', () => {
+  // Bug report (marric1976, game mwqhmpk2-y4ho5m, stateSeq 1150): Balin's
+  // company of four, nobody wounded, sat at Edhellond from turn 15 to turn 23
+  // holding Scroll of Isildur. Staying healed no one and played nothing, yet
+  // the trip to Tolfalas to play it was priced a hair below staying by its
+  // region crossings, every turn.
+  const IDLE = 'travel/idle-at-a-haven';
+  const toTolfalas = (context: ModuleContext): GameAction => {
+    const action = context.legalActions.find(a => {
+      const fields = a as unknown as { companyId?: string; destinationSite?: string };
+      if (a.type !== 'plan-movement' || fields.companyId !== 'company-p2-0') return false;
+      const site = context.view.self.siteDeck.find(c => (c.instanceId as string) === fields.destinationSite);
+      return site !== undefined && context.cardPool[site.definitionId as string]?.name === 'Tolfalas';
+    });
+    expect(action).toBeDefined();
+    return action!;
+  };
+
+  test('is not charged the cheapest crossing out, which staying only defers', () => {
+    const { context } = position(IDLE);
+    const evaluation = travelModule.evaluate(toTolfalas(context), context)!;
+    expect(JSON.stringify(evaluation.rationale)).toContain('staying only defers the cheapest way out');
+  });
+
+  test('so it leaves for the site where it can play its item', () => {
+    const { context } = position(IDLE);
+    const stay = travelModule.evaluate({ type: 'pass' } as unknown as GameAction, context)!;
+    const leave = travelModule.evaluate(toTolfalas(context), context)!;
+    expect(leave.utility).toBeGreaterThan(stay.utility);
+  });
+});
+
 describe('a company standing at a site its own automatic attacks would empty', () => {
   // Game mwd349zu-hn5s33: Pallando alone at an untapped Moria, holding
   // Wormsbane. Entering means four strikes at prowess 7 first, which leaves
@@ -595,17 +629,36 @@ describe('plays behind a site\'s automatic attacks', () => {
   const ENTER_ALONE = 'travel/lone-character-behind-dragon';
   const PLAN_TO_LAIR = 'travel/lone-tap-to-dragon-lair';
 
+  const fresh = {
+    definitionId: 'none',
+    status: CardStatus.Untapped,
+    isAlly: false,
+    abilities: NO_ABILITIES,
+  };
+  const plainAttack = { creatureBody: null, detainment: false, bodyCheckModifier: 0 };
+
   test('a strike that would beat a character fighting untapped costs his tap', () => {
-    const boromir = { prowess: 6, status: 'untapped', isAlly: false } as never;
-    const dragon = { strikeProwess: 14, strikes: 1 } as never;
-    expect(untappedAfterAttacks([boromir], [dragon])).toBe(0);
+    const boromir = { ...fresh, instanceId: 'p1-1' as CardInstanceId, name: 'Boromir', prowess: 6 };
+    const dragon = { ...plainAttack, strikeProwess: 14, strikes: 1 };
+    // At −3 he ties on 11 and wins on 12: 3 in 36 of keeping the tap.
+    const odds = untappedOdds([boromir], [dragon], {});
+    expect(pTapsAtLeast(odds, 1)).toBeCloseTo(3 / 36, 12);
+    expect(likelyTaps(odds)).toBe(0);
   });
 
   test('a character strong enough to fight untapped keeps his tap', () => {
-    const warrior = { prowess: 9, status: 'untapped', isAlly: false } as never;
-    const scout = { prowess: 2, status: 'untapped', isAlly: false } as never;
-    const orcs = { strikeProwess: 7, strikes: 1 } as never;
-    expect(untappedAfterAttacks([warrior, scout], [orcs])).toBe(2);
+    const warrior = { ...fresh, instanceId: 'p1-1' as CardInstanceId, name: 'Warrior', prowess: 9 };
+    const scout = { ...fresh, instanceId: 'p1-2' as CardInstanceId, name: 'Scout', prowess: 2 };
+    const orcs = { ...plainAttack, strikeProwess: 7, strikes: 1 };
+    expect(pTapsAtLeast(untappedOdds([warrior, scout], [orcs], {}), 2)).toBeCloseTo(1, 12);
+  });
+
+  test('a 58% chance of keeping a tap is counted, not rounded to nothing', () => {
+    const hero = { ...fresh, instanceId: 'p1-1' as CardInstanceId, name: 'Hero', prowess: 5 };
+    const orc = { ...plainAttack, strikeProwess: 9, strikes: 1 };
+    const odds = untappedOdds([hero], [orc], {});
+    expect(pTapsAtLeast(odds, 1)).toBeCloseTo(21 / 36, 12);
+    expect(likelyTaps(odds)).toBe(1);
   });
 
   test('a lone character does not enter a Dragon\'s lair for an item he cannot tap to play', () => {

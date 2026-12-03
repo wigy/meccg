@@ -967,6 +967,13 @@ export interface PendingResolution {
         readonly companyId: CompanyId;
         /** Definition ID of the source hazard card (Stench of Mordor). */
         readonly sourceDefinitionId: CardDefinitionId;
+        /**
+         * Optional eligibility filter (Waiting Shadow le-147: "Tap an Orc,
+         * Troll, or Man character"), evaluated against
+         * `{ target: { race, name, skills, cardType }, inPlay }`. Absent =
+         * every untapped character in the company is eligible.
+         */
+        readonly filter?: Condition;
       }
     | {
         /**

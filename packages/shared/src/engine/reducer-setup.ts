@@ -768,6 +768,17 @@ function handleItemDraft(
     }
   }
 
+  // "Cannot be duplicated on a given character" (Blazon of the Eye le-302):
+  // re-validate the per-character copy cap so a stale or hand-crafted action
+  // cannot stack a second copy on the same starting character.
+  const charDupLimit = findDuplicationLimitEffect(itemDef, 'character');
+  if (charDupLimit) {
+    const copiesOnChar = existingChar.items.filter(i => i.definitionId === itemCard.definitionId).length;
+    if (copiesOnChar >= charDupLimit.max) {
+      return { state, error: `${itemDef?.name ?? (action.itemDefId as string)} cannot be duplicated on this character` };
+    }
+  }
+
   // Remove item from unassigned list
   const newUnassigned = itemDraft.unassignedItems.filter(c => c.instanceId !== itemInstanceId);
 

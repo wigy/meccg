@@ -24,7 +24,8 @@
       {
         "type": "play-flag",
         "flag": "no-hazard-limit"
-      }
+      },
+      { "type": "play-flag", "flag": "playable-any-time" }
     ],
     "certified": "2026-07-26",
     "text": "Targets and cancels one hero short-event played by a Fallen-wizard earlier in the same chain of effects. This card can be played at any time and does not count against the hazard limit. Remove this card from the game."
@@ -575,7 +576,8 @@
           "removeFromGame": true
         }
       },
-      { "type": "play-flag", "flag": "no-hazard-limit" }
+      { "type": "play-flag", "flag": "no-hazard-limit" },
+      { "type": "play-flag", "flag": "playable-any-time" }
     ],
     "certified": "2026-07-26",
     "text": "Targets and cancels one minion short-event played by a Fallen-wizard earlier in the same chain of effects. This card can be played at any time and does not count against the hazard limit. Remove this card from the game."

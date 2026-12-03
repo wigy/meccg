@@ -36,7 +36,7 @@ import { isCharacterCard, isAllyCard, isFactionCard, isAvatarCharacter, isSiteCa
 import { CardStatus, Skill, SiteType, Race, cardStatusToName } from '../../types/common.js';
 import type { CardDefinitionId } from '../../types/common.js';
 import { Phase } from '../../types/state-phases.js';
-import type { PlayOptionEffect, PlayTargetEffect, CardEffect, RingTestTableEffect, RingCategory } from '../../types/effects.js';
+import type { PlayOptionEffect, PlayTargetEffect, CardEffect, RingTestTableEffect, RingCategory, Condition } from '../../types/effects.js';
 import { resolveInstanceId } from '../../types/state.js';
 import type { OpponentInfluenceAttempt } from '../../types/pending.js';
 import { characterPossessions, constraintFromCard, scopesMatch } from '../pending.js';
@@ -55,7 +55,7 @@ import { findDiscardSubstitutes, substituteCovers } from '../discard-substitute.
 import { asViable as viable } from './evaluated.js';
 import { influenceOverflowAmount, influenceOverflowStep } from '../influence-overflow.js';
 import { grantedAction } from './granted-action-emit.js';
-import { sitePlayTargetContext } from '../recompute-derived.js';
+import { sitePlayTargetContext, buildInPlayNames } from '../recompute-derived.js';
 import { revealAgentActions } from './movement-hazard.js';
 import type { RevealAgentAction } from '../../types/actions-movement-hazard.js';
 import { findHuntCandidates } from '../hunt.js';
@@ -2923,10 +2923,40 @@ function requiresScout(effects: readonly CardEffect[]): boolean {
 }
 
 /**
+ * Little Snuffler (dm-108): true when an active, unsuppressed
+ * `deny-scout-resources` constraint targets `companyId` and the card
+ * `def` is a resource requiring a scout. "If attack is not defeated, any
+ * resource that requires a scout in target company cannot be played for
+ * the rest of the turn" — so this covers every window of the turn,
+ * including combat, where scout cards such as Concealment (tw-204) are
+ * offered as `cancel-attack` actions by the combat legal-action computer
+ * (which does not run through {@link applyConstraints}).
+ */
+export function isScoutResourceDeniedForCompany(
+  state: GameState,
+  companyId: CompanyId,
+  def: CardDefinition,
+): boolean {
+  const effects = getCardEffects(def);
+  if (effects.length === 0 || !requiresScout(effects)) return false;
+  for (const c of state.activeConstraints) {
+    if (c.kind.type !== 'deny-scout-resources') continue;
+    if (c.target.kind !== 'company' || c.target.companyId !== companyId) continue;
+    if (constraintSuppressedByCancelEffect(state, c)) continue;
+    logDetail(`Constraint ${c.id as string} (deny-scout-resources): "${def.name}" requires a scout in company ${companyId as string} — denied`);
+    return true;
+  }
+  return false;
+}
+
+/**
  * Little Snuffler constraint: when the creature's attack is not defeated,
  * resources that require a scout in the target company cannot be played
  * for the rest of the turn. Drops play-short-event and play-permanent-event
- * actions whose card definition has scout-requiring effects.
+ * actions whose card definition has scout-requiring effects, in whichever
+ * phase (M/H or Site) the target company is the active company. Combat
+ * cancel-attack plays are gated separately via
+ * {@link isScoutResourceDeniedForCompany}.
  */
 function applyDenyScoutResources(
   state: GameState,
@@ -2935,7 +2965,6 @@ function applyDenyScoutResources(
   constraint: ActiveConstraint,
 ): EvaluatedAction[] {
   if (constraint.target.kind !== 'company') return base;
-  if (state.phaseState.phase !== Phase.Site) return base;
   const targetCompanyId = constraint.target.companyId;
   if (activeCompanyId(state) !== targetCompanyId) return base;
 
@@ -3035,8 +3064,19 @@ export function selectCardBearerActions(
     });
   }
 
-  // Always offer a pass so the player can decline and discard the card
-  actions.push({ action: { type: 'pass', player: actor }, viable: true });
+  // Offer a pass so the player can decline and discard the card ("you may
+  // tap 1 character", Rescue Prisoners tw-315) — unless the card's keep is
+  // mandatory (`keepMandatory`, Seize Prisoners le-227: "Otherwise, tap a
+  // character in the company"), in which case the decline is withheld while
+  // at least one eligible bearer exists.
+  const keepMandatory = sourceDef
+    ? getCardEffects(sourceDef).some(e => e.type === 'trigger-attack-on-play' && e.keepMandatory === true)
+    : false;
+  if (keepMandatory && actions.length > 0) {
+    logDetail(`select-card-bearer: "${cardLabel}" keep is mandatory — no decline offered (${actions.length} eligible bearer(s))`);
+  } else {
+    actions.push({ action: { type: 'pass', player: actor }, viable: true });
+  }
 
   return actions;
 }
@@ -3853,40 +3893,75 @@ export function tapOneCharacterActions(
   top: PendingResolution,
 ): EvaluatedAction[] {
   if (top.kind.type !== 'tap-one-character') return [];
-  const { companyId } = top.kind;
+  const { companyId, filter } = top.kind;
 
   // The company can dissolve after the resolution is enqueued (e.g. a failed
   // Alone and Unadvised corruption check at the end of the same M/H phase
   // eliminates its lone character). It then has no characters to offer, and
   // the `pass` below remains the exit — returning no actions at all left
   // neither player with a legal action and deadlocked the game.
-  const ownerPlayer = state.players.find(p => p.companies.some(co => co.id === companyId));
-  const company = ownerPlayer ? companyById(ownerPlayer.companies, companyId) : undefined;
-
   const actions: EvaluatedAction[] = [];
-  for (const charId of company?.characters ?? []) {
+  const ownerPlayer = state.players.find(p => p.companies.some(co => co.id === companyId));
+  for (const charId of tapOneCharacterCandidates(state, companyId, filter)) {
     const ch = ownerPlayer?.characters[charId];
-    if (!ch || ch.status !== CardStatus.Untapped) continue;
-    const charDef = defById(state, ch.definitionId);
-    const charName = charDef?.name ?? (charId as string);
+    const charName = (ch ? defById(state, ch.definitionId)?.name : undefined) ?? (charId as string);
     logDetail(`tap-one-character: offering ${charName} to tap`);
     actions.push({
       action: {
         type: 'tap-character-by-effect' as const,
         player: actor,
-        characterInstanceId: ch.instanceId,
+        characterInstanceId: charId,
       },
       viable: true,
     });
   }
 
-  // pass is only legal when no untapped character exists — the tap is
-  // mandatory ("must tap one untapped character if available")
+  // pass is only legal when no eligible untapped character exists — the tap
+  // is mandatory ("must tap one untapped character if available")
   if (actions.length === 0) {
     actions.push({ action: { type: 'pass' as const, player: actor }, viable: true });
   }
 
   return actions;
+}
+
+/**
+ * The untapped characters of a company eligible for a `tap-one-character`
+ * resolution: every untapped character, narrowed by the optional `filter`
+ * (Waiting Shadow le-147: Orc/Troll/Man, widened to any character while
+ * Doors of Night is in play). The filter context is
+ * `{ target: { race, name, skills, cardType }, inPlay }`. Shared by the
+ * legal-action computer, the resolution reducer, and the chain resolver that
+ * enqueues the resolution, so all three agree on who may be tapped.
+ */
+export function tapOneCharacterCandidates(
+  state: GameState,
+  companyId: CompanyId,
+  filter: Condition | undefined,
+): CardInstanceId[] {
+  const ownerPlayer = state.players.find(p => p.companies.some(co => co.id === companyId));
+  const company = ownerPlayer ? companyById(ownerPlayer.companies, companyId) : undefined;
+  if (!ownerPlayer || !company) return [];
+  const inPlay = filter ? buildInPlayNames(state) : [];
+  const result: CardInstanceId[] = [];
+  for (const charId of company.characters) {
+    const ch = ownerPlayer.characters[charId];
+    if (!ch || ch.status !== CardStatus.Untapped) continue;
+    if (filter) {
+      const charDef = defById(state, ch.definitionId);
+      if (!charDef || !isCharacterCard(charDef)) continue;
+      const ctx = {
+        target: { race: charDef.race, name: charDef.name, skills: charDef.skills, cardType: charDef.cardType },
+        inPlay,
+      };
+      if (!matchesCondition(filter, ctx)) {
+        logDetail(`tap-one-character: ${charDef.name} (${charDef.race}) excluded by filter`);
+        continue;
+      }
+    }
+    result.push(charId);
+  }
+  return result;
 }
 
 /**

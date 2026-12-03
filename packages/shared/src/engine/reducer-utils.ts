@@ -978,6 +978,50 @@ export function collectTapTakeItemCandidates(
 }
 
 /**
+ * Cards in `player`'s piles that a `fetch-to-deck` pending effect may fetch:
+ * every card in the effect's `source` piles whose definition matches the
+ * effect's `filter`, honouring the `homeSiteTypes` (Inner Cunning dm-68) and
+ * `playableAtSite` (Strider ba-1) restrictions. The triggering event card
+ * (`sourceCardId`) is never a candidate. Shared by the legal-action generator
+ * and the reducer, which ends a multi-pick fetch early once nothing eligible
+ * remains (Longbottom Leaf ba-30 with a single resource in the sideboard).
+ */
+export function collectFetchFromPileCandidates(
+  state: GameState,
+  player: PlayerState,
+  effect: FetchToDeckEffect,
+  sourceCardId: CardInstanceId | undefined,
+): { cardInstanceId: CardInstanceId; source: 'sideboard' | 'discard-pile' | 'deck' }[] {
+  const candidates: { cardInstanceId: CardInstanceId; source: 'sideboard' | 'discard-pile' | 'deck' }[] = [];
+  const requiredSite = effect.playableAtSite !== undefined ? defById(state, effect.playableAtSite) : undefined;
+  for (const source of effect.source) {
+    const pile = source === 'sideboard' ? player.sideboard
+      : (source === 'deck' || source === 'play-deck') ? player.playDeck
+      : player.discardPile;
+    const pileSource: 'sideboard' | 'discard-pile' | 'deck' = source === 'sideboard' ? 'sideboard'
+      : (source === 'deck' || source === 'play-deck') ? 'deck'
+      : 'discard-pile';
+    for (const card of pile) {
+      if (card.instanceId === sourceCardId) continue;
+      const def = defById(state, card.definitionId);
+      if (!def || !matchesDefinitionAcrossAlignment(def, effect.filter, player.alignment)) continue;
+      if (effect.homeSiteTypes && effect.homeSiteTypes.length > 0
+        && !agentHomeSiteMatchesTypes(state, def as { homesite?: string }, effect.homeSiteTypes)) {
+        continue;
+      }
+      if (effect.playableAtSite !== undefined) {
+        if (!isSiteCard(requiredSite) || !isCardPlayableAtSiteDef(def, requiredSite, state, player)) {
+          logDetail(`fetch-from-pile: ${def.name ?? (card.definitionId as string)} filtered out — not playable at ${requiredSite?.name ?? (effect.playableAtSite as string)}`);
+          continue;
+        }
+      }
+      candidates.push({ cardInstanceId: card.instanceId, source: pileSource });
+    }
+  }
+  return candidates;
+}
+
+/**
  * Returns `true` when the given site definition carries an
  * `allow-creature-by-race` site-rule that grants the given creature definition a
  * keying bypass at the site: the rule's `race` matches the creature's race and,
@@ -3035,6 +3079,37 @@ export function fwSiteUsageForbidden(
 
   logDetail(`Rule 2.II.7.F1: ${covert ? 'covert' : 'overt'} Fallen-wizard company ${company.id as string} cannot use the ${siteDef.cardType} card for ${siteDef.name} (${siteDef.siteType}) — ${required === undefined ? 'neither version is usable' : `the ${required} card is required`}`);
   return true;
+}
+
+/**
+ * Whether an opponent's in-play `deny-opponent-wizardhaven` effect bars
+ * `player` from using the Wizardhaven (`fallen-wizard-site`) card `siteDef`.
+ *
+ * The Fortress of Isen (wh-68) / Fortress of the Towers (wh-69): "Other
+ * Fallen-wizards may not use the Wizardhaven [{H}] card for Isengard." Only
+ * cards controlled by *another* player count — the controller keeps using
+ * their own Wizardhaven — and only the Wizardhaven printing of the named
+ * location is barred.
+ */
+export function wizardhavenUseDenied(
+  state: GameState,
+  player: PlayerState,
+  siteDef: SiteCard,
+): boolean {
+  if (siteDef.cardType !== 'fallen-wizard-site') return false;
+  for (const other of state.players) {
+    if (other.id === player.id) continue;
+    for (const card of other.cardsInPlay) {
+      const def = defById(state, card.definitionId);
+      if (!def) continue;
+      for (const eff of getCardEffects(def)) {
+        if (eff.type !== 'deny-opponent-wizardhaven' || eff.site !== siteDef.name) continue;
+        logDetail(`${def.name} (${other.id as string}): ${player.id as string} may not use the Wizardhaven card for ${siteDef.name}`);
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 /**
@@ -7646,8 +7721,40 @@ export function makeCombatState(
   state: GameState,
   fields: Omit<CombatState, 'strikeAssignments' | 'currentStrikeIndex' | 'phase' | 'bodyCheckTarget'>,
 ): CombatState {
+  const attackerChoosesDefenders = fields.attackerChoosesDefenders ?? false;
+  const inPlayNames = buildInPlayNames(state);
+  const multiAttackCount = fields.multiAttackCount ?? 1;
+  if (multiAttackCount > 1 && fields.strikesPerAttack !== undefined) {
+    // Multi-attack creature (Assassin tw-8: three attacks of one strike
+    // each). `strikesTotal` pools every attack's strikes, but a strike
+    // reduction such as More Alert than Most's "-1 strike, minimum 1"
+    // applies to each attack individually — reducing the pooled total would
+    // collapse three one-strike attacks into a single attack, so one
+    // cancel-attack (Concealment) would then cancel all of them.
+    const excess = fields.excessStrikesPerAttack ?? 0;
+    const perAttackFull = fields.strikesPerAttack + excess;
+    const reducedPerAttack = resolveAttackerChosenStrikeReduction(
+      state, perAttackFull, attackerChoosesDefenders, inPlayNames,
+    );
+    const reduction = Math.max(0, perAttackFull - reducedPerAttack);
+    const newExcess = Math.max(0, excess - reduction);
+    const newStrikesPerAttack = fields.strikesPerAttack - (reduction - (excess - newExcess));
+    if (reduction > 0) {
+      logDetail(`Attacker-chosen strike reduction per attack: ${perAttackFull} → ${reducedPerAttack} strike(s) for each of ${multiAttackCount} attack(s)`);
+    }
+    return {
+      strikeAssignments: [],
+      currentStrikeIndex: 0,
+      phase: 'assign-strikes',
+      bodyCheckTarget: null,
+      ...fields,
+      strikesTotal: fields.strikesTotal - (fields.strikesPerAttack - newStrikesPerAttack) * multiAttackCount,
+      strikesPerAttack: newStrikesPerAttack,
+      excessStrikesPerAttack: fields.excessStrikesPerAttack !== undefined && newExcess > 0 ? newExcess : undefined,
+    };
+  }
   const strikesTotal = resolveAttackerChosenStrikeReduction(
-    state, fields.strikesTotal, fields.attackerChoosesDefenders ?? false, buildInPlayNames(state),
+    state, fields.strikesTotal, attackerChoosesDefenders, inPlayNames,
   );
   return {
     strikeAssignments: [],
@@ -8312,7 +8419,15 @@ export function handleFetchFromPile(state: GameState, action: GameAction): Reduc
 
   // Decrement the count; if more picks remain, re-enqueue with count-1 so the
   // player is prompted for the next pick (e.g. Vilya's 3-card fetch).
-  const newCount = current.effect.type === 'fetch-to-deck' ? current.effect.count - 1 : 0;
+  // When no eligible card remains for the next pick ("up to two" with only
+  // one matching card — Longbottom Leaf ba-30), the fetch ends now instead of
+  // leaving a dead pending effect that blocks the rest of the phase.
+  let newCount = current.effect.count - 1;
+  if (newCount > 0
+    && collectFetchFromPileCandidates(state, newPlayers[playerIndex], current.effect, current.cardInstanceId).length === 0) {
+    logDetail(`Fetch: no eligible cards remain for ${newCount} further pick(s) — ending fetch`);
+    newCount = 0;
+  }
   const remaining = newCount > 0
     ? [{ ...current, effect: { ...current.effect, count: newCount } } as import('../types/state-combat.js').PendingEffect, ...state.pendingEffects.slice(1)]
     : state.pendingEffects.slice(1);

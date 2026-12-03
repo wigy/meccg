@@ -23,11 +23,11 @@ For player information, see the [Player Guide](docs/player-guide.md).
 
 | Metric | Done | Total | Progress |
 |:-------|-----:|------:|---------:|
-| Rule tests | 306 | 353 | 86.7% |
-| Card tests | 1436 | 1436 | 100.0% |
+| Rule tests | 307 | 354 | 86.7% |
+| Card tests | 1445 | 1445 | 100.0% |
 | Cards created | 1683 | 1683 | 100.0% |
-| Cards certified | 1483 | 1683 | 88.1% |
-| **Total** | **4908** | **5155** | **95.2%** |
+| Cards certified | 1491 | 1683 | 88.6% |
+| **Total** | **4926** | **5165** | **95.4%** |
 
 ### Deck Catalog
 

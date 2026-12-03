@@ -65,7 +65,7 @@ import {
 import { autoResolve, initiateChain } from './chain-reducer.js';
 import { recomputeDerived } from './recompute-derived.js';
 import { availableDI } from './legal-actions/organization.js';
-import { burglaryCheckModifierBonus, eligibleRingCategories, opposedRollStat, eligibleCompanyDiscardItems, itemOrWoundChoiceActions, discardCompanyCharacterCandidates } from './legal-actions/pending.js';
+import { burglaryCheckModifierBonus, eligibleRingCategories, opposedRollStat, eligibleCompanyDiscardItems, itemOrWoundChoiceActions, discardCompanyCharacterCandidates, tapOneCharacterCandidates } from './legal-actions/pending.js';
 import type { RingTestTableEffect, RingTestSearchEffect, TriggeredAction } from '../types/effects.js';
 import { applyMove, type MoveContext } from './reducer-move.js';
 import { autoStoreCharacterCards } from './auto-store.js';
@@ -4832,9 +4832,13 @@ export function applyTapOneCharacterResolution(
   if (char.status !== CardStatus.Untapped) {
     return { state, error: `Character ${characterInstanceId as string} is not untapped` };
   }
+  if (!tapOneCharacterCandidates(state, companyId, kind.filter).includes(characterInstanceId)) {
+    return { state, error: `Character ${characterInstanceId as string} is not eligible to be tapped by this effect` };
+  }
 
   const charName = defById(state, char.definitionId)?.name ?? (characterInstanceId as string);
-  logDetail(`tap-one-character: tapping ${charName} (Stench of Mordor)`);
+  const sourceName = defById(state, kind.sourceDefinitionId)?.name ?? (kind.sourceDefinitionId as string);
+  logDetail(`tap-one-character: tapping ${charName} (${sourceName})`);
 
   const newState = updatePlayer(state, playerIdx, p => ({
     ...p,

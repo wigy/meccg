@@ -12,6 +12,7 @@
  * helpers from this module to push entries onto the chain stack.
  */
 
+import { bindItemToCompanyAlly } from './site-entry-progress.js';
 import type { GameState, GameAction, PlayerId, PlayerState, CardInstance, CardInstanceId, CardDefinitionId, ChainState, ChainEntry, ChainEntryPayload, ChainRestriction, Company, CreatureKeyingMatch, DeferredPassive, CombatState, CreatureCard, PendingEffect, CancelReturnToOriginAction, CounterCancelAttackAction, SiteInPlay } from '../index.js';
 import type { HavenJumpOffer, PostAttackEffect, StrikeAssignment } from '../types/state-combat.js';
 import { nextStrikePhase } from './combat-strike.js';
@@ -39,7 +40,7 @@ import { arrivalModeEffects, buildArrivalContext } from './arrival-modes.js';
 import { siteAttacksCanceled, getEffectiveSiteType } from './effective.js';
 import { allyEffectiveMind, allyEffectiveProwess } from './ally-stats.js';
 import { addConstraint, removeConstraint, enqueueResolution, enqueueCorruptionCheck, characterPossessions, characterPossessionsById, hasCancelReturnAndSiteTap } from './pending.js';
-import { eligibleCompanyDiscardItems } from './legal-actions/pending.js';
+import { eligibleCompanyDiscardItems, tapOneCharacterCandidates } from './legal-actions/pending.js';
 import { findCreatureKeyingMatches } from './legal-actions/movement-hazard.js';
 import { Phase } from '../types/state-phases.js';
 import { currentHazardLimit } from './hazard-limit.js';
@@ -52,7 +53,7 @@ import { applyCost } from './cost-evaluator.js';
 import { isDetainmentAttack, defenderAlignmentLabel } from './detainment.js';
 import { isReduceAttacksToOneInPlay, getActiveAutoAttacks, installPendingAttackModifier, duplicatePendingAttackModifier } from './manifestations.js';
 import { resolveWinConditionRoll } from './reducer-win-conditions.js';
-import { interceptSkipNextUntap } from './reducer-untap.js';
+import { interceptSkipNextUntap } from './skip-next-untap.js';
 import { revealInstances } from './visibility.js';
 import { findRevealAndAttackEffect, kickoffGreatHunt } from './great-hunt.js';
 import { endAhuntAttackIfSourceLeftPlay } from './combat-cancel.js';
@@ -2875,6 +2876,9 @@ function resolvePermanentEvent(
     } else {
       logDetail(`Attaching "${def?.name ?? card.definitionId}" to character ${targetCharId as string} (${isResource ? 'items' : 'hazards'})`);
       working = placeMove('in-play-on-character');
+      // discard-self-when-ally-leaves (Padding Feet as-96): bind the card to
+      // the named ally in the bearer's company, if any, at play time.
+      if (isResource) working = bindItemToCompanyAlly(working, targetCharId, card.instanceId);
     }
   } else {
     // General permanent event — add to cardsInPlay. Site-targeting permanent
@@ -3521,6 +3525,27 @@ function resolvePermanentEvent(
             logDetail(`"${def?.name ?? '?'}" creatureTypeBySiteType: site type ${siteType ?? '?'} → ${mappedRace} attacks`);
             firstAttack = { ...firstAttack, creatureType: mappedRace };
             remaining = remaining.map(a => ({ ...a, creatureType: mappedRace }));
+          }
+        }
+
+        // Dynamic creature race from the site itself: copy the race of the
+        // site's first automatic-attack (Seize Prisoners le-227: "attack type
+        // as first automatic-attack at site").
+        if (triggerEffect.creatureTypeFromSiteAutoAttack) {
+          const activeCompany = defPlayer.companies.find(co => co.id === companyId);
+          const siteDef = activeCompany?.currentSite
+            ? defById(newState, activeCompany.currentSite.definitionId)
+            : undefined;
+          const autoAttacks = siteDef && 'automaticAttacks' in siteDef
+            ? (siteDef as { automaticAttacks?: readonly { creatureType: string }[] }).automaticAttacks
+            : undefined;
+          const siteRace = autoAttacks?.[0]?.creatureType;
+          if (siteRace) {
+            logDetail(`"${def?.name ?? '?'}" creatureTypeFromSiteAutoAttack: ${siteDef?.name ?? '?'} first automatic-attack is ${siteRace} → ${siteRace} attacks`);
+            firstAttack = { ...firstAttack, creatureType: siteRace };
+            remaining = remaining.map(a => ({ ...a, creatureType: siteRace }));
+          } else {
+            logDetail(`"${def?.name ?? '?'}" creatureTypeFromSiteAutoAttack: site ${siteDef?.name ?? '?'} has no automatic-attack — keeping printed ${firstAttack.creatureType}`);
           }
         }
 
@@ -6779,6 +6804,46 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
         }
         logDetail(`discard-item-or-wound-character "${ratsCardDef?.name ?? '?'}": no eligible item or unwounded character — no-op`);
       }
+    }
+  }
+
+  // Waiting Shadow (le-147): company-tap-one-character — hazard short event
+  // that taps one untapped character of the active M/H company matching the
+  // effect filter, chosen by the defending player. Enqueues the shared
+  // tap-one-character pending resolution (Stench of Mordor le-141) carrying
+  // the filter; with no eligible untapped character at resolution (e.g. the
+  // only Orc tapped in response) the entry resolves as a no-op.
+  if (entry.payload.type === 'short-event'
+    && !entry.payload.targetCharacterId
+    && !entry.negated
+    && entry.card
+    && current.phaseState.phase === Phase.MovementHazard) {
+    const tapOneCardDef = defById(current, entry.card.definitionId);
+    const tapOneEffect = findCardEffect(tapOneCardDef, 'company-tap-one-character');
+    if (tapOneEffect) {
+      const activePlayerId = current.activePlayer!;
+      const activeIndex = getPlayerIndex(current, activePlayerId);
+      const company = current.players[activeIndex].companies[current.phaseState.activeCompanyIndex];
+      const candidates = company ? tapOneCharacterCandidates(current, company.id, tapOneEffect.filter) : [];
+      if (company && candidates.length > 0) {
+        logDetail(
+          `company-tap-one-character "${tapOneCardDef?.name ?? '?'}": ` +
+          `${candidates.length} eligible untapped character(s) in company ${company.id as string} — defender chooses one to tap`,
+        );
+        current = enqueueResolution(current, {
+          source: entry.card.instanceId,
+          actor: activePlayerId,
+          scope: { kind: 'phase-step', phase: Phase.MovementHazard, step: 'play-hazards' },
+          kind: {
+            type: 'tap-one-character',
+            companyId: company.id,
+            sourceDefinitionId: entry.card.definitionId,
+            ...(tapOneEffect.filter ? { filter: tapOneEffect.filter } : {}),
+          },
+        });
+        return { state: current, needsInput: true };
+      }
+      logDetail(`company-tap-one-character "${tapOneCardDef?.name ?? '?'}": no eligible untapped character — no-op`);
     }
   }
 
