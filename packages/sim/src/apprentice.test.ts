@@ -31,6 +31,10 @@ import type { Agent, AgentContext, AgentDecision } from './types.js';
 const FIXTURE = path.join(__dirname, '..', 'test-fixtures', 'apprentice-mini-weights.json');
 /** A mini net that also reads Heuristics 1's prior (`priorWidth` 3). */
 const PRIOR_FIXTURE = path.join(__dirname, '..', 'test-fixtures', 'apprentice-prior-mini-weights.json');
+const ENCODING_FIXTURES = {
+  id: path.join(__dirname, '..', 'test-fixtures', 'apprentice-id-mini-weights.json'),
+  both: path.join(__dirname, '..', 'test-fixtures', 'apprentice-both-mini-weights.json'),
+} as const;
 const POOL = loadCardPool();
 const DECKS: [ReturnType<typeof loadDeck>, ReturnType<typeof loadDeck>] =
   [loadDeck('challenge-deck-a'), loadDeck('challenge-deck-b')];
@@ -69,6 +73,14 @@ describe('the apprentice network', () => {
   test('a net that reads the prior reproduces the trainer too', () => {
     const model = loadApprenticeModel(PRIOR_FIXTURE, POOL);
     expect(model.file.priorWidth).toBe(PRIOR_WIDTH);
+    expect(runApprenticeSelfTest(model)).toBeLessThan(1e-4);
+  });
+
+  test.each(['id', 'both'] as const)('a net with %s card vectors reproduces the trainer too', encoding => {
+    const model = loadApprenticeModel(ENCODING_FIXTURES[encoding], POOL);
+    expect(model.file.cardEncoding).toBe(encoding);
+    expect(model.cardId).not.toBeNull();
+    expect(model.cardLin === null).toBe(encoding === 'id');
     expect(runApprenticeSelfTest(model)).toBeLessThan(1e-4);
   });
 
