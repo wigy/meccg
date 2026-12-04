@@ -379,3 +379,44 @@ moves apart, not one that knows the matchup. The next attempt should train
 on what the search compares: leaf states of playouts from the same root,
 with a target that is the difference between candidates (or the outcome of
 games continued from those leaves), and gate again from λ = 0.02 up.
+
+## Card vectors: content, id, or both
+
+`train_exit.py --card-encoding content|id|both` chooses how a card becomes
+a vector: a linear map of its printed-content row (the default), a learned
+vector per card id, or their sum. The weights record the choice, and the
+TypeScript forward pass reads all three (the self-test covers each).
+
+Three encodings, two training seeds each, on the lever-3 data (`exit-t64`
+plus `value-2k`, 12 epochs). The seed also picks the holdout games, so
+compare within a seed:
+
+| cards by | parameters | pair order (seed 0 / 1) | top-1 best (seed 0 / 1) |
+|---|---|---|---|
+| content | 27k | **0.580 / 0.578** | 45.7% / **46.2%** |
+| id | 51k | 0.573 / 0.573 | **46.0%** / 45.5% |
+| both | 54k | 0.569 / 0.567 | 45.1% / 45.4% |
+
+Every net against Heuristics 1 (`@8`), on the same 300 duplicate pairs
+(seeds from 70000, train rotation):
+
+| cards by | seed 0 | seed 1 | mean |
+|---|---|---|---|
+| content | −111 [−137, −86] | −78 [−103, −53] | −95 |
+| id | −125 [−152, −99] | −92 [−119, −66] | −109 |
+| both | −124 [−153, −96] | **−47 [−75, −21]** | −86 |
+
+Two of the 1,800 games did not complete.
+
+- **No encoding is measurably better.** The means differ by at most 23 Elo,
+  less than two seeds of one encoding differ (33 to 77). Head-to-head gates
+  of one net per encoding said the same thing in a noisier way: `id` beat
+  `content` +28 [+6, +50] with seed 0 and lost −7 [−35, +22] with seed 1.
+- **Content stays the default.** It ties the others with half the
+  parameters, and it is the only one that can say anything about a card
+  absent from the training games.
+- **Training noise is the larger effect.** Seed 1 beat seed 0 for every
+  encoding, and the best net (`both`, seed 1, −47) is the best raw
+  apprentice so far, but it was picked after the fact. Any future
+  comparison of apprentices needs several seeds per arm, and an ensemble
+  of seeds is a cheap lever worth trying.
