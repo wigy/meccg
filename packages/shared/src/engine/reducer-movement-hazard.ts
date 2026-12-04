@@ -15,9 +15,10 @@ import type { ReducerResult } from './reducer-utils.js';
 import { findById, removeById, updatePlayer, wrongActionType, playerById, defById, completeDeckExhaust, drawCardsExhausting, handleExchangeSideboard } from './reducer-utils.js';
 import { isResourceEventCard } from '../types/cards.js';
 import { handlePlayShortEvent, handlePlayResourceShortEvent, dispatchShortEventByCardType, handlePlayPermanentEvent } from './reducer-events.js';
-import { handlePlayHazards, advanceAfterCompanyMH, handleGangwaysOffer, handleExtraMHMoveOffer, handleAllyTapExtraMHOffer, handleCharacterTapExtraMHOffer } from './mh-hazard-play.js';
+import { handlePlayHazards, handlePlayHazardCard, advanceAfterCompanyMH, handleGangwaysOffer, handleExtraMHMoveOffer, handleAllyTapExtraMHOffer, handleCharacterTapExtraMHOffer } from './mh-hazard-play.js';
 import { enterSetHazardLimitAndAutoAdvance, handleSelectCompany, handleRevealNewSite, handleUnderDeepsRoll, handleOrderEffects, handleDrawCards } from './mh-steps.js';
 import { handleGrantActionApply } from './grant-action-apply.js';
+import { underDeepsPreRollHazardPlays } from './legal-actions/movement-hazard.js';
 
 
 /**
@@ -30,6 +31,33 @@ import { handleGrantActionApply } from './grant-action-apply.js';
 type MHHandler = (state: GameState, action: GameAction, mhState: MovementHazardPhaseState) => ReducerResult;
 
 /**
+ * The `under-deeps-roll` step. Before the resource player rolls, the hazard
+ * player has a pre-roll window (The Reach of Ulmo dm-82: "May be played when
+ * an Under-deeps site is revealed as a new site card (before the roll is
+ * made)"): a `play-hazard` of a window card enters the chain through the
+ * ordinary hazard-play path, and a `pass` declines. Either closes the window;
+ * the roll itself is handled by {@link handleUnderDeepsRoll}, which
+ * re-evaluates the required roll so a just-resolved modifier applies.
+ */
+function handleUnderDeepsRollStep(state: GameState, action: GameAction, mhState: MovementHazardPhaseState): ReducerResult {
+  if (action.player !== state.activePlayer && (action.type === 'play-hazard' || action.type === 'pass')) {
+    const offered = underDeepsPreRollHazardPlays(state, mhState);
+    if (offered.length === 0) return { state, error: 'No Under-deeps pre-roll window is open' };
+    const closed: MovementHazardPhaseState = { ...mhState, underDeepsPreRollWindowClosed: true };
+    if (action.type === 'pass') {
+      logDetail('Under-deeps pre-roll window: hazard player passes');
+      return { state: { ...state, phaseState: closed } };
+    }
+    if (!offered.some(a => a.cardInstanceId === action.cardInstanceId)) {
+      return { state, error: 'Card is not playable before the Under-deeps roll' };
+    }
+    logDetail('Under-deeps pre-roll window: hazard player plays a hazard before the roll');
+    return handlePlayHazardCard({ ...state, phaseState: closed }, action, closed);
+  }
+  return handleUnderDeepsRoll(state, action, mhState);
+}
+
+/**
  * Per-step dispatch for the Movement/Hazard phase. Pending wound corruption
  * checks (Barrow-wight et al.) are intercepted by the unified
  * pending-resolution dispatcher before this table is consulted.
@@ -37,7 +65,7 @@ type MHHandler = (state: GameState, action: GameAction, mhState: MovementHazardP
 const MH_STEP_HANDLERS: Readonly<Record<MovementHazardPhaseState['step'], MHHandler>> = {
   'select-company': handleSelectCompanyStep,
   'reveal-new-site': handleRevealNewSite,
-  'under-deeps-roll': handleUnderDeepsRoll,
+  'under-deeps-roll': handleUnderDeepsRollStep,
   'set-hazard-limit': handleSetHazardLimit,
   'order-effects': handleOrderEffectsStep,
   'draw-cards': handleDrawCards,

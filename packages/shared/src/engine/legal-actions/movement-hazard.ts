@@ -82,6 +82,56 @@ import { findEnvironmentTargets } from '../environment-targets.js';
 import { cardTargetsSetAside } from '../set-aside.js';
 
 /**
+ * The hazard player's plays in the Under-deeps pre-roll window: the moment an
+ * Under-deeps site "is revealed as a new site card (before the roll is made)"
+ * — the `under-deeps-roll` step, before the resource player rolls. Only hand
+ * cards carrying `play-window` `{ phase: "movement-hazard", step:
+ * "under-deeps-roll" }` qualify (The Reach of Ulmo dm-82), and only while the
+ * company's new site is itself an Under-deeps site. Such a card remains
+ * playable in the ordinary play-hazards step as well — the window is an
+ * addition, not a restriction (see `playHazardsActionsForCompany`).
+ *
+ * Empty once the window has been used or declined
+ * (`underDeepsPreRollWindowClosed`). The hazard limit is not yet set at this
+ * point, so it is not checked; the play is still charged against it.
+ */
+export function underDeepsPreRollHazardPlays(
+  state: GameState,
+  mhState: MovementHazardPhaseState,
+): PlayHazardAction[] {
+  if (mhState.step !== 'under-deeps-roll' || mhState.underDeepsPreRollWindowClosed) return [];
+  if (state.activePlayer === null) return [];
+  const resourcePlayer = playerById(state, state.activePlayer);
+  const company = resourcePlayer?.companies[mhState.activeCompanyIndex];
+  if (!company?.destinationSite) return [];
+  const destDef = defById(state, company.destinationSite.definitionId);
+  if (!destDef || !isSiteCard(destDef) || !(destDef.keywords?.includes('under-deeps') ?? false)) return [];
+  const hazardSide = hazardPlayer(state);
+
+  const plays: PlayHazardAction[] = [];
+  for (const handCard of hazardSide.hand) {
+    const def = defById(state, handCard.definitionId);
+    if (!def || def.cardType !== 'hazard-event') continue;
+    const inWindow = getCardEffects(def).some(e =>
+      e.type === 'play-window' && e.phase === 'movement-hazard' && e.step === 'under-deeps-roll');
+    if (!inWindow) continue;
+    if (isCardPlayProhibited(state, def)) continue;
+    const dup = findDuplicationLimitEffect(def, 'game');
+    if (dup && countCopiesInPlay(state, def.name) >= dup.max) {
+      logDetail(`Under-deeps pre-roll window: "${def.name}" cannot be duplicated — not offered`);
+      continue;
+    }
+    plays.push({
+      type: 'play-hazard',
+      player: hazardSide.id,
+      cardInstanceId: handCard.instanceId,
+      targetCompanyId: company.id,
+    });
+  }
+  return plays;
+}
+
+/**
  * Compute legal actions for the movement/hazard phase.
  *
  * The first step ('select-company') requires the resource player to choose
@@ -132,8 +182,17 @@ export function movementHazardActions(state: GameState, playerId: PlayerId): Eva
   }
 
   if (mhState.step === 'under-deeps-roll') {
+    const preRollPlays = underDeepsPreRollHazardPlays(state, mhState);
     if (!isActive) {
+      if (preRollPlays.length > 0) {
+        logDetail(`Under-deeps pre-roll window — hazard player may play ${preRollPlays.length} hazard(s) before the roll, or pass`);
+        return viable([...preRollPlays, { type: 'pass', player: playerId }]);
+      }
       logDetail(`Not active player — no actions during under-deeps-roll step`);
+      return [];
+    }
+    if (preRollPlays.length > 0) {
+      logDetail(`Under-deeps roll — waiting for the hazard player's pre-roll window`);
       return [];
     }
     logDetail(`Under-deeps roll — resource player must roll (required: ${mhState.underDeepsRollRequired ?? '?'})`);

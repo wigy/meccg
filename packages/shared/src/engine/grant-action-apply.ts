@@ -26,7 +26,7 @@ import { CardStatus, cardStatusFromName } from '../types/common.js';
 import { Phase } from '../types/state-phases.js';
 import { logDetail } from './legal-actions/log.js';
 import { resolveInstanceId, ownerOf } from '../types/state.js';
-import { gateDeckSearchFetch, characterHasCannotUntapConstraint, roll2d6, diceRollEffect, clonePlayers, companyAttemptSupportBonus, drawCardsExhausting, toCardInstance, removeAttachment, companyKeywordDiscardCandidates, updatePlayer, updateCharacter, findCharacterCompany, getCardEffects, defById, discardCardsInPlayWhere, collectGlobalCheckModifier, globalCheckExtraRollSource, roll2d6KeepBetter, influenceModificationsNullified, playedAfterFactionMpPin, factionContainerHost, collectFactionInfluenceRestriction, buildFactionCheckContext, extendHealingToCompany } from './reducer-utils.js';
+import { gateDeckSearchFetch, characterHasCannotUntapConstraint, roll2d6, diceRollEffect, clonePlayers, companyAttemptSupportBonus, drawCardsExhausting, toCardInstance, removeAttachment, companyKeywordDiscardCandidates, updatePlayer, updateCharacter, findCharacterCompany, getCardEffects, defById, discardCardsInPlayWhere, collectGlobalCheckModifier, globalCheckExtraRollSource, roll2d6KeepBetter, influenceModificationsNullified, playedAfterFactionMpPin, factionContainerHost, collectFactionInfluenceRestriction, buildFactionCheckContext, extendHealingToCompany, isCardNameEffectCanceled } from './reducer-utils.js';
 import { isFactionCard } from '../types/cards.js';
 import { enqueueCorruptionCheck, enqueueResolution, addConstraint, removeConstraint } from './pending.js';
 import { revealInstances } from './visibility.js';
@@ -2044,6 +2044,11 @@ export function handleGrantActionApply(state: GameState, action: GameAction): Re
     && c.kind.type === 'granted-action'
     && c.kind.action === action.actionId,
   );
+  if (constraintGrant && isCardNameEffectCanceled(state, defById(state, constraintGrant.sourceDefinitionId)?.name)) {
+    // The Reach of Ulmo (dm-82) "cancels the effects of Great Ship": the
+    // granted action is suppressed while a cancel-card-effects card names it.
+    return { state, error: `grant-action ${action.actionId} on ${sourceName} is canceled by a card in play` };
+  }
   const constraintKind = constraintGrant?.kind.type === 'granted-action' ? constraintGrant.kind : null;
 
   interface ResolvedGrant {

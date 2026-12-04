@@ -4692,6 +4692,11 @@ function hazardLimitExceededAtResolution(state: GameState, entry: ChainEntry): b
   if (state.phaseState.phase !== Phase.MovementHazard) return false;
 
   const mhState = state.phaseState;
+  // A hazard played in the Under-deeps pre-roll window (The Reach of Ulmo
+  // dm-82, "before the roll is made") resolves before the hazard limit is
+  // even set (set-hazard-limit follows the roll). It still counts against the
+  // limit once that is set, but there is no limit to exceed yet.
+  if (mhState.step === 'under-deeps-roll') return false;
   const activePlayerIndex = state.players.findIndex(p => p.id === state.activePlayer);
   if (activePlayerIndex < 0) return false;
   const company = state.players[activePlayerIndex].companies[mhState.activeCompanyIndex];
