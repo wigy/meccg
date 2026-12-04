@@ -27,7 +27,7 @@ import { buildInPlayNames, buildControllerInPlayNames, buildControllerFactionRac
 import { matchesCondition, matchesContext } from '../effects/index.js';
 import { resolveDef, resolveEnemyBody, normalizeCreatureRace, resolveCheckModifier, getEffectiveSkills, buildInfluenceTargetContext, resolveAttackerChosenStrikeReduction } from './effects/index.js';
 import type { ResolverContext } from './effects/index.js';
-import { enqueueCorruptionCheck, enqueueResolution } from './pending.js';
+import { addConstraint, enqueueCorruptionCheck, enqueueResolution } from './pending.js';
 import { revealInstances, forgetDeckReveals } from './visibility.js';
 import { placeCardSetAside } from './set-aside.js';
 import { evaluateRules } from '../rules/evaluator.js';
@@ -1290,6 +1290,70 @@ export function isSelfDiscardMove(
   apply: { readonly type?: string; readonly select?: string; readonly to?: string } | undefined,
 ): boolean {
   return apply?.type === 'move' && apply.select === 'self' && apply.to === 'discard';
+}
+
+/**
+ * Fire every company-bound permanent event's `on-event:
+ * company-member-wounded` → `add-constraint` (`company-stat-modifier`) when a
+ * character or ally in that company **becomes wounded**.
+ *
+ * Something Has Slipped (le-139): "If a character in the company becomes
+ * wounded, the prowess of each character in the company is modified by -2 for
+ * the rest of the turn." The card sits in its owner's `cardsInPlay` bound to
+ * the company via `CardInPlay.companyId`. Each genuine wound installs one
+ * turn-scoped company prowess modifier — CRF 22 rules the -2 applies *for
+ * each* character wounded (so it stacks) and that wounding an ally triggers
+ * it too. Callers must pass only combatants that actually transitioned to
+ * wounded (an already-wounded combatant cannot "become wounded" — CRF 22),
+ * and must call this as the wound lands so later strikes of the same attack
+ * already see the penalty (CoE 3.iv.5, passive conditions resolve
+ * immediately).
+ *
+ * `woundedId` may be a character or an ally instance; the company is the one
+ * containing the character (or the ally's host character).
+ */
+export function applyCompanyMemberWoundedConstraints(
+  state: GameState,
+  playerIdx: number,
+  woundedId: CardInstanceId,
+): GameState {
+  const player = state.players[playerIdx];
+  if (!player) return state;
+  const company = player.companies.find(c =>
+    c.characters.some(charId =>
+      charId === woundedId
+      || (player.characters[charId]?.allies ?? []).some(a => a.instanceId === woundedId),
+    ),
+  );
+  if (!company) return state;
+  let next = state;
+  for (const p of state.players) {
+    for (const card of p.cardsInPlay) {
+      if ((card.companyId as string | undefined) !== (company.id as string)) continue;
+      const def = defById(state, card.definitionId);
+      for (const evt of getOnEventEffects(def, 'company-member-wounded')) {
+        const apply = evt.apply as { type: string; constraint?: string; stat?: string; value?: number; scope?: string };
+        if (apply.type !== 'add-constraint' || apply.constraint !== 'company-stat-modifier') continue;
+        if ((apply.stat !== 'prowess' && apply.stat !== 'body') || typeof apply.value !== 'number') {
+          logDetail(`company-member-wounded: ${def?.name ?? card.definitionId as string} has unsupported stat/value — skipping`);
+          continue;
+        }
+        if ((apply.scope ?? 'turn') !== 'turn') {
+          logDetail(`company-member-wounded: ${def?.name ?? card.definitionId as string} has unsupported scope "${apply.scope}" — skipping`);
+          continue;
+        }
+        logDetail(`company-member-wounded: ${woundedId as string} became wounded — ${def?.name ?? card.definitionId as string} gives company ${company.id as string} ${apply.stat} ${formatSignedNumber(apply.value)} for the rest of the turn`);
+        next = addConstraint(next, {
+          source: card.instanceId,
+          sourceDefinitionId: card.definitionId,
+          scope: { kind: 'turn' },
+          target: { kind: 'company', companyId: company.id },
+          kind: { type: 'company-stat-modifier', stat: apply.stat, value: apply.value },
+        });
+      }
+    }
+  }
+  return next;
 }
 
 /**

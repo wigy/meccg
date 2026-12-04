@@ -37,7 +37,7 @@ import { findAllyInCompany, findItemInCompany, buildPlayedModifyAttackContext } 
 import { allyEffectiveBody } from './ally-stats.js';
 import { resolveInstanceId } from '../types/state.js';
 import type { ReducerResult } from './reducer-utils.js';
-import { attackSourceCreatureInstanceId, cardName, cleanupEmptyCompanies, clonePlayers, companyById, companyShadowMagicUsers, companySubphaseScope, countNazgulPermanentEventsInPlay, defById, diceRollEffect, discardOrRecyclePlayedEvent, findAttachment, findById, findCharacterCompany, getCardEffects, getOnEventEffects, partitionLeavingAllies, removeAttachment, removeById, resolveCreatureBodyForCheck, ringwraithReclaimMark, roll2d6, rollDiceForPlayer, toCardInstance, updateAttachment, updateCharacter, updatePlayer, wrongActionType, findCardEffect, hasCardEffect } from './reducer-utils.js';
+import { applyCompanyMemberWoundedConstraints, attackSourceCreatureInstanceId, cardName, cleanupEmptyCompanies, clonePlayers, companyById, companyShadowMagicUsers, companySubphaseScope, countNazgulPermanentEventsInPlay, defById, diceRollEffect, discardOrRecyclePlayedEvent, findAttachment, findById, findCharacterCompany, getCardEffects, getOnEventEffects, partitionLeavingAllies, removeAttachment, removeById, resolveCreatureBodyForCheck, ringwraithReclaimMark, roll2d6, rollDiceForPlayer, toCardInstance, updateAttachment, updateCharacter, updatePlayer, wrongActionType, findCardEffect, hasCardEffect } from './reducer-utils.js';
 import { evaluateExpr } from './effects/expression-eval.js';
 import { resolveEnemyBody, resolveDef } from './effects/index.js';
 import { buildInPlayNames } from './recompute-derived.js';
@@ -3021,6 +3021,7 @@ export function handleCancelPrisonerTaking(state: GameState, action: GameAction,
 
   logDetail(`cancel-prisoner-taking: discarding ${action.cardInstanceId as string} — ${removed.charId as string} is wounded instead of taken prisoner`);
 
+  const wasAlreadyWounded = removed.player.characters[removed.charId]?.status === CardStatus.Inverted;
   const woundedChar = { ...removed.player.characters[removed.charId], status: CardStatus.Inverted };
   const newPlayers = clonePlayers(state);
   newPlayers[defIdx] = {
@@ -3030,7 +3031,11 @@ export function handleCancelPrisonerTaking(state: GameState, action: GameAction,
   };
 
   const newCombat: CombatState = { ...combat, phase: 'body-check', bodyCheckTarget: 'character', cancelPrisonerTakingOffer: undefined };
-  return { state: { ...state, players: newPlayers, combat: newCombat } };
+  let next: GameState = { ...state, players: newPlayers, combat: newCombat };
+  // company-member-wounded (Something Has Slipped le-139): the character now
+  // becomes wounded, so the company's turn-long penalty fires.
+  if (!wasAlreadyWounded) next = applyCompanyMemberWoundedConstraints(next, defIdx, removed.charId);
+  return { state: next };
 }
 
 /**
