@@ -29,7 +29,7 @@ import { logDetail } from './legal-actions/log.js';
 import { recordAttackChanges } from './attack-log.js';
 import { findAllyInCompany } from './legal-actions/combat.js';
 import { resolveInstanceId } from '../types/state.js';
-import { applyBearerWoundedDiscards, clonePlayers, companyById, defById, diceRollEffect, excessStrikePenalty, getCardEffects, getOnEventEffects, isSelfDiscardMove, partitionLeavingAllies, ringwraithReclaimMark, roll2d6, toCardInstance, updatePlayer, wrongActionType } from './reducer-utils.js';
+import { applyBearerWoundedDiscards, applyCompanyMemberWoundedConstraints, clonePlayers, companyById, defById, diceRollEffect, excessStrikePenalty, getCardEffects, getOnEventEffects, isSelfDiscardMove, partitionLeavingAllies, ringwraithReclaimMark, roll2d6, toCardInstance, updatePlayer, wrongActionType } from './reducer-utils.js';
 import { computeStayUntappedPenalty } from './recompute-derived.js';
 import { findTakePrisonerHazard, applyTakePrisoner, applyTakePrisonerAtSite, applyTakePrisonerAtAgentHome } from './combat-hazard-play.js';
 import { finalizeCombat } from './combat-finalize.js';
@@ -502,8 +502,13 @@ export function resolveStrikeCore(
   // only a genuine wound reaches here. Detainment strikes tap, never wound.
   if (combat.woundEliminates && result === 'wounded' && !combat.detainment && !capturesCharacter) {
     logDetail(`wound-eliminates: ${strike.characterId as string} wounded by ${combat.creatureRace ?? 'attack'} — immediately eliminated (no body check)`);
+    // The combatant still "became wounded" before being eliminated, so
+    // company-member-wounded penalties (Something Has Slipped le-139) fire.
+    const woundedState = wasAlreadyWounded
+      ? state
+      : applyCompanyMemberWoundedConstraints(state, defPlayerIndex, strike.characterId);
     return eliminateCombatantFromStrike(
-      { ...state, rng, cheatRollTotal },
+      { ...woundedState, rng, cheatRollTotal },
       { ...combat, strikeAssignments: newAssignments },
       effects,
     );
@@ -651,6 +656,17 @@ export function resolveStrikeCore(
   // tap to support a subsequent strike in this combat.
   if (result === 'wounded' && !combat.detainment && !allyMatch && charData && !capturesCharacter) {
     postPrisonerState = applyBearerWoundedDiscards(postPrisonerState, defPlayerIndex, [strike.characterId]);
+  }
+
+  // company-member-wounded (Something Has Slipped le-139): a character or ally
+  // that was not already wounded just became wounded — install the company's
+  // turn-long penalty right away so later strikes of this attack see it. An
+  // ally facing a re-faced Troll-purse prisoner attack is left untouched.
+  if (
+    result === 'wounded' && !combat.detainment && !wasAlreadyWounded && !capturesCharacter
+    && (charData || (allyMatch && !combat.trollPursePrisoner))
+  ) {
+    postPrisonerState = applyCompanyMemberWoundedConstraints(postPrisonerState, defPlayerIndex, strike.characterId);
   }
 
   // absorb-wound: shield absorbed the strike; transition to shield-discard-roll
@@ -1104,6 +1120,7 @@ export function resolveStrikeCvCC(
   // Advent of Allies dm-117): whichever side was just wounded above — discard
   // any of its self-discarding allies/items right away (CoE 3.iv.5, applies
   // symmetrically to CvCC's dual-roll wound).
+  let activeConstraints = state.activeConstraints;
   if (defResult === 'wounded' || atkResult === 'wounded') {
     let dischargedState: GameState = { ...state, players: newPlayers };
     if (defResult === 'wounded') {
@@ -1112,7 +1129,16 @@ export function resolveStrikeCvCC(
     if (atkResult === 'wounded') {
       dischargedState = applyBearerWoundedDiscards(dischargedState, atkPlayerIdx, [strike.attackingCharacterId]);
     }
+    // company-member-wounded (Something Has Slipped le-139): only a
+    // combatant that was not already wounded "becomes wounded".
+    if (defResult === 'wounded' && !defWasAlreadyWounded) {
+      dischargedState = applyCompanyMemberWoundedConstraints(dischargedState, defPlayerIdx, strike.characterId);
+    }
+    if (atkResult === 'wounded' && !atkWasAlreadyWounded) {
+      dischargedState = applyCompanyMemberWoundedConstraints(dischargedState, atkPlayerIdx, strike.attackingCharacterId);
+    }
     newPlayers = [dischargedState.players[0], dischargedState.players[1]];
+    activeConstraints = dischargedState.activeConstraints;
   }
 
   const newAssignments = combat.strikeAssignments.map((a, i) =>
@@ -1141,6 +1167,7 @@ export function resolveStrikeCvCC(
     rng: defRollResult.rng,
     cheatRollTotal: defRollResult.cheatRollTotal,
     players: newPlayers,
+    activeConstraints,
     combat: combatWithAssignments,
   };
 
