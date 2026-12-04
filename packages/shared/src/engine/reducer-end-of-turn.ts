@@ -14,12 +14,14 @@ import { isSiteCard } from '../types/cards.js';
 import { CardStatus, Alignment } from '../types/common.js';
 import { Phase } from '../types/state-phases.js';
 import type { EndOfTurnWinSiteRule } from '../types/effects.js';
-import { matchesContext } from '../effects/condition-matcher.js';
+import { matchesContext, matchesCondition } from '../effects/condition-matcher.js';
 import { shuffle } from '../rng.js';
 import { resolveHandSize } from './effects/index.js';
 import { logHeading, logDetail } from './legal-actions/log.js';
 import type { ReducerResult } from './reducer-utils.js';
-import { completeDeckExhaust, defById, findById, handleExchangeSideboard, removeById, startDeckExhaust, toCardInstance, updatePlayer } from './reducer-utils.js';
+import { completeDeckExhaust, defById, discardCardsInPlayWhere, findById, getOnEventEffects, handleExchangeSideboard, isSelfDiscardMove, removeById, startDeckExhaust, toCardInstance, updatePlayer } from './reducer-utils.js';
+import { cardNamesPlayedThisTurn } from './card-play-prohibition.js';
+import { buildInPlayNames } from './recompute-derived.js';
 import { enterUntapPhase } from './reducer-untap.js';
 import { sweepExpired, removeConstraint } from './pending.js';
 import { handleStoreItem, handlePlayCharacter } from './reducer-organization.js';
@@ -362,6 +364,26 @@ function checkEndOfTurnSiteWin(state: GameState): PlayerId | null {
 }
 
 /**
+ * Discard every in-play card (either player's `cardsInPlay`) carrying an
+ * `on-event: end-of-turn` self-discard `move` whose `when` matches. Context:
+ * `playedThisTurn` (names of the cards played this turn, see
+ * {@link cardNamesPlayedThisTurn}) and `inPlay`. Used by The Reach of Ulmo
+ * (dm-82), gated on Great Ship / Ford having been played this turn.
+ */
+function fireEndOfTurnSelfDiscards(state: GameState): GameState {
+  const context: Record<string, unknown> = {
+    playedThisTurn: cardNamesPlayedThisTurn(state),
+    inPlay: buildInPlayNames(state),
+  };
+  return discardCardsInPlayWhere(
+    state,
+    card => getOnEventEffects(defById(state, card.definitionId), 'end-of-turn')
+      .some(e => isSelfDiscardMove(e.apply) && (!e.when || matchesCondition(e.when, context))),
+    card => logDetail(`end-of-turn: "${defById(state, card.definitionId)?.name ?? (card.definitionId as string)}" discards itself`),
+  ).state;
+}
+
+/**
  * Step 3 (signal-end): Resource player signals end of turn.
  * Pass switches the active player and advances to the next turn's Untap phase.
  */
@@ -428,6 +450,11 @@ function handleEndOfTurnSignalEnd(state: GameState, action: GameAction): Reducer
     }
 
     logDetail(`End-of-Turn signal-end: active player ${action.player as string} ended turn → switching to player ${nextPlayer as string}, turn ${state.turnNumber + 1}`);
+    // In-play cards that discard themselves at the end of the turn when their
+    // `when` holds (The Reach of Ulmo dm-82: "…at the end of the turn after
+    // Great Ship or Ford was played"). Read before the turn counter advances,
+    // while this turn's play record is still current.
+    state = fireEndOfTurnSelfDiscards(state);
     // Sweep turn-scoped pending resolutions and constraints (Stealth, etc.)
     const swept = sweepExpired(state, { kind: 'turn-end' });
     return {

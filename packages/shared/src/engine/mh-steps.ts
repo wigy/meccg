@@ -471,95 +471,7 @@ export function handleRevealNewSite(
         [cidStr]: prevAttempts.includes(destDefId) ? prevAttempts : [...prevAttempts, destDefId],
       },
     };
-    let required = getUnderDeepsRequiredRoll(state, originDef, destDef, action.player);
-    // The Balrog (ba-3): "+3 to the roll for his company to move between
-    // adjacent Under-deeps sites" — modeled as -3 to the required roll,
-    // mathematically equivalent for a single 2d6 comparison.
-    if (required > 0 && companyContainsBalrogAvatar(state, player, company)) {
-      const boosted = Math.max(0, required - 3);
-      logDetail(`The Balrog: +3 to Under-deeps movement roll — required ${required} → ${boosted}`);
-      required = boosted;
-    }
-    // Items/allies/characters carrying `under-deeps-roll-modifier` (e.g. Iron
-    // Shield of Old) add to the roll — modeled as a required-roll reduction,
-    // the same equivalence used for the Balrog's built-in bonus above.
-    if (required > 0) {
-      const underDeepsModContext: ResolverContext = { reason: 'under-deeps-roll-modifier' };
-      const underDeepsModValue = company.characters.reduce((sum, charInstId) => {
-        const char = player.characters[charInstId];
-        if (!char) return sum;
-        const effects = collectCharacterEffects(state, char, underDeepsModContext);
-        let bonus = effects
-          .filter((r): r is CollectedEffect & { effect: UnderDeepsRollModifierEffect } => r.effect.type === 'under-deeps-roll-modifier')
-          .reduce((s, r) => s + r.effect.value, 0);
-        // Allies travelling with the character are not covered by
-        // `collectCharacterEffects`; scan the ally card definitions directly so
-        // an ally carrying the modifier (Cave Troll ba-35) contributes too.
-        for (const ally of char.allies) {
-          const allyDef = defById(state, ally.definitionId);
-          if (!allyDef) continue;
-          for (const eff of getCardEffects(allyDef)) {
-            if (eff.type === 'under-deeps-roll-modifier') bonus += eff.value;
-          }
-        }
-        return sum + bonus;
-      }, 0);
-      if (underDeepsModValue !== 0) {
-        const boosted = Math.max(0, required - underDeepsModValue);
-        logDetail(`under-deeps-roll-modifier: +${underDeepsModValue} to roll — required ${required} → ${boosted}`);
-        required = boosted;
-      }
-    }
-    // The Under-roads (as-106): a game-wide environment (in-play resource
-    // long-event) decreasing the Under-deeps movement roll for every
-    // Ringwraith-minion company. Collected from either player's `cardsInPlay`
-    // (it is an environment) and applied only when the moving player is a
-    // minion — same required-roll-reduction equivalence as above.
-    // Secret Ways (dm-157) is the same environment shape but names no side
-    // (`scope: 'all-companies'`), so it applies regardless of the moving
-    // player's alignment.
-    if (required > 0) {
-      let allCompaniesBonus = 0;
-      let minionCompaniesBonus = 0;
-      for (const p of state.players) {
-        for (const cardInPlay of p.cardsInPlay) {
-          const cDef = defById(state, cardInPlay.definitionId);
-          for (const eff of getCardEffects(cDef)) {
-            if (eff.type !== 'under-deeps-roll-modifier') continue;
-            if (eff.scope === 'all-companies') {
-              allCompaniesBonus += eff.value;
-            // "Minion" clauses cover the Balrog player too (the codebase's
-            // canonical isMinionOrBalrog reading — same as this file's
-            // draw-modifier context below): The Under-roads (as-106) lowers
-            // the Under-deeps roll for the alignment that moves there most.
-            } else if (eff.scope === 'minion-companies' && isMinionOrBalrog(player)) {
-              minionCompaniesBonus += eff.value;
-            }
-          }
-        }
-      }
-      const envBonus = allCompaniesBonus + minionCompaniesBonus;
-      if (envBonus !== 0) {
-        const boosted = Math.max(0, required - envBonus);
-        const sources = [
-          allCompaniesBonus !== 0 ? `all-companies +${allCompaniesBonus}` : null,
-          minionCompaniesBonus !== 0 ? `minion-companies +${minionCompaniesBonus}` : null,
-        ].filter(Boolean).join(', ');
-        logDetail(`under-deeps-roll-modifier (environment: ${sources}): +${envBonus} to roll — required ${required} → ${boosted}`);
-        required = boosted;
-      }
-    }
-    // Gangways over the Fire (ba-60): "Subtract the number of complete
-    // movement/hazard phases the company has taken so far this turn from its
-    // Under-deeps movement rolls" — modeled as an equal increase of the
-    // required roll. Zero for the company's first (normal) under-deeps move,
-    // and only applied where an actual roll is required (required > 0).
-    const gangwaysPenalty = mhState.gangwaysPhaseCounts?.[company.id as string] ?? 0;
-    if (required > 0 && gangwaysPenalty > 0) {
-      const penalised = required + gangwaysPenalty;
-      logDetail(`Gangways over the Fire: -${gangwaysPenalty} to under-deeps roll (${gangwaysPenalty} complete M/H phase(s) this turn) — required ${required} → ${penalised}`);
-      required = penalised;
-    }
+    const required = computeUnderDeepsMovementRoll(state, player, company, originDef, destDef, mhState);
     // Washed and Refreshed (td-164): an Under-deeps move has no region path
     // (zero regions in its site path).
     state = fireUntapOnSiteReveal(state, action.player, company, 0);
@@ -590,6 +502,8 @@ export function handleRevealNewSite(
           destinationSiteType: destDef.siteType,
           destinationSiteName: destDef.name,
           underDeepsRollRequired: required,
+          // Opens the hazard player's pre-roll window (The Reach of Ulmo dm-82).
+          underDeepsPreRollWindowClosed: undefined,
         },
       },
     };
@@ -853,6 +767,129 @@ export function getUnderDeepsRequiredRoll(state: GameState, origin: import('../i
 }
 
 /**
+ * The 2d6 result a company needs to complete an Under-deeps move from
+ * `originDef` to `destDef` (CoE 2.IV.i.1): the printed adjacency roll, then
+ * every modifier in play — The Balrog's built-in +3, carried
+ * `under-deeps-roll-modifier` items/allies, game-wide environment modifiers
+ * (The Under-roads as-106, Secret Ways dm-157, The Reach of Ulmo dm-82) and
+ * Gangways over the Fire's per-phase penalty. Bonuses are modeled as an equal
+ * reduction of the required roll (floored at 0), penalties as an increase.
+ *
+ * Evaluated when the path is declared (to decide whether a roll is needed at
+ * all) and again when the roll is actually made ({@link handleUnderDeepsRoll}),
+ * because a hazard may be played in between — The Reach of Ulmo (dm-82) "may
+ * be played when an Under-deeps site is revealed as a new site card (before
+ * the roll is made)".
+ */
+export function computeUnderDeepsMovementRoll(
+  state: GameState,
+  player: PlayerState,
+  company: Company,
+  originDef: import('../index.js').SiteCard,
+  destDef: import('../index.js').SiteCard,
+  mhState: MovementHazardPhaseState,
+): number {
+  let required = getUnderDeepsRequiredRoll(state, originDef, destDef, player.id);
+  // The Balrog (ba-3): "+3 to the roll for his company to move between
+  // adjacent Under-deeps sites" — modeled as -3 to the required roll,
+  // mathematically equivalent for a single 2d6 comparison.
+  if (required > 0 && companyContainsBalrogAvatar(state, player, company)) {
+    const boosted = Math.max(0, required - 3);
+    logDetail(`The Balrog: +3 to Under-deeps movement roll — required ${required} → ${boosted}`);
+    required = boosted;
+  }
+  // Items/allies/characters carrying `under-deeps-roll-modifier` (e.g. Iron
+  // Shield of Old) add to the roll — modeled as a required-roll reduction,
+  // the same equivalence used for the Balrog's built-in bonus above.
+  if (required > 0) {
+    const underDeepsModContext: ResolverContext = { reason: 'under-deeps-roll-modifier' };
+    const underDeepsModValue = company.characters.reduce((sum, charInstId) => {
+      const char = player.characters[charInstId];
+      if (!char) return sum;
+      const effects = collectCharacterEffects(state, char, underDeepsModContext);
+      let bonus = effects
+        .filter((r): r is CollectedEffect & { effect: UnderDeepsRollModifierEffect } => r.effect.type === 'under-deeps-roll-modifier')
+        .reduce((s, r) => s + r.effect.value, 0);
+      // Allies travelling with the character are not covered by
+      // `collectCharacterEffects`; scan the ally card definitions directly so
+      // an ally carrying the modifier (Cave Troll ba-35) contributes too.
+      for (const ally of char.allies) {
+        const allyDef = defById(state, ally.definitionId);
+        if (!allyDef) continue;
+        for (const eff of getCardEffects(allyDef)) {
+          if (eff.type === 'under-deeps-roll-modifier') bonus += eff.value;
+        }
+      }
+      return sum + bonus;
+    }, 0);
+    if (underDeepsModValue !== 0) {
+      const boosted = Math.max(0, required - underDeepsModValue);
+      logDetail(`under-deeps-roll-modifier: +${underDeepsModValue} to roll — required ${required} → ${boosted}`);
+      required = boosted;
+    }
+  }
+  // The Under-roads (as-106): a game-wide environment (in-play resource
+  // long-event) decreasing the Under-deeps movement roll for every
+  // Ringwraith-minion company. Collected from either player's `cardsInPlay`
+  // (it is an environment) and applied only when the moving player is a
+  // minion — same required-roll-reduction equivalence as above.
+  // Secret Ways (dm-157) is the same environment shape but names no side
+  // (`scope: 'all-companies'`), so it applies regardless of the moving
+  // player's alignment.
+  if (required > 0) {
+    let allCompaniesBonus = 0;
+    let minionCompaniesBonus = 0;
+    for (const p of state.players) {
+      for (const cardInPlay of p.cardsInPlay) {
+        const cDef = defById(state, cardInPlay.definitionId);
+        for (const eff of getCardEffects(cDef)) {
+          if (eff.type !== 'under-deeps-roll-modifier') continue;
+          if (eff.scope === 'all-companies') {
+            allCompaniesBonus += eff.value;
+          // "Minion" clauses cover the Balrog player too (the codebase's
+          // canonical isMinionOrBalrog reading — same as this file's
+          // draw-modifier context below): The Under-roads (as-106) lowers
+          // the Under-deeps roll for the alignment that moves there most.
+          } else if (eff.scope === 'minion-companies' && isMinionOrBalrog(player)) {
+            minionCompaniesBonus += eff.value;
+          }
+        }
+      }
+    }
+    const envBonus = allCompaniesBonus + minionCompaniesBonus;
+    if (envBonus !== 0) {
+      const boosted = Math.max(0, required - envBonus);
+      const sources = [
+        allCompaniesBonus !== 0 ? `all-companies ${signed(allCompaniesBonus)}` : null,
+        minionCompaniesBonus !== 0 ? `minion-companies ${signed(minionCompaniesBonus)}` : null,
+      ].filter(Boolean).join(', ');
+      logDetail(`under-deeps-roll-modifier (environment: ${sources}): ${signed(envBonus)} to roll — required ${required} → ${boosted}`);
+      required = boosted;
+    }
+  }
+  // A negative environment value is a penalty — The Reach of Ulmo (dm-82):
+  // "The roll required to move between adjacent Under-deeps sites is
+  // increased by 2" is `value: -2`, raising the required roll above.
+  // Gangways over the Fire (ba-60): "Subtract the number of complete
+  // movement/hazard phases the company has taken so far this turn from its
+  // Under-deeps movement rolls" — modeled as an equal increase of the
+  // required roll. Zero for the company's first (normal) under-deeps move,
+  // and only applied where an actual roll is required (required > 0).
+  const gangwaysPenalty = mhState.gangwaysPhaseCounts?.[company.id as string] ?? 0;
+  if (required > 0 && gangwaysPenalty > 0) {
+    const penalised = required + gangwaysPenalty;
+    logDetail(`Gangways over the Fire: -${gangwaysPenalty} to under-deeps roll (${gangwaysPenalty} complete M/H phase(s) this turn) — required ${required} → ${penalised}`);
+    required = penalised;
+  }
+  return required;
+}
+
+/** Format a modifier with an explicit sign (`+2`, `-2`). */
+function signed(n: number): string {
+  return n >= 0 ? `+${n}` : `${n}`;
+}
+
+/**
  * Handle the `under-deeps-roll` step: the resource player rolls 2d6.
  *
  * - Roll >= required: company moves; advance to `set-hazard-limit`.
@@ -867,14 +904,26 @@ export function handleUnderDeepsRoll(state: GameState, action: GameAction, mhSta
     return { state, error: `Expected 'under-deeps-roll' during under-deeps-roll step, got '${action.type}'` };
   }
 
-  const required = mhState.underDeepsRollRequired ?? 0;
-  const { roll, rng, cheatRollTotal } = roll2d6(state);
-  const rollTotal = roll.die1 + roll.die2;
-  logDetail(`Under-deeps roll: ${roll.die1}+${roll.die2}=${rollTotal} vs required ${required}`);
-
   const activeIndex = getPlayerIndex(state, action.player);
   const player = state.players[activeIndex];
   const company = player.companies[mhState.activeCompanyIndex];
+
+  // Re-evaluate the required roll now, at the moment it is made: a hazard
+  // played in the pre-roll window (The Reach of Ulmo dm-82, "before the roll
+  // is made") may have changed it since the path was declared.
+  let required = mhState.underDeepsRollRequired ?? 0;
+  const originDef = company?.currentSite ? defById(state, company.currentSite.definitionId) : undefined;
+  const destDef = company?.destinationSite ? defById(state, company.destinationSite.definitionId) : undefined;
+  if (company && originDef && isSiteCard(originDef) && destDef && isSiteCard(destDef)) {
+    const recomputed = computeUnderDeepsMovementRoll(state, player, company, originDef, destDef, mhState);
+    if (recomputed !== required) {
+      logDetail(`Under-deeps roll: required roll changed since the path was declared (${required} → ${recomputed})`);
+      required = recomputed;
+    }
+  }
+  const { roll, rng, cheatRollTotal } = roll2d6(state);
+  const rollTotal = roll.die1 + roll.die2;
+  logDetail(`Under-deeps roll: ${roll.die1}+${roll.die2}=${rollTotal} vs required ${required}`);
   const destName = company.destinationSite ? cardName(state, company.destinationSite.definitionId, '?') : '?';
 
   const outcome = rollTotal >= required ? 'travels' : 'stays';
@@ -892,6 +941,7 @@ export function handleUnderDeepsRoll(state: GameState, action: GameAction, mhSta
     const advResult = enterSetHazardLimitAndAutoAdvance(stateAfterRoll, {
       ...mhState,
       underDeepsRollRequired: undefined,
+      underDeepsPreRollWindowClosed: undefined,
     });
     return { ...advResult, effects: [rollEffect, ...(advResult.effects ?? [])] };
   }
@@ -948,6 +998,7 @@ export function handleUnderDeepsRoll(state: GameState, action: GameAction, mhSta
   const result = enterSetHazardLimitAndAutoAdvance(withRoll, {
     ...mhState,
     underDeepsRollRequired: undefined,
+    underDeepsPreRollWindowClosed: undefined,
     resolvedSitePath: [],
     resolvedSitePathNames: [],
     destinationSiteType: currentSite?.siteType ?? null,

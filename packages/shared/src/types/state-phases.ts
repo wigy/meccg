@@ -632,6 +632,16 @@ export interface MovementHazardPhaseState {
    */
   readonly underDeepsRollRequired?: number;
   /**
+   * Present during the `under-deeps-roll` step only. Set once the hazard
+   * player has used or declined the pre-roll window — the moment "an
+   * Under-deeps site is revealed as a new site card (before the roll is
+   * made)", when a hazard carrying `play-window` `{ phase:
+   * "movement-hazard", step: "under-deeps-roll" }` may be played (The Reach
+   * of Ulmo dm-82). While the window is open and the hazard player holds
+   * such a card, the resource player waits; the roll follows once it closes.
+   */
+  readonly underDeepsPreRollWindowClosed?: boolean;
+  /**
    * Whether the active company's destination site has been revealed
    * (turned face-up) during the reveal-new-site step. Once true, the
    * destination site identity is visible to both players for the

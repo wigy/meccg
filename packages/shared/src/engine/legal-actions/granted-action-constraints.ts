@@ -24,7 +24,7 @@ import { matchesCondition } from '../../effects/condition-matcher.js';
 import { logDetail } from './log.js';
 import { isCharacterCard } from '../../types/cards.js';
 import { canPayCost } from '../cost-evaluator.js';
-import { cardName, playerById, defById } from '../reducer-utils.js';
+import { cardName, playerById, defById, isCardNameEffectCanceled } from '../reducer-utils.js';
 import { grantedAction } from './granted-action-emit.js';
 import { enumerateGrantActionTargets } from './organization.js';
 
@@ -53,6 +53,14 @@ export function emitGrantedActionConstraintActions(
     if (c.kind.phase !== undefined && c.kind.phase !== phaseKey) return false;
     if (windowKey !== undefined && c.kind.window !== undefined && c.kind.window !== windowKey) return false;
     if (c.target.kind !== 'company' || c.target.companyId !== company.id) return false;
+    // "Cancels the effects of Great Ship" (The Reach of Ulmo dm-82): an
+    // in-play `cancel-card-effects` naming the granting card suppresses the
+    // grant — the same suppression `applyOneConstraint` applies to every
+    // other constraint kind.
+    if (isCardNameEffectCanceled(state, defById(state, c.sourceDefinitionId)?.name)) {
+      logDetail(`granted-action "${c.kind.action}" from "${cardName(state, c.sourceDefinitionId, '?')}" suppressed by cancel-card-effects`);
+      return false;
+    }
     return true;
   });
 

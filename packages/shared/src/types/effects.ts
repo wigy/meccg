@@ -6352,7 +6352,15 @@ export interface PlayWindowEffect extends EffectBase {
   readonly type: 'play-window';
   /** The phase in which this card may be played. */
   readonly phase: string;
-  /** The sub-step within the phase. Absent when the card is playable throughout the phase. */
+  /**
+   * The sub-step within the phase. Absent when the card is playable throughout the phase.
+   *
+   * `phase: "movement-hazard", step: "under-deeps-roll"` on a hazard event is
+   * an *additional* window, not a restriction: the hazard player may also play
+   * the card when an Under-deeps site is revealed as a company's new site,
+   * before the movement roll (The Reach of Ulmo dm-82); it remains playable in
+   * the ordinary play-hazards step.
+   */
   readonly step?: string;
   /**
    * Optional site-type restriction: when present, the card may only be played
@@ -12004,7 +12012,12 @@ export interface PassiveMovementBonusEffect extends EffectBase {
  */
 export interface UnderDeepsRollModifierEffect extends EffectBase {
   readonly type: 'under-deeps-roll-modifier';
-  /** Bonus added to the roll (equivalently subtracted from the required roll). */
+  /**
+   * Bonus added to the roll (equivalently subtracted from the required roll).
+   * Negative for a penalty — The Reach of Ulmo (dm-82): "The roll required
+   * to move between adjacent Under-deeps sites is increased by 2" is
+   * `value: -2` with `scope: 'all-companies'`.
+   */
   readonly value: number;
   /**
    * Where the modifier applies.

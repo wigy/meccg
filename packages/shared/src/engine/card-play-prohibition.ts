@@ -89,6 +89,16 @@ function playedThisTurn(state: GameState): readonly CardDefinitionId[] {
 }
 
 /**
+ * Names of the cards played during the current turn (by either player), in
+ * play order. Exposed to `end-of-turn` self-discard conditions as
+ * `playedThisTurn` — The Reach of Ulmo (dm-82): "Discard … at the end of the
+ * turn after Great Ship or Ford was played".
+ */
+export function cardNamesPlayedThisTurn(state: GameState): readonly string[] {
+  return playedThisTurn(state).map(id => defById(state, id)?.name ?? (id as string));
+}
+
+/**
  * The card a card-play action puts into play, or `undefined` for any other
  * action. Faction influence attempts count as playing the faction.
  */

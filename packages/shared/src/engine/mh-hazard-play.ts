@@ -42,7 +42,7 @@ import { currentHazardLimit, chargeHazardLimit } from './hazard-limit.js';
 import { buildConstraintKind, parseConstraintScope } from './constraint-kind.js';
 import { resolveInstanceId, ownerOf } from '../types/state.js';
 import type { ReducerResult } from './reducer-utils.js';
-import { autoMergeNonHavenCompanies, companiesAwaitingForcedJoinChoice, companyHasRingwraith, cardKeepsBoundSitePermanent, companyMovesUnderDeeps, isNazgulPermanentEvent, cleanupEmptyCompanies, clonePlayers, companyById, companySiteDef, defById, deriveFacedRaces, matchesFollowsAttackKeyedTo, findById, getCardEffects, getOnEventEffects, hasSiteFlag, isDarkhavenSiteDef, isHavenForPlayer, characterHasCannotUntapConstraint, isSelfDiscardMove, matchesDefinition, moveSideboardCard, startDeckExhaust, playerById, playerHasExtraUnderDeepsMH, regionTypeCounts, regionTypesMatch, removeById, siteNeverUntapsForOwner, toCardInstance, updateAttachment, updateCharacter, updatePlayer, wrongActionType, hazardPlayer as hazardPlayerOf, hasCardEffect, findCardEffect } from './reducer-utils.js';
+import { autoMergeNonHavenCompanies, companiesAwaitingForcedJoinChoice, companyHasRingwraith, cardKeepsBoundSitePermanent, companyMovesUnderDeeps, isNazgulPermanentEvent, cleanupEmptyCompanies, clonePlayers, companyById, companySiteDef, defById, deriveFacedRaces, matchesFollowsAttackKeyedTo, findById, getCardEffects, getOnEventEffects, hasSiteFlag, isDarkhavenSiteDef, isHavenForPlayer, characterHasCannotUntapConstraint, isSelfDiscardMove, matchesDefinition, moveSideboardCard, startDeckExhaust, playerById, playerHasExtraUnderDeepsMH, regionTypeCounts, regionTypesMatch, removeById, siteNeverUntapsForOwner, toCardInstance, updateAttachment, updateCharacter, updatePlayer, wrongActionType, hazardPlayer as hazardPlayerOf, hasCardEffect, findCardEffect, discardCardsInPlayWhere } from './reducer-utils.js';
 import { buildCompanyCompositionContext } from './company-composition.js';
 import { handlePlayShortEvent, handlePlayResourceShortEvent, handlePlayPermanentEvent } from './reducer-events.js';
 import { handlePlayCharacter, handleManifestationSwap, handleDiscardToRecruit } from './reducer-organization.js';
@@ -1783,7 +1783,7 @@ export function endCompanyMH(state: GameState, mhState: MovementHazardPhaseState
   // base move completes. We compute the post-move state first, then run
   // the event hook on the resulting state so the destination is the
   // company's *current* site.
-  let companyArrivedAt: { companyId: typeof company.id; siteInstanceId: typeof company.destinationSite extends null ? never : NonNullable<typeof company.destinationSite>['instanceId'] } | null = null;
+  let companyArrivedAt: { companyId: typeof company.id; siteInstanceId: typeof company.destinationSite extends null ? never : NonNullable<typeof company.destinationSite>['instanceId']; originDefinitionId: import('../index.js').CardDefinitionId | undefined } | null = null;
 
   if (company.destinationSite && !mhStateLocal.returnedToOrigin) {
     const originSite = company.currentSite;
@@ -1969,6 +1969,7 @@ export function endCompanyMH(state: GameState, mhState: MovementHazardPhaseState
     companyArrivedAt = {
       companyId: company.id,
       siteInstanceId: company.destinationSite.instanceId as never,
+      originDefinitionId: originSite?.definitionId,
     };
   } else if (mhStateLocal.returnedToOrigin) {
     const updatedCompanies = [...resourcePlayer.companies];
@@ -2213,6 +2214,7 @@ export function endCompanyMH(state: GameState, mhState: MovementHazardPhaseState
       updatedState,
       companyArrivedAt.companyId,
       companyArrivedAt.siteInstanceId,
+      companyArrivedAt.originDefinitionId,
     );
   }
 
@@ -2477,6 +2479,7 @@ export function fireCompanyArrivesAtSite(
   state: GameState,
   arrivingCompanyId: import('../index.js').CompanyId,
   siteInstanceId: import('../index.js').CardInstanceId,
+  originDefinitionId?: import('../index.js').CardDefinitionId,
 ): GameState {
   // Resolve the destination site's definition ID so we can match it
   // against any `attachedToSite` bindings on cards in play.
@@ -2512,10 +2515,42 @@ export function fireCompanyArrivesAtSite(
     }
   }
 
+  // Unattached in-play cards that discard themselves when a company reaches a
+  // site — The Reach of Ulmo (dm-82): "Discard … when an Under-deeps site is
+  // reached from another Under-deeps site". The `when` is matched against the
+  // arrival: `site` (the site reached) and `origin` (the site moved from).
+  newState = fireArrivalSelfDiscards(newState, arrivalSiteDefId, originDefinitionId);
+
   // Scan allies in the arriving company for self-discard move on-event effects.
   newState = fireAllyArrivalEffects(newState, arrivingCompanyId, siteInstanceId);
 
   return newState;
+}
+
+/**
+ * Discard every unattached in-play card carrying an `on-event:
+ * company-arrives-at-site` self-discard `move` whose `when` matches the
+ * arrival. Context: `site` / `origin` → `{ name, siteType, keywords }` of the
+ * site reached and the site moved from. Used by The Reach of Ulmo (dm-82),
+ * gated `{ origin.keywords $includes under-deeps, site.keywords $includes
+ * under-deeps }`.
+ */
+function fireArrivalSelfDiscards(
+  state: GameState,
+  arrivalSiteDefId: import('../index.js').CardDefinitionId | undefined,
+  originDefinitionId: import('../index.js').CardDefinitionId | undefined,
+): GameState {
+  const siteCtx = (defId: import('../index.js').CardDefinitionId | undefined): Record<string, unknown> => {
+    const d = defId ? defById(state, defId) : undefined;
+    return d && isSiteCard(d) ? { name: d.name, siteType: d.siteType, keywords: d.keywords ?? [] } : { keywords: [] };
+  };
+  const context: Record<string, unknown> = { site: siteCtx(arrivalSiteDefId), origin: siteCtx(originDefinitionId) };
+  return discardCardsInPlayWhere(
+    state,
+    card => !card.attachedToSite && getOnEventEffects(defById(state, card.definitionId), 'company-arrives-at-site')
+      .some(e => isSelfDiscardMove(e.apply) && (!e.when || matchesCondition(e.when, context))),
+    card => logDetail(`company-arrives-at-site: "${defById(state, card.definitionId)?.name ?? (card.definitionId as string)}" discards itself`),
+  ).state;
 }
 
 /**

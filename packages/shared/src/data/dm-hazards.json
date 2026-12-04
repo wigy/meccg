@@ -1607,7 +1607,40 @@
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/TheReachofUlmo.jpg",
     "unique": false,
     "eventType": "permanent",
-    "effects": [],
+    "effects": [
+      { "type": "play-window", "phase": "movement-hazard", "step": "under-deeps-roll" },
+      { "type": "under-deeps-roll-modifier", "value": -2, "scope": "all-companies" },
+      { "type": "cancel-card-effects", "cardNames": ["Great Ship", "Ford"] },
+      {
+        "type": "on-event",
+        "event": "play-deck-exhausted",
+        "apply": { "type": "move", "select": "self", "from": "self-location", "to": "discard" }
+      },
+      {
+        "type": "on-event",
+        "event": "company-arrives-at-site",
+        "when": {
+          "$and": [
+            { "origin.keywords": { "$includes": "under-deeps" } },
+            { "site.keywords": { "$includes": "under-deeps" } }
+          ]
+        },
+        "apply": { "type": "move", "select": "self", "from": "self-location", "to": "discard" }
+      },
+      {
+        "type": "on-event",
+        "event": "end-of-turn",
+        "when": {
+          "$or": [
+            { "playedThisTurn": { "$includes": "Great Ship" } },
+            { "playedThisTurn": { "$includes": "Ford" } }
+          ]
+        },
+        "apply": { "type": "move", "select": "self", "from": "self-location", "to": "discard" }
+      },
+      { "type": "duplication-limit", "scope": "game", "max": 1 }
+    ],
+    "certified": "2026-12-04",
     "text": "The roll required to move between adjacent Under-deeps sites is increased by 2. In addition, cancels the effects of Great Ship and Ford. May be played when an Under-deeps site is revealed as a new site card (before the roll is made). Discard when any play deck is exhausted or when an Under-deeps site is reached from another Under-deeps site or at the end of the turn after Great Ship or Ford was played. Cannot be duplicated."
   },
   {
