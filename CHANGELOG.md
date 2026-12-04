@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.253.0 — 2026-12-04
+
+The Value Head Falls Short
+
+### Cards
+
+- Fifteen Birds in Five Firtrees (dm-129): the Gates of Morning condition now counts Gates of Morning in play on either side of the table, not only the defender's (#3604)
+
+### Game Engine
+
+- Cancel-attack `when` conditions now receive a game-wide `inPlay` list of card names, and the Crown of Flowers pairing reinterprets it alongside `defender.inPlay` (#3604)
+
+### AI/Simulation
+
+- Value truncation: Monte Carlo playouts can be truncated and scored by blending in the apprentice's value head, with a new `value-calibration` tool to check value-head calibration (#3605)
+- Experiment records: the value head passes calibration but every blend weight gates below Heuristics 1 (λ gates at -73, -157, -215 Elo; even λ = 0.02 as a tie-breaker loses 129 Elo), so value truncation is a no-go (#3605)
+- C2 confirmation gate recorded: the Heuristics 1 tie-ordering ranker (`rank=heuristic`) scores +17 Elo, inconclusive at 599 pairs; pooled with the earlier control run it is about +20 Elo [+5, +36] (#3606)
+
+### Documentation
+
+- Card test progress refreshed
+
 ## 0.252.0 — 2026-12-03
 
 Known to an Ounce Sets Its Trap

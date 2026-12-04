@@ -377,7 +377,7 @@
 | dm-124 | The Dwarves Are upon You! | — | 8 | ☑ |
 | dm-125 | Enduring Tales | — | 6 | ☑ |
 | dm-126 | Eyes of Mandos | — | 8 | ☑ |
-| dm-129 | Fifteen Birds in Five Firtrees | — | 16 | ☑ |
+| dm-129 | Fifteen Birds in Five Firtrees | — | 17 | ☑ |
 | dm-130 | Fireworks | — | 24 | ☑ |
 | dm-131 | First of the Order | — | 5 | ☑ |
 | dm-132 | Forewarned Is Forearmed | — | 18 | ☑ |
