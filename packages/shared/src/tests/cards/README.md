@@ -6,7 +6,7 @@
 
 | Total Cards | Certified | Remaining | Progress |
 |:-----------:|:---------:|:---------:|:--------:|
-| 1446 | 1446 | 0 | 100.0% |
+| 1448 | 1448 | 0 | 100.0% |
 
 ## Category Breakdown
 
@@ -14,8 +14,8 @@
 |:---------|:-----:|:----:|:-:|
 | AS | 135 | 135 | 100.0% |
 | BA | 101 | 101 | 100.0% |
-| DM | 163 | 163 | 100.0% |
-| LE | 354 | 354 | 100.0% |
+| DM | 164 | 164 | 100.0% |
+| LE | 355 | 355 | 100.0% |
 | TD | 157 | 157 | 100.0% |
 | TW | 431 | 431 | 100.0% |
 | WH | 105 | 105 | 100.0% |
@@ -337,6 +337,7 @@
 | dm-79 | Pierced by Many Wounds | — | 11 | ☑ |
 | dm-80 | Rank upon Rank | — | 13 | ☑ |
 | dm-81 | Reaching Shadow | — | 9 | ☑ |
+| dm-82 | The Reach of Ulmo | — | 18 | ☑ |
 | dm-83 | Redoubled Force | — | 9 | ☑ |
 | dm-85 | Revealed to all Watchers | — | 5 | ☑ |
 | dm-86 | Scimitars of Steel | — | 6 | ☑ |
@@ -552,6 +553,7 @@
 | le-136 | Searching Eye | — | 9 | ☑ |
 | le-137 | Shut Yer Mouth | — | 13 | ☑ |
 | le-138 | So You’ve Come Back  | — | 9 | ☑ |
+| le-139 | Something Has Slipped | — | 9 | ☑ |
 | le-140 | Stay Her Appetite | — | 5 | ☑ |
 | le-141 | Stench of Mordor | — | 11 | ☑ |
 | le-142 | Thrice Outnumbered | — | 11 | ☑ |

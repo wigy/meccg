@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.254.0 — 2026-12-04
+
+The Reach of Ulmo Runs Deep
+
+### Cards
+
+- The Reach of Ulmo (dm-82) certified: +2 to the Under-deeps movement roll, cancels Great Ship and Ford, may be played when an Under-deeps site is revealed (before the roll), discarded when the play deck is exhausted, when a company moves Under-deeps to Under-deeps, or at end of turn after Great Ship or Ford is played; cannot be duplicated (#3608)
+- Something Has Slipped (le-139) certified: whenever a character or ally in the target company becomes wounded, every character in the company gets -2 prowess for the rest of the turn, cumulative per wound; discarded at a Haven/Darkhaven at the start of the organization phase (#3607)
+
+### Game Engine
+
+- New hazard pre-roll play window in the Under-deeps roll step; the required roll is re-evaluated when it is made, and plays there count against the hazard limit set afterwards (#3608)
+- Great Ship's granted-action constraint is now suppressed by card-effect cancellation in both the legal-action emitter and the reducer (#3608)
+- New self-discard triggers for in-play cards: on company arrival with origin/site context, and at end of turn with a `playedThisTurn` context (#3608)
+- New `company-member-wounded` event: a company-bound permanent-event can install a turn-scoped company stat modifier each time a member is wounded, fired from strike resolution, wound-eliminates, both sides of CvCC and Noble Hound's prisoner-taking cancel (#3607)
+
+### AI/Simulation
+
+- Apprentice card encoding: `train_exit.py --card-encoding content|id|both` chooses whether a card becomes a vector by its printed content, a learned per-id vector, or their sum; the TypeScript forward pass reads all three (#3609)
+- Experiment record: no encoding is measurably better (means within 23 Elo against Heuristics 1, less than the spread between training seeds); content stays the default, and the best raw apprentice so far (`both`, seed 1) reaches -47 Elo (#3609)
+
+### Documentation
+
+- Card test progress refreshed
+
 ## 0.253.0 — 2026-12-04
 
 The Value Head Falls Short
