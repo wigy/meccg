@@ -275,8 +275,12 @@ gainer test, train rotation, duplicate pairs:
 | --- | --- |
 | `rank=apprentice:g0p@8` | **−97 [−172, −29]**, H0 after 48 pairs, 34W–60L–2D |
 | `rank=heuristic` (control) | **+27 [−0, +54]**, inconclusive at 300 pairs |
+| `rank=heuristic`, confirmation (seeds from 21000) | **+17 [−1, +36]**, inconclusive at 599 pairs |
 
-The control ran to the 300-pair cap in 6.3 h: 315W–269L–16D.
+The control ran to the 300-pair cap in 6.3 h: 315W–269L–16D. The
+confirmation ran to its 600-pair cap in 9.2 h: 611W–551L–36D, with one pair
+lost to a game that did not complete. Pooled by inverse variance, the two
+runs give about **+20 [+5, +36]** over roughly 900 pairs.
 
 - **The apprentice is a worse pruner than Heuristics 1.** It picks four of
   Heuristics 1's top eight, and the search then often never sees the move
@@ -285,9 +289,12 @@ The control ran to the 300-pair cap in 6.3 h: 315W–269L–16D.
 - **The control is the interesting result.** It changes only one thing:
   Heuristics 1 now orders the shortlist even when every forward move fits,
   so its preference breaks ties between equal playout means. Those ties are
-  common (about half of one-turn searches are flat). The gate scored above 50%
-  in 7 of 10 matchups but did not reach the bound; a confirmation run is
-  needed before the champion changes.
+  common (about half of one-turn searches are flat). Neither run reached the
+  gainer bound, but both lean the same way and the pooled interval excludes
+  zero. The gain is real and small, about +20 Elo, below the [0, 30] test's
+  resolution. C3 shows the other side of it: replacing Heuristics 1's
+  tie-break with the value head's costs 129 Elo. Promoting `rank=heuristic`
+  into the champion is a judgement call; a [0, 15] test would settle it.
 - **The rollout-policy half of C2 is not built.** The net would run on every
   playout step, including combat and chain positions it has no targets for,
   and it does not yet rank root moves as well as Heuristics 1.
