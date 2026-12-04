@@ -31,7 +31,7 @@
  * Engine support:
  * | # | Feature                                                        | Status        | Notes                                    |
  * |---|-----------------------------------------------------------------|---------------|-------------------------------------------|
- * | 1 | cancel-attack against a non-unique creature, gated on GoM       | IMPLEMENTED   | `enemy.unique` + `defender.inPlay`         |
+ * | 1 | cancel-attack against a non-unique creature, gated on GoM       | IMPLEMENTED   | `enemy.unique` + global `inPlay`           |
  * | 2 | cancel-attack NOT offered against a unique creature              | IMPLEMENTED   | `enemy.unique` resolved from CardDefinition|
  * | 3 | Cannot be duplicated on a given turn                             | IMPLEMENTED   | duplication-limit scope "turn"             |
  * | 4 | Also cancels the next non-unique hazard creature attack this turn| IMPLEMENTED   | `free-attack-cancel` constraint, company + non-unique restricted |
@@ -44,7 +44,10 @@
  *
  * Bug report: KakitaBen reported the card did nothing against Stirring
  * Bones (dm-111) while Gates of Morning was in play — the card previously
- * carried an empty `effects: []` array.
+ * carried an empty `effects: []` array. A later report (Barrow-wight) showed
+ * the card was not offered when Gates of Morning was in play on the
+ * opponent's side — the gate read `defender.inPlay` (defender's cards only)
+ * instead of the game-wide `inPlay` list.
  */
 
 import { describe, test, expect, beforeEach } from 'vitest';
@@ -178,6 +181,21 @@ describe('Fifteen Birds in Five Firtrees (dm-129)', () => {
     expect(cancelActions).toHaveLength(1);
     const cancelAction = cancelActions[0].action as CancelAttackAction;
     expect(cancelAction.scoutInstanceId).toBeUndefined();
+  });
+
+  test('cancel-attack available when Gates of Morning is in play on the OPPONENT\'s side (bug: KakitaBen vs Barrow-wight)', () => {
+    const base = baseState([STIRRING_BONES]);
+    const withGoM: GameState = {
+      ...base,
+      players: [
+        base.players[0],
+        { ...base.players[1], cardsInPlay: [...base.players[1].cardsInPlay, gomInPlay()] },
+      ],
+    };
+    const state = faceCreature(withGoM, STIRRING_BONES);
+    expect(state.combat).toBeDefined();
+
+    expect(viableActions(state, PLAYER_1, 'cancel-attack')).toHaveLength(1);
   });
 
   test('cancel-attack NOT available against a unique creature (Tom Tûma) even with Gates of Morning', () => {
