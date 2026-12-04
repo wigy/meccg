@@ -18,6 +18,7 @@
     "export-human": "npx tsx src/cli/export-human.ts",
     "export-exit": "npx tsx src/cli/export-exit.ts",
     "target-noise": "npx tsx src/cli/target-noise.ts",
+    "value-calibration": "npx tsx src/cli/value-calibration.ts",
     "qualify": "npx tsx src/cli/qualify.ts",
     "explain": "npx tsx src/cli/explain.ts",
     "scenarios": "npx tsx src/cli/scenarios.ts",
