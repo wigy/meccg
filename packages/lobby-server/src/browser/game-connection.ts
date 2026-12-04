@@ -483,12 +483,19 @@ function isRollAction(t: string): boolean {
  * excludes it from its own auto-fire button list. The same applies to the
  * other human-only meta-actions (the early Free Council handshake, see
  * `isMetaAction`) — auto-pass must never propose, accept or decline one.
+ * Nor does it ever fire `finished` at game over: that disconnects to the
+ * lobby, taking the final scoring table with it.
  */
 export function getAutoPassAction(legalActions: readonly EvaluatedAction[]): GameAction | null {
   const viable = legalActions.filter(a => a.viable && !isMetaAction(a.action.type));
   if (viable.length !== 1) return null;
   const type = viable[0].action.type;
   if (isRollAction(type) || VOLUNTARY_ACTION_TYPES.has(type)) return null;
+  // `finished` acknowledges the result and leaves the game, so firing it
+  // would tear the Game Over scoring table down 1.5s after it appears —
+  // too fast to read (bug report 6575bb9978749a2e). Leaving is the
+  // player's call.
+  if (type === 'finished') return null;
   return viable[0].action;
 }
 
