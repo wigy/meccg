@@ -72,6 +72,11 @@ export interface ApprenticeWeightsFile {
   readonly vocabHash: string;
   readonly globalWidth: number;
   readonly contentWidth: number;
+  /**
+   * How card vectors are built: a linear map of the printed-content row
+   * (absent = `content`), a learned vector per card id, or their sum.
+   */
+  readonly cardEncoding?: 'content' | 'id' | 'both';
   /** Columns of Heuristics 1's prior per candidate; absent or 0 = not read. */
   readonly priorWidth?: number;
   readonly priorVersion?: number;
@@ -99,7 +104,10 @@ interface Linear {
 export interface ApprenticeModel {
   readonly file: ApprenticeWeightsFile;
   readonly content: readonly (readonly number[])[];
-  readonly cardLin: Linear;
+  /** Content map; null when cards are encoded by id alone. */
+  readonly cardLin: Linear | null;
+  /** Learned vector per vocabulary index; null when cards are encoded by content alone. */
+  readonly cardId: readonly Float64Array[] | null;
   readonly embType: readonly Float64Array[];
   readonly embZone: readonly Float64Array[];
   readonly entLin: Linear;
@@ -184,10 +192,16 @@ export function buildApprenticeModel(
     throw new Error(`apprentice: prior v${file.priorVersion} (${priorWidth} wide), runtime v${PRIOR_VERSION} (${PRIOR_WIDTH})`);
   }
   const w = file.weights;
+  const encoding = file.cardEncoding ?? 'content';
+  const cardId = encoding === 'content' ? null : rows(w['card_id.weight'], 'card_id.weight');
+  if (cardId !== null && cardId.length !== vocab.size + 1) {
+    throw new Error(`apprentice: ${cardId.length} card-id rows, vocabulary has ${vocab.size + 1}`);
+  }
   return {
     file,
     content: buildCardContentTable(cardPool, vocab),
-    cardLin: linear(w, 'card_lin'),
+    cardLin: encoding === 'id' ? null : linear(w, 'card_lin'),
+    cardId,
     embType: rows(w['emb_type.weight'], 'emb_type.weight'),
     embZone: rows(w['emb_zone.weight'], 'emb_zone.weight'),
     entLin: linear(w, 'ent_lin'),
@@ -206,7 +220,12 @@ export function buildApprenticeModel(
 function cardVector(model: ApprenticeModel, index: number): Float64Array {
   let vector = model.cardCache.get(index);
   if (!vector) {
-    vector = relu(apply(model.cardLin, model.content[index] ?? model.content[0]));
+    const parts: Float64Array[] = [];
+    if (model.cardLin !== null) parts.push(apply(model.cardLin, model.content[index] ?? model.content[0]));
+    if (model.cardId !== null) parts.push(model.cardId[index] ?? model.cardId[0]);
+    const sum = new Float64Array(parts[0].length);
+    for (const part of parts) for (let i = 0; i < sum.length; i++) sum[i] += part[i];
+    vector = relu(sum);
     model.cardCache.set(index, vector);
   }
   return vector;
@@ -236,7 +255,7 @@ export function apprenticeForward(
   const torso = relu(apply(model.torso, concat(g, pooled)));
 
   const q = actions.candidates.map((candidate, index) => {
-    const refs = new Float64Array(model.cardLin.b.length);
+    const refs = new Float64Array(model.embZone.length > 0 ? cardVector(model, 0).length : 0);
     for (const c of CAND_REF_COLS) {
       const v = cardVector(model, candidate[c]);
       for (let i = 0; i < refs.length; i++) refs[i] += v[i] / CAND_REF_COLS.length;
