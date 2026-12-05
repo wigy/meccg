@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.255.0 — 2026-12-05
+
+Final Score Stays on the Table
+
+### Web Client
+
+- Auto-pass no longer sends the game-over "finished" action, so the final scoring table stays visible instead of dropping straight back to the lobby (#3611)
+- Raised hand arc no longer flickers up and down when hovering cards at the screen edges (#3610)
+
 ## 0.254.0 — 2026-12-04
 
 The Reach of Ulmo Runs Deep
