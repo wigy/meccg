@@ -287,6 +287,35 @@ export function renderPassButton(view: PlayerView, onAction: (action: GameAction
       return;
     }
 
+    // Forced discard of one card of the victim's choice (`force-discard-card`
+    // pending resolution): Echoes of the Song (wh-17) makes the opponent
+    // discard a stage card, Rolled down to the Sea (wh-29) a ring. The
+    // candidates may sit in hand, on a character, or in the general
+    // cards-in-play row, and no board affordance existed for any of them —
+    // the pass button hid and, since viable actions did exist, the
+    // "Waiting…" indicator was suppressed too, leaving no control on screen.
+    // Bug report 362df0456e01aa75 (game mxahfra8-6uedrd, seq 594): "When
+    // playing to remove Stage Card, we don't get anyway to remove one."
+    // There is no safe default card to discard, so render one button per
+    // candidate.
+    const forceDiscardEvals = view.legalActions.filter(ea => ea.viable && ea.action.type === 'force-discard-card');
+    if (forceDiscardEvals.length > 0) {
+      btn.classList.add('hidden');
+      waitingEl?.classList.add('hidden');
+      for (const ea of forceDiscardEvals) {
+        const discardAction = ea.action;
+        if (discardAction.type !== 'force-discard-card') continue;
+        const defId = appState.lastInstanceLookup(discardAction.cardInstanceId);
+        const cardName = (defId ? cardPool[defId as string]?.name : undefined) ?? discardAction.cardInstanceId as string;
+        const discardBtn = document.createElement('button');
+        discardBtn.className = 'enter-site-btn force-discard-choice-btn';
+        discardBtn.textContent = `Discard ${cardName}`;
+        discardBtn.onclick = () => onAction(discardAction);
+        inPhaseTier?.appendChild(discardBtn);
+      }
+      return;
+    }
+
     // Long Dark Reach (dm-70): the card-player names one eligible creature
     // revealed from the top of their own play deck to immediately attack the
     // targeted company (`choose-long-dark-reach-attacker`). Mechanically the

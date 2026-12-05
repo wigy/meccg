@@ -1360,3 +1360,50 @@ describe('renderPassButton — swap-new-site-choice (Chance of Being Lost)', () 
     expect(sent).toEqual(offered[4].action);
   });
 });
+
+/**
+ * Regression test for bug report 362df0456e01aa75 (game mxahfra8-6uedrd, seq
+ * 594): "When playing to remove Stage Card, we don't get anyway to remove
+ * one." Echoes of the Song (wh-17) resolved its discard-stage-card option,
+ * enqueueing a `force-discard-card` pending resolution for the opponent with
+ * one viable action per stage card (Great Patron, Legacy of Smiths, …).
+ * `force-discard-card` had no board affordance and was not a pass-like
+ * action, so the opponent saw no control at all. One "Discard <name>" button
+ * per candidate is now rendered.
+ */
+const forceDiscard = (cardInstanceId: string): EvaluatedAction => ({
+  action: {
+    type: 'force-discard-card',
+    player: 'p1',
+    cardInstanceId: cardInstanceId as CardInstanceId,
+  },
+  viable: true,
+} as EvaluatedAction);
+
+describe('renderPassButton — force-discard-card (Echoes of the Song)', () => {
+  const offered = [forceDiscard('p1-22'), forceDiscard('p1-21')];
+  const lookup = { 'p1-22': 'wh-72', 'p1-21': 'wh-76' }; // Great Patron, Legacy of Smiths
+
+  test('renders one Discard button per candidate instead of hiding the panel', () => {
+    appState.lastInstanceLookup = lookupOf(lookup);
+
+    renderPassButton(viewWith(offered), () => { /* no-op */ });
+
+    expect(passBtn.classList.contains('hidden')).toBe(true);
+    expect(waitingEl.classList.contains('hidden')).toBe(true);
+    expect(tierInPhasePass.children.map(c => c.textContent)).toEqual([
+      'Discard Great Patron',
+      'Discard Legacy of Smiths',
+    ]);
+  });
+
+  test('clicking a button sends that card\'s discard action', () => {
+    let sent: unknown = null;
+    appState.lastInstanceLookup = lookupOf(lookup);
+
+    renderPassButton(viewWith(offered), action => { sent = action; });
+    tierInPhasePass.children[1].onclick?.();
+
+    expect(sent).toEqual(offered[1].action);
+  });
+});
