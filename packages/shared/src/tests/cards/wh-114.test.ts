@@ -33,6 +33,7 @@ import {
   setCharStatus, makeCancelWindowCombat, makeBodyCheckCombat, actionAs,
   MORIA, MINAS_TIRITH, ISENGARD, LEGOLAS,
 } from '../test-helpers.js';
+import { recomputeDerived } from '../../engine/recompute-derived.js';
 import type {
   CardDefinitionId, CardInstanceId, InfluenceAttemptAction, CancelStrikeAction,
 } from '../../index.js';
@@ -252,5 +253,16 @@ describe("Radagast's Black Bird (wh-114)", () => {
     // …and the Black Bird returned to hand, not discarded.
     expect(after.players[RESOURCE_PLAYER].hand.some(c => c.instanceId === birdId)).toBe(true);
     expect(after.players[RESOURCE_PLAYER].discardPile.some(c => c.instanceId === birdId)).toBe(false);
+  });
+
+  // ─── Counts its 2 stage points toward its player's total ────────────────────
+
+  test("contributes its 2 stage points while borne by Radagast (bug mxahfra8-6uedrd)", () => {
+    const base = buildFallenWizardOrgPhaseState({
+      characters: [RADAGAST_FW], site: ISENGARD, hand: [],
+    });
+    const before = recomputeDerived(base).players[RESOURCE_PLAYER].stagePoints;
+    const state = recomputeDerived(attachAllyToChar(base, RESOURCE_PLAYER, RADAGAST_FW, BLACK_BIRD));
+    expect(state.players[RESOURCE_PLAYER].stagePoints).toBe(before + 2);
   });
 });
