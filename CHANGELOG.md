@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.256.0 — 2026-12-05
+
+Fallen-Wizard Stages Count Their Allies
+
+### Game Engine
+
+- Stage allies now count toward a Fallen-wizard's stage points (#3612)
+- Characters removed from the game (e.g. an undrafted Frodo or Bilbo) no longer incur the elimination marshalling-point penalty (#3613)
+
+### Web Client
+
+- Forced discards such as Echoes of the Song now offer one button per candidate card to discard (#3614)
+
 ## 0.255.0 — 2026-12-05
 
 Final Score Stays on the Table
