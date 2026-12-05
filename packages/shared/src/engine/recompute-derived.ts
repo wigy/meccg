@@ -2245,6 +2245,14 @@ function recomputePlayer(state: GameState, player: PlayerState, inPlayNames: rea
     }
 
     // Eliminated cards: mp-modifier effects with reason "elimination".
+    // Entries flagged `removedFromGame` were never eliminated — e.g. unused
+    // characters left in the draft pool after setup (CoE 1.9: "removed from
+    // the game") — so a Frodo/Bilbo that never entered play must not cost
+    // its owner the "-2 marshalling points if eliminated" penalty.
+    if (card.removedFromGame) {
+      logDetail(`Out-of-play ${def.name}: removed from game (not eliminated) — elimination MP modifiers skipped`);
+      continue;
+    }
     if (effects) {
       for (const effect of effects) {
         if (effect.type === 'mp-modifier' && typeof effect.value === 'number'
