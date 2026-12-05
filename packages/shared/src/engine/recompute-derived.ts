@@ -1390,14 +1390,16 @@ function playerStagePoints(state: GameState, player: PlayerState): number {
   // `cardsInPlay`, so its stage points must be summed from there too. An
   // opponent's *hazard* may likewise carry stage points it forces onto the
   // Fallen-wizard it is played on (Inner Rot wh-23), so the `hazards` slot is
-  // scanned the same way. `stagePointsOfCard` returns 0 for ordinary
-  // attachments, so iterating every one is safe.
+  // scanned the same way. A stage *ally* (Radagast's Black Bird wh-114) lives
+  // in the bearer's `allies` slot and is summed from there as well.
+  // `stagePointsOfCard` returns 0 for ordinary attachments, so iterating every
+  // one is safe.
   for (const char of Object.values(player.characters)) {
     const charDef = resolveDef(state, char.instanceId);
     // Bearer context for `when`-gated stage points ("If he is a Fallen-wizard,
     // he receives 2 stage points").
     const ctx = isCharacterCard(charDef) ? { bearer: buildBearerContext(charDef) } : {};
-    for (const attachment of [...char.items, ...char.hazards]) {
+    for (const attachment of [...char.items, ...char.allies, ...char.hazards]) {
       stagePoints += stagePointsOfCard(resolveDef(state, attachment.instanceId), ctx);
     }
   }
@@ -1441,7 +1443,7 @@ function playerStagePoints(state: GameState, player: PlayerState): number {
     const charDef = resolveDef(state, char.instanceId);
     if (!isCharacterCard(charDef)) continue;
     const bearer = buildBearerContext(charDef);
-    for (const attachment of [...char.items, ...char.hazards]) {
+    for (const attachment of [...char.items, ...char.allies, ...char.hazards]) {
       const def = resolveDef(state, attachment.instanceId);
       stagePoints += stagePointsOfCard(def, { bearer: { ...bearer, stagePoints: baseStagePoints } })
         - stagePointsOfCard(def, { bearer });
