@@ -4673,6 +4673,9 @@ h2 {
 
 .deck-box--self {
   bottom: 0.5rem;
+  /* Above the raised hand arc's full-width catch zone (see
+     "#hand-arc:hover::before"), so the own piles stay clickable. */
+  z-index: calc(var(--z-hover) + 1);
 }
 
 .deck-box--opponent {
@@ -5499,7 +5502,10 @@ body.large-card-preview #card-preview > img {
   position: fixed;
   bottom: calc(1rem + 162px + 0.75rem);
   right: 1rem;
-  z-index: var(--z-panel);
+  /* Above the raised (hovered) hand arc and its full-width catch zone, so the
+     action buttons are never covered by hand cards and pointing at them drops
+     the hand (see "#hand-arc:hover::before" below). */
+  z-index: calc(var(--z-hover) + 1);
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -5650,6 +5656,24 @@ body.large-card-preview #card-preview > img {
 #hand-arc.kbd-peek {
   bottom: 0;
   z-index: var(--z-hover);
+}
+
+/*
+ * While the hand is raised, widen the catch zone to the full viewport width.
+ * A large fanned hand (fitHandArc scales it to 90vw, wider than the 80vw arc,
+ * and the outer cards are rotated outward) pokes past the idle catch zone's
+ * 10vw/90vw edges. Near a tucked outer card's edge the cursor hovers the card,
+ * the arc rises, the card slides out from under the cursor, :hover is lost, the
+ * arc drops back under the cursor, and so on: the right-hand cards flashed up
+ * and down endlessly next to the pass/combat buttons (bug 0c64b6c051c041e0).
+ * Tucked cards never reach above the catch zone's height, so a full-width zone
+ * while raised keeps the hover stable. The action panel and own deck box sit
+ * above the raised arc, so pointing at them still drops the hand.
+ */
+#hand-arc:hover::before,
+#hand-arc.kbd-peek::before {
+  left: 0;
+  right: 0;
 }
 
 /* Spectators cannot play from the hand, so it must not lift on hover (or peek):
