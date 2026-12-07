@@ -1708,15 +1708,11 @@ export function playResourcesActions(
         // When a discard-named-card condition is also present, the character
         // filter is a gate only; action generation is deferred to the discard block.
         // play-condition: company-context — a generic DSL condition on the
-        // active company (To Fealty Sworn ba-33). During the site phase the
-        // `playedUniqueHeroFactionAtFreeHold` flag reflects whether this company
-        // has already played a unique hero faction at a Free-hold (not Bag End)
-        // this site phase, satisfying the "during the same site phase …"
-        // alternative; the "in the same company as <named card>" alternative is
-        // checked against the company's aggregate item names.
+        // active company (To Fealty Sworn ba-33), with this site phase's
+        // `uniqueFactionPlayedAtSite` folded into the `company` context.
         const companyContextCond = findPlayConditionEffect(eventDef, 'company-context');
         if (companyContextCond?.condition
-          && !matchesCompanyContextCondition(state, player, company, companyContextCond.condition, siteState.uniqueHeroFactionPlayedAtFreeHold ?? false)) {
+          && !matchesCompanyContextCondition(state, player, company, companyContextCond.condition, { uniqueFactionPlayedAtSite: siteState.uniqueFactionPlayedAtSite })) {
           logDetail(`Permanent event ${eventDef.name}: company-context play-condition not satisfied at ${siteName}`);
           actions.push(notPlayable(playerId, cardInstanceId, `${eventDef.name}: play condition not met`));
           continue;

@@ -9340,18 +9340,19 @@ Implemented in `reducer-utils.ts` (`companyItemDiscardCandidates`),
   DSL `condition` evaluated against the **play-target character's company**
   (per target company in the organization + site phase char-target play paths),
   exposing `{ site: { name, type, isOwnWizardhaven }, company: { characterNames,
-  itemNames, allyNames, playedUniqueHeroFactionAtFreeHold } }`. `itemNames`
+  itemNames, allyNames, playedFactionHere, uniqueFactionPlayedAtSite } }`. `itemNames`
   aggregates every item / attached permanent event borne by any character in the
   company, so a card can gate on "in the same company as `<named card>`" (the
   named card being attached to a company-mate). `site.isOwnWizardhaven` is `true`
   when the company's current site is one of the **player's own Wizardhavens** (a
   Fallen-wizard haven, or a Hidden-Haven-converted site) — the meaning of "at one
   of your Wizardhavens [{H}]", distinct from a generic METW Haven / MELE Darkhaven
-  that merely shares `type: "haven"`. `playedUniqueHeroFactionAtFreeHold` is
-  `true` only during the site phase and only once the active company has, this
-  site phase, successfully played a unique hero faction at a Free-hold that is
-  not Bag End (tracked on `SitePhaseState.uniqueHeroFactionPlayedAtFreeHold`,
-  set in `resolveInfluenceAttemptRoll`). Distinct from `active-company` (which is
+  that merely shares `type: "haven"`. `uniqueFactionPlayedAtSite` is the card
+  type (`hero-resource-faction` / `minion-resource-faction`) of a unique faction
+  the active company successfully played at its current site this site phase
+  (`SitePhaseState.uniqueFactionPlayedAtSite`, set in
+  `resolveInfluenceAttemptRoll`; site phase only) — the card supplies any site
+  gate itself via `site.type` / `site.name`. Distinct from `active-company` (which is
   for short-events against the site-phase active company); evaluated by
   `matchesCompanyContextCondition` in `legal-actions/organization-events.ts` and
   `legal-actions/site.ts`. Used by To Fealty Sworn (ba-33): "Playable on a
@@ -9365,7 +9366,11 @@ Implemented in `reducer-utils.ts` (`companyItemDiscardCandidates`),
 { "type": "play-condition", "requires": "company-context",
   "condition": { "$or": [
     { "company.itemNames": { "$includes": "Return of the King" } },
-    { "company.playedUniqueHeroFactionAtFreeHold": true }
+    { "$and": [
+      { "company.uniqueFactionPlayedAtSite": "hero-resource-faction" },
+      { "site.type": "free-hold" },
+      { "site.name": { "$ne": "Bag End" } }
+    ] }
   ] } }
 ```
 

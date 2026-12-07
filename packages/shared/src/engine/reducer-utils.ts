@@ -4756,13 +4756,13 @@ export function isCompanyAtSite(state: GameState, player: PlayerState, company: 
  * character-targeting permanent event).
  *
  * Exposes `{ site: { name, type, isOwnWizardhaven }, company: { characterNames,
- * itemNames, allyNames, playedUniqueHeroFactionAtFreeHold, playedFactionHere } }`.
+ * itemNames, allyNames, playedFactionHere, ...extra } }`.
  * `itemNames` aggregates every item / attached permanent event borne by any
  * character in the company, so a card can gate on "in the same company as
  * <named card>" (the named card being attached to a company-mate).
- * `playedUniqueHeroFactionAtFreeHold` is the caller-supplied site-phase flag
- * (true only when this company has, this site phase, played a unique hero
- * faction at a Free-hold that is not Bag End). `playedFactionHere` is derived
+ * `extra` merges caller-supplied site-phase fields into `company` (e.g.
+ * `uniqueFactionPlayedAtSite` from {@link SitePhaseState}, which this helper
+ * cannot see on its own). `playedFactionHere` is derived
  * from `player.factionsPlayedAtSites` — a persistent, never-cleared record of
  * every site (by definitionId) where this player has ever played a faction —
  * since "if you have played a faction there" (No Strangers at this Time,
@@ -4788,7 +4788,7 @@ export function matchesCompanyContextCondition(
   player: PlayerState,
   company: Company,
   condition: Condition,
-  playedUniqueHeroFactionAtFreeHold: boolean,
+  extra: Record<string, unknown> = {},
 ): boolean {
   const atSite = isCompanyAtSite(state, player, company);
   const rawSiteDefId = company.currentSite?.definitionId;
@@ -4817,7 +4817,7 @@ export function matchesCompanyContextCondition(
 
   const context: Record<string, unknown> = {
     site: { name: siteName, type: siteType, isOwnWizardhaven },
-    company: { characterNames, itemNames, allyNames, playedUniqueHeroFactionAtFreeHold, playedFactionHere },
+    company: { characterNames, itemNames, allyNames, playedFactionHere, ...extra },
   };
   return matchesCondition(condition, context);
 }
