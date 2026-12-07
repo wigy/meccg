@@ -52,7 +52,7 @@ import { cardImageProxyPath, isAttachedToPresentSite, cardsAttachedToCompany, is
 import type { CardDefinitionId } from '@meccg/shared';
 import { createCardImage, createCardImageFromDefId, inPlayCardDefs, storedCardDefs, actionsOfTypeFor, permanentEventCardTargetId } from './render-utils.js';
 import { isPlainCharTargetShortEvent } from './short-event-targets.js';
-import { getSelectedFactionForInfluence, clearFactionInfluenceSelection, getSelectedResourceForPlay, clearResourcePlaySelection, getSelectedAllyForPlay, clearAllyPlaySelection, getSelectedHazardForPlay, clearHazardPlaySelection, getSelectedInfluencerForOpponent, setSelectedInfluencerForOpponent, clearOpponentInfluenceSelection, getSelectedShortEvent, clearShortEventSelection, setTargetingInstruction, getSelectedPermanentEventForPlay, clearPermanentEventPlaySelection, getSelectedPermanentEventForLongEventTarget, clearPermanentEventLongEventTargetSelection, getSelectedTapAltPermanentEvent, setSelectedTapAltPermanentEvent, clearTapAltPermanentEventSelection } from './render.js';
+import { factionInfluenceSlot, resourcePlaySlot, allyPlaySlot, hazardPlaySlot, opponentInfluenceSlot, shortEventSlot, setTargetingInstruction, permanentEventPlaySlot, longEventTargetSlot, tapAltPermanentEventSlot } from './render.js';
 import {
   getCachedInstanceLookup,
   getInfluenceMoveSourceId, setInfluenceMoveSourceId,
@@ -72,7 +72,7 @@ import { showTooltipMenu, type TooltipMenuItem } from './tooltip-menu.js';
 import { resolveItemClick, isSelfDiscardGrantedAction, type BlockedMoveToInfluence } from './company-actions.js';
 import { switchToAllCompanies } from './company-view.js';
 import { showConfirm } from './dialog.js';
-import { setSelectedResourceForPlay } from './render-selection-state.js';
+import type { SelectionSlot } from './render-selection-state.js';
 import { findSetAsideItemPlayActions } from './set-aside-item-play.js';
 
 /**
@@ -275,8 +275,7 @@ function getCompanyName(
  * unclickable (no fall-through to the ordinary character actions).
  */
 interface CharacterTargetingMode {
-  readonly selected: () => CardInstanceId | null;
-  readonly clear: () => void;
+  readonly slot: SelectionSlot<CardInstanceId>;
   readonly find: (viable: readonly GameAction[], selected: CardInstanceId, charInstId: CardInstanceId) => readonly GameAction[];
   /**
    * Menu label when several actions match. `nameOf` resolves a character
@@ -306,8 +305,7 @@ const CHARACTER_TARGETING_MODES: readonly CharacterTargetingMode[] = [
   // several play-options yields one action per option on the same character
   // → menu naming the option.
   {
-    selected: getSelectedShortEvent,
-    clear: clearShortEventSelection,
+    slot: shortEventSlot,
     find: (viable, selected, charInstId) => viable.filter(
       a => a.type === 'play-short-event' && a.cardInstanceId === selected
         && (a.targetScoutInstanceId === charInstId
@@ -317,23 +315,20 @@ const CHARACTER_TARGETING_MODES: readonly CharacterTargetingMode[] = [
   },
   // Faction influence targeting: plain vs. leader-control variants
   {
-    selected: getSelectedFactionForInfluence,
-    clear: clearFactionInfluenceSelection,
+    slot: factionInfluenceSlot,
     find: findInfluenceVariants,
     label: (a, nameOf) => influenceVariantLabel(a as InfluenceAttemptAction, nameOf),
   },
   // Ally play targeting: click an untapped character to control the selected ally
   {
-    selected: getSelectedAllyForPlay,
-    clear: clearAllyPlaySelection,
+    slot: allyPlaySlot,
     find: (viable, selected, charInstId) => firstMatch(viable,
       a => a.type === 'play-hero-resource' && a.cardInstanceId === selected && a.attachToCharacterId === charInstId,
     ),
   },
   // Resource/item play targeting: click an untapped character to bear the selected resource
   {
-    selected: getSelectedResourceForPlay,
-    clear: clearResourcePlaySelection,
+    slot: resourcePlaySlot,
     find: (viable, selected, charInstId) => firstMatch(viable,
       a => (a.type === 'play-hero-resource' || a.type === 'play-minor-item')
         && a.cardInstanceId === selected && a.attachToCharacterId === charInstId,
@@ -341,8 +336,7 @@ const CHARACTER_TARGETING_MODES: readonly CharacterTargetingMode[] = [
   },
   // Permanent-event character targeting: click a character to apply the selected permanent event
   {
-    selected: getSelectedPermanentEventForPlay,
-    clear: clearPermanentEventPlaySelection,
+    slot: permanentEventPlaySlot,
     // A card that rolls against "another character in the company" (No More
     // Nonsense le-210) yields one variant per opposed character → menu.
     find: findPermanentEventVariants,
@@ -353,8 +347,7 @@ const CHARACTER_TARGETING_MODES: readonly CharacterTargetingMode[] = [
   // character — of either player — to tap it. The target may belong to the
   // opponent, so this mode runs for both self and opponent columns.
   {
-    selected: getSelectedTapAltPermanentEvent,
-    clear: clearTapAltPermanentEventSelection,
+    slot: tapAltPermanentEventSlot,
     find: (viable, selected, charInstId) => {
       const action = findTapAltPermanentEventTarget(viable, selected, charInstId);
       return action ? [action] : [];
@@ -364,8 +357,7 @@ const CHARACTER_TARGETING_MODES: readonly CharacterTargetingMode[] = [
   // A card with several `play-option` effects (Weariness of the Heart's
   // prowess vs. corruption-check) yields one variant per option → menu.
   {
-    selected: getSelectedHazardForPlay,
-    clear: clearHazardPlaySelection,
+    slot: hazardPlaySlot,
     find: findHazardVariants,
     label: a => hazardVariantLabel(a as PlayHazardAction),
   },
@@ -667,7 +659,7 @@ export function renderCompanyBlock(
    */
   const buildTargetingModeClick = (instId: CardInstanceId): CardClick | undefined => {
     for (const mode of CHARACTER_TARGETING_MODES) {
-      const selected = mode.selected();
+      const selected = mode.slot.get();
       if (!selected) continue;
       const matches = mode.find(viableActions(view.legalActions), selected, instId);
       if (matches.length === 0) return undefined;
@@ -677,7 +669,7 @@ export function renderCompanyBlock(
         // a tooltip menu so the player can place the faction under the
         // Orc/Troll leader's control instead of always tapping the site.
         if (matches.length === 1) {
-          mode.clear();
+          mode.slot.clear();
           options?.onAction?.(matches[0]);
           return;
         }
@@ -686,7 +678,7 @@ export function renderCompanyBlock(
           matches.map(action => ({
             label: mode.label?.(action, characterName) ?? action.type,
             onClick: () => {
-              mode.clear();
+              mode.slot.clear();
               options?.onAction?.(action);
             },
           })),
@@ -702,7 +694,7 @@ export function renderCompanyBlock(
    * items and hazards since a discard-target short event can name either.
    */
   const buildDiscardTargetClick = (instId: CardInstanceId): CardClick | undefined => {
-    const selectedSE = getSelectedShortEvent();
+    const selectedSE = shortEventSlot.get();
     if (!selectedSE || !options?.onAction) return undefined;
     const seAction = viableActions(view.legalActions).find(
       (a): a is PlayShortEventAction => a.type === 'play-short-event'
@@ -711,7 +703,7 @@ export function renderCompanyBlock(
     );
     if (!seAction) return undefined;
     return click('company-card--influence-target', () => {
-      clearShortEventSelection();
+      shortEventSlot.clear();
       options.onAction!(seAction);
     });
   };
@@ -852,7 +844,7 @@ export function renderCompanyBlock(
     const discardClick = buildDiscardTargetClick(instId);
     if (discardClick) return discardClick;
 
-    if (CHARACTER_TARGETING_MODES.some(mode => mode.selected())) {
+    if (CHARACTER_TARGETING_MODES.some(mode => mode.slot.get())) {
       return buildTargetingModeClick(instId);
     }
 
@@ -950,16 +942,16 @@ export function renderCompanyBlock(
     // A selected hand/in-play card looking for a character target takes
     // priority over everything else: the character is clickable only when a
     // viable action targets it with the selected card.
-    if (CHARACTER_TARGETING_MODES.some(mode => mode.selected())) {
+    if (CHARACTER_TARGETING_MODES.some(mode => mode.slot.get())) {
       return buildTargetingModeClick(charInstId);
     }
 
     // Opponent influence targeting: selected influencer deselects on re-click
-    const selectedOppInfluencer = getSelectedInfluencerForOpponent();
+    const selectedOppInfluencer = opponentInfluenceSlot.get();
     if (selectedOppInfluencer) {
       if (selectedOppInfluencer === charInstId) {
         return click('company-card--influence-selected', () => {
-          clearOpponentInfluenceSelection();
+          opponentInfluenceSlot.clear();
           rerender();
         });
       }
@@ -1036,7 +1028,7 @@ export function renderCompanyBlock(
       const charDefId = cachedInstanceLookup(charInstId);
       const charName = charDefId ? cardPool[charDefId as string]?.name : undefined;
       return click('company-card--influence-source', () => {
-        setSelectedInfluencerForOpponent(charInstId);
+        opponentInfluenceSlot.set(charInstId);
         setTargetingInstruction(
           `Click an opponent's card to attempt influence with ${charName ?? 'character'}`,
         );
@@ -1385,12 +1377,12 @@ function beginTapAltPermanentEvent(
   const withTarget = tapAltActions.filter(a => a.targetCharacterId);
   if (withTarget.length === 0) {
     // No character to choose (e.g. tw-107): fire the single action.
-    clearTapAltPermanentEventSelection();
+    tapAltPermanentEventSlot.clear();
     onAction(tapAltActions[0]);
     return;
   }
   // Toggle the two-step character-targeting selection.
-  setSelectedTapAltPermanentEvent(isSelected ? null : instanceId);
+  tapAltPermanentEventSlot.set(isSelected ? null : instanceId);
   setTargetingInstruction(isSelected ? null : 'Click a character to tap');
   rerender();
 }
@@ -1573,7 +1565,7 @@ export function renderInPlayCardImage(
   const img = createCardImageFromDefId(card.definitionId, cardPool, 'company-card', card.instanceId as string);
   if (!img) return null;
   if (card.status === CardStatus.Tapped) img.classList.add('company-card--tapped');
-  const selectedSE = getSelectedShortEvent();
+  const selectedSE = shortEventSlot.get();
   // Highlight as discard target when a short event with discardTargetInstanceId is selected
   if (selectedSE && onAction) {
     const seAction = viableActions(view.legalActions).find(
@@ -1585,13 +1577,13 @@ export function renderInPlayCardImage(
       img.classList.add('company-card--influence-target');
       img.addEventListener('click', (e) => {
         e.stopPropagation();
-        clearShortEventSelection();
+        shortEventSlot.clear();
         onAction(seAction);
       });
     }
   }
-  else if (onAction && getSelectedInfluencerForOpponent()) {
-    const selectedInfluencer = getSelectedInfluencerForOpponent()!;
+  else if (onAction && opponentInfluenceSlot.get()) {
+    const selectedInfluencer = opponentInfluenceSlot.get()!;
     const oppInfluenceActions = findOpponentInfluenceTargetActions(
       viableActions(view.legalActions), selectedInfluencer, card.instanceId,
     );
@@ -1600,7 +1592,7 @@ export function renderInPlayCardImage(
       img.addEventListener('click', (e) => {
         e.stopPropagation();
         if (oppInfluenceActions.length === 1) {
-          clearOpponentInfluenceSelection();
+          opponentInfluenceSlot.clear();
           onAction(oppInfluenceActions[0]);
         } else {
           showOpponentInfluenceMenu(e, oppInfluenceActions, onAction);
@@ -1608,14 +1600,14 @@ export function renderInPlayCardImage(
       });
     }
   }
-  else if (onAction && getSelectedPermanentEventForLongEventTarget()) {
+  else if (onAction && longEventTargetSlot.get()) {
     // Long-event-targeting permanent event selected from hand (Echo of All
     // Joy td-110): highlight own in-play resource long-events this specific
     // action can attach to, and dispatch on click. Without this the player
     // had no way to pick which long-event a second protector attached to —
     // it silently bound to whichever instance the engine listed first (bug
     // e1b9f49abb624834).
-    const selectedHandCard = getSelectedPermanentEventForLongEventTarget()!;
+    const selectedHandCard = longEventTargetSlot.get()!;
     const targetAction = viableActions(view.legalActions).find(
       (a): a is PlayPermanentEventAction => a.type === 'play-permanent-event'
         && a.cardInstanceId === selectedHandCard
@@ -1625,7 +1617,7 @@ export function renderInPlayCardImage(
       img.classList.add('company-card--influence-target');
       img.addEventListener('click', (e) => {
         e.stopPropagation();
-        clearPermanentEventLongEventTargetSelection();
+        longEventTargetSlot.clear();
         onAction(targetAction);
       });
     }
@@ -1687,20 +1679,20 @@ export function renderInPlayCardImage(
     // resource-play character targeting.
     const setAsideItemActs = findSetAsideItemPlayActions(viableActions(view.legalActions), card.instanceId);
     if (setAsideItemActs.length > 0) {
-      const isSelected = getSelectedResourceForPlay() === card.instanceId;
+      const isSelected = resourcePlaySlot.get() === card.instanceId;
       img.classList.add('company-card--movable');
       if (isSelected) img.classList.add('company-card--influence-source');
       img.addEventListener('click', (e) => {
         e.stopPropagation();
         if (setAsideItemActs.length === 1) {
-          clearResourcePlaySelection();
+          resourcePlaySlot.clear();
           onAction(setAsideItemActs[0]);
           return;
         }
         if (isSelected) {
-          clearResourcePlaySelection();
+          resourcePlaySlot.clear();
         } else {
-          setSelectedResourceForPlay(card.instanceId);
+          resourcePlaySlot.set(card.instanceId);
           const itemName = cardPool[card.definitionId as string]?.name ?? 'the item';
           setTargetingInstruction(`Click an untapped character to bear ${itemName}`);
         }
@@ -1710,14 +1702,14 @@ export function renderInPlayCardImage(
       // A Nazgûl with both its own tap ability and sideboard access (rule
       // 2.IV.vii.5): the click must offer both, or the tap ability shadows
       // the fetch and the player can't pick which Nazgûl to discard.
-      const isSelected = getSelectedTapAltPermanentEvent() === card.instanceId;
+      const isSelected = tapAltPermanentEventSlot.get() === card.instanceId;
       img.classList.add('company-card--movable');
       if (isSelected) img.classList.add('company-card--influence-source');
       img.addEventListener('click', (e) => {
         e.stopPropagation();
         if (isSelected) {
           // Second click on a card awaiting a tap target cancels the selection.
-          clearTapAltPermanentEventSelection();
+          tapAltPermanentEventSlot.clear();
           rerender();
           return;
         }
@@ -1738,7 +1730,7 @@ export function renderInPlayCardImage(
         );
       });
     } else if (tapAltActions.length > 0) {
-      const isSelected = getSelectedTapAltPermanentEvent() === card.instanceId;
+      const isSelected = tapAltPermanentEventSlot.get() === card.instanceId;
       img.classList.add('company-card--movable');
       if (isSelected) img.classList.add('company-card--influence-source');
       img.addEventListener('click', (e) => {

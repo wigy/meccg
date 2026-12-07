@@ -24,7 +24,7 @@ import type {
 import { cardImageProxyPath, cardsAttachedToSite, isSiteCard, Phase, CardStatus, viableActions, describeAction } from '@meccg/shared';
 import { createCardImage, createCardImageOrBack, createRegionTypeIcon } from './render-utils.js';
 import { renderInPlayCardImage } from './company-block.js';
-import { getSelectedHazardForPlay, getSelectedHazardOnGuardAction, clearHazardPlaySelection, getSelectedShortEvent, clearShortEventSelection } from './render.js';
+import { hazardPlaySlot, shortEventSlot } from './render.js';
 import { getCachedInstanceLookup } from './company-view-state.js';
 import { showGrantedActionTooltip } from './company-modals.js';
 import { showTooltipMenu, type TooltipMenuItem } from './tooltip-menu.js';
@@ -143,16 +143,16 @@ function applyHazardOnGuardClick(
   company: Company | OpponentCompanyView,
   onAction?: (action: GameAction) => void,
 ): boolean {
-  const selectedHazard = getSelectedHazardForPlay();
+  const selectedHazard = hazardPlaySlot.get();
   if (!selectedHazard || !onAction) return false;
-  const ogAction = getSelectedHazardOnGuardAction();
+  const ogAction = hazardPlaySlot.onGuardAction();
   if (!ogAction) return false;
   if (!isActiveMovementCompany(view, company)) return false;
   img.classList.add('company-card--influence-target');
   img.style.cursor = 'pointer';
   img.addEventListener('click', (e) => {
     e.stopPropagation();
-    clearHazardPlaySelection();
+    hazardPlaySlot.clear();
     onAction(ogAction);
   });
   return true;
@@ -534,7 +534,7 @@ export function renderSiteArea(
     // on-guard card lights up as a click target while such a short event is
     // selected from hand — same mechanism as buildDiscardTargetClick in
     // company-block.ts, but on-guard cards live outside that helper's reach.
-    const selectedSE = options?.onAction ? getSelectedShortEvent() : undefined;
+    const selectedSE = options?.onAction ? shortEventSlot.get() : undefined;
     const discardTargetActions = selectedSE
       ? viableActions(view.legalActions).filter(
         (a): a is import('@meccg/shared').PlayShortEventAction => a.type === 'play-short-event'
@@ -577,7 +577,7 @@ export function renderSiteArea(
           const onAction = options.onAction;
           ogImg.addEventListener('click', (e) => {
             e.stopPropagation();
-            clearShortEventSelection();
+            shortEventSlot.clear();
             onAction(discardAction);
           });
         }

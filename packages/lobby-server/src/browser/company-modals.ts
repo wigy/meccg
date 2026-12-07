@@ -45,7 +45,7 @@ import {
 import { showConfirm } from './dialog.js';
 import type { BlockedMoveToInfluence } from './company-actions.js';
 import { sideboardIntentLabel } from './company-actions.js';
-import { setSelectedInfluencerForOpponent, clearOpponentInfluenceSelection, setTargetingInstruction, buildCardPreviewInfo } from './render.js';
+import { opponentInfluenceSlot, setTargetingInstruction, buildCardPreviewInfo } from './render.js';
 import { switchToAllCompanies } from './company-view.js';
 import { showTooltipMenu, tooltipButton, type TooltipMenuItem } from './tooltip-menu.js';
 
@@ -605,7 +605,7 @@ export function showCharacterActionTooltip(
       items.push({
         label: 'Influence Opponent',
         onClick: () => {
-          setSelectedInfluencerForOpponent(charInstId);
+          opponentInfluenceSlot.set(charInstId);
           setTargetingInstruction(
             `Click an opponent's card to attempt influence with ${charName ?? 'character'}`,
           );
@@ -648,7 +648,7 @@ export function addOpponentInfluenceTargets(
       e.stopPropagation();
       if (acts.length === 1) {
         // Single variant — dispatch directly
-        clearOpponentInfluenceSelection();
+        opponentInfluenceSlot.clear();
         onAction(acts[0]);
       } else {
         // Multiple variants (with/without reveal) — show tooltip menu
@@ -987,7 +987,7 @@ export function showOpponentInfluenceMenu(
     return {
       label,
       onClick: () => {
-        clearOpponentInfluenceSelection();
+        opponentInfluenceSlot.clear();
         onAction(action);
       },
     };
