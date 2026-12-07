@@ -39,6 +39,7 @@
  * | 7 | Counts against the hazard limit                     | IMPL   |
  * | 8 | Once per company M/H phase; needs the card in play  | IMPL   |
  * | 9 | Reducer brings creature into combat from discard    | IMPL   |
+ * |10 | Replay honours creature keying grants (tw-497)      | IMPL   |
  *
  * Playable: YES
  */
@@ -47,7 +48,7 @@ import { describe, test, expect, beforeEach } from 'vitest';
 import {
   PLAYER_1, PLAYER_2,
   ARAGORN, LEGOLAS,
-  MORIA, LORIEN, RIVENDELL, MINAS_TIRITH,
+  MORIA, LORIEN, RIVENDELL, MINAS_TIRITH, BANDIT_LAIR,
   ORC_PATROL,
   buildTestState, buildSitePhaseState, setupAutoAttackStep,
   addP2CardsInPlay, addCardInPlay,
@@ -64,6 +65,7 @@ const DROWNING_DEEPS = 'ba-89' as CardDefinitionId;
 const REMAINS_OF_THANGORODRIM = 'ba-95' as CardDefinitionId;
 const WOLVES = 'tw-114' as CardDefinitionId; // race "wolf", keys {b}{w}, 3 strikes / 8 prowess
 const CREBAIN = 'tw-25' as CardDefinitionId; // race "animal", keys wilderness, 1 strike / 5 prowess
+const A_PACK_AT_THE_DOOR = 'tw-497' as CardDefinitionId; // grants Wolf/Animal keying at Border-holds / Ruins & Lairs
 
 const monstrosityInPlay: CardInPlay = {
   instanceId: 'monstrosity-1' as CardInstanceId,
@@ -221,6 +223,29 @@ describe('Monstrosity of Diverse Shape (ba-21)', () => {
     const mh = makeShadowMHState({ hazardsEncountered: ['Wolves'] });
     const state = replaySetup({ hazardDiscard: [WOLVES], mh });
     expect(viableActions(state, PLAYER_2, 'spawn-replay-creature')).toHaveLength(0);
+  });
+
+  test('offered via a creature keying grant (A Pack at the Door) when the path alone cannot key the creature', () => {
+    // Wolves cannot key to a shadow-only path, but A Pack at the Door lets a
+    // non-unique Wolf be played at a Ruins & Lairs site (Bandit Lair).
+    const base = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.MovementHazard,
+      players: [
+        { id: PLAYER_1, companies: [{ site: BANDIT_LAIR, characters: [ARAGORN] }], hand: [], siteDeck: [MINAS_TIRITH] },
+        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand: [], discardPile: [WOLVES], siteDeck: [RIVENDELL] },
+      ],
+    });
+    const withoutGrant = addCardInPlay(
+      { ...base, phaseState: makeShadowMHState({ hazardsEncountered: ['Wolves'] }) },
+      HAZARD_PLAYER, MONSTROSITY,
+    );
+    expect(viableActions(withoutGrant, PLAYER_2, 'spawn-replay-creature')).toHaveLength(0);
+
+    const withGrant = addCardInPlay(withoutGrant, HAZARD_PLAYER, A_PACK_AT_THE_DOOR);
+    const actions = viableActions(withGrant, PLAYER_2, 'spawn-replay-creature');
+    expect(actions).toHaveLength(1);
+    expect((actions[0].action as { keyedBy: { method: string } }).keyedBy.method).toBe('keying-bypass');
   });
 
   test('not offered when the Monstrosity is not in play', () => {
