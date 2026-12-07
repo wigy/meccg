@@ -28,7 +28,7 @@ import { availableDI, conditionalDISpentOnFollowers, normalUnusedDI } from './le
 import { crossAlignmentInfluencePenalty } from '../alignment-rules.js';
 import type { ReducerResult } from './reducer-utils.js';
 import { controlCostOf } from './control-cost.js';
-import { collectFactionCardEffects, agentAttackSiteBoost, gateDeckSearchFetch, hasSiteFlag, markPrisonersRescued, makeCombatState, matchesDefinition, companySiteName, resolveAttackerChoosesDefenders, resolveDefenderFreeStrikeAssignment, canAttackAlignment, companyAttemptSupportBonus, companyHasBalrog, companyHasRingwraith, cvccAttackPermitted, siteDeniesCompanyAttack, cardName, characterEntries, cleanupEmptyCompanies, companyEffectiveSize, clonePlayers, collectFactionInfluenceRestriction, collectPlayerInPlayInfluenceEffects, collectGlobalCheckModifier, globalCheckExtraRollSource, roll2d6KeepBetter, influenceModificationsNullified, characterHomeSiteRegions, defById, diceRollEffect, drawCardsExhausting, effectiveGeneralInfluence, findById, findCharacterCompany, getCardEffects, getOnEventEffects, isSelfDiscardMove, getOpponentInfluenceOverride, generalInfluenceSubstitutionValue, companySiteRegion, factionPlayableSiteRegions, influenceRegionPenalty, hazardPlayer, isCovertCompany, leaderControlEligibility, parseHomesiteNames, playerById, companySiteDef, playedAfterFactionMpPin, factionContainerHost, unrevealedOnGuardDiscarded, agentAttackAllowedOnSkip, companySkipsSiteOnGuardCards, siteLockAntiMinion, siteFactionInfluenceModifier, findAttachment, updateAttachment, removeAttachment, removeById, rescuablePrisonersAtSite, roll2d6, siteHasTechnologyItemUnlock, siteHasWarForgesItemUnlock, sweepCharacterLeavesCompanyEvents, sweepCompanyMembershipChangedEvents, sweepLeaderLeavesCompanyEvents, toCardInstance, tapCompanyCardsOnItemPlay, updatePlayer, wrongActionType, siteStartOfPhaseAttacks, buildFactionCheckContext, buildFactionControllerContext, defNamesOf, findCardEffect, inPlayEffects, hasCardEffect } from './reducer-utils.js';
+import { activeCompany, collectFactionCardEffects, agentAttackSiteBoost, gateDeckSearchFetch, hasSiteFlag, markPrisonersRescued, makeCombatState, matchesDefinition, companySiteName, resolveAttackerChoosesDefenders, resolveDefenderFreeStrikeAssignment, canAttackAlignment, companyAttemptSupportBonus, companyHasBalrog, companyHasRingwraith, cvccAttackPermitted, siteDeniesCompanyAttack, cardName, characterEntries, cleanupEmptyCompanies, companyEffectiveSize, clonePlayers, collectFactionInfluenceRestriction, collectPlayerInPlayInfluenceEffects, collectGlobalCheckModifier, globalCheckExtraRollSource, roll2d6KeepBetter, influenceModificationsNullified, characterHomeSiteRegions, defById, diceRollEffect, drawCardsExhausting, effectiveGeneralInfluence, findById, findCharacterCompany, getCardEffects, getOnEventEffects, isSelfDiscardMove, getOpponentInfluenceOverride, generalInfluenceSubstitutionValue, companySiteRegion, factionPlayableSiteRegions, influenceRegionPenalty, hazardPlayer, isCovertCompany, leaderControlEligibility, parseHomesiteNames, playerById, companySiteDef, playedAfterFactionMpPin, factionContainerHost, unrevealedOnGuardDiscarded, agentAttackAllowedOnSkip, companySkipsSiteOnGuardCards, siteLockAntiMinion, siteFactionInfluenceModifier, findAttachment, updateAttachment, removeAttachment, removeById, rescuablePrisonersAtSite, roll2d6, siteHasTechnologyItemUnlock, siteHasWarForgesItemUnlock, sweepCharacterLeavesCompanyEvents, sweepCompanyMembershipChangedEvents, sweepLeaderLeavesCompanyEvents, toCardInstance, tapCompanyCardsOnItemPlay, updatePlayer, wrongActionType, siteStartOfPhaseAttacks, buildFactionCheckContext, buildFactionControllerContext, defNamesOf, findCardEffect , inPlayEffects, hasCardEffect } from './reducer-utils.js';
 import { normalAttackOverride } from './normal-attack-override.js';
 import { handlePlayPermanentEvent, handlePlayResourceShortEvent, handlePlayShortEvent, dispatchShortEventByCardType } from './reducer-events.js';
 import { goldRingAutoTestModifier, goldRingAutoTestSiteName, handlePlayCharacter, handleManifestationSwap, handleDiscardToRecruit, handleStoreItem } from './reducer-organization.js';
@@ -486,8 +486,7 @@ function handleSiteSiegeAttacks(
   if (action.type !== 'pass') {
     return { state, error: `Expected 'pass' during siege-attacks step` };
   }
-  const activePlayerIndex = getPlayerIndex(state, state.activePlayer!);
-  const company = state.players[activePlayerIndex].companies[siteState.activeCompanyIndex];
+  const company = activeCompany(state);
 
   // The company may have been wiped out by an earlier siege attack.
   if (!company) {
@@ -1141,8 +1140,7 @@ function handleForewarnedSelectAttack(
   if (action.type !== 'select-forewarned-attack') {
     return { state, error: `Expected 'select-forewarned-attack' during forewarned-select-attack step, got '${action.type}'` };
   }
-  const activePlayerIndex = getPlayerIndex(state, state.activePlayer!);
-  const company = state.players[activePlayerIndex].companies[siteState.activeCompanyIndex];
+  const company = activeCompany(state);
   const siteDef = company?.currentSite
     ? defById(state, company.currentSite.definitionId)
     : undefined;
@@ -1948,8 +1946,7 @@ function handleSiteTrollPurseAttacks(
     return { state, error: `Expected 'pass' during troll-purse-attacks step` };
   }
   const reface = siteState.trollPurseReface;
-  const activePlayerIndex = getPlayerIndex(state, state.activePlayer!);
-  const company = state.players[activePlayerIndex].companies[siteState.activeCompanyIndex];
+  const company = activeCompany(state)!;
   const siteDef = companySiteDef(state, company);
   const autoAttacks = siteDef ? getActiveAutoAttacks(state, siteDef, company.currentSite?.instanceId) : [];
 
@@ -1999,8 +1996,7 @@ function handleSiteBellsRingingAttacks(
     return { state, error: `Expected 'pass' during bells-ringing-attacks step` };
   }
   const reface = siteState.bellsRingingReface;
-  const activePlayerIndex = getPlayerIndex(state, state.activePlayer!);
-  const company = state.players[activePlayerIndex].companies[siteState.activeCompanyIndex];
+  const company = activeCompany(state)!;
   const siteDef = companySiteDef(state, company);
   const autoAttacks = siteDef ? getActiveAutoAttacks(state, siteDef, company.currentSite?.instanceId) : [];
 
@@ -2140,8 +2136,7 @@ function handleSiteRescueAttacks(
     return { state, error: `Expected 'pass' during rescue-attacks step` };
   }
   const rescue = siteState.rescueInProgress;
-  const activePlayerIndex = getPlayerIndex(state, state.activePlayer!);
-  const company = state.players[activePlayerIndex].companies[siteState.activeCompanyIndex];
+  const company = activeCompany(state)!;
   const siteCardDef = companySiteDef(state, company);
   const host = rescue ? state.hazardHosts.find(h => h.hostCard.instanceId === rescue.hostInstanceId) : undefined;
   const rescueAttacks = host ? rescueAttacksForHost(state, host, siteCardDef) : [];

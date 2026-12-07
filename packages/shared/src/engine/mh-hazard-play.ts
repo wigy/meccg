@@ -42,7 +42,7 @@ import { currentHazardLimit, chargeHazardLimit } from './hazard-limit.js';
 import { buildConstraintKind, parseConstraintScope } from './constraint-kind.js';
 import { resolveInstanceId, ownerOf } from '../types/state.js';
 import type { ReducerResult } from './reducer-utils.js';
-import { autoMergeNonHavenCompanies, companiesAwaitingForcedJoinChoice, companyHasRingwraith, cardKeepsBoundSitePermanent, companyMovesUnderDeeps, isNazgulPermanentEvent, cleanupEmptyCompanies, clonePlayers, companyById, companySiteDef, defById, deriveFacedRaces, matchesFollowsAttackKeyedTo, findById, getCardEffects, getOnEventEffects, hasSiteFlag, isDarkhavenSiteDef, isHavenForPlayer, characterHasCannotUntapConstraint, isSelfDiscardMove, matchesDefinition, moveSideboardCard, startDeckExhaust, playerById, playerHasExtraUnderDeepsMH, regionTypeCounts, regionTypesMatch, removeById, siteNeverUntapsForOwner, toCardInstance, updateAttachment, updateCharacter, updatePlayer, wrongActionType, hazardPlayer as hazardPlayerOf, hasCardEffect, findCardEffect, discardCardsInPlayWhere, inPlayEffects } from './reducer-utils.js';
+import { discardEventCard, activeCompany, autoMergeNonHavenCompanies, companiesAwaitingForcedJoinChoice, companyHasRingwraith, cardKeepsBoundSitePermanent, companyMovesUnderDeeps, isNazgulPermanentEvent, cleanupEmptyCompanies, clonePlayers, companyById, companySiteDef, defById, deriveFacedRaces, matchesFollowsAttackKeyedTo, findById, getCardEffects, getOnEventEffects, hasSiteFlag, isDarkhavenSiteDef, isHavenForPlayer, characterHasCannotUntapConstraint, isSelfDiscardMove, matchesDefinition, moveSideboardCard, startDeckExhaust, playerById, playerHasExtraUnderDeepsMH, regionTypeCounts, regionTypesMatch, removeById, siteNeverUntapsForOwner, toCardInstance, updateAttachment, updateCharacter, updatePlayer, wrongActionType, hazardPlayer as hazardPlayerOf, hasCardEffect, findCardEffect, discardCardsInPlayWhere , inPlayEffects } from './reducer-utils.js';
 import { buildCompanyCompositionContext } from './company-composition.js';
 import { handlePlayShortEvent, handlePlayResourceShortEvent, handlePlayPermanentEvent } from './reducer-events.js';
 import { handlePlayCharacter, handleManifestationSwap, handleDiscardToRecruit } from './reducer-organization.js';
@@ -287,11 +287,7 @@ function handleSideboardWithNazgul(
   }
 
   logDetail(`Rule 5.24: ${player.name} taps and discards Nazgûl "${def?.name ?? (card.definitionId as string)}" to access sideboard (${action.destination})`);
-  const afterDiscard = updatePlayer(state, playerIndex, p => ({
-    ...p,
-    cardsInPlay: p.cardsInPlay.filter(c => c.instanceId !== action.cardInstanceId),
-    discardPile: [...p.discardPile, toCardInstance(card)],
-  }));
+  const afterDiscard = discardEventCard(state, action.cardInstanceId, playerIndex);
 
   return {
     state: {
@@ -1416,8 +1412,7 @@ export function handlePlaceOnGuard(
 
   const hazardIndex = getPlayerIndex(state, action.player);
   const hazardPlayer = state.players[hazardIndex];
-  const activeIdx = getPlayerIndex(state, state.activePlayer!);
-  const targetCompanyId = state.players[activeIdx].companies[mhState.activeCompanyIndex].id;
+  const targetCompanyId = activeCompany(state)!.id;
 
   const handCard = findById(hazardPlayer.hand, action.cardInstanceId);
   if (!handCard) return { state, error: 'Card not found in hand' };
@@ -1711,8 +1706,7 @@ export function handleAgentDiscardReturnToOrigin(
   const hasEffect = hasCardEffect(agentDef, 'agent-discard-return-to-origin');
   if (!hasEffect) return { state, error: 'Agent does not have agent-discard-return-to-origin effect' };
 
-  const resourceIndex = getPlayerIndex(state, state.activePlayer!);
-  const company = state.players[resourceIndex].companies[mhState.activeCompanyIndex];
+  const company = activeCompany(state);
   if (!company) return { state, error: 'No active company' };
   if (!company.destinationSite) return { state, error: 'Company is not moving to a new site' };
   if (mhState.returnedToOrigin) return { state, error: 'Company was already returned to its site of origin' };
@@ -3997,10 +3991,8 @@ function resolveAltPermanentEventPlay(
   if (card.status === CardStatus.Tapped) return { error: `${actionName}: card is already tapped` };
   const def = defById(state, card.definitionId);
   const altEvent = findCardEffect(def, 'creature-alt-event');
-  const resourceIndex = getPlayerIndex(state, state.activePlayer!);
-  const activeCompany = state.players[resourceIndex].companies[mhState.activeCompanyIndex];
   const bypassesLimit = !!def && 'effects' in def && hasPlayFlag(def, 'no-hazard-limit');
-  return { hazardIndex, hazardPlayer, card, def, altEvent, activeCompany, bypassesLimit };
+  return { hazardIndex, hazardPlayer, card, def, altEvent, activeCompany: activeCompany(state), bypassesLimit };
 }
 
 /**
@@ -4309,11 +4301,7 @@ export function handleDiscardCardForHazardLimit(
   logDetail(`Discard for hazard limit: "${defName}" discarded from play → +${effect.value} hazard limit against company ${action.targetCompanyId as string}`);
 
   // Discard the card from play (routine discard — chain is not broken).
-  const stateAfterDiscard = updatePlayer(state, playerIndex, p => ({
-    ...p,
-    cardsInPlay: p.cardsInPlay.filter(c => c.instanceId !== action.cardInstanceId),
-    discardPile: [...p.discardPile, toCardInstance(card)],
-  }));
+  const stateAfterDiscard = discardEventCard(state, action.cardInstanceId, playerIndex);
 
   // Add hazard-limit-modifier constraint on the target company.
   const stateWithConstraint = addConstraint(stateAfterDiscard, {

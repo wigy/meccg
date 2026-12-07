@@ -425,6 +425,21 @@ export function activePlayerState(state: GameState): PlayerState | undefined {
 }
 
 /**
+ * Look up the active company — the active player's company currently
+ * resolving its movement/hazard or site phase, i.e.
+ * `activePlayer.companies[phaseState.activeCompanyIndex]`.
+ *
+ * Returns `undefined` outside those two phases, when no player is active,
+ * or when the index no longer points at a company (e.g. the company was
+ * dissolved mid-phase).
+ */
+export function activeCompany(state: GameState): Company | undefined {
+  const ps = state.phaseState;
+  if (ps.phase !== Phase.MovementHazard && ps.phase !== Phase.Site) return undefined;
+  return activePlayerState(state)?.companies[ps.activeCompanyIndex];
+}
+
+/**
  * Look up the hazard player — the non-active player in a two-player game.
  * Centralizes the ubiquitous `state.players.find(p => p.id !== state.activePlayer)!`
  * lookup used wherever a hazard/opponent reference is needed (auto-attacks,
@@ -8217,6 +8232,10 @@ function purgeCompany(
   return followerSet.size > 0 ? sweepCharacterLeavesCompanyEvents(swept, [companyId]) : swept;
 }
 
+/**
+ * Move a card from a player's `cardsInPlay` to that same player's discard
+ * pile. A no-op when the instance is not in that player's `cardsInPlay`.
+ */
 export function discardEventCard(state: GameState, cardInstanceId: CardInstanceId, playerIndex: number): GameState {
   const player = state.players[playerIndex];
   const eventCard = findById(player.cardsInPlay, cardInstanceId);

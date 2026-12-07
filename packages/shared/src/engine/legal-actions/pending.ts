@@ -46,7 +46,7 @@ import { buildPlayOptionContext, availableDI, conditionalDISpentOnFollowers, nor
 import { playResourcesActions } from './site.js';
 import { logDetail } from './log.js';
 import { canPayCost } from '../cost-evaluator.js';
-import { collectFactionCardEffects, cardName, matchesDefinition, findCharacterCompany, riddlingCompanyBonus, findById, findAttachment, playerById, activePlayerState, getCardEffects, companyById, countCopiesInPlay, defById, findEventMaintenanceEffect, findDuplicationLimitEffect, effectiveGeneralInfluence, generalInfluenceControlLimit, defNamesOf, itemKeywordsOf, itemSubtypesOf, collectGlobalCheckModifier, influenceModificationsNullified, characterHomeSiteRegions, siteRegionTypeOf, deckSearchCancellerFor, buildFactionCheckContext, buildFactionControllerContext, regionTypeCounts, regionAdjacentSwapEligibleSites, isCardNameEffectCanceled, fetchZoneItemInstanceIds, characterHasCannotUntapConstraint, onGuardEventDuplicationBlocked, findCardEffect, hasCardEffect, characterHasRequiredRace } from '../reducer-utils.js';
+import { activeCompany, collectFactionCardEffects, cardName, matchesDefinition, findCharacterCompany, riddlingCompanyBonus, findById, findAttachment, playerById, activePlayerState, getCardEffects, companyById, countCopiesInPlay, defById, findEventMaintenanceEffect, findDuplicationLimitEffect, effectiveGeneralInfluence, generalInfluenceControlLimit, defNamesOf, itemKeywordsOf, itemSubtypesOf, collectGlobalCheckModifier, influenceModificationsNullified, characterHomeSiteRegions, siteRegionTypeOf, deckSearchCancellerFor, buildFactionCheckContext, buildFactionControllerContext, regionTypeCounts, regionAdjacentSwapEligibleSites, isCardNameEffectCanceled, fetchZoneItemInstanceIds, characterHasCannotUntapConstraint, onGuardEventDuplicationBlocked, findCardEffect, hasCardEffect, characterHasRequiredRace } from '../reducer-utils.js';
 import { extraGeneralInfluence } from '../../alignment-rules.js';
 import { isBalrogAvatarDef } from '../../state-utils.js';
 import { effectiveItemCorruptionPoints } from '../../item-corruption.js';
@@ -2353,30 +2353,6 @@ function applyOneConstraint(
 }
 
 /**
- * Find the active company for the given player in the current site or
- * MH phase. Returns null if the phase has no active company concept or
- * the constraint's target is not the active company.
- */
-function activeCompanyId(state: GameState): CompanyId | null {
-  const ps = state.phaseState;
-  if (ps.phase === Phase.Site) {
-    const sps = ps;
-    if (state.activePlayer === null) return null;
-    const player = activePlayerState(state);
-    if (!player) return null;
-    return player.companies[sps.activeCompanyIndex]?.id ?? null;
-  }
-  if (ps.phase === Phase.MovementHazard) {
-    const mps = ps;
-    if (state.activePlayer === null) return null;
-    const player = activePlayerState(state);
-    if (!player) return null;
-    return player.companies[mps.activeCompanyIndex]?.id ?? null;
-  }
-  return null;
-}
-
-/**
  * Emit `activate-granted-action` actions for a `granted-action`
  * constraint through the global `applyConstraints` dispatch. River
  * uses this path in both M/H and Site phases (its `when` references
@@ -2476,7 +2452,7 @@ function applySitePhaseDoNothing(
   if (constraint.kind.type !== 'site-phase-do-nothing') return base;
   if (state.activePlayer !== playerId) return base;
   const targetCompanyId = constraint.target.companyId;
-  if (activeCompanyId(state) !== targetCompanyId) return base;
+  if (activeCompany(state)?.id !== targetCompanyId) return base;
 
   // The restriction only fires during the company's enter-or-skip
   // step — M/H and other phases leave `base` unchanged. Any cancel
@@ -2966,7 +2942,7 @@ function applyDenyScoutResources(
 ): EvaluatedAction[] {
   if (constraint.target.kind !== 'company') return base;
   const targetCompanyId = constraint.target.companyId;
-  if (activeCompanyId(state) !== targetCompanyId) return base;
+  if (activeCompany(state)?.id !== targetCompanyId) return base;
 
   return base.filter(ea => {
     const actionType = ea.action.type;

@@ -37,7 +37,7 @@ import { findAllyInCompany, findItemInCompany, buildPlayedModifyAttackContext } 
 import { allyEffectiveBody } from './ally-stats.js';
 import { resolveInstanceId } from '../types/state.js';
 import type { ReducerResult } from './reducer-utils.js';
-import { applyCompanyMemberWoundedConstraints, attackSourceCreatureInstanceId, cardName, cleanupEmptyCompanies, clonePlayers, companyById, companyShadowMagicUsers, companySubphaseScope, countNazgulPermanentEventsInPlay, defById, diceRollEffect, discardOrRecyclePlayedEvent, findAttachment, findById, findCharacterCompany, getCardEffects, getOnEventEffects, partitionLeavingAllies, removeAttachment, removeById, resolveCreatureBodyForCheck, ringwraithReclaimMark, roll2d6, rollDiceForPlayer, toCardInstance, updateAttachment, updateCharacter, updatePlayer, wrongActionType, findCardEffect, hasCardEffect, inPlayEffects } from './reducer-utils.js';
+import { discardEventCard, applyCompanyMemberWoundedConstraints, attackSourceCreatureInstanceId, cardName, cleanupEmptyCompanies, clonePlayers, companyById, companyShadowMagicUsers, companySubphaseScope, countNazgulPermanentEventsInPlay, defById, diceRollEffect, discardOrRecyclePlayedEvent, findAttachment, findById, findCharacterCompany, getCardEffects, getOnEventEffects, partitionLeavingAllies, removeAttachment, removeById, resolveCreatureBodyForCheck, ringwraithReclaimMark, roll2d6, rollDiceForPlayer, toCardInstance, updateAttachment, updateCharacter, updatePlayer, wrongActionType, findCardEffect, hasCardEffect , inPlayEffects } from './reducer-utils.js';
 import { evaluateExpr } from './effects/expression-eval.js';
 import { resolveEnemyBody, resolveDef } from './effects/index.js';
 import { buildInPlayNames } from './recompute-derived.js';
@@ -2202,11 +2202,7 @@ export function handleCombatTapAltPermanentEvent(state: GameState, action: GameA
   const targetId = strike.characterId;
   logDetail(`${def.name} tapped during body check → short-event: ${targetId as string} body ${formatSignedNumber(statMod.value)} for the rest of the turn`);
   const afterDiscard: GameState = {
-    ...updatePlayer(state, playerIndex, p => ({
-      ...p,
-      cardsInPlay: p.cardsInPlay.filter(c => c.instanceId !== card.instanceId),
-      discardPile: [...p.discardPile, toCardInstance(card)],
-    })),
+    ...discardEventCard(state, card.instanceId, playerIndex),
     phaseState,
   };
   return {
