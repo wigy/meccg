@@ -22,7 +22,7 @@ import { ownerOf, resolveInstanceId } from '../types/state.js';
 import { resolveDef, getEffectiveSkills, buildBearerContext, collectCharacterEffects } from './effects/index.js';
 import { revealInstances } from './visibility.js';
 import type { ReducerResult } from './reducer-utils.js';
-import { makeCombatState, clearPlannedMovement, companyById, deckSearchCancellerFor, companySiteName, companySiteRegion, companySubphaseScope, defById, diceRollEffect, discardOrRecyclePlayedEvent, factionPlayableSiteRegions, findAttachment, findById, findCharacterCompany, findDuplicationLimitEffect, gateDeckSearchFetch, getCardEffects, getOnEventEffects, influenceRegionPenalty, isCovertCompany, matchesDefinition, playedAfterFactionMpPin, factionContainerHost, collectFactionInfluenceRestriction, influenceModificationsNullified, removeAttachment, removeById, roll2d6, rollDiceForPlayer, toCardInstance, updateCharacter, updatePlayer, wrongActionType, applyTapSiteOnPlayFlag, attackSourceCreatureInstanceId, findCardEffect, hasCardEffect } from './reducer-utils.js';
+import { discardEventCard, makeCombatState, clearPlannedMovement, companyById, deckSearchCancellerFor, companySiteName, companySiteRegion, companySubphaseScope, defById, diceRollEffect, discardOrRecyclePlayedEvent, factionPlayableSiteRegions, findAttachment, findById, findCharacterCompany, findDuplicationLimitEffect, gateDeckSearchFetch, getCardEffects, getOnEventEffects, influenceRegionPenalty, isCovertCompany, matchesDefinition, playedAfterFactionMpPin, factionContainerHost, collectFactionInfluenceRestriction, influenceModificationsNullified, removeAttachment, removeById, roll2d6, rollDiceForPlayer, toCardInstance, updateCharacter, updatePlayer, wrongActionType, applyTapSiteOnPlayFlag, attackSourceCreatureInstanceId, findCardEffect, hasCardEffect } from './reducer-utils.js';
 import { flagCouncilCall } from './reducer-end-of-turn.js';
 import { addRemovalProtection } from './removal-protection.js';
 import { addConstraint, dequeueResolution, enqueueCorruptionCheck, enqueueResolution, sweepExpired } from './pending.js';
@@ -103,11 +103,7 @@ export function handlePlayPermanentEvent(state: GameState, action: GameAction): 
       const inPlayCard = newState.players[playerIndex].cardsInPlay.find(
         c => c.instanceId === action.discardCardInstanceId,
       )!;
-      newState = updatePlayer(newState, playerIndex, p => ({
-        ...p,
-        cardsInPlay: p.cardsInPlay.filter(c => c.instanceId !== action.discardCardInstanceId),
-        discardPile: [...p.discardPile, toCardInstance(inPlayCard)],
-      }));
+      newState = discardEventCard(newState, action.discardCardInstanceId, playerIndex);
       logDetail(`Discarded in-play card ${defById(newState, inPlayCard.definitionId)?.name ?? (inPlayCard.definitionId as string)} for no effect`);
     } else {
       // Check the marshalling point pile (killPile), where successfully stored
