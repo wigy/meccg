@@ -689,27 +689,22 @@ export interface Company {
    *   region path is traversed.
    * - `'paths-of-the-dead'`: Can move directly to the Vale of Erech site (CoE IE
    *   2018 erratum, tw-302). No region path is traversed.
-   * - `'belegaer'`: Can move directly between sites in the Belegaer coastal
-   *   regions (Lindon, Elven Shores, etc. — td-100), bypassing region
-   *   adjacency. The path is treated as three coastal-sea regions for hazard
-   *   keying purposes, and the hazard limit is reduced by 2 (floor 2).
-   * - `'named-region-crossing'`: the generic form of the same mechanic as
-   *   `'belegaer'`, driven entirely by data on the granting card instead of a
-   *   hardcoded region list/path/hazard-limit per card — see
-   *   {@link crossingRegions}, {@link crossingSitePath},
-   *   {@link crossingHazardLimitDelta}, {@link crossingHazardLimitFloor}.
-   *   Used by Forod (td-117) and its siblings (Harad td-121, Rhûn td-147):
-   *   each names its own region list and a wilderness `[{w} {w} {w}]` path
-   *   instead of Belegaer's coastal one.
+   * - `'named-region-crossing'`: Can move directly between sites in a named
+   *   list of regions, bypassing region adjacency, driven entirely by data on
+   *   the granting card — see {@link crossingRegions},
+   *   {@link crossingSitePath}, {@link crossingHazardLimitDelta},
+   *   {@link crossingHazardLimitFloor}. Used by Belegaer (td-100, coastal
+   *   `[{c} {c} {c}]` path), Forod (td-117) and its siblings (Harad td-121,
+   *   Rhûn td-147, wilderness `[{w} {w} {w}]` path).
    */
-  readonly specialMovement?: 'gwaihir' | 'eagle-mounts' | 'paths-of-the-dead' | 'belegaer' | 'named-region-crossing' | undefined;
+  readonly specialMovement?: 'gwaihir' | 'eagle-mounts' | 'paths-of-the-dead' | 'named-region-crossing' | undefined;
   /**
    * For `specialMovement: 'named-region-crossing'` only: the shared origin/
    * destination region list the granting card printed (e.g. Forod td-117's
    * Lindon/Forochel/Angmar/Gundabad/Grey Mountain Narrows/Withered
    * Heath/Iron Hills). A company at a site in any one of these may move
    * directly to a site in any other (or the same) region on the list,
-   * bypassing region adjacency — mirrors `BELEGAER_REGIONS` but per-card.
+   * bypassing region adjacency.
    */
   readonly crossingRegions?: readonly string[] | undefined;
   /**
