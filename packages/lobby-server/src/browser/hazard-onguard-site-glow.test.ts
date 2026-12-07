@@ -20,7 +20,7 @@ import { loadCardPool, Phase, CardStatus } from '@meccg/shared';
 import type { CardDefinitionId, CardInstanceId, Company, GameAction, PlayerView } from '@meccg/shared';
 import { renderSiteArea } from './company-site.js';
 import { setCachedInstanceLookup } from './company-view-state.js';
-import { setSelectedHazardForPlay, clearHazardPlaySelection } from './render-selection-state.js';
+import { hazardPlaySlot } from './render-selection-state.js';
 
 const pool = loadCardPool();
 
@@ -73,7 +73,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  clearHazardPlaySelection();
+  hazardPlaySlot.clear();
 });
 
 // --- Fixtures ----------------------------------------------------------------
@@ -118,7 +118,7 @@ describe('with a hazard selected during the opponent movement', () => {
     const active = opponentCompany('company-p2-0', ACTIVE_SITE);
     const other = opponentCompany('company-p2-1', OTHER_SITE);
     const view = hazardWindowView(active, other);
-    setSelectedHazardForPlay(HAZARD, onGuardAction);
+    hazardPlaySlot.set(HAZARD, onGuardAction);
 
     let sent: unknown = null;
     const area = renderSiteArea(active, view, pool, { onAction: action => { sent = action; } });
@@ -133,7 +133,7 @@ describe('with a hazard selected during the opponent movement', () => {
     const active = opponentCompany('company-p2-0', ACTIVE_SITE);
     const other = opponentCompany('company-p2-1', OTHER_SITE);
     const view = hazardWindowView(active, other);
-    setSelectedHazardForPlay(HAZARD, onGuardAction);
+    hazardPlaySlot.set(HAZARD, onGuardAction);
 
     let sent: unknown = null;
     const area = renderSiteArea(other, view, pool, { onAction: action => { sent = action; } });

@@ -21,7 +21,7 @@ import type {
   OpponentInfluenceAttemptAction,
 } from '@meccg/shared';
 import { viableActions } from '@meccg/shared';
-import { getSelectedCharacterForPlay, clearCharacterPlaySelection, getSelectedInfluencerForOpponent } from './render.js';
+import { characterPlaySlot, opponentInfluenceSlot } from './render.js';
 import {
   getFocusedCompanyId, setFocusedCompanyId,
   getSavedFocusedCompanyId, setSavedFocusedCompanyId,
@@ -267,7 +267,7 @@ export function renderAllCompaniesView(
   overview.style.setProperty('--company-scale', String(initialScale));
 
   // Check if we're in character-play targeting mode
-  const selectedChar = getSelectedCharacterForPlay();
+  const selectedChar = characterPlaySlot.get();
   const targetActions = selectedChar
     ? getPlayCharacterActions(view, selectedChar)
     : null;
@@ -393,7 +393,7 @@ export function renderAllCompaniesView(
       const targetCompanyId = company.id;
       block.onclick = () => {
         // For now, use the first action (GI preferred, DI options come later)
-        clearCharacterPlaySelection();
+        characterPlaySlot.clear();
         setFocusedCompanyId(targetCompanyId);
         setAllCompaniesOverride(false);
         lastOnAction(actions[0]);
@@ -430,7 +430,7 @@ export function renderAllCompaniesView(
         // company at the chosen site — auto-focus on it so the player doesn't
         // have to find it in the overview.
         setPendingFocusCharacterId(actions[0].characterInstanceId);
-        clearCharacterPlaySelection();
+        characterPlaySlot.clear();
         setAllCompaniesOverride(false);
         lastOnAction(actions[0]);
       };
@@ -454,7 +454,7 @@ export function renderAllCompaniesView(
   }
 
   // Opponent companies — add click handlers when opponent influence targeting is active
-  const oppInfluencer = getSelectedInfluencerForOpponent();
+  const oppInfluencer = opponentInfluenceSlot.get();
   const oppInfluenceActions = oppInfluencer
     ? viableActions(view.legalActions).filter(
       (a): a is OpponentInfluenceAttemptAction =>

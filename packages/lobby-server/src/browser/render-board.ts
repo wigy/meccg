@@ -11,7 +11,7 @@ import type { PlayerView, CardDefinition, CardDefinitionId, CardInstanceId, Game
 import { cardImageProxyPath, viableActions, isCharacterCard, resolveThrallCharacterPairings } from '@meccg/shared';
 import { createCardImage, createCardImageFromDefId, createFaceDownCard, appendItemCards } from './render-utils.js';
 import { getCachedInstanceLookup } from './render-text-format.js';
-import { getSelectedItemDefId, setSelectedItemDefId, setTargetingInstruction } from './render-selection-state.js';
+import { itemDraftSlot, setTargetingInstruction } from './render-selection-state.js';
 import { findSelfIndex } from './render-debug-panels.js';
 
 /** Render a row of card images from definition IDs. */
@@ -284,7 +284,7 @@ function renderItemDraftTargets(
   onAction?: (action: GameAction) => void,
 ): void {
   const cachedInstanceLookup = getCachedInstanceLookup();
-  const selectedItemDefId = getSelectedItemDefId();
+  const selectedItemDefId = itemDraftSlot.get();
   for (const charInstId of charInstanceIds) {
     const defId = cachedInstanceLookup(charInstId as CardInstanceId);
     if (!defId) continue;
@@ -312,7 +312,7 @@ function renderItemDraftTargets(
     if (targetAction && onAction) {
       img.style.cursor = 'pointer';
       img.addEventListener('click', () => {
-        setSelectedItemDefId(null);
+        itemDraftSlot.set(null);
         setTargetingInstruction(null);
         onAction(targetAction);
       });
