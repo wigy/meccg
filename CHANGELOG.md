@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.257.0 — 2026-12-07
+
+Cards in Play Fit the Screen
+
+### Web Client
+
+- The cards-in-play row now scales down to fit the screen width (and wraps as a last resort) so large numbers of permanent events and set-aside items no longer run off the screen edges (#3615)
+
 ## 0.256.0 — 2026-12-05
 
 Fallen-Wizard Stages Count Their Allies

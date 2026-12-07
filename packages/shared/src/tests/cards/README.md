@@ -1087,7 +1087,7 @@
 | tw-149 | Faramir | — | 2 | ☑ |
 | tw-150 | Fíli | — | 5 | ☑ |
 | tw-151 | Forlong | — | 2 | ☑ |
-| tw-152 | Frodo | — | 5 | ☑ |
+| tw-152 | Frodo | — | 6 | ☑ |
 | tw-153 | Galadriel | — | 4 | ☑ |
 | tw-154 | Galva | — | 9 | ☑ |
 | tw-155 | Gamling the Old | — | 3 | ☑ |
@@ -1465,7 +1465,7 @@
 | wh-111 | Glove of Radagast | — | 14 | ☑ |
 | wh-112 | Master of Shapes | — | 14 | ☑ |
 | wh-113 | Pocketed Robes | — | 14 | ☑ |
-| wh-114 | Radagast’s Black Bird | — | 10 | ☑ |
+| wh-114 | Radagast’s Black Bird | — | 11 | ☑ |
 | wh-115 | Shifter of Hues | — | 24 | ☑ |
 | wh-117 | The Forge-master | — | 9 | ☑ |
 | wh-118 | Many-coloured Robes | — | 14 | ☑ |
