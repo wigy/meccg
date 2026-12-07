@@ -2322,8 +2322,10 @@ function spawnReplayCreatureFromDiscardActions(
         continue;
       }
 
-      // Unlike its siblings this path does not consult `grantsCreatureKeying`.
-      const keyings = resolveCreatureKeyings(state, mhState, targetCompany, creatureDef, { granted: false });
+      const keyings = resolveCreatureKeyings(
+        state, mhState, targetCompany, creatureDef,
+        grantsCreatureKeying(state, mhState, resourcePlayer, targetCompany, creatureDef, playerId),
+      );
 
       if (keyings.length === 0) {
         logDetail(`${sourceName}: replay creature "${creatureName}" not keyable: ${describeKeyingRequirement(creatureDef)}`);
