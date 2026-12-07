@@ -37,7 +37,7 @@ import { findAllyInCompany, findItemInCompany, buildPlayedModifyAttackContext } 
 import { allyEffectiveBody } from './ally-stats.js';
 import { resolveInstanceId } from '../types/state.js';
 import type { ReducerResult } from './reducer-utils.js';
-import { discardEventCard, applyCompanyMemberWoundedConstraints, attackSourceCreatureInstanceId, cardName, cleanupEmptyCompanies, clonePlayers, companyById, companyShadowMagicUsers, companySubphaseScope, countNazgulPermanentEventsInPlay, defById, diceRollEffect, discardOrRecyclePlayedEvent, findAttachment, findById, findCharacterCompany, getCardEffects, getOnEventEffects, partitionLeavingAllies, removeAttachment, removeById, resolveCreatureBodyForCheck, ringwraithReclaimMark, roll2d6, rollDiceForPlayer, toCardInstance, updateAttachment, updateCharacter, updatePlayer, wrongActionType, findCardEffect, hasCardEffect } from './reducer-utils.js';
+import { discardEventCard, applyCompanyMemberWoundedConstraints, attackSourceCreatureInstanceId, cardName, cleanupEmptyCompanies, clonePlayers, companyById, companyShadowMagicUsers, companySubphaseScope, countNazgulPermanentEventsInPlay, defById, diceRollEffect, discardOrRecyclePlayedEvent, findAttachment, findById, findCharacterCompany, getCardEffects, getOnEventEffects, partitionLeavingAllies, removeAttachment, removeById, resolveCreatureBodyForCheck, ringwraithReclaimMark, roll2d6, rollDiceForPlayer, toCardInstance, updateAttachment, updateCharacter, updatePlayer, wrongActionType, findCardEffect, hasCardEffect , inPlayEffects } from './reducer-utils.js';
 import { evaluateExpr } from './effects/expression-eval.js';
 import { resolveEnemyBody, resolveDef } from './effects/index.js';
 import { buildInPlayNames } from './recompute-derived.js';
@@ -587,18 +587,11 @@ function bodyCheckRollModifier(state: GameState, charData: CharacterInPlay): num
 function globalBodyCheckRollModifier(state: GameState, targetRace: Race | undefined, creatureRace: Race | undefined): number {
   let total = 0;
   const ctx = { attack: { creatureRace }, target: { race: targetRace } };
-  for (const player of state.players) {
-    for (const card of player.cardsInPlay) {
-      const def = defById(state, card.definitionId);
-      if (!def) continue;
-      for (const effect of getCardEffects(def)) {
-        if (effect.type !== 'body-check-modifier') continue;
-        if (effect.scope !== 'all-attacks') continue;
-        if (effect.when && !matchesCondition(effect.when, ctx)) continue;
-        logDetail(`Global body-check modifier ${formatSignedNumber(effect.value)} from ${def.name ?? (card.definitionId as string)} (attack race ${creatureRace ?? '?'}, target race ${targetRace ?? '?'})`);
-        total += effect.value;
-      }
-    }
+  for (const { card, def, effect } of inPlayEffects(state, 'body-check-modifier')) {
+    if (effect.scope !== 'all-attacks') continue;
+    if (effect.when && !matchesCondition(effect.when, ctx)) continue;
+    logDetail(`Global body-check modifier ${formatSignedNumber(effect.value)} from ${def.name ?? (card.definitionId as string)} (attack race ${creatureRace ?? '?'}, target race ${targetRace ?? '?'})`);
+    total += effect.value;
   }
   return total;
 }

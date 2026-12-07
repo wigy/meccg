@@ -17,7 +17,7 @@ import { ownerOf } from '../types/state.js';
 import { getEffectiveSiteType, resolveSiteInstanceTransform, siteConstraintFilterMatches } from './effective.js';
 import { logDetail } from './legal-actions/log.js';
 import type { ReducerResult } from './reducer-utils.js';
-import { defById, isBearerCannotUntapLive, bearsNeverUntapCard, findEventMaintenanceEffect, getCardEffects, hasSiteFlag, isHavenForPlayer, isSelfDiscardMove, moveSideboardCard, purgeCompanyFollowers, toCardInstance, updatePlayer, wrongActionType, findCardEffect } from './reducer-utils.js';
+import { defById, isBearerCannotUntapLive, bearsNeverUntapCard, findEventMaintenanceEffect, getCardEffects, hasSiteFlag, isHavenForPlayer, isSelfDiscardMove, moveSideboardCard, purgeCompanyFollowers, toCardInstance, updatePlayer, wrongActionType, findCardEffect, firstInPlayEffect } from './reducer-utils.js';
 import { enqueueCorruptionCheck, enqueueResolution, sweepExpired } from './pending.js';
 import { handleGrantActionApply } from './grant-action-apply.js';
 import { handlePlayResourceShortEvent } from './reducer-events.js';
@@ -168,17 +168,8 @@ function handleFetchHazardFromSideboard(state: GameState, action: GameAction): R
 function findUntapMindRollEffect(
   state: GameState,
 ): { effect: UntapMindRollEffect; sourceInstanceId: CardInstanceId; sourceName: string } | undefined {
-  for (const p of state.players) {
-    for (const card of p.cardsInPlay) {
-      const def = defById(state, card.definitionId);
-      for (const effect of getCardEffects(def)) {
-        if (effect.type === 'untap-mind-roll') {
-          return { effect, sourceInstanceId: card.instanceId, sourceName: def?.name ?? 'Worn and Famished' };
-        }
-      }
-    }
-  }
-  return undefined;
+  const found = firstInPlayEffect(state, 'untap-mind-roll');
+  return found && { effect: found.effect, sourceInstanceId: found.card.instanceId, sourceName: found.def.name };
 }
 
 /**

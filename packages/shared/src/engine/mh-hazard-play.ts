@@ -42,7 +42,7 @@ import { currentHazardLimit, chargeHazardLimit } from './hazard-limit.js';
 import { buildConstraintKind, parseConstraintScope } from './constraint-kind.js';
 import { resolveInstanceId, ownerOf } from '../types/state.js';
 import type { ReducerResult } from './reducer-utils.js';
-import { discardEventCard, activeCompany, autoMergeNonHavenCompanies, companiesAwaitingForcedJoinChoice, companyHasRingwraith, cardKeepsBoundSitePermanent, companyMovesUnderDeeps, isNazgulPermanentEvent, cleanupEmptyCompanies, clonePlayers, companyById, companySiteDef, defById, deriveFacedRaces, matchesFollowsAttackKeyedTo, findById, getCardEffects, getOnEventEffects, hasSiteFlag, isDarkhavenSiteDef, isHavenForPlayer, characterHasCannotUntapConstraint, isSelfDiscardMove, matchesDefinition, moveSideboardCard, startDeckExhaust, playerById, playerHasExtraUnderDeepsMH, regionTypeCounts, regionTypesMatch, removeById, siteNeverUntapsForOwner, toCardInstance, updateAttachment, updateCharacter, updatePlayer, wrongActionType, hazardPlayer as hazardPlayerOf, hasCardEffect, findCardEffect, discardCardsInPlayWhere } from './reducer-utils.js';
+import { discardEventCard, activeCompany, autoMergeNonHavenCompanies, companiesAwaitingForcedJoinChoice, companyHasRingwraith, cardKeepsBoundSitePermanent, companyMovesUnderDeeps, isNazgulPermanentEvent, cleanupEmptyCompanies, clonePlayers, companyById, companySiteDef, defById, deriveFacedRaces, matchesFollowsAttackKeyedTo, findById, getCardEffects, getOnEventEffects, hasSiteFlag, isDarkhavenSiteDef, isHavenForPlayer, characterHasCannotUntapConstraint, isSelfDiscardMove, matchesDefinition, moveSideboardCard, startDeckExhaust, playerById, playerHasExtraUnderDeepsMH, regionTypeCounts, regionTypesMatch, removeById, siteNeverUntapsForOwner, toCardInstance, updateAttachment, updateCharacter, updatePlayer, wrongActionType, hazardPlayer as hazardPlayerOf, hasCardEffect, findCardEffect, discardCardsInPlayWhere , inPlayEffects } from './reducer-utils.js';
 import { buildCompanyCompositionContext } from './company-composition.js';
 import { handlePlayShortEvent, handlePlayResourceShortEvent, handlePlayPermanentEvent } from './reducer-events.js';
 import { handlePlayCharacter, handleManifestationSwap, handleDiscardToRecruit } from './reducer-organization.js';
@@ -1658,22 +1658,16 @@ export function findForcingEnvironment(
     return null;
   }
 
-  for (const player of state.players) {
-    for (const card of player.cardsInPlay) {
-      const def = defById(state, card.definitionId);
-      for (const eff of getCardEffects(def)) {
-        if (eff.type !== 'force-return-to-origin') continue;
-        if (eff.rangerException && companyHasRanger) {
-          logDetail(`Rule 5.31: "${def?.name ?? card.definitionId as string}" exempts company ${company.id as string} — contains a ranger`);
-          continue;
-        }
-        if (eff.condition && !matchesCondition(eff.condition, context as unknown as Record<string, unknown>)) {
-          continue;
-        }
-        logDetail(`Rule 5.31: "${def?.name ?? card.definitionId as string}" forces company ${company.id as string} to return to origin (site path: ${path.join(',') || 'none'})`);
-        return card;
-      }
+  for (const { card, def, effect: eff } of inPlayEffects(state, 'force-return-to-origin')) {
+    if (eff.rangerException && companyHasRanger) {
+      logDetail(`Rule 5.31: "${def.name}" exempts company ${company.id as string} — contains a ranger`);
+      continue;
     }
+    if (eff.condition && !matchesCondition(eff.condition, context as unknown as Record<string, unknown>)) {
+      continue;
+    }
+    logDetail(`Rule 5.31: "${def.name}" forces company ${company.id as string} to return to origin (site path: ${path.join(',') || 'none'})`);
+    return card;
   }
   return null;
 }
@@ -4780,13 +4774,8 @@ function findHazardLimitRaceGrant(state: GameState, def: CreatureCard): HazardLi
     e.type === 'hazard-limit-race-grant' && e.race === def.race
       && (!e.nonUniqueOnly || !def.unique) && (!e.uniqueOnly || def.unique);
 
-  for (const player of state.players) {
-    for (const card of player.cardsInPlay) {
-      const cardDef = defById(state, card.definitionId);
-      if (!cardDef) continue;
-      const grant = getCardEffects(cardDef).find((e): e is HazardLimitRaceGrantEffect => matches(e) && (e.source ?? 'in-play') === 'in-play');
-      if (grant) return grant;
-    }
+  for (const { effect } of inPlayEffects(state, 'hazard-limit-race-grant')) {
+    if (matches(effect) && (effect.source ?? 'in-play') === 'in-play') return effect;
   }
 
   if (state.phaseState.phase === Phase.MovementHazard) {
