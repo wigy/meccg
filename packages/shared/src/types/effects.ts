@@ -2409,7 +2409,7 @@ export type TriggeredActionType =
   | 'enqueue-body-check'
   | 'enqueue-item-placement-offer'
   | 'enqueue-store-item-play-offer'
-  | 'enqueue-corruption-check-all-in-play'
+  | 'force-check-all-in-play'
   | 'whip-discipline'
   | 'enqueue-site-wound-rolls'
   | 'malady-without-healing'
@@ -2663,20 +2663,16 @@ export interface EnqueueItemPlacementOfferAction extends TriggeredActionBase {
 }
 
 /**
- * `enqueue-corruption-check-all-in-play` — every character in play (both
- * players') whose card definition matches {@link filter} must make a
- * corruption check modified by {@link modifier}. One `corruption-check`
- * pending resolution per matching character, actor = its controller; the
- * triggering player's checks come first. Used by Mithril (dm-173) under
- * `on-event: self-stored`: "When Mithril is stored, each Dwarf in play must
- * immediately make a corruption check modified by -3."
+ * `force-check-all-in-play` as a triggered apply — the
+ * {@link ForceCheckAllInPlayEffect} sweep fired from an `on-event` trigger.
+ * The triggering player's checks come first (the opponent's carry
+ * `blockedBy`), and that player is the "declarer" for
+ * `declarerMayTapSupport` / `declarerNoResourceAid`. Used by Mithril (dm-173)
+ * under `on-event: self-stored`: "When Mithril is stored, each Dwarf in play
+ * must immediately make a corruption check modified by -3."
  */
-export interface EnqueueCorruptionCheckAllInPlayAction extends TriggeredActionBase {
-  readonly type: 'enqueue-corruption-check-all-in-play';
-  /** Roll modifier applied to every check (default 0). */
-  readonly modifier?: number;
-  /** Condition matched against each character's definition (absent = every character). */
-  readonly filter?: Condition;
+export interface ForceCheckAllInPlayAction extends TriggeredActionBase, ForceCheckAllInPlayFields {
+  readonly type: 'force-check-all-in-play';
 }
 
 /**
@@ -4284,7 +4280,7 @@ export type TriggeredAction =
   | EnqueueBodyCheckAction
   | EnqueueItemPlacementOfferAction
   | EnqueueStoreItemPlayOfferAction
-  | EnqueueCorruptionCheckAllInPlayAction
+  | ForceCheckAllInPlayAction
   | WhipDisciplineAction
   | EnqueueGoodwillAttemptAction
   | EnqueueSiteWoundRollsAction
@@ -8993,20 +8989,41 @@ export interface ForceCheckAllCompanyTopEffect extends EffectBase {
 }
 
 /**
- * When this hazard short-event resolves, **every character in play — both
- * players'** — must make a check. Enqueued as one `corruption-check`
- * {@link PendingResolution} per character, actor = the character's
- * controller, honouring the sequencing printed on the source card:
- *
- *  - The moving player (the active player whose M/H phase this is) makes
- *    their checks first — the declaring player's checks carry `blockedBy`
- *    referencing the moving player's resolution IDs.
- *  - Each player decides the order of their own characters' checks —
- *    every enqueued check carries `selectableOrder: true`.
- *  - `declarerMayTapSupport` grants the declaring player's checks
- *    `allowSupport` (company mates tap for +1, the Free Council mechanic).
- *  - `declarerNoResourceAid` marks the declaring player's checks
- *    `noResourceAid` (no reactive resource plays from hand to aid them).
+ * Shared fields of the `force-check-all-in-play` sweep — **every character in
+ * play, both players'**, whose definition matches {@link filter} must make a
+ * check. Enqueued as one `corruption-check` {@link PendingResolution} per
+ * character, actor = the character's controller. One player's checks come
+ * first — the other player's checks carry `blockedBy` referencing every
+ * first-player resolution ID. Who goes first depends on the carrier: the
+ * moving (active) player for the {@link ForceCheckAllInPlayEffect}
+ * short-event form, the triggering player for the
+ * {@link ForceCheckAllInPlayAction} `on-event` form.
+ */
+export interface ForceCheckAllInPlayFields {
+  /** Which check every matching character in play must make (`"corruption"`). */
+  readonly check: 'corruption';
+  /** Roll modifier applied to every check (default 0). */
+  readonly modifier?: number;
+  /** Condition matched against each character's definition (absent = every character). */
+  readonly filter?: Condition;
+  /**
+   * Each player decides the order of their own characters' checks — every
+   * enqueued check carries `selectableOrder: true`.
+   */
+  readonly selectableOrder?: boolean;
+  /** The declaring player's characters' checks allow tap-in-support (+1 each). */
+  readonly declarerMayTapSupport?: boolean;
+  /** The declaring player may not play resources from hand to aid their checks. */
+  readonly declarerNoResourceAid?: boolean;
+}
+
+/**
+ * When this hazard short-event resolves, every character in play must make a
+ * check ({@link ForceCheckAllInPlayFields}); the moving player (the active
+ * player whose M/H phase this is) checks first. `declarerMayTapSupport` grants
+ * the declaring player's checks `allowSupport` (company mates tap for +1, the
+ * Free Council mechanic); `declarerNoResourceAid` marks them `noResourceAid`
+ * (no reactive resource plays from hand to aid them).
  *
  * Used by Ren the Unclean (tw-83) as the on-tap short-event conversion of
  * its permanent-event mode: "each character in play must make a corruption
@@ -9015,16 +9032,8 @@ export interface ForceCheckAllCompanyTopEffect extends EffectBase {
  * The moving player makes corruption checks first. Each player decides the
  * order of the corruption checks for their characters."
  */
-export interface ForceCheckAllInPlayEffect extends EffectBase {
+export interface ForceCheckAllInPlayEffect extends EffectBase, ForceCheckAllInPlayFields {
   readonly type: 'force-check-all-in-play';
-  /** Which check every character in play must make (`"corruption"`). */
-  readonly check: 'corruption';
-  /** Roll modifier applied to every check (default 0). */
-  readonly modifier?: number;
-  /** The declaring player's characters' checks allow tap-in-support (+1 each). */
-  readonly declarerMayTapSupport?: boolean;
-  /** The declaring player may not play resources from hand to aid their checks. */
-  readonly declarerNoResourceAid?: boolean;
 }
 
 /**

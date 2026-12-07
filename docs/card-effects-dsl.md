@@ -3860,7 +3860,7 @@ Events:
 - `host-item-stored` -- fires from `handleStoreItem` (`reducer-organization.ts`) when an item is stored at a Haven. After removing the target item from the bearer, the reducer scans the bearer's **remaining items** for this event and applies the self-store `move` (`apply: { type: "move", select: "self", to: "kill-pile" }`), moving the companion card into the same marshalling point pile alongside the stored item (with the same `storedAtSite` binding). An effect carrying a `when` clause fires only when it matches the context `{ storedItem: { itemKeywords } }`, where `itemKeywords` is the combined `keywords` of the item being stored (via `itemKeywordsOf`). Used by *Align Palantír* (tw-190), CRF 22 errata "If the Palantír is stored, this card is stored too" — `when: { "storedItem.itemKeywords": { "$includes": "palantir" } }` so it follows only a Palantír-keyword item into storage, not an unrelated item stored from the same bearer. Skipped entirely when the item is stored via the item-cache alternate destination (Armory dm-116) — that path is scoped to true minor items, not their companion permanent events.
 - `self-stored` -- fires from `handleStoreItem` (`reducer-organization.ts`, `fireSelfStoredTriggers`) on the **stored item itself**, right after its storage corruption check is enqueued (organization phase or an end-of-turn storing window). The optional `when` is matched against `{ phase }`, so "during any organization phase in which you store X" is `when: { "phase": "organization" }`. Supported applies:
   - `enqueue-item-placement-offer` with `recipients: "company-untapped-taps"` — opens a company-scoped `item-placement-offer` for the storing company: the player picks one item matching `filter` from the `fetchFrom` piles (`"hand"`, `"discard-pile"`) and one **untapped** character of that company, who taps and receives it (`play-item-placement-offer` carrying `characterId`). `keepSource: true` skips the default "discard the offer's source" cost (the stored card stays stored). Declining is a generic `pass`.
-  - `enqueue-corruption-check-all-in-play` (`modifier`, `filter`) — a corruption check for every character in play, **both players**, whose definition matches `filter`; actor = each character's controller, and the storing player's checks resolve first (the opponent's carry `blockedBy`).
+  - `force-check-all-in-play` (`check: "corruption"`, `modifier`, `filter`, and the other §56e fields) — a corruption check for every character in play, **both players**, whose definition matches `filter`; actor = each character's controller, and the storing player's checks resolve first (the opponent's carry `blockedBy`). Same type and enqueue implementation as the short-event effect (§56e); the storing player is the "declarer".
 
   Used by *Mithril* (dm-173): "During any organization phase in which you store Mithril, you may immediately tap a character in the same company and play with him a non-unique, non-special weapon, armor, shield, or helmet from your hand or discard pile. When Mithril is stored, each Dwarf in play must immediately make a corruption check modified by -3."
 
@@ -3872,7 +3872,7 @@ Events:
         { "$or": [ { "keywords": { "$includes": "weapon" } }, { "keywords": { "$includes": "armor" } },
                    { "keywords": { "$includes": "shield" } }, { "keywords": { "$includes": "helmet" } } ] } ] } } }
   { "type": "on-event", "event": "self-stored",
-    "apply": { "type": "enqueue-corruption-check-all-in-play", "modifier": -3, "filter": { "race": "dwarf" } } }
+    "apply": { "type": "force-check-all-in-play", "check": "corruption", "modifier": -3, "filter": { "race": "dwarf" } } }
   ```
 
 - `creature-attack-begins` -- fires when a hazard creature attack is locked onto a defending company, after the creature's combat state has been initialized but before any strike is assigned. The attack was not canceled by the time this event fires (canceling an attack prevents `initiateCreatureCombat` from running entirely). Handled in `chain-reducer.ts` `initiateCreatureCombat()`. Supported apply types:
@@ -17724,13 +17724,22 @@ checks for their characters."
 {
   "type": "force-check-all-in-play",
   "check": "corruption",
+  "selectableOrder": true,
   "declarerMayTapSupport": true,
   "declarerNoResourceAid": true
 }
 ```
 
+The same type also works as an `on-event` apply payload (Mithril dm-173's
+`self-stored` trigger, see the `self-stored` event above); there the
+triggering player checks first and counts as the declarer.
+
 - `check` — which check each character makes (`"corruption"`).
 - `modifier` (optional) — roll modifier applied to every check (default 0).
+- `filter` (optional) — condition matched against each character's card
+  definition; only matching characters check (absent = every character).
+- `selectableOrder` — every enqueued check carries `selectableOrder` ("each
+  player decides the order of the corruption checks for their characters").
 - `declarerMayTapSupport` — the declaring player's characters' checks allow
   tap-in-support: each untapped company mate may tap for +1 (the Free
   Council / CoE 7.1.1 mechanic, granted mid-game).
@@ -17738,9 +17747,10 @@ checks for their characters."
   from hand to aid their characters' checks (activating an in-play grant is a
   *use*, not a play, and stays legal).
 
-Resolution (`applyForceCheckAllInPlay`, `chain-reducer.ts`) enqueues one
-`corruption-check` pending resolution per character in play, actor = the
-character's controller, honouring the printed sequencing via three new
+Resolution (`applyForceCheckAllInPlay`, `chain-reducer.ts`, delegating to
+the shared `enqueueCorruptionChecksAllInPlay` in `reducer-utils.ts`) enqueues
+one `corruption-check` pending resolution per matching character in play,
+actor = the character's controller, scope = the M/H phase, honouring the printed sequencing via three new
 fields on the `corruption-check` pending kind plus one on
 {@link PendingResolution} itself:
 
