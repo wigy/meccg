@@ -32,7 +32,7 @@ import type {
   EvaluatedAction,
 } from '@meccg/shared';
 import { renderCardsInPlayRow } from './company-block.js';
-import { getSelectedTapAltPermanentEvent, clearTapAltPermanentEventSelection } from './render.js';
+import { tapAltPermanentEventSlot } from './render.js';
 
 const pool = loadCardPool();
 
@@ -89,7 +89,7 @@ beforeEach(() => {
     addEventListener: () => { /* no-op: swallow showTooltipMenu's deferred click-outside listener */ },
   };
   (globalThis as unknown as { window: unknown }).window = { innerWidth: 1024, innerHeight: 768 };
-  clearTapAltPermanentEventSelection();
+  tapAltPermanentEventSlot.clear();
 });
 
 // --- Fixtures -----------------------------------------------------------------
@@ -231,13 +231,13 @@ describe('choosing which Nazgûl to discard for sideboard access', () => {
     findImg(container, ADUNAPHEL.instanceId)!.click();
     menuButtons()[0].click();
     expect(onAction).not.toHaveBeenCalled();
-    expect(getSelectedTapAltPermanentEvent()).toBe(ADUNAPHEL.instanceId);
+    expect(tapAltPermanentEventSlot.get()).toBe(ADUNAPHEL.instanceId);
 
     // Re-rendered while selected: clicking again cancels instead of reopening the menu.
     const menusBefore = bodyStub.all().filter(e => e.className === 'char-action-tooltip').length;
     const rerendered = render(view, onAction);
     findImg(rerendered, ADUNAPHEL.instanceId)!.click();
-    expect(getSelectedTapAltPermanentEvent()).toBeNull();
+    expect(tapAltPermanentEventSlot.get()).toBeNull();
     expect(bodyStub.all().filter(e => e.className === 'char-action-tooltip').length).toBe(menusBefore);
   });
 

@@ -17,7 +17,7 @@
  * discard pile is being browsed, and giving `populateBrowserGrid` a new
  * branch that, for that pile, wires any card with a viable `fromDiscard`
  * `play-hero-resource` action into the same two-step ally-play targeting
- * flow (`setSelectedAllyForPlay`) already used for hand-sourced allies —
+ * flow (`allyPlaySlot`) already used for hand-sourced allies —
  * `company-block.ts`'s existing character-click matching is agnostic to the
  * card's source, so no changes were needed there.
  *
@@ -30,7 +30,7 @@ import { describe, test, expect, beforeEach, afterEach } from 'vitest';
 import { loadCardPool } from '@meccg/shared';
 import type { PlayerView, EvaluatedAction, ViewCard, CardInstanceId, PlayerId } from '@meccg/shared';
 import { renderDeckPiles } from './render-piles.js';
-import { getSelectedAllyForPlay, clearAllyPlaySelection } from './render-selection-state.js';
+import { allyPlaySlot } from './render-selection-state.js';
 
 const pool = loadCardPool();
 
@@ -85,7 +85,7 @@ beforeEach(() => {
     getElementById: (id: string) => byId[id] ?? null,
     addEventListener: () => { /* no-op: document-level Escape handler */ },
   };
-  clearAllyPlaySelection();
+  allyPlaySlot.clear();
 });
 
 afterEach(() => {
@@ -134,10 +134,10 @@ describe('discard-pile ally play click (Glove of Radagast wh-111)', () => {
     const selectable = gridImgs.filter(img => img.classList.contains('site-selectable'));
     expect(selectable.map(img => img.dataset.instanceId)).toEqual([`browser:${NOBLE_STEED_INSTANCE}`]);
 
-    expect(getSelectedAllyForPlay()).toBeNull();
+    expect(allyPlaySlot.get()).toBeNull();
     selectable[0].click();
 
-    expect(getSelectedAllyForPlay()).toBe(NOBLE_STEED_INSTANCE);
+    expect(allyPlaySlot.get()).toBe(NOBLE_STEED_INSTANCE);
     // The browser closes so the player can click the target character on the board.
     expect(byId['pile-browser-modal'].classList.contains('hidden')).toBe(true);
   });

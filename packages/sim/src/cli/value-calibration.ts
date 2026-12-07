@@ -38,8 +38,7 @@ import { createRolloutPolicy } from '../search/rollout-policy.js';
 import { leafNetValue, viewNetValue } from '../search/leaf-value.js';
 import { forwardActions } from '../ai/regress.js';
 import { loadWinProbModel, winProbability } from '../ai/h2/core/winprob.js';
-import { loadDeck, listApprovedDecks } from '../decks.js';
-import type { LoadedDeck } from '../decks.js';
+import { cachedDeckLoader, listApprovedDecks } from '../decks.js';
 import { rotationPairs, deckPairForSeed } from '../deck-rotation.js';
 import { createRandomStream } from '../random-stream.js';
 import { parseCliArgs, numberFlag, stringFlag, resolveAgent } from './common.js';
@@ -75,15 +74,7 @@ function runSerial(): void {
   const cardPool = loadCardPool();
   const policy = createRolloutPolicy(POLICY, cardPool);
   const rows: CalibrationPosition[] = [];
-  const deckCache = new Map<string, LoadedDeck>();
-  const deck = (id: string): LoadedDeck => {
-    let loaded = deckCache.get(id);
-    if (!loaded) {
-      loaded = loadDeck(id);
-      deckCache.set(id, loaded);
-    }
-    return loaded;
-  };
+  const deck = cachedDeckLoader();
 
   for (let g = 0; g < games; g++) {
     const seed = baseSeed + firstGame + g;

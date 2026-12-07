@@ -20,6 +20,7 @@ import { escapeHtml, formatDateTime, formatDuration, orDash } from './html-utils
 import { loadGameBundle } from './lazy-load.js';
 import { gameIdCell } from './scoreboard-game-id-cell.js';
 import { MP_SOURCES } from '@meccg/shared';
+import type { GameMp, PlayerGame, PlayerGameSide, ScoreboardRow } from '@meccg/shared';
 
 // Forward-declared showScreen, set by the lobby module at startup to
 // avoid a circular dependency with lobby-screens.ts.
@@ -29,64 +30,6 @@ let showScreenFn: ((id: ScreenId) => void) | null = null;
 export function setScoreboardPageCallbacks(showScreen: (id: ScreenId) => void): void {
   showScreenFn = showScreen;
 }
-
-/** One scoreboard row as returned by the API. */
-interface ScoreboardRow {
-  readonly name: string;
-  readonly human: boolean;
-  readonly games: number;
-  readonly wins: number;
-  readonly losses: number;
-  readonly draws: number;
-  readonly rating: number | null;
-  readonly peak: number | null;
-  readonly provisional: boolean;
-  readonly lastPlayed: string | null;
-}
-
-/** Marshalling points by category, as recorded for a finished game. */
-interface Mp {
-  readonly character: number;
-  readonly item: number;
-  readonly faction: number;
-  readonly ally: number;
-  readonly kill: number;
-  readonly misc: number;
-}
-
-/** One seat in a completed game. */
-interface PlayerGameSide {
-  readonly name: string;
-  readonly human: boolean;
-  readonly alignment: string | null;
-  readonly avatar: string | null;
-  readonly deckName: string | null;
-  readonly gameLength: string | null;
-  readonly startingPlayer: boolean;
-  readonly finalScore: number | null;
-  readonly mp: Mp | null;
-  readonly tournamentMp: Mp | null;
-  readonly stagePoints: number | null;
-}
-
-/** One completed game from the selected player's point of view. */
-export interface PlayerGame {
-  readonly gameId: string | null;
-  readonly startedAt: string | null;
-  readonly endedAt: string | null;
-  readonly durationSeconds: number | null;
-  readonly turns: number | null;
-  readonly result: 'win' | 'loss' | 'draw';
-  readonly winner: string | null;
-  readonly winReason: string | null;
-  readonly winCard: string | null;
-  readonly self: PlayerGameSide;
-  readonly opponent: PlayerGameSide | null;
-  readonly ratingBefore: number | null;
-  readonly ratingAfter: number | null;
-  readonly ratingDelta: number | null;
-}
-
 
 /** Format an ISO datetime as a locale-friendly date. */
 function formatDate(iso: string | null): string {
@@ -130,7 +73,7 @@ function formatWinReason(game: PlayerGame): string {
 }
 
 /** Sum a marshalling-point breakdown. */
-function mpTotal(mp: Mp | null): number | null {
+function mpTotal(mp: GameMp | null): number | null {
   return mp ? MP_SOURCES.reduce((sum, key) => sum + mp[key], 0) : null;
 }
 
@@ -154,7 +97,7 @@ function sideCells(
 }
 
 /** A marshalling-point row comparing both seats for one category. */
-function mpRow(game: PlayerGame, label: string, key: keyof Mp): string {
+function mpRow(game: PlayerGame, label: string, key: keyof GameMp): string {
   const cell = (side: PlayerGameSide): string =>
     mpCell(side.mp ? side.mp[key] : null, side.tournamentMp ? side.tournamentMp[key] : null);
   return `<tr><th scope="row">${label}</th>${sideCells(game, cell)}</tr>`;

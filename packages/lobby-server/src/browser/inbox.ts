@@ -10,6 +10,7 @@ import { appState, type ScreenId, VIEWING_INBOX_KEY, MAIL_TAB_KEY, MAIL_MSG_KEY 
 import { renderMarkdown } from './markdown.js';
 import { apiGet, apiSend } from './api.js';
 import { escapeHtml } from './html-utils.js';
+import type { MailMessage, OpenRequestInfo } from '@meccg/shared';
 
 // Forward-declared showScreen, set by the lobby module at startup.
 let showScreenFn: ((id: ScreenId) => void) | null = null;
@@ -24,44 +25,18 @@ export function setInboxCallbacks(
 /** Topic of admin "Send Mail to All" messages — highlighted and pinned to the top of the inbox. */
 const ANNOUNCEMENT_TOPIC = 'announcement';
 
-/** Shape of a mail message from the API. */
-export interface InboxMessage {
-  readonly id: string;
-  readonly status: string;
-  readonly from: string;
-  readonly sender: string;
-  readonly topic: string;
-  readonly body: string;
-  readonly timestamp: string;
-  readonly updatedAt: string;
-  readonly subject: string;
-  readonly keywords: Record<string, string>;
-  readonly replyTo?: string;
-  readonly recipients?: readonly string[];
-}
-
-/** Shape of an open request entry from GET /api/mail/requests. */
-interface OpenRequest {
-  readonly id: string;
-  readonly subject: string;
-  readonly topic: string;
-  readonly status: string;
-  readonly timestamp: string;
-  readonly ahead: number;
-}
-
 /**
  * Short note shown after an open request's title in the requests box. The
  * queue position is only in the summary line, not repeated per row.
  */
-function openRequestNote(req: OpenRequest): string {
+function openRequestNote(req: OpenRequestInfo): string {
   return req.topic === 'feature-request' ? 'awaiting approval' : '';
 }
 
 /** Fetch the player's open requests and fill the box; it stays hidden when there are none. */
 async function loadOpenRequests(box: HTMLElement): Promise<void> {
   const [r, me] = await Promise.all([
-    apiGet<{ requests: OpenRequest[] }>('/api/mail/requests'),
+    apiGet<{ requests: OpenRequestInfo[] }>('/api/mail/requests'),
     apiGet<{ credits?: number }>('/api/me'),
   ]);
   if (me.ok) appState.lobbyPlayerCredits = me.data.credits ?? 0;
@@ -130,7 +105,7 @@ function refreshDeleteReadState(): void {
 }
 
 /** Render a full message into the message panel. */
-function renderMessage(messageEl: HTMLElement, full: InboxMessage): void {
+function renderMessage(messageEl: HTMLElement, full: MailMessage): void {
   messageEl.innerHTML = '';
 
   // Subject
@@ -309,7 +284,7 @@ function renderMessage(messageEl: HTMLElement, full: InboxMessage): void {
 
 /** Render a list of messages into the list panel. */
 function renderMailList(
-  listEl: HTMLElement, messageEl: HTMLElement, messages: InboxMessage[],
+  listEl: HTMLElement, messageEl: HTMLElement, messages: MailMessage[],
   options: { fetchOnClick?: string },
 ): void {
   listEl.innerHTML = '';
@@ -406,7 +381,7 @@ function renderMailList(
       void (async () => {
         sessionStorage.setItem(MAIL_MSG_KEY, msg.id);
         if (options.fetchOnClick) {
-          const msgResp = await apiGet<InboxMessage>(`${options.fetchOnClick}/${msg.id}`);
+          const msgResp = await apiGet<MailMessage>(`${options.fetchOnClick}/${msg.id}`);
           if (!msgResp.ok) return;
           row.classList.remove('inbox-item--unread');
           // The message is now read — re-derive the Delete Read enabled state.
@@ -457,7 +432,7 @@ export async function openInbox(): Promise<void> {
   listEl.innerHTML = '<p class="lobby-empty">Loading...</p>';
   messageEl.innerHTML = '<p class="lobby-empty">Select a message to read</p>';
 
-  const r = await apiGet<{ messages: InboxMessage[]; unreadCount: number; unreadAnnouncements: number }>('/api/mail/inbox');
+  const r = await apiGet<{ messages: MailMessage[]; unreadCount: number; unreadAnnouncements: number }>('/api/mail/inbox');
   if (!r.ok) {
     listEl.innerHTML = `<p class="lobby-empty">${r.error ?? 'Failed to load inbox'}</p>`;
     return;
@@ -487,7 +462,7 @@ export async function openSent(): Promise<void> {
   listEl.innerHTML = '<p class="lobby-empty">Loading...</p>';
   messageEl.innerHTML = '<p class="lobby-empty">Select a message to read</p>';
 
-  const r = await apiGet<{ messages: InboxMessage[] }>('/api/mail/sent');
+  const r = await apiGet<{ messages: MailMessage[] }>('/api/mail/sent');
   if (!r.ok) {
     listEl.innerHTML = `<p class="lobby-empty">${r.error ?? 'Failed to load sent mail'}</p>`;
     return;

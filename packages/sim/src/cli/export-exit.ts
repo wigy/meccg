@@ -61,8 +61,7 @@ import {
   CARD_CONTENT_VERSION,
 } from '../features/index.js';
 import type { CardVocab } from '../features/index.js';
-import { loadDeck, listApprovedDecks } from '../decks.js';
-import type { LoadedDeck } from '../decks.js';
+import { cachedDeckLoader, listApprovedDecks } from '../decks.js';
 import { rotationPairs, deckPairForSeed } from '../deck-rotation.js';
 import { createRandomStream } from '../random-stream.js';
 import { parseCliArgs, numberFlag, stringFlag, resolveAgent } from './common.js';
@@ -133,15 +132,7 @@ function runSerial(): void {
   const out = fs.openSync(outFile, 'w');
   if (!noHeader) fs.writeSync(out, JSON.stringify(headerRecord(vocab)) + '\n');
 
-  const deckCache = new Map<string, LoadedDeck>();
-  const deck = (id: string): LoadedDeck => {
-    let loaded = deckCache.get(id);
-    if (!loaded) {
-      loaded = loadDeck(id);
-      deckCache.set(id, loaded);
-    }
-    return loaded;
-  };
+  const deck = cachedDeckLoader();
 
   let samples = 0;
   let valueSamples = 0;
