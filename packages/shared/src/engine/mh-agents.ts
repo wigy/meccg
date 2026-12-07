@@ -28,7 +28,7 @@ import { logDetail } from './legal-actions/log.js';
 import { matchesCondition } from '../effects/condition-matcher.js';
 import type { ReducerResult } from './reducer-utils.js';
 import { controlCostOf } from './control-cost.js';
-import { agentAttackSiteBoost, makeCombatState, characterEntries, defById, findById, findCharacterCompany, getCardEffects, removeById, updatePlayer, wrongActionType, roll2d6, diceRollEffect, effectiveGeneralInfluence, parseHomesiteNames, influenceModificationsNullified, agentCurrentSiteName, agentMatchesFilter, findCardEffect } from './reducer-utils.js';
+import { activeCompany, agentAttackSiteBoost, makeCombatState, characterEntries, defById, findById, findCharacterCompany, getCardEffects, removeById, updatePlayer, wrongActionType, roll2d6, diceRollEffect, effectiveGeneralInfluence, parseHomesiteNames, influenceModificationsNullified, agentCurrentSiteName, agentMatchesFilter, findCardEffect } from './reducer-utils.js';
 import { enqueueResolution, addConstraint } from './pending.js';
 import { allyEffectiveMind } from './ally-stats.js';
 import { availableDI, normalUnusedDI } from './legal-actions/organization.js';
@@ -646,8 +646,7 @@ function computeAgentAttackProwess(
   agentDef: CharacterCard,
   prowessBonus: number,
 ): { prowess: number; body: number; isFaceDown: boolean; isAtHome: boolean; destSiteInst: SiteInPlay | null; company: Company } {
-  const activePlayerIndex = getPlayerIndex(state, state.activePlayer!);
-  const company = state.players[activePlayerIndex].companies[mhState.activeCompanyIndex];
+  const company = activeCompany(state)!;
   const destSiteInst = company?.destinationSite ?? company?.currentSite ?? null;
   let destSiteName: string | undefined;
   if (destSiteInst) {

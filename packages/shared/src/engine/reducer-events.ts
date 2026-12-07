@@ -22,7 +22,7 @@ import { ownerOf, resolveInstanceId } from '../types/state.js';
 import { resolveDef, getEffectiveSkills, buildBearerContext, collectCharacterEffects } from './effects/index.js';
 import { revealInstances } from './visibility.js';
 import type { ReducerResult } from './reducer-utils.js';
-import { makeCombatState, clearPlannedMovement, companyById, deckSearchCancellerFor, companySiteName, companySiteRegion, companySubphaseScope, defById, diceRollEffect, discardOrRecyclePlayedEvent, factionPlayableSiteRegions, findAttachment, findById, findCharacterCompany, findDuplicationLimitEffect, gateDeckSearchFetch, getCardEffects, getOnEventEffects, influenceRegionPenalty, isCovertCompany, matchesDefinition, playedAfterFactionMpPin, factionContainerHost, collectFactionInfluenceRestriction, influenceModificationsNullified, removeAttachment, removeById, roll2d6, rollDiceForPlayer, toCardInstance, updateCharacter, updatePlayer, wrongActionType, applyTapSiteOnPlayFlag, attackSourceCreatureInstanceId, findCardEffect, hasCardEffect } from './reducer-utils.js';
+import { discardEventCard, makeCombatState, clearPlannedMovement, companyById, deckSearchCancellerFor, companySiteName, companySiteRegion, companySubphaseScope, defById, diceRollEffect, discardOrRecyclePlayedEvent, factionPlayableSiteRegions, findAttachment, findById, findCharacterCompany, findDuplicationLimitEffect, gateDeckSearchFetch, getCardEffects, getOnEventEffects, influenceRegionPenalty, isCovertCompany, matchesDefinition, playedAfterFactionMpPin, factionContainerHost, collectFactionInfluenceRestriction, influenceModificationsNullified, removeAttachment, removeById, roll2d6, rollDiceForPlayer, toCardInstance, updateCharacter, updatePlayer, wrongActionType, applyTapSiteOnPlayFlag, attackSourceCreatureInstanceId, findCardEffect, hasCardEffect } from './reducer-utils.js';
 import { flagCouncilCall } from './reducer-end-of-turn.js';
 import { addRemovalProtection } from './removal-protection.js';
 import { addConstraint, dequeueResolution, enqueueCorruptionCheck, enqueueResolution, sweepExpired } from './pending.js';
@@ -103,11 +103,7 @@ export function handlePlayPermanentEvent(state: GameState, action: GameAction): 
       const inPlayCard = newState.players[playerIndex].cardsInPlay.find(
         c => c.instanceId === action.discardCardInstanceId,
       )!;
-      newState = updatePlayer(newState, playerIndex, p => ({
-        ...p,
-        cardsInPlay: p.cardsInPlay.filter(c => c.instanceId !== action.discardCardInstanceId),
-        discardPile: [...p.discardPile, toCardInstance(inPlayCard)],
-      }));
+      newState = discardEventCard(newState, action.discardCardInstanceId, playerIndex);
       logDetail(`Discarded in-play card ${defById(newState, inPlayCard.definitionId)?.name ?? (inPlayCard.definitionId as string)} for no effect`);
     } else {
       // Check the marshalling point pile (killPile), where successfully stored
@@ -872,6 +868,17 @@ export function handlePlayResourceShortEvent(state: GameState, action: GameActio
   // current site as a play cost, mirroring the permanent-event path.
   workingState = applyTapSiteOnPlayFlag(workingState, def, playerIndex);
 
+  // Declare the short event on the chain of effects: the card leaves the hand
+  // and rides the chain entry carrying the declared mode's `payload`, which
+  // `resolveEntry` (chain-reducer) acts on once both players pass priority.
+  const declaringState = workingState;
+  const declareOnChain = (summary: string, payload: Omit<Extract<ChainEntryPayload, { type: 'short-event' }>, 'type'>): ReducerResult => {
+    logDetail(`${def.name} → chain of effects (${summary})`);
+    const afterHand = updatePlayer(declaringState, playerIndex, p => ({ ...p, hand: newHand }));
+    return { state: initiateOrPushChain(afterHand, action.player, handCard, { type: 'short-event', ...payload }) };
+  };
+  const costTap = action.targetScoutInstanceId ? { costTapCharacterId: action.targetScoutInstanceId } : {};
+
   // A short event that discards a card in play (Voices of Malice le-250,
   // Marvels Told td-134, Ancient Secrets ba-36 mode 1, The Cock Crows tw-342
   // mode 2) is an action like any other, so per CoE 9.4/9.5 it must be
@@ -886,14 +893,10 @@ export function handlePlayResourceShortEvent(state: GameState, action: GameActio
   if (action.discardTargetInstanceId && findMoveEffectByShape(def, 'target', 'in-play', 'discard')) {
     const targetName = resolveDef(workingState, action.discardTargetInstanceId)?.name
       ?? (action.discardTargetInstanceId as string);
-    logDetail(`${def.name} → chain of effects (discard of ${targetName} resolves on chain resolution)`);
-    const afterHand = updatePlayer(workingState, playerIndex, p => ({ ...p, hand: newHand }));
-    const payload: ChainEntryPayload = {
-      type: 'short-event',
+    return declareOnChain(`discard of ${targetName} resolves on chain resolution`, {
       discardTargetInstanceId: action.discardTargetInstanceId,
-      ...(action.targetScoutInstanceId ? { costTapCharacterId: action.targetScoutInstanceId } : {}),
-    };
-    return { state: initiateOrPushChain(afterHand, action.player, handCard, payload) };
+      ...costTap,
+    });
   }
 
   // A short event that retypes a named region (Master of Wood, Water, or
@@ -906,20 +909,16 @@ export function handlePlayResourceShortEvent(state: GameState, action: GameActio
   // override and the follow-up corruption check once both players pass
   // priority.
   if (action.targetRegionName && action.newRegionType && hasCardEffect(def, 'region-transform')) {
-    logDetail(`${def.name} → chain of effects (region ${action.targetRegionName} → ${action.newRegionType} resolves on chain resolution)`);
-    const afterHand = updatePlayer(workingState, playerIndex, p => ({ ...p, hand: newHand }));
-    const payload: ChainEntryPayload = {
-      type: 'short-event',
+    return declareOnChain(`region ${action.targetRegionName} → ${action.newRegionType} resolves on chain resolution`, {
       regionTransformName: action.targetRegionName,
       regionTransformType: action.newRegionType,
-      ...(action.targetScoutInstanceId ? { costTapCharacterId: action.targetScoutInstanceId } : {}),
+      ...costTap,
       // The Evenstar (tw-343) combines region-transform with an ordinary
       // filter-only character target (the Elf whose prowess is boosted) —
       // carry it through so `applyShortEventSelfEntersPlayConstraints` still
       // fires the character-stat-modifier for that character on resolution.
       ...(action.targetCharacterId ? { targetCharacterId: action.targetCharacterId } : {}),
-    };
-    return { state: initiateOrPushChain(afterHand, action.player, handCard, payload) };
+    });
   }
 
   // A short event that untaps a chosen site (Look More Closely Later
@@ -929,14 +928,10 @@ export function handlePlayResourceShortEvent(state: GameState, action: GameActio
   // `resolveEntry` untaps the chosen site and enqueues the sage's follow-up
   // corruption check once both players pass priority.
   if (action.targetSiteInstanceId && hasCardEffect(def, 'site-untap')) {
-    logDetail(`${def.name} → chain of effects (site ${action.targetSiteInstanceId as string} untaps on chain resolution)`);
-    const afterHand = updatePlayer(workingState, playerIndex, p => ({ ...p, hand: newHand }));
-    const payload: ChainEntryPayload = {
-      type: 'short-event',
+    return declareOnChain(`site ${action.targetSiteInstanceId as string} untaps on chain resolution`, {
       siteUntapInstanceId: action.targetSiteInstanceId,
-      ...(action.targetScoutInstanceId ? { costTapCharacterId: action.targetScoutInstanceId } : {}),
-    };
-    return { state: initiateOrPushChain(afterHand, action.player, handCard, payload) };
+      ...costTap,
+    });
   }
 
   // A short event that rolls to bring an ally into play under the tapped
@@ -945,14 +940,10 @@ export function handlePlayResourceShortEvent(state: GameState, action: GameActio
   // character's tap cost was already paid; `resolveEntry` makes the roll and
   // enqueues the ally-placement offer once both players pass priority.
   if (action.targetScoutInstanceId && hasCardEffect(def, 'roll-play-ally')) {
-    logDetail(`${def.name} → chain of effects (ally roll resolves on chain resolution)`);
-    const afterHand = updatePlayer(workingState, playerIndex, p => ({ ...p, hand: newHand }));
-    const payload: ChainEntryPayload = {
-      type: 'short-event',
+    return declareOnChain('ally roll resolves on chain resolution', {
       rollPlayAlly: true,
       costTapCharacterId: action.targetScoutInstanceId,
-    };
-    return { state: initiateOrPushChain(afterHand, action.player, handCard, payload) };
+    });
   }
 
   // A short event that untaps a chosen item in the tapping sage's own
@@ -962,14 +953,10 @@ export function handlePlayResourceShortEvent(state: GameState, action: GameActio
   // `resolveEntry` untaps the chosen item and enqueues the sage's follow-up
   // corruption check once both players pass priority.
   if (action.targetItemInstanceId && hasCardEffect(def, 'item-untap')) {
-    logDetail(`${def.name} → chain of effects (item ${action.targetItemInstanceId as string} untaps on chain resolution)`);
-    const afterHand = updatePlayer(workingState, playerIndex, p => ({ ...p, hand: newHand }));
-    const payload: ChainEntryPayload = {
-      type: 'short-event',
+    return declareOnChain(`item ${action.targetItemInstanceId as string} untaps on chain resolution`, {
       itemUntapInstanceId: action.targetItemInstanceId,
-      ...(action.targetScoutInstanceId ? { costTapCharacterId: action.targetScoutInstanceId } : {}),
-    };
-    return { state: initiateOrPushChain(afterHand, action.player, handCard, payload) };
+      ...costTap,
+    });
   }
 
   // The sweep sibling of the branch above: a short event that discards *every*
@@ -980,14 +967,10 @@ export function handlePlayResourceShortEvent(state: GameState, action: GameActio
   // when this card is played in its *other* mode (cancel-attack), which pushes
   // a bare `short-event` payload from `handleCancelAttack`.
   if (findMoveEffectByShape(def, 'filter-all', 'in-play', 'discard')) {
-    logDetail(`${def.name} → chain of effects (discard-all-in-play resolves on chain resolution)`);
-    const afterHand = updatePlayer(workingState, playerIndex, p => ({ ...p, hand: newHand }));
-    const payload: ChainEntryPayload = {
-      type: 'short-event',
+    return declareOnChain('discard-all-in-play resolves on chain resolution', {
       discardAllInPlay: true,
       ...(action.targetCharacterId ? { targetCharacterId: action.targetCharacterId } : {}),
-    };
-    return { state: initiateOrPushChain(afterHand, action.player, handCard, payload) };
+    });
   }
 
   const newCharacters = workingState.players[playerIndex].characters;
@@ -1019,14 +1002,10 @@ export function handlePlayResourceShortEvent(state: GameState, action: GameActio
     }
     const targetName = resolveDef(workingState, action.targetCharacterId)?.name
       ?? (action.targetCharacterId as string);
-    logDetail(`${def.name} → chain of effects (option "${selectedOption.id}" status change on ${targetName} resolves on chain resolution)`);
-    const afterHand = updatePlayer(workingState, playerIndex, p => ({ ...p, hand: newHand }));
-    const payload: ChainEntryPayload = {
-      type: 'short-event',
+    return declareOnChain(`option "${selectedOption.id}" status change on ${targetName} resolves on chain resolution`, {
       targetCharacterId: action.targetCharacterId,
       optionId: action.optionId,
-    };
-    return { state: initiateOrPushChain(afterHand, action.player, handCard, payload) };
+    });
   }
 
   // Collect fetch-to-deck effects — these need a sub-flow because the player

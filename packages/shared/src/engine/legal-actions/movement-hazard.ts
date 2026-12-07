@@ -30,7 +30,7 @@ import { getActiveAutoAttacks, manifestationOfEntityInPlay } from '../manifestat
 import { isAtHomeDef } from '../legendary-hoard.js';
 import { normalizeCreatureRace } from '../effects/resolver.js';
 import { resolveHandSize, isWardedAgainst, resolveDef } from '../effects/index.js';
-import { cardName, matchesDefinition, playerById, isNazgulPermanentEvent, untappedAltPermanentEvents, getCardEffects, defById, countCopiesInPlay, countCompanyBoundCopies, countCompanyBoundCopiesDeclaredInChain, countPermanentEventCopiesAtSite, defNamesOf, itemKeywordsOf, itemSubtypesOf, isCardNameInPlayOrCharacters, findDuplicationLimitEffect, findPlayConditionEffect, permanentEventSiteResourceSubtypes, activePlayerDeckSize, cardPlayerDeckSize, selectCompanyActions, parseHomesiteNames, filterSideboardByDef, buildTargetCompanyConditionContext, agentHomeSiteMatchesTypes, isAgentCharacter, siteRuleAllowsCreatureByRace, countSpawnCardsInPlay, stageCardsHeld, agentCurrentSiteName, agentMatchesFilter, regionTypeCounts, satisfiedRegionTypes, deriveFacedRaces, matchesFollowsAttackKeyedTo, raceForCardTextFilter, wouldViolateRingwraithComposition, countUnresolvedChainHazards, hazardPlayer, countFactionAttachedCopies, isDarkhavenSiteDef, siteRegionTypeOf, findCardEffect, hasCardEffect } from '../reducer-utils.js';
+import { activeCompany, cardName, matchesDefinition, playerById, isNazgulPermanentEvent, untappedAltPermanentEvents, getCardEffects, defById, countCopiesInPlay, countCompanyBoundCopies, countCompanyBoundCopiesDeclaredInChain, countPermanentEventCopiesAtSite, defNamesOf, itemKeywordsOf, itemSubtypesOf, isCardNameInPlayOrCharacters, findDuplicationLimitEffect, findPlayConditionEffect, permanentEventSiteResourceSubtypes, activePlayerDeckSize, cardPlayerDeckSize, selectCompanyActions, parseHomesiteNames, filterSideboardByDef, buildTargetCompanyConditionContext, agentHomeSiteMatchesTypes, isAgentCharacter, siteRuleAllowsCreatureByRace, countSpawnCardsInPlay, stageCardsHeld, agentCurrentSiteName, agentMatchesFilter, regionTypeCounts, satisfiedRegionTypes, deriveFacedRaces, matchesFollowsAttackKeyedTo, raceForCardTextFilter, wouldViolateRingwraithComposition, countUnresolvedChainHazards, hazardPlayer, countFactionAttachedCopies, isDarkhavenSiteDef, siteRegionTypeOf, findCardEffect, hasCardEffect } from '../reducer-utils.js';
 import { isCardPlayProhibited } from '../card-play-prohibition.js';
 import { constraintFromCard, countConstraintsFromDefinition, hasCancelReturnAndSiteTap, hasNazgulBoostBeenUsed } from '../pending.js';
 import { buildInPlayNames, sitePlayTargetContext } from '../recompute-derived.js';
@@ -1081,11 +1081,8 @@ export function revealAgentActions(
   const player = playerById(state, playerId)!;
   const actions: EvaluatedAction[] = [];
 
-  for (const agent of player.agents) {
+  for (const { agent, agentDef } of agentsWithDefs(state, player)) {
     if (agent.revealed) continue;
-
-    const agentDef = defById(state, agent.character.definitionId);
-    if (!agentDef || !isCharacterCard(agentDef)) continue;
 
     // A face-down agent that already has a site card with it (it moved while
     // face-down, or was turned face-down leaving its current site face-up —
@@ -1440,12 +1437,9 @@ function forEachEligibleAgent<E extends { type: string }>(
   effectType: E['type'],
   cb: (agent: AgentInPlay, agentDef: CharacterCard, effect: E, agentSiteName: string | null) => void,
 ): void {
-  for (const agent of hazardPlayer.agents) {
+  for (const { agent, agentDef } of agentsWithDefs(state, hazardPlayer)) {
     if (!agent.inPlayAtTurnStart) continue;
     if (agent.character.status === CardStatus.Inverted) continue; // wounded
-
-    const agentDef = defById(state, agent.character.definitionId);
-    if (!agentDef || !isCharacterCard(agentDef)) continue;
 
     const effect = (agentDef.effects ?? []).find(e => e.type === effectType) as E | undefined;
     if (!effect) continue;
@@ -1690,11 +1684,8 @@ function agentTapGrantCreatureKeyingActions(
   const hazardIndex = getPlayerIndex(state, playerId);
   const hazardPlayer = state.players[hazardIndex];
 
-  for (const agent of hazardPlayer.agents) {
+  for (const { agent, agentDef } of agentsWithDefs(state, hazardPlayer, true)) {
     if (!agent.revealed) continue;
-    if (agent.character.status !== CardStatus.Untapped) continue;
-    const agentDef = defById(state, agent.character.definitionId);
-    if (!agentDef || !isCharacterCard(agentDef)) continue;
     if (agent.siteStack.length === 0) continue;
 
     const siteEntry = agent.siteStack[agent.siteStack.length - 1];
@@ -2322,8 +2313,10 @@ function spawnReplayCreatureFromDiscardActions(
         continue;
       }
 
-      // Unlike its siblings this path does not consult `grantsCreatureKeying`.
-      const keyings = resolveCreatureKeyings(state, mhState, targetCompany, creatureDef, { granted: false });
+      const keyings = resolveCreatureKeyings(
+        state, mhState, targetCompany, creatureDef,
+        grantsCreatureKeying(state, mhState, resourcePlayer, targetCompany, creatureDef, playerId),
+      );
 
       if (keyings.length === 0) {
         logDetail(`${sourceName}: replay creature "${creatureName}" not keyable: ${describeKeyingRequirement(creatureDef)}`);
@@ -2583,8 +2576,7 @@ function playHazardsActions(
   mhState: MovementHazardPhaseState,
   isResourcePlayer: boolean,
 ): EvaluatedAction[] {
-  const activeIdx = getPlayerIndex(state, state.activePlayer!);
-  const targetCompanyRef = state.players[activeIdx].companies[mhState.activeCompanyIndex];
+  const targetCompanyRef = activeCompany(state);
   if (targetCompanyRef && targetCompanyRef.characters.length === 0 && !isResourcePlayer) {
     // The active company's characters have all left play, but its M/H phase
     // goes on (see isCompanylessHazardPlay): offer the hazard player only the
@@ -2761,11 +2753,7 @@ function playHazardsActionsForCompany(
       const revealOverrideEff = findCardEffect(def, 'agent-reveal-site-override');
       const fetchAgentEff = findCardEffect(def, 'fetch-agent-to-hand');
       if (revealOverrideEff || fetchAgentEff) {
-        if (isMinionOrBalrog(resourcePlayer)) {
-          logDetail(`Hazard event "${def.name}" not playable — opponent is a minion player`);
-          actions.push({ action, viable: false, reason: 'Cannot be played against a minion player' });
-          continue;
-        }
+        if (rejectAgainstMinionPlayer(actions, resourcePlayer, def, action, 'event')) continue;
         // Mode 1: one permanent-event action per eligible face-down agent
         // (brought into play this turn: not yet in play at turn start).
         if (revealOverrideEff) {
@@ -3460,17 +3448,9 @@ function playHazardsActionsForCompany(
         // active company (the target may be in any of the opponent's companies).
         const pilferEffect = findCardEffect(def, 'agent-tap-return-character');
         if (pilferEffect) {
-          if (isMinionOrBalrog(resourcePlayer)) {
-            logDetail(`Hazard short-event "${def.name}" not playable — opponent is a minion player`);
-            actions.push({ action, viable: false, reason: 'Cannot be played against a minion player' });
-            continue;
-          }
+          if (rejectAgainstMinionPlayer(actions, resourcePlayer, def, action, 'short-event')) continue;
           let offeredAny = false;
-          for (const agent of player.agents) {
-            if (agent.character.status !== CardStatus.Untapped) continue;
-            const agentDef = defById(state, agent.character.definitionId);
-            if (!agentDef || !isCharacterCard(agentDef)) continue;
-
+          for (const { agent, agentDef } of agentsWithDefs(state, player, true)) {
             // Agent's current site: top of its site stack, else its first home
             // site (a face-down agent sitting at home).
             const agentSiteName = agentCurrentSiteName(state, agent, agentDef);
@@ -3507,16 +3487,9 @@ function playHazardsActionsForCompany(
         // Independent of the active company — a faction sits in `cardsInPlay`.
         const agentFactionInfluenceEffect = findCardEffect(def, 'agent-tap-faction-influence');
         if (agentFactionInfluenceEffect) {
-          if (isMinionOrBalrog(resourcePlayer)) {
-            logDetail(`Hazard short-event "${def.name}" not playable — opponent is a minion player`);
-            actions.push({ action, viable: false, reason: 'Cannot be played against a minion player' });
-            continue;
-          }
+          if (rejectAgainstMinionPlayer(actions, resourcePlayer, def, action, 'short-event')) continue;
           let offeredAny = false;
-          for (const agent of player.agents) {
-            if (agent.character.status !== CardStatus.Untapped) continue;
-            const agentDef = defById(state, agent.character.definitionId);
-            if (!agentDef || !isCharacterCard(agentDef)) continue;
+          for (const { agent, agentDef } of agentsWithDefs(state, player, true)) {
             if (!agentMatchesFilter(agentDef, agentFactionInfluenceEffect.agentFilter)) {
               logDetail(`Hazard short-event "${def.name}": agent "${agentDef.name}" does not match the card's agent restriction`);
               continue;
@@ -3560,19 +3533,11 @@ function playHazardsActionsForCompany(
         const multiInfluenceGrantEffect = findCardEffect(def, 'agent-tap-multi-influence');
         const influenceBoostEffect = findCardEffect(def, 'agent-influence-boost');
         if (multiInfluenceGrantEffect || influenceBoostEffect) {
-          if (isMinionOrBalrog(resourcePlayer)) {
-            logDetail(`Hazard short-event "${def.name}" not playable — opponent is a minion player`);
-            actions.push({ action, viable: false, reason: 'Cannot be played against a minion player' });
-            continue;
-          }
+          if (rejectAgainstMinionPlayer(actions, resourcePlayer, def, action, 'short-event')) continue;
           let offeredAny = false;
 
           if (multiInfluenceGrantEffect) {
-            for (const agent of player.agents) {
-              if (agent.character.status !== CardStatus.Untapped) continue;
-              const agentDef = defById(state, agent.character.definitionId);
-              if (!agentDef || !isCharacterCard(agentDef)) continue;
-
+            for (const { agent, agentDef } of agentsWithDefs(state, player, true)) {
               const agentSiteName = agentCurrentSiteName(state, agent, agentDef);
               const companySiteName = companyTargetSiteName(state, targetCompany, mhState.destinationSiteName);
               const isAgentAtCompanySite = agentSiteName !== null && companySiteName !== null && agentSiteName === companySiteName;
@@ -3627,9 +3592,7 @@ function playHazardsActionsForCompany(
           }
 
           if (influenceBoostEffect) {
-            for (const agent of player.agents) {
-              const agentDef = defById(state, agent.character.definitionId);
-              if (!agentDef || !isCharacterCard(agentDef)) continue;
+            for (const { agent, agentDef } of agentsWithDefs(state, player)) {
               logDetail(`Hazard short-event "${def.name}": may bank an influence boost on agent "${agentDef.name}"`);
               actions.push({
                 action: { ...action, agentInstanceId: agent.character.instanceId },
@@ -3654,16 +3617,9 @@ function playHazardsActionsForCompany(
         // to the company currently in its M/H sub-phase.
         const agentOpponentInfluenceEffect = findCardEffect(def, 'agent-tap-opponent-influence');
         if (agentOpponentInfluenceEffect) {
-          if (isMinionOrBalrog(resourcePlayer)) {
-            logDetail(`Hazard short-event "${def.name}" not playable — opponent is a minion player`);
-            actions.push({ action, viable: false, reason: 'Cannot be played against a minion player' });
-            continue;
-          }
+          if (rejectAgainstMinionPlayer(actions, resourcePlayer, def, action, 'short-event')) continue;
           let offeredAny = false;
-          for (const agent of player.agents) {
-            if (agent.character.status !== CardStatus.Untapped) continue;
-            const agentDef = defById(state, agent.character.definitionId);
-            if (!agentDef || !isCharacterCard(agentDef)) continue;
+          for (const { agent, agentDef } of agentsWithDefs(state, player, true)) {
             if (!agentMatchesFilter(agentDef, agentOpponentInfluenceEffect.agentFilter)) {
               logDetail(`Hazard short-event "${def.name}": agent "${agentDef.name}" does not match the card's agent restriction`);
               continue;
@@ -4782,9 +4738,8 @@ function playHazardsActionsForCompany(
         // action per one of the hazard player's own agents, any status
         // (face-up or face-down). Cannot be played against a minion/Balrog
         // opponent, matching the other agent-related cards' convention.
-        if (isMinionOrBalrog(resourcePlayer)) {
-          logDetail(`Hazard event "${def.name}" not playable — opponent is a minion player`);
-          actions.push({ action, viable: false, reason: 'Cannot be played against a minion player' });
+        if (rejectAgainstMinionPlayer(actions, resourcePlayer, def, action, 'event')) {
+          // Not playable against a minion/Balrog opponent.
         } else if (player.agents.length === 0) {
           logDetail(`Hazard event "${def.name}" not playable — no agents in play`);
           actions.push({ action, viable: false, reason: 'No agents in play' });
@@ -6296,6 +6251,41 @@ function checkRegionMovement(mhState: MovementHazardPhaseState): boolean {
 // `engine/pending-reducers.ts` (applyCorruptionCheckResolution).
 
 /**
+ * Agent-related hazards cannot be played against a minion (Ringwraith/Balrog)
+ * player. When `resourcePlayer` is one, logs the rejection, pushes `action`
+ * as non-viable onto `actions` and returns true; otherwise returns false.
+ */
+function rejectAgainstMinionPlayer(
+  actions: EvaluatedAction[],
+  resourcePlayer: PlayerState,
+  def: CardDefinition,
+  action: PlayHazardAction,
+  kind: 'event' | 'short-event',
+): boolean {
+  if (!isMinionOrBalrog(resourcePlayer)) return false;
+  logDetail(`Hazard ${kind} "${def.name}" not playable — opponent is a minion player`);
+  actions.push({ action, viable: false, reason: 'Cannot be played against a minion player' });
+  return true;
+}
+
+/**
+ * The player's agents (only the untapped ones when `untappedOnly`), each
+ * paired with its resolved character definition (agents whose definition
+ * does not resolve are skipped).
+ */
+function agentsWithDefs(
+  state: GameState,
+  player: PlayerState,
+  untappedOnly = false,
+): { agent: AgentInPlay; agentDef: CharacterCard }[] {
+  return player.agents.flatMap(agent => {
+    if (untappedOnly && agent.character.status !== CardStatus.Untapped) return [];
+    const agentDef = defById(state, agent.character.definitionId);
+    return agentDef && isCharacterCard(agentDef) ? [{ agent, agentDef }] : [];
+  });
+}
+
+/**
  * Legal `play-hazard` actions for a `tap-agent-at-site` hazard event (An
  * Article Missing dm-43, Cunning Foes dm-50 short-events; To Get You Away
  * dm-92 permanent-event): one action per agent with the required skill at the
@@ -6314,12 +6304,7 @@ function tapAgentAtSiteActions(
   tapAgentEffect: TapAgentEffect,
 ): EvaluatedAction[] {
   const actions: EvaluatedAction[] = [];
-  // Cannot play against a minion (Ringwraith/Balrog) player.
-  if (isMinionOrBalrog(resourcePlayer)) {
-    logDetail(`Hazard event "${def.name}" not playable — opponent is a minion player`);
-    actions.push({ action, viable: false, reason: 'Cannot be played against a minion player' });
-    return actions;
-  }
+  if (rejectAgainstMinionPlayer(actions, resourcePlayer, def, action, 'event')) return actions;
 
   // Identify the company's new (destination) site, falling back to current.
   const destSiteInst = targetCompany.destinationSite ?? targetCompany.currentSite ?? null;
@@ -6337,10 +6322,7 @@ function tapAgentAtSiteActions(
 
   // Find agents with the required skill at the destination site.
   let foundAgent = false;
-  for (const agent of player.agents) {
-    const agentDef = defById(state, agent.character.definitionId);
-    if (!agentDef || !isCharacterCard(agentDef)) continue;
-
+  for (const { agent, agentDef } of agentsWithDefs(state, player)) {
     // Skill check
     if (tapAgentEffect.skill && !agentDef.skills.includes(tapAgentEffect.skill as Skill)) continue;
 
@@ -6441,12 +6423,7 @@ function discardAgentAtSiteActions(
   discardAgentEffect: DiscardAgentAtSiteEffect,
 ): EvaluatedAction[] {
   const actions: EvaluatedAction[] = [];
-  // Cannot play against a minion (Ringwraith/Balrog) player.
-  if (isMinionOrBalrog(resourcePlayer)) {
-    logDetail(`Hazard event "${def.name}" not playable — opponent is a minion player`);
-    actions.push({ action, viable: false, reason: 'Cannot be played against a minion player' });
-    return actions;
-  }
+  if (rejectAgainstMinionPlayer(actions, resourcePlayer, def, action, 'event')) return actions;
 
   // "Target company's new site": the company must be moving to a new site.
   if (!targetCompany.destinationSite) {
@@ -6464,12 +6441,9 @@ function discardAgentAtSiteActions(
   }
 
   let foundAgent = false;
-  for (const agent of player.agents) {
+  for (const { agent, agentDef } of agentsWithDefs(state, player)) {
     if (!agent.inPlayAtTurnStart) continue;
     if (agent.character.status === CardStatus.Inverted) continue; // wounded
-
-    const agentDef = defById(state, agent.character.definitionId);
-    if (!agentDef || !isCharacterCard(agentDef)) continue;
 
     if (discardAgentEffect.skill && !agentDef.skills.includes(discardAgentEffect.skill as Skill)) continue;
     if (agentCurrentSiteName(state, agent, agentDef) !== destSiteName) continue;
