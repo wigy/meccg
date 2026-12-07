@@ -13,7 +13,7 @@
  */
 
 import { bindItemToCompanyAlly } from './site-entry-progress.js';
-import type { GameState, GameAction, PlayerId, PlayerState, CardInstance, CardInstanceId, CardDefinitionId, ChainState, ChainEntry, ChainEntryPayload, ChainRestriction, CreatureKeyingMatch, DeferredPassive, CombatState, CreatureCard, PendingEffect, CancelReturnToOriginAction, CounterCancelAttackAction, SiteInPlay } from '../index.js';
+import type { GameState, GameAction, PlayerId, PlayerState, CardInstance, CardInstanceId, CardDefinition, CardDefinitionId, ChainState, ChainEntry, ChainEntryPayload, ChainRestriction, CreatureKeyingMatch, DeferredPassive, CombatState, CreatureCard, PendingEffect, CancelReturnToOriginAction, CounterCancelAttackAction, SiteInPlay } from '../index.js';
 import type { HavenJumpOffer, PostAttackEffect, StrikeAssignment } from '../types/state-combat.js';
 import { nextStrikePhase } from './combat-strike.js';
 import { applyShortEventRollPlayAlly } from './roll-play-ally.js';
@@ -1363,13 +1363,7 @@ function applyShortEventSelfEntersPlaySetStatus(state: GameState, entry: ChainEn
   // The card rode the chain entry from hand (see handlePlayResourceShortEvent)
   // rather than being pre-discarded at play time — dispose it now that it
   // resolved un-negated (a negated entry is flushed by `completeChain`).
-  const declaringIndex = getPlayerIndex(newState, entry.declaredBy);
-  logDetail(`${cardName}: spent event card → discard`);
-  newState = updatePlayer(newState, declaringIndex, p => ({
-    ...p,
-    discardPile: [...p.discardPile, toCardInstance(card)],
-  }));
-  return newState;
+  return discardSpentChainCard(newState, entry, cardName);
 }
 
 /**
@@ -4819,6 +4813,47 @@ function creatureKeyInvalidAtResolution(state: GameState, entry: ChainEntry): bo
   return !declaredCreatureKeyIsDerivable(state, def, keyedBy);
 }
 
+/**
+ * Dispose of a resolved chain entry's spent event card: it rode the entry from
+ * the hand rather than being pre-discarded at play time, so it now goes to the
+ * declaring player's discard pile. (A negated entry's card is flushed by
+ * `completeChain` instead.)
+ */
+function discardSpentChainCard(state: GameState, entry: ChainEntry, cardName: string): GameState {
+  const declaringIndex = getPlayerIndex(state, entry.declaredBy);
+  logDetail(`${cardName}: spent event card → discard`);
+  return updatePlayer(state, declaringIndex, p => ({
+    ...p,
+    discardPile: [...p.discardPile, toCardInstance(entry.card!)],
+  }));
+}
+
+/**
+ * Settle one resource short-event "mode" carried on an un-negated chain entry
+ * (discard-in-play, region-transform, site-untap, ...) once its `apply*`
+ * function has run: keep the mode's resulting state unless it reported an
+ * error (which is only logged, leaving `state` as it was), then discard the
+ * spent card either way. Effects the mode returns on success are appended to
+ * `effects`.
+ */
+function settleSpentShortEventMode(
+  state: GameState,
+  entry: ChainEntry,
+  def: CardDefinition,
+  label: string,
+  effects: import('../index.js').GameEffect[],
+  result: ReducerResult & { effects?: readonly import('../index.js').GameEffect[] },
+): GameState {
+  let current = state;
+  if (result.error) {
+    logDetail(`${def.name}: ${label} did not resolve — ${result.error}`);
+  } else {
+    current = result.state;
+    if (result.effects) effects.push(...result.effects);
+  }
+  return discardSpentChainCard(current, entry, def.name);
+}
+
 function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
   const chain = state.chain!;
   const entry = chain.entries[entryIndex];
@@ -5239,27 +5274,14 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
     && entry.card
     && entry.payload.discardTargetInstanceId) {
     const def = defById(current, entry.card.definitionId);
-    if (def) {
-      const result = applyShortEventDiscardInPlay(
-        current,
-        def,
-        entry.card.instanceId,
-        entry.declaredBy,
-        entry.payload.discardTargetInstanceId,
-        entry.payload.costTapCharacterId,
-      );
-      if (result.error) {
-        logDetail(`${def.name}: discard-in-play did not resolve — ${result.error}`);
-      } else {
-        current = result.state;
-      }
-      const declaringIndex = getPlayerIndex(current, entry.declaredBy);
-      logDetail(`${def.name}: spent event card → discard`);
-      current = updatePlayer(current, declaringIndex, p => ({
-        ...p,
-        discardPile: [...p.discardPile, toCardInstance(entry.card!)],
-      }));
-    }
+    if (def) current = settleSpentShortEventMode(current, entry, def, 'discard-in-play', resolveEffects, applyShortEventDiscardInPlay(
+      current,
+      def,
+      entry.card.instanceId,
+      entry.declaredBy,
+      entry.payload.discardTargetInstanceId,
+      entry.payload.costTapCharacterId,
+    ));
   }
 
   // A resource short-event that retypes a named region (Master of Wood,
@@ -5275,28 +5297,15 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
     && entry.payload.regionTransformName
     && entry.payload.regionTransformType) {
     const def = defById(current, entry.card.definitionId);
-    if (def) {
-      const result = applyShortEventRegionTransform(
-        current,
-        def,
-        entry.card.instanceId,
-        entry.declaredBy,
-        entry.payload.regionTransformName,
-        entry.payload.regionTransformType,
-        entry.payload.costTapCharacterId,
-      );
-      if (result.error) {
-        logDetail(`${def.name}: region-transform did not resolve — ${result.error}`);
-      } else {
-        current = result.state;
-      }
-      const declaringIndex = getPlayerIndex(current, entry.declaredBy);
-      logDetail(`${def.name}: spent event card → discard`);
-      current = updatePlayer(current, declaringIndex, p => ({
-        ...p,
-        discardPile: [...p.discardPile, toCardInstance(entry.card!)],
-      }));
-    }
+    if (def) current = settleSpentShortEventMode(current, entry, def, 'region-transform', resolveEffects, applyShortEventRegionTransform(
+      current,
+      def,
+      entry.card.instanceId,
+      entry.declaredBy,
+      entry.payload.regionTransformName,
+      entry.payload.regionTransformType,
+      entry.payload.costTapCharacterId,
+    ));
   }
 
   // Quiet Lands (tw-309) alternatives rode the chain carrying their chosen
@@ -5339,12 +5348,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
           },
         });
       }
-      const declaringIndex = getPlayerIndex(current, entry.declaredBy);
-      logDetail(`${def.name}: spent event card → discard`);
-      current = updatePlayer(current, declaringIndex, p => ({
-        ...p,
-        discardPile: [...p.discardPile, toCardInstance(entry.card!)],
-      }));
+      current = discardSpentChainCard(current, entry, def.name);
     }
   }
 
@@ -5358,27 +5362,14 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
     && entry.card
     && entry.payload.siteUntapInstanceId) {
     const def = defById(current, entry.card.definitionId);
-    if (def) {
-      const result = applyShortEventSiteUntap(
-        current,
-        def,
-        entry.card.instanceId,
-        entry.declaredBy,
-        entry.payload.siteUntapInstanceId,
-        entry.payload.costTapCharacterId,
-      );
-      if (result.error) {
-        logDetail(`${def.name}: site-untap did not resolve — ${result.error}`);
-      } else {
-        current = result.state;
-      }
-      const declaringIndex = getPlayerIndex(current, entry.declaredBy);
-      logDetail(`${def.name}: spent event card → discard`);
-      current = updatePlayer(current, declaringIndex, p => ({
-        ...p,
-        discardPile: [...p.discardPile, toCardInstance(entry.card!)],
-      }));
-    }
+    if (def) current = settleSpentShortEventMode(current, entry, def, 'site-untap', resolveEffects, applyShortEventSiteUntap(
+      current,
+      def,
+      entry.card.instanceId,
+      entry.declaredBy,
+      entry.payload.siteUntapInstanceId,
+      entry.payload.costTapCharacterId,
+    ));
   }
 
   // A resource short-event that rolls to bring an ally into play under the
@@ -5389,27 +5380,13 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
     && entry.card
     && entry.payload.rollPlayAlly) {
     const def = defById(current, entry.card.definitionId);
-    if (def) {
-      const result = applyShortEventRollPlayAlly(
-        current,
-        def,
-        entry.card.instanceId,
-        entry.declaredBy,
-        entry.payload.costTapCharacterId,
-      );
-      if (result.error) {
-        logDetail(`${def.name}: ally roll did not resolve — ${result.error}`);
-      } else {
-        current = result.state;
-        if (result.effects) resolveEffects.push(...result.effects);
-      }
-      const declaringIndex = getPlayerIndex(current, entry.declaredBy);
-      logDetail(`${def.name}: spent event card → discard`);
-      current = updatePlayer(current, declaringIndex, p => ({
-        ...p,
-        discardPile: [...p.discardPile, toCardInstance(entry.card!)],
-      }));
-    }
+    if (def) current = settleSpentShortEventMode(current, entry, def, 'ally roll', resolveEffects, applyShortEventRollPlayAlly(
+      current,
+      def,
+      entry.card.instanceId,
+      entry.declaredBy,
+      entry.payload.costTapCharacterId,
+    ));
   }
 
   // A resource short-event that untaps a chosen item in the tapping sage's
@@ -5422,27 +5399,14 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
     && entry.card
     && entry.payload.itemUntapInstanceId) {
     const def = defById(current, entry.card.definitionId);
-    if (def) {
-      const result = applyShortEventItemUntap(
-        current,
-        def,
-        entry.card.instanceId,
-        entry.declaredBy,
-        entry.payload.itemUntapInstanceId,
-        entry.payload.costTapCharacterId,
-      );
-      if (result.error) {
-        logDetail(`${def.name}: item-untap did not resolve — ${result.error}`);
-      } else {
-        current = result.state;
-      }
-      const declaringIndex = getPlayerIndex(current, entry.declaredBy);
-      logDetail(`${def.name}: spent event card → discard`);
-      current = updatePlayer(current, declaringIndex, p => ({
-        ...p,
-        discardPile: [...p.discardPile, toCardInstance(entry.card!)],
-      }));
-    }
+    if (def) current = settleSpentShortEventMode(current, entry, def, 'item-untap', resolveEffects, applyShortEventItemUntap(
+      current,
+      def,
+      entry.card.instanceId,
+      entry.declaredBy,
+      entry.payload.itemUntapInstanceId,
+      entry.payload.costTapCharacterId,
+    ));
   }
 
   // The sweep sibling of the branch above (Wizard's River-horses tw-364, "All
@@ -5456,26 +5420,13 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
     && entry.card
     && entry.payload.discardAllInPlay) {
     const def = defById(current, entry.card.definitionId);
-    if (def) {
-      const result = applyShortEventDiscardAllInPlay(
-        current,
-        def,
-        entry.card.instanceId,
-        entry.declaredBy,
-        entry.payload.targetCharacterId,
-      );
-      if (result.error) {
-        logDetail(`${def.name}: discard-all-in-play did not resolve — ${result.error}`);
-      } else {
-        current = result.state;
-      }
-      const declaringIndex = getPlayerIndex(current, entry.declaredBy);
-      logDetail(`${def.name}: spent event card → discard`);
-      current = updatePlayer(current, declaringIndex, p => ({
-        ...p,
-        discardPile: [...p.discardPile, toCardInstance(entry.card!)],
-      }));
-    }
+    if (def) current = settleSpentShortEventMode(current, entry, def, 'discard-all-in-play', resolveEffects, applyShortEventDiscardAllInPlay(
+      current,
+      def,
+      entry.card.instanceId,
+      entry.declaredBy,
+      entry.payload.targetCharacterId,
+    ));
   }
 
   // Rolled down to the Sea (wh-29): a hazard short-event carrying a
@@ -7048,11 +6999,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
         } else {
           logDetail(`${cardNm} option "${opt.id}": check-modifier could not resolve value/scope — fizzle`);
         }
-        const declaringIndex = getPlayerIndex(current, entry.declaredBy);
-        current = updatePlayer(current, declaringIndex, p => ({
-          ...p,
-          discardPile: [...p.discardPile, toCardInstance(entry.card!)],
-        }));
+        current = discardSpentChainCard(current, entry, cardNm);
       } else if (apply.type === 'set-character-status' && apply.status !== undefined) {
         // set-character-status play-options (And Forth He Hastened td-98,
         // Halfling Strength's untap/heal tw-253, Above the Abyss as-77,
@@ -7093,11 +7040,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
             }
           }
         }
-        const declaringIndex = getPlayerIndex(current, entry.declaredBy);
-        current = updatePlayer(current, declaringIndex, p => ({
-          ...p,
-          discardPile: [...p.discardPile, toCardInstance(entry.card!)],
-        }));
+        current = discardSpentChainCard(current, entry, cardNm);
       }
     }
   }
