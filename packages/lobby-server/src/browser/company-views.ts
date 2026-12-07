@@ -15,7 +15,6 @@ import type {
   Company,
   OpponentCompanyView,
   CharacterInPlay,
-  SelectCompanyAction,
   MoveToCompanyAction,
   MergeCompaniesAction,
   OpponentInfluenceAttemptAction,
@@ -58,6 +57,7 @@ import {
   getAgentMoveActions,
   getAgentOtherActions,
 } from './company-actions.js';
+import { indexViable } from './render-utils.js';
 import { renderAgentBlock, renderOpponentAgentBlock } from './company-agent.js';
 import { addOpponentInfluenceTargets } from './company-modals.js';
 import { setTargetingInstruction } from './render.js';
@@ -302,12 +302,7 @@ export function renderAllCompaniesView(
 
   // Select-company actions (M/H / Site company selection — also targets agents,
   // and opponent companies for the rule 2.IV.6.1 forced-join choice)
-  const selectCompanyActions = new Map<string, SelectCompanyAction>();
-  for (const a of viableActions(view.legalActions)) {
-    if (a.type === 'select-company') {
-      selectCompanyActions.set(a.companyId as string, a);
-    }
-  }
+  const selectCompanyActions = indexViable(view, 'select-company', a => a.companyId as string);
 
   // Agent action maps for self agents
   const revealAgentActs = getRevealAgentActions(view);
