@@ -34,6 +34,37 @@ export function actionsOfTypeFor<K extends GameAction['type']>(
   );
 }
 
+/**
+ * Add a situation banner (a `situation-banner-row` holding a
+ * `situation-banner` with `title` and a `situation-banner-detail` line) to
+ * `parent` — appended by default, or prepended with `prepend`. `id` is set
+ * on the row so a caller can find and remove it later.
+ */
+export function appendSituationBanner(
+  parent: HTMLElement,
+  title: string,
+  detail: string,
+  options?: { prepend?: boolean; id?: string },
+): HTMLElement {
+  const row = document.createElement('div');
+  if (options?.id) row.id = options.id;
+  row.className = 'situation-banner-row';
+
+  const banner = document.createElement('div');
+  banner.className = 'situation-banner';
+  banner.textContent = title;
+
+  const detailEl = document.createElement('div');
+  detailEl.className = 'situation-banner-detail';
+  detailEl.textContent = detail;
+  banner.appendChild(detailEl);
+
+  row.appendChild(banner);
+  if (options?.prepend) parent.prepend(row);
+  else parent.appendChild(row);
+  return row;
+}
+
 /** The action variant(s) selected by action type(s) `K`. */
 type ActionOf<K extends GameAction['type']> = Extract<GameAction, { type: K }>;
 

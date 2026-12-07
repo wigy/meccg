@@ -25,7 +25,7 @@ import type {
   OpposedRollAction,
 } from '@meccg/shared';
 import { Phase, viableActions, buildInstanceLookup, isCharacterCard } from '@meccg/shared';
-import { $ } from './render-utils.js';
+import { $, appendSituationBanner } from './render-utils.js';
 import { getCorruptionCheckActions, getSupportCorruptionCheckActions } from './company-actions.js';
 import { corruptionCheckBannerText, freeCouncilPendingCheckBannerText } from './corruption-check-banner.js';
 import { opposedRollBannerText } from './opposed-roll-banner.js';
@@ -121,21 +121,7 @@ function renderCorruptionCheckBanner(
     );
   }
   if (!text) return;
-
-  const row = document.createElement('div');
-  row.className = 'situation-banner-row';
-
-  const banner = document.createElement('div');
-  banner.className = 'situation-banner';
-  banner.textContent = text.title;
-
-  const detail = document.createElement('div');
-  detail.className = 'situation-banner-detail';
-  detail.textContent = text.detail;
-  banner.appendChild(detail);
-
-  row.appendChild(banner);
-  board.appendChild(row);
+  appendSituationBanner(board, text.title, text.detail);
 }
 
 /**
@@ -147,21 +133,7 @@ function renderOpposedRollBanner(board: HTMLElement, view: PlayerView): void {
   const text = opposedRollBannerText(viableActions(view.legalActions)
     .filter((a): a is OpposedRollAction => a.type === 'opposed-roll'));
   if (!text) return;
-
-  const row = document.createElement('div');
-  row.className = 'situation-banner-row';
-
-  const banner = document.createElement('div');
-  banner.className = 'situation-banner';
-  banner.textContent = text.title;
-
-  const detail = document.createElement('div');
-  detail.className = 'situation-banner-detail';
-  detail.textContent = text.detail;
-  banner.appendChild(detail);
-
-  row.appendChild(banner);
-  board.appendChild(row);
+  appendSituationBanner(board, text.title, text.detail);
 }
 
 /**
@@ -197,20 +169,7 @@ function renderFactionInfluenceRollBanner(
   const factionDef = factionDefId ? cardPool[factionDefId as string] : undefined;
   const factionName = factionDef?.name ?? '?';
 
-  const row = document.createElement('div');
-  row.className = 'situation-banner-row';
-
-  const banner = document.createElement('div');
-  banner.className = 'situation-banner';
-  banner.textContent = `Faction Influence \u2014 ${charName} influencing ${factionName}`;
-
-  const detail = document.createElement('div');
-  detail.className = 'situation-banner-detail';
-  detail.textContent = action.explanation;
-  banner.appendChild(detail);
-
-  row.appendChild(banner);
-  board.appendChild(row);
+  appendSituationBanner(board, `Faction Influence \u2014 ${charName} influencing ${factionName}`, action.explanation);
 }
 
 /**
@@ -226,22 +185,7 @@ function renderOpponentInfluenceDefendBanner(
   const oiEval = view.legalActions.find(ea => ea.viable && ea.action.type === 'opponent-influence-defend');
   if (!oiEval || oiEval.action.type !== 'opponent-influence-defend') return;
 
-  const action = oiEval.action;
-
-  const row = document.createElement('div');
-  row.className = 'situation-banner-row';
-
-  const banner = document.createElement('div');
-  banner.className = 'situation-banner';
-  banner.textContent = 'Opponent Influence \u2014 Defend';
-
-  const detail = document.createElement('div');
-  detail.className = 'situation-banner-detail';
-  detail.textContent = action.explanation;
-  banner.appendChild(detail);
-
-  row.appendChild(banner);
-  board.appendChild(row);
+  appendSituationBanner(board, 'Opponent Influence \u2014 Defend', oiEval.action.explanation);
 }
 
 /**
@@ -293,21 +237,7 @@ function renderSelectCompanyBanner(
 ): void {
   const prompt = selectCompanyPrompt(view);
   if (!prompt) return;
-
-  const row = document.createElement('div');
-  row.className = 'situation-banner-row';
-
-  const banner = document.createElement('div');
-  banner.className = 'situation-banner';
-  banner.textContent = prompt.title;
-
-  const detail = document.createElement('div');
-  detail.className = 'situation-banner-detail';
-  detail.textContent = prompt.detail;
-  banner.appendChild(detail);
-
-  row.appendChild(banner);
-  board.appendChild(row);
+  appendSituationBanner(board, prompt.title, prompt.detail);
 }
 
 /** Phases where company views are displayed (normal play and Free Council). */
