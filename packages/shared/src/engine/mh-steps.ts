@@ -435,17 +435,11 @@ export function handleRevealNewSite(
       }
     }
   } else if (action.movementType === 'special') {
-    if (company.specialMovement === 'belegaer') {
-      // Belegaer (td-100): "The site path is [{c} {c} {c}]" — the sea
-      // crossing is treated as three coastal-sea regions for hazard keying
-      // and region-type-counting effects, even though no named region is
-      // actually traversed.
-      resolvedSitePath = [RegionType.Coastal, RegionType.Coastal, RegionType.Coastal];
-      logDetail(`Special movement (Belegaer): site path treated as [{c} {c} {c}] (3x coastal-sea)`);
-    } else if (company.specialMovement === 'named-region-crossing' && company.crossingSitePath) {
-      // Forod (td-117) and siblings: "The site path is [{w} {w} {w}]" — the
-      // crossing's region-type path is data on the granting card, generalizing
-      // Belegaer's hardcoded three-coastal-sea path above.
+    if (company.specialMovement === 'named-region-crossing' && company.crossingSitePath) {
+      // Belegaer (td-100) "[{c} {c} {c}]", Forod (td-117) and siblings
+      // "[{w} {w} {w}]": the crossing's region-type path is data on the
+      // granting card, used for hazard keying and region-type-counting effects
+      // even though no named region is actually traversed.
       resolvedSitePath = [...company.crossingSitePath];
       logDetail(`Special movement (named-region-crossing): site path treated as [${resolvedSitePath.join(' ')}]`);
     } else {
@@ -1290,17 +1284,9 @@ export function snapshotHazardLimit(
     }
   }
 
-  // Belegaer (td-100): "the hazard limit is decreased by two to a minimum of
-  // two" for the company using its sea-crossing special movement.
-  if (company.specialMovement === 'belegaer') {
-    const prev = limit;
-    limit = Math.max(2, limit - 2);
-    logDetail(`Hazard limit modified by -2 (Belegaer sea-crossing, floor 2): ${prev} → ${limit}`);
-  }
-
-  // Named-region crossing (Forod td-117, Harad td-121, Rhûn td-147): "the
-  // hazard limit is decreased by two to a minimum of two" — same shape as
-  // Belegaer above but the delta/floor are data on the granting card.
+  // Named-region crossing (Belegaer td-100, Forod td-117, Harad td-121, Rhûn
+  // td-147): "the hazard limit is decreased by two to a minimum of two" — the
+  // delta/floor are data on the granting card.
   if (company.specialMovement === 'named-region-crossing' && company.crossingHazardLimitDelta !== undefined) {
     const prev = limit;
     const floor = company.crossingHazardLimitFloor ?? 0;
