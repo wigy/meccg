@@ -10,8 +10,8 @@ export PATH="$HOME/.local/bin:$PATH"
 
 if [ $# -ge 1 ] && { [ "$1" = "-h" ] || [ "$1" = "--help" ]; }; then
   cat <<'EOF'
-Usage: bin/pr-check [--once] [--interval <secs>]
-       bin/pr-check <pr-number> [<pr-number>...]
+Usage: bin/pr-check [--once] [--interval <secs>] [--no-merge]
+       bin/pr-check [--no-merge] <pr-number> [<pr-number>...]
 
 Open-PR maintenance worker. This used to be the --pr-check half of bin/run-ai;
 it now runs on its own so PR upkeep and request handling can be started,
@@ -28,6 +28,18 @@ stopped and scheduled independently. Each pass does two sweeps:
    byte-identical to one that was genuinely unfixable — skipping on identical
    state alone would blacklist a still-broken PR for the worker's whole life.
    The fix agent's output is kept in ~/.meccg/logs/ai-pr-raw.log.
+
+   AUTO-MERGE (on unless --no-merge). A PR that needs no fixing is merged
+   (merge commit) when ALL of these hold: it targets master, is not a draft,
+   GitHub reports it MERGEABLE, it has no comments or reviews with a body, no
+   review asks for changes, and every CI check on its head commit finished
+   green (a PR with no checks at all, e.g. a stacked PR, is never merged).
+   CI only proves anything about the code it ran on, so the head must also
+   already contain current master. A green PR that is behind master gets
+   master merged into it via GitHub's update-branch (never a rebase), which
+   re-runs CI; it is merged on a later pass once that run is green. Only one
+   such update is in flight at a time, oldest PR first, so a queue of PRs is
+   merged one by one, each tested against everything merged before it.
 
 2. FINALIZE SWEEP. 'processed' ai-inbox messages (work whose handler opened a
    PR and parked the requestor's reply) are resolved from their PR's outcome:
@@ -49,7 +61,10 @@ needs attention while the tree is in use (or dirty) is deferred to the next
 pass without burning one of its retries. pr-check never discards leftovers it
 did not create: it refuses to run the fixer on a dirty tree.
 
-On startup it preflight-checks the headless claude OAuth token exactly like
+On startup (except in named-PR mode) it first checks that the lobby answers
+an authenticated /api/system/ai-requests call, and exits with code 4 if it does not
+(wrong MECCG_LOBBY_URL or MECCG_MASTER_KEY); otherwise merged PRs would never
+have their review-requests closed. It then preflight-checks the headless claude OAuth token exactly like
 run-ai: in loop mode an unusable token is waited out on the idle-backoff
 schedule (drop a valid token in and the worker resumes by itself); in --once
 and named-PR mode it fails fast with exit 4, since a human is watching.
@@ -65,6 +80,7 @@ Arguments:
 Options:
   --once          Do a single pass (both sweeps) and exit.
   --interval <s>  Seconds to sleep between passes in loop mode (default 300).
+  --no-merge      Never merge PRs or update their branches; only fix them.
   -h, --help      Show this help message.
 
 Environment:
@@ -83,11 +99,13 @@ EOF
 fi
 
 ONCE=0
+AUTO_MERGE=1
 INTERVAL=300
 PR_NUMBERS=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --once) ONCE=1; shift ;;
+    --no-merge) AUTO_MERGE=0; shift ;;
     --interval)
       INTERVAL="${2:-}"
       if ! [[ "$INTERVAL" =~ ^[0-9]+$ ]] || [ "$INTERVAL" -lt 1 ]; then
@@ -384,6 +402,40 @@ idle_backoff() {
   fi
 }
 
+# Refuse to start unless the lobby answers an authenticated finalize call.
+# Both settings have quiet defaults (localhost:8080, the local secrets.json
+# key), so a worker launched from a shell missing MECCG_LOBBY_URL /
+# MECCG_MASTER_KEY used to run for weeks logging "lobby unreachable" every pass
+# while merged PRs never got their review-requests closed or replies sent.
+# The PR sweep itself would keep working, which made the breakage easy to miss.
+# Named-PR mode skips the finalize sweep, so it does not need the lobby.
+preflight_lobby() {
+  local key code
+  key=$(master_key) || return 1
+  echo "[pr-check] Checking lobby at $BASE_URL ..." | tee -a "$LOG_FILE"
+  # The curl wrapper retries connection-class failures for about a minute, so
+  # a lobby that is only restarting does not block startup.
+  code=$(curl -s -o /dev/null -w '%{http_code}' "$BASE_URL/api/system/ai-requests" \
+    -H "Authorization: Bearer $key") || code="000"
+  case "$code" in
+    200)
+      echo "[pr-check] Lobby OK." | tee -a "$LOG_FILE"
+      return 0 ;;
+    000)
+      echo "[pr-check] ERROR: lobby at $BASE_URL is unreachable. Set MECCG_LOBBY_URL to the lobby the AI workers use (e.g. the one bin/run-ai has)." | tee -a "$LOG_FILE" >&2 ;;
+    401|403)
+      echo "[pr-check] ERROR: lobby at $BASE_URL rejected the master key (HTTP $code). Set MECCG_MASTER_KEY to that lobby's key." | tee -a "$LOG_FILE" >&2 ;;
+    *)
+      echo "[pr-check] ERROR: lobby at $BASE_URL answered HTTP $code to /api/system/ai-requests." | tee -a "$LOG_FILE" >&2 ;;
+  esac
+  return 1
+}
+
+if [ "${#PR_NUMBERS[@]}" -eq 0 ] && ! preflight_lobby; then
+  echo "=== pr-check refusing to start at $(date -Iseconds): the finalize sweep cannot reach the lobby. ===" | tee -a "$LOG_FILE" >&2
+  exit 4
+fi
+
 if ! preflight_token; then
   # --once and named-PR runs are operator-driven and finite: waiting hours for
   # a token only a human can fix would just hang the terminal. Fail fast.
@@ -498,6 +550,88 @@ run_pr_fix() {
 # PR is logged and skipped so the worker keeps running. Returns non-zero only
 # when a NAMED PR could not be handled (listing failed, fixer got no terminal
 # result, or the PR was deferred); the unattended loop ignores the code.
+# ---------------------------------------------------------------------------
+# Auto-merge
+# ---------------------------------------------------------------------------
+# The PR whose branch we last asked GitHub to update with master, and whose
+# fresh CI run is therefore still to come. While it is open and its CI has not
+# finished, no other branch is updated: updating every behind PR after each
+# merge would re-run CI on all of them, and all but one of those runs would be
+# stale again as soon as the next PR merges.
+UPDATE_IN_FLIGHT=""
+
+# Overall CI verdict of a `gh pr view --json statusCheckRollup` document:
+# NONE (no checks at all), PENDING (something still queued or running),
+# SUCCESS (everything finished SUCCESS/NEUTRAL/SKIPPED) or FAILED.
+ci_verdict() {
+  jq -r '[.statusCheckRollup[]? | (.conclusion // .state // "")] as $c
+    | if ($c | length) == 0 then "NONE"
+      elif any($c[]; . == "" or . == "PENDING" or . == "EXPECTED" or . == "QUEUED" or . == "IN_PROGRESS") then "PENDING"
+      elif all($c[]; . == "SUCCESS" or . == "NEUTRAL" or . == "SKIPPED") then "SUCCESS"
+      else "FAILED" end' <<<"$1" 2>/dev/null || echo FAILED
+}
+
+# Merge PR $1 if it is green and current with master, or bring it current.
+#   $1=PR number  $2=gh pr view JSON  $3=mergeable state  $4=owner/repo
+# Returns 1 only when a merge or branch update was attempted and failed.
+try_auto_merge() {
+  local n="$1" detail="$2" mergeable="$3" repo="$4"
+  local head_oid draft base review ci behind
+  head_oid=$(jq -r '.headRefOid // ""' <<<"$detail")
+  draft=$(jq -r '.isDraft // false' <<<"$detail")
+  base=$(jq -r '.baseRefName // ""' <<<"$detail")
+  review=$(jq -r '.reviewDecision // ""' <<<"$detail")
+
+  if [ "$mergeable" != "MERGEABLE" ] || [ "$draft" = "true" ] || [ "$base" != "master" ] \
+    || [ "$review" = "CHANGES_REQUESTED" ] || [ -z "$head_oid" ] || [ -z "$repo" ]; then
+    return 0
+  fi
+  ci=$(ci_verdict "$detail")
+  if [ "$ci" != "SUCCESS" ]; then
+    [ "$ci" = "NONE" ] && echo "=== PR #$n has no CI checks; not auto-merging ===" | tee -a "$LOG_FILE"
+    return 0
+  fi
+
+  # Green CI only vouches for master as the branch last saw it. Anything merged
+  # since could clash semantically without a textual conflict.
+  if ! behind=$(gh api "repos/$repo/compare/master...$head_oid" -q '.behind_by' 2>/dev/null); then
+    echo "=== PR #$n: could not compare with master (gh); not merging this pass ===" | tee -a "$LOG_FILE"
+    return 0
+  fi
+
+  if [ "$behind" = "0" ]; then
+    echo "=== PR #$n is green and up to date with master; merging at $(date -Iseconds) ===" | tee -a "$LOG_FILE"
+    # --match-head-commit: if someone pushed since we looked, do not merge
+    # code CI has not seen.
+    if gh pr merge "$n" --merge --match-head-commit "$head_oid" >>"$LOG_FILE" 2>&1; then
+      echo "=== PR #$n merged ===" | tee -a "$LOG_FILE"
+      [ "$UPDATE_IN_FLIGHT" = "$n" ] && UPDATE_IN_FLIGHT=""
+      return 0
+    fi
+    echo "=== WARNING: merging PR #$n failed; will retry next pass ===" | tee -a "$LOG_FILE"
+    return 1
+  fi
+
+  # Behind master: let GitHub merge master into the branch, then wait for CI.
+  if [ -n "$UPDATE_IN_FLIGHT" ] && [ "$UPDATE_IN_FLIGHT" != "$n" ]; then
+    local other
+    if other=$(gh pr view "$UPDATE_IN_FLIGHT" --json state,statusCheckRollup 2>/dev/null) \
+      && [ "$(jq -r '.state' <<<"$other")" = "OPEN" ] \
+      && case "$(ci_verdict "$other")" in PENDING|NONE) true ;; *) false ;; esac; then
+      # NONE too: right after an update the new head has no checks yet.
+      return 0
+    fi
+    UPDATE_IN_FLIGHT=""
+  fi
+  echo "=== PR #$n is green but $behind commit(s) behind master; updating its branch (CI will re-run) ===" | tee -a "$LOG_FILE"
+  if gh api -X PUT "repos/$repo/pulls/$n/update-branch" -f expected_head_sha="$head_oid" >>"$LOG_FILE" 2>&1; then
+    UPDATE_IN_FLIGHT="$n"
+    return 0
+  fi
+  echo "=== WARNING: updating PR #$n's branch failed; will retry next pass ===" | tee -a "$LOG_FILE"
+  return 1
+}
+
 sweep_open_prs() {
   local prs rc=0
   if [ $# -gt 0 ]; then
@@ -546,7 +680,7 @@ sweep_open_prs() {
     # Per-PR detail: mergeable state, review decision, comment/review counts
     # and CI rollup. A gh hiccup on one PR just skips that PR.
     local detail mergeable review_decision issue_comments review_bodies head_oid failed_ci
-    if ! detail=$(gh pr view "$n" --json mergeable,reviewDecision,comments,reviews,headRefOid,statusCheckRollup 2>/dev/null); then
+    if ! detail=$(gh pr view "$n" --json mergeable,reviewDecision,comments,reviews,headRefOid,statusCheckRollup,isDraft,baseRefName 2>/dev/null); then
       echo "=== PR #$n unreadable (gh); skipping this pass ===" | tee -a "$LOG_FILE"
       [ $# -gt 0 ] && rc=1
       continue
@@ -599,9 +733,13 @@ sweep_open_prs() {
       has_conflict=1
     fi
 
-    # Nothing to do: no conflict, no comments, no failed CI.
+    # Nothing to fix: no conflict, no comments, no failed CI. Such a PR is the
+    # auto-merge candidate.
     if [ "$has_conflict" -eq 0 ] && [ "$total_comments" -eq 0 ] && [ "$failed_ci" -eq 0 ]; then
       [ $# -gt 0 ] && echo "=== PR #$n is healthy (no conflict, no comments, no failed CI) ===" | tee -a "$LOG_FILE"
+      if [ "$AUTO_MERGE" -eq 1 ]; then
+        try_auto_merge "$n" "$detail" "$mergeable" "$repo" || { [ $# -gt 0 ] && rc=1; }
+      fi
       continue
     fi
 
@@ -673,7 +811,7 @@ sweep_open_prs() {
     if [ "$new_head" = "$head_oid" ] && [ "${PR_FIX_ATTEMPTS[$n]}" -ge "$MAX_PR_FIX_ATTEMPTS" ]; then
       echo "=== GIVING UP on PR #$n after ${PR_FIX_ATTEMPTS[$n]} attempts (still conflict=$has_conflict, comments=$total_comments, failed-ci=$failed_ci); needs a human. See $LOG_DIR/ai-pr-raw.log ===" | tee -a "$LOG_FILE"
     fi
-  done < <(jq -r '.[] | "\(.number)\t\(.url)"' <<<"$prs")
+  done < <(jq -r 'sort_by(.number) | .[] | "\(.number)\t\(.url)"' <<<"$prs")
 
   return "$rc"
 }
