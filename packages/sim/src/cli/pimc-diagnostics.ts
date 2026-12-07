@@ -28,8 +28,7 @@ import { forwardActions } from '../ai/regress.js';
 import { computeLegalActions, reduce } from '@meccg/shared';
 import type { GameState, PlayerId, GameAction } from '@meccg/shared';
 import { playGame } from '../runner.js';
-import { loadDeck, listApprovedDecks } from '../decks.js';
-import type { LoadedDeck } from '../decks.js';
+import { cachedDeckLoader, listApprovedDecks } from '../decks.js';
 import { rotationPairs, deckPairForSeed } from '../deck-rotation.js';
 import { rollout } from '../search/rollout.js';
 import { createRolloutPolicy } from '../search/rollout-policy.js';
@@ -59,15 +58,7 @@ const pool = poolFlag === 'train' || poolFlag === 'held-out'
   ? poolFlag
   : poolFlag.split(',').map(id => id.trim()).filter(id => id.length > 0);
 const deckPairs = rotationPairs(pool, listApprovedDecks().map(d => d.id));
-const deckCache = new Map<string, LoadedDeck>();
-const deck = (id: string): LoadedDeck => {
-  let loaded = deckCache.get(id);
-  if (!loaded) {
-    loaded = loadDeck(id);
-    deckCache.set(id, loaded);
-  }
-  return loaded;
-};
+const deck = cachedDeckLoader();
 
 const cardPool = loadCardPool();
 const policy = createRolloutPolicy({ kind: 'sample', epsilon: policyEps }, cardPool);
