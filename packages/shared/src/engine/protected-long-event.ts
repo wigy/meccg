@@ -26,7 +26,7 @@
  */
 import type { CardInPlay, CardInstanceId, GameState } from '../index.js';
 import { logDetail } from './legal-actions/log.js';
-import { discardCardsInPlayWhere, toCardInstance, updatePlayer } from './reducer-utils.js';
+import { discardEventCard, discardCardsInPlayWhere } from './reducer-utils.js';
 
 /**
  * True iff some in-play card in `cardsInPlay` is attached to `candidateId` via
@@ -75,11 +75,7 @@ export function sweepProtectedLongEventCascade(prev: GameState, next: GameState)
       const targetCard = result.players[pi].cardsInPlay[targetIdx];
       const def = result.cardPool[targetCard.definitionId];
       logDetail(`long-event protection: discarding "${def?.name ?? (targetId as string)}" — protector ${card.instanceId as string} left play`);
-      result = updatePlayer(result, pi, p => ({
-        ...p,
-        cardsInPlay: p.cardsInPlay.filter(c => c.instanceId !== targetId),
-        discardPile: [...p.discardPile, toCardInstance(targetCard)],
-      }));
+      result = discardEventCard(result, targetId, pi);
     }
   }
   return result;
