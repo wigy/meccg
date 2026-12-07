@@ -556,8 +556,28 @@ export function renderCompanyBlock(
 
   const titleChar = titleCharacterOf(company, charMap, cardPool);
 
+  /** A clickable card's highlight class and click handler. */
+  type CardClick = { cls: string; handler: (e: Event) => void };
+  /** Click descriptor whose handler stops propagation, then runs `fn` (if any). */
+  const click = (cls: string, fn?: (e: Event) => void): CardClick => ({
+    cls,
+    handler: (e) => {
+      e.stopPropagation();
+      fn?.(e);
+    },
+  });
+  /** Click descriptor that dispatches `action` directly. */
+  const dispatch = (cls: string, action: GameAction): CardClick =>
+    click(cls, () => options!.onAction!(action));
+  /** Click descriptor that opens the character action tooltip for `charInstId`. */
+  const charTooltip = (cls: string, charInstId: CardInstanceId): CardClick =>
+    click(cls, (e) => showCharacterActionTooltip(e.target as HTMLElement, charInstId, cardPool, {
+      ...options!,
+      companyId: company.id,
+    }));
+
   /** Build the influence click handler for a character, if applicable. */
-  const buildInfluenceClick = (charInstId: CardInstanceId): { cls: string; handler: (e: Event) => void } | undefined => {
+  const buildInfluenceClick = (charInstId: CardInstanceId): CardClick | undefined => {
     if (!options?.influenceActions || !options.onAction) return undefined;
     const onAction = options.onAction;
     const actions = options.influenceActions.get(charInstId as string);
@@ -570,27 +590,19 @@ export function renderCompanyBlock(
           && a.controlledBy === charInstId,
       ) as MoveToInfluenceAction | undefined;
       if (targetAction) {
-        return {
-          cls: 'company-card--influence-target',
-          handler: (e) => {
-            e.stopPropagation();
-            setInfluenceMoveSourceId(null);
-            setTargetingInstruction(null);
-            onAction(targetAction);
-          },
-        };
+        return click('company-card--influence-target', () => {
+          setInfluenceMoveSourceId(null);
+          setTargetingInstruction(null);
+          onAction(targetAction);
+        });
       }
       // Source character itself — clicking again deselects
       if (charInstId === influenceMoveSourceId) {
-        return {
-          cls: 'company-card--influence-selected',
-          handler: (e) => {
-            e.stopPropagation();
-            setInfluenceMoveSourceId(null);
-            setTargetingInstruction(null);
-            rerender();
-          },
-        };
+        return click('company-card--influence-selected', () => {
+          setInfluenceMoveSourceId(null);
+          setTargetingInstruction(null);
+          rerender();
+        });
       }
       return undefined;
     }
@@ -600,7 +612,7 @@ export function renderCompanyBlock(
       // action tooltip can show why each reassignment is not allowed.
       const blocked = options.blockedInfluenceActions?.get(charInstId as string);
       if (!blocked || blocked.length === 0) return undefined;
-      return { cls: '', handler: (e) => { e.stopPropagation(); } };
+      return click('');
     }
 
     // All actions are regress — still clickable but no glow
@@ -611,29 +623,19 @@ export function renderCompanyBlock(
       // Single option: move to GI — mark as available but don't auto-execute.
       // The tooltip (shown by buildCombinedClick) will let the user confirm.
       const action = actions[0];
-      return {
-        cls,
-        handler: (e) => {
-          e.stopPropagation();
-          onAction(action);
-        },
-      };
+      return dispatch(cls, action);
     }
 
     // Multiple options (or to-DI): enter targeting mode
-    return {
-      cls,
-      handler: (e) => {
-        e.stopPropagation();
-        setInfluenceMoveSourceId(charInstId);
-        const sourceDefId = cachedInstanceLookup(charInstId);
-        const sourceName = sourceDefId ? cardPool[sourceDefId as string]?.name : undefined;
-        setTargetingInstruction(
-          `Click a highlighted character to reassign ${sourceName ?? 'character'} influence`,
-        );
-        rerender();
-      },
-    };
+    return click(cls, () => {
+      setInfluenceMoveSourceId(charInstId);
+      const sourceDefId = cachedInstanceLookup(charInstId);
+      const sourceName = sourceDefId ? cardPool[sourceDefId as string]?.name : undefined;
+      setTargetingInstruction(
+        `Click a highlighted character to reassign ${sourceName ?? 'character'} influence`,
+      );
+      rerender();
+    });
   };
 
   /**
@@ -655,38 +657,34 @@ export function renderCompanyBlock(
    * {@link buildHazardClick} (allies/hazards) so both surfaces answer the
    * same "does the selected card target this instance?" question.
    */
-  const buildTargetingModeClick = (instId: CardInstanceId): { cls: string; handler: (e: Event) => void } | undefined => {
+  const buildTargetingModeClick = (instId: CardInstanceId): CardClick | undefined => {
     for (const mode of CHARACTER_TARGETING_MODES) {
       const selected = mode.slot.get();
       if (!selected) continue;
       const matches = mode.find(viableActions(view.legalActions), selected, instId);
       if (matches.length === 0) return undefined;
-      return {
-        cls: 'company-card--influence-target',
-        handler: (e) => {
-          e.stopPropagation();
-          // A single match fires immediately. Several (plain vs. leader-control
-          // faction influence, e.g. Stone Trolls le-288) require a choice — show
-          // a tooltip menu so the player can place the faction under the
-          // Orc/Troll leader's control instead of always tapping the site.
-          if (matches.length === 1) {
-            mode.slot.clear();
-            options?.onAction?.(matches[0]);
-            return;
-          }
-          showTooltipMenu(
-            e.target as HTMLElement,
-            matches.map(action => ({
-              label: mode.label?.(action, characterName) ?? action.type,
-              onClick: () => {
-                mode.slot.clear();
-                options?.onAction?.(action);
-              },
-            })),
-            { placement: 'auto' },
-          );
-        },
-      };
+      return click('company-card--influence-target', (e) => {
+        // A single match fires immediately. Several (plain vs. leader-control
+        // faction influence, e.g. Stone Trolls le-288) require a choice — show
+        // a tooltip menu so the player can place the faction under the
+        // Orc/Troll leader's control instead of always tapping the site.
+        if (matches.length === 1) {
+          mode.slot.clear();
+          options?.onAction?.(matches[0]);
+          return;
+        }
+        showTooltipMenu(
+          e.target as HTMLElement,
+          matches.map(action => ({
+            label: mode.label?.(action, characterName) ?? action.type,
+            onClick: () => {
+              mode.slot.clear();
+              options?.onAction?.(action);
+            },
+          })),
+          { placement: 'auto' },
+        );
+      });
     }
     return undefined;
   };
@@ -695,7 +693,7 @@ export function renderCompanyBlock(
    * Discard-target short event: highlight and click the target card. Shared by
    * items and hazards since a discard-target short event can name either.
    */
-  const buildDiscardTargetClick = (instId: CardInstanceId): { cls: string; handler: (e: Event) => void } | undefined => {
+  const buildDiscardTargetClick = (instId: CardInstanceId): CardClick | undefined => {
     const selectedSE = shortEventSlot.get();
     if (!selectedSE || !options?.onAction) return undefined;
     const seAction = viableActions(view.legalActions).find(
@@ -704,14 +702,10 @@ export function renderCompanyBlock(
         && a.discardTargetInstanceId === instId,
     );
     if (!seAction) return undefined;
-    return {
-      cls: 'company-card--influence-target',
-      handler: (e) => {
-        e.stopPropagation();
-        shortEventSlot.clear();
-        options.onAction!(seAction);
-      },
-    };
+    return click('company-card--influence-target', () => {
+      shortEventSlot.clear();
+      options.onAction!(seAction);
+    });
   };
 
   /**
@@ -722,7 +716,7 @@ export function renderCompanyBlock(
    * transferable and grants untap-bearer / extra-region-movement) — all
    * options are merged into one menu so none is silently hidden behind another.
    */
-  const buildItemClick = (itemInstId: CardInstanceId, charInstId: CardInstanceId): { cls: string; handler: (e: Event) => void } | undefined => {
+  const buildItemClick = (itemInstId: CardInstanceId, charInstId: CardInstanceId): CardClick | undefined => {
     const discardClick = buildDiscardTargetClick(itemInstId);
     if (discardClick) return discardClick;
 
@@ -737,31 +731,23 @@ export function renderCompanyBlock(
     if (forcedDiscardAction) {
       const itemDefId = cachedInstanceLookup(itemInstId);
       const itemName = itemDefId ? cardPool[itemDefId as string]?.name : undefined;
-      return {
-        cls: 'company-card--transfer-source',
-        handler: (e) => {
-          e.stopPropagation();
-          void showConfirm(`Discard ${itemName ?? 'this item'}?`).then(ok => {
-            if (ok) onAction(forcedDiscardAction);
-          });
-        },
-      };
+      return click('company-card--transfer-source', () => {
+        void showConfirm(`Discard ${itemName ?? 'this item'}?`).then(ok => {
+          if (ok) onAction(forcedDiscardAction);
+        });
+      });
     }
 
     if (transferItemSourceId) {
       // We're in targeting mode — clicking a character card is the target, not items
       // Items during targeting mode: the selected item gets a green highlight
       if (itemInstId === transferItemSourceId) {
-        return {
-          cls: 'company-card--transfer-selected',
-          handler: (e) => {
-            e.stopPropagation();
-            setTransferItemSourceId(null);
-            setTransferItemFromCharId(null);
-            setTargetingInstruction(null);
-            rerender();
-          },
-        };
+        return click('company-card--transfer-selected', () => {
+          setTransferItemSourceId(null);
+          setTransferItemFromCharId(null);
+          setTargetingInstruction(null);
+          rerender();
+        });
       }
       return undefined;
     }
@@ -800,13 +786,9 @@ export function renderCompanyBlock(
         ...(hasStore ? [{ label: 'Store at site', onClick: () => onAction(storeAction) }] : []),
         ...(transferActions.length > 0 ? [{ label: `Transfer ${itemName ?? 'item'}`, onClick: enterTransferMode }] : []),
       ];
-      return {
-        cls: 'company-card--transfer-source',
-        handler: (e) => {
-          e.stopPropagation();
-          showTooltipMenu(e.currentTarget as HTMLElement, menuItems, { placement: 'auto' });
-        },
-      };
+      return click('company-card--transfer-source', (e) => {
+        showTooltipMenu(e.currentTarget as HTMLElement, menuItems, { placement: 'auto' });
+      });
     }
 
     // Only a granted action is available — commit it directly, unless its
@@ -816,20 +798,16 @@ export function renderCompanyBlock(
     if (resolution.kind === 'granted') {
       const action = resolution.action;
       const needsConfirm = isSelfDiscardGrantedAction(action, cardPool);
-      return {
-        cls: 'company-card--transfer-source',
-        handler: (e) => {
-          e.stopPropagation();
-          if (!needsConfirm) {
-            onAction(action);
-            return;
-          }
-          const actionLabel = GRANTED_ACTION_LABELS[action.actionId] ?? action.actionId;
-          void showConfirm(`Discard ${itemName ?? 'this card'} (${actionLabel})?`).then(ok => {
-            if (ok) onAction(action);
-          });
-        },
-      };
+      return click('company-card--transfer-source', () => {
+        if (!needsConfirm) {
+          onAction(action);
+          return;
+        }
+        const actionLabel = GRANTED_ACTION_LABELS[action.actionId] ?? action.actionId;
+        void showConfirm(`Discard ${itemName ?? 'this card'} (${actionLabel})?`).then(ok => {
+          if (ok) onAction(action);
+        });
+      });
     }
 
     // Only storing is available — a misclick would remove the item from play
@@ -837,32 +815,22 @@ export function renderCompanyBlock(
     // (bug report e05a8c55854c7e12: store-item fired instantly on click).
     if (resolution.kind === 'store') {
       const action = resolution.action;
-      return {
-        cls: 'company-card--transfer-source',
-        handler: (e) => {
-          e.stopPropagation();
-          void showConfirm(`Store ${itemName ?? 'this item'} at this site?`).then(ok => {
-            if (ok) onAction(action);
-          });
-        },
-      };
+      return click('company-card--transfer-source', () => {
+        void showConfirm(`Store ${itemName ?? 'this item'} at this site?`).then(ok => {
+          if (ok) onAction(action);
+        });
+      });
     }
 
     // Only transferring is available — always enter targeting mode, even with a
     // single target, so the player confirms explicitly.
     const allRegress = transferActions.every(a => a.regress);
     const cls = allRegress ? '' : 'company-card--transfer-source';
-    return {
-      cls,
-      handler: (e) => {
-        e.stopPropagation();
-        enterTransferMode();
-      },
-    };
+    return click(cls, enterTransferMode);
   };
 
   /** Build click handler for cards with granted actions (hazards, or bearer-less in-play cards), or for allies eligible as a "skill only" card target (e.g. Stealth tapping a scout ally). */
-  const buildHazardClick = (instId: CardInstanceId): { cls: string; handler: (e: Event) => void } | undefined => {
+  const buildHazardClick = (instId: CardInstanceId): CardClick | undefined => {
     // Discard-target short events (The Cock Crows, Marvels Told, ...) name a
     // hazard's own instance id via `discardTargetInstanceId`, never via
     // `targetScoutInstanceId` — so this must be checked before
@@ -889,15 +857,8 @@ export function renderCompanyBlock(
     const runHomeAction = viableActions(view.legalActions).find(
       (a): a is RunHomeAction => a.type === 'run-home' && a.allyInstanceId === instId,
     );
-    const runHomeOnAction = options?.onAction;
-    if (runHomeAction && runHomeOnAction) {
-      return {
-        cls: 'company-card--transfer-source',
-        handler: (e) => {
-          e.stopPropagation();
-          runHomeOnAction(runHomeAction);
-        },
-      };
+    if (runHomeAction && options?.onAction) {
+      return dispatch('company-card--transfer-source', runHomeAction);
     }
 
     if (!options?.onAction || !options.grantedActions) return undefined;
@@ -905,26 +866,16 @@ export function renderCompanyBlock(
     if (!actions || actions.length === 0) return undefined;
     const onAction = options.onAction;
     if (actions.length === 1) {
-      return {
-        cls: 'company-card--transfer-source',
-        handler: (e) => {
-          e.stopPropagation();
-          onAction(actions[0]);
-        },
-      };
+      return dispatch('company-card--transfer-source', actions[0]);
     }
-    return {
-      cls: 'company-card--transfer-source',
-      handler: (e) => {
-        e.stopPropagation();
-        const anchor = e.currentTarget as HTMLElement;
-        showGrantedActionTooltip(anchor, actions, onAction);
-      },
-    };
+    return click('company-card--transfer-source', (e) => {
+      const anchor = e.currentTarget as HTMLElement;
+      showGrantedActionTooltip(anchor, actions, onAction);
+    });
   };
 
   /** Build the character click handler for transfer targeting, if applicable. */
-  const buildTransferTargetClick = (charInstId: CardInstanceId): { cls: string; handler: (e: Event) => void } | undefined => {
+  const buildTransferTargetClick = (charInstId: CardInstanceId): CardClick | undefined => {
     if (!transferItemSourceId || !transferItemFromCharId || !options?.onAction) return undefined;
     const onAction = options.onAction;
 
@@ -937,36 +888,28 @@ export function renderCompanyBlock(
     ) as TransferItemAction | undefined;
 
     if (targetAction) {
-      return {
-        cls: 'company-card--transfer-target',
-        handler: (e) => {
-          e.stopPropagation();
-          setTransferItemSourceId(null);
-          setTransferItemFromCharId(null);
-          setTargetingInstruction(null);
-          onAction(targetAction);
-        },
-      };
+      return click('company-card--transfer-target', () => {
+        setTransferItemSourceId(null);
+        setTransferItemFromCharId(null);
+        setTargetingInstruction(null);
+        onAction(targetAction);
+      });
     }
     return undefined;
   };
 
   /** Build click handler for split/move-company actions on a character. */
-  const buildCompanyMoveClick = (charInstId: CardInstanceId): { cls: string; handler: (e: Event) => void } | undefined => {
+  const buildCompanyMoveClick = (charInstId: CardInstanceId): CardClick | undefined => {
     if (!options?.onAction) return undefined;
 
     // In company-move targeting mode, this character is the source — clicking deselects
     if (companyMoveSourceId === charInstId) {
-      return {
-        cls: 'company-card--influence-selected',
-        handler: (e) => {
-          e.stopPropagation();
-          setCompanyMoveSourceId(null);
-          setCompanyMoveSourceCompanyId(null);
-          setTargetingInstruction(null);
-          rerender();
-        },
-      };
+      return click('company-card--influence-selected', () => {
+        setCompanyMoveSourceId(null);
+        setCompanyMoveSourceCompanyId(null);
+        setTargetingInstruction(null);
+        rerender();
+      });
     }
 
     const splitAction = options.splitActions?.get(charInstId as string);
@@ -980,16 +923,7 @@ export function renderCompanyBlock(
     const cls = allRegress ? '' : 'company-card--influence-source';
 
     // Always show tooltip menu for character actions
-    return {
-      cls,
-      handler: (e) => {
-        e.stopPropagation();
-        showCharacterActionTooltip(e.target as HTMLElement, charInstId, cardPool, {
-          ...options,
-          companyId: company.id,
-        });
-      },
-    };
+    return charTooltip(cls, charInstId);
   };
 
   /** Check if a character is the title character of this company. */
@@ -1004,7 +938,7 @@ export function renderCompanyBlock(
   };
 
   /** Combine all character click handlers into one: if one action type, take it; if multiple, show tooltip. */
-  const buildCombinedClick = (charInstId: CardInstanceId): { cls: string; handler: (e: Event) => void } | undefined => {
+  const buildCombinedClick = (charInstId: CardInstanceId): CardClick | undefined => {
     // A selected hand/in-play card looking for a character target takes
     // priority over everything else: the character is clickable only when a
     // viable action targets it with the selected card.
@@ -1016,14 +950,10 @@ export function renderCompanyBlock(
     const selectedOppInfluencer = opponentInfluenceSlot.get();
     if (selectedOppInfluencer) {
       if (selectedOppInfluencer === charInstId) {
-        return {
-          cls: 'company-card--influence-selected',
-          handler: (e) => {
-            e.stopPropagation();
-            opponentInfluenceSlot.clear();
-            rerender();
-          },
-        };
+        return click('company-card--influence-selected', () => {
+          opponentInfluenceSlot.clear();
+          rerender();
+        });
       }
       // Other own characters are not clickable during opponent targeting
       return undefined;
@@ -1090,121 +1020,65 @@ export function renderCompanyBlock(
         || (ccAction ? 'company-card--influence-source' : '')
         || (hasBurglary ? 'company-card--influence-source' : '')
         || (hasGrantedActions ? 'company-card--transfer-source' : '');
-      return {
-        cls,
-        handler: (e) => {
-          e.stopPropagation();
-          showCharacterActionTooltip(e.target as HTMLElement, charInstId, cardPool, {
-            ...options!,
-            companyId: company.id,
-          });
-        },
-      };
+      return charTooltip(cls, charInstId);
     }
 
     // Single type: opponent influence — enter targeting mode to select opponent's card
     if (hasOppInfluence) {
       const charDefId = cachedInstanceLookup(charInstId);
       const charName = charDefId ? cardPool[charDefId as string]?.name : undefined;
-      return {
-        cls: 'company-card--influence-source',
-        handler: (e) => {
-          e.stopPropagation();
-          opponentInfluenceSlot.set(charInstId);
-          setTargetingInstruction(
-            `Click an opponent's card to attempt influence with ${charName ?? 'character'}`,
-          );
-          // Switch to all-companies view so opponent cards are visible
-          switchToAllCompanies();
-          rerender();
-        },
-      };
+      return click('company-card--influence-source', () => {
+        opponentInfluenceSlot.set(charInstId);
+        setTargetingInstruction(
+          `Click an opponent's card to attempt influence with ${charName ?? 'character'}`,
+        );
+        // Switch to all-companies view so opponent cards are visible
+        switchToAllCompanies();
+        rerender();
+      });
     }
 
     // Single type: merge only — enter merge flow directly
     if (mergeActionsForChar) {
-      return {
-        cls: mergeCls,
-        handler: (e) => {
-          e.stopPropagation();
-          if (mergeActionsForChar.length === 1) {
-            options!.onAction!(mergeActionsForChar[0]);
-          } else {
-            setMergeSourceCompanyId(company.id);
-            setTargetingInstruction('Click a company to join into');
-            switchToAllCompanies();
-            rerender();
-          }
-        },
-      };
+      return click(mergeCls, () => {
+        if (mergeActionsForChar.length === 1) {
+          options!.onAction!(mergeActionsForChar[0]);
+        } else {
+          setMergeSourceCompanyId(company.id);
+          setTargetingInstruction('Click a company to join into');
+          switchToAllCompanies();
+          rerender();
+        }
+      });
     }
 
     // Single type: sideboard access — if only one intent, execute directly; otherwise show tooltip
     if (hasSideboard) {
       if (sideboardIntents.length === 1) {
-        return {
-          cls: 'company-card--influence-source',
-          handler: (e) => {
-            e.stopPropagation();
-            options!.onAction!(sideboardIntents[0]);
-          },
-        };
+        return dispatch('company-card--influence-source', sideboardIntents[0]);
       }
-      return {
-        cls: 'company-card--influence-source',
-        handler: (e) => {
-          e.stopPropagation();
-          showCharacterActionTooltip(e.target as HTMLElement, charInstId, cardPool, {
-            ...options!,
-            companyId: company.id,
-          });
-        },
-      };
+      return charTooltip('company-card--influence-source', charInstId);
     }
 
     // Single type: corruption check — execute directly
     if (ccAction) {
-      return {
-        cls: 'company-card--influence-source',
-        handler: (e) => {
-          e.stopPropagation();
-          options!.onAction!(ccAction);
-        },
-      };
+      return dispatch('company-card--influence-source', ccAction);
     }
 
     // Single type: corruption check support — tap to support
     if (ccSupportAction) {
-      return {
-        cls: 'company-card--influence-source',
-        handler: (e) => {
-          e.stopPropagation();
-          options!.onAction!(ccSupportAction);
-        },
-      };
+      return dispatch('company-card--influence-source', ccSupportAction);
     }
 
     // Single type: restore-character-by-effect (Hall of Fire) — tap to untap/heal
     if (restoreAction) {
-      return {
-        cls: 'company-card--influence-source',
-        handler: (e) => {
-          e.stopPropagation();
-          options!.onAction!(restoreAction);
-        },
-      };
+      return dispatch('company-card--influence-source', restoreAction);
     }
 
     // Single type: tap-character-by-effect (Tolfalas, Himring, Stench of
     // Mordor) — tap to satisfy the mandatory reveal-tap
     if (tapByEffectAction) {
-      return {
-        cls: 'company-card--influence-source',
-        handler: (e) => {
-          e.stopPropagation();
-          options!.onAction!(tapByEffectAction);
-        },
-      };
+      return dispatch('company-card--influence-source', tapByEffectAction);
     }
 
     // Single type: declare-burglary (Burglary, td-103) — tap character and site
@@ -1218,27 +1092,12 @@ export function renderCompanyBlock(
     // mu7ik4td-ewl6us, seq 773): "I decided to take the auto att by Pallando.
     // But the burglary auto inserted itself."
     if (hasBurglary) {
-      return {
-        cls: 'company-card--influence-source',
-        handler: (e) => {
-          e.stopPropagation();
-          showCharacterActionTooltip(e.target as HTMLElement, charInstId, cardPool, {
-            ...options!,
-            companyId: company.id,
-          });
-        },
-      };
+      return charTooltip('company-card--influence-source', charInstId);
     }
 
     // Single type: select-card-bearer — tap character to bear the permanent event
     if (bearerAction) {
-      return {
-        cls: 'company-card--influence-target',
-        handler: (e) => {
-          e.stopPropagation();
-          options!.onAction!(bearerAction);
-        },
-      };
+      return dispatch('company-card--influence-target', bearerAction);
     }
 
     // Single type: granted action(s) declared on the character card itself —
@@ -1248,21 +1107,11 @@ export function renderCompanyBlock(
       const onAction = options!.onAction!;
       if (grantedActionsForChar.length === 1) {
         const onlyAction = grantedActionsForChar[0];
-        return {
-          cls: 'company-card--transfer-source',
-          handler: (e) => {
-            e.stopPropagation();
-            onAction(onlyAction);
-          },
-        };
+        return dispatch('company-card--transfer-source', onlyAction);
       }
-      return {
-        cls: 'company-card--transfer-source',
-        handler: (e) => {
-          e.stopPropagation();
-          showGrantedActionTooltip(e.currentTarget as HTMLElement, grantedActionsForChar, onAction, undefined, ownCompanyNameResolver(view, cardPool));
-        },
-      };
+      return click('company-card--transfer-source', (e) => {
+        showGrantedActionTooltip(e.currentTarget as HTMLElement, grantedActionsForChar, onAction, undefined, ownCompanyNameResolver(view, cardPool));
+      });
     }
 
     // Single type: discard character (rule 3.22) — irreversible, so confirm first
@@ -1270,15 +1119,11 @@ export function renderCompanyBlock(
     if (discardAction) {
       const charDefId = cachedInstanceLookup(charInstId);
       const charName = charDefId ? cardPool[charDefId as string]?.name : undefined;
-      return {
-        cls: 'company-card--transfer-source',
-        handler: (e) => {
-          e.stopPropagation();
-          void showConfirm(`Discard ${charName ?? 'this character'}?`).then(ok => {
-            if (ok) options!.onAction!(discardAction);
-          });
-        },
-      };
+      return click('company-card--transfer-source', () => {
+        void showConfirm(`Discard ${charName ?? 'this character'}?`).then(ok => {
+          if (ok) options!.onAction!(discardAction);
+        });
+      });
     }
 
     // Single type: company-move only
@@ -1286,16 +1131,7 @@ export function renderCompanyBlock(
 
     // Single type: influence only — show tooltip so the user confirms
     if (influenceResult && !companyResult) {
-      return {
-        cls: influenceResult.cls,
-        handler: (e) => {
-          e.stopPropagation();
-          showCharacterActionTooltip(e.target as HTMLElement, charInstId, cardPool, {
-            ...options!,
-            companyId: company.id,
-          });
-        },
-      };
+      return charTooltip(influenceResult.cls, charInstId);
     }
 
     return influenceResult ?? companyResult;

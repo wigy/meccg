@@ -7,7 +7,7 @@
  */
 
 import type { CardDefinition, CardInstanceId, CardDefinitionId, CharacterInPlay, GameAction, RegionType, PlayerView, ViewCard, Alignment } from '@meccg/shared';
-import { cardImageProxyPath, effectiveItemCorruptionPoints, isItemCard, isCharacterCard, hasPlayFlag } from '@meccg/shared';
+import { cardImageProxyPath, effectiveItemCorruptionPoints, isItemCard, isCharacterCard, hasPlayFlag, viableActions } from '@meccg/shared';
 
 /**
  * All legal actions of the given `type` (or any of the given types) whose
@@ -32,6 +32,85 @@ export function actionsOfTypeFor<K extends GameAction['type']>(
     (a): a is Extract<GameAction, { type: K }> =>
       types.includes(a.type) && (a as unknown as Record<string, unknown>)[key] === id,
   );
+}
+
+/**
+ * Add a situation banner (a `situation-banner-row` holding a
+ * `situation-banner` with `title` and a `situation-banner-detail` line) to
+ * `parent` — appended by default, or prepended with `prepend`. `id` is set
+ * on the row so a caller can find and remove it later.
+ */
+export function appendSituationBanner(
+  parent: HTMLElement,
+  title: string,
+  detail: string,
+  options?: { prepend?: boolean; id?: string },
+): HTMLElement {
+  const row = document.createElement('div');
+  if (options?.id) row.id = options.id;
+  row.className = 'situation-banner-row';
+
+  const banner = document.createElement('div');
+  banner.className = 'situation-banner';
+  banner.textContent = title;
+
+  const detailEl = document.createElement('div');
+  detailEl.className = 'situation-banner-detail';
+  detailEl.textContent = detail;
+  banner.appendChild(detailEl);
+
+  row.appendChild(banner);
+  if (options?.prepend) parent.prepend(row);
+  else parent.appendChild(row);
+  return row;
+}
+
+/** The action variant(s) selected by action type(s) `K`. */
+type ActionOf<K extends GameAction['type']> = Extract<GameAction, { type: K }>;
+
+/** The viable legal actions of `view` whose type is `type` (or one of `type`). */
+function viableOfType<K extends GameAction['type']>(view: PlayerView, type: K | readonly K[]): ActionOf<K>[] {
+  const types: readonly string[] = typeof type === 'string' ? [type] : type;
+  return viableActions(view.legalActions).filter((a): a is ActionOf<K> => types.includes(a.type));
+}
+
+/**
+ * Index the viable legal actions of the given type(s) by `keyOf(action)`,
+ * keeping one action per key — the last one wins when several share a key.
+ * Actions for which `keyOf` returns `undefined` are skipped.
+ */
+export function indexViable<K extends GameAction['type']>(
+  view: PlayerView,
+  type: K | readonly K[],
+  keyOf: (action: ActionOf<K>) => string | undefined,
+): Map<string, ActionOf<K>> {
+  const result = new Map<string, ActionOf<K>>();
+  for (const action of viableOfType(view, type)) {
+    const key = keyOf(action);
+    if (key !== undefined) result.set(key, action);
+  }
+  return result;
+}
+
+/**
+ * Group the viable legal actions of the given type(s) by `keyOf(action)`,
+ * keeping every action per key in legal-action order. Actions for which
+ * `keyOf` returns `undefined` are skipped.
+ */
+export function groupViable<K extends GameAction['type']>(
+  view: PlayerView,
+  type: K | readonly K[],
+  keyOf: (action: ActionOf<K>) => string | undefined,
+): Map<string, ActionOf<K>[]> {
+  const result = new Map<string, ActionOf<K>[]>();
+  for (const action of viableOfType(view, type)) {
+    const key = keyOf(action);
+    if (key === undefined) continue;
+    const existing = result.get(key);
+    if (existing) existing.push(action);
+    else result.set(key, [action]);
+  }
+  return result;
 }
 
 /** Get an element by ID, throwing if not found. */

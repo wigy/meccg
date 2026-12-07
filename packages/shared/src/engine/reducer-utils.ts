@@ -8,7 +8,7 @@
 
 import type { GameState, PlayerState, PlayerId, CardInstanceId, CardInstance, CardInPlay, CardDefinitionId, CompanyId, GameAction, Company, CombatState, ChainEntry, CharacterInPlay, ItemInPlay, AllyInPlay, CardDefinition, FactionCard, SiteCard, TwoDiceSix, DieRoll, GameEffect, DiceRollEffect, PlayableAtEntry, StrikeAssignment, OnGuardCard } from '../index.js';
 import type { AttackSource } from '../types/state-combat.js';
-import type { CardEffect, CreatureAltEventEffect, OnEventEffect, Condition, FetchToDeckEffect, EventMaintenanceEffect, DuplicationLimitEffect, PlayConditionEffect, PlayTargetEffect, OpponentInfluenceOverrideEffect, FactionSiegeEffect, GrantAttemptSupportEffect, FwSiteAlignmentRestrictionEffect, TapTakeItemEffect } from '../types/effects.js';
+import type { CardEffect, CreatureAltEventEffect, OnEventEffect, Condition, FetchToDeckEffect, EventMaintenanceEffect, DuplicationLimitEffect, PlayConditionEffect, PlayTargetEffect, OpponentInfluenceOverrideEffect, FactionSiegeEffect, FwSiteAlignmentRestrictionEffect, TapTakeItemEffect } from '../types/effects.js';
 import { buildMovementMap, regionDistanceInclusive } from '../movement-map.js';
 import type { ResolutionScope, ActiveConstraint, SiteFlag } from '../types/pending.js';
 import { GENERAL_INFLUENCE } from '../constants.js';
@@ -422,6 +422,21 @@ export function playerById(state: GameState, id: PlayerId | null | undefined): P
  */
 export function activePlayerState(state: GameState): PlayerState | undefined {
   return playerById(state, state.activePlayer);
+}
+
+/**
+ * Look up the active company — the active player's company currently
+ * resolving its movement/hazard or site phase, i.e.
+ * `activePlayer.companies[phaseState.activeCompanyIndex]`.
+ *
+ * Returns `undefined` outside those two phases, when no player is active,
+ * or when the index no longer points at a company (e.g. the company was
+ * dissolved mid-phase).
+ */
+export function activeCompany(state: GameState): Company | undefined {
+  const ps = state.phaseState;
+  if (ps.phase !== Phase.MovementHazard && ps.phase !== Phase.Site) return undefined;
+  return activePlayerState(state)?.companies[ps.activeCompanyIndex];
 }
 
 /**
@@ -1466,6 +1481,68 @@ export function hasCardEffect(def: CardDefinition | null | undefined, type: Card
 }
 
 /**
+ * True for a **bare** card in a player's `cardsInPlay`: one not attached to a
+ * character/item/site/agent, not bound to a company, not set aside under a
+ * host, and not a pending trigger attack. Bare cards are the general play-area
+ * permanent/long-events whose effects apply on their own; attached or
+ * company-bound cards are collected through their own attachment paths.
+ */
+export function isBareInPlayCard(card: CardInPlay): boolean {
+  return card.attachedTo === undefined && card.attachedToItem === undefined
+    && card.attachedToSite === undefined && card.attachedToAgentId === undefined
+    && card.companyId === undefined && card.setAsideHost === undefined
+    && !card.pendingTriggerAttack;
+}
+
+/** One effect of type `K` on a card in play, as yielded by {@link inPlayEffects}. */
+export interface InPlayEffect<K extends CardEffect['type']> {
+  readonly card: CardInPlay;
+  readonly def: CardDefinition;
+  readonly effect: Extract<CardEffect, { readonly type: K }>;
+  /** Index into `state.players` of the player whose `cardsInPlay` holds `card`. */
+  readonly playerIndex: number;
+}
+
+/**
+ * Every effect of the given `type` carried by a card in **either** player's
+ * `cardsInPlay` (player order, then play-area order, then effect order).
+ * Definitions are resolved through {@link defById}; cards attached to
+ * characters (items, allies, hazards in `CharacterInPlay`) are *not* scanned.
+ * With `bare: true`, only {@link isBareInPlayCard} cards contribute. Replaces
+ * the hand-rolled `players → cardsInPlay → getCardEffects → type filter` scan
+ * behind the many "some card in play carries effect X" queries.
+ */
+export function* inPlayEffects<K extends CardEffect['type']>(
+  state: GameState,
+  type: K,
+  opts: { readonly bare?: boolean } = {},
+): Generator<InPlayEffect<K>> {
+  for (let playerIndex = 0; playerIndex < state.players.length; playerIndex++) {
+    for (const card of state.players[playerIndex].cardsInPlay) {
+      if (opts.bare && !isBareInPlayCard(card)) continue;
+      const def = defById(state, card.definitionId);
+      if (!def) continue;
+      for (const effect of getCardEffects(def)) {
+        if (effect.type === type) yield { card, def, effect: effect as Extract<CardEffect, { readonly type: K }>, playerIndex };
+      }
+    }
+  }
+}
+
+/**
+ * The first entry {@link inPlayEffects} yields, or `undefined` when no card in
+ * either player's `cardsInPlay` carries an effect of `type`.
+ */
+export function firstInPlayEffect<K extends CardEffect['type']>(
+  state: GameState,
+  type: K,
+  opts: { readonly bare?: boolean } = {},
+): InPlayEffect<K> | undefined {
+  const next = inPlayEffects(state, type, opts).next();
+  return next.done ? undefined : next.value;
+}
+
+/**
  * True when either player controls an in-play card carrying a
  * `cancel-card-effects` effect naming `cardName`. This is the generic
  * "cancels the effects of X" primitive (The Way is Shut dm-98; Earth-tremors
@@ -1483,15 +1560,10 @@ export function hasCardEffect(def: CardDefinition | null | undefined, type: Card
  */
 export function isCardNameEffectCanceled(state: GameState, cardName: string | undefined): boolean {
   if (!cardName) return false;
-  for (const player of state.players) {
-    for (const card of player.cardsInPlay) {
-      const def = defById(state, card.definitionId);
-      for (const eff of getCardEffects(def)) {
-        if (eff.type === 'cancel-card-effects' && eff.cardNames.includes(cardName)) {
-          logDetail(`"${def?.name ?? card.definitionId as string}" cancels the effects of "${cardName}"`);
-          return true;
-        }
-      }
+  for (const { def, effect } of inPlayEffects(state, 'cancel-card-effects')) {
+    if (effect.cardNames.includes(cardName)) {
+      logDetail(`"${def.name}" cancels the effects of "${cardName}"`);
+      return true;
     }
   }
   return false;
@@ -1698,27 +1770,21 @@ export function collectFactionInfluenceRestriction(
   const blockedCardNames = new Set<string>();
   let modifier = 0;
   let playableRegions: readonly string[] | undefined;
-  for (const pl of state.players) {
-    for (const cip of pl.cardsInPlay) {
-      if (cip.setAsideHost !== undefined) continue;
-      const cdef = defById(state, cip.definitionId);
-      for (const eff of getCardEffects(cdef)) {
-        if (eff.type !== 'faction-influence-restriction') continue;
-        if (eff.noEffectOnMinion && influencerIsMinion) continue;
-        if (factionDef && eff.exceptFactions?.includes(factionDef.name)) continue;
-        if (eff.matchFactionPlayableRegions) {
-          // "a faction playable at a site in …" (Sentinels of Númenor dm-158):
-          // match on the faction's playable-site regions, not the current site.
-          if (!factionDef) continue;
-          playableRegions ??= factionPlayableSiteRegions(state, factionDef);
-          if (!playableRegions.some(r => eff.regionNames.includes(r))) continue;
-        } else if (!siteRegionName || !eff.regionNames.includes(siteRegionName)) {
-          continue;
-        }
-        modifier += eff.modifier;
-        for (const bc of (eff.blockCards ?? [])) blockedCardNames.add(bc);
-      }
+  for (const { card, effect: eff } of inPlayEffects(state, 'faction-influence-restriction')) {
+    if (card.setAsideHost !== undefined) continue;
+    if (eff.noEffectOnMinion && influencerIsMinion) continue;
+    if (factionDef && eff.exceptFactions?.includes(factionDef.name)) continue;
+    if (eff.matchFactionPlayableRegions) {
+      // "a faction playable at a site in …" (Sentinels of Númenor dm-158):
+      // match on the faction's playable-site regions, not the current site.
+      if (!factionDef) continue;
+      playableRegions ??= factionPlayableSiteRegions(state, factionDef);
+      if (!playableRegions.some(r => eff.regionNames.includes(r))) continue;
+    } else if (!siteRegionName || !eff.regionNames.includes(siteRegionName)) {
+      continue;
     }
+    modifier += eff.modifier;
+    for (const bc of (eff.blockCards ?? [])) blockedCardNames.add(bc);
   }
   return { modifier, blockedCardNames };
 }
@@ -1812,10 +1878,7 @@ export function collectPlayerInPlayInfluenceEffects(
     // card attached to a character/item/site/agent, or bound to a company, is
     // collected through its own attachment path (or is a faction whose
     // "Standard Modifications" are scoped to influencing that faction).
-    if (cip.attachedTo !== undefined || cip.attachedToItem !== undefined
-      || cip.attachedToSite !== undefined || cip.attachedToAgentId !== undefined
-      || cip.companyId !== undefined || cip.setAsideHost !== undefined
-      || cip.pendingTriggerAttack) continue;
+    if (!isBareInPlayCard(cip)) continue;
     const def = defById(state, cip.definitionId);
     if (!isResourceEventCard(def) || def.eventType !== 'permanent') continue;
     for (const effect of getCardEffects(def)) {
@@ -1852,21 +1915,10 @@ export function collectGlobalCheckModifier(
 ): number {
   const collected: import('./effects/resolver.js').CollectedEffect[] = [];
   const ctxRecord = ctx as unknown as Record<string, unknown>;
-  for (const pl of state.players) {
-    for (const cip of pl.cardsInPlay) {
-      if (cip.attachedTo !== undefined || cip.attachedToItem !== undefined
-        || cip.attachedToSite !== undefined || cip.attachedToAgentId !== undefined
-        || cip.companyId !== undefined || cip.setAsideHost !== undefined
-        || cip.pendingTriggerAttack) continue;
-      const def = defById(state, cip.definitionId);
-      if (!def) continue;
-      for (const effect of getCardEffects(def)) {
-        if (effect.type !== 'check-modifier') continue;
-        if (effect.target !== 'all-in-play') continue;
-        if (effect.when && !matchesContext(effect.when, ctxRecord)) continue;
-        collected.push({ effect, sourceDef: def, sourceInstance: cip.instanceId });
-      }
-    }
+  for (const { card, def, effect } of inPlayEffects(state, 'check-modifier', { bare: true })) {
+    if (effect.target !== 'all-in-play') continue;
+    if (effect.when && !matchesContext(effect.when, ctxRecord)) continue;
+    collected.push({ effect, sourceDef: def, sourceInstance: card.instanceId });
   }
   return resolveCheckModifier(collected, check, ctxRecord);
 }
@@ -1885,22 +1937,11 @@ export function globalCheckExtraRollSource(
   ctx: import('./effects/resolver.js').ResolverContext,
 ): string | undefined {
   const ctxRecord = ctx as unknown as Record<string, unknown>;
-  for (const pl of state.players) {
-    for (const cip of pl.cardsInPlay) {
-      if (cip.attachedTo !== undefined || cip.attachedToItem !== undefined
-        || cip.attachedToSite !== undefined || cip.attachedToAgentId !== undefined
-        || cip.companyId !== undefined || cip.setAsideHost !== undefined
-        || cip.pendingTriggerAttack) continue;
-      const def = defById(state, cip.definitionId);
-      if (!def) continue;
-      for (const effect of getCardEffects(def)) {
-        if (effect.type !== 'check-extra-roll') continue;
-        const kinds: readonly string[] = Array.isArray(effect.check) ? effect.check : [effect.check];
-        if (!kinds.includes(check)) continue;
-        if (effect.when && !matchesContext(effect.when, ctxRecord)) continue;
-        return def.name;
-      }
-    }
+  for (const { def, effect } of inPlayEffects(state, 'check-extra-roll', { bare: true })) {
+    const kinds: readonly string[] = Array.isArray(effect.check) ? effect.check : [effect.check];
+    if (!kinds.includes(check)) continue;
+    if (effect.when && !matchesContext(effect.when, ctxRecord)) continue;
+    return def.name;
   }
   return undefined;
 }
@@ -1947,21 +1988,10 @@ export function roll2d6KeepBetter(state: GameState): {
  * for exactly what survives the nullification.
  */
 export function influenceModificationsNullified(state: GameState): boolean {
-  for (const pl of state.players) {
-    for (const cip of pl.cardsInPlay) {
-      if (cip.attachedTo !== undefined || cip.attachedToItem !== undefined
-        || cip.attachedToSite !== undefined || cip.attachedToAgentId !== undefined
-        || cip.companyId !== undefined || cip.setAsideHost !== undefined
-        || cip.pendingTriggerAttack) continue;
-      const def = defById(state, cip.definitionId);
-      if (!def) continue;
-      if (hasCardEffect(def, 'nullify-influence-modifications')) {
-        logDetail(`Influence modifications nullified by "${def.name}" (${cip.definitionId as string})`);
-        return true;
-      }
-    }
-  }
-  return false;
+  const found = firstInPlayEffect(state, 'nullify-influence-modifications', { bare: true });
+  if (!found) return false;
+  logDetail(`Influence modifications nullified by "${found.def.name}" (${found.card.definitionId as string})`);
+  return true;
 }
 
 /**
@@ -1973,20 +2003,9 @@ export function influenceModificationsNullified(state: GameState): boolean {
  */
 export function standardModificationMultiplier(state: GameState): number {
   let factor = 1;
-  for (const pl of state.players) {
-    for (const cip of pl.cardsInPlay) {
-      if (cip.attachedTo !== undefined || cip.attachedToItem !== undefined
-        || cip.attachedToSite !== undefined || cip.attachedToAgentId !== undefined
-        || cip.companyId !== undefined || cip.setAsideHost !== undefined
-        || cip.pendingTriggerAttack) continue;
-      const def = defById(state, cip.definitionId);
-      if (!def) continue;
-      for (const effect of getCardEffects(def)) {
-        if (effect.type !== 'multiply-standard-modifications') continue;
-        logDetail(`Standard modifications multiplied by ${effect.factor} by "${def.name}" (${cip.definitionId as string})`);
-        factor *= effect.factor;
-      }
-    }
+  for (const { card, def, effect } of inPlayEffects(state, 'multiply-standard-modifications', { bare: true })) {
+    logDetail(`Standard modifications multiplied by ${effect.factor} by "${def.name}" (${card.definitionId as string})`);
+    factor *= effect.factor;
   }
   return factor;
 }
@@ -2030,20 +2049,8 @@ export function collectFactionCardEffects(
  * the redirect at all.
  */
 export function handDiscardRecycleOptionInPlay(state: GameState): { readonly sourceName: string } | null {
-  for (const pl of state.players) {
-    for (const cip of pl.cardsInPlay) {
-      if (cip.attachedTo !== undefined || cip.attachedToItem !== undefined
-        || cip.attachedToSite !== undefined || cip.attachedToAgentId !== undefined
-        || cip.companyId !== undefined || cip.setAsideHost !== undefined
-        || cip.pendingTriggerAttack) continue;
-      const def = defById(state, cip.definitionId);
-      if (!def) continue;
-      if (hasCardEffect(def, 'hand-discard-recycle-option')) {
-        return { sourceName: def.name };
-      }
-    }
-  }
-  return null;
+  const found = firstInPlayEffect(state, 'hand-discard-recycle-option', { bare: true });
+  return found ? { sourceName: found.def.name } : null;
 }
 
 /**
@@ -2239,25 +2246,9 @@ export function playerHasKillMpExemption(state: GameState, player: PlayerState):
  * attack instead of skipping it.
  */
 export function agentAttackIsMandatory(state: GameState): boolean {
-  for (const player of state.players) {
-    for (const card of player.cardsInPlay) {
-      const def = resolveDef(state, card.instanceId);
-      for (const effect of getCardEffects(def)) {
-        if (effect.type === 'force-agent-attack') return true;
-      }
-    }
-  }
-  return false;
+  return firstInPlayEffect(state, 'force-agent-attack') !== undefined;
 }
 
-/**
- * True when some in-play permanent-event (either player's `cardsInPlay`)
- * carries a `discard-unrevealed-on-guard` effect — Ordered to Kill (dm-152):
- * "any unrevealed on-guard cards are discarded instead of being returned to
- * their owner's hand." While true, `returnOnGuardCardsToHand` routes
- * leftover on-guard cards to the hazard player's discard pile instead of
- * their hand at site-phase cleanup.
- */
 /**
  * True when some in-play permanent-event (either player's `cardsInPlay`)
  * carries an `agent-attack-on-skip` effect — Near to Hear a Whisper (as-31):
@@ -2268,15 +2259,7 @@ export function agentAttackIsMandatory(state: GameState): boolean {
  * advancing straight to the next company.
  */
 export function agentAttackAllowedOnSkip(state: GameState): boolean {
-  for (const player of state.players) {
-    for (const card of player.cardsInPlay) {
-      const def = resolveDef(state, card.instanceId);
-      for (const effect of getCardEffects(def)) {
-        if (effect.type === 'agent-attack-on-skip') return true;
-      }
-    }
-  }
-  return false;
+  return firstInPlayEffect(state, 'agent-attack-on-skip') !== undefined;
 }
 
 /**
@@ -2324,16 +2307,16 @@ export function onGuardEventDuplicationBlocked(state: GameState, def: CardDefini
   return false;
 }
 
+/**
+ * True when some in-play permanent-event (either player's `cardsInPlay`)
+ * carries a `discard-unrevealed-on-guard` effect — Ordered to Kill (dm-152):
+ * "any unrevealed on-guard cards are discarded instead of being returned to
+ * their owner's hand." While true, `returnOnGuardCardsToHand` routes
+ * leftover on-guard cards to the hazard player's discard pile instead of
+ * their hand at site-phase cleanup.
+ */
 export function unrevealedOnGuardDiscarded(state: GameState): boolean {
-  for (const player of state.players) {
-    for (const card of player.cardsInPlay) {
-      const def = resolveDef(state, card.instanceId);
-      for (const effect of getCardEffects(def)) {
-        if (effect.type === 'discard-unrevealed-on-guard') return true;
-      }
-    }
-  }
-  return false;
+  return firstInPlayEffect(state, 'discard-unrevealed-on-guard') !== undefined;
 }
 
 /**
@@ -2699,17 +2682,10 @@ export function companyAttemptSupportBonus(
   companyId: CompanyId,
   check: 'influence' | 'corruption-removal',
 ): number | undefined {
-  for (const player of state.players) {
-    for (const card of player.cardsInPlay) {
-      if (card.companyId !== companyId) continue;
-      const def = defById(state, card.definitionId);
-      if (!def) continue;
-      for (const effect of getCardEffects(def) as GrantAttemptSupportEffect[]) {
-        if (effect.type !== 'grant-attempt-support') continue;
-        if (!effect.checks.includes(check)) continue;
-        return effect.value ?? 1;
-      }
-    }
+  for (const { card, effect } of inPlayEffects(state, 'grant-attempt-support')) {
+    if (card.companyId !== companyId) continue;
+    if (!effect.checks.includes(check)) continue;
+    return effect.value ?? 1;
   }
   return undefined;
 }
@@ -2845,17 +2821,10 @@ export function cvccAttackPermitted(
   defenderCompany: Company,
 ): boolean {
   const ctx = buildCvCCContext(state, attacker, attackerCompany, defender, defenderCompany);
-  for (const player of state.players) {
-    for (const card of player.cardsInPlay) {
-      const def = defById(state, card.definitionId);
-      if (!def) continue;
-      for (const effect of getCardEffects(def)) {
-        if (effect.type !== 'cvcc-attack-permission') continue;
-        if (effect.when && !matchesCondition(effect.when, ctx)) continue;
-        logDetail(`CvCC attack permitted by ${def.name ?? (card.definitionId as string)}: ${attacker.alignment} ${attackerCompany.id} → ${defender.alignment} ${defenderCompany.id}`);
-        return true;
-      }
-    }
+  for (const { card, def, effect } of inPlayEffects(state, 'cvcc-attack-permission')) {
+    if (effect.when && !matchesCondition(effect.when, ctx)) continue;
+    logDetail(`CvCC attack permitted by ${def.name ?? (card.definitionId as string)}: ${attacker.alignment} ${attackerCompany.id} → ${defender.alignment} ${defenderCompany.id}`);
+    return true;
   }
   return false;
 }
@@ -4167,14 +4136,10 @@ export function locationMatchesSpec(
 export function isSkillSuppressedForCharacter(state: GameState, characterId: CardInstanceId, skill: string): boolean {
   const loc = characterLocation(state, characterId);
   if (!loc) return false;
-  for (const p of state.players) {
-    for (const card of p.cardsInPlay) {
-      for (const eff of getCardEffects(defById(state, card.definitionId))) {
-        if (eff.type !== 'skill-suppression' || (eff.skill as string) !== skill) continue;
-        if (eff.noEffectOnMinion && loc.minion) continue;
-        if (locationMatchesSpec(loc, eff)) return true;
-      }
-    }
+  for (const { effect: eff } of inPlayEffects(state, 'skill-suppression')) {
+    if ((eff.skill as string) !== skill) continue;
+    if (eff.noEffectOnMinion && loc.minion) continue;
+    if (locationMatchesSpec(loc, eff)) return true;
   }
   return false;
 }
@@ -4906,16 +4871,9 @@ export function itemSubtypesOf(state: GameState, items: readonly { readonly defi
 export function collectEnvironmentOverride(state: GameState): { add: Set<string>; remove: Set<string> } {
   const add = new Set<string>();
   const remove = new Set<string>();
-  for (const p of state.players) {
-    for (const card of p.cardsInPlay) {
-      const def = defById(state, card.definitionId);
-      if (!def) continue;
-      for (const eff of getCardEffects(def)) {
-        if (eff.type !== 'environment-override') continue;
-        for (const n of eff.considerInPlay ?? []) add.add(n);
-        for (const n of eff.considerNotInPlay ?? []) remove.add(n);
-      }
-    }
+  for (const { effect: eff } of inPlayEffects(state, 'environment-override')) {
+    for (const n of eff.considerInPlay ?? []) add.add(n);
+    for (const n of eff.considerNotInPlay ?? []) remove.add(n);
   }
   return { add, remove };
 }
@@ -5728,21 +5686,14 @@ export function deckSearchCancellerFor(state: GameState, actorId: PlayerId): str
       playDeckSize: actor.playDeck.length,
     },
   };
-  for (const p of state.players) {
-    for (const card of p.cardsInPlay) {
-      const def = defById(state, card.definitionId);
-      if (!def) continue;
-      for (const effect of getCardEffects(def)) {
-        if (effect.type !== 'cancel-deck-search') continue;
-        const affects = effect.affects ?? 'minion';
-        if (affects !== 'all' && (affects === 'minion') !== actorIsMinion) continue;
-        if (effect.when && !matchesCondition(effect.when, actorCtx)) {
-          logDetail(`cancel-deck-search: "${def.name}" does not apply to player ${actorId as string} (alignment ${actor.alignment}, play deck ${actor.playDeck.length})`);
-          continue;
-        }
-        return def.name;
-      }
+  for (const { def, effect } of inPlayEffects(state, 'cancel-deck-search')) {
+    const affects = effect.affects ?? 'minion';
+    if (affects !== 'all' && (affects === 'minion') !== actorIsMinion) continue;
+    if (effect.when && !matchesCondition(effect.when, actorCtx)) {
+      logDetail(`cancel-deck-search: "${def.name}" does not apply to player ${actorId as string} (alignment ${actor.alignment}, play deck ${actor.playDeck.length})`);
+      continue;
     }
+    return def.name;
   }
   return null;
 }
@@ -6460,15 +6411,8 @@ export function companyContainsRace(
  */
 function collectProhibitedCompanyEventRaces(state: GameState): Race[] {
   const races: Race[] = [];
-  for (const p of state.players) {
-    for (const c of p.cardsInPlay) {
-      if (c.pendingTriggerAttack) continue;
-      for (const e of getCardEffects(defById(state, c.definitionId))) {
-        if (e.type === 'prohibit-company-events') {
-          races.push(e.companyHasRace);
-        }
-      }
-    }
+  for (const { card, effect } of inPlayEffects(state, 'prohibit-company-events')) {
+    if (!card.pendingTriggerAttack) races.push(effect.companyHasRace);
   }
   return races;
 }
@@ -6814,13 +6758,8 @@ export function siteStartOfPhaseAttacks(
 ): readonly { readonly cardInstanceId: CardInstanceId; readonly effect: import('../types/effects.js').SitePhaseStartAttackEffect }[] {
   if (!siteDefId) return [];
   const out: { cardInstanceId: CardInstanceId; effect: import('../types/effects.js').SitePhaseStartAttackEffect }[] = [];
-  for (const p of state.players) {
-    for (const c of p.cardsInPlay) {
-      if (c.attachedToSite !== siteDefId || c.pendingTriggerAttack) continue;
-      for (const e of getCardEffects(defById(state, c.definitionId))) {
-        if (e.type === 'site-phase-start-attack') out.push({ cardInstanceId: c.instanceId, effect: e });
-      }
-    }
+  for (const { card: c, effect } of inPlayEffects(state, 'site-phase-start-attack')) {
+    if (c.attachedToSite === siteDefId && !c.pendingTriggerAttack) out.push({ cardInstanceId: c.instanceId, effect });
   }
   return out;
 }
@@ -6844,15 +6783,9 @@ export function siteMovementRolls(
     sourceDefinitionId: CardDefinitionId;
     effect: import('../types/effects.js').CompanyMovementRollEffect;
   }[] = [];
-  for (const p of state.players) {
-    for (const c of p.cardsInPlay) {
-      if (c.attachedToSite !== siteDefId || c.pendingTriggerAttack) continue;
-      for (const e of getCardEffects(defById(state, c.definitionId))) {
-        if (e.type === 'company-movement-roll') {
-          out.push({ cardInstanceId: c.instanceId, sourceDefinitionId: c.definitionId, effect: e });
-        }
-      }
-    }
+  for (const { card: c, effect } of inPlayEffects(state, 'company-movement-roll')) {
+    if (c.attachedToSite !== siteDefId || c.pendingTriggerAttack) continue;
+    out.push({ cardInstanceId: c.instanceId, sourceDefinitionId: c.definitionId, effect });
   }
   return out;
 }
@@ -6873,15 +6806,10 @@ export function siteLockAntiMinion(
 ): { convertDetainment: boolean; duplicateFirstAutoAttack: boolean } {
   const result = { convertDetainment: false, duplicateFirstAutoAttack: false };
   if (!siteDefId) return result;
-  for (const p of state.players) {
-    for (const c of p.cardsInPlay) {
-      if (c.attachedToSite !== siteDefId || c.pendingTriggerAttack) continue;
-      for (const e of getCardEffects(defById(state, c.definitionId))) {
-        if (e.type !== 'site-lock') continue;
-        if (e.convertDetainmentVsMinion) result.convertDetainment = true;
-        if (e.duplicateFirstAutoAttackVsMinion) result.duplicateFirstAutoAttack = true;
-      }
-    }
+  for (const { card: c, effect: e } of inPlayEffects(state, 'site-lock')) {
+    if (c.attachedToSite !== siteDefId || c.pendingTriggerAttack) continue;
+    if (e.convertDetainmentVsMinion) result.convertDetainment = true;
+    if (e.duplicateFirstAutoAttackVsMinion) result.duplicateFirstAutoAttack = true;
   }
   return result;
 }
@@ -7642,18 +7570,11 @@ export function globalAttackerChoosesDefenders(
   creatureRace: Race | undefined,
 ): boolean {
   const ctx = { attack: { creatureRace } };
-  for (const player of state.players) {
-    for (const card of player.cardsInPlay) {
-      const def = defById(state, card.definitionId);
-      if (!def) continue;
-      for (const effect of getCardEffects(def)) {
-        if (effect.type !== 'combat-attacker-chooses-defenders') continue;
-        if (effect.scope !== 'all-attacks') continue;
-        if (effect.when && !matchesCondition(effect.when, ctx)) continue;
-        logDetail(`Attacker-chooses-defenders granted globally by "${def.name ?? (card.definitionId as string)}" (attack race ${creatureRace ?? '?'})`);
-        return true;
-      }
-    }
+  for (const { card, def, effect } of inPlayEffects(state, 'combat-attacker-chooses-defenders')) {
+    if (effect.scope !== 'all-attacks') continue;
+    if (effect.when && !matchesCondition(effect.when, ctx)) continue;
+    logDetail(`Attacker-chooses-defenders granted globally by "${def.name ?? (card.definitionId as string)}" (attack race ${creatureRace ?? '?'})`);
+    return true;
   }
   return false;
 }
@@ -7703,33 +7624,14 @@ export function resolveDefenderFreeStrikeAssignment(
     return false;
   }
   const ctx = { attack: { creatureRace } };
-  for (const player of state.players) {
-    for (const card of player.cardsInPlay) {
-      const def = defById(state, card.definitionId);
-      if (!def) continue;
-      for (const effect of getCardEffects(def)) {
-        if (effect.type !== 'free-strike-assignment') continue;
-        if (effect.when && !matchesCondition(effect.when, ctx)) continue;
-        logDetail(`Free strike assignment granted by "${def.name ?? (card.definitionId as string)}" — defender may assign to any character regardless of status`);
-        return true;
-      }
-    }
+  for (const { card, def, effect } of inPlayEffects(state, 'free-strike-assignment')) {
+    if (effect.when && !matchesCondition(effect.when, ctx)) continue;
+    logDetail(`Free strike assignment granted by "${def.name ?? (card.definitionId as string)}" — defender may assign to any character regardless of status`);
+    return true;
   }
   return false;
 }
 
-/**
- * Build a fresh {@link CombatState} for a newly-initiated attack, filling the
- * four fields every fresh combat starts with: empty strike assignments, strike
- * index 0, the `assign-strikes` phase, and no body-check target. Callers pass
- * the attack-specific fields (source, players, prowess, body, assignmentPhase,
- * detainment, and any optional flags).
- *
- * Also applies any passive `attacker-chooses-defenders-attacks` strike
- * reduction (More Alert than Most dm-150) now that `fields.strikesTotal` and
- * `fields.attackerChoosesDefenders` are both final — see
- * {@link resolveAttackerChosenStrikeReduction}.
- */
 /**
  * Prowess penalty for a strike's excess strikes (CoE 3.iv.2/3.V.ii: -1 per
  * excess strike allocated to a character facing more than one strike this
@@ -7811,6 +7713,18 @@ export function resolveCreatureBodyForCheck(
   return body;
 }
 
+/**
+ * Build a fresh {@link CombatState} for a newly-initiated attack, filling the
+ * four fields every fresh combat starts with: empty strike assignments, strike
+ * index 0, the `assign-strikes` phase, and no body-check target. Callers pass
+ * the attack-specific fields (source, players, prowess, body, assignmentPhase,
+ * detainment, and any optional flags).
+ *
+ * Also applies any passive `attacker-chooses-defenders-attacks` strike
+ * reduction (More Alert than Most dm-150) now that `fields.strikesTotal` and
+ * `fields.attackerChoosesDefenders` are both final — see
+ * {@link resolveAttackerChosenStrikeReduction}.
+ */
 export function makeCombatState(
   state: GameState,
   fields: Omit<CombatState, 'strikeAssignments' | 'currentStrikeIndex' | 'phase' | 'bodyCheckTarget'>,
@@ -8318,6 +8232,10 @@ function purgeCompany(
   return followerSet.size > 0 ? sweepCharacterLeavesCompanyEvents(swept, [companyId]) : swept;
 }
 
+/**
+ * Move a card from a player's `cardsInPlay` to that same player's discard
+ * pile. A no-op when the instance is not in that player's `cardsInPlay`.
+ */
 export function discardEventCard(state: GameState, cardInstanceId: CardInstanceId, playerIndex: number): GameState {
   const player = state.players[playerIndex];
   const eventCard = findById(player.cardsInPlay, cardInstanceId);
