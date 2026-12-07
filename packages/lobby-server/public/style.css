@@ -6880,14 +6880,19 @@ body.all-companies-mode:has(#debug-view.hidden) {
   left: 0;
   right: 0;
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   gap: 1.5rem;
   padding: 0.5rem 1rem;
   z-index: var(--z-board);
 }
 
+/* --company-scale is shrunk to fit the viewport width (cardsInPlayRowScale);
+   wrapping is a last resort so no card is ever pushed off-screen. */
 .cards-in-play-group {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 0.4rem;
   padding: 0.5rem 0.8rem;
   border-radius: 8px;

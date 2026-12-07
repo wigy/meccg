@@ -2083,7 +2083,6 @@ export function renderCardsInPlayRow(
 
   const row = document.createElement('div');
   row.className = 'cards-in-play-row';
-  row.style.setProperty('--company-scale', '0.6');
 
   const renderGroup = (cards: readonly { instanceId: CardInstanceId; definitionId: CardDefinitionId; status?: string; attachedToSite?: CardDefinitionId; attachedTo?: CardInstanceId }[], className: string) => {
     if (cards.length === 0) return;
@@ -2098,5 +2097,52 @@ export function renderCardsInPlayRow(
 
   renderGroup(selfCards, 'cards-in-play-group');
   renderGroup(oppCards, 'cards-in-play-group');
+  // Shrink the row so every card stays on screen (see cardsInPlayRowScale).
+  const cardCount = selfCards.length + oppCards.length;
+  const groupCount = (selfCards.length > 0 ? 1 : 0) + (oppCards.length > 0 ? 1 : 0);
+  const win = (globalThis as { window?: { innerWidth?: number; innerHeight?: number } }).window;
+  row.style.setProperty('--company-scale', String(
+    cardsInPlayRowScale(cardCount, groupCount, win?.innerWidth ?? 0, win?.innerHeight ?? 0),
+  ));
   container.appendChild(row);
+}
+
+/** Default `--company-scale` of the flat cards-in-play row. */
+const CARDS_IN_PLAY_ROW_MAX_SCALE = 0.6;
+/** Smallest scale the row shrinks to (hover preview keeps tiny cards readable); past this the groups wrap. */
+const CARDS_IN_PLAY_ROW_MIN_SCALE = 0.15;
+/** Card image width / height (matches the 420/587 card aspect in style.css). */
+const CARD_ASPECT = 420 / 587;
+/** `--card-table-height` as a fraction of the viewport height (24vh). */
+const CARD_TABLE_HEIGHT_VH = 0.24;
+/** Root font size used to convert the row's rem paddings/gaps to px. */
+const REM_PX = 16;
+
+/**
+ * Compute the `--company-scale` for the flat cards-in-play row so that all
+ * `cardCount` cards (split across `groupCount` groups) fit within the
+ * viewport width on a single line. The row is a non-wrapping, centred flex
+ * line, so at the fixed 0.6 scale a player with many permanent events and
+ * set-aside items (e.g. ~30 cards) pushed cards off both screen edges where
+ * they could not be seen or scrolled to. Returns the default 0.6 when
+ * everything fits, otherwise the largest scale that fits, never below
+ * {@link CARDS_IN_PLAY_ROW_MIN_SCALE} (the CSS lets groups wrap beyond that).
+ *
+ * Exported for unit testing (pure — no DOM access).
+ */
+export function cardsInPlayRowScale(
+  cardCount: number,
+  groupCount: number,
+  viewportWidth: number,
+  viewportHeight: number,
+): number {
+  if (cardCount <= 0 || viewportWidth <= 0 || viewportHeight <= 0) return CARDS_IN_PLAY_ROW_MAX_SCALE;
+  // Row padding (1rem each side) + per-group padding (0.8rem each side) +
+  // inter-group gaps (1.5rem) + inter-card gaps (0.4rem), plus a small margin.
+  const overheadPx = REM_PX * (2 + 1.6 * groupCount + 1.5 * Math.max(0, groupCount - 1)
+    + 0.4 * Math.max(0, cardCount - groupCount) + 1);
+  const cardWidthAtScale1 = viewportHeight * CARD_TABLE_HEIGHT_VH * CARD_ASPECT;
+  const fit = (viewportWidth - overheadPx) / (cardCount * cardWidthAtScale1);
+  const scale = Math.floor(Math.min(CARDS_IN_PLAY_ROW_MAX_SCALE, fit) * 100) / 100;
+  return Math.max(CARDS_IN_PLAY_ROW_MIN_SCALE, scale);
 }
