@@ -22,7 +22,7 @@ import { resolveInstanceId, ownerOf } from '../types/state.js';
 import type { ReducerResult } from './reducer-utils.js';
 import { findCapturingPressGang, capturePressGang } from './press-gang.js';
 import { findEliminateInsteadOfDiscardHost, consumeEliminateInsteadOfDiscardHost } from './eliminate-instead-of-discard.js';
-import { clearPlannedMovement, retargetMergedCompanyConstraints, cleanupEmptyCompanies, gateDeckSearchFetch, clonePlayers, companyHasImmobileCharacter, companyHasRingwraith, moveSideboardCard, nextCompanyId, handleFetchFromPile, sweepAutoDiscardHazards, sweepAutoDiscardResourceEvents, sweepCharacterLeavesCompanyEvents, sweepCharacterSplitsOffCompanyEvents, sweepCompanyMembershipChangedEvents, sweepLeaderLeavesCompanyEvents, removeAttachment, removeById, stagePointsOfCard, toCardInstance, updatePlayer, updateCharacter, wrongActionType, findCharacterCompany, findById, playerById, getCardEffects, getOnEventEffects, isSelfStoreMove, itemKeywordsOf, companyById, companySiteDef, defById, discardCardsInPlayWhere, selfSideboardToDeckMove, siteDeniesCompanyMove, siteForbidsStorage, siteMovementRolls, matchesDefinition, isUniqueCharacterInPlay, partitionLeavingAllies, findCardEffect, hasCardEffect } from './reducer-utils.js';
+import { discardEventCard, clearPlannedMovement, retargetMergedCompanyConstraints, cleanupEmptyCompanies, gateDeckSearchFetch, clonePlayers, companyHasImmobileCharacter, companyHasRingwraith, moveSideboardCard, nextCompanyId, handleFetchFromPile, sweepAutoDiscardHazards, sweepAutoDiscardResourceEvents, sweepCharacterLeavesCompanyEvents, sweepCharacterSplitsOffCompanyEvents, sweepCompanyMembershipChangedEvents, sweepLeaderLeavesCompanyEvents, removeAttachment, removeById, stagePointsOfCard, toCardInstance, updatePlayer, updateCharacter, wrongActionType, findCharacterCompany, findById, playerById, getCardEffects, getOnEventEffects, isSelfStoreMove, itemKeywordsOf, companyById, companySiteDef, defById, discardCardsInPlayWhere, selfSideboardToDeckMove, siteDeniesCompanyMove, siteForbidsStorage, siteMovementRolls, matchesDefinition, isUniqueCharacterInPlay, partitionLeavingAllies, findCardEffect, hasCardEffect } from './reducer-utils.js';
 import { partitionLeavingTrophies } from './trophy-dispersal.js';
 import { manifestationOfEntityInPlay } from './manifestations.js';
 import { handlePlayPermanentEvent, handlePlayShortEvent, handlePlayResourceShortEvent } from './reducer-events.js';
@@ -409,11 +409,7 @@ function handleDiscardStageResource(state: GameState, action: GameAction): Reduc
   }
 
   logDetail(`Organization: ${player.name} discards stage resource ${def.name} (stage points ${player.stagePoints} → ${player.stagePoints - contribution})`);
-  const next = updatePlayer(state, playerIndex, p => ({
-    ...p,
-    cardsInPlay: p.cardsInPlay.filter(c => c.instanceId !== action.cardInstanceId),
-    discardPile: [...p.discardPile, toCardInstance(card)],
-  }));
+  const next = discardEventCard(state, action.cardInstanceId, playerIndex);
   return { state: recomputeDerived(next) };
 }
 
@@ -437,11 +433,7 @@ function handleVoluntaryDiscardInPlay(state: GameState, action: GameAction): Red
   }
 
   logDetail(`Organization: ${player.name} voluntarily discards ${def?.name ?? '?'} from play`);
-  const next = updatePlayer(state, playerIndex, p => ({
-    ...p,
-    cardsInPlay: p.cardsInPlay.filter(c => c.instanceId !== action.cardInstanceId),
-    discardPile: [...p.discardPile, toCardInstance(card)],
-  }));
+  const next = discardEventCard(state, action.cardInstanceId, playerIndex);
   return { state: recomputeDerived(next) };
 }
 

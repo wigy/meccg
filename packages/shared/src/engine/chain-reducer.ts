@@ -13,7 +13,7 @@
  */
 
 import { bindItemToCompanyAlly } from './site-entry-progress.js';
-import type { GameState, GameAction, PlayerId, PlayerState, CardInstance, CardInstanceId, CardDefinitionId, ChainState, ChainEntry, ChainEntryPayload, ChainRestriction, Company, CreatureKeyingMatch, DeferredPassive, CombatState, CreatureCard, PendingEffect, CancelReturnToOriginAction, CounterCancelAttackAction, SiteInPlay } from '../index.js';
+import type { GameState, GameAction, PlayerId, PlayerState, CardInstance, CardInstanceId, CardDefinition, CardDefinitionId, ChainState, ChainEntry, ChainEntryPayload, ChainRestriction, CreatureKeyingMatch, DeferredPassive, CombatState, CreatureCard, PendingEffect, CancelReturnToOriginAction, CounterCancelAttackAction, SiteInPlay } from '../index.js';
 import type { HavenJumpOffer, PostAttackEffect, StrikeAssignment } from '../types/state-combat.js';
 import { nextStrikePhase } from './combat-strike.js';
 import { applyShortEventRollPlayAlly } from './roll-play-ally.js';
@@ -44,7 +44,7 @@ import { eligibleCompanyDiscardItems, tapOneCharacterCandidates } from './legal-
 import { findCreatureKeyingMatches } from './legal-actions/movement-hazard.js';
 import { Phase } from '../types/state-phases.js';
 import { currentHazardLimit } from './hazard-limit.js';
-import { roll2d6, diceRollEffect, rollDiceForPlayer, makeCombatState, resolveAttackerChoosesDefenders, resolveDefenderFreeStrikeAssignment, characterIds, isCovertCompany, companyById, companySubphaseScope, countSpawnCardsInPlay, defById, discardCardsInPlayWhere, drawCardsExhausting, findById, findCharacterCompany, findDuplicationLimitEffect, findPlayerAvatar, gateDeckSearchFetch, getCardEffects, getOnEventEffects, hazardPlayer, isCardNameEffectCanceled, isCardNameInPlayOrCharacters, isCardPlayableAtSiteDef, isHavenForPlayer, matchesDefinition, playerById, purgeCompanyAlliesAndFollowers, regionTypeCounts, removeAttachment, removeById, removeSpentEventFromGame, sweepAutoDiscardResourceEvents, toCardInstance, updateCharacter, updatePlayer, wrongActionType, effectiveGeneralInfluence, buildTargetCompanyConditionContext, stageCardsHeld, deriveFacedRaces, applyTapSiteOnPlayFlag, raceForCardTextFilter, extendHealingToCompany, hasCardEffect, findCardEffect } from './reducer-utils.js';
+import { roll2d6, diceRollEffect, rollDiceForPlayer, makeCombatState, resolveAttackerChoosesDefenders, resolveDefenderFreeStrikeAssignment, characterIds, isCovertCompany, companyById, companySubphaseScope, countSpawnCardsInPlay, defById, discardCardsInPlayWhere, drawCardsExhausting, findById, findCharacterCompany, findDuplicationLimitEffect, findPlayerAvatar, gateDeckSearchFetch, getCardEffects, getOnEventEffects, hazardPlayer, activeCompany, isCardNameEffectCanceled, isCardNameInPlayOrCharacters, isCardPlayableAtSiteDef, isHavenForPlayer, matchesDefinition, playerById, purgeCompanyAlliesAndFollowers, regionTypeCounts, removeAttachment, removeById, removeSpentEventFromGame, sweepAutoDiscardResourceEvents, toCardInstance, updateCharacter, updatePlayer, wrongActionType, effectiveGeneralInfluence, buildTargetCompanyConditionContext, stageCardsHeld, deriveFacedRaces, applyTapSiteOnPlayFlag, raceForCardTextFilter, extendHealingToCompany, hasCardEffect, findCardEffect , inPlayEffects } from './reducer-utils.js';
 import { normalAttackOverride } from './normal-attack-override.js';
 import { evaluateExpr } from './effects/expression-eval.js';
 import { applyEffect, buildChainApplyContext, shouldFireOnChainResolution } from './apply-dispatcher.js';
@@ -1363,13 +1363,7 @@ function applyShortEventSelfEntersPlaySetStatus(state: GameState, entry: ChainEn
   // The card rode the chain entry from hand (see handlePlayResourceShortEvent)
   // rather than being pre-discarded at play time — dispose it now that it
   // resolved un-negated (a negated entry is flushed by `completeChain`).
-  const declaringIndex = getPlayerIndex(newState, entry.declaredBy);
-  logDetail(`${cardName}: spent event card → discard`);
-  newState = updatePlayer(newState, declaringIndex, p => ({
-    ...p,
-    discardPile: [...p.discardPile, toCardInstance(card)],
-  }));
-  return newState;
+  return discardSpentChainCard(newState, entry, cardName);
 }
 
 /**
@@ -3975,8 +3969,7 @@ function applyTapSitesInPlayOnResolve(
 function deriveSiteFacedRaces(state: GameState): Race[] {
   if (state.phaseState.phase !== 'site') return [];
   const siteState = state.phaseState;
-  const activePlayerIndex = getPlayerIndex(state, state.activePlayer!);
-  const company = state.players[activePlayerIndex].companies[siteState.activeCompanyIndex];
+  const company = activeCompany(state);
   if (!company?.currentSite) return [];
   const siteDef = defById(state, company.currentSite.definitionId);
   if (!siteDef || !isSiteCard(siteDef)) return [];
@@ -4697,9 +4690,7 @@ function hazardLimitExceededAtResolution(state: GameState, entry: ChainEntry): b
   // even set (set-hazard-limit follows the roll). It still counts against the
   // limit once that is set, but there is no limit to exceed yet.
   if (mhState.step === 'under-deeps-roll') return false;
-  const activePlayerIndex = state.players.findIndex(p => p.id === state.activePlayer);
-  if (activePlayerIndex < 0) return false;
-  const company = state.players[activePlayerIndex].companies[mhState.activeCompanyIndex];
+  const company = activeCompany(state);
   if (!company) return false;
 
   const limit = currentHazardLimit(state, mhState, company.id);
@@ -4751,20 +4742,6 @@ function matchRaceThresholdEffect<E extends FlatteryCancelAttackEffect | Riddlin
 }
 
 /**
- * The company a hazard played during the movement/hazard phase is attacking —
- * the active player's company currently being moved. Shared by the
- * hazard-limit and creature-key re-checks in {@link resolveEntry}.
- */
-function activeMovementHazardCompany(
-  state: GameState,
-  mhState: import('../types/state-phases.js').MovementHazardPhaseState,
-): Company | undefined {
-  const activePlayerIndex = state.players.findIndex(p => p.id === state.activePlayer);
-  if (activePlayerIndex < 0) return undefined;
-  return state.players[activePlayerIndex].companies[mhState.activeCompanyIndex];
-}
-
-/**
  * True when the creature's declared `region-type`/`site-type` key is one the
  * keying derivation produces from the given state. Recorded on the chain entry
  * at declaration (`keyDerivableAtDeclaration`) and re-evaluated at resolution,
@@ -4777,7 +4754,7 @@ function declaredCreatureKeyIsDerivable(
 ): boolean {
   if (state.phaseState.phase !== Phase.MovementHazard) return false;
   const mhState = state.phaseState;
-  const company = activeMovementHazardCompany(state, mhState);
+  const company = activeCompany(state);
   if (!company) return false;
   return findCreatureKeyingMatches(def, mhState, state, company)
     .some(m => m.method === keyedBy.method && m.value === keyedBy.value);
@@ -4836,6 +4813,47 @@ function creatureKeyInvalidAtResolution(state: GameState, entry: ChainEntry): bo
   return !declaredCreatureKeyIsDerivable(state, def, keyedBy);
 }
 
+/**
+ * Dispose of a resolved chain entry's spent event card: it rode the entry from
+ * the hand rather than being pre-discarded at play time, so it now goes to the
+ * declaring player's discard pile. (A negated entry's card is flushed by
+ * `completeChain` instead.)
+ */
+function discardSpentChainCard(state: GameState, entry: ChainEntry, cardName: string): GameState {
+  const declaringIndex = getPlayerIndex(state, entry.declaredBy);
+  logDetail(`${cardName}: spent event card → discard`);
+  return updatePlayer(state, declaringIndex, p => ({
+    ...p,
+    discardPile: [...p.discardPile, toCardInstance(entry.card!)],
+  }));
+}
+
+/**
+ * Settle one resource short-event "mode" carried on an un-negated chain entry
+ * (discard-in-play, region-transform, site-untap, ...) once its `apply*`
+ * function has run: keep the mode's resulting state unless it reported an
+ * error (which is only logged, leaving `state` as it was), then discard the
+ * spent card either way. Effects the mode returns on success are appended to
+ * `effects`.
+ */
+function settleSpentShortEventMode(
+  state: GameState,
+  entry: ChainEntry,
+  def: CardDefinition,
+  label: string,
+  effects: import('../index.js').GameEffect[],
+  result: ReducerResult & { effects?: readonly import('../index.js').GameEffect[] },
+): GameState {
+  let current = state;
+  if (result.error) {
+    logDetail(`${def.name}: ${label} did not resolve — ${result.error}`);
+  } else {
+    current = result.state;
+    if (result.effects) effects.push(...result.effects);
+  }
+  return discardSpentChainCard(current, entry, def.name);
+}
+
 function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
   const chain = state.chain!;
   const entry = chain.entries[entryIndex];
@@ -4851,8 +4869,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
   if (hazardLimitExceededAtResolution(state, entry) && state.phaseState.phase === Phase.MovementHazard) {
     const mhState = state.phaseState;
     const def = entry.card ? defById(state, entry.card.definitionId) : undefined;
-    const activeCompany = activeMovementHazardCompany(state, mhState)!;
-    const limit = currentHazardLimit(state, mhState, activeCompany.id);
+    const limit = currentHazardLimit(state, mhState, activeCompany(state)!.id);
     logDetail(`Hazard "${def?.name ?? entry.payload.type}" fizzles — hazard limit exceeded at resolution (${mhState.hazardsPlayedThisCompany} declared > limit ${limit})`);
     const negatedEntries = chain.entries.map((e, i) =>
       i === entryIndex ? { ...e, negated: true, resolved: true } : e,
@@ -5257,27 +5274,14 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
     && entry.card
     && entry.payload.discardTargetInstanceId) {
     const def = defById(current, entry.card.definitionId);
-    if (def) {
-      const result = applyShortEventDiscardInPlay(
-        current,
-        def,
-        entry.card.instanceId,
-        entry.declaredBy,
-        entry.payload.discardTargetInstanceId,
-        entry.payload.costTapCharacterId,
-      );
-      if (result.error) {
-        logDetail(`${def.name}: discard-in-play did not resolve — ${result.error}`);
-      } else {
-        current = result.state;
-      }
-      const declaringIndex = getPlayerIndex(current, entry.declaredBy);
-      logDetail(`${def.name}: spent event card → discard`);
-      current = updatePlayer(current, declaringIndex, p => ({
-        ...p,
-        discardPile: [...p.discardPile, toCardInstance(entry.card!)],
-      }));
-    }
+    if (def) current = settleSpentShortEventMode(current, entry, def, 'discard-in-play', resolveEffects, applyShortEventDiscardInPlay(
+      current,
+      def,
+      entry.card.instanceId,
+      entry.declaredBy,
+      entry.payload.discardTargetInstanceId,
+      entry.payload.costTapCharacterId,
+    ));
   }
 
   // A resource short-event that retypes a named region (Master of Wood,
@@ -5293,28 +5297,15 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
     && entry.payload.regionTransformName
     && entry.payload.regionTransformType) {
     const def = defById(current, entry.card.definitionId);
-    if (def) {
-      const result = applyShortEventRegionTransform(
-        current,
-        def,
-        entry.card.instanceId,
-        entry.declaredBy,
-        entry.payload.regionTransformName,
-        entry.payload.regionTransformType,
-        entry.payload.costTapCharacterId,
-      );
-      if (result.error) {
-        logDetail(`${def.name}: region-transform did not resolve — ${result.error}`);
-      } else {
-        current = result.state;
-      }
-      const declaringIndex = getPlayerIndex(current, entry.declaredBy);
-      logDetail(`${def.name}: spent event card → discard`);
-      current = updatePlayer(current, declaringIndex, p => ({
-        ...p,
-        discardPile: [...p.discardPile, toCardInstance(entry.card!)],
-      }));
-    }
+    if (def) current = settleSpentShortEventMode(current, entry, def, 'region-transform', resolveEffects, applyShortEventRegionTransform(
+      current,
+      def,
+      entry.card.instanceId,
+      entry.declaredBy,
+      entry.payload.regionTransformName,
+      entry.payload.regionTransformType,
+      entry.payload.costTapCharacterId,
+    ));
   }
 
   // Quiet Lands (tw-309) alternatives rode the chain carrying their chosen
@@ -5357,12 +5348,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
           },
         });
       }
-      const declaringIndex = getPlayerIndex(current, entry.declaredBy);
-      logDetail(`${def.name}: spent event card → discard`);
-      current = updatePlayer(current, declaringIndex, p => ({
-        ...p,
-        discardPile: [...p.discardPile, toCardInstance(entry.card!)],
-      }));
+      current = discardSpentChainCard(current, entry, def.name);
     }
   }
 
@@ -5376,27 +5362,14 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
     && entry.card
     && entry.payload.siteUntapInstanceId) {
     const def = defById(current, entry.card.definitionId);
-    if (def) {
-      const result = applyShortEventSiteUntap(
-        current,
-        def,
-        entry.card.instanceId,
-        entry.declaredBy,
-        entry.payload.siteUntapInstanceId,
-        entry.payload.costTapCharacterId,
-      );
-      if (result.error) {
-        logDetail(`${def.name}: site-untap did not resolve — ${result.error}`);
-      } else {
-        current = result.state;
-      }
-      const declaringIndex = getPlayerIndex(current, entry.declaredBy);
-      logDetail(`${def.name}: spent event card → discard`);
-      current = updatePlayer(current, declaringIndex, p => ({
-        ...p,
-        discardPile: [...p.discardPile, toCardInstance(entry.card!)],
-      }));
-    }
+    if (def) current = settleSpentShortEventMode(current, entry, def, 'site-untap', resolveEffects, applyShortEventSiteUntap(
+      current,
+      def,
+      entry.card.instanceId,
+      entry.declaredBy,
+      entry.payload.siteUntapInstanceId,
+      entry.payload.costTapCharacterId,
+    ));
   }
 
   // A resource short-event that rolls to bring an ally into play under the
@@ -5407,27 +5380,13 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
     && entry.card
     && entry.payload.rollPlayAlly) {
     const def = defById(current, entry.card.definitionId);
-    if (def) {
-      const result = applyShortEventRollPlayAlly(
-        current,
-        def,
-        entry.card.instanceId,
-        entry.declaredBy,
-        entry.payload.costTapCharacterId,
-      );
-      if (result.error) {
-        logDetail(`${def.name}: ally roll did not resolve — ${result.error}`);
-      } else {
-        current = result.state;
-        if (result.effects) resolveEffects.push(...result.effects);
-      }
-      const declaringIndex = getPlayerIndex(current, entry.declaredBy);
-      logDetail(`${def.name}: spent event card → discard`);
-      current = updatePlayer(current, declaringIndex, p => ({
-        ...p,
-        discardPile: [...p.discardPile, toCardInstance(entry.card!)],
-      }));
-    }
+    if (def) current = settleSpentShortEventMode(current, entry, def, 'ally roll', resolveEffects, applyShortEventRollPlayAlly(
+      current,
+      def,
+      entry.card.instanceId,
+      entry.declaredBy,
+      entry.payload.costTapCharacterId,
+    ));
   }
 
   // A resource short-event that untaps a chosen item in the tapping sage's
@@ -5440,27 +5399,14 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
     && entry.card
     && entry.payload.itemUntapInstanceId) {
     const def = defById(current, entry.card.definitionId);
-    if (def) {
-      const result = applyShortEventItemUntap(
-        current,
-        def,
-        entry.card.instanceId,
-        entry.declaredBy,
-        entry.payload.itemUntapInstanceId,
-        entry.payload.costTapCharacterId,
-      );
-      if (result.error) {
-        logDetail(`${def.name}: item-untap did not resolve — ${result.error}`);
-      } else {
-        current = result.state;
-      }
-      const declaringIndex = getPlayerIndex(current, entry.declaredBy);
-      logDetail(`${def.name}: spent event card → discard`);
-      current = updatePlayer(current, declaringIndex, p => ({
-        ...p,
-        discardPile: [...p.discardPile, toCardInstance(entry.card!)],
-      }));
-    }
+    if (def) current = settleSpentShortEventMode(current, entry, def, 'item-untap', resolveEffects, applyShortEventItemUntap(
+      current,
+      def,
+      entry.card.instanceId,
+      entry.declaredBy,
+      entry.payload.itemUntapInstanceId,
+      entry.payload.costTapCharacterId,
+    ));
   }
 
   // The sweep sibling of the branch above (Wizard's River-horses tw-364, "All
@@ -5474,26 +5420,13 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
     && entry.card
     && entry.payload.discardAllInPlay) {
     const def = defById(current, entry.card.definitionId);
-    if (def) {
-      const result = applyShortEventDiscardAllInPlay(
-        current,
-        def,
-        entry.card.instanceId,
-        entry.declaredBy,
-        entry.payload.targetCharacterId,
-      );
-      if (result.error) {
-        logDetail(`${def.name}: discard-all-in-play did not resolve — ${result.error}`);
-      } else {
-        current = result.state;
-      }
-      const declaringIndex = getPlayerIndex(current, entry.declaredBy);
-      logDetail(`${def.name}: spent event card → discard`);
-      current = updatePlayer(current, declaringIndex, p => ({
-        ...p,
-        discardPile: [...p.discardPile, toCardInstance(entry.card!)],
-      }));
-    }
+    if (def) current = settleSpentShortEventMode(current, entry, def, 'discard-all-in-play', resolveEffects, applyShortEventDiscardAllInPlay(
+      current,
+      def,
+      entry.card.instanceId,
+      entry.declaredBy,
+      entry.payload.targetCharacterId,
+    ));
   }
 
   // Rolled down to the Sea (wh-29): a hazard short-event carrying a
@@ -6341,7 +6274,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
     if (dupEffect) {
       const activePlayerId = current.activePlayer!;
       const activeIndex = getPlayerIndex(current, activePlayerId);
-      const company = current.players[activeIndex].companies[current.phaseState.activeCompanyIndex];
+      const company = activeCompany(current);
       const destSiteInst = company?.destinationSite ?? company?.currentSite ?? null;
       const destSiteDefId = destSiteInst ? resolveInstanceId(current, destSiteInst.instanceId) : null;
       const destSiteDef = destSiteDefId ? defById(current, destSiteDefId) : undefined;
@@ -6426,8 +6359,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
     const fffCardDef = defById(current, entry.card.definitionId);
     const createEffect = findCardEffect(fffCardDef, 'create-site-auto-attack');
     if (createEffect) {
-      const activeIndex = getPlayerIndex(current, current.activePlayer!);
-      const company = current.players[activeIndex].companies[current.phaseState.activeCompanyIndex];
+      const company = activeCompany(current);
       const destSiteInst = company?.destinationSite ?? company?.currentSite ?? null;
       if (company && destSiteInst) {
         const injected: import('../types/cards-sites.js').AutomaticAttack = {
@@ -6467,8 +6399,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
     const boostCardDef = defById(current, entry.card.definitionId);
     const boostEffect = findCardEffect(boostCardDef, 'auto-attack-boost');
     if (boostEffect) {
-      const activeIndex = getPlayerIndex(current, current.activePlayer!);
-      const company = current.players[activeIndex].companies[current.phaseState.activeCompanyIndex];
+      const company = activeCompany(current);
       const destSiteInst = company?.destinationSite ?? company?.currentSite ?? null;
       if (company && destSiteInst) {
         current = addConstraint(current, {
@@ -6509,8 +6440,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
       (e): e is import('../index.js').ModifyAttackEffect => e.type === 'modify-attack' && !!e.fromHand,
     );
     if (uimEffect?.when && matchesCondition(uimEffect.when, { attack: { automatic: true } })) {
-      const activeIndex = getPlayerIndex(current, current.activePlayer!);
-      const company = current.players[activeIndex].companies[current.phaseState.activeCompanyIndex];
+      const company = activeCompany(current);
       const destSiteInst = company?.destinationSite ?? null;
       if (company && destSiteInst) {
         current = installPendingAttackModifier(
@@ -6547,7 +6477,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
     if (fcacEffect && current.phaseState.phase === Phase.MovementHazard) {
       const activePlayerId = current.activePlayer!;
       const activeIndex = getPlayerIndex(current, activePlayerId);
-      const targetCompany = current.players[activeIndex].companies[current.phaseState.activeCompanyIndex];
+      const targetCompany = activeCompany(current);
       if (targetCompany) {
         const bodyCheckSourceName = cardDef?.name ?? '?';
         const bodyModifier = fcacEffect.modifier ?? 0;
@@ -6622,8 +6552,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
     const csEffect = findCardEffect(csCardDef, 'company-strike');
     if (csEffect) {
       const activePlayerId = current.activePlayer!;
-      const activeIndex = getPlayerIndex(current, activePlayerId);
-      const company = current.players[activeIndex].companies[current.phaseState.activeCompanyIndex];
+      const company = activeCompany(current);
       if (company && company.characters.length > 0) {
         const hazardPlayerId = hazardPlayer(current, activePlayerId).id;
         const totalStrikes = company.characters.length;
@@ -6672,7 +6601,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
     if (tapEffect) {
       const activePlayerId = current.activePlayer!;
       const activeIndex = getPlayerIndex(current, activePlayerId);
-      const company = current.players[activeIndex].companies[current.phaseState.activeCompanyIndex];
+      const company = activeCompany(current);
       if (company) {
         const spawnCardsInPlay = countSpawnCardsInPlay(current);
         // mindBelow is optional: absent means no mind gate — tap every
@@ -6720,7 +6649,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
     if (tapRollEffect) {
       const activePlayerId = current.activePlayer!;
       const activeIndex = getPlayerIndex(current, activePlayerId);
-      const company = current.players[activeIndex].companies[current.phaseState.activeCompanyIndex];
+      const company = activeCompany(current);
       const rollTargets: { characterId: import('../index.js').CardInstanceId; modifier: number }[] = [];
       if (company) {
         for (const charId of company.characters) {
@@ -6778,7 +6707,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
     if (itemOrWoundEffect) {
       const activePlayerId = current.activePlayer!;
       const activeIndex = getPlayerIndex(current, activePlayerId);
-      const company = current.players[activeIndex].companies[current.phaseState.activeCompanyIndex];
+      const company = activeCompany(current);
       if (company) {
         const eligibleItems = eligibleCompanyDiscardItems(current, {
           type: 'discard-one-company-item',
@@ -6827,8 +6756,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
     const tapOneEffect = findCardEffect(tapOneCardDef, 'company-tap-one-character');
     if (tapOneEffect) {
       const activePlayerId = current.activePlayer!;
-      const activeIndex = getPlayerIndex(current, activePlayerId);
-      const company = current.players[activeIndex].companies[current.phaseState.activeCompanyIndex];
+      const company = activeCompany(current);
       const candidates = company ? tapOneCharacterCandidates(current, company.id, tapOneEffect.filter) : [];
       if (company && candidates.length > 0) {
         logDetail(
@@ -6872,8 +6800,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
     if (tapApply) {
       const activePlayerId = current.activePlayer!;
       const activeIndex = getPlayerIndex(current, activePlayerId);
-      const siteState = current.phaseState;
-      const company = current.players[activeIndex].companies[siteState.activeCompanyIndex];
+      const company = activeCompany(current);
       if (company) {
         logDetail(
           `on-guard company-tap-characters "${ogCardDef?.name ?? '?'}": ` +
@@ -6918,10 +6845,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
         && (e as { apply?: { type?: string } }).apply?.type === 'add-constraint',
     );
     if (ogAddConstraintEffect) {
-      const activePlayerId = current.activePlayer!;
-      const activeIndex = getPlayerIndex(current, activePlayerId);
-      const siteState = current.phaseState;
-      const company = current.players[activeIndex].companies[siteState.activeCompanyIndex];
+      const company = activeCompany(current);
       const apply = ogAddConstraintEffect.apply as import('../types/effects.js').AddConstraintAction;
       if (company && apply.constraint && apply.scope) {
         const r = addDeclaredConstraint(
@@ -6950,9 +6874,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
     const sbtEffect = findCardEffect(cardDef, 'seized-by-terror-check');
     if (sbtEffect) {
       const resourcePlayerId = current.activePlayer!;
-      const activeIndex = getPlayerIndex(current, resourcePlayerId);
-      const mhState = current.phaseState as import('../index.js').MovementHazardPhaseState;
-      const company = current.players[activeIndex].companies[mhState.activeCompanyIndex] ?? null;
+      const company = activeCompany(current) ?? null;
       const originSiteInstanceId = company?.currentSite?.instanceId ?? null;
       logDetail(`Enqueuing seized-by-terror-roll pending resolution for character ${entry.payload.targetCharacterId as string}`);
       current = enqueueResolution(current, {
@@ -7077,11 +6999,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
         } else {
           logDetail(`${cardNm} option "${opt.id}": check-modifier could not resolve value/scope — fizzle`);
         }
-        const declaringIndex = getPlayerIndex(current, entry.declaredBy);
-        current = updatePlayer(current, declaringIndex, p => ({
-          ...p,
-          discardPile: [...p.discardPile, toCardInstance(entry.card!)],
-        }));
+        current = discardSpentChainCard(current, entry, cardNm);
       } else if (apply.type === 'set-character-status' && apply.status !== undefined) {
         // set-character-status play-options (And Forth He Hastened td-98,
         // Halfling Strength's untap/heal tw-253, Above the Abyss as-77,
@@ -7122,11 +7040,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
             }
           }
         }
-        const declaringIndex = getPlayerIndex(current, entry.declaredBy);
-        current = updatePlayer(current, declaringIndex, p => ({
-          ...p,
-          discardPile: [...p.discardPile, toCardInstance(entry.card!)],
-        }));
+        current = discardSpentChainCard(current, entry, cardNm);
       }
     }
   }
@@ -7457,23 +7371,15 @@ function detectTriggeredPassives(state: GameState, resolvedEntry: ChainEntry): D
   const passives: DeferredPassive[] = [];
 
   // Scan all in-play cards for on-event triggers
-  for (const player of state.players) {
-    for (const card of player.cardsInPlay) {
-      const def = defById(state, card.definitionId);
-      if (!def) continue;
-      for (const effect of getCardEffects(def)) {
-        if (effect.type !== 'on-event') continue;
-
-        // Match the event trigger against what just resolved
-        if (matchesTrigger(effect.event, resolvedEntry)) {
-          logDetail(`Passive triggered: "${def.name}" on-event "${effect.event}"`);
-          passives.push({
-            sourceCardId: card.instanceId,
-            trigger: effect.event,
-            payload: { type: 'passive-condition', trigger: effect.event },
-          });
-        }
-      }
+  for (const { card, def, effect } of inPlayEffects(state, 'on-event')) {
+    // Match the event trigger against what just resolved
+    if (matchesTrigger(effect.event, resolvedEntry)) {
+      logDetail(`Passive triggered: "${def.name}" on-event "${effect.event}"`);
+      passives.push({
+        sourceCardId: card.instanceId,
+        trigger: effect.event,
+        payload: { type: 'passive-condition', trigger: effect.event },
+      });
     }
   }
 

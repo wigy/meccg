@@ -37,7 +37,7 @@
 
 import type { GameState, CardInstanceId, CardDefinitionId } from '../index.js';
 import { addConstraint } from './pending.js';
-import { defById, findPlayerAndCompany, getCardEffects } from './reducer-utils.js';
+import { defById, findPlayerAndCompany, inPlayEffects } from './reducer-utils.js';
 import { isSiteCard } from '../types/cards.js';
 import { getEffectiveSiteType } from './effective.js';
 
@@ -77,13 +77,8 @@ export function isSiteRemovalProtected(
   const effectiveType = getEffectiveSiteType(
     state, found.company.currentSite.definitionId, siteDef.siteType, found.company.currentSite.instanceId,
   );
-  for (const p of state.players) {
-    for (const card of p.cardsInPlay) {
-      for (const eff of getCardEffects(defById(state, card.definitionId))) {
-        if (eff.type !== 'removal-protection') continue;
-        if (eff.siteTypes.includes(effectiveType)) return true;
-      }
-    }
+  for (const { effect } of inPlayEffects(state, 'removal-protection')) {
+    if (effect.siteTypes.includes(effectiveType)) return true;
   }
   return false;
 }
