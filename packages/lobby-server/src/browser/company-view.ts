@@ -26,6 +26,7 @@ import type {
 } from '@meccg/shared';
 import { Phase, viableActions, buildInstanceLookup, isCharacterCard } from '@meccg/shared';
 import { $, appendSituationBanner } from './render-utils.js';
+import { getCorruptionCheckActions, getSupportCorruptionCheckActions } from './company-actions.js';
 import { corruptionCheckBannerText, freeCouncilPendingCheckBannerText } from './corruption-check-banner.js';
 import { opposedRollBannerText } from './opposed-roll-banner.js';
 import { setTargetingInstruction } from './render.js';
@@ -575,15 +576,8 @@ export function renderCompanyViews(
   // beyond Free Council to any simultaneous batch, e.g. two untap-phase-end
   // triggers landing on different characters at once) and, during Free
   // Council, mark characters already checked this round.
-  const ccActions = new Map<string, GameAction>();
-  const ccSupportActions = new Map<string, GameAction>();
-  for (const a of viableActions(view.legalActions)) {
-    if (a.type === 'corruption-check') {
-      ccActions.set(a.characterId as string, a);
-    } else if (a.type === 'support-corruption-check') {
-      ccSupportActions.set(a.supportingCharacterId as string, a);
-    }
-  }
+  const ccActions = getCorruptionCheckActions(view);
+  const ccSupportActions = getSupportCorruptionCheckActions(view);
   if (inFreeCouncil || ccActions.size > 0 || ccSupportActions.size > 0) {
     const checkedSet = new Set<string>(
       view.phaseState.phase === Phase.FreeCouncil ? view.phaseState.checkedCharacters : [],
