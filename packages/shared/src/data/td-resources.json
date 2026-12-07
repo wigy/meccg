@@ -485,7 +485,25 @@
         "event": "self-enters-play",
         "apply": {
           "type": "set-company-special-movement",
-          "specialMovement": "belegaer"
+          "specialMovement": "named-region-crossing",
+          "crossingRegions": [
+            "Lindon",
+            "Elven Shores",
+            "Eriadoran Coast",
+            "Andrast Coast",
+            "Bay of Belfalas",
+            "Mouths of the Anduin",
+            "Enedhwaith",
+            "Old Pûkel-land",
+            "Andrast",
+            "Anfalas",
+            "Belfalas",
+            "Lebennin",
+            "Harondor"
+          ],
+          "crossingSitePath": ["coastal", "coastal", "coastal"],
+          "crossingHazardLimitDelta": -2,
+          "crossingHazardLimitFloor": 2
         },
         "target": "target-company"
       }

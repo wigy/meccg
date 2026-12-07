@@ -27,8 +27,7 @@ import type { Agent, AgentContext, AgentDecision } from '../types.js';
 import { createHeuristicAgent } from '../agents/heuristic-agent.js';
 import { isDeterminizableView } from '../search/determinize.js';
 import { forwardActions } from '../ai/regress.js';
-import { loadDeck, listApprovedDecks } from '../decks.js';
-import type { LoadedDeck } from '../decks.js';
+import { cachedDeckLoader, listApprovedDecks } from '../decks.js';
 import { rotationPairs, deckPairForSeed } from '../deck-rotation.js';
 import { createRandomStream } from '../random-stream.js';
 import { parseCliArgs, numberFlag, stringFlag, resolveAgent } from './common.js';
@@ -55,15 +54,7 @@ const deckPairs = rotationPairs(pool, listApprovedDecks().map(d => d.id));
 function runSerial(): void {
   const cardPool = loadCardPool();
   const totals = specs.map(() => emptyTotals());
-  const deckCache = new Map<string, LoadedDeck>();
-  const deck = (id: string): LoadedDeck => {
-    let loaded = deckCache.get(id);
-    if (!loaded) {
-      loaded = loadDeck(id);
-      deckCache.set(id, loaded);
-    }
-    return loaded;
-  };
+  const deck = cachedDeckLoader();
 
   for (let g = 0; g < games; g++) {
     const seed = baseSeed + firstGame + g;

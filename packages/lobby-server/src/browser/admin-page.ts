@@ -34,6 +34,7 @@ import { apiGet, apiSend } from './api.js';
 import { escapeHtml, formatDateTime, formatDuration, orDash } from './html-utils.js';
 import { renderMarkdown } from './markdown.js';
 import { showConfirm } from './dialog.js';
+import type { CreditHistoryEntry, MailMessage, PlayerGame, PlayerProfile, PlayerSummary, UnhandledRequest } from '@meccg/shared';
 
 // Forward-declared showScreen, set by the lobby module at startup to
 // avoid a circular dependency with lobby-screens.ts.
@@ -49,60 +50,16 @@ export function updateAdminNavVisibility(): void {
   document.getElementById('nav-admin')?.classList.toggle('hidden', !appState.lobbyPlayerIsAdmin);
 }
 
-/** One row of the user list as returned by the API. */
-interface AdminUser {
-  readonly name: string;
-  readonly displayName: string;
-  readonly email: string;
-  readonly credits: number;
-  readonly createdAt: string;
-  readonly system: boolean;
-}
-
-/** One account's stored fields, password hash excluded. */
-interface AdminProfile {
-  readonly name: string;
-  readonly displayName?: string;
-  readonly email: string;
-  readonly createdAt: string;
-  readonly credits?: number;
-  readonly currentDeck?: string;
-  readonly lastMailView?: string;
-  readonly allowMasterKey?: boolean;
-  readonly hasPassword: boolean;
-  readonly system: boolean;
-}
-
-/** One entry of a player's credit history. */
-interface CreditHistoryEntry {
-  readonly datetime: string;
-  readonly amount: number;
-  readonly balance: number;
-  readonly explanation: string;
-}
-
-/** One completed game, as the scoreboard API projects it. */
-interface AdminGame {
-  readonly gameId: string | null;
-  readonly endedAt: string | null;
-  readonly turns: number | null;
-  readonly durationSeconds: number | null;
-  readonly result: 'win' | 'loss' | 'draw';
-  readonly winReason: string | null;
-  readonly self: { readonly finalScore: number | null };
-  readonly opponent: { readonly name: string; readonly human: boolean; readonly finalScore: number | null } | null;
-}
-
 /** The full detail payload for one account. */
 interface AdminUserDetail {
-  readonly profile: AdminProfile;
+  readonly profile: PlayerProfile;
   readonly history: readonly CreditHistoryEntry[];
-  readonly games: readonly AdminGame[];
+  readonly games: readonly PlayerGame[];
   readonly pendingTopUp: number;
 }
 
 /** Render the account fields as a definition list. */
-function renderProfile(profile: AdminProfile): string {
+function renderProfile(profile: PlayerProfile): string {
   const rows: [string, string][] = [
     ['Name', escapeHtml(profile.name)],
     ['Display name', escapeHtml(orDash(profile.displayName))],
@@ -147,7 +104,7 @@ function renderHistory(history: readonly CreditHistoryEntry[]): string {
 }
 
 /** How the game was decided, in words. Mirrors the scoreboard's wording. */
-function formatWinReason(game: AdminGame): string {
+function formatWinReason(game: PlayerGame): string {
   if (game.result === 'draw') return 'Draw';
   if (game.winReason === 'one-ring') return 'The One Ring';
   if (game.winReason === 'marshalling-points') return 'Marshalling points';
@@ -156,7 +113,7 @@ function formatWinReason(game: AdminGame): string {
 }
 
 /** Render the account's completed games, newest first. */
-function renderGames(games: readonly AdminGame[]): string {
+function renderGames(games: readonly PlayerGame[]): string {
   if (games.length === 0) return '<p class="lobby-empty">No completed games.</p>';
   const rows = games.map((game) => {
     const label = game.result === 'win' ? 'Win' : game.result === 'loss' ? 'Loss' : 'Draw';
@@ -404,7 +361,7 @@ export async function openAdminPage(tab?: AdminTab): Promise<void> {
 async function renderUsersTab(listEl: HTMLElement): Promise<void> {
   listEl.innerHTML = '<p class="lobby-empty">Loading...</p>';
 
-  const r = await apiGet<{ users: AdminUser[]; initialCredits: number }>('/api/admin/users');
+  const r = await apiGet<{ users: PlayerSummary[]; initialCredits: number }>('/api/admin/users');
   if (!r.ok) {
     listEl.innerHTML = `<p class="lobby-empty">${escapeHtml(r.error ?? 'Failed to load users')}</p>`;
     return;
@@ -436,7 +393,7 @@ async function renderUsersTab(listEl: HTMLElement): Promise<void> {
   const tbody = table.querySelector('tbody')!;
   // Accounts that have burned below their initial credits come first, in red,
   // so accounts likely to need a top-up are visible at a glance.
-  const lowBalance = (user: AdminUser): boolean => user.credits < r.data.initialCredits;
+  const lowBalance = (user: PlayerSummary): boolean => user.credits < r.data.initialCredits;
   const users = [...r.data.users].sort((a, b) => Number(lowBalance(b)) - Number(lowBalance(a)));
   for (const user of users) {
     const tr = document.createElement('tr');
@@ -467,32 +424,8 @@ async function renderUsersTab(listEl: HTMLElement): Promise<void> {
 
 // ---- Requests tab ----
 
-/** One request row as returned by the admin requests API. */
-interface AdminRequest {
-  readonly id: string;
-  readonly timestamp: string;
-  readonly topic: string;
-  readonly status: string;
-  readonly subject: string;
-  readonly from: string;
-  readonly keywords: Readonly<Record<string, string>>;
-  readonly inbox: string;
-}
-
-/** The full mail message behind one request. */
-interface AdminRequestDetail {
-  readonly id: string;
-  readonly status: string;
-  readonly from: string;
-  readonly sender: string;
-  readonly topic: string;
-  readonly body: string;
-  readonly timestamp: string;
-  readonly updatedAt: string;
-  readonly subject: string;
-  readonly keywords: Readonly<Record<string, string>>;
-  readonly inbox: string;
-}
+/** The full mail message behind one request, tagged with its inbox. */
+type AdminRequestDetail = MailMessage & { readonly inbox: string };
 
 /** Inboxes that hold work-queue requests. Mirrors REQUEST_INBOXES in http/routes.ts. */
 const REQUEST_INBOXES = ['ai', 'admin'];
@@ -536,7 +469,7 @@ function renderRequestSearch(): HTMLElement {
 }
 
 /** Who filed the request: the keyword the creating route stamped, or the display name. */
-function requestor(request: AdminRequest): string {
+function requestor(request: UnhandledRequest): string {
   return request.keywords.userName ?? request.keywords.reportedBy ?? request.from;
 }
 
@@ -545,7 +478,7 @@ function requestor(request: AdminRequest): string {
  * row opens the request's detail view, which carries the delete and renew
  * actions.
  */
-function requestRow(request: AdminRequest): HTMLTableRowElement {
+function requestRow(request: UnhandledRequest): HTMLTableRowElement {
   const tr = document.createElement('tr');
   tr.className = 'admin-request-row';
   tr.title = 'View request';
@@ -565,7 +498,7 @@ function requestRow(request: AdminRequest): HTMLTableRowElement {
 async function renderRequestsTab(listEl: HTMLElement): Promise<void> {
   listEl.innerHTML = '<p class="lobby-empty">Loading...</p>';
 
-  const r = await apiGet<{ requests: AdminRequest[] }>('/api/admin/requests');
+  const r = await apiGet<{ requests: UnhandledRequest[] }>('/api/admin/requests');
   if (!r.ok) {
     listEl.innerHTML = `<p class="lobby-empty">${escapeHtml(r.error ?? 'Failed to load requests')}</p>`;
     return;
@@ -608,7 +541,7 @@ async function renderRequestsTab(listEl: HTMLElement): Promise<void> {
   olderBtn.addEventListener('click', () => { void (async () => {
     olderBtn.disabled = true;
     olderBtn.textContent = 'Loading...';
-    const old = await apiGet<{ requests: AdminRequest[]; total: number }>(`/api/admin/requests/old?offset=${oldOffset}`);
+    const old = await apiGet<{ requests: UnhandledRequest[]; total: number }>(`/api/admin/requests/old?offset=${oldOffset}`);
     if (!old.ok) {
       olderBtn.disabled = false;
       olderBtn.textContent = 'Older Requests';
