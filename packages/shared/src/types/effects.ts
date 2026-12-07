@@ -11412,7 +11412,6 @@ export type CardEffect =
   | AgentTapOpponentInfluenceEffect
   | OpponentInfluenceOverrideEffect
   | DiscardSelfWhenEffect
-  | ReturnSelfToHandWhenEffect
   | DiscardSelfWhenCompanyEffect
   | CompanySizeUnlimitedEffect
   | CompanyInfluenceExemptEffect
@@ -14196,7 +14195,8 @@ export interface OpponentInfluenceOverrideEffect extends EffectBase {
 }
 
 /**
- * Discards the carrying in-play card the moment a player-state condition holds.
+ * Discards the carrying in-play card the moment a player-state condition holds
+ * (or, with `to: "hand"`, returns it to its controller's hand).
  * Evaluated as post-action housekeeping against the card controller's
  * player-state context (the same context used by `play-condition`
  * `requires: "player-state"`: `player.avatar`, `player.stagePoints`,
@@ -14211,31 +14211,18 @@ export interface OpponentInfluenceOverrideEffect extends EffectBase {
  * on a manifestation sister also satisfies g.man.1's "unless the current
  * manifestation would leave play" clause, so the named character stays playable
  * (see `blockingManifestationForCharacterPlay` in `manifestations.ts`).
+ *
+ * Used with `to: "hand"` by Last Child of Ungoliant (le-153): "Return her to
+ * your hand if Shelob is played." — `{ "inPlayAnywhere": "Shelob" }`. The
+ * sweep reaches cards in `cardsInPlay` and items and allies attached to a
+ * character.
  */
 export interface DiscardSelfWhenEffect extends EffectBase {
   readonly type: 'discard-self-when';
-  /** Condition (against the player-state context) that forces the discard. */
+  /** Condition (against the player-state context) that forces the card out of play. */
   readonly condition: Condition;
-}
-
-/**
- * The return-to-hand sibling of {@link DiscardSelfWhenEffect}: the carrying
- * card leaves play for its controller's **hand** the moment a player-state
- * condition holds, rather than for the discard pile. Same context, same
- * post-action sweep, and — unlike `discard-self-when` — it also reaches a card
- * held as an **ally attached to a character**, since that is where the
- * manifestation cards using it live.
- *
- * Used by Last Child of Ungoliant (le-153): "Return her to your hand if Shelob
- * is played." — `{ "inPlayAnywhere": "Shelob" }`. Last Child is a
- * manifestation of Shelob (`manifestId: tw-86`), so g.man.1 would otherwise
- * have the two competing for one slot; the rule resolves it in the ally's
- * favour by giving her back rather than discarding her.
- */
-export interface ReturnSelfToHandWhenEffect extends EffectBase {
-  readonly type: 'return-self-to-hand-when';
-  /** Condition (against the player-state context) that forces the return. */
-  readonly condition: Condition;
+  /** Where the card goes: its controller's discard pile (default) or hand. */
+  readonly to?: 'discard' | 'hand';
 }
 
 /**
