@@ -26,7 +26,7 @@
 import type { CardDefinition, CardInstanceId, EvaluatedAction, GameState, PlayerId } from '../index.js';
 import type { LocationMagicRestrictionEffect } from '../types/effects.js';
 import { resolveInstanceId } from '../types/state.js';
-import { characterLocation, defById, getCardEffects, locationMatchesSpec } from './reducer-utils.js';
+import { characterLocation, defById, locationMatchesSpec, inPlayEffects } from './reducer-utils.js';
 import { notPlayable } from './legal-actions/action-builders.js';
 import { logDetail } from './legal-actions/log.js';
 
@@ -41,15 +41,7 @@ function isRestrictedMagicCard(def: CardDefinition | undefined, keywords: readon
 
 /** Every `location-magic-restriction` effect currently active on either side of the table. */
 function activeLocationMagicRestrictions(state: GameState): readonly LocationMagicRestrictionEffect[] {
-  const found: LocationMagicRestrictionEffect[] = [];
-  for (const player of state.players) {
-    for (const card of player.cardsInPlay) {
-      for (const eff of getCardEffects(defById(state, card.definitionId))) {
-        if (eff.type === 'location-magic-restriction') found.push(eff);
-      }
-    }
-  }
-  return found;
+  return Array.from(inPlayEffects(state, 'location-magic-restriction'), e => e.effect);
 }
 
 /** Action fields, checked in order, that may carry the acting/casting character's instance ID. */

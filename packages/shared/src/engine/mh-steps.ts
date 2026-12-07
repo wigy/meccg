@@ -31,7 +31,7 @@ import { matchesCondition, matchesContext } from '../effects/condition-matcher.j
 import { logDetail } from './legal-actions/log.js';
 import { resolveInstanceId } from '../types/state.js';
 import type { ReducerResult } from './reducer-utils.js';
-import { makeCombatState, resolveAttackerChoosesDefenders, cardName, companyEffectiveSize, companyMovesUnderDeeps, clonePlayers, completeDeckExhaust, defById, getCardEffects, handleExchangeSideboard, hazardPlayer, isCardNameEffectCanceled, isCovertCompany, playerById, regionTypeCounts, startDeckExhaust, toCardInstance, updateCharacter, updatePlayer, roll2d6, diceRollEffect, attachedFactionDef, factionPlayableRegionsAndAdjacent, findCardEffect } from './reducer-utils.js';
+import { makeCombatState, resolveAttackerChoosesDefenders, cardName, companyEffectiveSize, companyMovesUnderDeeps, clonePlayers, completeDeckExhaust, defById, getCardEffects, handleExchangeSideboard, hazardPlayer, isCardNameEffectCanceled, isCovertCompany, playerById, regionTypeCounts, startDeckExhaust, toCardInstance, updateCharacter, updatePlayer, roll2d6, diceRollEffect, attachedFactionDef, factionPlayableRegionsAndAdjacent, findCardEffect, inPlayEffects } from './reducer-utils.js';
 import { normalAttackOverride } from './normal-attack-override.js';
 import { enqueueResolution, removeConstraint } from './pending.js';
 import { resolveAdjacency, cavernsUnchokedAdjacencyRoll, breachTheHoldSurfaceRoll, balrogOutHeSprangRegionAllowance, dynamicUnderDeepsAdjacencyRoll, collectPassiveMovementBonus } from './legal-actions/organization-companies.js';
@@ -839,21 +839,15 @@ export function computeUnderDeepsMovementRoll(
   if (required > 0) {
     let allCompaniesBonus = 0;
     let minionCompaniesBonus = 0;
-    for (const p of state.players) {
-      for (const cardInPlay of p.cardsInPlay) {
-        const cDef = defById(state, cardInPlay.definitionId);
-        for (const eff of getCardEffects(cDef)) {
-          if (eff.type !== 'under-deeps-roll-modifier') continue;
-          if (eff.scope === 'all-companies') {
-            allCompaniesBonus += eff.value;
-          // "Minion" clauses cover the Balrog player too (the codebase's
-          // canonical isMinionOrBalrog reading — same as this file's
-          // draw-modifier context below): The Under-roads (as-106) lowers
-          // the Under-deeps roll for the alignment that moves there most.
-          } else if (eff.scope === 'minion-companies' && isMinionOrBalrog(player)) {
-            minionCompaniesBonus += eff.value;
-          }
-        }
+    for (const { effect: eff } of inPlayEffects(state, 'under-deeps-roll-modifier')) {
+      if (eff.scope === 'all-companies') {
+        allCompaniesBonus += eff.value;
+      // "Minion" clauses cover the Balrog player too (the codebase's
+      // canonical isMinionOrBalrog reading — same as this file's
+      // draw-modifier context below): The Under-roads (as-106) lowers
+      // the Under-deeps roll for the alignment that moves there most.
+      } else if (eff.scope === 'minion-companies' && isMinionOrBalrog(player)) {
+        minionCompaniesBonus += eff.value;
       }
     }
     const envBonus = allCompaniesBonus + minionCompaniesBonus;
@@ -1248,26 +1242,19 @@ export function snapshotHazardLimit(
   // or below it ("decreased by one (to a minimum of two)").
   {
     const envContext = buildCompanyHazardContext(state, company, activeIndex, regionNames);
-    for (const player of state.players) {
-      for (const card of player.cardsInPlay) {
-        const def = defById(state, card.definitionId);
-        if (!def) continue;
-        for (const eff of getCardEffects(def)) {
-          if (eff.type !== 'hazard-limit-environment') continue;
-          if ((eff.appliesTo ?? 'moving') === 'moving' && !company.destinationSite) {
-            logDetail(`Hazard limit: ${def.name} applies to moving companies only — company is stationary, skipping`);
-            continue;
-          }
-          if (eff.when && !matchesContext(eff.when, envContext)) continue;
-          const prev = limit;
-          let next = limit + eff.value;
-          if (eff.value < 0 && eff.floor !== undefined && next < eff.floor) {
-            next = Math.min(prev, eff.floor);
-          }
-          limit = next;
-          logDetail(`Hazard limit modified by ${eff.value} (${def.name}${eff.floor !== undefined ? `, floor ${eff.floor}` : ''}): ${prev} → ${limit}`);
-        }
+    for (const { def, effect: eff } of inPlayEffects(state, 'hazard-limit-environment')) {
+      if ((eff.appliesTo ?? 'moving') === 'moving' && !company.destinationSite) {
+        logDetail(`Hazard limit: ${def.name} applies to moving companies only — company is stationary, skipping`);
+        continue;
       }
+      if (eff.when && !matchesContext(eff.when, envContext)) continue;
+      const prev = limit;
+      let next = limit + eff.value;
+      if (eff.value < 0 && eff.floor !== undefined && next < eff.floor) {
+        next = Math.min(prev, eff.floor);
+      }
+      limit = next;
+      logDetail(`Hazard limit modified by ${eff.value} (${def.name}${eff.floor !== undefined ? `, floor ${eff.floor}` : ''}): ${prev} → ${limit}`);
     }
   }
 
@@ -1384,56 +1371,50 @@ export function collectMatchingAhuntAttacks(
   const inPlayNames = buildInPlayNames(state);
   const results: { instanceId: CardInstanceId; effect: AhuntAttackEffect }[] = [];
 
-  for (const player of state.players) {
-    for (const card of player.cardsInPlay) {
-      const def = defById(state, card.definitionId);
-      for (const effect of getCardEffects(def)) {
-        if (effect.type !== 'ahunt-attack') continue;
-        // "All attacks by manifestations of <Dragon> against any of your
-        // companies are canceled" (Smaug Roused le-285): skip this Ahunt when
-        // its source card is a manifestation whose chain the moving player has
-        // named in a `cancel-manifestation-attacks` effect they control.
-        const srcManifest = manifestIdOf(def);
-        if (srcManifest !== undefined && playerCancelsManifestationAttacks(state, movingPlayer, srcManifest)) {
-          logDetail(`Ahunt "${def?.name ?? card.definitionId}" is a manifestation of ${srcManifest} — canceled against ${movingPlayer.name}'s companies`);
-          continue;
-        }
-        if (effect.noEffectOnMinion && movingPlayerIsMinion) {
-          logDetail(`Ahunt "${def?.name ?? card.definitionId}" has no effect on minion player — skipping`);
-          continue;
-        }
+  for (const { card, def, effect } of inPlayEffects(state, 'ahunt-attack')) {
+    // "All attacks by manifestations of <Dragon> against any of your
+    // companies are canceled" (Smaug Roused le-285): skip this Ahunt when
+    // its source card is a manifestation whose chain the moving player has
+    // named in a `cancel-manifestation-attacks` effect they control.
+    const srcManifest = manifestIdOf(def);
+    if (srcManifest !== undefined && playerCancelsManifestationAttacks(state, movingPlayer, srcManifest)) {
+      logDetail(`Ahunt "${def.name}" is a manifestation of ${srcManifest} — canceled against ${movingPlayer.name}'s companies`);
+      continue;
+    }
+    if (effect.noEffectOnMinion && movingPlayerIsMinion) {
+      logDetail(`Ahunt "${def.name}" has no effect on minion player — skipping`);
+      continue;
+    }
 
-        const extendedApplies = effect.extended
-          && matchesCondition(effect.extended.when, { inPlay: inPlayNames } as Record<string, unknown>);
+    const extendedApplies = effect.extended
+      && matchesCondition(effect.extended.when, { inPlay: inPlayNames } as Record<string, unknown>);
 
-        const regionNames = extendedApplies && effect.extended
-          ? [...effect.regionNames, ...(effect.extended.regionNames ?? [])]
-          : [...effect.regionNames];
-        const regionTypes = extendedApplies && effect.extended
-          ? [...(effect.regionTypes ?? []), ...(effect.extended.regionTypes ?? [])]
-          : [...(effect.regionTypes ?? [])];
+    const regionNames = extendedApplies && effect.extended
+      ? [...effect.regionNames, ...(effect.extended.regionNames ?? [])]
+      : [...effect.regionNames];
+    const regionTypes = extendedApplies && effect.extended
+      ? [...(effect.regionTypes ?? []), ...(effect.extended.regionTypes ?? [])]
+      : [...(effect.regionTypes ?? [])];
 
-        const nameMatch = regionNames.some(rn => pathNames.includes(rn));
-        const typeMatch = regionTypes.some(rt => pathTypes.includes(rt));
-        const underDeepsMatch = effect.underDeepsMove === true && underDeepsMove;
+    const nameMatch = regionNames.some(rn => pathNames.includes(rn));
+    const typeMatch = regionTypes.some(rt => pathTypes.includes(rt));
+    const underDeepsMatch = effect.underDeepsMove === true && underDeepsMove;
 
-        // Trouble on All Borders (as-40): the matched region set is not
-        // printed on the card — it is derived from the attached faction
-        // target's own playability, so it is recomputed per source card
-        // instance rather than read from `effect.regionNames`.
-        let attachedFactionMatch = false;
-        if (effect.regionsFromAttachedFaction) {
-          const factionDef = attachedFactionDef(state, card.instanceId);
-          if (factionDef) {
-            const regions = factionPlayableRegionsAndAdjacent(state, factionDef);
-            attachedFactionMatch = pathNames.some(n => regions.has(n));
-          }
-        }
-
-        if (nameMatch || typeMatch || underDeepsMatch || attachedFactionMatch) {
-          results.push({ instanceId: card.instanceId, effect });
-        }
+    // Trouble on All Borders (as-40): the matched region set is not
+    // printed on the card — it is derived from the attached faction
+    // target's own playability, so it is recomputed per source card
+    // instance rather than read from `effect.regionNames`.
+    let attachedFactionMatch = false;
+    if (effect.regionsFromAttachedFaction) {
+      const factionDef = attachedFactionDef(state, card.instanceId);
+      if (factionDef) {
+        const regions = factionPlayableRegionsAndAdjacent(state, factionDef);
+        attachedFactionMatch = pathNames.some(n => regions.has(n));
       }
+    }
+
+    if (nameMatch || typeMatch || underDeepsMatch || attachedFactionMatch) {
+      results.push({ instanceId: card.instanceId, effect });
     }
   }
 
@@ -2099,17 +2080,12 @@ export function handleDrawCards(
 function extraDrawHazardDrawBonus(state: GameState): number {
   let bonus = 0;
   let inPlayNames: readonly string[] | undefined;
-  for (const player of state.players) {
-    for (const card of player.cardsInPlay) {
-      for (const effect of getCardEffects(defById(state, card.definitionId))) {
-        if (effect.type !== 'hazard-draw-per-extra-draw') continue;
-        if (effect.when) {
-          inPlayNames ??= buildInPlayNames(state);
-          if (!matchesCondition(effect.when, { inPlay: inPlayNames } as Record<string, unknown>)) continue;
-        }
-        bonus += effect.value;
-      }
+  for (const { effect } of inPlayEffects(state, 'hazard-draw-per-extra-draw')) {
+    if (effect.when) {
+      inPlayNames ??= buildInPlayNames(state);
+      if (!matchesCondition(effect.when, { inPlay: inPlayNames } as Record<string, unknown>)) continue;
     }
+    bonus += effect.value;
   }
   return bonus;
 }

@@ -28,7 +28,7 @@ import { availableDI, conditionalDISpentOnFollowers, normalUnusedDI } from './le
 import { crossAlignmentInfluencePenalty } from '../alignment-rules.js';
 import type { ReducerResult } from './reducer-utils.js';
 import { controlCostOf } from './control-cost.js';
-import { collectFactionCardEffects, agentAttackSiteBoost, gateDeckSearchFetch, hasSiteFlag, markPrisonersRescued, makeCombatState, matchesDefinition, companySiteName, resolveAttackerChoosesDefenders, resolveDefenderFreeStrikeAssignment, canAttackAlignment, companyAttemptSupportBonus, companyHasBalrog, companyHasRingwraith, cvccAttackPermitted, siteDeniesCompanyAttack, cardName, characterEntries, cleanupEmptyCompanies, companyEffectiveSize, clonePlayers, collectFactionInfluenceRestriction, collectPlayerInPlayInfluenceEffects, collectGlobalCheckModifier, globalCheckExtraRollSource, roll2d6KeepBetter, influenceModificationsNullified, characterHomeSiteRegions, defById, diceRollEffect, drawCardsExhausting, effectiveGeneralInfluence, findById, findCharacterCompany, getCardEffects, getOnEventEffects, isSelfDiscardMove, getOpponentInfluenceOverride, generalInfluenceSubstitutionValue, companySiteRegion, factionPlayableSiteRegions, influenceRegionPenalty, hazardPlayer, isCovertCompany, leaderControlEligibility, parseHomesiteNames, playerById, companySiteDef, playedAfterFactionMpPin, factionContainerHost, unrevealedOnGuardDiscarded, agentAttackAllowedOnSkip, companySkipsSiteOnGuardCards, siteLockAntiMinion, siteFactionInfluenceModifier, findAttachment, updateAttachment, removeAttachment, removeById, rescuablePrisonersAtSite, roll2d6, siteHasTechnologyItemUnlock, siteHasWarForgesItemUnlock, sweepCharacterLeavesCompanyEvents, sweepCompanyMembershipChangedEvents, sweepLeaderLeavesCompanyEvents, toCardInstance, tapCompanyCardsOnItemPlay, updatePlayer, wrongActionType, siteStartOfPhaseAttacks, buildFactionCheckContext, buildFactionControllerContext, defNamesOf, findCardEffect } from './reducer-utils.js';
+import { collectFactionCardEffects, agentAttackSiteBoost, gateDeckSearchFetch, hasSiteFlag, markPrisonersRescued, makeCombatState, matchesDefinition, companySiteName, resolveAttackerChoosesDefenders, resolveDefenderFreeStrikeAssignment, canAttackAlignment, companyAttemptSupportBonus, companyHasBalrog, companyHasRingwraith, cvccAttackPermitted, siteDeniesCompanyAttack, cardName, characterEntries, cleanupEmptyCompanies, companyEffectiveSize, clonePlayers, collectFactionInfluenceRestriction, collectPlayerInPlayInfluenceEffects, collectGlobalCheckModifier, globalCheckExtraRollSource, roll2d6KeepBetter, influenceModificationsNullified, characterHomeSiteRegions, defById, diceRollEffect, drawCardsExhausting, effectiveGeneralInfluence, findById, findCharacterCompany, getCardEffects, getOnEventEffects, isSelfDiscardMove, getOpponentInfluenceOverride, generalInfluenceSubstitutionValue, companySiteRegion, factionPlayableSiteRegions, influenceRegionPenalty, hazardPlayer, isCovertCompany, leaderControlEligibility, parseHomesiteNames, playerById, companySiteDef, playedAfterFactionMpPin, factionContainerHost, unrevealedOnGuardDiscarded, agentAttackAllowedOnSkip, companySkipsSiteOnGuardCards, siteLockAntiMinion, siteFactionInfluenceModifier, findAttachment, updateAttachment, removeAttachment, removeById, rescuablePrisonersAtSite, roll2d6, siteHasTechnologyItemUnlock, siteHasWarForgesItemUnlock, sweepCharacterLeavesCompanyEvents, sweepCompanyMembershipChangedEvents, sweepLeaderLeavesCompanyEvents, toCardInstance, tapCompanyCardsOnItemPlay, updatePlayer, wrongActionType, siteStartOfPhaseAttacks, buildFactionCheckContext, buildFactionControllerContext, defNamesOf, findCardEffect, inPlayEffects, hasCardEffect } from './reducer-utils.js';
 import { normalAttackOverride } from './normal-attack-override.js';
 import { handlePlayPermanentEvent, handlePlayResourceShortEvent, handlePlayShortEvent, dispatchShortEventByCardType } from './reducer-events.js';
 import { goldRingAutoTestModifier, goldRingAutoTestSiteName, handlePlayCharacter, handleManifestationSwap, handleDiscardToRecruit, handleStoreItem } from './reducer-organization.js';
@@ -715,13 +715,9 @@ function findUnfiredSiteEntryGate(
   if (!company?.currentSite) return null;
   const siteDefId = company.currentSite.definitionId;
   const faced = new Set((siteState.siteEntryGatesFaced ?? []).map(id => id as string));
-  for (const p of state.players) {
-    for (const card of p.cardsInPlay) {
-      if (card.attachedToSite !== siteDefId) continue;
-      if (faced.has(card.instanceId as string)) continue;
-      const effect = findCardEffect(defById(state, card.definitionId), 'site-entry-roll-attack');
-      if (effect) return { instanceId: card.instanceId, name: cardName(state, card.definitionId), effect };
-    }
+  for (const { card, def, effect } of inPlayEffects(state, 'site-entry-roll-attack')) {
+    if (card.attachedToSite !== siteDefId || faced.has(card.instanceId as string)) continue;
+    return { instanceId: card.instanceId, name: def.name, effect };
   }
   return null;
 }
@@ -1875,18 +1871,14 @@ function findSiteItemTrap(
   siteDef: import('../types/cards.js').SiteCard,
 ): { hostInstanceId: CardInstanceId; effect: import('../types/effects.js').SiteItemTrapEffect } | null {
   const lairOf = (siteDef as { lairOf?: string }).lairOf;
-  for (const p of state.players) {
-    for (const card of p.cardsInPlay) {
-      const effect = findCardEffect(defById(state, card.definitionId), 'site-item-trap');
-      if (!effect) continue;
-      if (card.attachedToSite === siteDef.id) return { hostInstanceId: card.instanceId, effect };
-      if (card.attachedTo !== undefined && lairOf !== undefined) {
-        const target = state.players.flatMap(q => q.cardsInPlay).find(c => c.instanceId === card.attachedTo);
-        const targetDef = target ? defById(state, target.definitionId) : undefined;
-        if (targetDef && (targetDef as { manifestId?: string }).manifestId === lairOf
-          && getCardEffects(targetDef).some(e => e.type === 'dragon-at-home')) {
-          return { hostInstanceId: card.instanceId, effect };
-        }
+  for (const { card, effect } of inPlayEffects(state, 'site-item-trap')) {
+    if (card.attachedToSite === siteDef.id) return { hostInstanceId: card.instanceId, effect };
+    if (card.attachedTo !== undefined && lairOf !== undefined) {
+      const target = state.players.flatMap(q => q.cardsInPlay).find(c => c.instanceId === card.attachedTo);
+      const targetDef = target ? defById(state, target.definitionId) : undefined;
+      if (targetDef && (targetDef as { manifestId?: string }).manifestId === lairOf
+        && hasCardEffect(targetDef, 'dragon-at-home')) {
+        return { hostInstanceId: card.instanceId, effect };
       }
     }
   }
