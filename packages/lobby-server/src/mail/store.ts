@@ -15,7 +15,7 @@ import { PLAYERS_DIR } from '../config.js';
 import { writeJson } from '../json-store.js';
 import { notifyPlayer } from '../lobby/lobby.js';
 import { toDirName } from '../players/store.js';
-import type { MailMessage, MailSender, MailStatus, MailTopic } from './types.js';
+import type { MailMessage, MailSender, MailStatus, MailTopic, OpenRequestInfo, UnhandledRequest } from '@meccg/shared';
 
 /** Path to a player's mail inbox directory. */
 function inboxDir(playerName: string): string {
@@ -303,30 +303,6 @@ export function deleteMessage(playerName: string, msgId: string): boolean {
 }
 
 /**
- * A pending request surfaced to the AI worker via the system API. This is
- * the API-side equivalent of what `bin/requests` produces by grepping the
- * on-disk inboxes directly.
- */
-export interface UnhandledRequest {
-  /** Message ID. */
-  readonly id: string;
-  /** ISO 8601 timestamp. */
-  readonly timestamp: string;
-  /** Message topic. */
-  readonly topic: MailTopic;
-  /** Message status (always 'new' here, but surfaced for clarity). */
-  readonly status: MailStatus;
-  /** Subject line. */
-  readonly subject: string;
-  /** Sender display name. */
-  readonly from: string;
-  /** Keywords carried on the message. */
-  readonly keywords: Readonly<Record<string, string>>;
-  /** Inbox the request was found in (e.g. 'ai' or 'admin'). */
-  readonly inbox: string;
-}
-
-/**
  * Collect request messages across the given inboxes. A request is any
  * message whose topic ends in '-request' or is exactly 'bug-report'. By
  * default only status='new' (unhandled) requests are returned so that
@@ -372,22 +348,6 @@ export function requestPriority(topic: MailTopic): number {
   if (topic === 'feature-planning-request' || topic === 'feature-implementation-request') return 1;
   if (topic === 'certification-request') return 3;
   return 2;
-}
-
-/** One of the viewing player's open requests, with its queue position. */
-export interface OpenRequestInfo {
-  /** Message ID. */
-  readonly id: string;
-  /** Subject line. */
-  readonly subject: string;
-  /** Message topic. */
-  readonly topic: MailTopic;
-  /** Current lifecycle status. */
-  readonly status: MailStatus;
-  /** ISO 8601 timestamp of when the request was filed. */
-  readonly timestamp: string;
-  /** Number of open requests (any player's) served before this one. */
-  readonly ahead: number;
 }
 
 /**

@@ -19,7 +19,7 @@ import type {
   CardDefinitionId, CardInstanceId, CharacterInPlay, Company, EvaluatedAction, GameAction, PlayerView,
 } from '@meccg/shared';
 import { renderCompanyBlock } from './company-block.js';
-import { setSelectedShortEvent, clearShortEventSelection } from './render-selection-state.js';
+import { shortEventSlot } from './render-selection-state.js';
 
 const pool = loadCardPool();
 
@@ -68,7 +68,7 @@ class StubEl {
 };
 
 afterEach(() => {
-  clearShortEventSelection();
+  shortEventSlot.clear();
 });
 
 // --- Fixtures ----------------------------------------------------------------
@@ -138,7 +138,7 @@ describe('Gifts as Given of Old on one of two Orc Captains', () => {
     const actionB = giftsOn(CAPTAIN_B);
 
     for (const [id, expected] of [[CAPTAIN_A, actionA], [CAPTAIN_B, actionB]] as const) {
-      setSelectedShortEvent(GIFTS);
+      shortEventSlot.set(GIFTS);
       const view = viewWithLegalActions([actionA, actionB]);
       let dispatched: GameAction | undefined;
       const block = renderCompanyBlock(company(), view.self.characters, view, pool, 'self', {

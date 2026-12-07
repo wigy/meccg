@@ -11,7 +11,7 @@
 import type { PlayerView, CardDefinition, CardInstanceId, GameAction, EvaluatedAction, ViewCard, PlayHeroResourceAction, ActivateGrantedAction } from '@meccg/shared';
 import { cardImageProxyPath, isCardHidden } from '@meccg/shared';
 import { buildCardAttributes } from './render-card-preview.js';
-import { setSelectedAllyForPlay, setTargetingInstruction, getTargetingInstruction } from './render-selection-state.js';
+import { allyPlaySlot, setTargetingInstruction, getTargetingInstruction } from './render-selection-state.js';
 import { reRenderAllyPlaySelection } from './render-hand.js';
 import { getGrantedActions } from './company-actions.js';
 import { showInPlayGrantedActionMenu } from './company-modals.js';
@@ -423,7 +423,7 @@ function populateBrowserGrid(): void {
       img.classList.add('site-selectable');
       const instanceId = card.instanceId;
       img.addEventListener('click', () => {
-        setSelectedAllyForPlay(instanceId);
+        allyPlaySlot.set(instanceId);
         setTargetingInstruction(`Click an untapped character to control ${def?.name ?? 'the selected ally'}`);
         reRenderAllyPlaySelection();
         closeSelectionViewer();

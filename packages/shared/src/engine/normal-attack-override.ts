@@ -23,7 +23,7 @@ import { matchesCondition } from '../effects/condition-matcher.js';
 import { resolveDef } from './effects/index.js';
 import { logDetail } from './legal-actions/log.js';
 import { buildPlayerStateContext } from './legal-actions/organization.js';
-import { getCardEffects } from './reducer-utils.js';
+import { getCardEffects, inPlayEffects } from './reducer-utils.js';
 
 /**
  * True when `player` has an in-play character carrying a
@@ -91,14 +91,8 @@ function siteTypeForcesAutoAttacksNormal(
   state: GameState,
   effectiveSiteType: SiteType,
 ): boolean {
-  for (const player of state.players) {
-    for (const card of player.cardsInPlay) {
-      const def = resolveDef(state, card.instanceId);
-      for (const effect of getCardEffects(def)) {
-        if (effect.type !== 'auto-attacks-normal') continue;
-        if (effect.siteTypes.includes(effectiveSiteType)) return true;
-      }
-    }
+  for (const { effect } of inPlayEffects(state, 'auto-attacks-normal')) {
+    if (effect.siteTypes.includes(effectiveSiteType)) return true;
   }
   return false;
 }

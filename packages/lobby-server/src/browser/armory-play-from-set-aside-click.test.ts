@@ -25,7 +25,7 @@ import type {
   EvaluatedAction,
 } from '@meccg/shared';
 import { renderCardsInPlayRow } from './company-block.js';
-import { getSelectedResourceForPlay, clearResourcePlaySelection } from './render-selection-state.js';
+import { resourcePlaySlot } from './render-selection-state.js';
 import { findSetAsideItemPlayActions } from './set-aside-item-play.js';
 
 const pool = loadCardPool();
@@ -142,7 +142,7 @@ describe('Armory (dm-116) play item from under Armory', () => {
   });
 
   test('with several eligible bearers, clicking the stored item starts character targeting', () => {
-    clearResourcePlaySelection();
+    resourcePlaySlot.clear();
     const onAction = vi.fn();
     const container = new StubEl('div');
     renderCardsInPlayRow(container as unknown as HTMLElement, boardView([playFromArmory(GLOIN), playFromArmory(BALIN)]), pool, onAction);
@@ -151,8 +151,8 @@ describe('Armory (dm-116) play item from under Armory', () => {
     expect(img).toBeDefined();
     img!.click();
     expect(onAction).not.toHaveBeenCalled();
-    expect(getSelectedResourceForPlay()).toBe(HORN_INST);
-    clearResourcePlaySelection();
+    expect(resourcePlaySlot.get()).toBe(HORN_INST);
+    resourcePlaySlot.clear();
   });
 
   test('the Armory host itself gets no item-play affordance', () => {
