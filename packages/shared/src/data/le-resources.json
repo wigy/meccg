@@ -205,6 +205,7 @@
         "cost": {
           "discard": "self"
         },
+        "targets": { "scope": "company-wounded-characters" },
         "apply": {
           "type": "set-character-status",
           "target": "target-character",

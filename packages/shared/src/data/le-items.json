@@ -111,6 +111,7 @@
         "cost": {
           "discard": "self"
         },
+        "targets": { "scope": "characters-at-site", "filter": { "race": "dwarf" }, "status": "any" },
         "apply": {
           "type": "discard-target-character"
         }

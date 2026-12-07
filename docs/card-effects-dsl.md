@@ -2816,17 +2816,20 @@ the bearer taps AND the item is discarded, not one or the other.
 ```json
 { "type": "grant-action", "action": "heal-company-character",
   "cost": { "tap": "bearer", "discard": "self" },
+  "targets": { "scope": "company-wounded-characters" },
   "apply": { "type": "set-character-status", "target": "target-character", "status": "untapped" } }
 ```
 
 **`heal-company-character`** (le-310 precedent) targets a wounded (Inverted)
-character in the bearer's company; **`untap-company-character`** (tw-255)
-targets a Tapped, non-wounded company member instead — both implemented in
-`legal-actions/organization.ts`'s item grant-action scan, emitting one
-activation per matching candidate on `targetCardId`, and sharing the same
-`set-character-status` apply. A bearer able to pay a `tap: "bearer"` cost is
-by definition Untapped at legal-action-generation time, so it can never
-qualify as its own `untap-company-character` target.
+character in the bearer's company (`targets: { "scope":
+"company-wounded-characters" }`); **`untap-company-character`** (tw-255)
+targets a Tapped, non-wounded company member instead (`targets: { "scope":
+"company-characters", "status": "tapped" }`) — both enumerated by the
+generic per-target `targets` path (see **Per-target activations** below),
+emitting one activation per matching candidate on `targetCardId`, and
+sharing the same `set-character-status` apply. A bearer able to pay a
+`tap: "bearer"` cost is by definition Untapped at legal-action-generation
+time, so it can never qualify as its own `untap-company-character` target.
 
 **Phase-window flags.** By default a grant-action is emitted only in
 its natural phase (organization for item-tap abilities, end-of-turn
@@ -3237,11 +3240,14 @@ Actions:
   permanent enchantment) during the active player's site phase to add
   `+value` to one influence attempt by **another** untapped character in
   his company, after which the bearer makes a corruption check. The
-  legal-action generator (`legal-actions/organization.ts`, items loop)
-  emits one activation per eligible company-mate, carrying the chosen
-  character on `targetCardId`; the bearer is excluded (paying the tap
-  cost would leave it unable to make the boosted attempt) and tapped
-  mates are skipped. The `apply` is a generic `sequence` of an
+  card's `targets: { "scope": "company-characters", "excludeBearer": true,
+  "status": "untapped" }` emits one activation per eligible company-mate,
+  carrying the chosen character on `targetCardId`; the bearer is excluded
+  (paying the tap cost would leave it unable to make the boosted attempt)
+  and tapped mates are skipped. Dark Numbers (dm-123,
+  `discard-boost-influence`) is the discard-cost sibling: `targets: {
+  "scope": "company-characters", "status": "untapped" }` keeps the bearer
+  as a legal target. The `apply` is a generic `sequence` of an
   `add-constraint` (`constraint: "check-modifier"`, `check: "influence"`,
   `target: "action-target-character"`, `scope: "turn"`) and an
   `enqueue-corruption-check` (on the bearer). The one-shot influence
@@ -3252,6 +3258,7 @@ Actions:
   ```json
   { "type": "grant-action", "action": "boost-company-influence",
     "activeSitePhase": true, "cost": { "tap": "bearer" },
+    "targets": { "scope": "company-characters", "excludeBearer": true, "status": "untapped" },
     "apply": { "type": "sequence", "apps": [
       { "type": "add-constraint", "constraint": "check-modifier",
         "check": "influence", "value": 2, "scope": "turn",
@@ -3294,10 +3301,10 @@ Actions:
   bearer makes a corruption check of their own. Unlike
   `modify-corruption-check`, this is not restricted to a
   `corruptionCheckWindow` — the ability is offered any time the item can pay
-  its cost (site-scoped targeting is a dedicated legal-action branch,
-  `effect.action === 'auto-pass-corruption-check'` in
-  `legal-actions/organization.ts`, mirroring `force-discard-dwarf-at-site`'s
-  same-site enumeration), and the granted shield persists (`scope:
+  its cost (site-scoped targeting is `targets: { "scope":
+  "characters-at-site", "excludeBearer": true, "status": "any" }`, the same
+  same-site enumeration as The Arkenstone le-418's
+  `force-discard-dwarf-at-site`), and the granted shield persists (`scope:
   "until-cleared"`) until the target's next corruption check consumes it,
   however later that occurs. The `apply` is a `sequence`: an `add-constraint`
   of a one-shot `check-modifier` carrying `"autoPass": true` (instead of a
@@ -3316,6 +3323,7 @@ Actions:
   ```json
   { "type": "grant-action", "action": "auto-pass-corruption-check",
     "cost": { "tap": "self" }, "anyPhase": true,
+    "targets": { "scope": "characters-at-site", "excludeBearer": true, "status": "any" },
     "apply": { "type": "sequence", "apps": [
       { "type": "add-constraint", "constraint": "check-modifier",
         "check": "corruption", "value": 0, "autoPass": true,
@@ -3393,8 +3401,17 @@ one activation per matching card, each carrying the candidate's
     Ring of Lore (tw-272): "he may tap to use a Palantír" — "he" is the
     ring's own bearer, so only a Palantír *he* bears qualifies.
   - `"company-characters"` — characters in the bearer's own company
-    (including the bearer). Already-untapped candidates are skipped
-    (untapping one is pointless).
+    (including the bearer). By default already-untapped candidates are
+    skipped (untapping one is pointless), admitting tapped and wounded ones.
+  - `"company-wounded-characters"` — wounded (Inverted) characters in the
+    bearer's own company, including the bearer. Heal targets (Athelas
+    tw-195, Healing Herbs tw-255, Foul-smelling Paste le-310, Warm Now Be
+    Heart and Limb td-163).
+  - `"characters-at-site"` — characters of either player whose company is
+    at a site with the same **name** as the bearer's (names, not definition
+    ids, so hero and minion printings of one location match), including the
+    bearer. `definitionIds` optionally restricts candidates to the listed
+    card ids. By default only tapped candidates (legal untap targets).
   - `"own-hazard-corruption-cards"` — every `hazard-corruption` card attached
     to any of the activating player's own characters (all companies). `filter`
     for this scope is matched against the **bearer character's** definition
@@ -3402,10 +3419,23 @@ one activation per matching card, each carrying the candidate's
 - `filter` — optional DSL `Condition` matched against each candidate's
   card definition (or, for `"own-hazard-corruption-cards"`, the candidate's
   bearer character's definition); candidates that fail the filter are skipped.
-- `excludeBearer` — for scope `"company-characters"`, drops the bearer from
-  the enumerated candidates, leaving only company-mates. Used when the
-  `apply` already untaps the bearer directly via `target: "bearer"` and the
-  per-target loop should only offer the *other* company member.
+- `excludeBearer` — for the character scopes (`"company-characters"`,
+  `"company-wounded-characters"`, `"characters-at-site"`), drops the bearer
+  from the enumerated candidates. Used when the `apply` already untaps the
+  bearer directly via `target: "bearer"` and the per-target loop should only
+  offer the *other* company member, or when the bearer cannot benefit.
+- `status` — for the character scopes, overrides the scope's default
+  status requirement:
+  - `"tapped"` — a legal untap target: tapped (not wounded) and not locked by
+    a `bearer-cannot-untap` constraint (Healing Herbs tw-255's
+    `untap-company-character`).
+  - `"wounded"` — wounded (Inverted) only.
+  - `"untapped"` — untapped only, e.g. a character about to make an influence
+    attempt (When You Know More dm-163, Dark Numbers dm-123).
+  - `"any"` — every status (The Arkenstone le-418: `{ "scope":
+    "characters-at-site", "filter": { "race": "dwarf" }, "status": "any" }`
+    forces the discard of a Dwarf at the bearer's site, the bearer included;
+    Ancient Black Axe as-122).
 
 Example (Waybread td-165 — discard to untap the bearer, or the bearer **and**
 one other company-mate; the same `discard: "self"` cost across all three

@@ -789,6 +789,7 @@
         "action": "discard-boost-influence",
         "activeSitePhase": true,
         "cost": { "discard": "self" },
+        "targets": { "scope": "company-characters", "status": "untapped" },
         "apply": {
           "type": "add-constraint",
           "constraint": "check-modifier",
@@ -1851,6 +1852,7 @@
         "action": "boost-company-influence",
         "activeSitePhase": true,
         "cost": { "tap": "bearer" },
+        "targets": { "scope": "company-characters", "excludeBearer": true, "status": "untapped" },
         "apply": {
           "type": "sequence",
           "apps": [
