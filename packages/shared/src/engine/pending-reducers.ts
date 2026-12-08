@@ -77,6 +77,7 @@ import { findLongDarkReachCandidates, buildLongDarkReachCombat } from './long-da
 import { afterAttackPlayTargets, afterAttackCharacterPlayTarget } from './post-attack-play.js';
 import { handlePlayPermanentEvent } from './reducer-events.js';
 import { freshCharacterInPlay } from './state-factories.js';
+import { applyCharacterStatusChange } from './character-status.js';
 
 /**
  * Shared tail of the roll-resolution handlers: mark every unresolved chain
@@ -1401,7 +1402,9 @@ function applyDiceCheckBranch(
   // race/status so e.g. a "tap if untapped" branch leaves wounded/inverted
   // characters untouched (body-check). Skipped when the branch has no `when`.
   if (branch.when && ctx.targetCharacterId) {
-    const tChar = state.players[ctx.rollerIndex]?.characters[ctx.targetCharacterId];
+    // The target may belong to either player — not necessarily the roller.
+    const targetId = ctx.targetCharacterId;
+    const tChar = state.players.find(p => (targetId as string) in p.characters)?.characters[targetId];
     const tDef = tChar ? defById(state, tChar.definitionId) : undefined;
     const guardCtx = {
       target: {
@@ -1502,11 +1505,11 @@ function applyDiceCheckBranch(
     return { state: afterElim };
   }
   if (branch.type === 'set-character-status') {
+    // Written to the character's owner, not the roller; untap/tap follow the
+    // shared status rules (Worn and Famished td-89's untap roll respects
+    // untap locks; a body check taps only an untapped character).
     if (!ctx.targetCharacterId || !branch.status) return { state };
-    const statusEnum = branch.status === 'untapped' ? CardStatus.Untapped
-      : branch.status === 'tapped' ? CardStatus.Tapped : CardStatus.Inverted;
-    const targetCharacterId = ctx.targetCharacterId;
-    return { state: updatePlayer(state, ctx.rollerIndex, p => updateCharacter(p, targetCharacterId, c => ({ ...c, status: statusEnum }))) };
+    return { state: applyCharacterStatusChange(state, ctx.targetCharacterId, branch.status, { label: 'dice-check set-character-status' }) };
   }
   if (branch.type === 'counter-cancel-attack') {
     // Black Vapour (ba-14) onPass: negate the targeted cancel entry so the

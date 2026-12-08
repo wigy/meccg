@@ -11,7 +11,7 @@ import type { ResolutionId } from '../types/pending.js';
 import { buildConstraintKind, parseConstraintScope } from './constraint-kind.js';
 import { enterMovementHazardPhase } from './mh-phase-state.js';
 import { getPlayerIndex } from '../state-utils.js';
-import { CardStatus, cardStatusFromName, Race, type CardDefinitionId } from '../types/common.js';
+import { CardStatus, Race, type CardDefinitionId } from '../types/common.js';
 import { Phase } from '../types/state-phases.js';
 import { logDetail, logHeading } from './legal-actions/log.js';
 import { recordAttackChanges } from './attack-log.js';

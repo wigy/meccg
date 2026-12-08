@@ -25,7 +25,7 @@ import { getPlayerIndex, isMinionOrBalrog, companyContainsBalrogAvatar } from '.
 import { isSiteCard, isAvatarCharacter, isAllyCard, isCharacterCard, isFactionCard, isItemCard, printedMind } from '../types/cards.js';
 import { placeCardSetAside } from './set-aside.js';
 import { ownerOf } from '../types/state.js';
-import { CardStatus, cardStatusFromName, SiteType, Race, RegionType } from '../types/common.js';
+import { CardStatus, SiteType, Race, RegionType } from '../types/common.js';
 import { resolveInstanceId } from '../types/state.js';
 import { formatSignedNumber } from '../format-helpers.js';
 import { logHeading, logDetail } from './legal-actions/log.js';
