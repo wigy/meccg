@@ -19,7 +19,7 @@
  */
 
 import { recordAttackChanges } from './attack-log.js';
-import type { GameState, CombatState, StrikeAssignment, GameAction, GameEffect, CardInstanceId, CardDefinitionId, Company, DiceRollEffect, RollBreakdown, RollTerm } from '../index.js';
+import type { GameState, CombatState, StrikeAssignment, GameAction, GameEffect, CardInstanceId, CardDefinitionId, Company, DiceRollEffect, RollBreakdown, RollTerm, MovementHazardPhaseState } from '../index.js';
 import type { CardDefinition } from '../types/cards.js';
 import type { PlayerState } from '../types/state-player.js';
 import type { AllyInPlay, CardInstance, CharacterInPlay } from '../types/state-cards.js';
@@ -2214,7 +2214,7 @@ export function handleCombatTapAltPermanentEvent(state: GameState, action: GameA
   if (!bypassesLimit) {
     const charge = chargeHazardLimit(state, state.phaseState, combat.companyId, 'tap-alt-permanent-event');
     if ('error' in charge) return { state, error: charge.error };
-    phaseState = { ...state.phaseState, hazardsPlayedThisCompany: charge.newHazardCount };
+    phaseState = charge.phaseState;
   }
 
   const targetId = strike.characterId;
@@ -2464,6 +2464,8 @@ export function handleModifyAttack(state: GameState, action: GameAction, combat:
     });
     if (!effect) return { state, error: `Card has no modify-attack (${altPermanentEvent ? 'fromAltPermanentEvent' : 'fromHand'}) effect` };
 
+    // Hazard-limit charge, validated up front and stored once the card has moved.
+    let chargedPhaseState: MovementHazardPhaseState | undefined;
     if (altPermanentEvent) {
       const altEvent = findCardEffect(cardDef, 'creature-alt-event');
       if (!altEvent || altEvent.mode !== 'permanent-event' || altEvent.persistent) {
@@ -2476,6 +2478,7 @@ export function handleModifyAttack(state: GameState, action: GameAction, combat:
       if (!('effects' in cardDef && hasPlayFlag(cardDef, 'no-hazard-limit'))) {
         const charge = chargeHazardLimit(state, state.phaseState, combat.companyId, 'modify-attack');
         if ('error' in charge) return { state, error: charge.error };
+        chargedPhaseState = charge.phaseState;
       }
     }
 
@@ -2514,6 +2517,7 @@ export function handleModifyAttack(state: GameState, action: GameAction, combat:
       && !('effects' in cardDef && hasPlayFlag(cardDef, 'no-hazard-limit'))) {
       const charge = chargeHazardLimit(state, state.phaseState, combat.companyId, 'modify-attack');
       if ('error' in charge) return { state, error: charge.error };
+      chargedPhaseState = charge.phaseState;
     }
 
     // Prior copies of this exact card definition already played on this
@@ -2576,14 +2580,6 @@ export function handleModifyAttack(state: GameState, action: GameAction, combat:
         cardsInPlay: p.cardsInPlay.filter(c => c.instanceId !== handCard.instanceId),
         discardPile: [...p.discardPile, discarded],
       }));
-      // Tapping counts one against the company's hazard limit (printed rule;
-      // CoE 8.12 for combat-window hazard actions).
-      if (baseState.phaseState.phase === Phase.MovementHazard && !('effects' in cardDef && hasPlayFlag(cardDef, 'no-hazard-limit'))) {
-        const mhState = baseState.phaseState;
-        const played = (mhState.hazardsPlayedThisCompany ?? 0) + 1;
-        logDetail(`${cardDef.name}: permanent-event tapped in combat — counts against hazard limit (${played})`);
-        baseState = { ...baseState, phaseState: { ...mhState, hazardsPlayedThisCompany: played } };
-      }
     } else if (onGuard) {
       const og = onGuard;
       const withoutOnGuard = updatePlayer(state, og.defenderIndex, p => {
@@ -2605,15 +2601,13 @@ export function handleModifyAttack(state: GameState, action: GameAction, combat:
       baseState = effect.player === 'defender'
         ? discardOrRecyclePlayedEvent(removed, playerIndex, discarded)
         : updatePlayer(removed, playerIndex, p => ({ ...p, discardPile: [...p.discardPile, discarded] }));
-      // CoE rule 8.12: charge the hazard limit for the attacker's own plain
-      // from-hand play (mirroring the fromAltPermanentEvent charge above).
-      if (effect.player === 'attacker' && baseState.phaseState.phase === Phase.MovementHazard
-        && !('effects' in cardDef && hasPlayFlag(cardDef, 'no-hazard-limit'))) {
-        const mhState = baseState.phaseState;
-        const played = (mhState.hazardsPlayedThisCompany ?? 0) + 1;
-        logDetail(`${cardDef.name}: from-hand modify-attack played in combat — counts against hazard limit (${played})`);
-        baseState = { ...baseState, phaseState: { ...mhState, hazardsPlayedThisCompany: played } };
-      }
+    }
+    // Store the hazard-limit charge validated above (a tapped
+    // creature-permanent-event, or the attacker's own plain from-hand play):
+    // CoE 8.12 counts combat-window hazard actions against the company's limit.
+    if (chargedPhaseState) {
+      logDetail(`${cardDef.name}: modify-attack ${altPermanentEvent ? 'permanent-event tapped' : 'played from hand'} in combat — counts against hazard limit (${chargedPhaseState.hazardsPlayedThisCompany})`);
+      baseState = { ...baseState, phaseState: chargedPhaseState };
     }
 
     // Adûnaphel Unleashed (le-161) Mode B: "You choose defending characters."

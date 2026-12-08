@@ -139,6 +139,24 @@ describe('Rule 5.24 — Sideboarding with a Nazgûl', () => {
     expect(viableActions(after, PLAYER_2, 'fetch-hazard-from-sideboard')).toHaveLength(0);
   });
 
+  test('Sideboarding with a Nazgûl after the resource player passed reopens the resource player\'s window, like any hazard action', () => {
+    const built = baseState(5);
+    const state = { ...built, phaseState: makeMHState({ resourcePlayerPassed: true }) };
+    const nazgulInstId = state.players[HAZARD_PLAYER].cardsInPlay.find(c => c.definitionId === WITCH_KING_OF_ANGMAR)!.instanceId;
+
+    const afterTap = dispatch(state, { type: 'sideboard-with-nazgul', player: PLAYER_2, cardInstanceId: nazgulInstId, destination: 'deck' });
+    const fetchable = viableActions(afterTap, PLAYER_2, 'fetch-hazard-from-sideboard') as { action: FetchHazardFromSideboardAction }[];
+    const afterFetch = dispatch(afterTap, fetchable[0].action);
+
+    // The hazard player passing now must not end the company's M/H phase:
+    // the resource player's earlier pass was cleared by the hazard action.
+    const afterHazardPass = dispatch(afterFetch, viableActions(afterFetch, PLAYER_2, 'pass')[0].action);
+    const mh = afterHazardPass.phaseState as ReturnType<typeof makeMHState>;
+    expect(mh.resourcePlayerPassed).toBe(false);
+    expect(mh.hazardsPlayedThisCompany).toBe(1);
+    expect(viableActions(afterHazardPass, PLAYER_1, 'pass')).toHaveLength(1);
+  });
+
   test('A tapped Nazgûl cannot be sideboarded', () => {
     const built = baseState(5);
     const nazgulInstId = built.players[HAZARD_PLAYER].cardsInPlay.find(c => c.definitionId === WITCH_KING_OF_ANGMAR)!.instanceId;

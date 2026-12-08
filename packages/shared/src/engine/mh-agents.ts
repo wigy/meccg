@@ -7,8 +7,8 @@
  * tap-agent-at-site) plus their private helpers (computeAgentInfluenceAttempt,
  * declareAgentInfluenceAttempt, revealAgentForInfluence,
  * resolveAgent, chargeAgentActionTail, updateAgent, countExtraAgentActions,
- * computeAgentAttackProwess, revealAgentForAttack), and the hazard-slot helpers
- * chargeHazardSlot and commitHazardEventPlay, which `mh-hazard-play` also uses.
+ * computeAgentAttackProwess, revealAgentForAttack), and the hazard-slot helper
+ * commitHazardEventPlay, which `mh-hazard-play` also uses.
  * Extracted from
  * `reducer-movement-hazard.ts` as the provably-closed transitive closure of the
  * agent handlers — it calls no other reducer-movement-hazard function.
@@ -38,6 +38,7 @@ import { availableDI, normalUnusedDI } from './legal-actions/organization.js';
 import { crossAlignmentInfluencePenalty } from '../alignment-rules.js';
 import { formatSignedNumber } from '../format-helpers.js';
 import { getEffectiveSiteType } from './effective.js';
+import { chargeHazardSlot } from './hazard-limit.js';
 
 /**
  * Count the total extra agent actions in play, e.g. Great Need or Purpose
@@ -78,23 +79,6 @@ export function countExtraAgentActions(state: GameState, agentId?: CompanyId): n
         .filter(a => agentId === undefined || a.id === agentId)
         .reduce((s, a) => s + sumEffects(a.character.definitionId, false, a.revealed), 0),
   0);
-}
-
-/**
- * Shared helper: charge one hazard slot unless the play is `free`, and reset the
- * resource player's pass, since any hazard play lets them respond again.
- *
- * Free plays are a hazard with the `no-hazard-limit` flag or a limit exemption,
- * and an agent's extra action granted by an effect like Great Need or Purpose:
- * only the agent's BASE action costs a slot (extra actions have
- * remainingActions <= extraAgentActions before decrement).
- */
-export function chargeHazardSlot(mhState: MovementHazardPhaseState, free: boolean): MovementHazardPhaseState {
-  return {
-    ...mhState,
-    hazardsPlayedThisCompany: free ? mhState.hazardsPlayedThisCompany : mhState.hazardsPlayedThisCompany + 1,
-    resourcePlayerPassed: false,
-  };
 }
 
 /**

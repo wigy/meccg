@@ -37,7 +37,7 @@ import { matchesCondition } from '../effects/condition-matcher.js';
 import { logDetail } from './legal-actions/log.js';
 import { resolveForcedJoinConflicts } from './forced-join.js';
 import { initiateChain, initiateOrPushChain } from './chain-reducer.js';
-import { currentHazardLimit, chargeHazardLimit } from './hazard-limit.js';
+import { currentHazardLimit, chargeHazardLimit, chargeHazardSlot } from './hazard-limit.js';
 import { buildConstraintKind, parseConstraintScope } from './constraint-kind.js';
 import { resolveInstanceId, ownerOf } from '../types/state.js';
 import type { ReducerResult } from './reducer-utils.js';
@@ -52,7 +52,7 @@ import { resolveAdjacency, isUnderDeepsAdjacent, getUnderDeepsReachable, ringwra
 import { buildInPlayNames } from './recompute-derived.js';
 import { collectRegionNameKeyingGrants, computeCandidateRegionPaths, extraKeyedToFromRegionNameGrants } from './region-keying.js';
 import { resolveCreatureKeyingSiteType, resolveCreatureKeyingSiteInstanceId } from './effective.js';
-import { handleAgentMove, handleAgentMoveBack, handleAgentReturnHome, handleAgentHeal, handleAgentUntap, handleAgentTurnFaceDown, handleAgentKeyCreatures, handleAgentInfluenceAttempt, handleAgentTapAttack, handleAgentTapGrantCreatureKeying, handleTapAgentAtSite, handleAgentTapReturnCharacter, handleAgentGrantedInfluence, handleAgentInfluenceBoost, chargeHazardSlot, commitHazardEventPlay } from './mh-agents.js';
+import { handleAgentMove, handleAgentMoveBack, handleAgentReturnHome, handleAgentHeal, handleAgentUntap, handleAgentTurnFaceDown, handleAgentKeyCreatures, handleAgentInfluenceAttempt, handleAgentTapAttack, handleAgentTapGrantCreatureKeying, handleTapAgentAtSite, handleAgentTapReturnCharacter, handleAgentGrantedInfluence, handleAgentInfluenceBoost, commitHazardEventPlay } from './mh-agents.js';
 import { freshEndOfTurnPhaseState, freshSitePhaseState, freshCharacterInPlay } from './state-factories.js';
 
 /**
@@ -285,15 +285,19 @@ function handleSideboardWithNazgul(
     return { state, error: 'Play deck must have at least 5 cards to fetch a hazard to it' };
   }
 
-  logDetail(`Rule 5.24: ${player.name} taps and discards Nazgûl "${def?.name ?? (card.definitionId as string)}" to access sideboard (${action.destination})`);
+  const targetCompany = activeCompany(state);
+  if (!targetCompany) return { state, error: 'sideboard-with-nazgul: no active company' };
+  const charge = chargeHazardLimit(state, mhState, targetCompany.id, 'sideboard-with-nazgul');
+  if ('error' in charge) return { state, error: charge.error };
+
+  logDetail(`Rule 5.24: ${player.name} taps and discards Nazgûl "${def?.name ?? (card.definitionId as string)}" to access sideboard (${action.destination}) — counts against hazard limit (${charge.phaseState.hazardsPlayedThisCompany}/${charge.limit})`);
   const afterDiscard = discardEventCard(state, action.cardInstanceId, playerIndex);
 
   return {
     state: {
       ...afterDiscard,
       phaseState: {
-        ...mhState,
-        hazardsPlayedThisCompany: mhState.hazardsPlayedThisCompany + 1,
+        ...charge.phaseState,
         nazgulSideboardDestination: action.destination,
         nazgulSideboardFetched: 0,
       },
@@ -393,16 +397,7 @@ export function handlePlayAgentHazard(
     agents: [...p.agents, agentInPlay],
   }));
 
-  return {
-    state: {
-      ...newState,
-      phaseState: {
-        ...mhState,
-        hazardsPlayedThisCompany: mhState.hazardsPlayedThisCompany + 1,
-        resourcePlayerPassed: false,
-      },
-    },
-  };
+  return { state: { ...newState, phaseState: chargeHazardSlot(mhState, false) } };
 }
 
 /**
@@ -1098,12 +1093,7 @@ export function handlePlayHazardCard(
       : mhState.corruptionCardsPlayedPerChar;
     let newState: GameState = {
       ...updatePlayer(state, hazardIndex, p => ({ ...p, hand: newHand })),
-      phaseState: {
-        ...mhState,
-        hazardsPlayedThisCompany: mhState.hazardsPlayedThisCompany + 1,
-        resourcePlayerPassed: false,
-        corruptionCardsPlayedPerChar: updatedCorruptionPerChar,
-      },
+      phaseState: { ...chargeHazardSlot(mhState, false), corruptionCardsPlayedPerChar: updatedCorruptionPerChar },
     };
     const payload: import('../index.js').ChainEntryPayload = {
       type: 'permanent-event',
@@ -1411,12 +1401,7 @@ export function handlePlaceOnGuard(
     state: {
       ...state,
       players: newPlayers,
-      phaseState: {
-        ...mhState,
-        hazardsPlayedThisCompany: mhState.hazardsPlayedThisCompany + 1,
-        onGuardPlacedThisCompany: true,
-        resourcePlayerPassed: false,
-      },
+      phaseState: { ...chargeHazardSlot(mhState, false), onGuardPlacedThisCompany: true },
     },
   };
 }
@@ -4011,14 +3996,14 @@ function handleReturnAltPermanentEvent(
     return { state, error: 'return-alt-permanent-event: this permanent-event has no return-to-hand option' };
   }
 
-  let newHazardCount = mhState.hazardsPlayedThisCompany;
+  let phaseState = chargeHazardSlot(mhState, true);
   if (activeCompany && !bypassesLimit) {
     const charge = chargeHazardLimit(state, mhState, activeCompany.id, 'return-alt-permanent-event');
     if ('error' in charge) return { state, error: charge.error };
-    newHazardCount = charge.newHazardCount;
+    phaseState = charge.phaseState;
   }
 
-  logDetail(`Creature-permanent-event "${def?.name ?? card.definitionId}" returned to hand during opponent M/H (${newHazardCount})`);
+  logDetail(`Creature-permanent-event "${def?.name ?? card.definitionId}" returned to hand during opponent M/H (${phaseState.hazardsPlayedThisCompany})`);
 
   const cardInstance = toCardInstance(card);
   const newState: GameState = {
@@ -4027,7 +4012,7 @@ function handleReturnAltPermanentEvent(
       cardsInPlay: p.cardsInPlay.filter(c => c.instanceId !== action.cardInstanceId),
       hand: [...p.hand, cardInstance],
     })),
-    phaseState: { ...mhState, hazardsPlayedThisCompany: newHazardCount, resourcePlayerPassed: false },
+    phaseState,
   };
   return { state: newState };
 }
@@ -4295,7 +4280,7 @@ export function handlePlayReservedCreature(
     return { state, error: `play-reserved-creature: creatures must initiate a new chain` };
   }
 
-  logDetail(`Summons from Long Sleep: playing reserved creature "${(def).name}" (+2 prowess) against company ${action.targetCompanyId as string} (${charge.newHazardCount}/${charge.limit})`);
+  logDetail(`Summons from Long Sleep: playing reserved creature "${(def).name}" (+2 prowess) against company ${action.targetCompanyId as string} (${charge.phaseState.hazardsPlayedThisCompany}/${charge.limit})`);
 
   // Remove creature from reservation slot
   let newState = updatePlayer(state, hazardIdx, p => ({
@@ -4306,14 +4291,7 @@ export function handlePlayReservedCreature(
   }));
 
   // Increment hazard count
-  newState = {
-    ...newState,
-    phaseState: {
-      ...mhState,
-      hazardsPlayedThisCompany: charge.newHazardCount,
-      resourcePlayerPassed: false,
-    },
-  };
+  newState = { ...newState, phaseState: charge.phaseState };
 
   // Initiate chain with +2 prowess bonus and reservingCardInstanceId
   const payload: import('../index.js').ChainEntryPayload = {
@@ -4380,10 +4358,8 @@ export function handlePlayCreatureFromDiscard(
   }
 
   // The short-event itself counts against the hazard limit (CoE 2.IV.vii.3).
-  const hazardLimit = currentHazardLimit(state, mhState, action.targetCompanyId);
-  if (mhState.hazardsPlayedThisCompany >= hazardLimit) {
-    return { state, error: `play-creature-from-discard: hazard limit reached (${mhState.hazardsPlayedThisCompany}/${hazardLimit})` };
-  }
+  const charge = chargeHazardLimit(state, mhState, action.targetCompanyId, 'play-creature-from-discard');
+  if ('error' in charge) return { state, error: charge.error };
 
   const creatureName = creatureDef.name ?? (creatureCard.definitionId as string);
   const eventName = eventDef?.name ?? (eventCard.definitionId as string);
@@ -4391,7 +4367,7 @@ export function handlePlayCreatureFromDiscard(
   logDetail(
     `${eventName}: playing "${creatureName}" from discard pile (prowess ${effect.prowessModifier >= 0 ? '+' : ''}${effect.prowessModifier}`
     + `${bodyModifier !== 0 ? `, body ${bodyModifier >= 0 ? '+' : ''}${bodyModifier}` : ''}) against company ${action.targetCompanyId as string}`
-    + ` — event counts against hazard limit (${mhState.hazardsPlayedThisCompany + 1}/${hazardLimit}), attack does not`,
+    + ` — event counts against hazard limit (${charge.phaseState.hazardsPlayedThisCompany}/${charge.limit}), attack does not`,
   );
 
   // Remove the event card from hand → discard, and the creature from discard.
@@ -4405,14 +4381,7 @@ export function handlePlayCreatureFromDiscard(
   }));
 
   // Resume the resource player's window after this hazard play (rule 5.27).
-  newState = {
-    ...newState,
-    phaseState: {
-      ...mhState,
-      hazardsPlayedThisCompany: mhState.hazardsPlayedThisCompany + 1,
-      resourcePlayerPassed: false,
-    },
-  };
+  newState = { ...newState, phaseState: charge.phaseState };
 
   // Initiate the creature combat with the effect's prowess modifier. No
   // reservingCardInstanceId — the short event was already discarded.
@@ -4581,7 +4550,7 @@ export function handleSpawnReplayCreature(
   if ('error' in charge) return { state, error: charge.error };
 
   logDetail(
-    `Monstrosity of Diverse Shape: replaying "${creatureName}" from discard pile against company ${action.targetCompanyId as string} (${charge.newHazardCount}/${charge.limit} hazards)`,
+    `Monstrosity of Diverse Shape: replaying "${creatureName}" from discard pile against company ${action.targetCompanyId as string} (${charge.phaseState.hazardsPlayedThisCompany}/${charge.limit} hazards)`,
   );
 
   // Remove the creature from the discard pile; mark the source used; count the
@@ -4592,12 +4561,7 @@ export function handleSpawnReplayCreature(
   }));
   newState = {
     ...newState,
-    phaseState: {
-      ...mhState,
-      hazardsPlayedThisCompany: charge.newHazardCount,
-      spawnReplayUsedSources: [...usedSources, action.sourceInstanceId],
-      resourcePlayerPassed: false,
-    },
+    phaseState: { ...charge.phaseState, spawnReplayUsedSources: [...usedSources, action.sourceInstanceId] },
   };
 
   // Initiate the creature combat. No prowess modifier.
