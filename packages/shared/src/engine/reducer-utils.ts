@@ -4105,9 +4105,13 @@ export function extendHealingToCompany(
     if (charId === targetCharId) continue;
     const ch = current.players[playerIndex].characters[charId];
     if (ch && ch.status === CardStatus.Inverted) {
-      logDetail(`${source} healing-affects-all: extending heal to ${charId as string}`);
+      // A bearer-cannot-untap lock still holds a healed character tapped.
+      const healedTo = nowStatus === CardStatus.Untapped && characterHasCannotUntapConstraint(current, charId)
+        ? CardStatus.Tapped
+        : nowStatus;
+      logDetail(`${source} healing-affects-all: extending heal to ${charId as string} (→ ${healedTo})`);
       current = updatePlayer(current, playerIndex, p =>
-        updateCharacter(p, charId as string, c => ({ ...c, status: nowStatus })));
+        updateCharacter(p, charId as string, c => ({ ...c, status: healedTo })));
     }
   }
   return current;

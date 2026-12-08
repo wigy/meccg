@@ -42,7 +42,7 @@ import {
   findCharInstanceId, findHandCardId, getCharacter,
   attachItemToChar, playPermanentEventAndResolve,
   grantedActionsFor, viablePlayCharacterActions, dispatch,
-  makeMHState, expectCharStatus,
+  makeMHState, expectCharStatus, lockCharacterUntap,
 } from '../test-helpers.js';
 import { getItemGrantedSkills } from '../../engine/effects/index.js';
 import type { CardDefinitionId } from '../../index.js';
@@ -57,6 +57,8 @@ const THE_BALROG = 'ba-3' as CardDefinitionId;
 const CROOK_LEGGED_ORC = 'ba-6' as CardDefinitionId;
 /** Barad-dûr (BA) — dark-hold, surface (non-under-deeps) */
 const BARAD_DUR_BA = 'ba-84' as CardDefinitionId;
+/** To Satisfy the Questioner — "the character may not untap until this card is stored" lock */
+const TO_SATISFY_THE_QUESTIONER = 'le-246' as CardDefinitionId;
 /** The Under-gates (BA) — haven; Crook-legged Orc's homesite region */
 const THE_UNDER_GATES_BA = 'ba-100' as CardDefinitionId;
 
@@ -274,6 +276,14 @@ describe('Strangling Coils (ba-76)', () => {
       expectCharStatus(after, RESOURCE_PLAYER, CROOK_LEGGED_ORC, CardStatus.Untapped);
       // "If then untapped, tap The Balrog" — the untap catches him, then he re-taps.
       expectCharStatus(after, RESOURCE_PLAYER, THE_BALROG, CardStatus.Tapped);
+    });
+
+    test('a companion whose untap is locked (To Satisfy the Questioner) stays tapped', () => {
+      const state = lockCharacterUntap(mhState({ orcTapped: true }), RESOURCE_PLAYER, CROOK_LEGGED_ORC, TO_SATISFY_THE_QUESTIONER);
+      const balrogId = findCharInstanceId(state, RESOURCE_PLAYER, THE_BALROG);
+      const [action] = grantedActionsFor(state, balrogId, 'untap-balrog-company', PLAYER_1);
+      const after = dispatch(state, action);
+      expectCharStatus(after, RESOURCE_PLAYER, CROOK_LEGGED_ORC, CardStatus.Tapped);
     });
 
     test('may only be used once per turn', () => {

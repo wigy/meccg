@@ -552,6 +552,30 @@ export function attachItemToChar(
 }
 
 /**
+ * Lock a character's untapping the way a "may not untap until this card is
+ * stored" card does (Reforging tw-314, To Satisfy the Questioner le-246):
+ * attaches `lockDefId` to the character and adds the `bearer-cannot-untap`
+ * constraint that card installs, bound to the attached instance.
+ */
+export function lockCharacterUntap(
+  state: GameState,
+  playerIdx: number,
+  charDefId: CardDefinitionId,
+  lockDefId: CardDefinitionId,
+): GameState {
+  const withCard = attachItemToChar(state, playerIdx, charDefId, lockDefId);
+  const charId = findCharInstanceId(withCard, playerIdx, charDefId);
+  const lockCard = withCard.players[playerIdx].characters[charId].items.at(-1)!;
+  return addConstraint(withCard, {
+    source: lockCard.instanceId,
+    sourceDefinitionId: lockDefId,
+    scope: { kind: 'until-cleared' },
+    target: { kind: 'character', characterId: charId },
+    kind: { type: 'bearer-cannot-untap', cardInstanceId: lockCard.instanceId },
+  });
+}
+
+/**
  * Add a card (by definition ID) to a player's hand. Mints a new
  * instance and appends it. Useful for post-build hand setup when the
  * card isn't known at `buildTestState` time.
