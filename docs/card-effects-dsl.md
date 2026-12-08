@@ -7019,131 +7019,81 @@ simply omits the `starting-item` keyword that marks a Fallen-wizard Stage
 resource as draftable at setup (Thrall of the Voice wh-82, Hidden Haven wh-75
 carry it), so the draft layer never offers it as a starting stage card.
 
-### 13d. `technology-item-unlocked` active constraint
+### 13d. `bonus-item-unlocked`
 
-Produced by an `on-event: self-enters-play → add-constraint` apply on a stage
-permanent-event played on a site (`play-target` target `site`). The constraint
-kind resolves the bound site from the active company's current site during the
-site phase and is filtered by that `siteDefinitionId`, targeted at the
-controlling `player`, scoped `until-cleared`. While active, the owning player may
-play **one** item bearing the `Technology` keyword at that site during the site
-phase, whether the site is tapped or untapped — the play bypasses both the
-site-tap precondition and the item's own `item-play-site` restriction (which
-targets Shadow/Dark-holds and so would never match a Wizardhaven). The
-one-per-site-phase limit is tracked by `SitePhaseState.technologyItemPlayed`; the
-played item does not tap the site and does not count as the company's tapping
-resource (`legal-actions/site.ts` offers the play, `reducer-site.ts` records it).
-The constraint (and the card) are cleared by `discardOrphanedSiteAttachedEvents`
-once no company occupies the bound site.
+Makes an item playable at the active site that the site (or the item's own
+text) would not otherwise allow. Declared on the card that grants the unlock;
+the unlock itself lives in state — a constraint or a `SitePhaseState` flag
+added by the card's other effects — so the engine collects every
+`bonus-item-unlocked` declaration from the card pool once
+(`engine/bonus-item-unlock.ts`) and checks each one's `unlockedBy` marker
+against the current state. This works even when the granting card has already
+left play (Thing Stolen is a short event).
 
-```json
-{
-  "type": "on-event",
-  "event": "self-enters-play",
-  "apply": {
-    "type": "add-constraint",
-    "constraint": "technology-item-unlocked",
-    "scope": "until-cleared"
-  }
-}
-```
-
-Used by Saruman's Machinery (wh-120): "One Technology item is playable at the
-site during your site phase whether the site is tapped or untapped." Its
-companion `play-target` restricts the site to Isengard / The White Towers and a
-`play-condition` `requires: 'site-protected'` requires that site to already be
-protected for the player (see §below).
-
-### 13e. `war-forges-item-unlocked` active constraint — a tap-activated sibling
-
-Unlike `technology-item-unlocked` (added automatically on `self-enters-play`),
-War-forges (wh-83) grants its bonus item allowance through an **activated**
-`grant-action`: "You may tap War-forges to make an additional non-hoard,
-non-unique minor item playable at this site this turn (if the site is tapped
-or not)." The card is still a `play-target: "site"` stage permanent-event
-(bound to one of the player's protected Wizardhavens, gated the same way as
-Saruman's Machinery — a `play-condition` `requires: 'site-protected'` plus a
-`player.avatar` `$ne: "Radagast"` player-state gate), but the unlock itself is
-a `grant-action` with `cost: { "tap": "self" }`:
+While the unlock is open, an item matching `itemFilter` bypasses the site's
+printed `playableResources` gate and the item's own `item-play-site`
+restriction (never an `item-play-site` `deny`, and never Hour of Need's
+minor-item block).
 
 ```json
-{ "type": "grant-action", "action": "war-forges-unlock-item",
-  "cost": { "tap": "self" },
-  "apply": { "type": "add-constraint",
-    "constraint": "war-forges-item-unlocked", "scope": "turn", "target": "player" } }
+{ "type": "bonus-item-unlocked",
+  "unlockedBy": { "constraint": "war-forges-item-unlocked" },
+  "itemFilter": { "subtype": "minor", "unique": { "$ne": true }, "keywords": { "$ne": "hoard" } },
+  "evenIfSiteTapped": true,
+  "oncePerSitePhase": "warForgesItemPlayed",
+  "fromPiles": ["discard-pile", "sideboard"] }
 ```
 
-Because the source card has no bearer (it is bound to a site, not a
-character), this rides `bareCardGrantActions` exactly like Earth-eater
-(wh-67) — no new emitter was needed. What *is* new: `handleInPlayCardGrantAction`
-(`grant-action-apply.ts`) previously only knew how to build bearer-less,
-payload-free constraint kinds (`constraintKindWithoutPayload`); site-flag
-kinds always resolved their `siteDefinitionId` from a bearer's company's
-current site. War-forges has no bearer, so a dedicated branch resolves the
-site instead from the **source card's own** `CardInPlay.attachedToSite` (set
-when the card itself entered play via its `play-target: "site"`), producing
-`{ type: 'site-flag', flag: 'war-forges-item-unlocked', siteDefinitionId }`.
+| Field | Required | Description |
+|-------|----------|-------------|
+| `unlockedBy` | yes | `{ "constraint": <kind> }`: a player-owned `site-flag` constraint of that flag bound to the active site (`technology-item-unlocked`, `war-forges-item-unlocked`), or a company-targeted constraint of that kind on the active company (`major-item-unlocked`, `gold-ring-item-unlocked`). `{ "sitePhaseFlag": "stolenItemUnlocked" }`: a flag set by `set-site-phase-flag`. |
+| `itemFilter` | yes | Condition matched against the item's card definition. |
+| `evenIfSiteTapped` | no | The item is playable even when the site is already tapped. |
+| `oncePerSitePhase` | no | One bonus item per site phase, tracked by this `SitePhaseState` flag (`technologyItemPlayed`, `warForgesItemPlayed`, `stolenItemPlayed`). Such a play neither taps the site nor counts as the site's resource play. Absent: the play is ordinary and taps the site, which ends the unlock. |
+| `fromPiles` | no | Extra piles the bonus item may be played from (`discard-pile`, `sideboard`), besides the hand. Discard-pile plays use `play-hero-resource` `fromDiscard`, sideboard plays use `fromSideboard`. |
 
-While the resulting `scope: "turn"` constraint is active, `legal-actions/site.ts`
-offers one non-hoard, non-unique minor item at the bound site whether tapped
-or untapped — mirroring `technology-item-unlocked`'s tapped-site and
-site-restriction bypass, gated by subtype/uniqueness/hoard-keyword instead of
-the Technology keyword. `SitePhaseState.warForgesItemPlayed` tracks the
-one-per-site-phase consumption, exactly like `technologyItemPlayed`.
+`legal-actions/site.ts` (`playResourcesActions`) offers the plays;
+`reducer-site.ts` (`handleSitePlayHeroResource`) sets the `oncePerSitePhase`
+flag and leaves the site untapped.
 
-**Sourcing beyond hand: `fromSideboard`.** "The item may be taken from your
-discard pile or sideboard" needed one further extension. The discard-pile
-source reuses the existing `fromDiscard` `play-hero-resource` flag (already
-generic over items and allies in `handleSitePlayHeroResource`) via a dedicated
-offer loop mirroring Glove of Radagast's (wh-111) discard-sourced ally loop,
-but iterating `player.discardPile` **and** `player.sideboard` for matching
-items instead of `player.hand`. The sideboard source needed a new
-`PlayHeroResourceAction.fromSideboard` flag (`actions-site.ts`) — no prior
-`play-hero-resource` path read from the sideboard. `handleSitePlayHeroResource`
-(`reducer-site.ts`) resolves the source card from `player.sideboard` and
-removes it from there instead of `hand`/`discardPile` when the flag is set;
-the hand is left untouched (mirrors `fromDiscard`'s hand pass-through).
+Used by:
 
-### 13f. `stolenItemUnlocked` site-phase flag — Thing Stolen (le-243)
-
-Thing Stolen (le-243) is a `minion-resource-event` (short) — "Playable after
-a faction is successfully played at a Shadow-hold [{S}] or Dark-hold [{D}].
-Tap a character at the site to play a non-unique, non-hoard minor or major
-item (even if the item is not normally playable there)." — a one-shot
-trigger, unlike War-forges' standing tap-activated ability (13e), so it uses
-the `on-event: self-enters-play` → `set-site-phase-flag` idiom (Bounty of the
-Hoard td-101) instead of `grant-action`:
-
-```json
-{ "type": "play-window", "phase": "site", "siteTypes": ["shadow-hold", "dark-hold"] },
-{ "type": "play-condition", "requires": "active-company",
-  "condition": { "company.factionPlayedAtSite": true } },
-{ "type": "on-event", "event": "self-enters-play",
-  "apply": { "type": "set-site-phase-flag", "flag": "stolenItemUnlocked" } }
-```
-
-**A narrower sibling of `allyOrFactionPlayedAtSite` (13, `active-company`
-play-condition doc above): `factionPlayedAtSite`.** Thing Stolen's text names
-only a faction, not an ally, so reusing `allyOrFactionPlayedAtSite` would
-incorrectly also open the window after an ally play. `SitePhaseState.factionPlayedAtSite`
-is set only in the successful-influence-attempt branch of
-`resolveInfluenceAttemptRoll` (`reducer-site.ts`), never in the ally-attach
-branch of `handleSitePlayHeroResource`. Consumed via the context key
-`company.factionPlayedAtSite`, folded into `buildActiveCompanyContext`'s extra
-param at the short-event `active-company` play-condition check
-(`playResourceShortEventActions`, `legal-actions/organization.ts`) — the same
-extension point Ent-draughts (tw-227) uses for items in `legal-actions/site.ts`,
-just at the event-checking call site instead of the item-checking one.
-
-Once `stolenItemUnlocked` is set, `legal-actions/site.ts` and `reducer-site.ts`
-offer one non-unique, non-hoard minor **or** major item at the site — whether
-tapped or untapped, and regardless of the site's printed `playableResources`
-— mirroring War-forges' `warForgesUnlockActive` bypass exactly, just widened
-to include major items and gated by the event flag instead of a constraint.
-`SitePhaseState.stolenItemPlayed` tracks the one-per-site-phase consumption.
-The bearer is tapped by the ordinary item-play mechanics (every item play
-taps its bearer already) — the card's "tap a character... to play" names the
-normal cost, not an extra one, so no separate tap-cost effect is needed.
+- **Saruman's Machinery** (wh-120): "One Technology item is playable at the
+  site during your site phase whether the site is tapped or untapped." An
+  `on-event: self-enters-play → add-constraint technology-item-unlocked`
+  (scope `until-cleared`) binds the unlock to the site the card is played on;
+  `itemFilter` `{ "keywords": { "$includes": "technology" } }`,
+  `evenIfSiteTapped`, `oncePerSitePhase: "technologyItemPlayed"`. Its
+  `play-target` restricts the site to Isengard / The White Towers and a
+  `play-condition` `requires: 'site-protected'` requires that site to be
+  protected for the player. The constraint (and the card) are cleared by
+  `discardOrphanedSiteAttachedEvents` once no company occupies the bound site.
+- **War-forges** (wh-83): "You may tap War-forges to make an additional
+  non-hoard, non-unique minor item playable at this site this turn (if the
+  site is tapped or not). The item may be taken from your discard pile or
+  sideboard." A `grant-action` with `cost: { "tap": "self" }` adds a
+  `war-forges-item-unlocked` constraint (scope `turn`, target `player`).
+  The card has no bearer, so `handleInPlayCardGrantAction`
+  (`grant-action-apply.ts`) resolves the bound site from the source card's own
+  `CardInPlay.attachedToSite`. The unlock is the example above.
+- **Thing Stolen** (le-243): "Playable after a faction is successfully played
+  at a Shadow-hold or Dark-hold. Tap a character at the site to play a
+  non-unique, non-hoard minor or major item (even if the item is not normally
+  playable there)." `on-event: self-enters-play → set-site-phase-flag
+  stolenItemUnlocked`; `unlockedBy: { "sitePhaseFlag": "stolenItemUnlocked" }`,
+  `itemFilter` minor or major, non-unique, non-hoard, `evenIfSiteTapped`,
+  `oncePerSitePhase: "stolenItemPlayed"`. Its play window is gated by
+  `company.factionPlayedAtSite` (`SitePhaseState.factionPlayedAtSite`, set only
+  by a successful faction influence attempt, never by an ally play). The
+  "tap a character" is the ordinary bearer tap of every item play.
+- **Hermit's Hill** (dm-32): the `discard-minors-for-major` grant-action
+  adds a company-targeted `major-item-unlocked` constraint;
+  `itemFilter` `{ "$or": [{ "subtype": "major" }, { "keywords": { "$includes": "hoard" } }] }`.
+  The site must be untapped and taps on the play, so no `oncePerSitePhase`.
+- **Hermit's Hill** (le-382): the `discard-minors-for-gold-ring`
+  grant-action (covert companies only) adds a company-targeted
+  `gold-ring-item-unlocked` constraint; `itemFilter` `{ "subtype": "gold-ring" }`
+  ("regardless of its text restrictions").
 
 ### 14. `duplication-limit`
 
