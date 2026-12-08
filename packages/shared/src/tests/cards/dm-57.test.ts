@@ -41,7 +41,7 @@ import {
   RESOURCE_PLAYER, HAZARD_PLAYER,
 } from '../test-helpers.js';
 import { computeLegalActions } from '../../engine/legal-actions/index.js';
-import { Phase, RegionType } from '../../index.js';
+import { Phase, RegionType, reduce } from '../../index.js';
 import type { GameState, CardDefinitionId, PlayHazardAction, SeizedByTerrorRollAction } from '../../index.js';
 
 const FACES_OF_THE_DEAD = 'dm-57' as CardDefinitionId;
@@ -197,6 +197,48 @@ describe('Faces of the Dead (dm-57)', () => {
     const kind = s.pendingResolutions[0].kind;
     expect(kind.type === 'dice-check' && kind.rollAction).toBe('seized-by-terror-roll');
     expect(kind.type === 'dice-check' && kind.threshold).toBe(13);
+  });
+
+  test('the roll is labelled with Faces of the Dead, not Seized by Terror', () => {
+    const state = buildTestState({
+      phase: Phase.Organization,
+      activePlayer: PLAYER_1,
+      recompute: true,
+      players: [
+        { id: PLAYER_1, companies: [{ site: RIVENDELL, characters: [ARAGORN, LEGOLAS] }], hand: [], siteDeck: [MORIA] },
+        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [] }], hand: [FACES_OF_THE_DEAD, BARROW_WIGHT], siteDeck: [MINAS_TIRITH] },
+      ],
+    });
+
+    const s0 = twoWildernessMH(state);
+    const aragornId = charIdAt(state, RESOURCE_PLAYER);
+    const facesId = findHandCardId(s0, HAZARD_PLAYER, FACES_OF_THE_DEAD);
+    const barrowId = findHandCardId(s0, HAZARD_PLAYER, BARROW_WIGHT);
+
+    let s = dispatch(s0, {
+      type: 'play-hazard',
+      player: PLAYER_2,
+      cardInstanceId: facesId,
+      targetCompanyId: P1_COMPANY,
+      targetCharacterId: aragornId,
+      costDiscardInstanceId: barrowId,
+    });
+    s = dispatch(s, { type: 'pass-chain-priority', player: PLAYER_1 });
+    s = dispatch(s, { type: 'pass-chain-priority', player: PLAYER_2 });
+
+    const kind = s.pendingResolutions[0].kind;
+    expect(kind.type === 'dice-check' && kind.label).toBe('Faces of the Dead: Aragorn II');
+
+    s = { ...s, cheatRollTotal: 4 };
+    const rollAction = computeLegalActions(s, PLAYER_1)
+      .find(a => a.viable && a.action.type === 'seized-by-terror-roll')!;
+    const result = reduce(s, rollAction.action as SeizedByTerrorRollAction);
+    expect(result.error).toBeUndefined();
+
+    // The dice-roll effect clients see carries the card's own name.
+    const rolls = (result.effects ?? []).filter(e => e.effect === 'dice-roll');
+    expect(rolls).toHaveLength(1);
+    expect((rolls[0] as { label: string }).label).toBe('Faces of the Dead: Aragorn II');
   });
 
   test('character stays when roll + mind >= 13', () => {

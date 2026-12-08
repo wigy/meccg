@@ -1207,61 +1207,48 @@ export interface PendingResolution {
       }
     | {
         /**
-         * Eyes of Mandos (dm-126): the playing player has revealed the top
-         * cards of their play deck (a `reveal-choose-shuffle` effect) and must
-         * now choose exactly one to put into their hand. The revealed cards are
-         * still physically on top of the play deck; a `choose-revealed-card`
-         * action moves the chosen one to hand and shuffles the remaining play
-         * deck. The choice is mandatory (no pass).
+         * A reveal-and-choose effect has revealed cards from one pile (the top
+         * of a play deck, or a random slice of a discard pile) and the actor
+         * now picks one of the {@link eligibleInstanceIds}. The revealed cards
+         * stay physically in their pile while the choice is pending (no
+         * instance floats). One choice action per eligible card is offered —
+         * its action type is fixed per {@link chosenTo} (see
+         * `REVEAL_CHOOSE_ACTION_TYPES` in `legal-actions/pending.ts`) — plus a
+         * `pass` when {@link optional}. Resolution moves the chosen card to
+         * {@link chosenTo} and then disposes of the rest per {@link restTo}.
+         *
+         * Used by Eyes of Mandos (dm-126, `hand` / `shuffle-into-deck`), Aware
+         * of their Ways (dm-46, `out-of-play` / `stay`), Great Secrets Buried
+         * There (dm-63, `set-aside-under-source` / `shuffle-on-top`) and Desire
+         * All for Thy Belly step 1 (ba-16, `show-then-penalty` / `stay` — the
+         * rest is handled by the follow-up `desire-belly-choose-penalty`).
          */
-        readonly type: 'reveal-choose-to-hand';
-        /**
-         * Instance ids of the revealed top-of-deck cards the player may choose
-         * from (top-first). Exactly one is taken into hand on resolution.
-         */
+        readonly type: 'reveal-choose';
+        /** Which pile of {@link pileOwnerId} the revealed cards sit in. */
+        readonly pile: 'play-deck' | 'discard-pile';
+        /** The player whose pile was revealed. */
+        readonly pileOwnerId: PlayerId;
+        /** Instance ids of ALL revealed cards (top-first for a play deck). */
         readonly revealedInstanceIds: readonly CardInstanceId[];
-        /** Definition ID of the source card (for logging). */
-        readonly sourceDefinitionId: CardDefinitionId;
-      }
-    | {
+        /** The subset the actor may choose from. Never enqueued empty. */
+        readonly eligibleInstanceIds: readonly CardInstanceId[];
+        /** When true the actor may decline with `pass` ("You may choose…"). */
+        readonly optional: boolean;
         /**
-         * Aware of their Ways (dm-46): the card-player has revealed a random
-         * subset of the opponent's discard pile (a `reveal-remove-from-discard`
-         * effect) and may now choose at most one **non-unique** revealed card to
-         * remove from the game. A `remove-revealed-card` action moves the chosen
-         * card from the opponent's discard pile to their out-of-play pile; a
-         * `pass` declines. The un-chosen revealed cards stay in the discard pile.
+         * Where the chosen card goes: the pile owner's `hand` or out-of-play
+         * pile (`out-of-play`), off to the side under the resolution's source
+         * card (`set-aside-under-source`), or it is shown to the pile owner,
+         * who must then pick a penalty (`show-then-penalty`, ba-16 — the card
+         * stays in the deck and a `desire-belly-choose-penalty` is enqueued).
          */
-        readonly type: 'reveal-remove-from-discard';
+        readonly chosenTo: 'hand' | 'out-of-play' | 'set-aside-under-source' | 'show-then-penalty';
         /**
-         * Instance ids of the non-unique revealed cards the card-player may
-         * choose to remove from play (at most one). Empty is never enqueued.
+         * What happens to the other cards: the whole remaining play deck is
+         * shuffled (`shuffle-into-deck`), only the un-chosen revealed cards are
+         * shuffled and put back on top (`shuffle-on-top`), or nothing (`stay`).
          */
-        readonly removableInstanceIds: readonly CardInstanceId[];
-        /** The opponent whose discard pile the cards belong to. */
-        readonly opponentId: PlayerId;
-        /** Definition ID of the source card (for logging). */
-        readonly sourceDefinitionId: CardDefinitionId;
-      }
-    | {
-        /**
-         * Desire All for Thy Belly (ba-16), step 1: the card-player has revealed
-         * the top cards of the opponent's play deck and must choose exactly one
-         * (`desire-choose-shown-card`) to show to the opponent. The choice is
-         * mandatory (no pass). On resolution a `desire-belly-choose-penalty`
-         * resolution is enqueued for the opponent.
-         */
-        readonly type: 'desire-belly-choose-card';
-        /**
-         * Instance ids of the revealed top-of-deck cards (top-first). They stay
-         * on top of the opponent's play deck while the choice is pending.
-         */
-        readonly revealedInstanceIds: readonly CardInstanceId[];
-        /** The player whose play deck was revealed (the opponent). */
-        readonly opponentId: PlayerId;
-        /** The card-player who played the event. */
-        readonly cardPlayerId: PlayerId;
-        /** Definition ID of the source card (for logging). */
+        readonly restTo: 'shuffle-into-deck' | 'shuffle-on-top' | 'stay';
+        /** Definition ID of the source card (for logging / follow-up constraints). */
         readonly sourceDefinitionId: CardDefinitionId;
       }
     | {
@@ -1284,26 +1271,6 @@ export interface PendingResolution {
         readonly cardPlayerId: PlayerId;
         /** Definition ID of the source card (for logging). */
         readonly sourceDefinitionId: CardDefinitionId;
-      }
-    | {
-        /**
-         * Great Secrets Buried There (dm-63): the deck owner has had the top
-         * cards of their play deck revealed and at least one is an eligible
-         * (non-special, non-hoard) item. They must choose exactly one
-         * (`choose-set-aside-item`) to place off to the side under the host
-         * card. The choice is mandatory (no pass — the resolution is only
-         * enqueued when `eligibleInstanceIds` is non-empty). On resolution the
-         * remaining revealed cards are shuffled back into the deck.
-         */
-        readonly type: 'great-secrets-choose-item';
-        /** Instance ids of ALL revealed top-of-deck cards (top-first). */
-        readonly revealedInstanceIds: readonly CardInstanceId[];
-        /** Instance ids of the eligible (non-special, non-hoard item) subset. */
-        readonly eligibleInstanceIds: readonly CardInstanceId[];
-        /** The player whose deck was revealed and who is choosing. */
-        readonly deckOwnerId: PlayerId;
-        /** The host permanent-event instance the chosen item is set aside under. */
-        readonly hostInstanceId: CardInstanceId;
       }
     | {
         /**

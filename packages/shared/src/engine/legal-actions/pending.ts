@@ -3586,71 +3586,44 @@ export function rearrangeDefenderDeckActions(
 }
 
 /**
- * Legal actions while a `reveal-choose-to-hand` resolution is pending (Eyes of
- * Mandos, dm-126): the player must choose exactly one of the revealed
- * top-of-deck cards to put into their hand. One `choose-revealed-card` action
- * per revealed card; the choice is mandatory (no pass).
+ * The choice action each `reveal-choose` destination is answered with. The
+ * per-destination action types predate the unified pending kind and are part
+ * of the `ACTION_TYPES` serialization format, so they are kept as-is.
  */
-export function revealChooseToHandActions(
-  state: GameState,
-  actor: PlayerId,
-  top: PendingResolution,
-): EvaluatedAction[] {
-  if (top.kind.type !== 'reveal-choose-to-hand') return [];
-  const { revealedInstanceIds } = top.kind;
-  const player = playerById(state, actor);
-  if (!player) return [];
-
-  // The revealed cards are still on top of the play deck; offer each as a pick.
-  const onDeck = new Set(player.playDeck.map(c => c.instanceId as string));
-  const actions: EvaluatedAction[] = [];
-  for (const id of revealedInstanceIds) {
-    if (!onDeck.has(id as string)) continue;
-    const card = player.playDeck.find(c => c.instanceId === id)!;
-    const name = cardName(state, card.definitionId);
-    logDetail(`reveal-choose-to-hand: offering to take "${name}" into hand`);
-    actions.push(viableAction({
-      type: 'choose-revealed-card',
-      player: actor,
-      cardInstanceId: id,
-    }));
-  }
-  return actions;
-}
+export const REVEAL_CHOOSE_ACTION_TYPES = {
+  'hand': 'choose-revealed-card',
+  'out-of-play': 'remove-revealed-card',
+  'set-aside-under-source': 'choose-set-aside-item',
+  'show-then-penalty': 'desire-choose-shown-card',
+} as const;
 
 /**
- * Legal actions while a `reveal-remove-from-discard` resolution is pending
- * (Aware of their Ways, dm-46): the card-player may choose one of the revealed
- * non-unique cards in the opponent's discard pile to remove from the game, or
- * `pass` to remove none ("You may choose…"). One `remove-revealed-card` action
- * per removable card, plus a pass.
+ * Legal actions while a `reveal-choose` resolution is pending (Eyes of Mandos
+ * dm-126, Aware of their Ways dm-46, Great Secrets Buried There dm-63, Desire
+ * All for Thy Belly ba-16 step 1): one choice action (type per `chosenTo`, see
+ * {@link REVEAL_CHOOSE_ACTION_TYPES}) per eligible card still in the revealed
+ * pile, plus a `pass` when the choice is optional.
  */
-export function revealRemoveFromDiscardActions(
+export function revealChooseActions(
   state: GameState,
   actor: PlayerId,
   top: PendingResolution,
 ): EvaluatedAction[] {
-  if (top.kind.type !== 'reveal-remove-from-discard') return [];
-  const { removableInstanceIds, opponentId } = top.kind;
-  const opponent = playerById(state, opponentId);
-  if (!opponent) return [];
-
-  // The removable cards are still in the opponent's discard pile; offer each.
-  const inPile = new Set(opponent.discardPile.map(c => c.instanceId as string));
+  if (top.kind.type !== 'reveal-choose') return [];
+  const { pile, pileOwnerId, eligibleInstanceIds, optional, chosenTo } = top.kind;
+  const owner = playerById(state, pileOwnerId);
+  if (!owner) return [];
+  const type = REVEAL_CHOOSE_ACTION_TYPES[chosenTo];
+  const inPile = new Map(owner[pile === 'play-deck' ? 'playDeck' : 'discardPile']
+    .map(c => [c.instanceId as string, c.definitionId]));
   const actions: EvaluatedAction[] = [];
-  for (const id of removableInstanceIds) {
-    if (!inPile.has(id as string)) continue;
-    const card = opponent.discardPile.find(c => c.instanceId === id)!;
-    const name = cardName(state, card.definitionId);
-    logDetail(`reveal-remove-from-discard: offering to remove "${name}" from play`);
-    actions.push(viableAction({
-      type: 'remove-revealed-card',
-      player: actor,
-      cardInstanceId: id,
-    }));
+  for (const id of eligibleInstanceIds) {
+    const definitionId = inPile.get(id as string);
+    if (!definitionId) continue;
+    logDetail(`reveal-choose (${chosenTo}): offering "${cardName(state, definitionId)}"`);
+    actions.push(viableAction({ type, player: actor, cardInstanceId: id }));
   }
-  // "You may" — declining is always allowed.
-  actions.push(passAction(actor));
+  if (optional) actions.push(passAction(actor));
   return actions;
 }
 
@@ -3781,33 +3754,6 @@ export function playOrDiscardFetchedItemActions(
 }
 
 /**
- * Legal actions while a `desire-belly-choose-card` resolution is pending
- * (Desire All for Thy Belly, ba-16, step 1): the card-player must choose one of
- * the revealed top-of-deck cards to show to the opponent. One
- * `desire-choose-shown-card` action per revealed card; the choice is mandatory
- * (no pass).
- */
-export function desireBellyChooseCardActions(
-  state: GameState,
-  actor: PlayerId,
-  top: PendingResolution,
-): EvaluatedAction[] {
-  if (top.kind.type !== 'desire-belly-choose-card') return [];
-  const { revealedInstanceIds, opponentId } = top.kind;
-  const opponent = playerById(state, opponentId);
-  if (!opponent) return [];
-  const inDeck = new Set(opponent.playDeck.map(c => c.instanceId as string));
-  const actions: EvaluatedAction[] = [];
-  for (const id of revealedInstanceIds) {
-    if (!inDeck.has(id as string)) continue;
-    const card = opponent.playDeck.find(c => c.instanceId === id)!;
-    logDetail(`Desire All for Thy Belly: offering to show "${cardName(state, card.definitionId)}"`);
-    actions.push(viableAction({ type: 'desire-choose-shown-card', player: actor, cardInstanceId: id }));
-  }
-  return actions;
-}
-
-/**
  * Legal actions while a `desire-belly-choose-penalty` resolution is pending
  * (Desire All for Thy Belly, ba-16, step 2): the opponent must choose to either
  * remove the shown card from the game or permanently reduce his hand size by
@@ -3850,33 +3796,6 @@ export function revealDeckChooseAttackerActions(
     if (!definitionId) continue;
     logDetail(`Long Dark Reach: offering to attack with "${cardName(state, definitionId)}"`);
     actions.push(viableAction({ type: 'choose-long-dark-reach-attacker', player: actor, cardInstanceId: id, definitionId }));
-  }
-  return actions;
-}
-
-/**
- * Legal actions while a `great-secrets-choose-item` resolution is pending
- * (Great Secrets Buried There, dm-63): the deck owner must choose one of the
- * revealed eligible items to place off to the side under the host card. One
- * `choose-set-aside-item` action per eligible item; the choice is mandatory
- * (no pass).
- */
-export function greatSecretsChooseItemActions(
-  state: GameState,
-  actor: PlayerId,
-  top: PendingResolution,
-): EvaluatedAction[] {
-  if (top.kind.type !== 'great-secrets-choose-item') return [];
-  const { eligibleInstanceIds, deckOwnerId } = top.kind;
-  const deckOwner = playerById(state, deckOwnerId);
-  if (!deckOwner) return [];
-  const inDeck = new Set(deckOwner.playDeck.map(c => c.instanceId as string));
-  const actions: EvaluatedAction[] = [];
-  for (const id of eligibleInstanceIds) {
-    if (!inDeck.has(id as string)) continue;
-    const card = deckOwner.playDeck.find(c => c.instanceId === id)!;
-    logDetail(`Great Secrets Buried There: offering to set aside "${cardName(state, card.definitionId)}"`);
-    actions.push(viableAction({ type: 'choose-set-aside-item', player: actor, cardInstanceId: id }));
   }
   return actions;
 }

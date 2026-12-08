@@ -3,7 +3,7 @@
  *
  * Card test: Carambor (le-5)
  * Type: minion-character
- * Effects: 1 (`character-tap-extra-mh-phase`)
+ * Effects: 1 (`tap-self-extra-mh-phase`, `source: "character"`)
  *
  * Card text:
  *   "Unique. May tap at the end of his company's movement/hazard phase to
@@ -15,8 +15,8 @@
  * Engine Support:
  * | # | Rule                                                            | Status      | Notes                                                          |
  * |---|-------------------------------------------------------------------|-------------|-----------------------------------------------------------------|
- * | 1 | Offers the tap when Carambor is untapped in the company          | IMPLEMENTED | `findCharacterTapExtraMHPhaseSources` (no composition condition)       |
- * | 2 | An already-tapped Carambor offers nothing                        | IMPLEMENTED | untapped-status check in `findCharacterTapExtraMHPhaseSources`         |
+ * | 1 | Offers the tap when Carambor is untapped in the company          | IMPLEMENTED | `findTapSelfExtraMHPhaseSources` (no composition condition)            |
+ * | 2 | An already-tapped Carambor offers nothing                        | IMPLEMENTED | untapped-status check in `findTapSelfExtraMHPhaseSources`              |
  * | 3 | Tapping Carambor grants an extra movement/hazard phase           | IMPLEMENTED | routes to the shared `extra-mh-move-offer` step                 |
  * | 4 | Destination offer restricted to sites with a Wilderness in path  | IMPLEMENTED | `requiresDestinationSitePathIncludes` filters `extraMHMoveDestinations` |
  * | 5 | Declining leaves the company untapped and finishes normally      | IMPLEMENTED | `pass` at `character-tap-mh-offer` → `finalizeCompanyMH`        |

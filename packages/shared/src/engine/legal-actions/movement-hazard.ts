@@ -7,7 +7,7 @@
  */
 
 import type { GameState, PlayerId, PlayerState, GameAction, EvaluatedAction, MovementHazardPhaseState, SiteCard, CardDefinition, CardDefinitionId, CardInstanceId, CompanyId, Company, CharacterCard, AgentInPlay, CreatureCard, CreatureKeyingMatch, PlayHazardAction, PlaceOnGuardAction, PlayConditionEffect, PlayAgentHazardAction, RevealAgentAction, AgentMoveAction, AgentMoveBackAction, AgentReturnHomeAction, AgentHealAction, AgentUntapAction, AgentTurnFaceDownAction, AgentKeyCreaturesAction, AgentInfluenceAttemptAction, AgentTapAttackAction, AgentTapGrantCreatureKeyingAction, AgentDiscardReturnToOriginAction } from '../../index.js';
-import type { TapAgentEffect, AgentTapAttackEffect, AgentDiscardReturnToOriginEffect, ForceDiscardTargetItemEffect, TargetCharacterStatModifierEffect, GrantCreatureKeyingEffect, Condition, DiscardAgentAtSiteEffect } from '../../types/effects.js';
+import type { TapAgentEffect, TapSelfExtraMHPhaseSource, AgentTapAttackEffect, AgentDiscardReturnToOriginEffect, ForceDiscardTargetItemEffect, TargetCharacterStatModifierEffect, GrantCreatureKeyingEffect, Condition, DiscardAgentAtSiteEffect } from '../../types/effects.js';
 import { GENERAL_INFLUENCE } from '../../constants.js';
 import { matchesCondition, matchesContext } from '../../effects/condition-matcher.js';
 import { hasPlayFlag } from '../../effects/play-flags.js';
@@ -45,7 +45,7 @@ import { manifestationSwapActions } from './manifestation-swap.js';
 import { discardToRecruitActions } from './discard-to-recruit.js';
 import { emitGrantedActionConstraintActions } from './granted-action-constraints.js';
 import { countExtraAgentActions, isPlayableAtAgentSite } from '../mh-agents.js';
-import { extraMHMoveDestinations, extraMHUnderDeepsDestinations, findAllyTapExtraMHPhaseSources, findCharacterTapExtraMHPhaseSources, gangwaysExtraDestinations, isHazardLimitRaceGrantAvailable } from '../mh-hazard-play.js';
+import { extraMHMoveDestinations, extraMHUnderDeepsDestinations, findTapSelfExtraMHPhaseSources, gangwaysExtraDestinations, isHazardLimitRaceGrantAvailable } from '../mh-hazard-play.js';
 import { currentHazardLimit } from '../hazard-limit.js';
 import { collectRegionNameKeyingGrants, computeCandidateRegionPaths, extraKeyedToFromRegionNameGrants } from '../region-keying.js';
 import { asViable as viable, viableAction, passAction } from './evaluated.js';
@@ -268,27 +268,16 @@ export function movementHazardActions(state: GameState, playerId: PlayerId): Eva
     return viable(extraMHMoveOfferActions(state, playerId, mhState));
   }
 
-  // ally-tap-mh-offer step (ally-tap-extra-mh-phase — Shadowfax tw-326): the
-  // active player may tap the qualifying ally to advance to the shared
-  // extra-mh-move-offer step, or pass to finish the company.
-  if (mhState.step === 'ally-tap-mh-offer') {
+  // ally-tap-mh-offer / character-tap-mh-offer steps (tap-self-extra-mh-phase
+  // — Shadowfax tw-326 / Carambor le-5): the active player may tap the
+  // qualifying ally/character to advance to the shared extra-mh-move-offer
+  // step, or pass to finish the company.
+  if (mhState.step === 'ally-tap-mh-offer' || mhState.step === 'character-tap-mh-offer') {
     if (!isActive) {
-      logDetail(`Not active player — no actions during ally-tap-mh-offer step`);
+      logDetail(`Not active player — no actions during ${mhState.step} step`);
       return [];
     }
-    return viable(allyTapExtraMHOfferActions(state, playerId, mhState));
-  }
-
-  // character-tap-mh-offer step (character-tap-extra-mh-phase — Carambor
-  // le-5): the active player may tap the qualifying bearer character to
-  // advance to the shared extra-mh-move-offer step, or pass to finish the
-  // company.
-  if (mhState.step === 'character-tap-mh-offer') {
-    if (!isActive) {
-      logDetail(`Not active player — no actions during character-tap-mh-offer step`);
-      return [];
-    }
-    return viable(characterTapExtraMHOfferActions(state, playerId, mhState));
+    return viable(tapSelfExtraMHOfferActions(state, playerId, mhState, mhState.step === 'ally-tap-mh-offer' ? 'ally' : 'character'));
   }
 
   // TODO: assign-strike, resolve-strike, support-strike
@@ -366,53 +355,30 @@ function extraMHMoveOfferActions(
 }
 
 /**
- * Generate actions for the `ally-tap-mh-offer` step (`ally-tap-extra-mh-phase`
- * — Shadowfax tw-326): the active player either taps the qualifying untapped
- * ally to advance to the shared `extra-mh-move-offer` step, or passes to
- * finish the company. Offers one action per source returned by the shared
- * `findAllyTapExtraMHPhaseSources`, the same finder the handler resolves against.
+ * Generate actions for the `ally-tap-mh-offer` (Shadowfax tw-326) or
+ * `character-tap-mh-offer` (Carambor le-5) step of a `tap-self-extra-mh-phase`
+ * effect: the active player either taps a qualifying untapped ally/character
+ * to advance to the shared `extra-mh-move-offer` step, or passes to finish
+ * the company. Offers one action per source returned by the shared
+ * `findTapSelfExtraMHPhaseSources`, the same finder the handler resolves
+ * against.
  */
-function allyTapExtraMHOfferActions(
+function tapSelfExtraMHOfferActions(
   state: GameState,
   playerId: PlayerId,
   mhState: MovementHazardPhaseState,
+  source: TapSelfExtraMHPhaseSource,
 ): GameAction[] {
   const activeIndex = getPlayerIndex(state, playerId);
   const player = state.players[activeIndex];
   const company = player.companies[mhState.activeCompanyIndex];
   const actions: GameAction[] = [];
   if (company) {
-    for (const source of findAllyTapExtraMHPhaseSources(state, player, company)) {
-      actions.push({ type: 'ally-tap-extra-mh-phase', player: playerId, companyId: company.id, allyInstanceId: source.allyInstanceId });
-      logDetail(`Ally-tap extra M/H phase: offering to tap ${source.allyName}`);
-    }
-  }
-  // Always allow passing to finish the company.
-  actions.push({ type: 'pass', player: playerId });
-  return actions;
-}
-
-/**
- * Generate actions for the `character-tap-mh-offer` step
- * (`character-tap-extra-mh-phase` — Carambor le-5): the active player either
- * taps the qualifying untapped bearer character to advance to the shared
- * `extra-mh-move-offer` step, or passes to finish the company. Offers one
- * action per source returned by the shared `findCharacterTapExtraMHPhaseSources`,
- * the same finder the handler resolves against.
- */
-function characterTapExtraMHOfferActions(
-  state: GameState,
-  playerId: PlayerId,
-  mhState: MovementHazardPhaseState,
-): GameAction[] {
-  const activeIndex = getPlayerIndex(state, playerId);
-  const player = state.players[activeIndex];
-  const company = player.companies[mhState.activeCompanyIndex];
-  const actions: GameAction[] = [];
-  if (company) {
-    for (const source of findCharacterTapExtraMHPhaseSources(state, player, company)) {
-      actions.push({ type: 'character-tap-extra-mh-phase', player: playerId, companyId: company.id, characterInstanceId: source.characterInstanceId });
-      logDetail(`Character-tap extra M/H phase: offering to tap ${source.characterName}`);
+    for (const match of findTapSelfExtraMHPhaseSources(state, player, company, source)) {
+      actions.push(source === 'ally'
+        ? { type: 'ally-tap-extra-mh-phase', player: playerId, companyId: company.id, allyInstanceId: match.instanceId }
+        : { type: 'character-tap-extra-mh-phase', player: playerId, companyId: company.id, characterInstanceId: match.instanceId });
+      logDetail(`${source === 'ally' ? 'Ally' : 'Character'}-tap extra M/H phase: offering to tap ${match.name}`);
     }
   }
   // Always allow passing to finish the company.
