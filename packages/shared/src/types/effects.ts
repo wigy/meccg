@@ -2091,12 +2091,6 @@ export interface GrantActionEffect extends EffectBase {
    */
   readonly targets?: GrantActionTargets;
   /**
-   * For `action: "untap-companion-at-site"`: the definition IDs of characters
-   * that may be untapped by this ability. One activation is emitted per tapped
-   * companion in the bearer's company whose definition ID is in this list.
-   */
-  readonly companionIds?: readonly string[];
-  /**
    * When true, activating this ability claims a **game-wide, permanent lock
    * keyed by the source card's name**: no other copy of the same card — in
    * either player's play area, for the rest of the game — may ever activate
@@ -2118,11 +2112,14 @@ export interface GrantActionEffect extends EffectBase {
  *   (unlike `"company-items"`, never a company-mate's item). Used by Magic
  *   Ring of Lore (tw-272): "he may tap to use a Palantír" — "he" (the ring's
  *   own bearer) must bear the Palantír, not just anyone in his company.
- * - `"characters-at-site"` — characters at the same site as the bearer.
- *   Optionally restricted to specific definition IDs via `definitionIds`.
+ * - `"characters-at-site"` — characters (of either player, including the
+ *   bearer unless `excludeBearer`) whose company is at a site with the same
+ *   NAME as the bearer's — names, not definition ids, so hero and minion
+ *   printings of one location match. Optionally restricted to specific
+ *   definition IDs via `definitionIds`. Default `status`: `"tapped"`.
  * - `"company-characters"` — characters in the bearer's own company
- *   (including the bearer). Excludes already-untapped characters, since
- *   untapping one is pointless — mirroring `"characters-at-site"`. Used by
+ *   (including the bearer unless `excludeBearer`). By default excludes only
+ *   already-untapped characters (admitting tapped and wounded ones). Used by
  *   The Arkenstone (tw-341): "tapped to untap a Dwarf character in the same
  *   company" (`filter: { "race": "dwarf" }`).
  * - `"player-companies"` — all companies owned by the bearer's player.
@@ -2156,7 +2153,9 @@ export interface GrantActionEffect extends EffectBase {
  *   `Tapped` (unwounded) character is never a legal heal target. Backs
  *   Warm Now Be Heart and Limb (td-163): "each sage in company that taps
  *   may heal one character (from wounded to tapped)" — the healing sage
- *   themselves may be a valid target if they are wounded.
+ *   themselves may be a valid target if they are wounded. Also backs the
+ *   healing items (Athelas tw-195, Healing Herbs tw-255, Foul-smelling Paste
+ *   le-310).
  *
  * `filter` is a DSL condition matched against each candidate card's
  * definition; candidates that fail the filter are skipped.
@@ -2167,13 +2166,27 @@ export interface GrantActionTargets {
   /** For scope `'characters-at-site'`: definition IDs of eligible characters. */
   readonly definitionIds?: readonly string[];
   /**
-   * For scope `'company-characters'`: excludes the bearer from the enumerated
-   * candidates, leaving only the bearer's company-mates. Used by Waybread
-   * (td-165) — "untap bearer and one other character in his company" pairs
-   * this with a `sequence` apply that separately untaps `"bearer"`, so the
-   * target-selection loop must offer only the *other* company members.
+   * For the character scopes (`'characters-at-site'`, `'company-characters'`,
+   * `'company-wounded-characters'`): excludes the bearer from the enumerated
+   * candidates. Used by Waybread (td-165) — "untap bearer and one other
+   * character in his company" pairs this with a `sequence` apply that
+   * separately untaps `"bearer"`, so only the *other* company members are
+   * offered — and by Ancient Black Axe (as-122) and When You Know More
+   * (dm-163), whose tap cost leaves the bearer unable to benefit.
    */
   readonly excludeBearer?: boolean;
+  /**
+   * For the character scopes: overrides the scope's default status
+   * requirement on candidates.
+   * - `"tapped"` — a legal untap target: tapped (not wounded) and not locked
+   *   by a bearer-cannot-untap constraint (Healing Herbs tw-255).
+   * - `"wounded"` — wounded (Inverted) only.
+   * - `"untapped"` — untapped only, e.g. a character that is to make an
+   *   influence attempt (When You Know More dm-163, Dark Numbers dm-123).
+   * - `"any"` — every status (The Arkenstone le-418's forced discard,
+   *   Ancient Black Axe as-122's corruption-check shield).
+   */
+  readonly status?: 'tapped' | 'wounded' | 'untapped' | 'any';
   /**
    * For scope `'player-companies'`: restrict the enumerated companies to those
    * that have declared movement this organization phase **and** whose declared
