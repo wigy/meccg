@@ -3171,28 +3171,24 @@ export interface AddConstraintAction extends TriggeredActionBase {
    */
   readonly discardFilter?: Condition;
   /**
-   * For a `hazard-limit-region-count` constraint (Fair Sailing tw-232): the
-   * region type counted in the target company's resolved site path. For a
+   * For a `hazard-limit-modifier` constraint (Fair Sailing tw-232, "Lost in
+   * X" tw-51): apply {@link value} once per region of this type in the target
+   * company's resolved site path. For a
    * `no-creatures-keyed-to-region-type` constraint (Ford tw-242): the region
    * type hazard creatures may no longer be keyed to by type.
    */
   readonly regionType?: RegionType;
   /**
-   * For a `hazard-limit-region-count` constraint: the floor the hazard
-   * limit is never reduced below ("to a minimum of two"). {@link value}
-   * carries the per-region delta.
-   *
-   * Also doubles as the floor for a `hazard-limit-region-name-match`
-   * constraint (Anduin River tw-191 and the "mountain-crossing" family), and
-   * for a `stage-points-modifier` constraint (Poison of his Voice wh-48: "-6
+   * For a `hazard-limit-modifier` constraint: the floor the hazard limit is
+   * never reduced below ("to a minimum of two"). Also the floor for a
+   * `stage-points-modifier` constraint (Poison of his Voice wh-48: "-6
    * to his stage points (to a minimum of 3)").
    */
   readonly floor?: number;
   /**
-   * For a `hazard-limit-region-name-match` constraint (Anduin River tw-191
-   * and the "mountain-crossing" family): the region names that trigger the
-   * flat {@link value} reduction when the target company's destination lies
-   * within one of them.
+   * For a `hazard-limit-modifier` constraint (Anduin River tw-191 and the
+   * "mountain-crossing" family's no-tap mode): apply {@link value} only when
+   * the target company's destination site lies in one of these regions.
    */
   readonly regionNames?: readonly string[];
   /**

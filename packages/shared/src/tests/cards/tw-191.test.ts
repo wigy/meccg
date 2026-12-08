@@ -10,7 +10,7 @@
  *   3. on-event self-enters-play → add-constraint `region-adjacency-shortcut`,
  *      scope:turn, target:target-company, regionPairs: the 5 listed pairs
  *   4. play-target company, filter { company.skills: $includes ranger }  (mode B)
- *   5. on-event self-enters-play → add-constraint `hazard-limit-region-name-match`,
+ *   5. on-event self-enters-play → add-constraint `hazard-limit-modifier` (`regionNames`),
  *      scope:turn, target:target-company, regionNames: the 6 listed regions,
  *      value:-2, floor:2
  *   6. duplication-limit scope:company, max:1
@@ -31,7 +31,7 @@
  * `region-adjacency-shortcut` constraint (mode A — a no-op if the company
  * ultimately uses starter/Under-deeps movement, since it is only consulted
  * by region-movement pathfinding); playing the card without tapping installs
- * a `hazard-limit-region-name-match` constraint (mode B), read once the
+ * a `hazard-limit-modifier` (`regionNames`) constraint (mode B), read once the
  * company's destination is known. `endOfOrgEligibility`/the end-of-org
  * emitter (organization.ts) now iterate every `play-target` effect on a
  * card, so both modes are offered independently and share the card's single
@@ -53,8 +53,8 @@
  * | 2 | on a company containing a ranger                               | IMPLEMENTED | play-target company filter { company.skills: $includes ranger }   |
  * | 3 | tap the ranger to move as if the pairs were adjacent           | IMPLEMENTED | cost tap:skilled-character-in-company + region-adjacency-shortcut |
  * | 4 | (region movement pathfinding actually treats the pairs as adjacent) | IMPLEMENTED | withExtraRegionAdjacency consulted at plan-movement + declare-path |
- * | 5 | Alternatively, hazard limit reduced by 2 if dest region matches | IMPLEMENTED | hazard-limit-region-name-match constraint, read in snapshotHazardLimit |
- * | 6 | to a minimum of 2                                              | IMPLEMENTED | floor semantics mirroring hazard-limit-region-count                |
+ * | 5 | Alternatively, hazard limit reduced by 2 if dest region matches | IMPLEMENTED | hazard-limit-modifier (whenDestinationRegionIn) constraint, read in snapshotHazardLimit |
+ * | 6 | to a minimum of 2                                              | IMPLEMENTED | floor semantics of the shared hazard-limit floor helper                |
  * | 7 | Cannot be duplicated on a given company                        | IMPLEMENTED | duplication-limit scope:company, shared by both modes              |
  *
  * Playable: YES
@@ -180,7 +180,7 @@ function hazardLimitWithConstraint(characterCount: number, dest: CardDefinitionI
     sourceDefinitionId: ANDUIN_RIVER,
     scope: { kind: 'turn' },
     target: { kind: 'company', companyId },
-    kind: { type: 'hazard-limit-region-name-match', regionNames: REGION_NAMES, value: -2, floor: 2 },
+    kind: { type: 'hazard-limit-modifier', whenDestinationRegionIn: REGION_NAMES, value: -2, floor: 2 },
   });
   const ready: GameState = {
     ...constrained,
@@ -245,7 +245,7 @@ describe('Anduin River (tw-191)', () => {
     expect(constraint.target).toEqual({ kind: 'company', companyId });
   });
 
-  test('playing the no-tap mode installs hazard-limit-region-name-match without tapping anyone', () => {
+  test('playing the no-tap mode installs the region-name hazard-limit-modifier without tapping anyone', () => {
     const base = orgState([ARAGORN]);
     const rangerId = charIdAt(base, RESOURCE_PLAYER);
     const companyId = companyIdAt(base, RESOURCE_PLAYER);
@@ -255,8 +255,8 @@ describe('Anduin River (tw-191)', () => {
     expect(next.activeConstraints).toHaveLength(1);
     const constraint = next.activeConstraints[0];
     expect(constraint.kind).toEqual({
-      type: 'hazard-limit-region-name-match',
-      regionNames: REGION_NAMES,
+      type: 'hazard-limit-modifier',
+      whenDestinationRegionIn: REGION_NAMES,
       value: -2,
       floor: 2,
     });
@@ -290,7 +290,7 @@ describe('Anduin River (tw-191)', () => {
       sourceDefinitionId: ANDUIN_RIVER,
       scope: { kind: 'turn' },
       target: { kind: 'company', companyId: companyA.id },
-      kind: { type: 'hazard-limit-region-name-match', regionNames: REGION_NAMES, value: -2, floor: 2 },
+      kind: { type: 'hazard-limit-modifier', whenDestinationRegionIn: REGION_NAMES, value: -2, floor: 2 },
     });
 
     const plays = anduinPlays(constrained);

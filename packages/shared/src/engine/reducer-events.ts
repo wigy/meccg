@@ -3470,9 +3470,10 @@ function applyShortEventOnEntersPlay(
       // (which `endOfOrgEligibility`'s two play-target variants produce)
       // decides which one fires: a tapped ranger carries
       // `targetScoutInstanceId` (`region-adjacency-shortcut`), the no-tap
-      // mode carries only `targetCompanyId` (`hazard-limit-region-name-match`).
+      // mode carries only `targetCompanyId` (a `hazard-limit-modifier` with
+      // `regionNames`).
       const rangerTapped = action.type === 'play-short-event' && !!action.targetScoutInstanceId;
-      if ((constraintKind === 'hazard-limit-region-name-match' && rangerTapped)
+      if ((constraintKind === 'hazard-limit-modifier' && !!onEvent.apply.regionNames && rangerTapped)
         || (constraintKind === 'region-adjacency-shortcut' && !rangerTapped)) {
         logDetail(`add-constraint(${constraintKind}): ${rangerTapped ? 'ranger was tapped instead' : 'no ranger tapped'} — mode not selected, fizzle`);
         continue;
