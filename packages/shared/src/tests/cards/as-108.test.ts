@@ -15,7 +15,7 @@
  *
  * Rules:
  * 1. play-target: any wounded (inverted) character in a company with a shadow-magic user.
- * 2. On entry: heal the target character (inverted → tapped).
+ * 2. On entry: heal the target character (inverted → untapped).
  * 3. Stat modifier: -1 body while attached.
  * 4. Discard during untap-phase-end (→ org transition) if the bearer's company is at a Darkhaven.
  * 5. On entry: enqueue corruption check -3 on the non-Ringwraith shadow-magic user in the company.
@@ -26,7 +26,7 @@
  * | # | Effect                                          | Status |
  * |---|-------------------------------------------------|--------|
  * | 1 | play-target: wounded + company.hasShadowMagicUser | OK   |
- * | 2 | on-event self-enters-play: heal-target-character  | OK   |
+ * | 2 | on-event self-enters-play: set-character-status   | OK   |
  * | 3 | stat-modifier body -1                           | OK     |
  * | 4 | on-event untap-phase-end: discard-self at haven | OK     |
  * | 5 | on-event self-enters-play: enqueue CC -3 on shadow-magic-user | OK |
@@ -221,7 +221,7 @@ describe('Well-preserved (as-108)', () => {
 
   // ─── Rule 2: heal the target character on play ─────────────────────────────
 
-  test('playing Well-preserved heals the wounded character (inverted → tapped)', () => {
+  test('playing Well-preserved heals the wounded character (inverted → untapped)', () => {
     const base = buildTestState({
       activePlayer: PLAYER_1,
       phase: Phase.Organization,
@@ -249,9 +249,9 @@ describe('Well-preserved (as-108)', () => {
     // Play Well-preserved on the wounded Asternak
     const after = playPermanentEventAndResolve(state, PLAYER_1, cardId, asternak);
 
-    // Asternak must now be Tapped (healed), not Inverted
+    // "Wounded character becomes untapped" — healed straight to Untapped
     const aChar = after.players[RESOURCE_PLAYER].characters[asternak];
-    expect(aChar.status).toBe(CardStatus.Tapped);
+    expect(aChar.status).toBe(CardStatus.Untapped);
   });
 
   test('card is attached to the healed character as an item', () => {

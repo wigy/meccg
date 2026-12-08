@@ -2938,22 +2938,37 @@ flags. Used by *Strangling Coils* (ba-76).
   "anyPhase": true, "oncePerTurn": true, "cost": {},
   "when": { "phase": "movement-hazard" },
   "apply": { "type": "sequence", "apps": [
-    { "type": "set-character-status", "target": "company", "status": "untapped" },
+    { "type": "set-character-status", "target": "company", "status": "untapped",
+      "when": { "target.status": "tapped" } },
     { "type": "set-character-status", "target": "bearer", "status": "tapped" } ] } }
 ```
 
 The `set-character-status` apply now accepts `target: "company"`, setting the
-status on every character in the bearer's company (untapping is idempotent for
-already-untapped members). Sequenced with a `target: "bearer"` tap, this
-realizes ba-76's "untap all tapped characters in The Balrog's company; if then
-untapped, tap The Balrog" (the empty `cost` lets it fire even when the Balrog is
-already tapped).
+status on every character in the bearer's company. The company target may
+heal, so ba-76's `when: { "target.status": "tapped" }` limits it to "all
+tapped characters" (Herb-lore dm-136 omits it: it heals the wounded too).
+Sequenced with a `target: "bearer"` tap, this realizes ba-76's "untap all
+tapped characters in The Balrog's company; if then untapped, tap The Balrog"
+(the empty `cost` lets it fire even when the Balrog is already tapped).
+
+**Status rules.** Every `set-character-status` path (grant-actions, short
+events, permanent events, play-options, dice-check branches) goes through
+`applyCharacterStatusChange` (`engine/character-status.ts`): `inverted`
+always wounds; `tapped` only taps an untapped character; `untapped` only
+untaps a tapped one, and a `bearer-cannot-untap` lock or a one-shot
+`skip-next-untap` constraint keeps him tapped. Untapping is not healing: a
+wounded character is only healed (to the requested status, or to tapped
+under either lock, extended by `healing-affects-all`) on the paths that heal
+— grant-action `target-character` and `company`, play-options and permanent
+events — whose `when`/target filter picks the wounded target. Grant-action
+`bearer`/`target-instance`, short-event and dice-check status changes never
+heal.
 
 The same `target: "company"` shape is also reachable from a resource
 **short-event**'s `on-event: self-enters-play` (not just a `grant-action`
 apply): `applyShortEventOnEntersPlay` (`reducer-events.ts`) resolves the
 company from the played-on character (`action.targetCharacterId`, the card's
-own `play-target`) and applies the identical tapped-only gate — an
+own `play-target`) and applies the same status rules without healing — an
 `Inverted` (wounded) member or an already-`Untapped` member is left alone, so
 "untap all unwounded characters in the company" needs no separate
 wounded-exclusion clause. Used by Narya (tw-290): "Immediately untap all
@@ -4323,15 +4338,20 @@ Apply types:
                               "destroysOneRing": true } } }
   ```
 
-- `heal-target-character` -- under `on-event: self-enters-play` on a
-  character-attached permanent event, changes the target character's status
-  from `Inverted` (wounded) to `Tapped`. Has no effect if the character is
-  not wounded. Used by *Well-preserved* (as-108). Implemented in
-  `chain-reducer.ts` `resolvePermanentEvent()`.
+- `set-character-status` (permanent event) -- under `on-event:
+  self-enters-play` on a character-attached permanent event, sets the status
+  of the character the event was attached to. An optional `when` evaluated
+  against `{ target: { status, race } }` gates it: *Herb-lore* (dm-136) taps
+  Radagast only "if untapped" (`when: { "target.status": "untapped" }`), and
+  *Well-preserved* (as-108) heals a wounded character to untapped (`status:
+  "untapped"`, `when: { "target.status": "inverted" }`). Implemented in
+  `chain-reducer.ts` `resolvePermanentEvent()` via
+  `applyCharacterStatusChange` (see *Status rules* under `set-character-status`).
 
   ```json
   { "type": "on-event", "event": "self-enters-play",
-    "apply": { "type": "heal-target-character" } }
+    "apply": { "type": "set-character-status", "status": "untapped",
+               "when": { "target.status": "inverted" } } }
   ```
 
 - `enqueue-gold-ring-test` -- under `on-event: self-enters-play` on a resource

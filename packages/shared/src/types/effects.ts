@@ -2431,7 +2431,6 @@ export type TriggeredActionType =
   | 'enqueue-ring-play-offer'
   | 'enqueue-gold-ring-test'
   | 'enqueue-reveal-hazards-choice'
-  | 'heal-target-character'
   | 'return-character-to-hand'
   | 'increment-company-extra-region-distance'
   | 'modify-current-strike-prowess'
@@ -3437,11 +3436,6 @@ export interface SetCharacterStatusAction extends TriggeredActionBase {
   readonly target?: string;
 }
 
-/** `heal-target-character` — heal the target character one step (wounded → tapped); type-only marker. */
-export interface HealTargetCharacterAction extends TriggeredActionBase {
-  readonly type: 'heal-target-character';
-}
-
 /** `return-character-to-hand` — return the target character to its owner's hand (Call of Home onFail). */
 export interface ReturnCharacterToHandAction extends TriggeredActionBase {
   readonly type: 'return-character-to-hand';
@@ -4389,7 +4383,6 @@ export type TriggeredAction =
   | ForceDiscardOneCompanyItemAction
   | RandomDiscardHandAction
   | SetCharacterStatusAction
-  | HealTargetCharacterAction
   | ReturnCharacterToHandAction
   | TapOneCharacterAction
   | PlaceItemOnCharacterAction

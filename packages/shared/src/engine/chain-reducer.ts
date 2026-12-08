@@ -3281,48 +3281,20 @@ function resolvePermanentEvent(
         // Enqueuing a resolution here would collapse the legal-action menu to
         // "pair or pass" and prevent the player from organizing at all.
         logDetail(`"${def?.name ?? card.definitionId as string}" entered play — resource-play offer available as an organization action`);
-      } else if (effect.apply.type === 'heal-target-character') {
-        // Set the target character's status from wounded (Inverted) to Tapped.
-        if (targetCharId) {
-          for (let pi = 0; pi < 2; pi++) {
-            const charInPlay = newState.players[pi].characters[targetCharId];
-            if (!charInPlay) continue;
-            if (charInPlay.status === CardStatus.Inverted) {
-              logDetail(`"${def?.name ?? '?'}" heal-target-character: healing ${targetCharId as string} (wounded → tapped)`);
-              newState = updatePlayer(newState, pi, p => ({
-                ...p,
-                characters: { ...p.characters, [targetCharId as string]: { ...charInPlay, status: CardStatus.Tapped } },
-              }));
-            } else {
-              logDetail(`"${def?.name ?? '?'}" heal-target-character: ${targetCharId as string} not wounded — no effect`);
-            }
-            break;
-          }
-        } else {
-          logDetail(`"${def?.name ?? '?'}" heal-target-character: no target character — fizzle`);
-        }
       } else if (effect.apply.type === 'set-character-status' && effect.apply.status) {
-        // A permanent event attached to a character (e.g. Herb-lore dm-136:
-        // "If untapped, tap Radagast afterwards") may set its own bearer's
-        // status on entering play. `target` absent/"bearer"/"target-character"
+        // A permanent event attached to a character may set its own bearer's
+        // status on entering play: Herb-lore dm-136 "If untapped, tap
+        // Radagast afterwards" (`when` target.status untapped), Well-preserved
+        // as-108 "Wounded character becomes untapped" (`when` target.status
+        // inverted — a heal). `target` absent/"bearer"/"target-character"
         // all resolve to the character the event was just attached to.
         const statusTarget = effect.apply.target;
         if (targetCharId && (!statusTarget || statusTarget === 'bearer' || statusTarget === 'target-character')) {
-          for (let pi = 0; pi < 2; pi++) {
-            const charInPlay = newState.players[pi].characters[targetCharId];
-            if (!charInPlay) continue;
-            if (effect.apply.when && !matchesCondition(effect.apply.when, { target: { status: charInPlay.status as string } })) {
-              logDetail(`"${def?.name ?? '?'}" set-character-status: when-condition not met on ${targetCharId as string} (status ${charInPlay.status})`);
-              break;
-            }
-            const newStatus = cardStatusFromName(effect.apply.status);
-            logDetail(`"${def?.name ?? '?'}" set-character-status: ${targetCharId as string} → ${effect.apply.status}`);
-            newState = updatePlayer(newState, pi, p => ({
-              ...p,
-              characters: { ...p.characters, [targetCharId as string]: { ...charInPlay, status: newStatus } },
-            }));
-            break;
-          }
+          newState = applyCharacterStatusChange(newState, targetCharId, effect.apply.status, {
+            label: `"${def?.name ?? '?'}" set-character-status`,
+            heal: true,
+            ...(effect.apply.when ? { when: effect.apply.when } : {}),
+          });
         } else if (!targetCharId) {
           logDetail(`"${def?.name ?? '?'}" set-character-status: no target character — fizzle`);
         }
