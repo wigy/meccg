@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.259.0 — 2026-12-08
+
+Agent Influence Plays by the Rules
+
+### Game Engine
+
+- Agent influence attempts reworked: granted attempts run the full rule-9.04 reveal, previews and rolls share one modifier computation, home-site and faction checks honour region and site-type playability, and allies playable at the agent's home site count as sharing it (#3661, #3662, #3663, #3664)
+- Terror Heralds Doom's +2 applies to opponent-influence attempts; Twisted Tales and Your Welcome Is Doubtful honour a banked agent influence boost; Your Welcome Is Doubtful requires the agent at the company's site; Lobelia Sackville-Baggins has no native influence ability (#3664)
+- Tapping or untapping a shared site card now affects every company standing on it (#3667)
+- Eärcaraxë at Home (td-22) raises the hazard limit for coastal site paths (#3656)
+- Secret Passage (tw-325) only restricts creatures when moving to a Ruins & Lairs site (#3659)
+- Only-creatures-keyed-to-site restrictions (including Mount Doom's bypass) honour keying `when` conditions (#3660)
+- No special movement may reach or leave an Under-deeps site; named-region-crossing hazard-limit delta applies only to Special moves (#3643, #3653)
+- A leader failing a corruption check now fires leader-leaves-company; Free Council corruption checks honour player-scoped check-modifiers (#3648, #3655)
+- Press-gang capture sweeps the departed company's leave events (#3645)
+- Ally/character-tap extra movement/hazard phase handler accepts every offered source (#3652)
+- Spider of the Môrlat (dm-110) tagged with the spawn keyword (#3651)
+
+### Card DSL
+
+- Flattery, seized-by-terror and burglary rolls expressed as `dice-check` (#3665)
+- Eärcaraxë at Home victory exclusion moved into card data (#3666)
+- `site-untap`, `item-untap` and `roll-untap-site` unified into `untap-target` (#3657)
+- Region-count and name-match hazard limits folded into `hazard-limit-modifier` (#3658)
+- Only-creatures-keyed-to-site variants folded into one gated kind (#3654)
+
+### Refactoring
+
+- Engine: shared check-modifier matching, unified constraint-kind builders, state factories, `viableAction`/`passAction` builders, company departure sweeps, short-event resolver table and `activeCompanyAt()` helper (#3642, #3644, #3645, #3647, #3649, #3650, #3655)
+- Simulator: shared CLI job fan-out helpers and attack stat resolver (#3646)
+
 ## 0.258.0 — 2026-12-08
 
 Card Effects Move Into Card Data

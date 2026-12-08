@@ -16613,20 +16613,23 @@ untaps tapped characters one at a time (`restore-character-by-effect`) up to
 that count, or passes to stop. Wounded characters and characters under a
 `bearer-cannot-untap` lock are not offered.
 
-### 52b-iii. `ally-tap-extra-mh-phase`
+### 52b-iii. `tap-self-extra-mh-phase`
 
-Carried by an **in-play ally** attached to a character in the company (not the
-short-event/constraint-bound cards `52b-i`/`52b-ii` above); grants the tap
-option at the same end-of-M/H-phase decision point, but only while a
-company-composition `condition` holds and the ally is untapped (Shadowfax
-tw-326: "If his company has only one character or one character and a Hobbit
-at the end of the movement/hazard phase, tap Shadowfax to allow his company to
-immediately move again; an additional site card may be played and an
-additional movement/hazard phase follows for that company.").
+Carried by an **in-play card** that is itself tapped to grant its company an
+extra movement/hazard phase at the end-of-M/H-phase decision point (not the
+short-event/constraint-bound cards `52b-i`/`52b-ii` above). `source` says
+which card carries it: an **ally** attached to a character in the company, or
+the **character** itself.
+
+Shadowfax (tw-326): "If his company has only one character or one character
+and a Hobbit at the end of the movement/hazard phase, tap Shadowfax to allow
+his company to immediately move again; an additional site card may be played
+and an additional movement/hazard phase follows for that company."
 
 ```json
 {
-  "type": "ally-tap-extra-mh-phase",
+  "type": "tap-self-extra-mh-phase",
+  "source": "ally",
   "counts": [
     { "as": "hobbit", "filter": { "character.race": "hobbit" } }
   ],
@@ -16639,65 +16642,58 @@ additional movement/hazard phase follows for that company.").
 }
 ```
 
-- `condition` (required) — evaluated against the same
-  {@link CompanyCharacterCount}-shaped context `discard-self-when-company`
-  uses (`company.characterCount` plus one `count.<as>` headcount per declared
-  `counts` filter), built by `buildCompanyCompositionContext`
-  (`company-composition.ts`, exported for reuse here).
-- `counts` (optional) — named per-character filtered headcounts published to
-  `condition` as `count.<as>`.
-
-Behaviour: at the end of a company's movement/hazard phase,
-`advanceAfterCompanyMH` (`mh-hazard-play.ts`) calls `findAllyTapExtraMHPhase`,
-which walks the company's characters' `allies` for an untapped card carrying
-this effect whose `condition` currently holds; a match routes to the dedicated
-`ally-tap-mh-offer` step instead of falling through to `finalizeCompanyMH`.
-`allyTapExtraMHOfferActions` (`legal-actions/movement-hazard.ts`) re-derives
-the same match and offers one `ally-tap-extra-mh-phase` action per qualifying
-ally, plus `pass`. Accepting (`handleAllyTapExtraMHOffer`) taps the ally
-(`updateAttachment`) and — unlike `grant-extra-mh-phase`, which sets a flag —
-simply switches the step straight to the shared `extra-mh-move-offer`, so the
-destination choice and the fresh `reveal-new-site` re-entry reuse that
-machinery unchanged. Passing finalizes the company without tapping the ally.
-
-### 52b-iv. `character-tap-extra-mh-phase`
-
-Character-carried counterpart to `ally-tap-extra-mh-phase`: the bearer is a
-character in the company itself (not an attached ally), and there is no
-company-composition condition — any company containing an untapped bearer
-qualifies. Used by Carambor (le-5): "May tap at the end of his company's
-movement/hazard phase to allow it to move to an additional site on the same
-turn. Another site card may be played and another movement/hazard phase
-immediately follows for his company. The new site path must contain at least
-one Wilderness [{w}]."
+Carambor (le-5): "May tap at the end of his company's movement/hazard phase
+to allow it to move to an additional site on the same turn. Another site card
+may be played and another movement/hazard phase immediately follows for his
+company. The new site path must contain at least one Wilderness [{w}]."
 
 ```json
 {
-  "type": "character-tap-extra-mh-phase",
+  "type": "tap-self-extra-mh-phase",
+  "source": "character",
   "requiresDestinationSitePathIncludes": ["wilderness"]
 }
 ```
 
+- `source` (required) — `"ally"` or `"character"`. Selects the carrier, the
+  offer step/action (`ally-tap-mh-offer`/`ally-tap-extra-mh-phase` or
+  `character-tap-mh-offer`/`character-tap-extra-mh-phase`) and the offer
+  timing (below).
+- `condition` (optional) — evaluated against the same
+  {@link CompanyCharacterCount}-shaped context `discard-self-when-company`
+  uses (`company.characterCount` plus one `count.<as>` headcount per declared
+  `counts` filter), built by `buildCompanyCompositionContext`
+  (`company-composition.ts`). Omitted: any company containing the untapped
+  carrier qualifies.
+- `counts` (optional) — named per-character filtered headcounts published to
+  `condition` as `count.<as>`.
 - `requiresDestinationSitePathIncludes` (optional) — restricts the extra
   move's destination to a site whose static `sitePath` (region types) includes
   at least one of the listed {@link RegionType}s.
 
-Behaviour: at the end of a company's movement/hazard phase,
-`advanceAfterCompanyMH` (`mh-hazard-play.ts`) calls
-`findCharacterTapExtraMHPhase`, which walks the company's characters for an
-untapped one carrying this effect; a match routes to the dedicated
-`character-tap-mh-offer` step instead of falling through to
-`finalizeCompanyMH`. `characterTapExtraMHOfferActions`
-(`legal-actions/movement-hazard.ts`) re-derives the same match and offers one
-`character-tap-extra-mh-phase` action per qualifying character, plus `pass`.
-Accepting (`handleCharacterTapExtraMHOffer`) taps the character
-(`updateCharacter`) and switches the step to the shared `extra-mh-move-offer`,
-threading `requiresDestinationSitePathIncludes` (if any) onto the phase
-state's `extraMHMoveRequiresSitePathIncludes` so `extraMHMoveDestinations`
-(shared with `grant-extra-mh-phase`/`ally-tap-extra-mh-phase`) filters the
-offered destinations down to sites whose `sitePath` includes a matching region
-type; the field is cleared on either exit from `extra-mh-move-offer`. Passing
-finalizes the company without tapping the character.
+Behaviour: `findTapSelfExtraMHPhaseSources` (`mh-hazard-play.ts`) walks the
+company's characters (`source: "character"`) or their `allies`
+(`source: "ally"`) for untapped cards carrying this effect whose `condition`
+holds. At the end of a company's movement/hazard phase:
+
+1. If a hand reset is due and a `character` source qualifies (with no
+   higher-precedence follow-up, including an `ally` source), `endCompanyMH`
+   offers the `character-tap-mh-offer` step **before** the reset; the choice
+   is remembered (`characterTapExtraMH`) and acted on once the reset ends.
+2. Otherwise, after the reset, `advanceAfterCompanyMH` offers an `ally`
+   source first (`ally-tap-mh-offer`), then a `character` source
+   (`character-tap-mh-offer`). Declining the ally offer finalizes the
+   company, so a `character` source in the same company is never offered.
+
+`tapSelfExtraMHOfferActions` (`legal-actions/movement-hazard.ts`) offers one
+tap action per qualifying source plus `pass`. Accepting
+(`tapSelfExtraMHOfferHandler`) taps the carrier (`updateAttachment` /
+`updateCharacter`) and — unlike `grant-extra-mh-phase`, which sets a flag —
+switches the step straight to the shared `extra-mh-move-offer`, threading
+`requiresDestinationSitePathIncludes` (if any) onto the phase state's
+`extraMHMoveRequiresSitePathIncludes` so `extraMHMoveDestinations` filters the
+offered destinations; the field is cleared on either exit from
+`extra-mh-move-offer`. Passing finalizes the company without tapping.
 
 ### 52c. `surface-region-adjacency`
 

@@ -11419,8 +11419,7 @@ export type CardEffect =
   | ExtraUnderDeepsMhPhaseEffect
   | GrantExtraMHPhaseEffect
   | KeyedAttacksNormalEffect
-  | AllyTapExtraMHPhaseEffect
-  | CharacterTapExtraMHPhaseEffect
+  | TapSelfExtraMHPhaseEffect
   | RegionMovementLimitEffect
   | FwSiteAlignmentRestrictionEffect
   | DenyOpponentWizardhavenEffect
@@ -12304,49 +12303,52 @@ export interface KeyedAttacksNormalEffect extends EffectBase {
 }
 
 /**
- * Ally-carried ability offered at the same `advanceAfterCompanyMH` decision
- * point as {@link GrantExtraMHPhaseEffect}: when the bearer's company matches
- * {@link condition} (evaluated against the {@link CompanyCharacterCount}-style
- * composition context — `company.characterCount` plus one `count.<as>` per
- * declared {@link counts} entry) at the end of its movement/hazard phase, the
- * active player may tap the untapped ally carrying this effect to send the
- * company on another movement to an additional site — a fresh movement/hazard
- * phase, via the shared `extra-mh-move-offer` step.
- *
- * Used by Shadowfax (tw-326): "If his company has only one character or one
- * character and a Hobbit at the end of the movement/hazard phase, tap
- * Shadowfax to allow his company to immediately move again" —
- * `counts: [{ "as": "hobbit", "filter": { "character.race": "hobbit" } }]`,
- * `condition: { "$or": [{ "company.characterCount": 1 }, { "$and": [{ "company.characterCount": 2 }, { "count.hobbit": 1 }] }] }`.
+ * Which in-play card carries a {@link TapSelfExtraMHPhaseEffect} and is tapped
+ * to pay for it: an ally attached to one of the company's characters, or a
+ * character in the company itself.
  */
-export interface AllyTapExtraMHPhaseEffect extends EffectBase {
-  readonly type: 'ally-tap-extra-mh-phase';
-  /** Named filtered headcounts published to {@link condition} as `count.<as>`. */
-  readonly counts?: readonly CompanyCharacterCount[];
-  /** Condition against the company-composition context gating the offer. */
-  readonly condition: Condition;
-}
+export type TapSelfExtraMHPhaseSource = 'ally' | 'character';
 
 /**
- * Character-carried counterpart to {@link AllyTapExtraMHPhaseEffect}: the
- * bearer (a character in the company, not an attached ally) may itself be
- * tapped, at the same end-of-M/H-phase decision point, to send its own
- * company on another movement to an additional site — a fresh
- * movement/hazard phase, via the shared `extra-mh-move-offer` step. There is
- * no company-composition condition; any company containing an untapped
- * bearer qualifies.
+ * In-play ability offered at the same end-of-movement/hazard-phase decision
+ * point as {@link GrantExtraMHPhaseEffect}: the active player may tap the
+ * untapped card carrying this effect to send its company on another movement
+ * to an additional site — a fresh movement/hazard phase, via the shared
+ * `extra-mh-move-offer` step.
  *
- * {@link requiresDestinationSitePathIncludes}, if set, additionally restricts
- * the extra move's destination to a site whose static `sitePath` (region
- * types) includes at least one of the listed types.
+ * {@link source} selects the carrier and its offer step/action:
+ * - `"ally"` — an ally attached to a company character; offered through the
+ *   `ally-tap-mh-offer` step (`ally-tap-extra-mh-phase` action) after the
+ *   end-of-phase hand reset.
+ * - `"character"` — the bearer character itself; offered through the
+ *   `character-tap-mh-offer` step (`character-tap-extra-mh-phase` action),
+ *   before the hand reset when one is due, and never when an ally source in
+ *   the same company was offered first (even if declined).
  *
- * Used by Carambor (le-5): "May tap at the end of his company's
- * movement/hazard phase to allow it to move to an additional site on the
- * same turn... The new site path must contain at least one Wilderness
+ * Used by Shadowfax (tw-326, `source: "ally"`): "If his company has only one
+ * character or one character and a Hobbit at the end of the movement/hazard
+ * phase, tap Shadowfax to allow his company to immediately move again" —
+ * `counts: [{ "as": "hobbit", "filter": { "character.race": "hobbit" } }]`,
+ * `condition: { "$or": [{ "company.characterCount": 1 }, { "$and": [{ "company.characterCount": 2 }, { "count.hobbit": 1 }] }] }`.
+ *
+ * Used by Carambor (le-5, `source: "character"`): "May tap at the end of his
+ * company's movement/hazard phase to allow it to move to an additional site
+ * on the same turn... The new site path must contain at least one Wilderness
  * [{w}]." — `requiresDestinationSitePathIncludes: ["wilderness"]`.
  */
-export interface CharacterTapExtraMHPhaseEffect extends EffectBase {
-  readonly type: 'character-tap-extra-mh-phase';
+export interface TapSelfExtraMHPhaseEffect extends EffectBase {
+  readonly type: 'tap-self-extra-mh-phase';
+  /** Whether the carrier is an attached ally or a company character. */
+  readonly source: TapSelfExtraMHPhaseSource;
+  /** Named filtered headcounts published to {@link condition} as `count.<as>`. */
+  readonly counts?: readonly CompanyCharacterCount[];
+  /**
+   * Condition against the company-composition context
+   * (`company.characterCount` plus one `count.<as>` per {@link counts} entry)
+   * gating the offer. Omitted: any company containing the untapped carrier
+   * qualifies.
+   */
+  readonly condition?: Condition;
   /** Destination site's `sitePath` must include at least one of these region types. */
   readonly requiresDestinationSitePathIncludes?: readonly RegionType[];
 }
