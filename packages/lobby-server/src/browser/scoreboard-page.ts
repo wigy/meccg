@@ -16,7 +16,7 @@
 
 import { type ScreenId } from './app-state.js';
 import { apiGet } from './api.js';
-import { escapeHtml, formatDateTime, formatDuration, orDash } from './html-utils.js';
+import { escapeHtml, formatDateTime, formatDuration, formatWinReason, orDash } from './html-utils.js';
 import { loadGameBundle } from './lazy-load.js';
 import { gameIdCell } from './scoreboard-game-id-cell.js';
 import { MP_SOURCES } from '@meccg/shared';
@@ -59,17 +59,6 @@ function formatRatingDelta(game: PlayerGame): string {
   const direction = game.ratingDelta > 0 ? 'up' : game.ratingDelta < 0 ? 'down' : 'flat';
   return `${game.ratingAfter} <span class="scoreboard-rating-delta scoreboard-rating-delta--${direction}">`
     + `${sign}${Math.abs(game.ratingDelta)}</span>`;
-}
-
-/** How the game was decided, in words. */
-function formatWinReason(game: PlayerGame): string {
-  if (game.winner == null) return 'Draw';
-  if (game.winReason === 'one-ring') {
-    return game.winCard ? `The One Ring (${game.winCard})` : 'The One Ring';
-  }
-  if (game.winReason === 'marshalling-points') return 'Marshalling points';
-  if (game.winReason === 'concession') return 'Conceded';
-  return orDash(game.winReason);
 }
 
 /** Sum a marshalling-point breakdown. */
