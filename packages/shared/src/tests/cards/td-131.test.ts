@@ -35,13 +35,14 @@
 import { describe, test, expect, beforeEach } from 'vitest';
 import {
   PLAYER_1, PLAYER_2, RESOURCE_PLAYER,
-  ARAGORN, THEODEN, BILBO,
+  ARAGORN, THEODEN, BILBO, ELROND,
+  RIVENDELL, MORIA, LORIEN,
   resetMint, dispatch, findCharInstanceId,
-  addCardToHand, viableActions,
+  addCardToHand, viableActions, buildTestState,
   makeCompanyCombatState,
 } from '../test-helpers.js';
 import type { CardDefinitionId, GameAction, AssignStrikeAction, BodyCheckRollAction } from '../../index.js';
-import { Race } from '../../index.js';
+import { Phase, Race } from '../../index.js';
 
 const MANY_FOES_HE_FOUGHT = 'td-131' as CardDefinitionId;
 
@@ -94,6 +95,22 @@ describe('Many Foes He Fought (td-131)', () => {
 
     expect(viableActions(state, PLAYER_1, 'play-short-event')).toHaveLength(0);
     expect(viableActions(state, PLAYER_1, 'enable-multi-strike-option')).toHaveLength(1);
+  });
+
+  test('NOT offered as a no-op play-short-event during the organization phase (rule 5.1)', () => {
+    // Outside combat the card has no immediate effect, so the organization/
+    // site-phase emitter must treat `multi-strike-option` as combat-only
+    // rather than offering a bare play that just discards the card.
+    const state = buildTestState({
+      phase: Phase.Organization,
+      activePlayer: PLAYER_1,
+      players: [
+        { id: PLAYER_1, companies: [{ site: RIVENDELL, characters: [ARAGORN] }], hand: [MANY_FOES_HE_FOUGHT], siteDeck: [MORIA] },
+        { id: PLAYER_2, companies: [{ site: MORIA, characters: [ELROND] }], hand: [], siteDeck: [LORIEN] },
+      ],
+    });
+
+    expect(viableActions(state, PLAYER_1, 'play-short-event')).toHaveLength(0);
   });
 
   // ─── Rule 3: playing it enables the option and discards the card ─────────
