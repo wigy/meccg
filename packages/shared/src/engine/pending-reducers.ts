@@ -2130,7 +2130,7 @@ export function applyRiddlingAttemptResolution(
         hazardLimitReduction,
       },
     });
-    return { state: postRoll };
+    return { state: postRoll, effects: [rollEffect] };
   }
 
   logDetail(`Riddling attempt failed: combat continues`);
