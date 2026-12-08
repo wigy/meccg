@@ -1067,8 +1067,20 @@ export function handleAgentTapFactionInfluence(
   }
   const autoSuccess = factionAtAgentHome && effect.autoSuccessAtHomeSite === true;
 
+  // A Good Sense Revolts (dm-61, mode B) may have banked a one-shot boost on
+  // this agent: "modify an influence attempt by an agent by +4".
+  const { boost: bankedBoost, consumedIds } = foldAgentInfluenceBoost(state, agent.character.instanceId, {
+    reason: 'opponent-influence-check',
+    target: { kind: 'faction' },
+  });
+  const boostModifier = effect.attemptBonus + bankedBoost;
+
   // Tap and reveal the agent, discard the short event, count the hazard.
   let newState = updateAgent(commitHazardEventPlay(state, mhState, hazardIndex, handCard, def), hazardIndex, agentIdx, tapAndReveal);
+  newState = {
+    ...newState,
+    activeConstraints: newState.activeConstraints.filter(c => !consumedIds.includes(c.id as string)),
+  };
 
   // An automatically successful attempt needs no attacker roll.
   let attackerRoll = 0;
@@ -1083,7 +1095,7 @@ export function handleAgentTapFactionInfluence(
   const opponentGI = effectiveGeneralInfluence(newState, resourcePlayer.id) - resourcePlayer.generalInfluenceUsed;
   const crossAlignmentPenalty = crossAlignmentInfluencePenalty(hazardPlayer.alignment, resourcePlayer.alignment);
 
-  logDetail(`${def.name}: ${agentDef.name} (at ${agentSiteName}) influences ${factionDef.name} — roll ${attackerRoll}, DI ${influencerDI}, GI ${opponentGI}, value ${targetMind}, boost +${effect.attemptBonus}${autoSuccess ? ', AUTOMATIC SUCCESS' : ''}`);
+  logDetail(`${def.name}: ${agentDef.name} (at ${agentSiteName}) influences ${factionDef.name} — roll ${attackerRoll}, DI ${influencerDI}, GI ${opponentGI}, value ${targetMind}, boost +${boostModifier}${autoSuccess ? ', AUTOMATIC SUCCESS' : ''}`);
 
   newState = enqueueResolution(newState, {
     source: handCard.instanceId,
@@ -1102,7 +1114,7 @@ export function handleAgentTapFactionInfluence(
         targetMind,
         controllerDI: 0,
         crossAlignmentPenalty,
-        boostModifier: effect.attemptBonus,
+        boostModifier,
         ...(autoSuccess ? { autoSuccess: true } : {}),
         revealedCard: null,
       },
@@ -1488,8 +1500,20 @@ export function handleAgentTapOpponentInfluence(
   let boostModifier = isDiplomat && effect.diplomatAttemptBonus !== undefined ? effect.diplomatAttemptBonus : effect.attemptBonus;
   if (sharesHome && effect.homeSiteBonus) boostModifier += effect.homeSiteBonus;
 
+  // A Good Sense Revolts (dm-61, mode B) may have banked a one-shot boost on
+  // this agent: "modify an influence attempt by an agent by +4".
+  const { boost: bankedBoost, consumedIds } = foldAgentInfluenceBoost(state, agent.character.instanceId, {
+    reason: 'opponent-influence-check',
+    target: { kind: targetKind },
+  });
+  boostModifier += bankedBoost;
+
   // Tap and reveal the agent, discard the short event, count the hazard.
   let newState = updateAgent(commitHazardEventPlay(state, mhState, hazardIndex, handCard, def), hazardIndex, agentIdx, tapAndReveal);
+  newState = {
+    ...newState,
+    activeConstraints: newState.activeConstraints.filter(c => !consumedIds.includes(c.id as string)),
+  };
 
   const { roll, rng, cheatRollTotal } = roll2d6(newState);
   const attackerRoll = roll.die1 + roll.die2 + rollBonus;

@@ -65,6 +65,7 @@ import type {
 } from '../../index.js';
 
 const YOUR_WELCOME = 'dm-104' as CardDefinitionId;
+const GOOD_SENSE_REVOLTS = 'dm-61' as CardDefinitionId; // mode B banks a +4 agent influence boost
 const BILL_FERNY = 'dm-3' as CardDefinitionId;   // agent, no diplomat, home Bree / Cameth Brin
 const GERGELI = 'dm-12' as CardDefinitionId;     // diplomat agent, DI 2, home Shrel-Kain / Lake-town / Easterling Camp
 const BILL_THE_PONY = 'tw-198' as CardDefinitionId; // ally, mind 1, playable at Bree / Bag End
@@ -235,6 +236,36 @@ describe('Your Welcome Is Doubtful (dm-104)', () => {
     expect(attempt).toBeDefined();
     expect(attempt.boostModifier).toBe(10);
     expect(attempt.influencerDI).toBe(2);   // Gergeli DI 2, away from home: no +2
+  });
+
+  test('a Good Sense Revolts boost banked on the agent stacks with the card bonus and is consumed', () => {
+    // Good Sense Revolts (dm-61) mode B: "modify an influence attempt by an
+    // agent by +4" — any agent influence attempt, including this card's.
+    const base = baseState({ agent: BILL_FERNY, agentSite: MINAS_TIRITH_MINION, characters: [LEGOLAS] });
+    const gsrInstanceId = mint();
+    const state: GameState = {
+      ...base,
+      players: [
+        base.players[RESOURCE_PLAYER],
+        {
+          ...base.players[HAZARD_PLAYER],
+          hand: [...base.players[HAZARD_PLAYER].hand, { instanceId: gsrInstanceId, definitionId: GOOD_SENSE_REVOLTS }],
+        },
+      ] as typeof base.players,
+    };
+    const boostPlay = viableActions(state, PLAYER_2, 'play-hazard')
+      .map(p => p.action as PlayHazardAction)
+      .find(a => a.cardInstanceId === gsrInstanceId && !a.targetCharacterId && !a.targetAllyId && !a.targetFactionInstanceId)!;
+    expect(boostPlay).toBeDefined();
+    const boosted = dispatch(state, boostPlay);
+    expect(boosted.activeConstraints.some(c => c.kind.type === 'check-modifier')).toBe(true);
+
+    const legolasId = findCharInstanceId(boosted, RESOURCE_PLAYER, LEGOLAS);
+    const played = playAgainst(boosted, { targetCharacterId: legolasId });
+    const attempt = queuedAttempt(played)!;
+    expect(attempt).toBeDefined();
+    expect(attempt.boostModifier).toBe(10); // +6 card bonus + banked +4
+    expect(played.activeConstraints.some(c => c.kind.type === 'check-modifier')).toBe(false);
   });
 
   // ─── "An additional +7 … target character has the same home site" ────────
