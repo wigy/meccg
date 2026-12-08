@@ -1335,30 +1335,9 @@ function applyShortEventSelfEntersPlaySetStatus(state: GameState, entry: ChainEn
   let newState = state;
   for (const onEvent of onEvents) {
     if (onEvent.apply.type !== 'set-character-status' || !onEvent.apply.status) continue;
-    for (let pi = 0; pi < newState.players.length; pi++) {
-      const charInPlay = newState.players[pi].characters[targetCharId];
-      if (!charInPlay) continue;
-      const newStatus = cardStatusFromName(onEvent.apply.status);
-      // Per the glossary, "untap" requires the target be tapped (not wounded
-      // or already untapped) and "tap" requires the target be untapped (not
-      // wounded or already tapped); "wound" always applies regardless of
-      // current status. Hundreds of Butterflies (dm-142) untapping a wounded
-      // character must be a no-op, not silently clear the wound.
-      if (newStatus === CardStatus.Untapped && charInPlay.status !== CardStatus.Tapped) {
-        logDetail(`"${cardName}": set-character-status — untap requires a tapped target (${targetCharId as string} is ${charInPlay.status}) — no effect`);
-        break;
-      }
-      if (newStatus === CardStatus.Tapped && charInPlay.status !== CardStatus.Untapped) {
-        logDetail(`"${cardName}": set-character-status — tap requires an untapped target (${targetCharId as string} is ${charInPlay.status}) — no effect`);
-        break;
-      }
-      logDetail(`"${cardName}" resolved — set-character-status: ${targetCharId as string} → ${onEvent.apply.status}`);
-      newState = updatePlayer(newState, pi, p => ({
-        ...p,
-        characters: { ...p.characters, [targetCharId as string]: { ...charInPlay, status: newStatus } },
-      }));
-      break;
-    }
+    // Untap/tap only change a tapped/untapped target — Hundreds of Butterflies
+    // (dm-142) untapping a wounded character is a no-op, not a heal.
+    newState = applyCharacterStatusChange(newState, targetCharId, onEvent.apply.status, { label: `"${cardName}"` });
   }
   // The card rode the chain entry from hand (see handlePlayResourceShortEvent)
   // rather than being pre-discarded at play time — dispose it now that it
