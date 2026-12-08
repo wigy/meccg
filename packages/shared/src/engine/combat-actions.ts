@@ -810,7 +810,12 @@ function discardCharacterAfterBodyCheck(
   // Pallando the Soul-keeper (as-17): a character that would be discarded from
   // play is instead *eliminated* — the character card goes to its owner's
   // out-of-play pile. Everything else about the removal is unchanged, so this
-  // only redirects the character card's destination.
+  // only redirects the character card's destination. In CvCC the player
+  // rolling the body check (the attacker) receives the kill points instead
+  // (CRF 22: "If a minion character would be discarded during CvCC due to a
+  // body check and Pallando the Soul-Keeper is in play, the character is
+  // instead eliminated and the player rolling the body check receives kill
+  // points."), mirroring the attacking-character side in handleBodyCheckRoll.
   const elimHost = findEliminateInsteadOfDiscardHost(stateWithRoll, defById(state, charData.definitionId));
 
   const newPlayers = clonePlayers(stateWithRoll);
@@ -824,7 +829,10 @@ function discardCharacterAfterBodyCheck(
   }
   const discardedCharDefId = resolveInstanceId(state, strike.characterId);
   const removedCharCard = { instanceId: strike.characterId, definitionId: discardedCharDefId! };
-  if (elimHost) {
+  if (elimHost && combat.isCvCC) {
+    logDetail(`${cardName(state, discardedCharDefId!)} eliminated instead of discarded in CvCC — kill points to the attacking player`);
+    newPlayers[1 - defPlayerIndex] = { ...newPlayers[1 - defPlayerIndex], killPile: [...newPlayers[1 - defPlayerIndex].killPile, removedCharCard] };
+  } else if (elimHost) {
     newPlayerData.outOfPlayPile = [...newPlayerData.outOfPlayPile, removedCharCard];
   } else {
     newPlayerData.discardPile = [...newPlayerData.discardPile, removedCharCard];
@@ -971,12 +979,34 @@ function removeDefeatedAgent(state: GameState, combat: CombatState, agentInstId:
 }
 
 /**
+ * The non-zero roll modifiers of a body check against a creature or agent
+ * whose strike was defeated (CoE 3.iv.7 / 3.v): +1 when the striking agent
+ * was already wounded (CoE 3.I.1), the parrying bearer's bearer-combat
+ * modifier (Flame of Udûn ba-58: a failed strike against its bearer raises
+ * the striker's body check) and a forced-defeat attack's modifier (Liquid
+ * Fire wh-52: "resulting body checks for the creature are modified by -2").
+ * Shared by the resolver and the `body-check-roll` legal action's quoted
+ * `need`.
+ */
+export function creatureBodyCheckTerms(state: GameState, combat: CombatState, strike: StrikeAssignment | undefined): RollTerm[] {
+  const agentInstId = combat.attackSource.type === 'agent' ? combat.attackSource.instanceId : null;
+  const agent = agentInstId
+    ? state.players[getPlayerIndex(state, combat.attackingPlayerId)].agents.find(a => a.character.instanceId === agentInstId)
+    : undefined;
+  return nonZeroTerms([
+    { label: 'wounded', value: agent?.character.status === CardStatus.Inverted ? 1 : 0 },
+    { label: 'bearer', value: bearerCombatBodyCheckModifier(state, combat, strike) },
+    { label: 'forced defeat', value: combat.forcedDefeatBodyCheckModifier ?? 0 },
+  ]);
+}
+
+/**
  * The character (or, on the defending side only, the ally) making a body
  * check after losing a strike. In CvCC (CoE 3.V.viii) either side can lose
  * the dual roll, so the check is described by which side the checked
  * character fights on plus everything that differs between the two sides.
  */
-interface BodyCheckSubject {
+export interface BodyCheckSubject {
   /** Which side of the combat the checked character fights on. */
   readonly side: 'defender' | 'attacker';
   /** Index of the player controlling the checked character. */
@@ -1006,7 +1036,7 @@ interface BodyCheckSubject {
  * attacking character whose strike failed (`side: 'attacker'`). Returns an
  * error message when the combatant cannot be found.
  */
-function bodyCheckSubject(state: GameState, combat: CombatState, strike: StrikeAssignment, side: 'defender' | 'attacker'): BodyCheckSubject | string {
+export function bodyCheckSubject(state: GameState, combat: CombatState, strike: StrikeAssignment, side: 'defender' | 'attacker'): BodyCheckSubject | string {
   const atkIdx = getPlayerIndex(state, combat.attackingPlayerId);
   const defIdx = getPlayerIndex(state, combat.defendingPlayerId);
   const atkChar = strike.attackingCharacterId ? state.players[atkIdx].characters[strike.attackingCharacterId] : undefined;
@@ -1043,20 +1073,29 @@ function bodyCheckSubject(state: GameState, combat: CombatState, strike: StrikeA
   };
 }
 
-/** The body a character body check is made against, and the modified roll. */
-interface CharacterBodyCheck {
+/**
+ * The body a character body check is made against and every modifier added
+ * to its roll: everything about the check except the dice themselves.
+ * Shared by the resolver and the `body-check-roll` legal action's quoted
+ * `need`, so the number shown always matches how the roll resolves.
+ */
+export interface CharacterBodyCheckBasis {
   /** The checked entity's body before combat-specific modifications. */
   readonly printedBody: number;
   /** The body the modified roll is compared against. */
   readonly body: number;
-  /** The 2d6 roll plus every roll modifier. */
-  readonly effectiveRoll: number;
   /** The non-zero roll modifiers, for the client's roll breakdown. */
   readonly terms: RollTerm[];
 }
 
+/** A resolved character body check: its basis plus the modified roll. */
+interface CharacterBodyCheck extends CharacterBodyCheckBasis {
+  /** The 2d6 roll plus every roll modifier. */
+  readonly effectiveRoll: number;
+}
+
 /**
- * Compute a character body check (CoE 3.I.1) identically for both sides of
+ * The basis of a character body check (CoE 3.I.1), identical for both sides of
  * a combat. A character checks against its *effective* body: item body
  * modifiers (The Mithril-coat tw-345) and `character-stat-modifier`
  * constraints (Akhôrahil tw-4, Glance of Arien ba-19) are already folded into
@@ -1069,13 +1108,12 @@ interface CharacterBodyCheck {
  * penalties, Host of Bats' additional checks and Dragon's Blood's forced
  * check are recorded on the strike for the defending character only.
  */
-function computeCharacterBodyCheck(
+export function characterBodyCheckBasis(
   state: GameState,
   combat: CombatState,
   strike: StrikeAssignment,
   subject: BodyCheckSubject,
-  rollTotal: number,
-): CharacterBodyCheck {
+): CharacterBodyCheckBasis {
   const { charData, allyMatch } = subject;
   const isDefender = subject.side === 'defender';
   const charDef = charData ? defById(state, charData.definitionId) : undefined;
@@ -1108,9 +1146,21 @@ function computeCharacterBodyCheck(
     { label: 'additional check', value: isDefender ? combat.pendingAdditionalBodyChecks?.[0] ?? 0 : 0 },
     { label: 'forced check', value: isDefender ? strike.forcedBodyCheckModifier ?? 0 : 0 },
   ]);
-  const effectiveRoll = terms.reduce((sum, t) => sum + t.value, rollTotal);
-  logDetail(`Body check vs ${subject.side} ${allyMatch ? 'ally' : 'character'} ${subject.name}: roll ${rollTotal}${terms.map(t => ` ${formatSignedNumber(t.value)}(${t.label})`).join('')} = ${effectiveRoll} vs body ${body}`);
-  return { printedBody, body, effectiveRoll, terms };
+  return { printedBody, body, terms };
+}
+
+/** Apply a rolled 2d6 total to a character body check's basis. */
+function computeCharacterBodyCheck(
+  state: GameState,
+  combat: CombatState,
+  strike: StrikeAssignment,
+  subject: BodyCheckSubject,
+  rollTotal: number,
+): CharacterBodyCheck {
+  const basis = characterBodyCheckBasis(state, combat, strike, subject);
+  const effectiveRoll = basis.terms.reduce((sum, t) => sum + t.value, rollTotal);
+  logDetail(`Body check vs ${subject.side} ${subject.allyMatch ? 'ally' : 'character'} ${subject.name}: roll ${rollTotal}${basis.terms.map(t => ` ${formatSignedNumber(t.value)}(${t.label})`).join('')} = ${effectiveRoll} vs body ${basis.body}`);
+  return { ...basis, effectiveRoll };
 }
 
 /** How a character body check resolves, before the side-specific disposal. */
@@ -1258,28 +1308,12 @@ export function handleBodyCheckRoll(state: GameState, action: GameAction, combat
     // play but wounded.
     const isAgent = combat.attackSource.type === 'agent';
     const agentInstId = isAgent ? combat.attackSource.instanceId : null;
-    const agentBefore = agentInstId
-      ? stateWithRoll.players[getPlayerIndex(stateWithRoll, combat.attackingPlayerId)]
-          .agents.find(a => a.character.instanceId === agentInstId)
-      : undefined;
-    const agentAlreadyWounded = agentBefore?.character.status === CardStatus.Inverted;
-    const woundedBonus = agentAlreadyWounded ? 1 : 0;
-    // bearer-combat body-check modifier (Flame of Udûn ba-58): a failed strike
-    // against the parrying character raises the striker's body check.
-    const bearerMod = bearerCombatBodyCheckModifier(stateWithRoll, combat, strike2);
-    // Liquid Fire (wh-52): "resulting body checks for the creature are
-    // modified by -2" — applies to every creature body check this
-    // forced-defeat attack produces (see `forcedStrikeDefeat` in combat-strike.ts).
-    const forcedMod = combat.forcedDefeatBodyCheckModifier ?? 0;
-    const effectiveRoll = rollTotal + woundedBonus + bearerMod + forcedMod;
+    const terms = creatureBodyCheckTerms(stateWithRoll, combat, strike2);
+    const effectiveRoll = terms.reduce((sum, t) => sum + t.value, rollTotal);
     const entityLabel = isAgent ? 'agent' : 'creature';
-    logDetail(`Body check vs ${entityLabel}: roll ${rollTotal}${woundedBonus ? '+1(wounded)' : ''}${bearerMod ? `${formatSignedNumber(bearerMod)}(bearer)` : ''}${forcedMod ? `${formatSignedNumber(forcedMod)}(forced defeat)` : ''} = ${effectiveRoll} vs body ${body}`);
+    logDetail(`Body check vs ${entityLabel}: roll ${rollTotal}${terms.map(t => ` ${formatSignedNumber(t.value)}(${t.label})`).join('')} = ${effectiveRoll} vs body ${body}`);
     effects[0] = withRollBreakdown(rollEffect, effectiveRoll, {
-      character: nonZeroTerms([
-        { label: 'wounded', value: woundedBonus },
-        { label: 'bearer', value: bearerMod },
-        { label: 'forced defeat', value: forcedMod },
-      ]),
+      character: terms,
       opponent: bodyTerms(combat.creatureBody ?? body, body),
       outcome: effectiveRoll > body ? 'eliminated' : 'failed',
     });

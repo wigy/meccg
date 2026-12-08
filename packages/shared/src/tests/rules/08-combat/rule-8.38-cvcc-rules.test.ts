@@ -17,7 +17,7 @@ import { describe, test, expect, beforeEach } from 'vitest';
 import { Phase, CardDefinitionId, Alignment, CompanyId, CardStatus, THE_MITHRIL_COAT } from '../../../index.js';
 import {
   buildTestState, PLAYER_1, PLAYER_2, resetMint,
-  dispatch, viableActions, assertEveryInstanceReachable, withCharacterEliminated,
+  dispatch, viableActions, assertEveryInstanceReachable, withCharacterEliminated, addCardInPlay, HAZARD_PLAYER,
 } from '../../test-helpers.js';
 import type { CharacterEntry } from '../../test-helpers.js';
 import type { SitePhaseState } from '../../../index.js';
@@ -33,6 +33,7 @@ const EAGLES_EYRIE_HERO = 'tw-391' as CardDefinitionId;
 const EAGLES_EYRIE_MINION = 'as-144' as CardDefinitionId;
 const ORC_BRAWLER = 'le-30' as CardDefinitionId;      // Orc Brawler: prowess 3, body 8, "Discard on a body check result of 7 or 8."
 const ANCIENT_BLACK_AXE = 'as-122' as CardDefinitionId; // "Warrior only: +3 prowess (to a maximum of 11); -1 to strike's body"
+const PALLANDO_SOUL_KEEPER = 'as-17' as CardDefinitionId; // "the next non-Ringwraith minion discarded from play is instead eliminated"
 
 /** Build a site-phase state where both players are at the same site. */
 function buildCvCCState(opts: {
@@ -561,6 +562,44 @@ describe('Rule 8.38 — Company vs Company Combat', () => {
     assertEveryInstanceReachable(s);
   });
 
+  test('CvCC: a defending minion discarded by its body check under Pallando the Soul-keeper gives the attacker kill points', () => {
+    // CRF 22 (Pallando the Soul-Keeper): "If a minion character would be
+    // discarded during CvCC due to a body check and Pallando the Soul-Keeper
+    // is in play, the character is instead eliminated and the player rolling
+    // the body check receives kill points." Regression: the defending side
+    // sent the eliminated character to its owner's out-of-play pile, so the
+    // attacker (who rolls that body check) got no kill points.
+    let s = dispatch(addCardInPlay(buildCvCCState({
+      siteEntered: true,
+      p1Characters: [ARAGORN],
+      p2Characters: [ORC_BRAWLER],
+    }), HAZARD_PLAYER, PALLANDO_SOUL_KEEPER), { type: 'pass', player: PLAYER_1 });
+    s = dispatch(s, viableActions(s, PLAYER_1, 'declare-company-attack')[0].action);
+    s = dispatch(s, { type: 'pass', player: PLAYER_2 });
+    s = dispatch(s, viableActions(s, PLAYER_1, 'assign-strike')[0].action);
+    const brawlerId = s.players[1].companies[0].characters[0];
+
+    // Attacker 12 + Aragorn II's prowess 6 = 18 > Orc Brawler's best case
+    // 12 + 3 = 15 — the attacker wins and Orc Brawler body-checks.
+    s = dispatch(s, { type: 'resolve-strike', player: PLAYER_1, tapToFight: true, need: 2, explanation: '' });
+    s = { ...s, cheatRollTotal: 12 };
+    s = dispatch(s, { type: 'resolve-strike', player: PLAYER_2, tapToFight: true, need: 2, explanation: '' });
+    expect(s.combat?.bodyCheckTarget).toBe('character');
+
+    // Roll 8: Orc Brawler's printed discard result ("Discard on a body check
+    // result of 7 or 8") — the Soul-keeper turns the discard into an
+    // elimination, credited to the attacking player who rolled the check.
+    s = { ...s, cheatRollTotal: 8 };
+    s = dispatch(s, viableActions(s, PLAYER_1, 'body-check-roll')[0].action);
+    expect(s.players[1].characters[brawlerId]).toBeUndefined();
+    expect(s.players[0].killPile.some(c => c.instanceId === brawlerId)).toBe(true);
+    expect(s.players[1].outOfPlayPile.some(c => c.instanceId === brawlerId)).toBe(false);
+    expect(s.players[1].discardPile.some(c => c.instanceId === brawlerId)).toBe(false);
+    // "Discard when a minion is so eliminated."
+    expect(s.players[1].cardsInPlay.some(c => c.definitionId === PALLANDO_SOUL_KEEPER)).toBe(false);
+    assertEveryInstanceReachable(s);
+  });
+
   test('CvCC: the defending character\'s weapon lowers the attacking character\'s body', () => {
     // Both sides face strikes in CvCC (CoE 3.V.5). Regression: an attacking
     // bearer's Ancient Black Axe (as-122, "-1 to strike's body") lowered the
@@ -594,6 +633,58 @@ describe('Rule 8.38 — Company vs Company Combat', () => {
     s = dispatch(s, viableActions(s, PLAYER_2, 'body-check-roll')[0].action);
     expect(s.players[0].characters[denethorId]).toBeUndefined();
     expect(s.players[1].killPile.some(c => c.instanceId === denethorId)).toBe(true);
+  });
+
+  test('CvCC: the quoted body-check need includes the opposing weapon, on both sides', () => {
+    // Regression: bodyCheckActions computed `need` from the checked
+    // character's body alone, while the resolver also lowers it by the
+    // opposing character's weapon (Ancient Black Axe as-122: "-1 to strike's
+    // body") — the player was quoted need 7+ for a check that eliminates on 6.
+
+    // Attacking side: Denethor II (body 6) loses to a defending axe-bearer.
+    let s = dispatch(buildCvCCState({
+      siteEntered: true,
+      p1Characters: [DENETHOR],
+      p2Characters: [{ defId: MAUHUR, items: [ANCIENT_BLACK_AXE] }],
+    }), { type: 'pass', player: PLAYER_1 });
+    s = dispatch(s, viableActions(s, PLAYER_1, 'declare-company-attack')[0].action);
+    s = dispatch(s, { type: 'pass', player: PLAYER_2 });
+    s = dispatch(s, viableActions(s, PLAYER_1, 'assign-strike')[0].action);
+    // Attacker 2 + 3 = 5 < Mauhúr's worst case 2 + 9 = 11 — the defender wins.
+    s = dispatch(s, { type: 'resolve-strike', player: PLAYER_1, tapToFight: true, need: 2, explanation: '' });
+    s = { ...s, cheatRollTotal: 2 };
+    s = dispatch(s, { type: 'resolve-strike', player: PLAYER_2, tapToFight: true, need: 2, explanation: '' });
+    expect(s.combat?.bodyCheckTarget).toBe('attacker-character');
+    const attackerCheck = viableActions(s, PLAYER_2, 'body-check-roll');
+    expect(attackerCheck).toHaveLength(1);
+    // Body 6 - 1 (axe) = 5 → need 6+.
+    expect((attackerCheck[0].action as { need: number }).need).toBe(6);
+
+    // Defending side: an attacking axe-bearer defeats Denethor II (body 6).
+    s = dispatch(buildCvCCState({
+      siteEntered: true,
+      p1Alignment: Alignment.Ringwraith,
+      p2Alignment: Alignment.Wizard,
+      p1Characters: [{ defId: MAUHUR, items: [ANCIENT_BLACK_AXE] }],
+      p2Characters: [DENETHOR],
+    }), { type: 'pass', player: PLAYER_1 });
+    s = dispatch(s, viableActions(s, PLAYER_1, 'declare-company-attack')[0].action);
+    s = dispatch(s, { type: 'pass', player: PLAYER_2 });
+    s = dispatch(s, viableActions(s, PLAYER_1, 'assign-strike')[0].action);
+    const defenderId = s.players[1].companies[0].characters[0];
+    // Attacker 12 + 9 = 21 > Denethor II's best case 12 + 3 = 15 — the attacker wins.
+    s = dispatch(s, { type: 'resolve-strike', player: PLAYER_1, tapToFight: true, need: 2, explanation: '' });
+    s = { ...s, cheatRollTotal: 12 };
+    s = dispatch(s, { type: 'resolve-strike', player: PLAYER_2, tapToFight: true, need: 2, explanation: '' });
+    expect(s.combat?.bodyCheckTarget).toBe('character');
+    const defenderCheck = viableActions(s, PLAYER_1, 'body-check-roll');
+    expect(defenderCheck).toHaveLength(1);
+    expect((defenderCheck[0].action as { need: number }).need).toBe(6);
+
+    // The quoted need is the resolution: a roll of 6 eliminates Denethor II.
+    s = { ...s, cheatRollTotal: 6 };
+    s = dispatch(s, defenderCheck[0].action);
+    expect(s.players[1].characters[defenderId]).toBeUndefined();
   });
 
   test('CvCC: an attacker eliminated before assignment takes its strike with it', () => {
