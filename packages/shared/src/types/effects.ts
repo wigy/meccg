@@ -3977,14 +3977,14 @@ export interface SiteEntryAttackAction extends TriggeredActionBase {
   readonly attack: SiteEntryAttackSpec;
 }
 
-/** `set-company-special-movement` — flag a special-movement mode (Gwaihir flight, Eagle-mounts flight, Paths of the Dead, Belegaer sea-crossing, or a generic named-region crossing) on the target company. */
+/** `set-company-special-movement` — flag a special-movement mode (Gwaihir flight, Eagle-mounts flight, Paths of the Dead, or a named-region crossing such as Belegaer's sea-crossing) on the target company. */
 export interface SetCompanySpecialMovementAction extends TriggeredActionBase {
   readonly type: 'set-company-special-movement';
   /** The special-movement mode. */
-  readonly specialMovement?: 'gwaihir' | 'eagle-mounts' | 'paths-of-the-dead' | 'belegaer' | 'named-region-crossing';
+  readonly specialMovement?: 'gwaihir' | 'eagle-mounts' | 'paths-of-the-dead' | 'named-region-crossing';
   /**
    * For `specialMovement: 'named-region-crossing'` only: the card-specific
-   * data generalizing the Belegaer (td-100) mechanic — see
+   * crossing data — see
    * {@link Company.crossingRegions} et al. for what each field means. Forod
    * (td-117): `crossingRegions` the 7 printed regions, `crossingSitePath`
    * `['wilderness', 'wilderness', 'wilderness']`, `crossingHazardLimitDelta`
@@ -8639,18 +8639,17 @@ export interface PlayConditionEffect extends EffectBase {
    * For `requires: 'company-context'`: a generic DSL condition evaluated
    * against the **play-target character's company** (for a character-targeting
    * permanent event), exposing `{ site: { name, type, isOwnWizardhaven },
-   * company: { characterNames, itemNames, allyNames,
-   * playedUniqueHeroFactionAtFreeHold } }`. `itemNames` aggregates every item /
+   * company: { characterNames, itemNames, allyNames, playedFactionHere,
+   * uniqueFactionPlayedAtSite } }`. `itemNames` aggregates every item /
    * attached permanent event borne by any character in the company, so a card
    * can gate on "in the same company as <named card>" (the named card being
    * attached to a company-mate). `site.isOwnWizardhaven` is `true` when the
    * company's current site is one of the player's own Wizardhavens (a
    * Fallen-wizard haven, or a Hidden-Haven-converted site), the meaning of "at
    * one of your Wizardhavens [{H}]" — distinct from a generic haven that merely
-   * shares `type: "haven"`. `playedUniqueHeroFactionAtFreeHold` is `true` only
-   * during the site phase and only for the active company once it has, this site
-   * phase, successfully played a unique hero faction at a Free-hold that is not
-   * Bag End. Unlike `active-company` (evaluated against the site-phase active
+   * shares `type: "haven"`. `uniqueFactionPlayedAtSite` is the card type of a
+   * unique faction the active company played at its site this site phase (site
+   * phase only; combine with `site.type`/`site.name` for site gates). Unlike `active-company` (evaluated against the site-phase active
    * company for short-events), this condition is evaluated per target company in
    * the character-target permanent-event play paths (organization + site phases).
    * Used by To Fealty Sworn (ba-33): "Playable on a Hobbit: in the same company
@@ -11425,7 +11424,6 @@ export type CardEffect =
   | AgentTapOpponentInfluenceEffect
   | OpponentInfluenceOverrideEffect
   | DiscardSelfWhenEffect
-  | ReturnSelfToHandWhenEffect
   | DiscardSelfWhenCompanyEffect
   | CompanySizeUnlimitedEffect
   | CompanyInfluenceExemptEffect
@@ -14209,7 +14207,8 @@ export interface OpponentInfluenceOverrideEffect extends EffectBase {
 }
 
 /**
- * Discards the carrying in-play card the moment a player-state condition holds.
+ * Discards the carrying in-play card the moment a player-state condition holds
+ * (or, with `to: "hand"`, returns it to its controller's hand).
  * Evaluated as post-action housekeeping against the card controller's
  * player-state context (the same context used by `play-condition`
  * `requires: "player-state"`: `player.avatar`, `player.stagePoints`,
@@ -14224,31 +14223,18 @@ export interface OpponentInfluenceOverrideEffect extends EffectBase {
  * on a manifestation sister also satisfies g.man.1's "unless the current
  * manifestation would leave play" clause, so the named character stays playable
  * (see `blockingManifestationForCharacterPlay` in `manifestations.ts`).
+ *
+ * Used with `to: "hand"` by Last Child of Ungoliant (le-153): "Return her to
+ * your hand if Shelob is played." — `{ "inPlayAnywhere": "Shelob" }`. The
+ * sweep reaches cards in `cardsInPlay` and items and allies attached to a
+ * character.
  */
 export interface DiscardSelfWhenEffect extends EffectBase {
   readonly type: 'discard-self-when';
-  /** Condition (against the player-state context) that forces the discard. */
+  /** Condition (against the player-state context) that forces the card out of play. */
   readonly condition: Condition;
-}
-
-/**
- * The return-to-hand sibling of {@link DiscardSelfWhenEffect}: the carrying
- * card leaves play for its controller's **hand** the moment a player-state
- * condition holds, rather than for the discard pile. Same context, same
- * post-action sweep, and — unlike `discard-self-when` — it also reaches a card
- * held as an **ally attached to a character**, since that is where the
- * manifestation cards using it live.
- *
- * Used by Last Child of Ungoliant (le-153): "Return her to your hand if Shelob
- * is played." — `{ "inPlayAnywhere": "Shelob" }`. Last Child is a
- * manifestation of Shelob (`manifestId: tw-86`), so g.man.1 would otherwise
- * have the two competing for one slot; the rule resolves it in the ally's
- * favour by giving her back rather than discarding her.
- */
-export interface ReturnSelfToHandWhenEffect extends EffectBase {
-  readonly type: 'return-self-to-hand-when';
-  /** Condition (against the player-state context) that forces the return. */
-  readonly condition: Condition;
+  /** Where the card goes: its controller's discard pile (default) or hand. */
+  readonly to?: 'discard' | 'hand';
 }
 
 /**

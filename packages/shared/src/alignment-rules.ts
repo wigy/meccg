@@ -8,16 +8,11 @@
 
 import { Alignment } from './types/common.js';
 import type { CardDefinitionId } from './types/common.js';
-import { RIVENDELL, ETTENMOORS_HERO, THE_WHITE_TOWERS_HERO, WEATHERTOP_HERO } from './card-ids.js';
-
-const MINAS_MORGUL = 'le-390' as CardDefinitionId;
-const DOL_GULDUR = 'le-367' as CardDefinitionId;
-const THE_WHITE_TOWERS = 'wh-58' as CardDefinitionId;
-const MORIA_BALROG = 'ba-93' as CardDefinitionId;
-const THE_UNDER_GATES = 'ba-100' as CardDefinitionId;
-const ETTENMOORS = 'le-373' as CardDefinitionId;
-const THE_WHITE_TOWERS_MINION = 'le-412' as CardDefinitionId;
-const WEATHERTOP_MINION = 'as-169' as CardDefinitionId;
+import {
+  RIVENDELL, ETTENMOORS_HERO, THE_WHITE_TOWERS_HERO, WEATHERTOP_HERO,
+  MINAS_MORGUL, DOL_GULDUR, THE_WHITE_TOWERS_FW, MORIA_BALROG, THE_UNDER_GATES,
+  ETTENMOORS_MINION, THE_WHITE_TOWERS_MINION, WEATHERTOP_MINION,
+} from './card-ids.js';
 
 /** Per-alignment rule constants. */
 export interface AlignmentRules {
@@ -42,7 +37,7 @@ export interface AlignmentRules {
 const ALIGNMENT_RULES: { readonly [K in Alignment]: AlignmentRules } = {
   'wizard': { maxStartingCompanySize: 5, defaultStartingSites: [RIVENDELL], maxStartingSites: 1 },
   'ringwraith': { maxStartingCompanySize: 6, defaultStartingSites: [MINAS_MORGUL, DOL_GULDUR], maxStartingSites: 2 },
-  'fallen-wizard': { maxStartingCompanySize: 5, defaultStartingSites: [THE_WHITE_TOWERS, THE_WHITE_TOWERS_HERO, THE_WHITE_TOWERS_MINION, ETTENMOORS, ETTENMOORS_HERO, WEATHERTOP_HERO, WEATHERTOP_MINION], maxStartingSites: 1 },
+  'fallen-wizard': { maxStartingCompanySize: 5, defaultStartingSites: [THE_WHITE_TOWERS_FW, THE_WHITE_TOWERS_HERO, THE_WHITE_TOWERS_MINION, ETTENMOORS_MINION, ETTENMOORS_HERO, WEATHERTOP_HERO, WEATHERTOP_MINION], maxStartingSites: 1 },
   'balrog': { maxStartingCompanySize: 6, defaultStartingSites: [MORIA_BALROG, THE_UNDER_GATES], maxStartingSites: 2 },
 };
 

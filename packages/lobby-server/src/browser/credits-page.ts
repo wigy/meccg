@@ -11,6 +11,7 @@
 import { appState, type ScreenId } from './app-state.js';
 import { apiGet } from './api.js';
 import { escapeHtml, formatDateTime } from './html-utils.js';
+import type { CreditHistoryEntry } from '@meccg/shared';
 
 // Forward-declared showScreen, set by the lobby module at startup to
 // avoid a circular dependency with lobby-screens.ts.
@@ -25,14 +26,6 @@ export function setCreditsPageCallbacks(showScreen: (id: ScreenId) => void): voi
 export function updateCreditsBadge(): void {
   const el = document.getElementById('lobby-credits-badge');
   if (el) el.textContent = String(appState.lobbyPlayerCredits);
-}
-
-/** One credit history entry as returned by the API. */
-interface CreditHistoryEntry {
-  readonly datetime: string;
-  readonly amount: number;
-  readonly balance: number;
-  readonly explanation: string;
 }
 
 /** Show the credits page and load the history from the server. */
