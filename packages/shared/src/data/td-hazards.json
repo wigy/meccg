@@ -674,7 +674,8 @@
           "strikes": 2,
           "prowess": 18,
           "body": 7
-        }
+        },
+        "recordsCompanyVictory": false
       },
       {
         "type": "hazard-limit-environment",

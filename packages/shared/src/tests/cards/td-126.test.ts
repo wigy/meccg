@@ -31,7 +31,8 @@
  * stamped on every member of a company that fully defeats the *augmented*
  * automatic-attack an in-play "<Dragon> at Home" permanent-event contributes
  * to its lair (as opposed to the lair's baseline printed Dragon attack),
- * excluding Eärcaraxë at Home (td-22) by definition id (`combat-finalize.ts`).
+ * excluding Eärcaraxë at Home (td-22) via `recordsCompanyVictory: false` on its
+ * `dragon-at-home` effect (`combat-finalize.ts`).
  * The site the card converts is resolved from that recorded id via a new
  * `siteFrom: "dragon-at-home-victory"` add-constraint flag (`chain-reducer.ts`),
  * not from where the card itself is played (it is played on a character).

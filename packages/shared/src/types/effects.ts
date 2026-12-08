@@ -10163,6 +10163,14 @@ export interface DragonAtHomeEffect extends EffectBase {
     /** Absent means no body check. Each "At Home" card prints one (e.g. Scorba at Home "13/8"). */
     readonly body?: number;
   };
+  /**
+   * When `false`, defeating this augmented attack does not stamp
+   * `CharacterInPlay.dragonAtHomeVictorySiteId` on the defending company, so
+   * it never satisfies King under the Mountain (td-126: "...other than
+   * Eärcaraxë at Home"). Absent means the victory is recorded. The
+   * site-scoped `GameState.dragonAtHomeVictorySiteIds` record is unaffected.
+   */
+  readonly recordsCompanyVictory?: boolean;
 }
 
 /**
