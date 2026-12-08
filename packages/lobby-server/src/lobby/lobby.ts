@@ -20,7 +20,7 @@ import { signGameToken } from '../auth/jwt.js';
 import { lobbyLog } from '../lobby-log.js';
 import { getDisplayName, getCredits, findOwnDeckById, findDeckById, listCatalogDecks } from '../players/store.js';
 import { mailNotification } from '../mail/store.js';
-import { isModularAgentSpec, modularAgentSpec } from '../runtime-config.js';
+import { modularAgentSpec } from '../runtime-config.js';
 
 /**
  * Sim agent spec for the "Play vs MC-AI" button.
@@ -71,6 +71,28 @@ const MC_AGENT_SPEC = `mc:jobs=${Math.max(1, os.cpus().length - 2)}/ms=2000/turn
  * by a client — the spec becomes argv. It explains itself: every decision is
  * reproducible through `npm run explain -w @meccg/sim`.
  */
+
+/** A server-managed AI opponent the lobby can seat (see {@link AI_OPPONENTS}). */
+interface AiOpponent {
+  /** Seat name: also the save key and the rejoin key, so each AI needs its own. */
+  readonly name: string;
+  /** Sim agent spec to launch it with; absent for the default (heuristic) client or a model-driven one. */
+  readonly agentSpec?: () => string;
+}
+
+/**
+ * The one table mapping each "Play vs X-AI" message to its AI seat name and
+ * agent spec. A rejoin looks the seat name back up here, so relaunching
+ * 'AI-MC' keeps the MC spec instead of silently seating the heuristic and
+ * changing opponents mid-match. The Real-AI is identified by its model
+ * (remembered per game), not by a spec.
+ */
+const AI_OPPONENTS = {
+  'play-heuristic-ai': { name: 'AI-Heuristic' },
+  'play-mc-ai': { name: 'AI-MC', agentSpec: () => MC_AGENT_SPEC },
+  'play-modular-ai': { name: 'AI-Modular', agentSpec: modularAgentSpec },
+  'play-real-ai': { name: 'AI-Real' },
+} as const satisfies Record<string, AiOpponent>;
 
 /**
  * `deckId` sentinel meaning "pick an approved catalog deck at random,
@@ -494,12 +516,9 @@ function handleMessage(fromName: string, msg: LobbyClientMessage): void {
         return;
       }
       if (msg.type === 'play-pseudo-ai') void startPseudoAiGame(from, msg.deckId);
-      else if (msg.type === 'play-real-ai') void startAiGame(from, msg.deckId, msg.model);
       else {
-        const agentSpec = msg.type === 'play-mc-ai' ? MC_AGENT_SPEC
-          : msg.type === 'play-modular-ai' ? modularAgentSpec()
-            : undefined;
-        void startAiGame(from, msg.deckId, undefined, agentSpec);
+        const modelFile = msg.type === 'play-real-ai' ? msg.model : undefined;
+        void startAiGame(from, AI_OPPONENTS[msg.type], msg.deckId, modelFile);
       }
       break;
     }
@@ -651,13 +670,11 @@ function handleMessage(fromName: string, msg: LobbyClientMessage): void {
         } else if (opponentName === 'AI-Pseudo') {
           await startPseudoAiGame(from);
         } else if (isAi) {
-          // Preserve which AI it was: relaunching 'AI-MC' without the spec
-          // would silently seat the heuristic instead, so a reconnect would
-          // change opponents mid-match.
-          const rejoinSpec = opponentName === 'AI-MC' ? MC_AGENT_SPEC
-            : opponentName === 'AI-Modular' ? modularAgentSpec()
-              : undefined;
-          await startAiGame(from, storedAiDeckId, storedAiModelFile, rejoinSpec);
+          // Preserve which AI it was (see AI_OPPONENTS); an unknown name
+          // falls back to the heuristic, as it always has.
+          const ai: AiOpponent = Object.values(AI_OPPONENTS).find(a => a.name === opponentName)
+            ?? AI_OPPONENTS['play-heuristic-ai'];
+          await startAiGame(from, ai, storedAiDeckId, storedAiModelFile);
         } else {
           const opponent = humanOpponent!;
           opponent.inGame = false;
@@ -711,72 +728,16 @@ function handleMessage(fromName: string, msg: LobbyClientMessage): void {
 
 /** Launch a game between two players. */
 async function startGame(player1: OnlinePlayer, player2: OnlinePlayer): Promise<void> {
-  player1.inGame = true;
-  player2.inGame = true;
-  // Both are now busy: withdraw every other challenge involving either of them.
-  cancelChallengesInvolving(player1.name);
-  cancelChallengesInvolving(player2.name);
-
-  try {
-    const result = await launchGame(player1.name, player2.name);
-    lobbyLog.log('game-start', { player1: player1.name, player2: player2.name, port: result.port });
-
-    const p1Game: ActiveGameInfo = {
-      port: result.port,
-      token: result.tokens[0],
-      opponent: player2.name,
-      opponentDisplayName: getDisplayName(player2.name),
-    };
-    const p2Game: ActiveGameInfo = {
-      port: result.port,
-      token: result.tokens[1],
-      opponent: player1.name,
-      opponentDisplayName: getDisplayName(player1.name),
-    };
-    setActiveGame(player1, p1Game);
-    setActiveGame(player2, p2Game);
-
-    // Register the game so others can watch it, then broadcast so the updated
-    // list (players now in-game, a new watchable game) reaches everyone.
-    watchableGames.set(result.port, {
-      port: result.port,
-      player1: player1.name,
-      player2: player2.name,
-      gameId: result.gameId,
-      launchedAt: new Date().toISOString(),
-    });
-
-    send(player1.ws, { type: 'game-starting', ...p1Game });
-    send(player2.ws, { type: 'game-starting', ...p2Game });
-    broadcastPlayerList();
-
-    // When the game ends, mark players as available again
-    result.onEnd(() => {
-      clearPlayerGame(player1.name, result.port);
-      clearPlayerGame(player2.name, result.port);
-      watchableGames.delete(result.port);
-      broadcastPlayerList();
-      lobbyLog.log('game-end', { player1: player1.name, player2: player2.name });
-    });
-  } catch (err) {
-    lobbyLog.log('error', { context: 'game-start', error: String(err) });
-    player1.inGame = false;
-    player2.inGame = false;
-    player1.activeGame = null;
-    player2.activeGame = null;
-    send(player1.ws, { type: 'error', message: 'Failed to start game server' });
-    send(player2.ws, { type: 'error', message: 'Failed to start game server' });
-    broadcastPlayerList();
-  }
+  await launchManagedGame(player1, player2, undefined, { errorContext: 'game-start' });
 }
 
-/** Per-variant details for a solo-game launch (see {@link launchSoloGame}). */
-interface SoloGameLaunchDetails {
+/** Per-variant details for a game launch (see {@link launchManagedGame}). */
+interface GameLaunchDetails {
   /**
    * Extra fields for the `game-start` log entry (inserted between the player
    * names and the port) and the `game-end` log entry.
    */
-  logFields: Record<string, boolean>;
+  logFields?: Record<string, boolean>;
   /** `context` value for the error log entry when the launch fails. */
   errorContext: string;
   /** Extra {@link ActiveGameInfo} fields remembered for rejoin (e.g. the AI deck). */
@@ -786,40 +747,43 @@ interface SoloGameLaunchDetails {
 }
 
 /**
- * Shared skeleton for launching a solo game: one human player against a
- * server-managed opponent seat (AI, Mentor, or pseudo-AI). Marks the player
- * busy, launches the game server, records the active/watchable game, and
- * wires up the end-of-game cleanup. Two-seat human games use {@link startGame},
- * which is asymmetric (two tokens, two active-game records) on purpose.
+ * Shared skeleton for launching a game: `player1` against either a second
+ * human or a server-managed opponent seat named by a string (AI, Mentor, or
+ * pseudo-AI). Marks every human busy, launches the game server, records each
+ * human's active game (seat `i` gets token `i`) and the watchable game, and
+ * wires up the end-of-game cleanup.
  */
-async function launchSoloGame(
-  player: OnlinePlayer,
-  opponentName: string,
-  launchOptions: LaunchOptions,
-  { logFields, errorContext, gameInfoExtra, startingExtra }: SoloGameLaunchDetails,
+async function launchManagedGame(
+  player1: OnlinePlayer,
+  opponent: OnlinePlayer | string,
+  launchOptions: LaunchOptions | undefined,
+  { logFields = {}, errorContext, gameInfoExtra, startingExtra }: GameLaunchDetails,
 ): Promise<void> {
-  player.inGame = true;
-  // Entering a game withdraws any challenges involving this player.
-  cancelChallengesInvolving(player.name);
+  const managedSeat = typeof opponent === 'string';
+  const humans = managedSeat ? [player1] : [player1, opponent];
+  const names = [player1.name, managedSeat ? opponent : opponent.name];
+  for (const human of humans) human.inGame = true;
+  // Entering a game withdraws every challenge involving these players.
+  for (const human of humans) cancelChallengesInvolving(human.name);
 
   try {
-    const result = await launchGame(player.name, opponentName, launchOptions);
-    lobbyLog.log('game-start', { player1: player.name, player2: opponentName, ...logFields, port: result.port });
+    const result = await launchGame(names[0], names[1], launchOptions);
+    lobbyLog.log('game-start', { player1: names[0], player2: names[1], ...logFields, port: result.port });
 
-    const gameInfo: ActiveGameInfo = {
+    const gameInfos = humans.map((_, seat): ActiveGameInfo => ({
       port: result.port,
-      token: result.tokens[0],
-      opponent: opponentName,
-      opponentDisplayName: opponentName,
+      token: result.tokens[seat],
+      opponent: names[1 - seat],
+      opponentDisplayName: managedSeat ? names[1 - seat] : getDisplayName(names[1 - seat]),
       ...gameInfoExtra,
-    };
-    setActiveGame(player, gameInfo);
-    // Register the game so others see this player as busy — shown as a
-    // "player vs. <opponent>" row they can watch instead of a Challenge button.
+    }));
+    humans.forEach((human, seat) => setActiveGame(human, gameInfos[seat]));
+    // Register the game so others can watch it — shown as a "player vs.
+    // <opponent>" row instead of a Challenge button.
     watchableGames.set(result.port, {
       port: result.port,
-      player1: player.name,
-      player2: opponentName,
+      player1: names[0],
+      player2: names[1],
       gameId: result.gameId,
       launchedAt: new Date().toISOString(),
     });
@@ -830,27 +794,28 @@ async function launchSoloGame(
     // TypeScript's excess-property check does not catch on a spread — so a
     // 'random'-resolved AI deck id was handed straight back to the human's
     // own socket, defeating the point of asking for a surprise opponent.
-    send(player.ws, {
-      type: 'game-starting',
-      port: gameInfo.port,
-      token: gameInfo.token,
-      opponent: gameInfo.opponent,
-      opponentDisplayName: gameInfo.opponentDisplayName,
-      ...startingExtra?.(result),
+    humans.forEach((human, seat) => {
+      const { port, token, opponent: opponentName, opponentDisplayName } = gameInfos[seat];
+      send(human.ws, {
+        type: 'game-starting', port, token, opponent: opponentName, opponentDisplayName,
+        ...startingExtra?.(result),
+      });
     });
     broadcastPlayerList();
 
     result.onEnd(() => {
-      clearPlayerGame(player.name, result.port);
+      for (const human of humans) clearPlayerGame(human.name, result.port);
       watchableGames.delete(result.port);
       broadcastPlayerList();
-      lobbyLog.log('game-end', { player1: player.name, player2: opponentName, ...logFields });
+      lobbyLog.log('game-end', { player1: names[0], player2: names[1], ...logFields });
     });
   } catch (err) {
     lobbyLog.log('error', { context: errorContext, error: String(err) });
-    player.inGame = false;
-    player.activeGame = null;
-    send(player.ws, { type: 'error', message: 'Failed to start game server' });
+    for (const human of humans) {
+      human.inGame = false;
+      human.activeGame = null;
+    }
+    for (const human of humans) send(human.ws, { type: 'error', message: 'Failed to start game server' });
     broadcastPlayerList();
   }
 }
@@ -859,15 +824,15 @@ async function launchSoloGame(
  * Launch a game against an AI opponent: the Heuristic-AI (rule-based
  * strategy) by default, a Real-AI when `modelFile` names a trained model
  * from the server's models directory, or any sim registry agent when
- * `agentSpec` is given. The model argument is a bare file name validated
- * against the directory listing — never a client supplied path; `agentSpec`
- * is likewise only ever a server-side constant.
+ * `ai` has an agent spec. The model argument is a bare file name validated
+ * against the directory listing — never a client supplied path; the agent
+ * spec is likewise only ever a server-side constant (see {@link AI_OPPONENTS}).
  */
 async function startAiGame(
   player: OnlinePlayer,
+  ai: AiOpponent,
   deckId?: string,
   modelFile?: string,
-  agentSpec?: string,
 ): Promise<void> {
   if (!deckId) {
     send(player.ws, { type: 'error', message: 'Select a deck for the AI before starting' });
@@ -887,19 +852,11 @@ async function startAiGame(
     }
     aiModelPath = resolved;
   }
-  // The name is the save key and the rejoin key, so each agent spec needs its
-  // own. Deriving it from "an agent spec was supplied" was fine while there was
-  // one such agent; a second would have made both share MC's saves.
-  const aiName = agentSpec === MC_AGENT_SPEC ? 'AI-MC'
-    : isModularAgentSpec(agentSpec) ? 'AI-Modular'
-      : modelFile !== undefined ? 'AI-Real'
-        : 'AI-Heuristic';
-
-  await launchSoloGame(player, aiName, {
+  await launchManagedGame(player, ai.name, {
     ai: true,
     aiDeckId: resolvedDeck.kind === 'catalog' ? resolvedDeck.id : undefined,
     aiDeckContent: resolvedDeck.kind === 'custom' ? resolvedDeck.deck : undefined,
-    aiModelPath, aiAgentSpec: agentSpec,
+    aiModelPath, aiAgentSpec: ai.agentSpec?.(),
   }, {
     logFields: { ai: true },
     errorContext: 'ai-game-start',
@@ -935,7 +892,7 @@ function deleteSaveFiles(name1: string, name2: string): void {
  * plays the Mentor itself). Decks are fixed by the shared tutorial module.
  */
 async function startTutorialGame(player: OnlinePlayer): Promise<void> {
-  await launchSoloGame(player, 'Mentor', { tutorial: true }, {
+  await launchManagedGame(player, 'Mentor', { tutorial: true }, {
     logFields: { tutorial: true },
     errorContext: 'tutorial-game-start',
   });
@@ -947,7 +904,7 @@ async function startPseudoAiGame(player: OnlinePlayer, deckId?: string): Promise
   // the game-starting message also carries the AI seat's token. The spectator
   // projection hides both hands, so the game is safe to watch even though one
   // human controls both seats.
-  await launchSoloGame(player, 'AI-Pseudo', { aiDeckId: deckId }, {
+  await launchManagedGame(player, 'AI-Pseudo', { aiDeckId: deckId }, {
     logFields: { pseudoAi: true },
     errorContext: 'pseudo-ai-game-start',
     startingExtra: (result) => ({ pseudoAi: true, aiToken: result.tokens[1] }),

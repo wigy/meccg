@@ -5732,6 +5732,10 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
   if (flattery) {
     const { effect, creatureRace, threshold, characterInstanceId, source, actor, scope } = flattery;
     const charName = defById(current, current.players.find(p => p.characters[characterInstanceId])?.characters[characterInstanceId]?.definitionId ?? ('' as CardDefinitionId))?.name ?? (characterInstanceId as string);
+    const attackSource = current.combat?.attackSource;
+    const attackerName = (attackSource && 'instanceId' in attackSource && attackSource.instanceId
+      ? resolveDef(current, attackSource.instanceId)?.name
+      : undefined) ?? creatureRace;
     logDetail(`Flattery-cancel-attack: enqueuing flattery dice-check for ${charName} (race "${creatureRace}", threshold ${threshold})`);
     current = enqueueResolution(current, {
       source,
@@ -5742,7 +5746,10 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
         label: `Flattery attempt: ${charName} vs ${creatureRace}`,
         rollAction: 'flattery-attempt',
         modifiers: [
-          { kind: 'unused-di', character: characterInstanceId },
+          // CRF Flatter a Foe: a DI bonus against the hazard's race applies
+          // ("Dáin II does get to use his +1 against Men when flattering a
+          // Men creature"), so the unused DI is taken against the attacker.
+          { kind: 'unused-di', character: characterInstanceId, against: { name: attackerName, race: creatureRace } },
           { kind: 'if-character', character: characterInstanceId, when: { 'bearer.skills': { $includes: 'diplomat' } }, value: effect.diplomatBonus },
         ],
         threshold,
