@@ -39,12 +39,12 @@ import { buildInPlayNames } from './recompute-derived.js';
 import { arrivalModeEffects, buildArrivalContext } from './arrival-modes.js';
 import { siteAttacksCanceled, getEffectiveSiteType } from './effective.js';
 import { allyEffectiveMind, allyEffectiveProwess } from './ally-stats.js';
-import { addConstraint, removeConstraint, enqueueResolution, enqueueCorruptionCheck, characterPossessions, characterPossessionsById, hasCancelReturnAndSiteTap } from './pending.js';
+import { addConstraint, removeConstraint, enqueueResolution, enqueueCorruptionCheck, characterPossessionsById, hasCancelReturnAndSiteTap } from './pending.js';
 import { eligibleCompanyDiscardItems, tapOneCharacterCandidates } from './legal-actions/pending.js';
 import { findCreatureKeyingMatches } from './legal-actions/movement-hazard.js';
 import { Phase } from '../types/state-phases.js';
 import { currentHazardLimit } from './hazard-limit.js';
-import { roll2d6, diceRollEffect, rollDiceForPlayer, makeCombatState, resolveAttackerChoosesDefenders, resolveDefenderFreeStrikeAssignment, characterIds, isCovertCompany, companyById, companySubphaseScope, countSpawnCardsInPlay, defById, discardCardsInPlayWhere, drawCardsExhausting, findById, findCharacterCompany, findDuplicationLimitEffect, findPlayerAvatar, gateDeckSearchFetch, getCardEffects, getOnEventEffects, hazardPlayer, activeCompany, isCardNameEffectCanceled, isCardNameInPlayOrCharacters, isCardPlayableAtSiteDef, isHavenForPlayer, matchesDefinition, playerById, purgeCompanyAlliesAndFollowers, regionTypeCounts, removeAttachment, removeById, removeSpentEventFromGame, sweepAutoDiscardResourceEvents, toCardInstance, updateCharacter, updatePlayer, wrongActionType, effectiveGeneralInfluence, buildTargetCompanyConditionContext, stageCardsHeld, deriveFacedRaces, applyTapSiteOnPlayFlag, raceForCardTextFilter, extendHealingToCompany, hasCardEffect, findCardEffect , inPlayEffects } from './reducer-utils.js';
+import { roll2d6, diceRollEffect, rollDiceForPlayer, makeCombatState, resolveAttackerChoosesDefenders, resolveDefenderFreeStrikeAssignment, isCovertCompany, companyById, companySubphaseScope, countSpawnCardsInPlay, defById, discardCardsInPlayWhere, drawCardsExhausting, findById, findCharacterCompany, findDuplicationLimitEffect, findPlayerAvatar, gateDeckSearchFetch, getCardEffects, getOnEventEffects, hazardPlayer, activeCompany, isCardNameEffectCanceled, isCardNameInPlayOrCharacters, isCardPlayableAtSiteDef, isHavenForPlayer, matchesDefinition, playerById, purgeCompanyAlliesAndFollowers, regionTypeCounts, removeAttachment, removeById, removeSpentEventFromGame, sweepAutoDiscardResourceEvents, toCardInstance, updateCharacter, updatePlayer, wrongActionType, effectiveGeneralInfluence, buildTargetCompanyConditionContext, stageCardsHeld, deriveFacedRaces, applyTapSiteOnPlayFlag, raceForCardTextFilter, extendHealingToCompany, hasCardEffect, findCardEffect , inPlayEffects, enqueueCorruptionChecksAllInPlay } from './reducer-utils.js';
 import { normalAttackOverride } from './normal-attack-override.js';
 import { evaluateExpr } from './effects/expression-eval.js';
 import { applyEffect, buildChainApplyContext, shouldFireOnChainResolution } from './apply-dispatcher.js';
@@ -2023,59 +2023,29 @@ function applyTapCharacter(state: GameState, entry: ChainEntry): GameState {
 /**
  * Resolves a `force-check-all-in-play` effect (Ren the Unclean tw-83's on-tap
  * short-event conversion): every character in play — both players' — must
- * make a corruption check.
+ * make a corruption check, via {@link enqueueCorruptionChecksAllInPlay}.
  *
- * One `corruption-check` pending resolution is enqueued per character, actor
- * = the character's controller, scope = the current M/H phase. The moving
- * player (the active player, in whose M/H phase the tap happened) checks
- * first: the other player's entries carry `blockedBy` naming every moving-
- * player check ID, so `topResolutionFor` hides them until the moving player's
- * queue drains. All entries carry `selectableOrder` ("each player decides the
- * order of the corruption checks for their characters"); the declaring
- * player's entries additionally carry `allowSupport` / `noResourceAid` per
- * the effect's `declarerMayTapSupport` / `declarerNoResourceAid` fields.
+ * Scope = the M/H phase. "The moving player makes corruption checks first" —
+ * the moving player is the active player (the tap happens during the
+ * opponent's M/H phase); the declaring player's checks carry the effect's
+ * `declarerMayTapSupport` / `declarerNoResourceAid` marks.
  */
 function applyForceCheckAllInPlay(state: GameState, entry: ChainEntry): GameState {
   const card = entry.card;
   if (!card || entry.payload.type !== 'short-event') return state;
   const def = defById(state, card.definitionId);
   const effect = findCardEffect(def, 'force-check-all-in-play');
-  if (!effect || effect.check !== 'corruption') return state;
+  if (!effect) return state;
 
   const cardName = def?.name ?? (card.definitionId as string);
-  const declarer = entry.declaredBy;
-  // "The moving player makes corruption checks first" — the moving player is
-  // the active player: the tap happens during the opponent's M/H phase.
-  const movingPlayerId = state.activePlayer ?? declarer;
-  const ordered = [...state.players].sort((a, b) =>
-    (a.id === movingPlayerId ? 0 : 1) - (b.id === movingPlayerId ? 0 : 1));
-
-  let current = state;
-  let movingCheckIds: readonly import('../index.js').ResolutionId[] = [];
-  for (const player of ordered) {
-    const isMoving = player.id === movingPlayerId;
-    const isDeclarer = player.id === declarer;
-    for (const charId of characterIds(player)) {
-      const char = player.characters[charId];
-      const possessions = characterPossessions(char);
-      current = enqueueCorruptionCheck(current, {
-        source: card.instanceId,
-        actor: player.id,
-        scope: { kind: 'phase', phase: Phase.MovementHazard },
-        characterId: charId,
-        reason: cardName,
-        modifier: effect.modifier ?? 0,
-        possessions,
-        selectableOrder: true,
-        allowSupport: isDeclarer && effect.declarerMayTapSupport ? true : undefined,
-        noResourceAid: isDeclarer && effect.declarerNoResourceAid ? true : undefined,
-        blockedBy: !isMoving && movingCheckIds.length > 0 ? movingCheckIds : undefined,
-      });
-      const minted = current.pendingResolutions[current.pendingResolutions.length - 1];
-      if (isMoving) movingCheckIds = [...movingCheckIds, minted.id];
-      logDetail(`${cardName}: corruption check enqueued for ${charId as string} (${player.name}${isMoving ? ' — moving player, checks first' : ' — waits for moving player'})`);
-    }
-  }
+  const movingPlayerId = state.activePlayer ?? entry.declaredBy;
+  const current = enqueueCorruptionChecksAllInPlay(state, effect, {
+    source: card.instanceId,
+    reason: cardName,
+    scope: { kind: 'phase', phase: Phase.MovementHazard },
+    firstPlayerId: movingPlayerId,
+    declarerId: entry.declaredBy,
+  });
   const total = current.pendingResolutions.length - state.pendingResolutions.length;
   logDetail(`${cardName}: force-check-all-in-play — ${total} corruption check(s) enqueued, moving player ${movingPlayerId as string} first`);
   return current;

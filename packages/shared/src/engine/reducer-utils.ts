@@ -8,9 +8,9 @@
 
 import type { GameState, PlayerState, PlayerId, CardInstanceId, CardInstance, CardInPlay, CardDefinitionId, CompanyId, GameAction, Company, CombatState, ChainEntry, CharacterInPlay, ItemInPlay, AllyInPlay, CardDefinition, FactionCard, SiteCard, TwoDiceSix, DieRoll, GameEffect, DiceRollEffect, PlayableAtEntry, StrikeAssignment, OnGuardCard } from '../index.js';
 import type { AttackSource } from '../types/state-combat.js';
-import type { CardEffect, CreatureAltEventEffect, OnEventEffect, Condition, FetchToDeckEffect, EventMaintenanceEffect, DuplicationLimitEffect, PlayConditionEffect, PlayTargetEffect, OpponentInfluenceOverrideEffect, FactionSiegeEffect, FwSiteAlignmentRestrictionEffect, TapTakeItemEffect } from '../types/effects.js';
+import type { CardEffect, CreatureAltEventEffect, OnEventEffect, Condition, FetchToDeckEffect, EventMaintenanceEffect, DuplicationLimitEffect, PlayConditionEffect, PlayTargetEffect, OpponentInfluenceOverrideEffect, FactionSiegeEffect, FwSiteAlignmentRestrictionEffect, TapTakeItemEffect, ForceCheckAllInPlayFields } from '../types/effects.js';
 import { buildMovementMap, regionDistanceInclusive } from '../movement-map.js';
-import type { ResolutionScope, ActiveConstraint, SiteFlag } from '../types/pending.js';
+import type { ResolutionScope, ResolutionId, ActiveConstraint, SiteFlag } from '../types/pending.js';
 import { GENERAL_INFLUENCE } from '../constants.js';
 import { formatSignedNumber } from '../format-helpers.js';
 import { hasPlayFlag } from '../effects/play-flags.js';
@@ -27,7 +27,7 @@ import { buildInPlayNames, buildControllerInPlayNames, buildControllerFactionRac
 import { matchesCondition, matchesContext } from '../effects/index.js';
 import { resolveDef, resolveEnemyBody, normalizeCreatureRace, resolveCheckModifier, getEffectiveSkills, buildInfluenceTargetContext, resolveAttackerChosenStrikeReduction } from './effects/index.js';
 import type { ResolverContext } from './effects/index.js';
-import { addConstraint, enqueueCorruptionCheck, enqueueResolution } from './pending.js';
+import { addConstraint, characterPossessions, enqueueCorruptionCheck, enqueueResolution } from './pending.js';
 import { revealInstances, forgetDeckReveals } from './visibility.js';
 import { placeCardSetAside } from './set-aside.js';
 import { evaluateRules } from '../rules/evaluator.js';
@@ -3916,6 +3916,65 @@ export function characterIds(
   player: { readonly characters: Readonly<Record<string, CharacterInPlay>> },
 ): CardInstanceId[] {
   return Object.keys(player.characters) as CardInstanceId[];
+}
+
+/**
+ * Shared implementation of the `force-check-all-in-play` sweep (Ren the
+ * Unclean tw-83's short-event form, Mithril dm-173's `on-event` form): one
+ * `corruption-check` pending resolution per character in play — both
+ * players' — whose definition matches `fields.filter`, actor = the
+ * character's controller.
+ *
+ * `firstPlayerId`'s checks are enqueued first; the other player's checks
+ * carry `blockedBy` naming every first-player check ID, so `topResolutionFor`
+ * hides them until that queue drains. `selectableOrder` marks every check;
+ * `declarerMayTapSupport` / `declarerNoResourceAid` mark only `declarerId`'s
+ * checks (`allowSupport` / `noResourceAid`). No-op unless `fields.check` is
+ * `"corruption"`.
+ */
+export function enqueueCorruptionChecksAllInPlay(
+  state: GameState,
+  fields: ForceCheckAllInPlayFields,
+  opts: {
+    readonly source: CardInstanceId;
+    readonly reason: string;
+    readonly scope: ResolutionScope;
+    readonly firstPlayerId: PlayerId;
+    readonly declarerId: PlayerId;
+  },
+): GameState {
+  if (fields.check !== 'corruption') return state;
+  const ordered = [...state.players].sort((a, b) =>
+    (a.id === opts.firstPlayerId ? 0 : 1) - (b.id === opts.firstPlayerId ? 0 : 1));
+  let current = state;
+  let firstCheckIds: ResolutionId[] = [];
+  for (const player of ordered) {
+    const isFirst = player.id === opts.firstPlayerId;
+    const isDeclarer = player.id === opts.declarerId;
+    for (const [charId, char] of characterEntries(player)) {
+      if (fields.filter) {
+        const charDef = defById(current, char.definitionId);
+        if (!charDef || !isCharacterCard(charDef) || !matchesDefinition(charDef, fields.filter)) continue;
+      }
+      current = enqueueCorruptionCheck(current, {
+        source: opts.source,
+        actor: player.id,
+        scope: opts.scope,
+        characterId: charId,
+        reason: opts.reason,
+        modifier: fields.modifier ?? 0,
+        possessions: characterPossessions(char),
+        selectableOrder: fields.selectableOrder ? true : undefined,
+        allowSupport: isDeclarer && fields.declarerMayTapSupport ? true : undefined,
+        noResourceAid: isDeclarer && fields.declarerNoResourceAid ? true : undefined,
+        blockedBy: !isFirst && firstCheckIds.length > 0 ? firstCheckIds : undefined,
+      });
+      const minted = current.pendingResolutions[current.pendingResolutions.length - 1];
+      if (isFirst) firstCheckIds = [...firstCheckIds, minted.id];
+      logDetail(`${opts.reason}: corruption check (${formatSignedNumber(fields.modifier ?? 0)}) enqueued for ${charId as string} (${player.name}${isFirst ? ' — checks first' : ' — waits for the other player'})`);
+    }
+  }
+  return current;
 }
 
 /**
