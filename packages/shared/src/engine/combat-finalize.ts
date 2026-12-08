@@ -38,7 +38,7 @@ import { matchesCondition, matchesContext } from '../effects/condition-matcher.j
 import { logDetail } from './legal-actions/log.js';
 import { resolveInstanceId } from '../types/state.js';
 import { enqueueDiscardSubstituteOffer } from './discard-substitute.js';
-import { applyBearerWoundedDiscards, attackSourceCreatureInstanceId, makeCombatState, resolveAttackerChoosesDefenders, cardName, cleanupEmptyCompanies, clonePlayers, companyById, companySubphaseScope, defById, findById, getCardEffects, getOnEventEffects, isSelfDiscardMove, matchesDefinition, partitionLeavingAllies, raceForCardTextFilter, playerHasKillMpExemption, ringwraithReclaimMark, sweepDepartureEvents, toCardInstance, updateCharacter, updatePlayer, findCardEffect } from './reducer-utils.js';
+import { applyBearerWoundedDiscards, attackSourceCreatureInstanceId, makeCombatState, resolveAttackerChoosesDefenders, cardName, cleanupEmptyCompanies, clonePlayers, companyById, companySubphaseScope, defById, findById, getCardEffects, getOnEventEffects, isSelfDiscardMove, matchesDefinition, partitionLeavingAllies, raceForCardTextFilter, playerHasKillMpExemption, removeById, ringwraithReclaimMark, sweepDepartureEvents, toCardInstance, updateCharacter, updatePlayer, findCardEffect } from './reducer-utils.js';
 import { normalAttackOverride } from './normal-attack-override.js';
 import { partitionLeavingTrophies, creatureKillMpMatchesAlignment } from './trophy-dispersal.js';
 import { resolveAttackProwess, resolveAttackStrikes, resolveAttackBody, normalizeCreatureRace, resolveDef, enemyRaceContext } from './effects/index.js';
@@ -302,6 +302,46 @@ function moveInPlayCardToPile(
   return { ...state, players };
 }
 
+/** Log label of each attack source whose creature attacks "in place" from the attacker's discard pile or play deck. */
+const IN_PLACE_ATTACK_LABELS: Partial<Record<CombatState['attackSource']['type'], string>> = {
+  'hunt-attack': 'The Hunt',
+  'great-hunt-attack': 'The Great Hunt',
+  'long-dark-reach-attack': 'Long Dark Reach',
+};
+
+/**
+ * Dispose of a defeated creature that attacked "in place" (The Hunt, The
+ * Great Hunt, Long Dark Reach): pull it out of the attacking player's discard
+ * pile or play deck and put it in the defender's kill pile — or back on the
+ * attacker's discard pile for a detainment attack (CoE 3.II.3) unless the
+ * defender holds a kill-MP exemption. Mutates `newPlayers` in place. A
+ * card's instance id is unique across piles, so the search order of the two
+ * piles is immaterial.
+ */
+function disposeInPlaceAttackCreature(
+  state: GameState,
+  combat: CombatState,
+  newPlayers: PlayerState[],
+  creatureId: CardInstanceId,
+  label: string,
+): void {
+  const atkIdx = getPlayerIndex(state, combat.attackingPlayerId);
+  const defIdx = getPlayerIndex(state, combat.defendingPlayerId);
+  const attacker = newPlayers[atkIdx];
+  const card = findById(attacker.discardPile, creatureId) ?? findById(attacker.playDeck, creatureId);
+  if (!card) return;
+  const discardPile = removeById(attacker.discardPile, creatureId);
+  const playDeck = removeById(attacker.playDeck, creatureId);
+  if (combat.detainment && !playerHasKillMpExemption(state, state.players[defIdx])) {
+    newPlayers[atkIdx] = { ...attacker, playDeck, discardPile: [...discardPile, card] };
+    logDetail(`${label}: all strikes defeated (detainment) — creature discarded instead of kill pile (§3.II.3)`);
+  } else {
+    newPlayers[atkIdx] = { ...attacker, playDeck, discardPile };
+    newPlayers[defIdx] = { ...newPlayers[defIdx], killPile: [...newPlayers[defIdx].killPile, card] };
+    logDetail(`${label}: all strikes defeated — creature moved to defender's kill pile`);
+  }
+}
+
 /**
  * Apply CoE rule 8.22 after the trophy decision is resolved (either no eligible
  * characters or player declined). Checks the creature in the defender's kill pile
@@ -461,116 +501,22 @@ export function finalizeCombat(state: GameState, effects: GameEffect[] = []): Re
     }
   }
 
-  // The Hunt (dm-143): the named creature attacks "in place" (CRF 22: "the
-  // discarding and revealing... do not have to be in any specific order") —
-  // it was never moved into the attacker's cardsInPlay, so the generic
-  // creature-attack disposal above (which only inspects cardsInPlay) never
-  // finds it and silently does nothing. CoE rule 964 still governs a
-  // defeated hunt-attack creature: it belongs in the defending player's kill
+  // The Hunt (dm-143), The Great Hunt (wh-91) and Long Dark Reach (dm-70):
+  // the creature attacks "in place" out of the attacker's own discard pile
+  // or play deck (CRF 22: "the discarding and revealing... do not have to be
+  // in any specific order") — it was never moved into the attacker's
+  // cardsInPlay, so the generic creature-attack disposal above (which only
+  // inspects cardsInPlay) never finds it. CoE rule 964 still governs a
+  // defeated attack: the creature belongs in the defending player's kill
   // pile for marshalling points (unless detainment — CoE 3.II.3 — in which
   // case it's discarded with no kill-MP). An undefeated attack leaves the
   // creature exactly where it already was (its discard pile, or reshuffled
-  // back into the play deck when `buildHuntCombat` ran) — rule 964's
-  // "immediately discarded" is already satisfied by its resting place.
-  if (allDefeated && combat.attackSource.type === 'hunt-attack') {
-    const huntCreatureId = combat.attackSource.creatureInstanceId;
-    const atkIdxH = getPlayerIndex(state, combat.attackingPlayerId);
-    const defIdxH = getPlayerIndex(state, combat.defendingPlayerId);
-    const huntCreatureCard = findById(newPlayers[atkIdxH].discardPile, huntCreatureId)
-      ?? findById(newPlayers[atkIdxH].playDeck, huntCreatureId);
-    if (huntCreatureCard) {
-      newPlayers[atkIdxH] = {
-        ...newPlayers[atkIdxH],
-        discardPile: newPlayers[atkIdxH].discardPile.filter(c => c.instanceId !== huntCreatureId),
-        playDeck: newPlayers[atkIdxH].playDeck.filter(c => c.instanceId !== huntCreatureId),
-      };
-      if (combat.detainment && !playerHasKillMpExemption(state, state.players[defIdxH])) {
-        newPlayers[atkIdxH] = {
-          ...newPlayers[atkIdxH],
-          discardPile: [...newPlayers[atkIdxH].discardPile, huntCreatureCard],
-        };
-        logDetail(`The Hunt: all strikes defeated (detainment) — creature discarded instead of kill pile (§3.II.3)`);
-      } else {
-        newPlayers[defIdxH] = {
-          ...newPlayers[defIdxH],
-          killPile: [...newPlayers[defIdxH].killPile, huntCreatureCard],
-        };
-        logDetail(`The Hunt: all strikes defeated — creature moved to defender's kill pile`);
-      }
-    }
-  }
-
-  // The Great Hunt (wh-91): the revealed/discarded creature attacks "in
-  // place" out of the opponent's own play deck or discard pile — never moved
-  // into the attacker's cardsInPlay, so the generic creature-attack disposal
-  // above never finds it. CoE rule 964 still governs a defeated attack: it
-  // belongs in the defending player's kill pile for marshalling points
-  // (unless detainment — CoE 3.II.3 — in which case it's discarded with no
-  // kill-MP). An undefeated attack leaves the creature exactly where it
-  // already was — rule 964's "immediately discarded" is already satisfied by
-  // its resting place.
-  if (allDefeated && combat.attackSource.type === 'great-hunt-attack') {
-    const ghCreatureId = combat.attackSource.creatureInstanceId;
-    const atkIdxG = getPlayerIndex(state, combat.attackingPlayerId);
-    const defIdxG = getPlayerIndex(state, combat.defendingPlayerId);
-    const ghCreatureCard = findById(newPlayers[atkIdxG].discardPile, ghCreatureId)
-      ?? findById(newPlayers[atkIdxG].playDeck, ghCreatureId);
-    if (ghCreatureCard) {
-      newPlayers[atkIdxG] = {
-        ...newPlayers[atkIdxG],
-        discardPile: newPlayers[atkIdxG].discardPile.filter(c => c.instanceId !== ghCreatureId),
-        playDeck: newPlayers[atkIdxG].playDeck.filter(c => c.instanceId !== ghCreatureId),
-      };
-      if (combat.detainment && !playerHasKillMpExemption(state, state.players[defIdxG])) {
-        newPlayers[atkIdxG] = {
-          ...newPlayers[atkIdxG],
-          discardPile: [...newPlayers[atkIdxG].discardPile, ghCreatureCard],
-        };
-        logDetail(`The Great Hunt: all strikes defeated (detainment) — creature discarded instead of kill pile (§3.II.3)`);
-      } else {
-        newPlayers[defIdxG] = {
-          ...newPlayers[defIdxG],
-          killPile: [...newPlayers[defIdxG].killPile, ghCreatureCard],
-        };
-        logDetail(`The Great Hunt: all strikes defeated — creature moved to defender's kill pile`);
-      }
-    }
-  }
-
-  // Long Dark Reach (dm-70): the named creature attacks "in place" out of the
-  // card-player's own play deck — never moved into the attacker's
-  // cardsInPlay, so the generic creature-attack disposal above never finds
-  // it. CoE rule 964 still governs a defeated attack: it belongs in the
-  // defending player's kill pile for marshalling points (unless detainment —
-  // CoE 3.II.3 — in which case it's discarded with no kill-MP). An undefeated
-  // attack leaves the creature exactly where `buildLongDarkReachCombat`'s
-  // reshuffle left it.
-  if (allDefeated && combat.attackSource.type === 'long-dark-reach-attack') {
-    const ldrCreatureId = combat.attackSource.creatureInstanceId;
-    const atkIdxL = getPlayerIndex(state, combat.attackingPlayerId);
-    const defIdxL = getPlayerIndex(state, combat.defendingPlayerId);
-    const ldrCreatureCard = findById(newPlayers[atkIdxL].playDeck, ldrCreatureId)
-      ?? findById(newPlayers[atkIdxL].discardPile, ldrCreatureId);
-    if (ldrCreatureCard) {
-      newPlayers[atkIdxL] = {
-        ...newPlayers[atkIdxL],
-        playDeck: newPlayers[atkIdxL].playDeck.filter(c => c.instanceId !== ldrCreatureId),
-        discardPile: newPlayers[atkIdxL].discardPile.filter(c => c.instanceId !== ldrCreatureId),
-      };
-      if (combat.detainment && !playerHasKillMpExemption(state, state.players[defIdxL])) {
-        newPlayers[atkIdxL] = {
-          ...newPlayers[atkIdxL],
-          discardPile: [...newPlayers[atkIdxL].discardPile, ldrCreatureCard],
-        };
-        logDetail(`Long Dark Reach: all strikes defeated (detainment) — creature discarded instead of kill pile (§3.II.3)`);
-      } else {
-        newPlayers[defIdxL] = {
-          ...newPlayers[defIdxL],
-          killPile: [...newPlayers[defIdxL].killPile, ldrCreatureCard],
-        };
-        logDetail(`Long Dark Reach: all strikes defeated — creature moved to defender's kill pile`);
-      }
-    }
+  // back into the play deck by `buildHuntCombat` /
+  // `buildLongDarkReachCombat`) — rule 964's "immediately discarded" is
+  // already satisfied by its resting place.
+  const inPlaceLabel = IN_PLACE_ATTACK_LABELS[combat.attackSource.type];
+  if (allDefeated && inPlaceLabel && 'creatureInstanceId' in combat.attackSource) {
+    disposeInPlaceAttackCreature(state, combat, newPlayers, combat.attackSource.creatureInstanceId, inPlaceLabel);
   }
 
   // AS-39 Summons from Long Sleep: if the attacking creature was played from a
@@ -1672,98 +1618,66 @@ export function finalizeCombat(state: GameState, effects: GameEffect[] = []): Re
   }
 
 
-  // MELE §8.37: Trophy offer — after a non-played-auto-attack creature
-  // defeat, eligible Orc/Troll characters may take the creature as a
-  // trophy. We transition to the `trophy-offer` phase rather than finalizing
-  // immediately so the defending player can choose. Also offered when a
+  // After a non-played-auto-attack creature defeat the defending player may
+  // be offered a choice for the defeated creature card; the combat pauses in
+  // the offer phase rather than finalizing immediately. Also offered when a
   // `force-attacker-kill-on-resolution` short event (Fury of the Iron Crown
   // tw-492) forced the kill instead of a genuine all-strikes defeat — its
   // own text offers the same choice ("le défenseur reçoit les points de
-  // rassemblement ou peut la prendre comme trophée").
-  //
-  // CoE 3.IV.1 does not exclude detainment attacks from the trophy choice —
-  // 3.IV.2 merely clamps a detainment trophy's kill-MP value to zero (same
-  // as the non-trophy §3.II.3 discard it otherwise disposal above already
-  // gives). A detainment creature's card currently rests in the ATTACKING
-  // player's discard pile (see the disposal branch above), not the
-  // defender's kill pile — `handleTakeTrophy` / `finalizeCombatFromTrophyOffer`
-  // account for that alternate resting place.
+  // rassemblement ou peut la prendre comme trophée"). Declining either offer
+  // (`declineCombatOffer`) applies rule 8.22 exactly as the fall-through
+  // below does.
   if ((allDefeated || forcedKillApplied) && !isPlayedAutoAttack && creatureInstanceId) {
-    const defIdx3 = getPlayerIndex(stateAfterCombat, combat.defendingPlayerId);
-    const defPlayer3 = stateAfterCombat.players[defIdx3];
-    // Find Orc/Troll (not half-orc) characters that faced at least one strike
-    const facedStrikeCharIds = new Set<CardInstanceId>(
-      combat.strikeAssignments.map(a => a.characterId),
-    );
-    const trophyEligible: import('../types/common.js').CardInstanceId[] = [];
-    for (const charId of facedStrikeCharIds) {
-      const char = defPlayer3.characters[charId];
-      if (!char) continue;
-      const def = defById(stateAfterCombat, char.definitionId);
-      if (!def || !isCharacterCard(def)) continue;
-      // Half-orcs count as Orcs for most purposes but may NOT take trophies
-      // (CoE 3.IV.1.1; glossary "Half-orc").
-      if ((def.race === Race.Orc || def.race === Race.Troll) && !isHalfOrc(def)) {
-        trophyEligible.push(charId);
-      }
-    }
+    const defPlayer = stateAfterCombat.players[getPlayerIndex(stateAfterCombat, combat.defendingPlayerId)];
+    let offer: Partial<CombatState> | undefined;
+
+    // MELE §8.37: Orc/Troll (not half-orc — CoE 3.IV.1.1) characters that
+    // faced at least one strike may take the creature as a trophy. CoE 3.IV.1
+    // does not exclude detainment attacks — 3.IV.2 merely clamps a
+    // detainment trophy's kill-MP value to zero. A detainment creature's card
+    // rests in the ATTACKING player's discard pile (see the disposal branch
+    // above), not the defender's kill pile — `handleTakeTrophy` accounts for
+    // that alternate resting place.
+    const trophyEligible = [...new Set(combat.strikeAssignments.map(a => a.characterId))].filter(charId => {
+      const char = defPlayer.characters[charId];
+      const def = char ? defById(stateAfterCombat, char.definitionId) : undefined;
+      return !!def && isCharacterCard(def) && (def.race === Race.Orc || def.race === Race.Troll) && !isHalfOrc(def);
+    });
     if (trophyEligible.length > 0) {
       logDetail(`Trophy offer: ${trophyEligible.length} eligible Orc/Troll character(s) may take creature ${creatureInstanceId as string} as a trophy${combat.detainment ? ' (detainment — 0 kill MP per CoE 3.IV.2)' : ''} (MELE §8.37)`);
-      // Non-detainment: creature is in the defender's kill pile; rule 8.22 is
-      // applied after the trophy decision (in finalizeCombatFromTrophyOffer or
-      // the take-trophy handler). Detainment: creature is in the attacker's
-      // discard pile (CoE 3.II.3) and rule 8.22 never applies to it.
-      const trophyOfferCombat: CombatState = {
-        ...combat,
-        phase: 'trophy-offer',
-        trophyEligibleCharacters: trophyEligible,
-      };
-      return { state: { ...stateAfterCombat, combat: trophyOfferCombat }, effects };
-    }
-  }
-
-  // Elven Rope (ba-34): the bearer of an item carrying `creature-storage`
-  // may store the defeated creature on that item instead of it being scored
-  // via the kill pile, provided the creature's printed prowess is below the
-  // item's threshold and the item isn't already holding a creature. Reached
-  // only when no trophy offer applies above — Orc/Troll trophy-takers and
-  // hero-side storage items never overlap in practice, so the ordering
-  // leaves the existing trophy-offer behavior untouched.
-  if ((allDefeated || forcedKillApplied) && !combat.detainment && !isPlayedAutoAttack && creatureInstanceId) {
-    const defIdx4 = getPlayerIndex(stateAfterCombat, combat.defendingPlayerId);
-    const defPlayer4 = stateAfterCombat.players[defIdx4];
-    const defCompany4 = companyById(defPlayer4.companies, combat.companyId);
-    const creatureDef4 = resolveDef(stateAfterCombat, creatureInstanceId);
-    const creatureProwess4 = creatureDef4 && 'prowess' in creatureDef4
-      ? (creatureDef4 as { prowess: number }).prowess
-      : undefined;
-    const storageEligible: CardInstanceId[] = [];
-    if (defCompany4 && creatureProwess4 !== undefined) {
-      for (const charId of defCompany4.characters) {
-        const char = defPlayer4.characters[charId];
-        if (!char) continue;
-        for (const item of char.items) {
-          if (item.storedCreature) continue;
-          const itemDef = defById(stateAfterCombat, item.definitionId);
-          const storageEffect = findCardEffect(itemDef, 'creature-storage');
-          if (storageEffect && creatureProwess4 < storageEffect.maxNormalProwess) {
-            storageEligible.push(item.instanceId);
+      offer = { phase: 'trophy-offer', trophyEligibleCharacters: trophyEligible };
+    } else if (!combat.detainment) {
+      // Elven Rope (ba-34): the bearer of an item carrying `creature-storage`
+      // may store the defeated creature on that item instead of it being
+      // scored via the kill pile, provided the creature's printed prowess is
+      // below the item's threshold and the item isn't already holding a
+      // creature. Orc/Troll trophy-takers and hero-side storage items never
+      // overlap in practice, so the trophy offer takes precedence.
+      const defCompany = companyById(defPlayer.companies, combat.companyId);
+      const creatureDef = resolveDef(stateAfterCombat, creatureInstanceId);
+      const creatureProwess = creatureDef && 'prowess' in creatureDef
+        ? (creatureDef as { prowess: number }).prowess
+        : undefined;
+      const storageEligible: CardInstanceId[] = [];
+      if (defCompany && creatureProwess !== undefined) {
+        for (const charId of defCompany.characters) {
+          for (const item of defPlayer.characters[charId]?.items ?? []) {
+            const storageEffect = findCardEffect(defById(stateAfterCombat, item.definitionId), 'creature-storage');
+            if (!item.storedCreature && storageEffect && creatureProwess < storageEffect.maxNormalProwess) {
+              storageEligible.push(item.instanceId);
+            }
           }
         }
       }
+      if (storageEligible.length > 0) {
+        logDetail(`Creature storage offer: ${storageEligible.length} eligible item(s) may store creature ${creatureInstanceId as string} instead of scoring kill MP (Elven Rope ba-34)`);
+        offer = { phase: 'creature-storage-offer', creatureStorageEligibleItems: storageEligible };
+      }
     }
-    if (storageEligible.length > 0) {
-      logDetail(`Creature storage offer: ${storageEligible.length} eligible item(s) may store creature ${creatureInstanceId as string} instead of scoring kill MP (Elven Rope ba-34)`);
-      const storageOfferCombat: CombatState = {
-        ...combat,
-        phase: 'creature-storage-offer',
-        creatureStorageEligibleItems: storageEligible,
-      };
-      return { state: { ...stateAfterCombat, combat: storageOfferCombat }, effects };
-    }
+    if (offer) return { state: { ...stateAfterCombat, combat: { ...combat, ...offer } }, effects };
   }
 
-  // No trophy offer — apply rule 8.22 alignment-based routing now.
+  // No offer — apply rule 8.22 alignment-based routing now.
   const stateWithRule8_22 = applyRule8_22AfterTrophyDecision(stateAfterCombat, combat);
 
   return {

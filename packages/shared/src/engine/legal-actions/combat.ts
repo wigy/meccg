@@ -346,9 +346,8 @@ export function combatActions(state: GameState, playerId: PlayerId): EvaluatedAc
       ];
     }
     case 'trophy-offer':
-      return trophyOfferActions(state, playerId, combat);
     case 'creature-storage-offer':
-      return creatureStorageOfferActions(state, playerId, combat);
+      return creatureOfferActions(playerId, combat);
     case 'body-check':
       return [...altPermanentEventBodyModifierActions(state, playerId, combat), ...bodyCheckActions(state, playerId, combat), ...tapAllyBodyCheckBoostActions(state, playerId, combat), ...captureInLieuOfBodyCheckActions(state, playerId, combat)];
     case 'shield-discard-roll':
@@ -387,80 +386,40 @@ function cancelPrisonerTakingActions(
 }
 
 /**
- * Legal actions during the `trophy-offer` combat phase (MELE §8.37 / CoE
- * 3.IV.1). After a creature defeat, the *defending* player may assign the
- * defeated creature (in their kill pile for a non-detainment attack, or in
- * the attacker's discard pile for a detainment attack — CoE 3.II.3/3.IV.2,
- * worth 0 kill MP either way as a detainment trophy) as a trophy to any
- * eligible Orc/Troll character that faced one of its strikes, or pass to
- * decline all trophies ("may take" — the offer is optional).
+ * Legal actions during the `trophy-offer` (MELE §8.37 / CoE 3.IV.1) and
+ * `creature-storage-offer` (Elven Rope ba-34) combat phases. After a
+ * creature defeat the *defending* player may assign the defeated creature
+ * as a trophy to an eligible Orc/Troll character that faced one of its
+ * strikes, or store it on an eligible `creature-storage` item in the
+ * defending company — or pass to decline (both offers are optional).
  *
  * Only the defending player acts here; the attacking player has no actions
- * during the trophy offer. Without this handler the combat sub-state machine
- * would produce no legal actions in `trophy-offer` and the game would stall
- * with "no valid actions".
+ * during the offer. Without this handler the combat sub-state machine would
+ * produce no legal actions in either phase and the game would stall with
+ * "no valid actions".
  */
-function trophyOfferActions(
-  state: GameState,
-  playerId: PlayerId,
-  combat: CombatState,
-): EvaluatedAction[] {
+function creatureOfferActions(playerId: PlayerId, combat: CombatState): EvaluatedAction[] {
   if (playerId !== combat.defendingPlayerId) return [];
 
   // The defeated creature instance — mirrors the derivation in finalizeCombat
-  // so the take-trophy handler can locate it (defender's kill pile, or the
-  // attacker's discard pile for a detainment attack).
+  // so the handlers can locate it (defender's kill pile, or the attacker's
+  // discard pile for a detainment trophy).
   const creatureInstanceId = attackSourceCreatureInstanceId(combat);
-
-  const eligible = combat.trophyEligibleCharacters ?? [];
+  const isTrophy = combat.phase === 'trophy-offer';
+  const label = isTrophy ? 'Trophy offer' : 'Creature storage offer';
+  const eligible = (isTrophy ? combat.trophyEligibleCharacters : combat.creatureStorageEligibleItems) ?? [];
   if (!creatureInstanceId || eligible.length === 0) {
-    // No creature or no eligible character: defender may only decline so the
-    // combat can finalize.
-    logDetail('Trophy offer: nothing to assign — defender may only pass');
+    logDetail(`${label}: nothing to assign — defender may only pass`);
     return [passAction(playerId)];
   }
 
-  const actions: EvaluatedAction[] = [];
-  for (const characterId of eligible) {
-    logDetail(`Trophy offer: ${characterId as string} may take ${creatureInstanceId as string} as a trophy (MELE §8.37)`);
-    actions.push(viableAction({ type: 'take-trophy', player: playerId, characterId, creatureInstanceId }));
-  }
-  // Defender may decline all trophies (CoE 3.IV.1 — "may take").
-  logDetail('Trophy offer: defender may also pass to decline all trophies');
-  actions.push(passAction(playerId));
-  return actions;
-}
-
-/**
- * Legal actions during the `creature-storage-offer` combat phase (Elven Rope
- * ba-34). After a non-detainment creature defeat, the *defending* player may
- * store the defeated creature (now in their kill pile) on any eligible
- * `creature-storage` item in the defending company, or pass to decline
- * ("Instead of eliminating a creature ... you may place the creature's card
- * with Elven Rope").
- *
- * Only the defending player acts here — mirrors `trophyOfferActions`.
- */
-function creatureStorageOfferActions(
-  state: GameState,
-  playerId: PlayerId,
-  combat: CombatState,
-): EvaluatedAction[] {
-  if (playerId !== combat.defendingPlayerId) return [];
-
-  const creatureInstanceId = attackSourceCreatureInstanceId(combat);
-  const eligible = combat.creatureStorageEligibleItems ?? [];
-  if (!creatureInstanceId || eligible.length === 0) {
-    logDetail('Creature storage offer: nothing to store — defender may only pass');
-    return [passAction(playerId)];
-  }
-
-  const actions: EvaluatedAction[] = [];
-  for (const itemInstanceId of eligible) {
-    logDetail(`Creature storage offer: ${itemInstanceId as string} may store ${creatureInstanceId as string} instead of scoring kill MP (Elven Rope ba-34)`);
-    actions.push(viableAction({ type: 'store-creature-in-item', player: playerId, itemInstanceId, creatureInstanceId }));
-  }
-  logDetail('Creature storage offer: defender may also pass to decline all storage offers');
+  const actions = eligible.map(id => {
+    logDetail(`${label}: ${id as string} may take ${creatureInstanceId as string}`);
+    return viableAction(isTrophy
+      ? { type: 'take-trophy', player: playerId, characterId: id, creatureInstanceId }
+      : { type: 'store-creature-in-item', player: playerId, itemInstanceId: id, creatureInstanceId });
+  });
+  logDetail(`${label}: defender may also pass to decline`);
   actions.push(passAction(playerId));
   return actions;
 }
