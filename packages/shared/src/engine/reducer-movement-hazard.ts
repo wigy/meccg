@@ -15,7 +15,7 @@ import type { ReducerResult } from './reducer-utils.js';
 import { findById, removeById, updatePlayer, wrongActionType, playerById, defById, completeDeckExhaust, drawCardsExhausting, handleExchangeSideboard } from './reducer-utils.js';
 import { isResourceEventCard } from '../types/cards.js';
 import { handlePlayShortEvent, handlePlayResourceShortEvent, dispatchShortEventByCardType, handlePlayPermanentEvent } from './reducer-events.js';
-import { handlePlayHazards, handlePlayHazardCard, advanceAfterCompanyMH, handleGangwaysOffer, handleExtraMHMoveOffer, handleAllyTapExtraMHOffer, handleCharacterTapExtraMHOffer } from './mh-hazard-play.js';
+import { handlePlayHazards, handlePlayHazardCard, advanceAfterCompanyMH, handleGangwaysOffer, handleExtraMHMoveOffer, tapSelfExtraMHOfferHandler } from './mh-hazard-play.js';
 import { enterSetHazardLimitAndAutoAdvance, handleSelectCompany, handleRevealNewSite, handleUnderDeepsRoll, handleOrderEffects, handleDrawCards } from './mh-steps.js';
 import { handleGrantActionApply } from './grant-action-apply.js';
 import { underDeepsPreRollHazardPlays } from './legal-actions/movement-hazard.js';
@@ -73,8 +73,8 @@ const MH_STEP_HANDLERS: Readonly<Record<MovementHazardPhaseState['step'], MHHand
   'reset-hand': handleResetHand,
   'gangways-offer': handleGangwaysOffer,
   'extra-mh-move-offer': handleExtraMHMoveOffer,
-  'ally-tap-mh-offer': handleAllyTapExtraMHOffer,
-  'character-tap-mh-offer': handleCharacterTapExtraMHOffer,
+  'ally-tap-mh-offer': tapSelfExtraMHOfferHandler('ally'),
+  'character-tap-mh-offer': tapSelfExtraMHOfferHandler('character'),
   'region-shortcut-attack': handleRegionShortcutAttackStep,
 };
 
