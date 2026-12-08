@@ -44,6 +44,7 @@ import { buildSiteFilterContext, getEffectiveRegionType } from '../effective.js'
 import { controlCostOf } from '../control-cost.js';
 import { activePlayerState, companyMHPhaseOptionSpent, cardName, characterEntries, companyAttemptSupportBonus, companyEffectiveSize, companyEffectiveSizeOf, companySiteName, defById, defNamesOf, effectiveInPlayDef, findCharacterCompany, findPlayerAvatar, findFallenWizardAvatarName, getCardEffects, isCorruptionCardDef, itemKeywordsOf, itemsMatchingFilter, matchesDefinition, playerById, stagePointsOfCard, toCardInstance, findDuplicationLimitEffect, findPlayConditionEffect, playerHasProtectedWizardhaven, protectedWizardhavenCount, parseHomesiteNames, siteRegionTypeOf, isCardNameInPlayForPlayer, altShortEventReshuffleEffect, playerHasReshuffleMatch, playerPlaysAsSauron, findAttachment, findCardEffect, hasCardEffect } from '../reducer-utils.js';
 import { constraintFromCard, countConstraintsFromDefinition } from '../pending.js';
+import { isUntapLocked } from '../character-status.js';
 import { fetchZoneItemInstanceIds, hasSitePlayableFetchCandidate, isUniqueCharacterInPlay, hasSiteFlag, isUnderDeepsSiteRef, getOnEventEffects, collectTapTakeItemCandidates, characterHasCannotUntapConstraint } from '../reducer-utils.js';
 import { manifestationOfEntityInPlay, charactersInPlayNames } from '../manifestations.js';
 import { findMoveEffectByShape, moveToFetchToDeckPayload } from '../reducer-move.js';
@@ -1571,7 +1572,7 @@ export function grantedActionActivations(state: GameState, playerId: PlayerId, p
               continue;
             }
 
-            const candidates = enumerateGrantActionTargets(state, player, charId, effect.targets);
+            const candidates = withoutLockedUntapTargets(state, player, effect, enumerateGrantActionTargets(state, player, charId, effect.targets));
             if (candidates.length === 0) {
               logDetail(`Grant-action ${effect.action} on ${charDef.name}: no targets in scope '${effect.targets.scope}'`);
               continue;
@@ -1829,7 +1830,7 @@ export function grantedActionActivations(state: GameState, playerId: PlayerId, p
         // matching card in the declared scope, carried on `targetCardId`.
         // Mirrors the character-definition grant-action loop's fallback above.
         if (effect.targets) {
-          const candidates = enumerateGrantActionTargets(state, player, charId, effect.targets);
+          const candidates = withoutLockedUntapTargets(state, player, effect, enumerateGrantActionTargets(state, player, charId, effect.targets));
           if (candidates.length === 0) {
             logDetail(`Grant-action ${effect.action} on ${def?.name ?? '?'}: no targets in scope '${effect.targets.scope}'`);
             continue;
@@ -2536,6 +2537,32 @@ function characterTargetMatches(
   if (!targets.filter) return true;
   const memberDef = defById(state, member.definitionId);
   return !!memberDef && matchesDefinition(memberDef, targets.filter);
+}
+
+/**
+ * Drop grant-action targets whose `target-character` untap
+ * (`set-character-status` untapped, possibly inside a `sequence`) would do
+ * nothing: a not-wounded character under an untap lock ({@link isUntapLocked}
+ * — The Arkenstone tw-341 on a Dwarf held by Reforging or Fireworks). A
+ * wounded target is kept: a heal still applies (to tapped under the lock).
+ */
+function withoutLockedUntapTargets<T extends { readonly instanceId: CardInstanceId }>(
+  state: GameState,
+  player: { readonly characters: { readonly [key: string]: import('../../index.js').CharacterInPlay } },
+  effect: { readonly apply?: import('../../types/effects.js').TriggeredAction },
+  candidates: readonly T[],
+): readonly T[] {
+  const untapsTarget = (a: import('../../types/effects.js').TriggeredAction | undefined): boolean =>
+    !!a && (a.type === 'sequence'
+      ? (a.apps ?? []).some(untapsTarget)
+      : a.type === 'set-character-status' && a.target === 'target-character' && a.status === 'untapped');
+  if (!untapsTarget(effect.apply)) return candidates;
+  return candidates.filter(c => {
+    const member = player.characters[c.instanceId as string];
+    if (!member || member.status === CardStatus.Inverted || !isUntapLocked(state, c.instanceId)) return true;
+    logDetail(`Grant-action target ${defById(state, member.definitionId)?.name ?? '?'} is untap-locked and not wounded — the untap would do nothing, not a target`);
+    return false;
+  });
 }
 
 /**
