@@ -1680,7 +1680,7 @@ export interface CycleHandEffect extends EffectBase {
  *    (recorded in {@link GameState.revealedInstances}). They remain physically
  *    on top of the play deck the entire time, so no instance ever floats.
  * 2. When at least one card is revealed, a {@link PendingResolution} of kind
- *    `reveal-choose-to-hand` is enqueued (actor = the playing player). The
+ *    `reveal-choose` is enqueued (actor = the playing player). The
  *    choice is mandatory: the player picks one revealed card via a
  *    `choose-revealed-card` action; it moves to their hand and the whole
  *    remaining play deck is shuffled (folding the un-chosen revealed cards back
@@ -1782,7 +1782,7 @@ export interface RevealRemoveFromDiscardEffect extends EffectBase {
  * `cardsInPlay`.
  *
  * The interaction is a two-step pending resolution: first a
- * `desire-belly-choose-card` (actor = card-player) to pick the shown card, then
+ * `reveal-choose` (actor = card-player) to pick the shown card, then
  * a `desire-belly-choose-penalty` (actor = opponent) to pick the penalty.
  *
  * Used by *Desire All for Thy Belly* (ba-16): "Reveal to yourself a number of
@@ -1821,7 +1821,7 @@ export interface RevealDeckChoosePenaltyEffect extends EffectBase {
  * GameState.revealedInstances}) and nothing more happens. Either way, every
  * revealed card except the one set aside is shuffled back into the deck.
  *
- * Resolved via a `great-secrets-choose-item` pending resolution (actor = the
+ * Resolved via a `reveal-choose` pending resolution (actor = the
  * deck owner) when at least one eligible item is revealed; resolves
  * synchronously (no pending resolution) when none is.
  */
@@ -1852,7 +1852,7 @@ export interface RevealDeckChooseSetAsideEffect extends EffectBase {
  *
  * The choice is mandatory once at least one candidate exists ("must
  * immediately attack") — mirrors `reveal-deck-choose-penalty`'s
- * `desire-belly-choose-card` mandatory, no-pass shape. With no eligible
+ * `reveal-choose` mandatory, no-pass shape. With no eligible
  * candidate the reveal fizzles and every revealed card is immediately
  * shuffled back to the top of the deck (no pending resolution).
  *

@@ -23,7 +23,7 @@
  * |---|-----------------------------------------------------|-------------|----------------------------------------------|
  * | 1 | Play from hand as an untargeted hazard short        | IMPLEMENTED | generic play-hazards fallthrough             |
  * | 2 | Reveal up to 4 random opponent discard cards        | IMPLEMENTED | shuffle(pile) → revealInstances (up to 4)    |
- * | 3 | Offer only non-unique revealed cards for removal    | IMPLEMENTED | reveal-remove-from-discard pending           |
+ * | 3 | Offer only non-unique revealed cards for removal    | IMPLEMENTED | reveal-choose pending (out-of-play)          |
  * | 4 | Unique cards / sites are never removable            | IMPLEMENTED | unique !== true && !isSiteCard filter        |
  * | 5 | Remove chosen card from play (out-of-play pile)     | IMPLEMENTED | discard → outOfPlayPile on resolution        |
  * | 6 | "You may" — declining removes nothing               | IMPLEMENTED | pass path on the pending resolution          |
@@ -93,16 +93,16 @@ function playAware(state: GameState): GameState {
   return resolveChain(dispatch(state, play!.action));
 }
 
-/** The pending reveal-remove-from-discard resolution, if any. */
+/** The pending reveal-choose resolution, if any. */
 function removePending(state: GameState) {
-  return state.pendingResolutions.find(r => r.kind.type === 'reveal-remove-from-discard');
+  return state.pendingResolutions.find(r => r.kind.type === 'reveal-choose');
 }
 
 /** The instance ids offered for removal by the pending resolution (empty if none). */
 function removableIds(state: GameState): CardInstanceId[] {
   const pending = removePending(state);
-  if (!pending || pending.kind.type !== 'reveal-remove-from-discard') return [];
-  return [...pending.kind.removableInstanceIds];
+  if (!pending || pending.kind.type !== 'reveal-choose') return [];
+  return [...pending.kind.eligibleInstanceIds];
 }
 
 describe('Aware of their Ways (dm-46)', () => {
