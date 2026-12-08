@@ -2445,14 +2445,33 @@ export interface ActiveConstraint {
       }
     | {
         /**
-         * Many Turns and Doublings: the hazard limit for the target
-         * company is modified by {@link value}. Applied after the base
-         * limit calculation in `computeHazardLimit`. The "no minimum"
-         * clause means the limit may drop below the standard floor of 2.
+         * A hazard-limit adjustment for the target company: Many Turns and
+         * Doublings, Dragon "At Home" discards, Power Built by Waiting taps,
+         * and — via the optional fields — the path-dependent family:
+         *
+         * - {@link perRegionType}: Fair Sailing (tw-232), the "Fair Travels
+         *   in X" and "Lost in X" families (tw-51/le-118): {@link value} is
+         *   applied once per region of that type in the resolved site path.
+         * - {@link whenDestinationRegionIn}: Anduin River (tw-191) and the
+         *   "mountain-crossing" family's no-tap mode: {@link value} is
+         *   applied once, only when the destination site's region is listed.
+         *
+         * Constraints present at reveal are folded into the snapshot by
+         * `snapshotHazardLimit` (mh-steps.ts); ones added later are read live
+         * by `effectiveHazardLimit` (hazard-limit.ts). Both evaluate it
+         * through `hazardLimitModifierDelta` and `applyFlooredHazardLimitDelta`.
+         * Without {@link floor} the limit may drop below the standard floor
+         * of 2 ("no minimum").
          */
         readonly type: 'hazard-limit-modifier';
-        /** The adjustment to the hazard limit (negative to decrease). */
+        /** The adjustment to the hazard limit (negative to decrease); per matching region when {@link perRegionType} is set. */
         readonly value: number;
+        /** A reduction never takes the limit below this, and never raises a limit already below it ("to a minimum of two"). */
+        readonly floor?: number;
+        /** Apply {@link value} once per region of this type in the company's resolved site path. */
+        readonly perRegionType?: import('./common.js').RegionType;
+        /** Apply {@link value} only when the company's destination site lies in one of these named regions. */
+        readonly whenDestinationRegionIn?: readonly string[];
       }
     | {
         /**
@@ -2475,8 +2494,8 @@ export interface ActiveConstraint {
          * [{d}] in its site path, its hazard limit is doubled until the end
          * of the turn." A hazard short-event played during the target
          * company's own movement/hazard phase, once the site path is already
-         * resolved (unlike `hazard-limit-region-count`/`hazard-limit-modifier`,
-         * which are added before `set-hazard-limit` runs). Applied in
+         * resolved (unlike most `hazard-limit-modifier` constraints, which are
+         * added before `set-hazard-limit` runs). Applied in
          * `effectiveHazardLimit` (hazard-limit.ts) as a multiplier over the
          * sum of `hazardLimitAtReveal` and every additive modifier, so it
          * doubles whatever the company's live limit already is rather than
@@ -2485,53 +2504,6 @@ export interface ActiveConstraint {
         readonly type: 'hazard-limit-multiplier';
         /** Factor the hazard limit is multiplied by (2 for "doubled"). */
         readonly value: number;
-      }
-    | {
-        /**
-         * Fair Sailing (tw-232) and the "Fair Travels in X" family: the
-         * hazard limit for the target company decreases by {@link perCount}
-         * for every region of {@link regionType} in its resolved site path,
-         * floored at {@link floor} ("to a minimum of two"). Added by an
-         * end-of-organization-phase resource short-event targeting a
-         * company that has declared movement (`company.moving`); the
-         * region-type count is only known once the company's site path is
-         * resolved during its own movement/hazard phase, so — unlike
-         * `hazard-limit-modifier` — this kind is read directly from
-         * `snapshotHazardLimit` (mh-steps.ts) against the resolved path
-         * rather than applied as a flat delta at play time.
-         */
-        readonly type: 'hazard-limit-region-count';
-        /** Region type counted in the company's resolved site path. */
-        readonly regionType: import('./common.js').RegionType;
-        /** Amount added to the hazard limit per matching region (negative to decrease). */
-        readonly perCount: number;
-        /** Floor the hazard limit is never reduced below by this constraint. */
-        readonly floor: number;
-      }
-    | {
-        /**
-         * Fair Sailing's named-region sibling: Anduin River (tw-191) and the
-         * "mountain-crossing" family (Ash Mountains tw-194, Misty Mountains
-         * tw-284, Mountains of Shadow tw-287, White Mountains tw-359) — "if the
-         * site moved to is in one of the regions listed above, the hazard limit
-         * is reduced by two (to a minimum of two)". Unlike
-         * `hazard-limit-region-count` (counts a region *type* across the whole
-         * path), this fires **once** — a flat {@link value} — when the
-         * company's final destination region *name* (last entry of the resolved
-         * site path, or the destination site's region for starter movement) is
-         * among {@link regionNames}. Read directly from `snapshotHazardLimit`
-         * (mh-steps.ts) once the destination is known, mirroring
-         * `hazard-limit-region-count`'s deferred-check timing. Added by the
-         * card's no-tap ("alternatively") mode — mutually exclusive with
-         * `region-adjacency-shortcut`, added by its ranger-tap mode.
-         */
-        readonly type: 'hazard-limit-region-name-match';
-        /** Region names that trigger the reduction when the company's destination lies within one. */
-        readonly regionNames: readonly string[];
-        /** The hazard-limit adjustment applied once when matched (negative to decrease). */
-        readonly value: number;
-        /** Floor the hazard limit is never reduced below by this constraint. */
-        readonly floor: number;
       }
     | {
         /**

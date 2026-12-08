@@ -11861,7 +11861,7 @@ Site→End-of-Turn transition (`reducer-site.ts` `endSitePhase`):
   crossing is treated as, in order (e.g. `["wilderness", "wilderness",
   "wilderness"]` for Forod's printed `[{w} {w} {w}]`). `mh-steps.ts`'s
   `declare-path` handler sets `resolvedSitePath` to it, so hazard-creature
-  keying, `hazard-limit-region-count` and `ahunt-attack` type-matching see the
+  keying, `perRegionType` hazard-limit modifiers and `ahunt-attack` type-matching see the
   crossing as if it traversed those regions. Without it no region path is
   traversed, so only site-keyed hazard creatures match.
 - `crossingHazardLimitDelta` / `crossingHazardLimitFloor` (`number`) — the flat
@@ -13531,8 +13531,8 @@ slots by incrementing `hazardsPlayedThisCompany`.
 Pair with `play-flag: "no-auto-untap"` to prevent the card from being
 automatically untapped during the controller's untap phase.
 
-Implementation: `legal-actions/movement-hazard.ts` `tapHazardCardForLimitActions`;
-`reducer-movement-hazard.ts` `handleTapHazardCardForLimit` /
+Implementation: `legal-actions/movement-hazard.ts` `inPlayHazardLimitAbilityActions`;
+`mh-hazard-play.ts` `handleTapHazardCardForLimit` /
 `handlePayHazardLimitToUntapCard`.
 
 Used by *Power Built by Waiting* (as-34):
@@ -13559,11 +13559,11 @@ the reducer discards the card (a routine discard that does **not** break the
 Dragon manifestation chain) and adds a `hazard-limit-modifier` constraint scoped
 to the target company's current M/H phase.
 
-Implementation: `legal-actions/movement-hazard.ts` `discardForHazardLimitActions`;
+Implementation: `legal-actions/movement-hazard.ts` `inPlayHazardLimitAbilityActions`;
 `mh-hazard-play.ts` `handleDiscardCardForHazardLimit`.
 
-Used by the 9 Dragon "At Home" permanent-events (METD §4), e.g. *Daelomin at
-Home* (td-11):
+Used by *Daelomin at Home* (td-11), the only Dragon "At Home" permanent-event
+(METD §4) currently carrying it:
 
 ```json
 { "type": "discard-for-hazard-limit", "value": 2 }
@@ -19843,7 +19843,7 @@ is reduced by N."
   (`race`/`strikes`/`prowess`, taken from the same generic `race`/`strikes`/
   `prowess` `add-constraint` fields other kinds already use), and
   `hazardLimitReduction` (`value`/`floor`, from the generic `value`/`floor`
-  fields `hazard-limit-region-count` uses). Built in `reducer-events.ts`'s
+  fields `hazard-limit-modifier` uses). Built in `reducer-events.ts`'s
   `add-constraint` switch.
 - **Path-finding widening** — `companyRegionShortcutPairs`
   (`legal-actions/movement-hazard.ts`) finds an active `region-shortcut`
@@ -19871,8 +19871,8 @@ is reduced by N."
   (`legal-actions/movement-hazard.ts`), exactly like `order-effects`.
 - **"Alternatively" hazard-limit reduction** — if the shortcut was *not* used
   for this move, the constraint survives into `snapshotHazardLimit`
-  (`mh-steps.ts`), which applies `hazardLimitReduction` (floored, same
-  never-raise-to-floor semantics as `hazard-limit-region-count`) when the
+  (`mh-steps.ts`), which applies `hazardLimitReduction` (floored by the
+  shared `applyFlooredHazardLimitDelta`, never-raise-to-floor) when the
   company's resolved destination region (the last entry of its site path) is
   one of the constraint's named regions. Because firing the attack removes
   the constraint first, the two payoffs are mutually exclusive on a single
@@ -21319,3 +21319,41 @@ second copy on the same target ("Cannot be duplicated on a given Dragon").
   site of the same name).
 - `storable-at` `requiresInverted` / `requiresTapped` also apply to cards borne
   by a character.
+
+### 95. `add-constraint` `hazard-limit-modifier` (Fair Sailing, Anduin River)
+
+A company-bound hazard-limit adjustment. Besides the flat form (Many Turns and
+Doublings, Dragon "At Home" discards, Power Built by Waiting), it takes an
+optional floor and at most one path condition:
+
+| Field | Required | Description |
+|-------|----------|-------------|
+| `value` | yes | Hazard-limit delta (negative to decrease); per matching region with `regionType`. |
+| `floor` | no | A reduction never takes the limit below this, and never raises a limit already at or below it ("to a minimum of two"). |
+| `regionType` | no | Apply `value` once per region of this type in the company's resolved site path (stored as `perRegionType`). |
+| `regionNames` | no | Apply `value` once, only if the destination site's region is listed (stored as `whenDestinationRegionIn`). |
+
+```json
+{ "type": "add-constraint", "constraint": "hazard-limit-modifier", "scope": "turn",
+  "regionType": "coastal", "value": -1, "floor": 2 }
+```
+
+```json
+{ "type": "add-constraint", "constraint": "hazard-limit-modifier", "scope": "turn",
+  "regionNames": ["Rohan", "Dagorlad", "Anórien", "Ithilien", "Lebennin", "Harondor"],
+  "value": -2, "floor": 2 }
+```
+
+A constraint present when the site is revealed is folded into the snapshot by
+`snapshotHazardLimit` (`mh-steps.ts`; unfloored modifiers first, floored ones
+after so their floor governs); one added later is read live by
+`effectiveHazardLimit` (`hazard-limit.ts`). Both evaluate it through
+`hazardLimitModifierDelta` and `applyFlooredHazardLimitDelta`; a modifier whose
+path condition does not match contributes nothing.
+
+Used by Fair Sailing (tw-232) and the "Fair Travels in X" family
+(`regionType`, negative), the "Lost in X" hazard short-events (tw-51, tw-54,
+tw-55, le-118: `regionType`, positive, played mid-M/H), and the no-tap
+"alternatively" mode of Anduin River (tw-191) and Misty Mountains (tw-284)
+(`regionNames`; the ranger-tap mode is `region-adjacency-shortcut`, chosen by
+the action shape in `reducer-events.ts`).

@@ -1868,12 +1868,6 @@ function applyOneConstraint(
     // `effectiveHazardLimit` (hazard-limit.ts) — no broad legal-action
     // filtering needed here.
     case 'hazard-limit-multiplier':
-    // Consulted directly by `snapshotHazardLimit` (mh-steps.ts) against the
-    // resolved site path — no broad legal-action filtering needed here.
-    case 'hazard-limit-region-count':
-    // Consulted directly by `snapshotHazardLimit` (mh-steps.ts) against the
-    // destination site's region — no broad legal-action filtering needed here.
-    case 'hazard-limit-region-name-match':
     // Consulted directly by `planMovementActions` (organization-companies.ts)
     // and the M/H declare-path region-path search (movement-hazard.ts) via
     // `withExtraRegionAdjacency` — no broad legal-action filtering needed here.

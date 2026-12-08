@@ -32,6 +32,7 @@ import { logDetail } from './legal-actions/log.js';
 import { resolveInstanceId } from '../types/state.js';
 import type { ReducerResult } from './reducer-utils.js';
 import { activeCompany, activeCompanyAt, makeCombatState, resolveAttackerChoosesDefenders, cardName, companyEffectiveSize, companyMovesUnderDeeps, clonePlayers, completeDeckExhaust, defById, getCardEffects, handleExchangeSideboard, hazardPlayer, isCardNameEffectCanceled, isCovertCompany, playerById, regionTypeCounts, startDeckExhaust, toCardInstance, updateCharacter, updatePlayer, roll2d6, diceRollEffect, attachedFactionDef, factionPlayableRegionsAndAdjacent, findCardEffect , inPlayEffects } from './reducer-utils.js';
+import { applyFlooredHazardLimitDelta, destinationRegionName, hazardLimitModifierDelta } from './hazard-limit.js';
 import { normalAttackOverride } from './normal-attack-override.js';
 import { enqueueResolution, removeConstraint } from './pending.js';
 import { resolveAdjacency, cavernsUnchokedAdjacencyRoll, breachTheHoldSurfaceRoll, balrogOutHeSprangRegionAllowance, dynamicUnderDeepsAdjacencyRoll, collectPassiveMovementBonus } from './legal-actions/organization-companies.js';
@@ -1085,7 +1086,7 @@ export function buildCompanyHazardContext(
  *
  * `pathNames` are the region names of the company's declared movement path.
  * `pathRegionTypes` are the region *types* of that same path (Fair Sailing
- * tw-232's `hazard-limit-region-count` constraint counts occurrences of a
+ * tw-232's `perRegionType` hazard-limit modifier counts occurrences of a
  * given type). `declaredMovementType` is the movement type just declared
  * (the ba-37 movement-restriction reduction applies only to region movement).
  * All three are threaded in from the caller's `MovementHazardPhaseState`
@@ -1118,69 +1119,27 @@ export function snapshotHazardLimit(
     limit = halved;
   }
 
+  // hazard-limit-modifier constraints bound to this company. Unfloored ones
+  // (Many Turns and Doublings, …) apply first; floored ones after, so their
+  // floor governs. Path-dependent modifiers are evaluated by
+  // `hazardLimitModifierDelta`: `perRegionType` counts a region type in the
+  // resolved site path (Fair Sailing tw-232, the "Fair Travels in X" family),
+  // `whenDestinationRegionIn` applies once when the destination site's named
+  // region is listed (Anduin River tw-191 and the "mountain-crossing" family's
+  // no-tap mode). A modifier whose condition does not match is not folded in.
+  const destRegionName = destinationRegionName(state.cardPool, company);
   const preRevealConstraintIds: string[] = [];
-  for (const constraint of state.activeConstraints) {
-    if (constraint.kind.type === 'hazard-limit-modifier'
-        && constraint.target.kind === 'company'
-        && constraint.target.companyId === company.id) {
-      const prev = limit;
-      limit += constraint.kind.value;
-      preRevealConstraintIds.push(constraint.id);
-      logDetail(`Hazard limit modified by ${constraint.kind.value} (${constraint.sourceDefinitionId as string}): ${prev} → ${limit}`);
-    }
-  }
-
-  // hazard-limit-region-count constraints (Fair Sailing tw-232 and the "Fair
-  // Travels in X" family): the hazard limit decreases by `perCount` for every
-  // region of `regionType` in the company's resolved site path, floored (a
-  // limit already at or below the floor is left unchanged — the constraint
-  // only ever decreases, never raises to the floor).
-  for (const constraint of state.activeConstraints) {
-    if (constraint.kind.type !== 'hazard-limit-region-count'
-        || constraint.target.kind !== 'company'
-        || constraint.target.companyId !== company.id) continue;
-    const { regionType, perCount, floor } = constraint.kind;
-    const count = regionTypesForCount.filter(rt => rt === regionType).length;
-    if (count === 0) continue;
+  const modifiers = state.activeConstraints.flatMap(c =>
+    c.kind.type === 'hazard-limit-modifier' && c.target.kind === 'company' && c.target.companyId === company.id
+      ? [{ id: c.id, source: c.sourceDefinitionId, kind: c.kind }] : []);
+  modifiers.sort((x, y) => Number(x.kind.floor !== undefined) - Number(y.kind.floor !== undefined));
+  for (const { id, source, kind } of modifiers) {
+    const delta = hazardLimitModifierDelta(kind, regionTypesForCount, destRegionName);
+    if (delta === null) continue;
     const prev = limit;
-    let next = limit + perCount * count;
-    if (perCount < 0 && next < floor) {
-      next = Math.min(prev, floor);
-    }
-    limit = next;
-    preRevealConstraintIds.push(constraint.id);
-    logDetail(`Hazard limit modified by ${perCount * count} (${count}x ${regionType}, ${constraint.sourceDefinitionId as string}, floor ${floor}): ${prev} → ${limit}`);
-  }
-
-  // hazard-limit-region-name-match constraints (Anduin River tw-191 and the
-  // "mountain-crossing" family, the "alternatively" no-tap mode): a flat,
-  // one-time reduction when the company's destination site's *named* region
-  // (its static `region` field, so this reads correctly regardless of
-  // starter/region/Under-deeps movement type) is one of the constraint's
-  // listed regions ("if the site moved to is in one of the regions listed
-  // above"), floored the same way as `hazard-limit-region-count`.
-  if (company.destinationSite) {
-    const destDefForRegionMatch = defById(state, company.destinationSite.definitionId);
-    const destRegionName = destDefForRegionMatch && isSiteCard(destDefForRegionMatch)
-      ? destDefForRegionMatch.region
-      : undefined;
-    if (destRegionName) {
-      for (const constraint of state.activeConstraints) {
-        if (constraint.kind.type !== 'hazard-limit-region-name-match'
-            || constraint.target.kind !== 'company'
-            || constraint.target.companyId !== company.id) continue;
-        const { regionNames, value, floor } = constraint.kind;
-        if (!regionNames.includes(destRegionName)) continue;
-        const prev = limit;
-        let next = limit + value;
-        if (value < 0 && next < floor) {
-          next = Math.min(prev, floor);
-        }
-        limit = next;
-        preRevealConstraintIds.push(constraint.id);
-        logDetail(`Hazard limit modified by ${value} (destination region ${destRegionName} matches ${constraint.sourceDefinitionId as string}, floor ${floor}): ${prev} → ${limit}`);
-      }
-    }
+    limit = applyFlooredHazardLimitDelta(limit, delta, kind.floor);
+    preRevealConstraintIds.push(id);
+    logDetail(`Hazard limit modified by ${delta} (${source as string}${kind.floor !== undefined ? `, floor ${kind.floor}` : ''}): ${prev} → ${limit}`);
   }
 
   // region-shortcut constraints (Ash Mountains tw-194 and its "movement
@@ -1191,26 +1150,17 @@ export function snapshotHazardLimit(
   // "alternatively" clause applies if the company's resolved destination
   // region (the last entry of its site path) is one of the constraint's
   // named regions.
-  {
-    const destinationRegion = regionNames[regionNames.length - 1];
-    if (destinationRegion) {
-      for (const constraint of state.activeConstraints) {
-        if (constraint.kind.type !== 'region-shortcut'
-            || constraint.target.kind !== 'company'
-            || constraint.target.companyId !== company.id) continue;
-        const { pairs, hazardLimitReduction } = constraint.kind;
-        const namedRegions = new Set(pairs.flat());
-        if (!namedRegions.has(destinationRegion)) continue;
-        const prev = limit;
-        let next = limit + hazardLimitReduction.value;
-        if (hazardLimitReduction.value < 0 && next < hazardLimitReduction.floor) {
-          next = Math.min(prev, hazardLimitReduction.floor);
-        }
-        limit = next;
-        preRevealConstraintIds.push(constraint.id);
-        logDetail(`Hazard limit modified by ${hazardLimitReduction.value} (region-shortcut destination ${destinationRegion}, ${constraint.sourceDefinitionId as string}, floor ${hazardLimitReduction.floor}): ${prev} → ${limit}`);
-      }
-    }
+  const destinationRegion = regionNames[regionNames.length - 1];
+  for (const constraint of state.activeConstraints) {
+    if (constraint.kind.type !== 'region-shortcut'
+        || constraint.target.kind !== 'company'
+        || constraint.target.companyId !== company.id) continue;
+    const { pairs, hazardLimitReduction: { value, floor } } = constraint.kind;
+    if (!destinationRegion || !pairs.flat().includes(destinationRegion)) continue;
+    const prev = limit;
+    limit = applyFlooredHazardLimitDelta(limit, value, floor);
+    preRevealConstraintIds.push(constraint.id);
+    logDetail(`Hazard limit modified by ${value} (region-shortcut destination ${destinationRegion}, ${constraint.sourceDefinitionId as string}, floor ${floor}): ${prev} → ${limit}`);
   }
 
   // Apply site-rule hazard-limit-modifier from the destination site's effects.
@@ -1249,11 +1199,7 @@ export function snapshotHazardLimit(
       }
       if (eff.when && !matchesContext(eff.when, envContext)) continue;
       const prev = limit;
-      let next = limit + eff.value;
-      if (eff.value < 0 && eff.floor !== undefined && next < eff.floor) {
-        next = Math.min(prev, eff.floor);
-      }
-      limit = next;
+      limit = applyFlooredHazardLimitDelta(limit, eff.value, eff.floor);
       logDetail(`Hazard limit modified by ${eff.value} (${def.name}${eff.floor !== undefined ? `, floor ${eff.floor}` : ''}): ${prev} → ${limit}`);
     }
   }
@@ -1298,19 +1244,6 @@ export function snapshotHazardLimit(
   logDetail(`Hazard limit at reveal: ${limit}`);
   return { limit, preRevealConstraintIds };
 }
-
-/**
- * The company's running hazard limit at any point during its M/H phase.
- *
- * Equals the at-reveal snapshot ({@link MovementHazardPhaseState.hazardLimitAtReveal})
- * plus any `hazard-limit-modifier` constraints introduced *after* the
- * snapshot. Pre-reveal constraints are skipped because their value is
- * already folded into the snapshot.
- *
- * Per METD §5, post-reveal modifiers take effect for future hazard plays
- * in resolution order; they do not retroactively cancel hazards already
- * announced.
- */
 
 /**
  * True when `player` (the moving/defending player) controls an in-play card
