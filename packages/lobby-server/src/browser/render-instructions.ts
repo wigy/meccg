@@ -49,36 +49,266 @@ function clearTier(id: string): HTMLElement | null {
   return el;
 }
 
+/** Name of the card behind instance `id`, if this client can resolve it. */
+function cardNameOf(id: CardInstanceId): string | undefined {
+  const defId = appState.lastInstanceLookup(id);
+  return defId ? cardPool[defId as string]?.name : undefined;
+}
+
+/** Name of the card behind instance `id`, falling back to the raw id. */
+function instanceName(id: CardInstanceId): string {
+  return cardNameOf(id) ?? (id as string);
+}
+
+/** Name of card definition `defId`, falling back to the raw id. */
+function definitionName(defId: string): string {
+  return cardPool[defId]?.name ?? defId;
+}
+
+/** Hide both the bottom-tier pass button and the "Waiting…" indicator. */
+function hidePassAndWaiting(btn: HTMLElement, waitingEl: HTMLElement | null): void {
+  btn.classList.add('hidden');
+  waitingEl?.classList.add('hidden');
+}
+
+/** Append an `enter-site-btn`-styled button sending `action` to `tier`. */
+function appendChoiceButton(
+  tier: HTMLElement | null,
+  className: string,
+  label: string,
+  action: GameAction,
+  onAction: (action: GameAction) => void,
+): HTMLButtonElement {
+  const choiceBtn = document.createElement('button');
+  choiceBtn.className = `enter-site-btn ${className}`;
+  choiceBtn.textContent = label;
+  choiceBtn.onclick = () => onAction(action);
+  tier?.appendChild(choiceBtn);
+  return choiceBtn;
+}
+
+/** The legal action variant with type `T`. */
+type ActionOf<T extends GameAction['type']> = Extract<GameAction, { type: T }>;
+
 /**
- * Render one "Return <name>" button per viable
- * `select-return-to-hand-character` action (Unhappy Blows, as-42) into
- * `tier`. The selection is repeatable and has no safe default, so each
- * candidate gets its own button; the finalizing `pass` (offered once the
- * selected mind meets the threshold) is rendered by the ordinary bottom-tier
- * button. Returns true when at least one button was rendered.
+ * A choice rendered as in-phase-tier buttons: the action types it covers and
+ * how to render the viable actions of those types (in legal-action order).
  */
-function renderReturnToHandButtons(
+interface ChoiceEntry {
+  readonly types: readonly GameAction['type'][];
+  readonly render: (
+    actions: readonly GameAction[],
+    view: PlayerView,
+    onAction: (action: GameAction) => void,
+    tier: HTMLElement | null,
+  ) => void;
+}
+
+/**
+ * A {@link ChoiceEntry} rendering one button per viable action of `types`,
+ * labelled by `label` (and tooltipped by `title`, when given).
+ */
+function oneButtonPer<T extends GameAction['type']>(
+  types: readonly T[],
+  className: string,
+  label: (action: ActionOf<T>, view: PlayerView) => string,
+  title?: (action: ActionOf<T>) => string,
+): ChoiceEntry {
+  return {
+    types,
+    render: (actions, view, onAction, tier) => {
+      for (const action of actions) {
+        const typed = action as ActionOf<T>;
+        const choiceBtn = appendChoiceButton(tier, className, label(typed, view), action, onAction);
+        if (title) choiceBtn.title = title(typed);
+      }
+    },
+  };
+}
+
+/**
+ * Render `entry` from the viable legal actions of its types into `tier`.
+ * Returns true when at least one such action exists.
+ */
+function renderChoice(
+  entry: ChoiceEntry,
   view: PlayerView,
   onAction: (action: GameAction) => void,
   tier: HTMLElement | null,
 ): boolean {
-  let rendered = false;
-  for (const ea of view.legalActions) {
-    const selectAction = ea.action;
-    if (!ea.viable || selectAction.type !== 'select-return-to-hand-character') continue;
-    const defId = appState.lastInstanceLookup(selectAction.characterInstanceId);
-    const def = defId ? cardPool[defId as string] : undefined;
-    const mind = view.self.characters[selectAction.characterInstanceId]?.effectiveStats.mind
-      ?? (def && 'mind' in def ? def.mind : null);
-    const returnBtn = document.createElement('button');
-    returnBtn.className = 'enter-site-btn return-to-hand-select-btn';
-    returnBtn.textContent = `Return ${def?.name ?? selectAction.characterInstanceId as string}${mind !== null && mind !== undefined ? ` (mind ${mind})` : ''}`;
-    returnBtn.onclick = () => onAction(selectAction);
-    tier?.appendChild(returnBtn);
-    rendered = true;
-  }
-  return rendered;
+  const actions = view.legalActions
+    .filter(ea => ea.viable && entry.types.includes(ea.action.type))
+    .map(ea => ea.action);
+  if (actions.length === 0) return false;
+  entry.render(actions, view, onAction, tier);
+  return true;
 }
+
+/**
+ * Unhappy Blows (as-42): the company's owner must pick characters to return
+ * to hand until their combined mind meets the rolled threshold
+ * (`select-return-to-hand-character`, repeatable, no safe default), so each
+ * candidate gets its own "Return <name>" button. The finalizing `pass`
+ * (offered once the selected mind meets the threshold) is rendered by the
+ * ordinary bottom-tier button. Bug report b8875b817a1ce939 (game
+ * mvry8ilh-e14ten, seq 2029): "ai opponent played Unhappy blows, now game
+ * frozen, no options for me to perform".
+ */
+const RETURN_TO_HAND_CHOICE = oneButtonPer(['select-return-to-hand-character'], 'return-to-hand-select-btn', (action, view) => {
+  const defId = appState.lastInstanceLookup(action.characterInstanceId);
+  const def = defId ? cardPool[defId as string] : undefined;
+  const mind = view.self.characters[action.characterInstanceId]?.effectiveStats.mind
+    ?? (def && 'mind' in def ? def.mind : null);
+  return `Return ${def?.name ?? action.characterInstanceId as string}${mind !== null && mind !== undefined ? ` (mind ${mind})` : ''}`;
+});
+
+/**
+ * Mirror of Galadriel (tw-282): after looking at the opponent's hand, the
+ * card-player may choose to look at the top of their own or the opponent's
+ * play deck (`choose-peek-deck`), or decline via the ordinary `pass`. Because
+ * declining is always viable, `pass` becomes the primary button on its own;
+ * these buttons sit alongside it. Bug report 76f10a4472a2479f (game
+ * mud1o3t3-9noe2r, seq 796): "The only option the UI provided was to pass."
+ */
+const PEEK_DECK_CHOICE = oneButtonPer(['choose-peek-deck'], 'peek-deck-choice-btn',
+  action => action.deckOwner === 'self' ? 'Look at Own Deck' : "Look at Opponent's Deck");
+
+/**
+ * Mandatory choices with no safe default, tried in order while no pass-like
+ * action is viable: the first one with a viable action is rendered and the
+ * pass button and waiting indicator are hidden. Each is absent from the
+ * pass-like whitelist on purpose, and each once left the panel with no
+ * control at all (bug report ids per entry).
+ */
+const NO_PASS_CHOICES: readonly ChoiceEntry[] = [
+  // Wizard's Test (tw-365): two rolls, then the player picks which total the
+  // ring's test uses.
+  oneButtonPer(['choose-gold-ring-test-roll'], 'gold-ring-choice-btn',
+    action => `Use ${action.rollTotal}`, action => action.explanation),
+  // The Great Hunt (wh-91): the controller picks which opponent pile reveals.
+  oneButtonPer(['choose-great-hunt-source'], 'great-hunt-choice-btn',
+    action => action.source === 'deck' ? 'Reveal Play Deck' : 'Reveal Discard Pile'),
+  // The Hunt (dm-143): name one hazard creature among the candidates. The
+  // action carries `definitionId`, so the label never resolves the creature
+  // through the (possibly redacted) view of the opponent's piles.
+  oneButtonPer(['choose-hunt-target'], 'hunt-target-choice-btn',
+    action => `Name ${definitionName(action.definitionId as string)}`),
+  {
+    // Riddling Talk (td-148): name any hazard card, blind (one action per
+    // distinct name — hundreds), so a datalist-backed text input replaces
+    // per-name buttons. Bug report ba0a081645567005 (game mxdv118k-mn4v96).
+    types: ['riddling-guess'],
+    render: (actions, _view, onAction, tier) => renderRiddlingGuessPicker(actions, tier, onAction),
+  },
+  // Forced discard of a victim-chosen card (`force-discard-card`): Echoes of
+  // the Song (wh-17), Rolled down to the Sea (wh-29). Bug report
+  // 362df0456e01aa75 (game mxahfra8-6uedrd, seq 594).
+  oneButtonPer(['force-discard-card'], 'force-discard-choice-btn',
+    action => `Discard ${instanceName(action.cardInstanceId)}`),
+  // Long Dark Reach (dm-70): pick the revealed creature that attacks — the
+  // mirror of The Hunt. Bug report 83d850ee4f0f258d (game mtrpvojh-cfw2na).
+  oneButtonPer(['choose-long-dark-reach-attacker'], 'long-dark-reach-choice-btn',
+    action => `Attack with ${definitionName(action.definitionId as string)}`),
+  // Desire All for Thy Belly (ba-16) step 1: show one revealed card from the
+  // opponent's deck. Bug report 4e5fcb4311a5da27 (game mwdm9yf5-0n2hrq).
+  oneButtonPer(['desire-choose-shown-card'], 'desire-show-card-btn',
+    action => `Show ${instanceName(action.cardInstanceId)}`),
+  // Desire All for Thy Belly (ba-16) step 2: the opponent picks the penalty.
+  oneButtonPer(['desire-choose-penalty'], 'desire-penalty-btn',
+    action => action.penalty === 'remove-from-game' ? 'Remove shown card from game' : 'Reduce hand size by one'),
+  // CoE 3.47 general-influence overflow: remove one of the named characters.
+  oneButtonPer(['influence-overflow-discard'], 'influence-overflow-discard-btn',
+    action => `Remove ${instanceName(action.characterInstanceId)}`),
+  RETURN_TO_HAND_CHOICE,
+  // Call of Home / Pilfer Anything Unwatched (tw-18, as-33): give a returned
+  // character's item to a company-mate, or leave it discarded. Bug report
+  // fee86d3b1b398160 (game mt90y8eu-u0ndem, seq 52).
+  oneButtonPer(['transfer-returned-item'], 'transfer-returned-item-btn',
+    action => action.itemInstanceId && action.targetCharacterId
+      ? `Give ${instanceName(action.itemInstanceId)} to ${instanceName(action.targetCharacterId)}`
+      : 'Leave Discarded'),
+  {
+    // Leaf Brooch (dm-171): save a forced-discarded item by discarding an
+    // offered substitute, or decline. Bug report 11322040de8c98af (game
+    // mtw1m0pg-7lp8hj, seq 787): "I cant go on after playing The one ring."
+    types: ['use-discard-substitute'],
+    render: (actions, _view, onAction, tier) => {
+      let declineItemName: string | undefined;
+      let declineAmbiguous = false;
+      let declineAction: GameAction | undefined;
+      for (const action of actions) {
+        if (action.type !== 'use-discard-substitute') continue;
+        if (!action.itemInstanceId) {
+          declineAction ??= action;
+          continue;
+        }
+        const itemName = cardNameOf(action.itemInstanceId);
+        if (declineItemName === undefined) declineItemName = itemName;
+        else if (declineItemName !== itemName) declineAmbiguous = true;
+        appendChoiceButton(tier, 'discard-substitute-choice-btn', `Save ${itemName ?? action.itemInstanceId as string}`, action, onAction);
+      }
+      if (declineAction) {
+        const label = !declineAmbiguous && declineItemName ? `Discard ${declineItemName}` : 'Decline Substitute';
+        appendChoiceButton(tier, 'discard-substitute-choice-btn', label, declineAction, onAction);
+      }
+    },
+  },
+  {
+    // Elf-song (tw-223): each character at a Haven may remove one corruption
+    // card; the decline button goes last. Bug report 31c41fd957ebe4c4 (game
+    // mufvkgk8-f5s9w4, seq 538).
+    types: ['remove-corruption-offer'],
+    render: (actions, _view, onAction, tier) => {
+      let declineAction: GameAction | undefined;
+      for (const action of actions) {
+        if (action.type !== 'remove-corruption-offer') continue;
+        if (!action.corruptionInstanceId) {
+          declineAction = action;
+          continue;
+        }
+        appendChoiceButton(tier, 'corruption-offer-choice-btn', `Remove ${instanceName(action.corruptionInstanceId)}`, action, onAction);
+      }
+      if (declineAction) appendChoiceButton(tier, 'corruption-offer-choice-btn', 'Keep Corruption', declineAction, onAction);
+    },
+  },
+  // The Windlord Found Me (dm-164): search a pile for a Wizard, or skip.
+  // Bug report f0ce310d1b10f47f (game mvckr9fe-clofvk, seq 393).
+  oneButtonPer(['play-wizard-from-search', 'skip-wizard-search'], 'wizard-search-choice-btn',
+    action => action.type === 'play-wizard-from-search'
+      ? `Play ${definitionName(action.wizardDefinitionId as string)} from ${action.source === 'play-deck' ? 'Play Deck' : 'Discard Pile'}`
+      : 'Skip Wizard Search'),
+  {
+    // Gems of Arda (dm-170): tap a company character to play an item onto
+    // him, or decline via `pass`.
+    types: ['play-store-item-offer'],
+    render: (actions, view, onAction, tier) => {
+      for (const action of actions) {
+        if (action.type !== 'play-store-item-offer') continue;
+        const pile = action.source === 'hand' ? 'hand' : 'discard pile';
+        appendChoiceButton(tier, 'store-item-play-choice-btn', `Tap ${instanceName(action.characterId)}: play ${instanceName(action.cardInstanceId)} from ${pile}`, action, onAction);
+      }
+      const decline = view.legalActions.find(ea => ea.viable && ea.action.type === 'pass');
+      if (decline) appendChoiceButton(tier, 'store-item-play-choice-btn', 'Decline', decline.action, onAction);
+    },
+  },
+  {
+    // Chance of Being Lost (dm-49): the hazard player picks the replacement
+    // site. Copies of one site are interchangeable, so each distinct
+    // definition gets one button. Bug report 15140d0e02b8ae3d (game
+    // mw3njyc8-tovajp, seq 157).
+    types: ['swap-new-site-choice'],
+    render: (actions, _view, onAction, tier) => {
+      const offeredSites = new Set<string>();
+      for (const action of actions) {
+        if (action.type !== 'swap-new-site-choice') continue;
+        const siteKey = (appState.lastInstanceLookup(action.replacementSiteInstanceId) ?? action.replacementSiteInstanceId) as string;
+        if (offeredSites.has(siteKey)) continue;
+        offeredSites.add(siteKey);
+        appendChoiceButton(tier, 'swap-new-site-choice-btn', action.explanation, action, onAction);
+      }
+    },
+  },
+];
 
 /** Player-facing name of the pile a `tap-take-item` action takes its item from. */
 const TAP_TAKE_SOURCE_LABELS: Readonly<Record<TapTakeItemAction['source'], string>> = {
@@ -106,15 +336,11 @@ function renderTapTakeItemButtons(
   onAction: (action: GameAction) => void,
   tier: HTMLElement | null,
 ): void {
-  const nameOf = (id: CardInstanceId): string | undefined => {
-    const defId = appState.lastInstanceLookup(id);
-    return defId ? cardPool[defId as string]?.name : undefined;
-  };
   const groups = new Map<string, { label: string; byCharacter: Map<string, TapTakeItemAction> }>();
   for (const ea of view.legalActions) {
     const action = ea.action;
     if (!ea.viable || action.type !== 'tap-take-item') continue;
-    const itemName = nameOf(action.cardInstanceId) ?? 'item';
+    const itemName = cardNameOf(action.cardInstanceId) ?? 'item';
     const key = `${itemName}|${action.source}`;
     const group = groups.get(key) ?? { label: `Take ${itemName} (${TAP_TAKE_SOURCE_LABELS[action.source]})`, byCharacter: new Map<string, TapTakeItemAction>() };
     if (!group.byCharacter.has(action.characterId as string)) group.byCharacter.set(action.characterId as string, action);
@@ -131,7 +357,7 @@ function renderTapTakeItemButtons(
         return;
       }
       showTooltipMenu(takeBtn, actions.map(action => ({
-        label: `${nameOf(action.characterId) ?? (action.characterId as string)} taps`,
+        label: `${instanceName(action.characterId)} taps`,
         onClick: () => onAction(action),
       })), { placement: 'over' });
     };
@@ -154,8 +380,7 @@ export function renderPassButton(view: PlayerView, onAction: (action: GameAction
   // Spectators never act: hide both the pass button and the "Waiting…" box
   // (which would otherwise show permanently, since they have no legal actions).
   if (appState.spectating) {
-    btn.classList.add('hidden');
-    document.getElementById('waiting-indicator')?.classList.add('hidden');
+    hidePassAndWaiting(btn, document.getElementById('waiting-indicator'));
     return;
   }
 
@@ -174,12 +399,8 @@ export function renderPassButton(view: PlayerView, onAction: (action: GameAction
       specialBtn.className = 'special-action-btn';
       specialBtn.textContent = 'Special ▾';
       specialBtn.onclick = () => {
-        const resolveName = (id: CardInstanceId): string | undefined => {
-          const defId = appState.lastInstanceLookup(id);
-          return defId ? cardPool[defId as string]?.name : undefined;
-        };
         const resolveCompanyName = ownCompanyNameResolver(view, cardPool);
-        showTooltipMenu(specialBtn, buildGrantedActionMenuItems(grantedActions, onAction, resolveName, resolveCompanyName), { placement: 'over' });
+        showTooltipMenu(specialBtn, buildGrantedActionMenuItems(grantedActions, onAction, cardNameOf, resolveCompanyName), { placement: 'over' });
       };
       specialTier.appendChild(specialBtn);
     }
@@ -216,445 +437,17 @@ export function renderPassButton(view: PlayerView, onAction: (action: GameAction
   const passAction = passEval?.action;
   const waitingEl = document.getElementById('waiting-indicator');
   if (!passAction) {
-    // Wizard's Test (tw-365) makes two rolls, then the player chooses which
-    // rolled total the ring's test uses — `choose-gold-ring-test-roll` has no
-    // "default" pick (like the Free Council corruption-check case below), so
-    // it is deliberately absent from the pass-like whitelist above rather
-    // than having the generic button silently grab one option. Render one
-    // button per rolled total instead of hiding the whole panel.
-    const chooseTotalEvals = view.legalActions.filter(ea => ea.viable && ea.action.type === 'choose-gold-ring-test-roll');
-    if (chooseTotalEvals.length > 0) {
-      btn.classList.add('hidden');
-      waitingEl?.classList.add('hidden');
-      for (const ea of chooseTotalEvals) {
-        const chooseAction = ea.action;
-        if (chooseAction.type !== 'choose-gold-ring-test-roll') continue;
-        const chooseBtn = document.createElement('button');
-        chooseBtn.className = 'enter-site-btn gold-ring-choice-btn';
-        chooseBtn.textContent = `Use ${chooseAction.rollTotal}`;
-        chooseBtn.title = chooseAction.explanation;
-        chooseBtn.onclick = () => onAction(chooseAction);
-        inPhaseTier?.appendChild(chooseBtn);
+    // Mandatory choices with no safe default pick are deliberately absent from
+    // the pass-like whitelist above. Without a dedicated control we would fall
+    // through to the "no pass action" case below, which hides both the pass
+    // button and the waiting indicator (a viable action *does* exist), leaving
+    // no visible control at all. Render the first matching choice instead; see
+    // NO_PASS_CHOICES for the per-card history.
+    for (const entry of NO_PASS_CHOICES) {
+      if (renderChoice(entry, view, onAction, inPhaseTier)) {
+        hidePassAndWaiting(btn, waitingEl);
+        return;
       }
-      return;
-    }
-
-    // The Great Hunt (wh-91): the controller chooses whether the opponent
-    // reveals from their play deck or discard pile (`choose-great-hunt-source`).
-    // Like the gold-ring choice above, there is no safe default pile to pick
-    // silently, so it is deliberately absent from the pass-like whitelist —
-    // render one button per offered pile instead of hiding the whole panel.
-    const greatHuntSourceEvals = view.legalActions.filter(ea => ea.viable && ea.action.type === 'choose-great-hunt-source');
-    if (greatHuntSourceEvals.length > 0) {
-      btn.classList.add('hidden');
-      waitingEl?.classList.add('hidden');
-      for (const ea of greatHuntSourceEvals) {
-        const chooseAction = ea.action;
-        if (chooseAction.type !== 'choose-great-hunt-source') continue;
-        const chooseBtn = document.createElement('button');
-        chooseBtn.className = 'enter-site-btn great-hunt-choice-btn';
-        chooseBtn.textContent = chooseAction.source === 'deck' ? 'Reveal Play Deck' : 'Reveal Discard Pile';
-        chooseBtn.onclick = () => onAction(chooseAction);
-        inPhaseTier?.appendChild(chooseBtn);
-      }
-      return;
-    }
-
-    // The Hunt (dm-143): the controller names one hazard-creature instance
-    // among the candidates `findHuntCandidates` found in the opponent's play
-    // deck/discard pile (`choose-hunt-target`). Like the two choices above,
-    // there is no safe default creature to name silently, so it is
-    // deliberately absent from the pass-like whitelist — render one button
-    // per named candidate instead of hiding the whole panel. The action
-    // carries `definitionId` directly (see `ChooseHuntTargetAction`), so the
-    // label never needs to resolve the creature's identity through the
-    // acting player's own (possibly still-redacted) view of the opponent's
-    // deck/discard pile.
-    const huntTargetEvals = view.legalActions.filter(ea => ea.viable && ea.action.type === 'choose-hunt-target');
-    if (huntTargetEvals.length > 0) {
-      btn.classList.add('hidden');
-      waitingEl?.classList.add('hidden');
-      for (const ea of huntTargetEvals) {
-        const chooseAction = ea.action;
-        if (chooseAction.type !== 'choose-hunt-target') continue;
-        const creatureName = cardPool[chooseAction.definitionId as string]?.name ?? chooseAction.definitionId as string;
-        const chooseBtn = document.createElement('button');
-        chooseBtn.className = 'enter-site-btn hunt-target-choice-btn';
-        chooseBtn.textContent = `Name ${creatureName}`;
-        chooseBtn.onclick = () => onAction(chooseAction);
-        inPhaseTier?.appendChild(chooseBtn);
-      }
-      return;
-    }
-
-    // Riddling Talk (td-148), after a successful riddling roll: the player
-    // names any hazard card, blind, hoping it is in the opponent's hand
-    // (`riddling-guess`, one action per distinct hazard name — hundreds of
-    // them). One button per name would flood the panel, so render a text
-    // input backed by a <datalist> of the offered names plus a "Name card"
-    // button that sends the action whose name matches the typed text. Bug
-    // report ba0a081645567005 (game mxdv118k-mn4v96, seq 233): neither this
-    // step nor the preceding `riddling-attempt` roll had any UI.
-    const riddlingGuessEvals = view.legalActions.filter(ea => ea.viable && ea.action.type === 'riddling-guess');
-    if (riddlingGuessEvals.length > 0) {
-      btn.classList.add('hidden');
-      waitingEl?.classList.add('hidden');
-      renderRiddlingGuessPicker(riddlingGuessEvals.map(ea => ea.action), inPhaseTier, onAction);
-      return;
-    }
-
-    // Forced discard of one card of the victim's choice (`force-discard-card`
-    // pending resolution): Echoes of the Song (wh-17) makes the opponent
-    // discard a stage card, Rolled down to the Sea (wh-29) a ring. The
-    // candidates may sit in hand, on a character, or in the general
-    // cards-in-play row, and no board affordance existed for any of them —
-    // the pass button hid and, since viable actions did exist, the
-    // "Waiting…" indicator was suppressed too, leaving no control on screen.
-    // Bug report 362df0456e01aa75 (game mxahfra8-6uedrd, seq 594): "When
-    // playing to remove Stage Card, we don't get anyway to remove one."
-    // There is no safe default card to discard, so render one button per
-    // candidate.
-    const forceDiscardEvals = view.legalActions.filter(ea => ea.viable && ea.action.type === 'force-discard-card');
-    if (forceDiscardEvals.length > 0) {
-      btn.classList.add('hidden');
-      waitingEl?.classList.add('hidden');
-      for (const ea of forceDiscardEvals) {
-        const discardAction = ea.action;
-        if (discardAction.type !== 'force-discard-card') continue;
-        const defId = appState.lastInstanceLookup(discardAction.cardInstanceId);
-        const cardName = (defId ? cardPool[defId as string]?.name : undefined) ?? discardAction.cardInstanceId as string;
-        const discardBtn = document.createElement('button');
-        discardBtn.className = 'enter-site-btn force-discard-choice-btn';
-        discardBtn.textContent = `Discard ${cardName}`;
-        discardBtn.onclick = () => onAction(discardAction);
-        inPhaseTier?.appendChild(discardBtn);
-      }
-      return;
-    }
-
-    // Long Dark Reach (dm-70): the card-player names one eligible creature
-    // revealed from the top of their own play deck to immediately attack the
-    // targeted company (`choose-long-dark-reach-attacker`). Mechanically the
-    // mirror of The Hunt above — same mandatory no-default choice, same
-    // `definitionId`-carrying action shape (`ChooseLongDarkReachAttackerAction`
-    // deliberately mirrors `ChooseHuntTargetAction`) — so it gets the same
-    // treatment: one button per eligible candidate instead of falling through
-    // to the "no pass action" branch below, which hides both the pass button
-    // and the waiting indicator (a viable action does exist) and leaves no
-    // visible control at all. Bug report 83d850ee4f0f258d (game
-    // mtrpvojh-cfw2na, seq 98): "revealed a dragon (Bairanax) I should be able
-    // to play, but clicking on it (or any other card) does nothing."
-    const longDarkReachEvals = view.legalActions.filter(ea => ea.viable && ea.action.type === 'choose-long-dark-reach-attacker');
-    if (longDarkReachEvals.length > 0) {
-      btn.classList.add('hidden');
-      waitingEl?.classList.add('hidden');
-      for (const ea of longDarkReachEvals) {
-        const chooseAction = ea.action;
-        if (chooseAction.type !== 'choose-long-dark-reach-attacker') continue;
-        const creatureName = cardPool[chooseAction.definitionId as string]?.name ?? chooseAction.definitionId as string;
-        const chooseBtn = document.createElement('button');
-        chooseBtn.className = 'enter-site-btn long-dark-reach-choice-btn';
-        chooseBtn.textContent = `Attack with ${creatureName}`;
-        chooseBtn.onclick = () => onAction(chooseAction);
-        inPhaseTier?.appendChild(chooseBtn);
-      }
-      return;
-    }
-
-    // Desire All for Thy Belly (ba-16), step 1: the card-player must choose
-    // one of the cards revealed from the top of the OPPONENT's play deck to
-    // show (`desire-choose-shown-card`, mandatory, no pass). Those cards sit
-    // in the opponent's play deck, which has no pile-picking flow, so render
-    // one button per revealed card instead of falling through to the "no pass
-    // action" branch below (which hides every control). Bug report
-    // 4e5fcb4311a5da27 (game mwdm9yf5-0n2hrq, seq 841): "i can see four cards
-    // from my opponents deck, but from there the game is stuck".
-    const desireShowEvals = view.legalActions.filter(ea => ea.viable && ea.action.type === 'desire-choose-shown-card');
-    if (desireShowEvals.length > 0) {
-      btn.classList.add('hidden');
-      waitingEl?.classList.add('hidden');
-      for (const ea of desireShowEvals) {
-        const showAction = ea.action;
-        if (showAction.type !== 'desire-choose-shown-card') continue;
-        const defId = appState.lastInstanceLookup(showAction.cardInstanceId);
-        const name = defId ? cardPool[defId as string]?.name : undefined;
-        const showBtn = document.createElement('button');
-        showBtn.className = 'enter-site-btn desire-show-card-btn';
-        showBtn.textContent = `Show ${name ?? showAction.cardInstanceId as string}`;
-        showBtn.onclick = () => onAction(showAction);
-        inPhaseTier?.appendChild(showBtn);
-      }
-      return;
-    }
-
-    // Desire All for Thy Belly (ba-16), step 2: the opponent must choose the
-    // penalty — remove the shown card from the game, or permanently reduce
-    // their hand size by one (`desire-choose-penalty`, mandatory, no pass).
-    const desirePenaltyEvals = view.legalActions.filter(ea => ea.viable && ea.action.type === 'desire-choose-penalty');
-    if (desirePenaltyEvals.length > 0) {
-      btn.classList.add('hidden');
-      waitingEl?.classList.add('hidden');
-      for (const ea of desirePenaltyEvals) {
-        const penaltyAction = ea.action;
-        if (penaltyAction.type !== 'desire-choose-penalty') continue;
-        const penaltyBtn = document.createElement('button');
-        penaltyBtn.className = 'enter-site-btn desire-penalty-btn';
-        penaltyBtn.textContent = penaltyAction.penalty === 'remove-from-game'
-          ? 'Remove shown card from game'
-          : 'Reduce hand size by one';
-        penaltyBtn.onclick = () => onAction(penaltyAction);
-        inPhaseTier?.appendChild(penaltyBtn);
-      }
-      return;
-    }
-
-    // CoE 3.47 general-influence overflow: the player left their organization
-    // phase over their general influence and must remove one of several
-    // named characters (`influence-overflow-discard`). Like the two choices
-    // above, there is no safe default to auto-pick, so render one button per
-    // candidate rather than falling through to the "no pass action" branch
-    // below — which hides both the pass button and the waiting indicator
-    // (since a viable action *does* exist), leaving no visible control at all.
-    const overflowDiscardEvals = view.legalActions.filter(ea => ea.viable && ea.action.type === 'influence-overflow-discard');
-    if (overflowDiscardEvals.length > 0) {
-      btn.classList.add('hidden');
-      waitingEl?.classList.add('hidden');
-      for (const ea of overflowDiscardEvals) {
-        const discardAction = ea.action;
-        if (discardAction.type !== 'influence-overflow-discard') continue;
-        const defId = appState.lastInstanceLookup(discardAction.characterInstanceId);
-        const charName = defId ? cardPool[defId as string]?.name : undefined;
-        const discardBtn = document.createElement('button');
-        discardBtn.className = 'enter-site-btn influence-overflow-discard-btn';
-        discardBtn.textContent = `Remove ${charName ?? discardAction.characterInstanceId as string}`;
-        discardBtn.onclick = () => onAction(discardAction);
-        inPhaseTier?.appendChild(discardBtn);
-      }
-      return;
-    }
-
-    // Unhappy Blows (as-42): the company's owner must pick characters to
-    // return to hand until their combined mind meets the rolled threshold
-    // (`select-return-to-hand-character`, repeatable). Until it is met no
-    // `pass` exists, so without this branch we fell through to the "no pass
-    // action" case below and hid the whole panel — bug report
-    // b8875b817a1ce939 (game mvry8ilh-e14ten, seq 2029): "ai opponent played
-    // Unhappy blows, now game frozen, no options for me to perform".
-    if (renderReturnToHandButtons(view, onAction, inPhaseTier)) {
-      btn.classList.add('hidden');
-      waitingEl?.classList.add('hidden');
-      return;
-    }
-
-    // Call of Home / Pilfer Anything Unwatched (tw-18, as-33): a character
-    // returned to hand may have one held item transferred to a company-mate
-    // (`transfer-returned-item`) instead of it staying discarded. Like the
-    // three choices above, declining is not a privileged default — the
-    // player must actively choose which mate (if any) receives the item —
-    // so it is deliberately absent from the pass-like whitelist. Render one
-    // button per item/mate pair plus a "Leave Discarded" button rather than
-    // falling through to the "no pass action" branch below, which would hide
-    // the panel entirely while these actions are viable — bug report
-    // fee86d3b1b398160 (game mt90y8eu-u0ndem, seq 52): "Game froze after
-    // opponent successfully played Call of Home on my Círdan. No option to
-    // move game state forward."
-    const transferReturnedItemEvals = view.legalActions.filter(ea => ea.viable && ea.action.type === 'transfer-returned-item');
-    if (transferReturnedItemEvals.length > 0) {
-      btn.classList.add('hidden');
-      waitingEl?.classList.add('hidden');
-      for (const ea of transferReturnedItemEvals) {
-        const transferAction = ea.action;
-        if (transferAction.type !== 'transfer-returned-item') continue;
-        const transferBtn = document.createElement('button');
-        transferBtn.className = 'enter-site-btn transfer-returned-item-btn';
-        if (transferAction.itemInstanceId && transferAction.targetCharacterId) {
-          const itemDefId = appState.lastInstanceLookup(transferAction.itemInstanceId);
-          const itemName = itemDefId ? cardPool[itemDefId as string]?.name : undefined;
-          const targetDefId = appState.lastInstanceLookup(transferAction.targetCharacterId);
-          const targetName = targetDefId ? cardPool[targetDefId as string]?.name : undefined;
-          transferBtn.textContent = `Give ${itemName ?? transferAction.itemInstanceId as string} to ${targetName ?? transferAction.targetCharacterId as string}`;
-        } else {
-          transferBtn.textContent = 'Leave Discarded';
-        }
-        transferBtn.onclick = () => onAction(transferAction);
-        inPhaseTier?.appendChild(transferBtn);
-      }
-      return;
-    }
-
-    // Leaf Brooch (dm-171) discard-substitute-offer: a non-special item about
-    // to be forced-discarded may be saved by discarding a substitute item
-    // instead. Like transfer-returned-item above, declining is not a
-    // privileged default — the substitute is a company asset the player must
-    // actively choose to spend — so it is deliberately absent from the
-    // pass-like whitelist. Render one "Save" button per offered item plus a
-    // decline button rather than falling through to the "no pass action"
-    // branch below, which would hide the panel entirely while these actions
-    // are viable, leaving no visible way to continue after playing a tested
-    // gold ring (e.g. The One Ring). Bug report 11322040de8c98af (game
-    // mtw1m0pg-7lp8hj, seq 787): "I cant go on after playing The one ring."
-    const discardSubstituteEvals = view.legalActions.filter(ea => ea.viable && ea.action.type === 'use-discard-substitute');
-    if (discardSubstituteEvals.length > 0) {
-      btn.classList.add('hidden');
-      waitingEl?.classList.add('hidden');
-      let declineItemName: string | undefined;
-      let declineAmbiguous = false;
-      for (const ea of discardSubstituteEvals) {
-        const useAction = ea.action;
-        if (useAction.type !== 'use-discard-substitute') continue;
-        if (!useAction.itemInstanceId) continue;
-        const itemDefId = appState.lastInstanceLookup(useAction.itemInstanceId);
-        const itemName = itemDefId ? cardPool[itemDefId as string]?.name : undefined;
-        if (declineItemName === undefined) declineItemName = itemName;
-        else if (declineItemName !== itemName) declineAmbiguous = true;
-        const saveBtn = document.createElement('button');
-        saveBtn.className = 'enter-site-btn discard-substitute-choice-btn';
-        saveBtn.textContent = `Save ${itemName ?? useAction.itemInstanceId as string}`;
-        saveBtn.onclick = () => onAction(useAction);
-        inPhaseTier?.appendChild(saveBtn);
-      }
-      const declineAction = discardSubstituteEvals
-        .map(ea => ea.action)
-        .find((a): a is Extract<GameAction, { type: 'use-discard-substitute' }> => a.type === 'use-discard-substitute' && !a.itemInstanceId);
-      if (declineAction) {
-        const declineBtn = document.createElement('button');
-        declineBtn.className = 'enter-site-btn discard-substitute-choice-btn';
-        declineBtn.textContent = !declineAmbiguous && declineItemName ? `Discard ${declineItemName}` : 'Decline Substitute';
-        declineBtn.onclick = () => onAction(declineAction);
-        inPhaseTier?.appendChild(declineBtn);
-      }
-      return;
-    }
-
-    // Elf-song (tw-223) remove-corruption-offer: when Elf-song enters play,
-    // each character at a Haven "may" remove one corruption card. Like
-    // use-discard-substitute above, declining is not a privileged default, so
-    // it is deliberately absent from the pass-like whitelist. Render one
-    // "Remove <card>" button per corruption card plus a "Keep Corruption"
-    // decline button rather than falling through to the "no pass action"
-    // branch below, which would hide the panel entirely while these actions
-    // are viable. Bug report 31c41fd957ebe4c4 (game mufvkgk8-f5s9w4, seq 538):
-    // "played [Elf-song] during long event, and now there is no other
-    // possible action to do. game seems 'stuck'".
-    const corruptionOfferEvals = view.legalActions.filter(ea => ea.viable && ea.action.type === 'remove-corruption-offer');
-    if (corruptionOfferEvals.length > 0) {
-      btn.classList.add('hidden');
-      waitingEl?.classList.add('hidden');
-      let declineAction: GameAction | undefined;
-      for (const ea of corruptionOfferEvals) {
-        const offerAction = ea.action;
-        if (offerAction.type !== 'remove-corruption-offer') continue;
-        if (!offerAction.corruptionInstanceId) {
-          declineAction = offerAction;
-          continue;
-        }
-        const corruptionDefId = appState.lastInstanceLookup(offerAction.corruptionInstanceId);
-        const corruptionName = corruptionDefId ? cardPool[corruptionDefId as string]?.name : undefined;
-        const removeBtn = document.createElement('button');
-        removeBtn.className = 'enter-site-btn corruption-offer-choice-btn';
-        removeBtn.textContent = `Remove ${corruptionName ?? offerAction.corruptionInstanceId as string}`;
-        removeBtn.onclick = () => onAction(offerAction);
-        inPhaseTier?.appendChild(removeBtn);
-      }
-      if (declineAction) {
-        const decline = declineAction;
-        const declineBtn = document.createElement('button');
-        declineBtn.className = 'enter-site-btn corruption-offer-choice-btn';
-        declineBtn.textContent = 'Keep Corruption';
-        declineBtn.onclick = () => onAction(decline);
-        inPhaseTier?.appendChild(declineBtn);
-      }
-      return;
-    }
-
-    // The Windlord Found Me (dm-164) wizard-search-on-store: storing the card
-    // at a Haven lets the player search their play deck or discard pile for a
-    // Wizard (`play-wizard-from-search`) or decline (`skip-wizard-search`).
-    // Neither type is in the pass-like whitelist, so without this branch the
-    // panel hid entirely while these actions were viable. Bug report
-    // f0ce310d1b10f47f (game mvckr9fe-clofvk, seq 393): "stored this card at
-    // rivendel during organization phase and the game froze".
-    const wizardSearchEvals = view.legalActions.filter(ea => ea.viable
-      && (ea.action.type === 'play-wizard-from-search' || ea.action.type === 'skip-wizard-search'));
-    if (wizardSearchEvals.length > 0) {
-      btn.classList.add('hidden');
-      waitingEl?.classList.add('hidden');
-      for (const ea of wizardSearchEvals) {
-        const searchAction = ea.action;
-        const searchBtn = document.createElement('button');
-        searchBtn.className = 'enter-site-btn wizard-search-choice-btn';
-        if (searchAction.type === 'play-wizard-from-search') {
-          const wizardName = cardPool[searchAction.wizardDefinitionId as string]?.name ?? searchAction.wizardDefinitionId as string;
-          const pile = searchAction.source === 'play-deck' ? 'Play Deck' : 'Discard Pile';
-          searchBtn.textContent = `Play ${wizardName} from ${pile}`;
-        } else {
-          searchBtn.textContent = 'Skip Wizard Search';
-        }
-        searchBtn.onclick = () => onAction(searchAction);
-        inPhaseTier?.appendChild(searchBtn);
-      }
-      return;
-    }
-
-    // Gems of Arda (dm-170) store-item-play-offer: after storing the card the
-    // player may tap a company character to play an item onto him
-    // (`play-store-item-offer`) or decline (`pass`). The play choice is not in
-    // the pass-like whitelist, so render one button per candidate alongside
-    // a decline button.
-    const storePlayEvals = view.legalActions.filter(ea => ea.viable && ea.action.type === 'play-store-item-offer');
-    if (storePlayEvals.length > 0) {
-      btn.classList.add('hidden');
-      waitingEl?.classList.add('hidden');
-      const nameOf = (id: CardInstanceId): string => {
-        const defId = appState.lastInstanceLookup(id);
-        return (defId ? cardPool[defId as string]?.name : undefined) ?? (id as string);
-      };
-      for (const ea of storePlayEvals) {
-        const playAction = ea.action;
-        if (playAction.type !== 'play-store-item-offer') continue;
-        const playBtn = document.createElement('button');
-        playBtn.className = 'enter-site-btn store-item-play-choice-btn';
-        const pile = playAction.source === 'hand' ? 'hand' : 'discard pile';
-        playBtn.textContent = `Tap ${nameOf(playAction.characterId)}: play ${nameOf(playAction.cardInstanceId)} from ${pile}`;
-        playBtn.onclick = () => onAction(playAction);
-        inPhaseTier?.appendChild(playBtn);
-      }
-      const decline = view.legalActions.find(ea => ea.viable && ea.action.type === 'pass');
-      if (decline) {
-        const declineBtn = document.createElement('button');
-        declineBtn.className = 'enter-site-btn store-item-play-choice-btn';
-        declineBtn.textContent = 'Decline';
-        declineBtn.onclick = () => onAction(decline.action);
-        inPhaseTier?.appendChild(declineBtn);
-      }
-      return;
-    }
-
-    // Chance of Being Lost (dm-49): after a passed roll the hazard player must
-    // pick the moving company's replacement site (`swap-new-site-choice`). The
-    // choice is mandatory with no default, so it is absent from the pass-like
-    // whitelist; without this branch the panel hid entirely while these actions
-    // were viable. Havens can hold several copies of one site, and those copies
-    // are interchangeable, so each distinct card definition gets one button.
-    // Bug report 15140d0e02b8ae3d (game mw3njyc8-tovajp, seq 157): "Im stuck".
-    const swapSiteEvals = view.legalActions.filter(ea => ea.viable && ea.action.type === 'swap-new-site-choice');
-    if (swapSiteEvals.length > 0) {
-      btn.classList.add('hidden');
-      waitingEl?.classList.add('hidden');
-      const offeredSites = new Set<string>();
-      for (const ea of swapSiteEvals) {
-        const swapAction = ea.action;
-        if (swapAction.type !== 'swap-new-site-choice') continue;
-        const siteKey = (appState.lastInstanceLookup(swapAction.replacementSiteInstanceId) ?? swapAction.replacementSiteInstanceId) as string;
-        if (offeredSites.has(siteKey)) continue;
-        offeredSites.add(siteKey);
-        const swapBtn = document.createElement('button');
-        swapBtn.className = 'enter-site-btn swap-new-site-choice-btn';
-        swapBtn.textContent = swapAction.explanation;
-        swapBtn.onclick = () => onAction(swapAction);
-        inPhaseTier?.appendChild(swapBtn);
-      }
-      return;
     }
 
     // Tutorial enter-or-skip:the script demands entering the site, so the
@@ -702,31 +495,11 @@ export function renderPassButton(view: PlayerView, onAction: (action: GameAction
     btn.onclick = () => onAction(passAction);
   }
 
-  // Mirror of Galadriel (tw-282): after looking at the opponent's hand, the
-  // card-player may choose to look at the top of their own or the opponent's
-  // play deck (`choose-peek-deck`), or decline via the ordinary `pass`
-  // action ("You may …"). Because declining is always viable here, `pass`
-  // satisfies the whitelist above and becomes the primary button on its own
-  // — `choose-peek-deck` has no dedicated branch, so its two options never
-  // got a button and only "Pass" appeared. Bug report 76f10a4472a2479f (game
-  // mud1o3t3-9noe2r, seq 796): "The UI did not give me an option to look at
-  // either play book. The only option the UI provided was to pass." Add a
-  // button per offered deck alongside the existing Pass button.
-  const peekDeckEvals = view.legalActions.filter(ea => ea.viable && ea.action.type === 'choose-peek-deck');
-  for (const ea of peekDeckEvals) {
-    const peekAction = ea.action;
-    if (peekAction.type !== 'choose-peek-deck') continue;
-    const peekBtn = document.createElement('button');
-    peekBtn.className = 'enter-site-btn peek-deck-choice-btn';
-    peekBtn.textContent = peekAction.deckOwner === 'self' ? 'Look at Own Deck' : "Look at Opponent's Deck";
-    peekBtn.onclick = () => onAction(peekAction);
-    inPhaseTier?.appendChild(peekBtn);
-  }
-
-  // Unhappy Blows (as-42): once the selection meets the mind threshold the
-  // `pass` (finalize) button appears, but the player may still return more
-  // characters ("any number ... whose total mind equals or exceeds").
-  renderReturnToHandButtons(view, onAction, inPhaseTier);
+  // Optional extra choices alongside the pass button: Mirror of Galadriel's
+  // deck peek, and Unhappy Blows (as-42) once the selection meets the mind
+  // threshold (the player may still return more characters).
+  renderChoice(PEEK_DECK_CHOICE, view, onAction, inPhaseTier);
+  renderChoice(RETURN_TO_HAND_CHOICE, view, onAction, inPhaseTier);
 
   renderTapTakeItemButtons(view, onAction, inPhaseTier);
 

@@ -3074,9 +3074,8 @@ Actions:
   rolls 2d6, discards the gold ring. Declared with a generic `targets`
   descriptor (`scope: "company-items"`, `filter: { "subtype":
   "gold-ring" }`) so the legal-action generator emits one activation
-  per candidate ring. The apply is a generic `sequence` chaining
-  `roll-check` and `discard-target-item` (implemented in
-  `reducer-organization.ts`).
+  per candidate ring. The apply is `enqueue-gold-ring-test`, which
+  enqueues the shared `gold-ring-test` resolution (see below).
 - `remove-self-on-roll` — roll 2d6, discard this card on success
   (implemented in `reducer-organization.ts`). Supported cost variants:
   `{ "tap": "bearer" }` (bearer taps, e.g. Lure of the Senses),
@@ -3503,10 +3502,7 @@ Example (Gandalf's gold-ring test):
   "cost": { "tap": "self" },
   "targets": { "scope": "company-items",
                "filter": { "subtype": "gold-ring" } },
-  "apply": { "type": "sequence", "apps": [
-    { "type": "roll-check", "check": "gold-ring-test" },
-    { "type": "discard-target-item" }
-  ] } }
+  "apply": { "type": "enqueue-gold-ring-test" } }
 ```
 
 ```json
@@ -21420,3 +21416,22 @@ tw-55, le-118: `regionType`, positive, played mid-M/H), and the no-tap
 "alternatively" mode of Anduin River (tw-191) and Misty Mountains (tw-284)
 (`regionNames`; the ranger-tap mode is `region-adjacency-shortcut`, chosen by
 the action shape in `reducer-events.ts`).
+
+### 96. `reveal-opponent-discard-top` (Pallando)
+
+A marker effect on a character: while the player controls it, the game
+server's view projection (`projectPlayerView` in
+`packages/game-server/src/ws/projection.ts`) shows that player the top (most
+recently discarded) card of the opponent's discard pile. No parameters, no
+engine state — it is pure information projection. Cards already public via
+`handRevealedInstances` stay revealed.
+
+```json
+{ "type": "reveal-opponent-discard-top" }
+```
+
+Used by Pallando (tw-175): "Opponent must discard his cards face-up", which
+CRF 22 narrows to "can only see the top card of an opponent's discard pile".
+The Great Hunt (wh-91)'s "thereafter, your opponent discards face-up" is not
+this effect: the engine records each discard in `handRevealedInstances` as it
+happens (`sweepGreatHuntDiscards`), so every later discard stays visible.

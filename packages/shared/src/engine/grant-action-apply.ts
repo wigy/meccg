@@ -31,7 +31,7 @@ import { isFactionCard } from '../types/cards.js';
 import { enqueueCorruptionCheck, enqueueResolution, addConstraint, removeConstraint } from './pending.js';
 import { revealInstances } from './visibility.js';
 import { recomputeDerived } from './recompute-derived.js';
-import { collectCharacterEffects, resolveCheckModifier, resolveDef } from './effects/index.js';
+import { resolveDef } from './effects/index.js';
 import { factionInfluenceModifier } from './faction-influence-modifier.js';
 import { applyMove as applyMoveLocal } from './reducer-move.js';
 import { applyCost } from './cost-evaluator.js';
@@ -553,61 +553,6 @@ function runGrantApply(
         }),
       ],
     };
-  }
-
-  if (apply.type === 'roll-check') {
-    const checkName = apply.check;
-    if (!checkName) {
-      return { error: `roll-check missing check on ${ctx.sourceName}` };
-    }
-    const bearerPlayer = newPlayers[ctx.playerIndex];
-    const company = findCharacterCompany(bearerPlayer.companies, ctx.action.characterId);
-    if (!company) {
-      return { error: `${ctx.charName} is not in any company` };
-    }
-    const { roll, rng, cheatRollTotal } = roll2d6({ ...state, rng: rngRef.rng, cheatRollTotal: rngRef.cheatRollTotal });
-    rngRef.rng = rng;
-    rngRef.cheatRollTotal = cheatRollTotal;
-    const base = roll.die1 + roll.die2;
-
-    let modifier = 0;
-    const checkContext = { reason: checkName };
-    for (const compCharId of company.characters) {
-      const compChar = bearerPlayer.characters[compCharId];
-      if (!compChar) continue;
-      const charEffects = collectCharacterEffects(state, compChar, checkContext);
-      modifier += resolveCheckModifier(charEffects, checkName);
-    }
-    const total = base + modifier;
-
-    let targetName = '';
-    if (ctx.action.targetCardId) {
-      for (const compCharId of company.characters) {
-        const compChar = bearerPlayer.characters[compCharId];
-        if (!compChar) continue;
-        const targetItem = compChar.items.find(i => i.instanceId === ctx.action.targetCardId);
-        if (targetItem) {
-          const targetDef = defById(state, targetItem.definitionId);
-          targetName = targetDef?.name ?? '';
-          break;
-        }
-      }
-    }
-
-    const baseLabel = apply.label ?? checkName;
-    const labelSuffix = targetName
-      ? `${ctx.charName} tests ${targetName}`
-      : ctx.charName;
-    const label = `${baseLabel}: ${labelSuffix}`;
-    if (modifier !== 0) {
-      logDetail(`Grant-action ${ctx.action.actionId}: ${ctx.charName} rolls ${roll.die1} + ${roll.die2} = ${base}, modifier ${formatSignedNumber(modifier)} → ${total} (${checkName})`);
-    } else {
-      logDetail(`Grant-action ${ctx.action.actionId}: ${ctx.charName} rolls ${roll.die1} + ${roll.die2} = ${total} (${checkName})`);
-    }
-
-    const rollEffect = diceRollEffect(bearerPlayer.name, roll, label);
-    newPlayers[ctx.playerIndex] = { ...newPlayers[ctx.playerIndex], lastDiceRoll: roll };
-    return { updatedChar: char, effects: [rollEffect], stateOps: [] };
   }
 
   if (apply.type === 'cancel-chain-entry') {

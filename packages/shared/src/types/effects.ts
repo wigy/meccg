@@ -1371,6 +1371,20 @@ export interface HandSizeModifierEffect extends EffectBase {
 }
 
 /**
+ * The controlling player sees the top (most recently discarded) card of the
+ * opponent's discard pile — "Opponent must discard his cards face-up", which
+ * CRF 22 narrows to "can only see the top card of an opponent's discard pile"
+ * (discards happen one at a time, so each card is seen as it is discarded).
+ * Read by the game server's view projection from the viewing player's
+ * characters in play; carries no engine-side state.
+ *
+ * Example: Pallando (tw-175).
+ */
+export interface RevealOpponentDiscardTopEffect extends EffectBase {
+  readonly type: 'reveal-opponent-discard-top';
+}
+
+/**
  * Modifies the number of cards drawn during the movement/hazard draw step.
  *
  * Example: Alatar reduces the opponent's hazard draws by 1 for his company.
@@ -2452,7 +2466,6 @@ export type TriggeredActionType =
   | 'reveal-opponent-hand'
   | 'discard-target-corruption-card'
   | 'offer-corruption-removal-at-site'
-  | 'roll-check'
   | 'roll-then-apply'
   | 'faction-influence-untethered'
   | 'un-eliminate-creature'
@@ -2780,15 +2793,6 @@ export interface MaladyWithoutHealingAction extends TriggeredActionBase {
  */
 export interface MountSlainAction extends TriggeredActionBase {
   readonly type: 'mount-slain';
-}
-
-/** `roll-check` — roll 2d6, sum check modifiers, emit a labelled dice GameEffect. */
-export interface RollCheckAction extends TriggeredActionBase {
-  readonly type: 'roll-check';
-  /** Which check's modifiers are summed into the roll. */
-  readonly check: string;
-  /** Human-readable dice label; defaults to the check name. */
-  readonly label?: string;
 }
 
 /**
@@ -4368,7 +4372,6 @@ export type TriggeredAction =
   | EnqueueSiteWoundRollsAction
   | MaladyWithoutHealingAction
   | MountSlainAction
-  | RollCheckAction
   | RollThenApplyAction
   | FactionInfluenceUntetheredAction
   | FactionInfluenceRegionPenaltyAction
@@ -11254,6 +11257,7 @@ export type CardEffect =
   | GrantAttemptSupportEffect
   | EnemyModifierEffect
   | HandSizeModifierEffect
+  | RevealOpponentDiscardTopEffect
   | DrawModifierEffect
   | DrawCardsEffect
   | ReshuffleFromDiscardEffect
