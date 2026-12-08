@@ -28,7 +28,8 @@ import { availableDI, conditionalDISpentOnFollowers, normalUnusedDI } from './le
 import { crossAlignmentInfluencePenalty } from '../alignment-rules.js';
 import type { ReducerResult } from './reducer-utils.js';
 import { controlCostOf } from './control-cost.js';
-import { activeCompany, specialMovementCompanyFields, collectFactionCardEffects, agentAttackSiteBoost, gateDeckSearchFetch, hasSiteFlag, markPrisonersRescued, makeCombatState, matchesDefinition, companySiteName, resolveAttackerChoosesDefenders, resolveDefenderFreeStrikeAssignment, canAttackAlignment, companyAttemptSupportBonus, companyHasBalrog, companyHasRingwraith, cvccAttackPermitted, siteDeniesCompanyAttack, cardName, characterEntries, cleanupEmptyCompanies, companyEffectiveSize, clonePlayers, collectFactionInfluenceRestriction, collectPlayerInPlayInfluenceEffects, collectGlobalCheckModifier, globalCheckExtraRollSource, roll2d6KeepBetter, influenceModificationsNullified, characterHomeSiteRegions, defById, diceRollEffect, drawCardsExhausting, effectiveGeneralInfluence, findById, findCharacterCompany, getCardEffects, getOnEventEffects, isSelfDiscardMove, getOpponentInfluenceOverride, generalInfluenceSubstitutionValue, companySiteRegion, factionPlayableSiteRegions, influenceRegionPenalty, hazardPlayer, isCovertCompany, leaderControlEligibility, parseHomesiteNames, playerById, companySiteDef, playedAfterFactionMpPin, factionContainerHost, unrevealedOnGuardDiscarded, agentAttackAllowedOnSkip, companySkipsSiteOnGuardCards, siteLockAntiMinion, siteFactionInfluenceModifier, findAttachment, updateAttachment, removeAttachment, removeById, rescuablePrisonersAtSite, roll2d6, siteHasTechnologyItemUnlock, siteHasWarForgesItemUnlock, sweepCharacterLeavesCompanyEvents, sweepCompanyMembershipChangedEvents, sweepLeaderLeavesCompanyEvents, toCardInstance, tapCompanyCardsOnItemPlay, updatePlayer, wrongActionType, siteStartOfPhaseAttacks, buildFactionCheckContext, buildFactionControllerContext, defNamesOf, findCardEffect , inPlayEffects, hasCardEffect } from './reducer-utils.js';
+import { activeCompany, specialMovementCompanyFields, collectFactionCardEffects, agentAttackSiteBoost, gateDeckSearchFetch, hasSiteFlag, markPrisonersRescued, makeCombatState, matchesDefinition, companySiteName, resolveAttackerChoosesDefenders, resolveDefenderFreeStrikeAssignment, canAttackAlignment, companyAttemptSupportBonus, companyHasBalrog, companyHasRingwraith, cvccAttackPermitted, siteDeniesCompanyAttack, cardName, characterEntries, cleanupEmptyCompanies, companyEffectiveSize, clonePlayers, collectFactionInfluenceRestriction, collectPlayerInPlayInfluenceEffects, collectGlobalCheckModifier, globalCheckExtraRollSource, roll2d6KeepBetter, influenceModificationsNullified, characterHomeSiteRegions, defById, diceRollEffect, drawCardsExhausting, effectiveGeneralInfluence, findById, findCharacterCompany, getCardEffects, getOnEventEffects, isSelfDiscardMove, getOpponentInfluenceOverride, generalInfluenceSubstitutionValue, companySiteRegion, factionPlayableSiteRegions, influenceRegionPenalty, hazardPlayer, isCovertCompany, leaderControlEligibility, parseHomesiteNames, playerById, companySiteDef, playedAfterFactionMpPin, factionContainerHost, unrevealedOnGuardDiscarded, agentAttackAllowedOnSkip, companySkipsSiteOnGuardCards, siteLockAntiMinion, siteFactionInfluenceModifier, findAttachment, updateAttachment, removeAttachment, removeById, rescuablePrisonersAtSite, roll2d6, sweepCharacterLeavesCompanyEvents, sweepCompanyMembershipChangedEvents, sweepLeaderLeavesCompanyEvents, toCardInstance, tapCompanyCardsOnItemPlay, updatePlayer, wrongActionType, siteStartOfPhaseAttacks, buildFactionCheckContext, buildFactionControllerContext, defNamesOf, findCardEffect , inPlayEffects, hasCardEffect } from './reducer-utils.js';
+import { openBonusItemUnlocks, unlocksForItem } from './bonus-item-unlock.js';
 import { normalAttackOverride } from './normal-attack-override.js';
 import { handlePlayPermanentEvent, handlePlayResourceShortEvent, handlePlayShortEvent, dispatchShortEventByCardType } from './reducer-events.js';
 import { goldRingAutoTestModifier, goldRingAutoTestSiteName, handlePlayCharacter, handleManifestationSwap, handleDiscardToRecruit, handleStoreItem } from './reducer-organization.js';
@@ -71,7 +72,7 @@ const COMPANY_SCOPED_SITE_FLAGS_RESET = {
   hoardKeywordGranted: undefined,
   technologyItemPlayed: undefined,
   warForgesItemPlayed: undefined,
-  uniqueHeroFactionPlayedAtFreeHold: undefined,
+  uniqueFactionPlayedAtSite: undefined,
   prisonersRescuedThisSitePhase: undefined,
   allyOrFactionPlayedAtSite: undefined,
   factionPlayedAtSite: undefined,
@@ -3331,52 +3332,20 @@ export function handleSitePlayHeroResource(
     logDetail(`Site: ${def.name} does not tap the site (special play rule) — leaving site untapped`);
   }
 
-  // Saruman's Machinery (wh-120): a Technology-keyword item played at a site
-  // bearing this player's `technology-item-unlocked` constraint is the one
-  // allowed Technology item "whether the site is tapped or untapped". It is a
-  // bonus allowance that neither taps the site nor counts as the company's
-  // tapping resource; mark it consumed so no further Technology item is offered.
-  const isTechnologyItem = isItem
-    && ((def as { keywords?: readonly string[] }).keywords ?? []).includes('technology');
-  const usingTechnologyBonus = isTechnologyItem
-    && siteState.technologyItemPlayed !== true
-    && siteHasTechnologyItemUnlock(state, siteInPlay.definitionId, player.id);
-  if (usingTechnologyBonus) {
-    logDetail(`Site: ${def.name} played via Saruman's Machinery (Technology unlock) — site not tapped, allowance consumed`);
-  }
-
-  // War-forges (wh-83): a non-hoard, non-unique minor item played at a site
-  // bearing this player's `war-forges-item-unlocked` constraint is the one
-  // allowed bonus item "whether the site is tapped or untapped". It is a
-  // bonus allowance that neither taps the site nor counts as the company's
-  // tapping resource; mark it consumed so no further bonus item is offered.
-  const isWarForgesEligibleItem = isItem
-    && (def as { subtype?: string }).subtype === 'minor'
-    && (def as { unique?: boolean }).unique !== true
-    && ((def as { keywords?: readonly string[] }).keywords ?? []).includes('hoard') !== true;
-  const usingWarForgesBonus = isWarForgesEligibleItem
-    && siteState.warForgesItemPlayed !== true
-    && siteHasWarForgesItemUnlock(state, siteInPlay.definitionId, player.id);
-  if (usingWarForgesBonus) {
-    logDetail(`Site: ${def.name} played via War-forges (bonus item unlock) — site not tapped, allowance consumed`);
-  }
-
-  // Thing Stolen (le-243): a non-hoard, non-unique minor or major item played
-  // after `stolenItemUnlocked` is set is the one allowed bonus item "even if
-  // the item is not normally playable there" — bypasses both the
-  // `playableResources` tier gate and the tapped-site gate (the qualifying
-  // faction play already tapped the site). Mirrors War-forges but widened to
-  // include major items and gated by the short event instead of a tap cost.
-  const isStolenEligibleItem = isItem
-    && ((def as { subtype?: string }).subtype === 'minor' || (def as { subtype?: string }).subtype === 'major')
-    && (def as { unique?: boolean }).unique !== true
-    && ((def as { keywords?: readonly string[] }).keywords ?? []).includes('hoard') !== true;
-  const usingStolenBonus = isStolenEligibleItem
-    && siteState.stolenItemPlayed !== true
-    && siteState.stolenItemUnlocked === true;
-  if (usingStolenBonus) {
-    logDetail(`Site: ${def.name} played via Thing Stolen (bonus item unlock) — site restriction and tap state bypassed`);
-  }
+  // `bonus-item-unlocked` with `oncePerSitePhase` (Saruman's Machinery
+  // wh-120, War-forges wh-83, Thing Stolen le-243): an item played under an
+  // open unlock is that unlock's one bonus item this site phase. It neither
+  // taps the site nor counts as the company's tapping resource; mark each
+  // matching allowance spent so no further bonus item is offered.
+  const spentBonusFlags = isItem
+    ? unlocksForItem(openBonusItemUnlocks(state, siteState, siteInPlay.definitionId, company.id, player.id), def)
+      .flatMap(u => {
+        if (!u.effect.oncePerSitePhase) return [];
+        logDetail(`Site: ${def.name} played via ${u.sourceName} (bonus item unlock) — site not tapped, allowance consumed`);
+        return [u.effect.oncePerSitePhase];
+      })
+    : [];
+  const usingBonusUnlock = spentBonusFlags.length > 0;
 
   // Rule 2.V.5: when a resource that taps the site is successfully played,
   // the resource player may attempt one additional minor item as the next
@@ -3428,16 +3397,16 @@ export function handleSitePlayHeroResource(
   // automatic-attack is untapped, a number of items played there do not tap
   // the site" — consulted only when nothing else already keeps the site
   // untapped, so the hoard's per-turn allowance is not spent needlessly.
-  const otherItemNoTap = neverTaps || usingThoroughSearch || itemDoesNotTapSite || usingTechnologyBonus || usingWarForgesBonus || usingStolenBonus || noTapOnPlay || usingFirstItemNoTap || usingFirstMinorItemNoTap;
+  const otherItemNoTap = neverTaps || usingThoroughSearch || itemDoesNotTapSite || usingBonusUnlock || noTapOnPlay || usingFirstItemNoTap || usingFirstMinorItemNoTap;
   const hoardFreeItemId = isItem && !otherItemNoTap
     ? hoardFreeItemAtSite(state, siteInPlay.definitionId, !siteWasTapped)
     : undefined;
   const usingHoardFreeItem = hoardFreeItemId !== undefined;
 
-  // Thorough Search (and the Saruman's Machinery Technology bonus, and a
+  // Thorough Search (and a once-per-site-phase bonus-item unlock, and a
   // no-tap-on-play ally) prevent site tap and do not count as the "first
   // resource played" (so the opening minor-item bonus does not fire for them).
-  const openingBonusActual = !siteState.resourcePlayed && !neverTaps && !usingThoroughSearch && !itemDoesNotTapSite && !allyDoesNotTapSite && !usingTechnologyBonus && !usingWarForgesBonus && !usingStolenBonus && !noTapOnPlay && !usingFirstItemNoTap && !usingFirstMinorItemNoTap && !usingHoardFreeItem;
+  const openingBonusActual = !siteState.resourcePlayed && !neverTaps && !usingThoroughSearch && !itemDoesNotTapSite && !allyDoesNotTapSite && !usingBonusUnlock && !noTapOnPlay && !usingFirstItemNoTap && !usingFirstMinorItemNoTap && !usingHoardFreeItem;
   const nextMinorItemAvailableActual = openingBonusActual
     ? true
     : consumingBonus
@@ -3460,7 +3429,7 @@ export function handleSitePlayHeroResource(
     logDetail(`Site: ${def.name} played via Dragon-lore's tapped-site allowance — allowance consumed`);
   }
 
-  const leavesSiteUntapped = neverTaps || usingThoroughSearch || itemDoesNotTapSite || allyDoesNotTapSite || usingTechnologyBonus || usingWarForgesBonus || usingStolenBonus || noTapOnPlay || usingFirstItemNoTap || usingFirstMinorItemNoTap || usingHoardFreeItem;
+  const leavesSiteUntapped = neverTaps || usingThoroughSearch || itemDoesNotTapSite || allyDoesNotTapSite || usingBonusUnlock || noTapOnPlay || usingFirstItemNoTap || usingFirstMinorItemNoTap || usingHoardFreeItem;
   const newCompaniesActual = [...player.companies];
   newCompaniesActual[siteState.activeCompanyIndex] = {
     ...company,
@@ -3479,15 +3448,13 @@ export function handleSitePlayHeroResource(
     })),
     phaseState: {
       ...siteState,
-      resourcePlayed: (usingThoroughSearch || usingTechnologyBonus || usingWarForgesBonus || usingStolenBonus || noTapOnPlay || allyDoesNotTapSite || usingFirstItemNoTap || usingFirstMinorItemNoTap || usingHoardFreeItem) ? siteState.resourcePlayed : true,
+      resourcePlayed: (usingThoroughSearch || usingBonusUnlock || noTapOnPlay || allyDoesNotTapSite || usingFirstItemNoTap || usingFirstMinorItemNoTap || usingHoardFreeItem) ? siteState.resourcePlayed : true,
       minorItemAvailable: nextMinorItemAvailableActual,
       hoardBountyAvailable: nextHoardBountyAvailable,
       thoroughSearchAvailable: nextThoroughSearchAvailable,
       firstItemNoTapAvailable: nextFirstItemNoTapAvailable,
       firstMinorItemNoTapAvailable: nextFirstMinorItemNoTapAvailable,
-      ...(usingTechnologyBonus ? { technologyItemPlayed: true } : {}),
-      ...(usingWarForgesBonus ? { warForgesItemPlayed: true } : {}),
-      ...(usingStolenBonus ? { stolenItemPlayed: true } : {}),
+      ...Object.fromEntries(spentBonusFlags.map(flag => [flag, true])),
       ...(usingBurglaryUnlock ? { burglaryItemUnlock: undefined } : {}),
       ...(usingTappedSiteFetchUnlock ? { tappedSiteItemUnlock: undefined } : {}),
       // Ent-draughts (tw-227): "in addition to an ally or faction that has
@@ -4565,20 +4532,6 @@ export function resolveInfluenceAttemptRoll(
     // the site untapped, so it does not open that window.
     const openMinorItemBonus = !siteState.resourcePlayed && !skipSiteTap;
 
-    // To Fealty Sworn (ba-33): record when the active company successfully plays
-    // a unique hero faction at a Free-hold that is not Bag End, so the
-    // `company-context` play-condition can open the window to attach it to a
-    // Hobbit in the company during this same site phase.
-    const siteDefForFaction = siteInPlay ? defById(state, siteInPlay.definitionId) : undefined;
-    const factionAtFreeHold = def.unique
-      && def.cardType === 'hero-resource-faction'
-      && !!siteDefForFaction && isSiteCard(siteDefForFaction)
-      && siteDefForFaction.siteType === 'free-hold'
-      && siteDefForFaction.name !== 'Bag End';
-    if (factionAtFreeHold) {
-      logDetail(`Site: ${def.name} is a unique hero faction played at Free-hold ${siteDefForFaction.name} — opening To Fealty Sworn window`);
-    }
-
     // Await the Advent of Allies (dm-117): a faction played (influenced) at the
     // company's site taps and requires that site — discard any attached event
     // that self-discards on such a play.
@@ -4590,7 +4543,9 @@ export function resolveInfluenceAttemptRoll(
         ...siteState,
         resourcePlayed: true,
         minorItemAvailable: openMinorItemBonus ? true : siteState.minorItemAvailable,
-        ...(factionAtFreeHold ? { uniqueHeroFactionPlayedAtFreeHold: true } : {}),
+        // To Fealty Sworn (ba-33): record the card type of a *unique* faction
+        // played here; the site type/name gate lives in the card's condition.
+        ...(def.unique ? { uniqueFactionPlayedAtSite: def.cardType } : {}),
         // Ent-draughts (tw-227): record that a faction was successfully
         // played at the current site this site phase.
         allyOrFactionPlayedAtSite: true,

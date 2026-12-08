@@ -1877,6 +1877,7 @@
       {
         "type": "force-check-all-in-play",
         "check": "corruption",
+        "selectableOrder": true,
         "declarerMayTapSupport": true,
         "declarerNoResourceAid": true
       }

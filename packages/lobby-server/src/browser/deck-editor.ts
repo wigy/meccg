@@ -15,7 +15,7 @@ import {
   sortDeckEntries, EDITING_DECK_KEY, type ScreenId,
 } from './app-state.js';
 import { buildCardPreviewInfo } from './render.js';
-import { showAlert, showConfirm } from './dialog.js';
+import { openModal, showAlert, showConfirm } from './dialog.js';
 import { apiSend } from './api.js';
 import { renderMarkdown } from './markdown.js';
 
@@ -607,15 +607,7 @@ export function openCardBrowser(
     .filter(([, def]) => cardFilter(def))
     .sort(([, a], [, b]) => a.name.localeCompare(b.name));
 
-  const modal = document.createElement('div');
-  modal.className = 'app-dialog';
-
-  const backdrop = document.createElement('div');
-  backdrop.className = 'app-dialog-backdrop';
-  modal.appendChild(backdrop);
-
-  const dialog = document.createElement('div');
-  dialog.className = 'app-dialog-box card-browser-box';
+  const { box: dialog, close } = openModal({ Escape: () => close() }, 'card-browser-box');
 
   const title = document.createElement('h3');
   title.className = 'card-browser-title';
@@ -693,22 +685,6 @@ export function openCardBrowser(
   body.appendChild(previewPane);
   dialog.appendChild(body);
 
-  modal.appendChild(dialog);
-  document.body.appendChild(modal);
-
-  const close = () => {
-    document.removeEventListener('keydown', onKey, true);
-    modal.remove();
-  };
-
-  const onKey = (e: KeyboardEvent) => {
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      e.stopPropagation();
-      close();
-    }
-  };
-
   const showCardPreview = (cardId: string) => {
     previewPane.innerHTML = '';
     const def = cardPool[cardId];
@@ -766,8 +742,6 @@ export function openCardBrowser(
 
   search.addEventListener('input', renderList);
   closeBtn.addEventListener('click', close);
-  backdrop.addEventListener('click', close);
-  document.addEventListener('keydown', onKey, true);
 
   renderList();
   search.focus();

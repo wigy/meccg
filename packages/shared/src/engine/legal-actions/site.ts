@@ -22,7 +22,8 @@ import { Phase } from '../../types/state-phases.js';
 import { resolveInstanceId, ownerOf } from '../../types/state.js';
 import { isSetAsideCard } from '../set-aside.js';
 import { companyAllyInstances, sameSiteOpponentHeroRaces as sameSiteOpponentHeroRaces_ } from '../site-entry-progress.js';
-import { activeCompany, itemPlaySitePlayerContext, collectFactionCardEffects, raceForCardTextFilter, hasSiteFlag, hasSiteFlagForPlayer, isSiteProtectedForPlayer, isWizardhavenConversionFor, canAttackAlignment, companyAttemptSupportBonus, cvccAttackPermitted, siteDeniesCompanyAttack, matchesDefinition, siteRuleAllowsCreatureByRace, siteRegionTypeOf, playerById, defById, getCardEffects, getLeaderControlEffect, leaderControlEligibility, collectFactionInfluenceRestriction, collectPlayerInPlayInfluenceEffects, collectGlobalCheckModifier, countCopiesInPlay, countCopiesDeclaredInChain, countPlayerHeldCopies, countAttachedInCompany, countPermanentEventCopiesAtSite, countPermanentEventCopiesDeclaredInChainAtSite, countItemAttachedCopies, defNamesOf, isCardNameInPlayOrCharacters, isCardNameInPlayForPlayer, isCovertCompany, companyBlocksJoins, companyHasNoAllyRestriction, findDuplicationLimitEffect, countCompanyBoundCopies, countCompanyBoundCopiesDeclaredInChain, findAllyPlayGrant, allyPlayGrantAllowsAlly, findPlayerAllyPlayGrant, grantedActionUsedThisTurn, isHavenForPlayer, findPlayConditionEffect, findPlayConditionEffects, namedDiscardCandidates, companyKeywordDiscardCandidates, keywordDiscardCandidates, companyItemDiscardCandidates, siteHasTechnologyItemUnlock, siteHasWarForgesItemUnlock, siteEddyLock, siteFactionInfluenceModifier, effectiveGeneralInfluence, rescuablePrisonersAtSite, selectCompanyActions, parseHomesiteNames, matchesCompanyContextCondition, getOpponentInfluenceOverride, siteFactionLockedByAgentHomeSite, influenceModificationsNullified, activePlayerDeckSize, siteMatchesEntry, siteHasDragonAtHomeVictory, characterHomeSiteRegions, buildFactionCheckContext, buildFactionControllerContext, regionTypeCounts, agentAttackIsMandatory, companySkipsSiteOnGuardCards, onGuardEventDuplicationBlocked, hasCardEffect, findCardEffect } from '../reducer-utils.js';
+import { openBonusItemUnlocks, unlocksForItem } from '../bonus-item-unlock.js';
+import { activeCompany, itemPlaySitePlayerContext, collectFactionCardEffects, raceForCardTextFilter, hasSiteFlag, hasSiteFlagForPlayer, isSiteProtectedForPlayer, isWizardhavenConversionFor, canAttackAlignment, companyAttemptSupportBonus, cvccAttackPermitted, siteDeniesCompanyAttack, matchesDefinition, siteRuleAllowsCreatureByRace, siteRegionTypeOf, playerById, defById, getCardEffects, getLeaderControlEffect, leaderControlEligibility, collectFactionInfluenceRestriction, collectPlayerInPlayInfluenceEffects, collectGlobalCheckModifier, countCopiesInPlay, countCopiesDeclaredInChain, countPlayerHeldCopies, countAttachedInCompany, countPermanentEventCopiesAtSite, countPermanentEventCopiesDeclaredInChainAtSite, countItemAttachedCopies, defNamesOf, isCardNameInPlayOrCharacters, isCardNameInPlayForPlayer, isCovertCompany, companyBlocksJoins, companyHasNoAllyRestriction, findDuplicationLimitEffect, countCompanyBoundCopies, countCompanyBoundCopiesDeclaredInChain, findAllyPlayGrant, allyPlayGrantAllowsAlly, findPlayerAllyPlayGrant, grantedActionUsedThisTurn, isHavenForPlayer, findPlayConditionEffect, findPlayConditionEffects, namedDiscardCandidates, companyKeywordDiscardCandidates, keywordDiscardCandidates, companyItemDiscardCandidates, siteEddyLock, siteFactionInfluenceModifier, effectiveGeneralInfluence, rescuablePrisonersAtSite, selectCompanyActions, parseHomesiteNames, matchesCompanyContextCondition, getOpponentInfluenceOverride, siteFactionLockedByAgentHomeSite, influenceModificationsNullified, activePlayerDeckSize, siteMatchesEntry, siteHasDragonAtHomeVictory, characterHomeSiteRegions, buildFactionCheckContext, buildFactionControllerContext, regionTypeCounts, agentAttackIsMandatory, companySkipsSiteOnGuardCards, onGuardEventDuplicationBlocked, hasCardEffect, findCardEffect } from '../reducer-utils.js';
 import { collectCharacterEffects, collectCompanyAllyEffects, checkConditionalEffects, resolveCheckModifier, resolveAutoInfluenceFaction, resolveStatModifiers, normalizeCreatureRace, getEffectiveSkills, resolveDef } from '../effects/index.js';
 import type { ResolverContext } from '../effects/index.js';
 import { logDetail, logHeading } from './log.js';
@@ -1181,22 +1182,9 @@ export function playResourcesActions(
   // (minor-item bonus window, War-forges, etc.) still open to a minor item.
   const minorItemPlayBlocked = hasSiteFlag(state.activeConstraints, 'minor-item-play-blocked', siteDefId);
 
-  // Check for major-item-unlocked constraint (Hermit's Hill dm-32 special ability)
-  const majorItemUnlocked = state.activeConstraints.some(
-    c => c.kind.type === 'major-item-unlocked'
-      && c.target.kind === 'company'
-      && c.target.companyId === company.id,
-  );
-
-  // Check for gold-ring-item-unlocked constraint (Hermit's Hill le-382
-  // special ability): a covert company discarded two minor items to make one
-  // gold ring playable at this untapped site, regardless of the ring's text
-  // restrictions.
-  const goldRingItemUnlocked = state.activeConstraints.some(
-    c => c.kind.type === 'gold-ring-item-unlocked'
-      && c.target.kind === 'company'
-      && c.target.companyId === company.id,
-  );
+  // `bonus-item-unlocked` effects (Saruman's Machinery, War-forges, Thing
+  // Stolen, Hermit's Hill) whose unlock is open for this company at this site.
+  const bonusUnlocks = openBonusItemUnlocks(state, siteState, siteDefId, company.id, playerId);
 
   // Find untapped characters in this company for item attachment
   const untappedCharacters = company.characters
@@ -1704,15 +1692,11 @@ export function playResourcesActions(
         // When a discard-named-card condition is also present, the character
         // filter is a gate only; action generation is deferred to the discard block.
         // play-condition: company-context — a generic DSL condition on the
-        // active company (To Fealty Sworn ba-33). During the site phase the
-        // `playedUniqueHeroFactionAtFreeHold` flag reflects whether this company
-        // has already played a unique hero faction at a Free-hold (not Bag End)
-        // this site phase, satisfying the "during the same site phase …"
-        // alternative; the "in the same company as <named card>" alternative is
-        // checked against the company's aggregate item names.
+        // active company (To Fealty Sworn ba-33), with this site phase's
+        // `uniqueFactionPlayedAtSite` folded into the `company` context.
         const companyContextCond = findPlayConditionEffect(eventDef, 'company-context');
         if (companyContextCond?.condition
-          && !matchesCompanyContextCondition(state, player, company, companyContextCond.condition, siteState.uniqueHeroFactionPlayedAtFreeHold ?? false)) {
+          && !matchesCompanyContextCondition(state, player, company, companyContextCond.condition, { uniqueFactionPlayedAtSite: siteState.uniqueFactionPlayedAtSite })) {
           logDetail(`Permanent event ${eventDef.name}: company-context play-condition not satisfied at ${siteName}`);
           actions.push(notPlayable(playerId, cardInstanceId, `${eventDef.name}: play condition not met`));
           continue;
@@ -2046,8 +2030,8 @@ export function playResourcesActions(
       // outright (e.g. Sapling of the White Tree tw-322: "Not playable in a
       // Shadow-hold or Dark-hold"), on top of — not instead of — the normal
       // `playableResources` tier gate below. Checked unconditionally: none of
-      // the bypass mechanisms further down (major/gold-ring/War-forges/
-      // Saruman's Machinery unlocks) claim to override a card's own printed
+      // the bypass mechanisms further down (`bonus-item-unlocked`
+      // unlocks) claim to override a card's own printed
       // site exclusion.
       const itemDenyRestriction = itemDef.effects?.find(
         (e): e is ItemPlaySiteEffect => e.type === 'item-play-site' && e.deny === true,
@@ -2134,64 +2118,16 @@ export function playResourcesActions(
       const thoroughSearchBonus = siteState.thoroughSearchAvailable
         && (itemDef.subtype === 'minor' || itemDef.subtype === 'major' || itemDef.subtype === 'gold-ring');
 
-      // Saruman's Machinery (wh-120): while a `technology-item-unlocked`
-      // constraint binds the active site for this player, one Technology-keyword
-      // item may be played at the site this site phase "whether the site is
-      // tapped or untapped". The unlock bypasses both the site-tap precondition
-      // (below) and the item's own `item-play-site` restriction (which targets
-      // Shadow/Dark-holds and so would never match a Wizardhaven). The
-      // one-per-site-phase limit is tracked by `SitePhaseState.technologyItemPlayed`.
-      const isTechnologyItem = (itemDef.keywords as readonly string[] | undefined)?.includes('technology') === true;
-      const technologyUnlockActive = isTechnologyItem
-        && siteState.technologyItemPlayed !== true
-        && siteHasTechnologyItemUnlock(state, siteDefId, playerId);
-      if (technologyUnlockActive) {
-        logDetail(`Item ${itemDef.name}: Technology item unlocked at ${siteName} (Saruman's Machinery) — tap state and site restriction bypassed`);
-      }
-
-      // War-forges (wh-83): while a `war-forges-item-unlocked` constraint binds
-      // the active site for this player, one non-hoard, non-unique minor item
-      // may be played at the site this site phase "whether the site is tapped
-      // or untapped". Unlike Saruman's Machinery this hand-item path is just
-      // one of three sources for the bonus play — the discard-pile/sideboard
-      // sources are offered separately below. The one-per-site-phase limit is
-      // tracked by `SitePhaseState.warForgesItemPlayed`.
-      const isWarForgesEligibleItem = itemDef.subtype === 'minor'
-        && itemDef.unique !== true
-        && (itemDef.keywords as readonly string[] | undefined)?.includes('hoard') !== true;
-      const warForgesUnlockActive = isWarForgesEligibleItem
-        && siteState.warForgesItemPlayed !== true
-        && siteHasWarForgesItemUnlock(state, siteDefId, playerId);
-      if (warForgesUnlockActive) {
-        logDetail(`Item ${itemDef.name}: bonus item unlocked at ${siteName} (War-forges) — tap state bypassed`);
-      }
-
-      // Thing Stolen (le-243): "Playable after a faction is successfully
-      // played at a Shadow-hold or Dark-hold. Tap a character at the site to
-      // play a non-unique, non-hoard minor or major item (even if the item is
-      // not normally playable there)." Sets `stolenItemUnlocked` on resolving;
-      // the one bonus item it allows bypasses both the `playableResources`
-      // tier gate and the tapped-site gate (the qualifying faction play
-      // already tapped the site), mirroring War-forges but widened to major.
-      const isStolenEligibleItem = itemDef.subtype === 'minor' || itemDef.subtype === 'major';
-      const stolenItemUnlockActive = isStolenEligibleItem
-        && itemDef.unique !== true
-        && (itemDef.keywords as readonly string[] | undefined)?.includes('hoard') !== true
-        && siteState.stolenItemPlayed !== true
-        && siteState.stolenItemUnlocked === true;
-      if (stolenItemUnlockActive) {
-        logDetail(`Item ${itemDef.name}: bonus item unlocked at ${siteName} (Thing Stolen) — site restriction and tap state bypassed`);
-      }
-
-      // Hermit's Hill (le-382): while a `gold-ring-item-unlocked` constraint
-      // binds this company, a gold ring item is playable at the (untapped)
-      // site "regardless of its text restrictions" — both the site's
-      // `playableResources` gate and the ring's own `item-play-site`
-      // restriction are bypassed. The site tapping on the ring's play limits
-      // the unlock to one gold ring.
-      const goldRingUnlockActive = goldRingItemUnlocked && itemDef.subtype === 'gold-ring';
-      if (goldRingUnlockActive) {
-        logDetail(`Item ${itemDef.name}: gold ring unlocked at ${siteName} (Hermit's Hill) — site restriction and playable-resources gate bypassed`);
+      // `bonus-item-unlocked` (Saruman's Machinery wh-120, War-forges wh-83,
+      // Thing Stolen le-243, Hermit's Hill dm-32/le-382): an open unlock whose
+      // `itemFilter` matches this item bypasses the site's `playableResources`
+      // gate and the item's own `item-play-site` restriction, and — with
+      // `evenIfSiteTapped` — the tapped-site gate too.
+      const itemBonusUnlocks = unlocksForItem(bonusUnlocks, itemDef);
+      const bonusUnlockActive = itemBonusUnlocks.length > 0;
+      const bonusUnlockBypassesTapped = itemBonusUnlocks.some(u => u.effect.evenIfSiteTapped === true);
+      for (const u of itemBonusUnlocks) {
+        logDetail(`Item ${itemDef.name}: bonus item unlocked at ${siteName} (${u.sourceName}) — site restriction${u.effect.evenIfSiteTapped ? ' and tap state' : ''} bypassed`);
       }
 
       // Burglary (td-103): a successful attempt tapped the site itself, so the
@@ -2211,7 +2147,7 @@ export function playResourcesActions(
         logDetail(`Item ${itemDef.name}: Dragon-lore fetch unlocked ${siteName} — site-tapped gate bypassed`);
       }
 
-      if (siteIsTapped && !minorItemBonus && !allowWhenTapped && !hoardBountyBonus && !thoroughSearchBonus && !itemAllowsTapped && !technologyUnlockActive && !warForgesUnlockActive && !stolenItemUnlockActive && !burglaryUnlockActive && !tappedSiteFetchUnlockActive) {
+      if (siteIsTapped && !minorItemBonus && !allowWhenTapped && !hoardBountyBonus && !thoroughSearchBonus && !itemAllowsTapped && !bonusUnlockBypassesTapped && !burglaryUnlockActive && !tappedSiteFetchUnlockActive) {
         logDetail(`Item ${itemDef.name}: site is already tapped`);
         actions.push(notPlayable(playerId, cardInstanceId, `${itemDef.name}: site is already tapped`));
         continue;
@@ -2223,15 +2159,13 @@ export function playResourcesActions(
         continue;
       }
 
-      const siteRestriction = technologyUnlockActive || goldRingUnlockActive || warForgesUnlockActive || stolenItemUnlockActive ? undefined : itemSiteRestriction;
+      const siteRestriction = bonusUnlockActive ? undefined : itemSiteRestriction;
       if (siteRestriction) {
         // Either the site-list or filter form satisfying is captured by
         // `itemOwnSiteRestrictionMatches`, computed once above; if both are
         // absent the restriction is empty and trivially fails (a malformed
         // effect).
         const allowed = itemOwnSiteRestrictionMatches;
-        // major-item-unlocked also allows hoard items (items with keyword "hoard"
-        // that have an item-play-site restriction requiring a hoard site)
         const isHoardItem = (itemDef.keywords as readonly string[] | undefined)?.includes('hoard') === true;
         // A hoard item is still an item of its own minor/major/greater/gold-ring
         // subtype (rule 2.V.4) — the "hoard" keyword (glossary: "a type of item
@@ -2244,7 +2178,7 @@ export function playResourcesActions(
         // item-play-site restriction is its whole playability (Necklace of
         // Girion as-128: hoard item "Playable at The Lonely Mountain").
         const hoardTierAllowed = !isHoardItem || itemDef.subtype === 'special' || playableTypes.has(itemDef.subtype);
-        if ((!allowed || !hoardTierAllowed) && !(majorItemUnlocked && isHoardItem)) {
+        if (!allowed || !hoardTierAllowed) {
           const reason = siteRestriction.sites
             ? `only playable at ${siteRestriction.sites.join(', ')}`
             : !hoardTierAllowed
@@ -2254,15 +2188,10 @@ export function playResourcesActions(
           actions.push(notPlayable(playerId, cardInstanceId, siteRestriction.sites ? `${itemDef.name}: ${reason}` : reason));
           continue;
         }
-      } else if (!playableTypes.has(itemDef.subtype) && !minorItemBonus && !technologyUnlockActive && !goldRingUnlockActive && !warForgesUnlockActive && !stolenItemUnlockActive) {
-        // major-item-unlocked allows major items (subtype "major") at the site
-        if (majorItemUnlocked && itemDef.subtype === 'major') {
-          logDetail(`Item ${itemDef.name} (major): allowed via major-item-unlocked constraint`);
-        } else {
-          logDetail(`Item ${itemDef.name} (${itemDef.subtype}): not playable at ${siteName}`);
-          actions.push(notPlayable(playerId, cardInstanceId, `${itemDef.name}: ${itemDef.subtype} items cannot be played at ${siteName}`));
-          continue;
-        }
+      } else if (!playableTypes.has(itemDef.subtype) && !minorItemBonus && !bonusUnlockActive) {
+        logDetail(`Item ${itemDef.name} (${itemDef.subtype}): not playable at ${siteName}`);
+        actions.push(notPlayable(playerId, cardInstanceId, `${itemDef.name}: ${itemDef.subtype} items cannot be played at ${siteName}`));
+        continue;
       }
 
       const siteEffects = siteDef && isSiteCard(siteDef) ? siteDef.effects : undefined;
@@ -3307,32 +3236,22 @@ export function playResourcesActions(
     }
   }
 
-  // War-forges (wh-83): while a `war-forges-item-unlocked` constraint binds
-  // this site for this player, one non-hoard, non-unique minor item may be
-  // played here this site phase from the discard pile or the sideboard (in
-  // addition to the hand-item path handled in the loop above), "whether the
-  // site is tapped or untapped". Only one such bonus item total — the
-  // discard-pile and sideboard sources share the same `warForgesItemPlayed`
-  // lock as the hand-item bypass.
-  if (siteState.warForgesItemPlayed !== true
-      && siteHasWarForgesItemUnlock(state, siteDefId, playerId)
-      && !eddyTaxUnpaid
-      && untappedCharacters.length > 0) {
-    const warForgesSources = [
-      { pile: player.discardPile, sideboard: false },
-      { pile: player.sideboard, sideboard: true },
-    ];
-    for (const { pile, sideboard } of warForgesSources) {
-      for (const pileCard of pile) {
+  // `bonus-item-unlocked` with `fromPiles` (War-forges wh-83: "The item may
+  // be taken from your discard pile or sideboard"): matching items in those
+  // piles are offered too, in addition to the hand-item path in the loop
+  // above. They share that path's once-per-site-phase allowance.
+  if (!eddyTaxUnpaid && untappedCharacters.length > 0) {
+    for (const source of ['discard-pile', 'sideboard'] as const) {
+      const pileUnlocks = bonusUnlocks.filter(u => u.effect.fromPiles?.includes(source));
+      if (pileUnlocks.length === 0) continue;
+      for (const pileCard of source === 'sideboard' ? player.sideboard : player.discardPile) {
         const pileItemDef = defById(state, pileCard.definitionId);
         if (!pileItemDef || !isItemCard(pileItemDef)) continue;
-        if (pileItemDef.subtype !== 'minor') continue;
-        if (pileItemDef.unique === true) continue;
-        if ((pileItemDef.keywords as readonly string[] | undefined)?.includes('hoard') === true) continue;
-
+        const unlock = unlocksForItem(pileUnlocks, pileItemDef)[0];
+        if (!unlock) continue;
         for (const ch of untappedCharacters) {
           const charName = defById(state, ch.definitionId)?.name ?? ch.instanceId;
-          logDetail(`${sideboard ? 'Sideboard' : 'Discard'} item ${pileItemDef.name}: playable at ${siteName} under ${charName} (War-forges)`);
+          logDetail(`${source} item ${pileItemDef.name}: playable at ${siteName} under ${charName} (${unlock.sourceName})`);
           actions.push({
             action: {
               type: 'play-hero-resource',
@@ -3340,7 +3259,7 @@ export function playResourcesActions(
               cardInstanceId: pileCard.instanceId,
               companyId: company.id,
               attachToCharacterId: ch.instanceId,
-              ...(sideboard ? { fromSideboard: true } : { fromDiscard: true }),
+              ...(source === 'sideboard' ? { fromSideboard: true } : { fromDiscard: true }),
             },
             viable: true,
           });

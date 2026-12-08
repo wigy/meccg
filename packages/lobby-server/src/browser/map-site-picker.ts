@@ -30,7 +30,7 @@ import type {
 import { buildMovementMap, findRegionPaths, isSiteCard } from '@meccg/shared';
 import { getCoordinates, areCoordinatesLoaded, loadCoordinates } from './map-coordinates.js';
 import { isOnCurrentLevel } from './map-mode.js';
-import { appendSpreadDots, SVG_NS } from './map-markers.js';
+import { appendSpreadDots, positionAt, SVG_NS } from './map-markers.js';
 import { createMapOverlay, companyLabel } from './map-fullscreen.js';
 import { collectMovementDestinations, openMovementViewer, type MovementDestination } from './render-piles.js';
 import { buildCardPreviewInfo } from './render-card-preview.js';
@@ -278,7 +278,7 @@ export function openMovementMap(
     for (const { def, coords } of otherDeckSites) {
       const marker = document.createElement('div');
       marker.className = `map-site-marker map-site-marker--unreachable map-site-marker--${isSiteCard(def) ? def.siteType : 'site'}`;
-      positionMarker(marker, coords);
+      positionAt(marker, coords);
       marker.title = `${def.name} — not reachable this turn`;
       layer.appendChild(marker);
     }
@@ -293,7 +293,7 @@ export function openMovementMap(
     if (originDef && originCoords) {
       const origin = document.createElement('div');
       origin.className = 'map-site-marker map-site-marker--origin';
-      positionMarker(origin, originCoords);
+      positionAt(origin, originCoords);
       origin.title = `${originDef.name} — current site`;
       layer.appendChild(origin);
     }
@@ -396,12 +396,6 @@ export function openMovementMap(
   }
 }
 
-/** Place a marker at map-fraction coordinates. */
-function positionMarker(el: HTMLElement, coords: [number, number]): void {
-  el.style.left = `${coords[0] * 100}%`;
-  el.style.top = `${coords[1] * 100}%`;
-}
-
 /** Build a clickable (or, for a non-viable action, dimmed) destination marker. */
 function buildDestinationMarker(
   p: PlacedDestination,
@@ -417,7 +411,7 @@ function buildDestinationMarker(
   if (!isOnCurrentLevel(def.name, def as { keywords?: readonly string[] })) marker.classList.add('map-site-marker--other-level');
   marker.dataset.instanceId = dest.instanceId;
   marker.dataset.siteName = def.name;
-  positionMarker(marker, p.coords);
+  positionAt(marker, p.coords);
 
   const tooltip = document.createElement('div');
   tooltip.className = 'map-dot-tooltip';

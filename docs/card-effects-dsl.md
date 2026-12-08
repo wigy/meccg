@@ -2816,17 +2816,20 @@ the bearer taps AND the item is discarded, not one or the other.
 ```json
 { "type": "grant-action", "action": "heal-company-character",
   "cost": { "tap": "bearer", "discard": "self" },
+  "targets": { "scope": "company-wounded-characters" },
   "apply": { "type": "set-character-status", "target": "target-character", "status": "untapped" } }
 ```
 
 **`heal-company-character`** (le-310 precedent) targets a wounded (Inverted)
-character in the bearer's company; **`untap-company-character`** (tw-255)
-targets a Tapped, non-wounded company member instead — both implemented in
-`legal-actions/organization.ts`'s item grant-action scan, emitting one
-activation per matching candidate on `targetCardId`, and sharing the same
-`set-character-status` apply. A bearer able to pay a `tap: "bearer"` cost is
-by definition Untapped at legal-action-generation time, so it can never
-qualify as its own `untap-company-character` target.
+character in the bearer's company (`targets: { "scope":
+"company-wounded-characters" }`); **`untap-company-character`** (tw-255)
+targets a Tapped, non-wounded company member instead (`targets: { "scope":
+"company-characters", "status": "tapped" }`) — both enumerated by the
+generic per-target `targets` path (see **Per-target activations** below),
+emitting one activation per matching candidate on `targetCardId`, and
+sharing the same `set-character-status` apply. A bearer able to pay a
+`tap: "bearer"` cost is by definition Untapped at legal-action-generation
+time, so it can never qualify as its own `untap-company-character` target.
 
 **Phase-window flags.** By default a grant-action is emitted only in
 its natural phase (organization for item-tap abilities, end-of-turn
@@ -3237,11 +3240,14 @@ Actions:
   permanent enchantment) during the active player's site phase to add
   `+value` to one influence attempt by **another** untapped character in
   his company, after which the bearer makes a corruption check. The
-  legal-action generator (`legal-actions/organization.ts`, items loop)
-  emits one activation per eligible company-mate, carrying the chosen
-  character on `targetCardId`; the bearer is excluded (paying the tap
-  cost would leave it unable to make the boosted attempt) and tapped
-  mates are skipped. The `apply` is a generic `sequence` of an
+  card's `targets: { "scope": "company-characters", "excludeBearer": true,
+  "status": "untapped" }` emits one activation per eligible company-mate,
+  carrying the chosen character on `targetCardId`; the bearer is excluded
+  (paying the tap cost would leave it unable to make the boosted attempt)
+  and tapped mates are skipped. Dark Numbers (dm-123,
+  `discard-boost-influence`) is the discard-cost sibling: `targets: {
+  "scope": "company-characters", "status": "untapped" }` keeps the bearer
+  as a legal target. The `apply` is a generic `sequence` of an
   `add-constraint` (`constraint: "check-modifier"`, `check: "influence"`,
   `target: "action-target-character"`, `scope: "turn"`) and an
   `enqueue-corruption-check` (on the bearer). The one-shot influence
@@ -3252,6 +3258,7 @@ Actions:
   ```json
   { "type": "grant-action", "action": "boost-company-influence",
     "activeSitePhase": true, "cost": { "tap": "bearer" },
+    "targets": { "scope": "company-characters", "excludeBearer": true, "status": "untapped" },
     "apply": { "type": "sequence", "apps": [
       { "type": "add-constraint", "constraint": "check-modifier",
         "check": "influence", "value": 2, "scope": "turn",
@@ -3294,10 +3301,10 @@ Actions:
   bearer makes a corruption check of their own. Unlike
   `modify-corruption-check`, this is not restricted to a
   `corruptionCheckWindow` — the ability is offered any time the item can pay
-  its cost (site-scoped targeting is a dedicated legal-action branch,
-  `effect.action === 'auto-pass-corruption-check'` in
-  `legal-actions/organization.ts`, mirroring `force-discard-dwarf-at-site`'s
-  same-site enumeration), and the granted shield persists (`scope:
+  its cost (site-scoped targeting is `targets: { "scope":
+  "characters-at-site", "excludeBearer": true, "status": "any" }`, the same
+  same-site enumeration as The Arkenstone le-418's
+  `force-discard-dwarf-at-site`), and the granted shield persists (`scope:
   "until-cleared"`) until the target's next corruption check consumes it,
   however later that occurs. The `apply` is a `sequence`: an `add-constraint`
   of a one-shot `check-modifier` carrying `"autoPass": true` (instead of a
@@ -3316,6 +3323,7 @@ Actions:
   ```json
   { "type": "grant-action", "action": "auto-pass-corruption-check",
     "cost": { "tap": "self" }, "anyPhase": true,
+    "targets": { "scope": "characters-at-site", "excludeBearer": true, "status": "any" },
     "apply": { "type": "sequence", "apps": [
       { "type": "add-constraint", "constraint": "check-modifier",
         "check": "corruption", "value": 0, "autoPass": true,
@@ -3393,8 +3401,17 @@ one activation per matching card, each carrying the candidate's
     Ring of Lore (tw-272): "he may tap to use a Palantír" — "he" is the
     ring's own bearer, so only a Palantír *he* bears qualifies.
   - `"company-characters"` — characters in the bearer's own company
-    (including the bearer). Already-untapped candidates are skipped
-    (untapping one is pointless).
+    (including the bearer). By default already-untapped candidates are
+    skipped (untapping one is pointless), admitting tapped and wounded ones.
+  - `"company-wounded-characters"` — wounded (Inverted) characters in the
+    bearer's own company, including the bearer. Heal targets (Athelas
+    tw-195, Healing Herbs tw-255, Foul-smelling Paste le-310, Warm Now Be
+    Heart and Limb td-163).
+  - `"characters-at-site"` — characters of either player whose company is
+    at a site with the same **name** as the bearer's (names, not definition
+    ids, so hero and minion printings of one location match), including the
+    bearer. `definitionIds` optionally restricts candidates to the listed
+    card ids. By default only tapped candidates (legal untap targets).
   - `"own-hazard-corruption-cards"` — every `hazard-corruption` card attached
     to any of the activating player's own characters (all companies). `filter`
     for this scope is matched against the **bearer character's** definition
@@ -3402,10 +3419,23 @@ one activation per matching card, each carrying the candidate's
 - `filter` — optional DSL `Condition` matched against each candidate's
   card definition (or, for `"own-hazard-corruption-cards"`, the candidate's
   bearer character's definition); candidates that fail the filter are skipped.
-- `excludeBearer` — for scope `"company-characters"`, drops the bearer from
-  the enumerated candidates, leaving only company-mates. Used when the
-  `apply` already untaps the bearer directly via `target: "bearer"` and the
-  per-target loop should only offer the *other* company member.
+- `excludeBearer` — for the character scopes (`"company-characters"`,
+  `"company-wounded-characters"`, `"characters-at-site"`), drops the bearer
+  from the enumerated candidates. Used when the `apply` already untaps the
+  bearer directly via `target: "bearer"` and the per-target loop should only
+  offer the *other* company member, or when the bearer cannot benefit.
+- `status` — for the character scopes, overrides the scope's default
+  status requirement:
+  - `"tapped"` — a legal untap target: tapped (not wounded) and not locked by
+    a `bearer-cannot-untap` constraint (Healing Herbs tw-255's
+    `untap-company-character`).
+  - `"wounded"` — wounded (Inverted) only.
+  - `"untapped"` — untapped only, e.g. a character about to make an influence
+    attempt (When You Know More dm-163, Dark Numbers dm-123).
+  - `"any"` — every status (The Arkenstone le-418: `{ "scope":
+    "characters-at-site", "filter": { "race": "dwarf" }, "status": "any" }`
+    forces the discard of a Dwarf at the bearer's site, the bearer included;
+    Ancient Black Axe as-122).
 
 Example (Waybread td-165 — discard to untap the bearer, or the bearer **and**
 one other company-mate; the same `discard: "self"` cost across all three
@@ -3860,7 +3890,7 @@ Events:
 - `host-item-stored` -- fires from `handleStoreItem` (`reducer-organization.ts`) when an item is stored at a Haven. After removing the target item from the bearer, the reducer scans the bearer's **remaining items** for this event and applies the self-store `move` (`apply: { type: "move", select: "self", to: "kill-pile" }`), moving the companion card into the same marshalling point pile alongside the stored item (with the same `storedAtSite` binding). An effect carrying a `when` clause fires only when it matches the context `{ storedItem: { itemKeywords } }`, where `itemKeywords` is the combined `keywords` of the item being stored (via `itemKeywordsOf`). Used by *Align Palantír* (tw-190), CRF 22 errata "If the Palantír is stored, this card is stored too" — `when: { "storedItem.itemKeywords": { "$includes": "palantir" } }` so it follows only a Palantír-keyword item into storage, not an unrelated item stored from the same bearer. Skipped entirely when the item is stored via the item-cache alternate destination (Armory dm-116) — that path is scoped to true minor items, not their companion permanent events.
 - `self-stored` -- fires from `handleStoreItem` (`reducer-organization.ts`, `fireSelfStoredTriggers`) on the **stored item itself**, right after its storage corruption check is enqueued (organization phase or an end-of-turn storing window). The optional `when` is matched against `{ phase }`, so "during any organization phase in which you store X" is `when: { "phase": "organization" }`. Supported applies:
   - `enqueue-item-placement-offer` with `recipients: "company-untapped-taps"` — opens a company-scoped `item-placement-offer` for the storing company: the player picks one item matching `filter` from the `fetchFrom` piles (`"hand"`, `"discard-pile"`) and one **untapped** character of that company, who taps and receives it (`play-item-placement-offer` carrying `characterId`). `keepSource: true` skips the default "discard the offer's source" cost (the stored card stays stored). Declining is a generic `pass`.
-  - `enqueue-corruption-check-all-in-play` (`modifier`, `filter`) — a corruption check for every character in play, **both players**, whose definition matches `filter`; actor = each character's controller, and the storing player's checks resolve first (the opponent's carry `blockedBy`).
+  - `force-check-all-in-play` (`check: "corruption"`, `modifier`, `filter`, and the other §56e fields) — a corruption check for every character in play, **both players**, whose definition matches `filter`; actor = each character's controller, and the storing player's checks resolve first (the opponent's carry `blockedBy`). Same type and enqueue implementation as the short-event effect (§56e); the storing player is the "declarer".
 
   Used by *Mithril* (dm-173): "During any organization phase in which you store Mithril, you may immediately tap a character in the same company and play with him a non-unique, non-special weapon, armor, shield, or helmet from your hand or discard pile. When Mithril is stored, each Dwarf in play must immediately make a corruption check modified by -3."
 
@@ -3872,7 +3902,7 @@ Events:
         { "$or": [ { "keywords": { "$includes": "weapon" } }, { "keywords": { "$includes": "armor" } },
                    { "keywords": { "$includes": "shield" } }, { "keywords": { "$includes": "helmet" } } ] } ] } } }
   { "type": "on-event", "event": "self-stored",
-    "apply": { "type": "enqueue-corruption-check-all-in-play", "modifier": -3, "filter": { "race": "dwarf" } } }
+    "apply": { "type": "force-check-all-in-play", "check": "corruption", "modifier": -3, "filter": { "race": "dwarf" } } }
   ```
 
 - `creature-attack-begins` -- fires when a hazard creature attack is locked onto a defending company, after the creature's combat state has been initialized but before any strike is assigned. The attack was not canceled by the time this event fires (canceling an attack prevents `initiateCreatureCombat` from running entirely). Handled in `chain-reducer.ts` `initiateCreatureCombat()`. Supported apply types:
@@ -6989,131 +7019,81 @@ simply omits the `starting-item` keyword that marks a Fallen-wizard Stage
 resource as draftable at setup (Thrall of the Voice wh-82, Hidden Haven wh-75
 carry it), so the draft layer never offers it as a starting stage card.
 
-### 13d. `technology-item-unlocked` active constraint
+### 13d. `bonus-item-unlocked`
 
-Produced by an `on-event: self-enters-play → add-constraint` apply on a stage
-permanent-event played on a site (`play-target` target `site`). The constraint
-kind resolves the bound site from the active company's current site during the
-site phase and is filtered by that `siteDefinitionId`, targeted at the
-controlling `player`, scoped `until-cleared`. While active, the owning player may
-play **one** item bearing the `Technology` keyword at that site during the site
-phase, whether the site is tapped or untapped — the play bypasses both the
-site-tap precondition and the item's own `item-play-site` restriction (which
-targets Shadow/Dark-holds and so would never match a Wizardhaven). The
-one-per-site-phase limit is tracked by `SitePhaseState.technologyItemPlayed`; the
-played item does not tap the site and does not count as the company's tapping
-resource (`legal-actions/site.ts` offers the play, `reducer-site.ts` records it).
-The constraint (and the card) are cleared by `discardOrphanedSiteAttachedEvents`
-once no company occupies the bound site.
+Makes an item playable at the active site that the site (or the item's own
+text) would not otherwise allow. Declared on the card that grants the unlock;
+the unlock itself lives in state — a constraint or a `SitePhaseState` flag
+added by the card's other effects — so the engine collects every
+`bonus-item-unlocked` declaration from the card pool once
+(`engine/bonus-item-unlock.ts`) and checks each one's `unlockedBy` marker
+against the current state. This works even when the granting card has already
+left play (Thing Stolen is a short event).
 
-```json
-{
-  "type": "on-event",
-  "event": "self-enters-play",
-  "apply": {
-    "type": "add-constraint",
-    "constraint": "technology-item-unlocked",
-    "scope": "until-cleared"
-  }
-}
-```
-
-Used by Saruman's Machinery (wh-120): "One Technology item is playable at the
-site during your site phase whether the site is tapped or untapped." Its
-companion `play-target` restricts the site to Isengard / The White Towers and a
-`play-condition` `requires: 'site-protected'` requires that site to already be
-protected for the player (see §below).
-
-### 13e. `war-forges-item-unlocked` active constraint — a tap-activated sibling
-
-Unlike `technology-item-unlocked` (added automatically on `self-enters-play`),
-War-forges (wh-83) grants its bonus item allowance through an **activated**
-`grant-action`: "You may tap War-forges to make an additional non-hoard,
-non-unique minor item playable at this site this turn (if the site is tapped
-or not)." The card is still a `play-target: "site"` stage permanent-event
-(bound to one of the player's protected Wizardhavens, gated the same way as
-Saruman's Machinery — a `play-condition` `requires: 'site-protected'` plus a
-`player.avatar` `$ne: "Radagast"` player-state gate), but the unlock itself is
-a `grant-action` with `cost: { "tap": "self" }`:
+While the unlock is open, an item matching `itemFilter` bypasses the site's
+printed `playableResources` gate and the item's own `item-play-site`
+restriction (never an `item-play-site` `deny`, and never Hour of Need's
+minor-item block).
 
 ```json
-{ "type": "grant-action", "action": "war-forges-unlock-item",
-  "cost": { "tap": "self" },
-  "apply": { "type": "add-constraint",
-    "constraint": "war-forges-item-unlocked", "scope": "turn", "target": "player" } }
+{ "type": "bonus-item-unlocked",
+  "unlockedBy": { "constraint": "war-forges-item-unlocked" },
+  "itemFilter": { "subtype": "minor", "unique": { "$ne": true }, "keywords": { "$ne": "hoard" } },
+  "evenIfSiteTapped": true,
+  "oncePerSitePhase": "warForgesItemPlayed",
+  "fromPiles": ["discard-pile", "sideboard"] }
 ```
 
-Because the source card has no bearer (it is bound to a site, not a
-character), this rides `bareCardGrantActions` exactly like Earth-eater
-(wh-67) — no new emitter was needed. What *is* new: `handleInPlayCardGrantAction`
-(`grant-action-apply.ts`) previously only knew how to build bearer-less,
-payload-free constraint kinds (`constraintKindWithoutPayload`); site-flag
-kinds always resolved their `siteDefinitionId` from a bearer's company's
-current site. War-forges has no bearer, so a dedicated branch resolves the
-site instead from the **source card's own** `CardInPlay.attachedToSite` (set
-when the card itself entered play via its `play-target: "site"`), producing
-`{ type: 'site-flag', flag: 'war-forges-item-unlocked', siteDefinitionId }`.
+| Field | Required | Description |
+|-------|----------|-------------|
+| `unlockedBy` | yes | `{ "constraint": <kind> }`: a player-owned `site-flag` constraint of that flag bound to the active site (`technology-item-unlocked`, `war-forges-item-unlocked`), or a company-targeted constraint of that kind on the active company (`major-item-unlocked`, `gold-ring-item-unlocked`). `{ "sitePhaseFlag": "stolenItemUnlocked" }`: a flag set by `set-site-phase-flag`. |
+| `itemFilter` | yes | Condition matched against the item's card definition. |
+| `evenIfSiteTapped` | no | The item is playable even when the site is already tapped. |
+| `oncePerSitePhase` | no | One bonus item per site phase, tracked by this `SitePhaseState` flag (`technologyItemPlayed`, `warForgesItemPlayed`, `stolenItemPlayed`). Such a play neither taps the site nor counts as the site's resource play. Absent: the play is ordinary and taps the site, which ends the unlock. |
+| `fromPiles` | no | Extra piles the bonus item may be played from (`discard-pile`, `sideboard`), besides the hand. Discard-pile plays use `play-hero-resource` `fromDiscard`, sideboard plays use `fromSideboard`. |
 
-While the resulting `scope: "turn"` constraint is active, `legal-actions/site.ts`
-offers one non-hoard, non-unique minor item at the bound site whether tapped
-or untapped — mirroring `technology-item-unlocked`'s tapped-site and
-site-restriction bypass, gated by subtype/uniqueness/hoard-keyword instead of
-the Technology keyword. `SitePhaseState.warForgesItemPlayed` tracks the
-one-per-site-phase consumption, exactly like `technologyItemPlayed`.
+`legal-actions/site.ts` (`playResourcesActions`) offers the plays;
+`reducer-site.ts` (`handleSitePlayHeroResource`) sets the `oncePerSitePhase`
+flag and leaves the site untapped.
 
-**Sourcing beyond hand: `fromSideboard`.** "The item may be taken from your
-discard pile or sideboard" needed one further extension. The discard-pile
-source reuses the existing `fromDiscard` `play-hero-resource` flag (already
-generic over items and allies in `handleSitePlayHeroResource`) via a dedicated
-offer loop mirroring Glove of Radagast's (wh-111) discard-sourced ally loop,
-but iterating `player.discardPile` **and** `player.sideboard` for matching
-items instead of `player.hand`. The sideboard source needed a new
-`PlayHeroResourceAction.fromSideboard` flag (`actions-site.ts`) — no prior
-`play-hero-resource` path read from the sideboard. `handleSitePlayHeroResource`
-(`reducer-site.ts`) resolves the source card from `player.sideboard` and
-removes it from there instead of `hand`/`discardPile` when the flag is set;
-the hand is left untouched (mirrors `fromDiscard`'s hand pass-through).
+Used by:
 
-### 13f. `stolenItemUnlocked` site-phase flag — Thing Stolen (le-243)
-
-Thing Stolen (le-243) is a `minion-resource-event` (short) — "Playable after
-a faction is successfully played at a Shadow-hold [{S}] or Dark-hold [{D}].
-Tap a character at the site to play a non-unique, non-hoard minor or major
-item (even if the item is not normally playable there)." — a one-shot
-trigger, unlike War-forges' standing tap-activated ability (13e), so it uses
-the `on-event: self-enters-play` → `set-site-phase-flag` idiom (Bounty of the
-Hoard td-101) instead of `grant-action`:
-
-```json
-{ "type": "play-window", "phase": "site", "siteTypes": ["shadow-hold", "dark-hold"] },
-{ "type": "play-condition", "requires": "active-company",
-  "condition": { "company.factionPlayedAtSite": true } },
-{ "type": "on-event", "event": "self-enters-play",
-  "apply": { "type": "set-site-phase-flag", "flag": "stolenItemUnlocked" } }
-```
-
-**A narrower sibling of `allyOrFactionPlayedAtSite` (13, `active-company`
-play-condition doc above): `factionPlayedAtSite`.** Thing Stolen's text names
-only a faction, not an ally, so reusing `allyOrFactionPlayedAtSite` would
-incorrectly also open the window after an ally play. `SitePhaseState.factionPlayedAtSite`
-is set only in the successful-influence-attempt branch of
-`resolveInfluenceAttemptRoll` (`reducer-site.ts`), never in the ally-attach
-branch of `handleSitePlayHeroResource`. Consumed via the context key
-`company.factionPlayedAtSite`, folded into `buildActiveCompanyContext`'s extra
-param at the short-event `active-company` play-condition check
-(`playResourceShortEventActions`, `legal-actions/organization.ts`) — the same
-extension point Ent-draughts (tw-227) uses for items in `legal-actions/site.ts`,
-just at the event-checking call site instead of the item-checking one.
-
-Once `stolenItemUnlocked` is set, `legal-actions/site.ts` and `reducer-site.ts`
-offer one non-unique, non-hoard minor **or** major item at the site — whether
-tapped or untapped, and regardless of the site's printed `playableResources`
-— mirroring War-forges' `warForgesUnlockActive` bypass exactly, just widened
-to include major items and gated by the event flag instead of a constraint.
-`SitePhaseState.stolenItemPlayed` tracks the one-per-site-phase consumption.
-The bearer is tapped by the ordinary item-play mechanics (every item play
-taps its bearer already) — the card's "tap a character... to play" names the
-normal cost, not an extra one, so no separate tap-cost effect is needed.
+- **Saruman's Machinery** (wh-120): "One Technology item is playable at the
+  site during your site phase whether the site is tapped or untapped." An
+  `on-event: self-enters-play → add-constraint technology-item-unlocked`
+  (scope `until-cleared`) binds the unlock to the site the card is played on;
+  `itemFilter` `{ "keywords": { "$includes": "technology" } }`,
+  `evenIfSiteTapped`, `oncePerSitePhase: "technologyItemPlayed"`. Its
+  `play-target` restricts the site to Isengard / The White Towers and a
+  `play-condition` `requires: 'site-protected'` requires that site to be
+  protected for the player. The constraint (and the card) are cleared by
+  `discardOrphanedSiteAttachedEvents` once no company occupies the bound site.
+- **War-forges** (wh-83): "You may tap War-forges to make an additional
+  non-hoard, non-unique minor item playable at this site this turn (if the
+  site is tapped or not). The item may be taken from your discard pile or
+  sideboard." A `grant-action` with `cost: { "tap": "self" }` adds a
+  `war-forges-item-unlocked` constraint (scope `turn`, target `player`).
+  The card has no bearer, so `handleInPlayCardGrantAction`
+  (`grant-action-apply.ts`) resolves the bound site from the source card's own
+  `CardInPlay.attachedToSite`. The unlock is the example above.
+- **Thing Stolen** (le-243): "Playable after a faction is successfully played
+  at a Shadow-hold or Dark-hold. Tap a character at the site to play a
+  non-unique, non-hoard minor or major item (even if the item is not normally
+  playable there)." `on-event: self-enters-play → set-site-phase-flag
+  stolenItemUnlocked`; `unlockedBy: { "sitePhaseFlag": "stolenItemUnlocked" }`,
+  `itemFilter` minor or major, non-unique, non-hoard, `evenIfSiteTapped`,
+  `oncePerSitePhase: "stolenItemPlayed"`. Its play window is gated by
+  `company.factionPlayedAtSite` (`SitePhaseState.factionPlayedAtSite`, set only
+  by a successful faction influence attempt, never by an ally play). The
+  "tap a character" is the ordinary bearer tap of every item play.
+- **Hermit's Hill** (dm-32): the `discard-minors-for-major` grant-action
+  adds a company-targeted `major-item-unlocked` constraint;
+  `itemFilter` `{ "$or": [{ "subtype": "major" }, { "keywords": { "$includes": "hoard" } }] }`.
+  The site must be untapped and taps on the play, so no `oncePerSitePhase`.
+- **Hermit's Hill** (le-382): the `discard-minors-for-gold-ring`
+  grant-action (covert companies only) adds a company-targeted
+  `gold-ring-item-unlocked` constraint; `itemFilter` `{ "subtype": "gold-ring" }`
+  ("regardless of its text restrictions").
 
 ### 14. `duplication-limit`
 
@@ -9340,18 +9320,19 @@ Implemented in `reducer-utils.ts` (`companyItemDiscardCandidates`),
   DSL `condition` evaluated against the **play-target character's company**
   (per target company in the organization + site phase char-target play paths),
   exposing `{ site: { name, type, isOwnWizardhaven }, company: { characterNames,
-  itemNames, allyNames, playedUniqueHeroFactionAtFreeHold } }`. `itemNames`
+  itemNames, allyNames, playedFactionHere, uniqueFactionPlayedAtSite } }`. `itemNames`
   aggregates every item / attached permanent event borne by any character in the
   company, so a card can gate on "in the same company as `<named card>`" (the
   named card being attached to a company-mate). `site.isOwnWizardhaven` is `true`
   when the company's current site is one of the **player's own Wizardhavens** (a
   Fallen-wizard haven, or a Hidden-Haven-converted site) — the meaning of "at one
   of your Wizardhavens [{H}]", distinct from a generic METW Haven / MELE Darkhaven
-  that merely shares `type: "haven"`. `playedUniqueHeroFactionAtFreeHold` is
-  `true` only during the site phase and only once the active company has, this
-  site phase, successfully played a unique hero faction at a Free-hold that is
-  not Bag End (tracked on `SitePhaseState.uniqueHeroFactionPlayedAtFreeHold`,
-  set in `resolveInfluenceAttemptRoll`). Distinct from `active-company` (which is
+  that merely shares `type: "haven"`. `uniqueFactionPlayedAtSite` is the card
+  type (`hero-resource-faction` / `minion-resource-faction`) of a unique faction
+  the active company successfully played at its current site this site phase
+  (`SitePhaseState.uniqueFactionPlayedAtSite`, set in
+  `resolveInfluenceAttemptRoll`; site phase only) — the card supplies any site
+  gate itself via `site.type` / `site.name`. Distinct from `active-company` (which is
   for short-events against the site-phase active company); evaluated by
   `matchesCompanyContextCondition` in `legal-actions/organization-events.ts` and
   `legal-actions/site.ts`. Used by To Fealty Sworn (ba-33): "Playable on a
@@ -9365,7 +9346,11 @@ Implemented in `reducer-utils.ts` (`companyItemDiscardCandidates`),
 { "type": "play-condition", "requires": "company-context",
   "condition": { "$or": [
     { "company.itemNames": { "$includes": "Return of the King" } },
-    { "company.playedUniqueHeroFactionAtFreeHold": true }
+    { "$and": [
+      { "company.uniqueFactionPlayedAtSite": "hero-resource-faction" },
+      { "site.type": "free-hold" },
+      { "site.name": { "$ne": "Bag End" } }
+    ] }
   ] } }
 ```
 
@@ -17695,13 +17680,22 @@ checks for their characters."
 {
   "type": "force-check-all-in-play",
   "check": "corruption",
+  "selectableOrder": true,
   "declarerMayTapSupport": true,
   "declarerNoResourceAid": true
 }
 ```
 
+The same type also works as an `on-event` apply payload (Mithril dm-173's
+`self-stored` trigger, see the `self-stored` event above); there the
+triggering player checks first and counts as the declarer.
+
 - `check` — which check each character makes (`"corruption"`).
 - `modifier` (optional) — roll modifier applied to every check (default 0).
+- `filter` (optional) — condition matched against each character's card
+  definition; only matching characters check (absent = every character).
+- `selectableOrder` — every enqueued check carries `selectableOrder` ("each
+  player decides the order of the corruption checks for their characters").
 - `declarerMayTapSupport` — the declaring player's characters' checks allow
   tap-in-support: each untapped company mate may tap for +1 (the Free
   Council / CoE 7.1.1 mechanic, granted mid-game).
@@ -17709,9 +17703,10 @@ checks for their characters."
   from hand to aid their characters' checks (activating an in-play grant is a
   *use*, not a play, and stays legal).
 
-Resolution (`applyForceCheckAllInPlay`, `chain-reducer.ts`) enqueues one
-`corruption-check` pending resolution per character in play, actor = the
-character's controller, honouring the printed sequencing via three new
+Resolution (`applyForceCheckAllInPlay`, `chain-reducer.ts`, delegating to
+the shared `enqueueCorruptionChecksAllInPlay` in `reducer-utils.ts`) enqueues
+one `corruption-check` pending resolution per matching character in play,
+actor = the character's controller, scope = the M/H phase, honouring the printed sequencing via three new
 fields on the `corruption-check` pending kind plus one on
 {@link PendingResolution} itself:
 
@@ -18315,8 +18310,9 @@ Used by Prophet of Doom (wh-106).
 
 ### 62. `discard-self-when`
 
-Discards the carrying in-play card the moment a player-state condition holds.
-Evaluated as `postReduce` housekeeping (`sweepDiscardSelfWhen` in
+Discards the carrying in-play card the moment a player-state condition holds
+(or, with `to: "hand"`, returns it to its controller's hand). Evaluated as
+`postReduce` housekeeping (`sweepDiscardSelfWhen` in
 `discard-self-when.ts`) against the card controller's player-state context — the
 same context used by `play-condition` `requires: "player-state"`
 (`player.avatar`, `player.stagePoints`, `player.factionCount`, …). Distinct from
@@ -18324,7 +18320,11 @@ the play-condition, which gates *entry* to play; this gates *staying* in play.
 
 | Field | Required | Description |
 |-------|----------|-------------|
-| `condition` | yes | DSL condition (against the player-state context) that forces the discard. |
+| `condition` | yes | DSL condition (against the player-state context) that forces the card out of play. |
+| `to` | no | `"discard"` (default) or `"hand"` — where the card goes. |
+
+The sweep reaches cards in `cardsInPlay` and items and allies attached to a
+character. Discard-bound cards are swept before hand-bound ones.
 
 ```json
 { "type": "discard-self-when",
@@ -18365,26 +18365,12 @@ hypothetical `charactersInPlayAnywhere` that already includes the character
 being played, and a sister that would yield stops blocking. So the in-play White
 Rider never bars playing Gandalf — the post-action sweep discards it instead.
 
-### 62a. `return-self-to-hand-when`
-
-The return-to-hand sibling of `discard-self-when` (§62): same player-state
-context, same `postReduce` sweep slot (`sweepReturnSelfToHandWhen` in
-`return-self-when.ts`), but the card goes back to its controller's **hand**
-instead of the discard pile. They are separate effects rather than one with a
-destination flag, because a card carrying both would be ambiguous about where
-it ends up.
-
-| Field | Required | Description |
-|-------|----------|-------------|
-| `condition` | yes | DSL condition (against the player-state context) that forces the return. |
-
-Unlike the discard sweep, this one also reaches a card held as an **ally
-attached to a character**, which is where the manifestation cards that need it
-live. Last Child of Ungoliant (le-153), "Return her to your hand if Shelob is
-played":
+With `to: "hand"` the card goes back to its controller's **hand** instead.
+Last Child of Ungoliant (le-153), an ally, "Return her to your hand if Shelob
+is played":
 
 ```json
-{ "type": "return-self-to-hand-when",
+{ "type": "discard-self-when", "to": "hand",
   "condition": { "inPlayAnywhere": "Shelob" } }
 ```
 

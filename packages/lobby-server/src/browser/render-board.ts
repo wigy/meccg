@@ -11,7 +11,7 @@ import type { PlayerView, CardDefinition, CardDefinitionId, CardInstanceId, Game
 import { cardImageProxyPath, viableActions, isCharacterCard, resolveThrallCharacterPairings } from '@meccg/shared';
 import { createCardImage, createCardImageFromDefId, createFaceDownCard, appendItemCards, appendSituationBanner } from './render-utils.js';
 import { getCachedInstanceLookup } from './render-text-format.js';
-import { itemDraftSlot, setTargetingInstruction } from './render-selection-state.js';
+import { itemDraftSlot } from './render-selection-state.js';
 import { findSelfIndex } from './render-debug-panels.js';
 
 /** Render a row of card images from definition IDs. */
@@ -312,8 +312,7 @@ function renderItemDraftTargets(
     if (targetAction && onAction) {
       img.style.cursor = 'pointer';
       img.addEventListener('click', () => {
-        itemDraftSlot.set(null);
-        setTargetingInstruction(null);
+        itemDraftSlot.clear();
         onAction(targetAction);
       });
     }

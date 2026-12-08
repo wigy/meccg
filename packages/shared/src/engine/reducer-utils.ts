@@ -8,9 +8,9 @@
 
 import type { GameState, PlayerState, PlayerId, CardInstanceId, CardInstance, CardInPlay, CardDefinitionId, CompanyId, GameAction, Company, CombatState, ChainEntry, CharacterInPlay, ItemInPlay, AllyInPlay, CardDefinition, FactionCard, SiteCard, TwoDiceSix, DieRoll, GameEffect, DiceRollEffect, PlayableAtEntry, StrikeAssignment, OnGuardCard } from '../index.js';
 import type { AttackSource } from '../types/state-combat.js';
-import type { CardEffect, CreatureAltEventEffect, OnEventEffect, Condition, FetchToDeckEffect, EventMaintenanceEffect, DuplicationLimitEffect, PlayConditionEffect, PlayTargetEffect, OpponentInfluenceOverrideEffect, FactionSiegeEffect, FwSiteAlignmentRestrictionEffect, TapTakeItemEffect, SetCompanySpecialMovementAction } from '../types/effects.js';
+import type { CardEffect, CreatureAltEventEffect, OnEventEffect, Condition, FetchToDeckEffect, EventMaintenanceEffect, DuplicationLimitEffect, PlayConditionEffect, PlayTargetEffect, OpponentInfluenceOverrideEffect, FactionSiegeEffect, FwSiteAlignmentRestrictionEffect, TapTakeItemEffect, SetCompanySpecialMovementAction, ForceCheckAllInPlayFields } from '../types/effects.js';
 import { buildMovementMap, regionDistanceInclusive } from '../movement-map.js';
-import type { ResolutionScope, ActiveConstraint, SiteFlag } from '../types/pending.js';
+import type { ResolutionScope, ResolutionId, ActiveConstraint, SiteFlag } from '../types/pending.js';
 import { GENERAL_INFLUENCE } from '../constants.js';
 import { formatSignedNumber } from '../format-helpers.js';
 import { hasPlayFlag } from '../effects/play-flags.js';
@@ -27,7 +27,7 @@ import { buildInPlayNames, buildControllerInPlayNames, buildControllerFactionRac
 import { matchesCondition, matchesContext } from '../effects/index.js';
 import { resolveDef, resolveEnemyBody, normalizeCreatureRace, resolveCheckModifier, getEffectiveSkills, buildInfluenceTargetContext, resolveAttackerChosenStrikeReduction } from './effects/index.js';
 import type { ResolverContext } from './effects/index.js';
-import { addConstraint, enqueueCorruptionCheck, enqueueResolution } from './pending.js';
+import { addConstraint, characterPossessions, enqueueCorruptionCheck, enqueueResolution } from './pending.js';
 import { revealInstances, forgetDeckReveals } from './visibility.js';
 import { placeCardSetAside } from './set-aside.js';
 import { evaluateRules } from '../rules/evaluator.js';
@@ -3941,6 +3941,65 @@ export function specialMovementCompanyFields(
 }
 
 /**
+ * Shared implementation of the `force-check-all-in-play` sweep (Ren the
+ * Unclean tw-83's short-event form, Mithril dm-173's `on-event` form): one
+ * `corruption-check` pending resolution per character in play — both
+ * players' — whose definition matches `fields.filter`, actor = the
+ * character's controller.
+ *
+ * `firstPlayerId`'s checks are enqueued first; the other player's checks
+ * carry `blockedBy` naming every first-player check ID, so `topResolutionFor`
+ * hides them until that queue drains. `selectableOrder` marks every check;
+ * `declarerMayTapSupport` / `declarerNoResourceAid` mark only `declarerId`'s
+ * checks (`allowSupport` / `noResourceAid`). No-op unless `fields.check` is
+ * `"corruption"`.
+ */
+export function enqueueCorruptionChecksAllInPlay(
+  state: GameState,
+  fields: ForceCheckAllInPlayFields,
+  opts: {
+    readonly source: CardInstanceId;
+    readonly reason: string;
+    readonly scope: ResolutionScope;
+    readonly firstPlayerId: PlayerId;
+    readonly declarerId: PlayerId;
+  },
+): GameState {
+  if (fields.check !== 'corruption') return state;
+  const ordered = [...state.players].sort((a, b) =>
+    (a.id === opts.firstPlayerId ? 0 : 1) - (b.id === opts.firstPlayerId ? 0 : 1));
+  let current = state;
+  let firstCheckIds: ResolutionId[] = [];
+  for (const player of ordered) {
+    const isFirst = player.id === opts.firstPlayerId;
+    const isDeclarer = player.id === opts.declarerId;
+    for (const [charId, char] of characterEntries(player)) {
+      if (fields.filter) {
+        const charDef = defById(current, char.definitionId);
+        if (!charDef || !isCharacterCard(charDef) || !matchesDefinition(charDef, fields.filter)) continue;
+      }
+      current = enqueueCorruptionCheck(current, {
+        source: opts.source,
+        actor: player.id,
+        scope: opts.scope,
+        characterId: charId,
+        reason: opts.reason,
+        modifier: fields.modifier ?? 0,
+        possessions: characterPossessions(char),
+        selectableOrder: fields.selectableOrder ? true : undefined,
+        allowSupport: isDeclarer && fields.declarerMayTapSupport ? true : undefined,
+        noResourceAid: isDeclarer && fields.declarerNoResourceAid ? true : undefined,
+        blockedBy: !isFirst && firstCheckIds.length > 0 ? firstCheckIds : undefined,
+      });
+      const minted = current.pendingResolutions[current.pendingResolutions.length - 1];
+      if (isFirst) firstCheckIds = [...firstCheckIds, minted.id];
+      logDetail(`${opts.reason}: corruption check (${formatSignedNumber(fields.modifier ?? 0)}) enqueued for ${charId as string} (${player.name}${isFirst ? ' — checks first' : ' — waits for the other player'})`);
+    }
+  }
+  return current;
+}
+
+/**
  * Returns the company that contains the given character, or `undefined` if no
  * company holds it. Centralizes the recurring `companies.find(c =>
  * c.characters.includes(charId))` lookup so phase handlers can locate a
@@ -4743,13 +4802,13 @@ export function isCompanyAtSite(state: GameState, player: PlayerState, company: 
  * character-targeting permanent event).
  *
  * Exposes `{ site: { name, type, isOwnWizardhaven }, company: { characterNames,
- * itemNames, allyNames, playedUniqueHeroFactionAtFreeHold, playedFactionHere } }`.
+ * itemNames, allyNames, playedFactionHere, ...extra } }`.
  * `itemNames` aggregates every item / attached permanent event borne by any
  * character in the company, so a card can gate on "in the same company as
  * <named card>" (the named card being attached to a company-mate).
- * `playedUniqueHeroFactionAtFreeHold` is the caller-supplied site-phase flag
- * (true only when this company has, this site phase, played a unique hero
- * faction at a Free-hold that is not Bag End). `playedFactionHere` is derived
+ * `extra` merges caller-supplied site-phase fields into `company` (e.g.
+ * `uniqueFactionPlayedAtSite` from {@link SitePhaseState}, which this helper
+ * cannot see on its own). `playedFactionHere` is derived
  * from `player.factionsPlayedAtSites` — a persistent, never-cleared record of
  * every site (by definitionId) where this player has ever played a faction —
  * since "if you have played a faction there" (No Strangers at this Time,
@@ -4775,7 +4834,7 @@ export function matchesCompanyContextCondition(
   player: PlayerState,
   company: Company,
   condition: Condition,
-  playedUniqueHeroFactionAtFreeHold: boolean,
+  extra: Record<string, unknown> = {},
 ): boolean {
   const atSite = isCompanyAtSite(state, player, company);
   const rawSiteDefId = company.currentSite?.definitionId;
@@ -4804,7 +4863,7 @@ export function matchesCompanyContextCondition(
 
   const context: Record<string, unknown> = {
     site: { name: siteName, type: siteType, isOwnWizardhaven },
-    company: { characterNames, itemNames, allyNames, playedUniqueHeroFactionAtFreeHold, playedFactionHere },
+    company: { characterNames, itemNames, allyNames, playedFactionHere, ...extra },
   };
   return matchesCondition(condition, context);
 }
@@ -7425,44 +7484,6 @@ export function regionAdjacentSwapEligibleSites(
     return !!def && isSiteCard(def) && def.name !== destinationDef.name
       && !!def.region && regions.has(def.region);
   });
-}
-
-/**
- * Saruman's Machinery (wh-120): returns true when an active
- * `technology-item-unlocked` constraint binds `siteDefId` and is owned by
- * `playerId`. While such a constraint is active, the owning player may play one
- * Technology-keyword item at that site during the site phase whether the site is
- * tapped or untapped (the per-phase limit is tracked separately by
- * `SitePhaseState.technologyItemPlayed`). Shared by the legal-action layer
- * (`legal-actions/site.ts`, which offers the play) and the reducer
- * (`reducer-site.ts`, which records the play and leaves the site untapped).
- */
-export function siteHasTechnologyItemUnlock(
-  state: GameState,
-  siteDefId: CardDefinitionId | undefined,
-  playerId: PlayerId,
-): boolean {
-  return hasSiteFlagForPlayer(state.activeConstraints, 'technology-item-unlocked', siteDefId, playerId);
-}
-
-/**
- * War-forges (wh-83): returns true when an active `war-forges-item-unlocked`
- * constraint binds `siteDefId` and is owned by `playerId`. While such a
- * constraint is active (added by tapping War-forges), the owning player may
- * play one non-hoard, non-unique minor item at that site during the site
- * phase whether the site is tapped or untapped — sourced from hand, the
- * discard pile, or the sideboard. The per-site-phase limit is tracked
- * separately by `SitePhaseState.warForgesItemPlayed`. Shared by the
- * legal-action layer (`legal-actions/site.ts`, which offers the play) and the
- * reducer (`reducer-site.ts`, which records the play and leaves the site
- * untapped).
- */
-export function siteHasWarForgesItemUnlock(
-  state: GameState,
-  siteDefId: CardDefinitionId | undefined,
-  playerId: PlayerId,
-): boolean {
-  return hasSiteFlagForPlayer(state.activeConstraints, 'war-forges-item-unlocked', siteDefId, playerId);
 }
 
 /**

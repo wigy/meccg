@@ -1572,34 +1572,6 @@ export function grantedActionActivations(state: GameState, playerId: PlayerId, p
             }
           }
 
-          // untap-companion-at-site: enumerate tapped companions in the bearer's
-          // company whose definition ID appears in the effect's `companionIds` list.
-          // Only use this legacy path when `effect.targets` is absent (older data format).
-          if (effect.action === 'untap-companion-at-site' && !effect.targets) {
-            const companionIds = (effect as { companionIds?: readonly string[] }).companionIds ?? [];
-            const company = findCharacterCompany(player.companies, charId);
-            if (!company) {
-              logDetail(`Grant-action ${effect.action} on ${charDef.name}: bearer has no company`);
-              continue;
-            }
-            let emitted = 0;
-            for (const compId of company.characters) {
-              if (compId === charId) continue;
-              const companion = player.characters[compId];
-              if (!companion || companion.status !== CardStatus.Tapped) continue;
-              const compDef = defById(state, companion.definitionId);
-              if (!compDef || !isCharacterCard(compDef)) continue;
-              if (!companionIds.includes(compDef.id as string)) continue;
-              logDetail(`Grant-action ${effect.action} available: ${charDef.name} can tap to untap ${compDef.name}`);
-              actions.push(grantedActionFor(playerId, charId, char, effect, { targetCardId: companion.instanceId }));
-              emitted++;
-            }
-            if (emitted === 0) {
-              logDetail(`Grant-action ${effect.action} on ${charDef.name}: no tapped companions in company`);
-            }
-            continue;
-          }
-
           // Per-target enumeration: emit one activation per candidate in
           // the declared scope (e.g. Gandalf's gold-ring test).
           if (effect.targets) {
@@ -1797,221 +1769,6 @@ export function grantedActionActivations(state: GameState, playerId: PlayerId, p
             }
           }
           logDetail(`Grant-action ${effect.action} on ${def?.name ?? '?'}: offered ${zoneItemIds.length} item(s) × ${recipients.length} recipient(s) at site`);
-          continue;
-        }
-
-        // `heal-company-character` targets a wounded character in the bearer's
-        // company — emit one action per wounded (inverted) candidate, carrying
-        // the chosen target on `targetCardId`. If no one is wounded, the
-        // ability is not offered. Used by Foul-smelling Paste (le-310).
-        if (effect.action === 'heal-company-character') {
-          if (!company) {
-            logDetail(`Grant-action ${effect.action} on ${def?.name ?? '?'}: bearer not in any company`);
-            continue;
-          }
-          const wounded: import('../../index.js').CharacterInPlay[] = [];
-          for (const compCharId of company.characters) {
-            const compChar = player.characters[compCharId];
-            if (compChar && compChar.status === CardStatus.Inverted) wounded.push(compChar);
-          }
-          if (wounded.length === 0) {
-            logDetail(`Grant-action ${effect.action} on ${def?.name ?? '?'}: no wounded character in ${charDef?.name ?? '?'}'s company`);
-            continue;
-          }
-          for (const target of wounded) {
-            const targetDef = defById(state, target.definitionId);
-            logDetail(`Grant-action ${effect.action} available: ${charDef?.name ?? '?'} can ${costLabel} ${def?.name ?? '?'} to heal ${targetDef?.name ?? '?'}`);
-            actions.push(grantedActionFor(playerId, charId, item, effect, { targetCardId: target.instanceId }));
-          }
-          continue;
-        }
-
-        // `untap-company-character` targets a tapped, non-wounded character in
-        // the bearer's company — emit one action per tapped (and therefore, by
-        // definition, not-Inverted/not-wounded) candidate, carrying the chosen
-        // target on `targetCardId`. If no one is tapped, the ability is not
-        // offered. Used by Healing Herbs (tw-255): "untap a character in his
-        // company that is not wounded." A character locked by a
-        // bearer-cannot-untap constraint (Vein of Arda dm-162 until stored) is
-        // not a legal target.
-        if (effect.action === 'untap-company-character') {
-          if (!company) {
-            logDetail(`Grant-action ${effect.action} on ${def?.name ?? '?'}: bearer not in any company`);
-            continue;
-          }
-          const tapped: import('../../index.js').CharacterInPlay[] = [];
-          for (const compCharId of company.characters) {
-            const compChar = player.characters[compCharId];
-            if (!compChar || compChar.status !== CardStatus.Tapped) continue;
-            if (characterHasCannotUntapConstraint(state, compChar.instanceId)) {
-              logDetail(`Grant-action ${effect.action} on ${def?.name ?? '?'}: ${defById(state, compChar.definitionId)?.name ?? '?'} is locked by bearer-cannot-untap — not a target`);
-              continue;
-            }
-            tapped.push(compChar);
-          }
-          if (tapped.length === 0) {
-            logDetail(`Grant-action ${effect.action} on ${def?.name ?? '?'}: no tapped, non-wounded character in ${charDef?.name ?? '?'}'s company`);
-            continue;
-          }
-          for (const target of tapped) {
-            const targetDef = defById(state, target.definitionId);
-            logDetail(`Grant-action ${effect.action} available: ${charDef?.name ?? '?'} can ${costLabel} ${def?.name ?? '?'} to untap ${targetDef?.name ?? '?'}`);
-            actions.push(grantedActionFor(playerId, charId, item, effect, { targetCardId: target.instanceId }));
-          }
-          continue;
-        }
-
-        // `force-discard-dwarf-at-site` targets each Dwarf character at the
-        // bearer's current site (any company, any player). Emit one action per
-        // Dwarf. If there are no Dwarves at the same site, the ability is not
-        // offered. Used by The Arkenstone (le-418).
-        if (effect.action === 'force-discard-dwarf-at-site') {
-          if (!company) {
-            logDetail(`Grant-action ${effect.action} on ${def?.name ?? '?'}: bearer not in any company`);
-            continue;
-          }
-          const siteDef = company.currentSite
-            ? defById(state, company.currentSite.definitionId)
-            : undefined;
-          const siteName = siteDef?.name ?? '';
-          if (!siteName) {
-            logDetail(`Grant-action ${effect.action} on ${def?.name ?? '?'}: bearer has no current site`);
-            continue;
-          }
-          const dwarfTargets: { instanceId: import('../../index.js').CardInstanceId; name: string }[] = [];
-          for (const p of state.players) {
-            for (const co of p.companies) {
-              const coSiteDef = co.currentSite
-                ? defById(state, co.currentSite.definitionId)
-                : undefined;
-              const coSiteName = coSiteDef?.name ?? '';
-              if (coSiteName !== siteName) continue;
-              for (const coCharId of co.characters) {
-                const coChar = p.characters[coCharId];
-                if (!coChar) continue;
-                const coCharDef = defById(state, coChar.definitionId);
-                if (!coCharDef || !isCharacterCard(coCharDef)) continue;
-                if (coCharDef.race !== Race.Dwarf) continue;
-                dwarfTargets.push({ instanceId: coCharId, name: coCharDef.name });
-              }
-            }
-          }
-          if (dwarfTargets.length === 0) {
-            logDetail(`Grant-action ${effect.action} on ${def?.name ?? '?'}: no Dwarf at site ${siteName}`);
-            continue;
-          }
-          for (const { instanceId: targetId, name: targetName } of dwarfTargets) {
-            logDetail(`Grant-action ${effect.action} available: ${charDef?.name ?? '?'} can ${costLabel} ${def?.name ?? '?'} to discard ${targetName}`);
-            actions.push(grantedActionFor(playerId, charId, item, effect, { targetCardId: targetId }));
-          }
-          continue;
-        }
-
-        // `auto-pass-corruption-check` (Ancient Black Axe as-122): tap this
-        // item to grant a character at the bearer's current site (any
-        // company, any player, excluding the bearer) an auto-pass shield on
-        // its next corruption check. Emit one action per other character at
-        // the site. If nobody else is at the site, the ability is not
-        // offered.
-        if (effect.action === 'auto-pass-corruption-check') {
-          if (!company?.currentSite) {
-            logDetail(`Grant-action ${effect.action} on ${def?.name ?? '?'}: bearer not at a site`);
-            continue;
-          }
-          // Match "the same site" by NAME, not definition id: each location
-          // exists as alignment-specific site cards (hero Moria tw-413 vs
-          // minion Moria le-392), so an opponent's company at the same
-          // location carries a different definition id. Same convention as
-          // force-discard-dwarf-at-site above and eligibleMaladyTargets.
-          const axeSiteName = defById(state, company.currentSite.definitionId)?.name ?? '';
-          if (!axeSiteName) {
-            logDetail(`Grant-action ${effect.action} on ${def?.name ?? '?'}: bearer's site definition unresolvable`);
-            continue;
-          }
-          const siteTargets: { instanceId: import('../../index.js').CardInstanceId; name: string }[] = [];
-          for (const p of state.players) {
-            for (const co of p.companies) {
-              if (!co.currentSite) continue;
-              const coSiteName = defById(state, co.currentSite.definitionId)?.name ?? '';
-              if (coSiteName !== axeSiteName) continue;
-              for (const memberId of co.characters) {
-                if (memberId === charId) continue;
-                const member = p.characters[memberId];
-                if (!member) continue;
-                const memberDef = defById(state, member.definitionId);
-                siteTargets.push({ instanceId: memberId, name: memberDef?.name ?? (memberId as string) });
-              }
-            }
-          }
-          if (siteTargets.length === 0) {
-            logDetail(`Grant-action ${effect.action} on ${def?.name ?? '?'}: no other character at the bearer's site`);
-            continue;
-          }
-          for (const { instanceId: targetId, name: targetName } of siteTargets) {
-            logDetail(`Grant-action ${effect.action} available: ${charDef?.name ?? '?'} can ${costLabel} ${def?.name ?? '?'} to make ${targetName} automatically pass a corruption check`);
-            actions.push(grantedActionFor(playerId, charId, item, effect, { targetCardId: targetId }));
-          }
-          continue;
-        }
-
-        // `boost-company-influence` (When You Know More dm-163): tap the bearer
-        // (a sage carrying the enchantment) to grant +2 to one influence attempt
-        // by another untapped character in his company; the bearer then makes a
-        // corruption check. Emit one activation per eligible company-mate, carried
-        // on `targetCardId`. The bearer is excluded — paying the tap cost leaves
-        // it unable to make the boosted attempt — and tapped company-mates cannot
-        // make an influence attempt, so they are skipped too.
-        if (effect.action === 'boost-company-influence') {
-          if (!company) {
-            logDetail(`Grant-action ${effect.action} on ${def?.name ?? '?'}: bearer not in any company`);
-            continue;
-          }
-          const boostTargets: { instanceId: import('../../index.js').CardInstanceId; name: string }[] = [];
-          for (const compCharId of company.characters) {
-            if (compCharId === charId) continue;
-            const compChar = player.characters[compCharId];
-            if (!compChar || compChar.status !== CardStatus.Untapped) continue;
-            const compCharDef = defById(state, compChar.definitionId);
-            boostTargets.push({ instanceId: compCharId, name: compCharDef?.name ?? (compCharId as string) });
-          }
-          if (boostTargets.length === 0) {
-            logDetail(`Grant-action ${effect.action} on ${def?.name ?? '?'}: no other untapped character in ${charDef?.name ?? '?'}'s company to boost`);
-            continue;
-          }
-          for (const { instanceId: targetId, name: targetName } of boostTargets) {
-            logDetail(`Grant-action ${effect.action} available: ${charDef?.name ?? '?'} can tap ${def?.name ?? '?'} to give ${targetName} +2 to an influence attempt`);
-            actions.push(grantedActionFor(playerId, charId, item, effect, { targetCardId: targetId }));
-          }
-          continue;
-        }
-
-        // `discard-boost-influence` (Dark Numbers dm-123): discard the bearer
-        // (a permanent event attached to a scout) to give +3 to an influence
-        // attempt against a faction by a character in the bearer's company.
-        // Unlike `boost-company-influence`, the cost is discarding the source
-        // card rather than tapping the bearer, so the bearer itself remains a
-        // legal (untapped) target — the card text does not exclude it. Emit one
-        // activation per untapped company member, carried on `targetCardId`.
-        if (effect.action === 'discard-boost-influence') {
-          if (!company) {
-            logDetail(`Grant-action ${effect.action} on ${def?.name ?? '?'}: bearer not in any company`);
-            continue;
-          }
-          const boostTargets: { instanceId: import('../../index.js').CardInstanceId; name: string }[] = [];
-          for (const compCharId of company.characters) {
-            const compChar = player.characters[compCharId];
-            if (!compChar || compChar.status !== CardStatus.Untapped) continue;
-            const compCharDef = defById(state, compChar.definitionId);
-            boostTargets.push({ instanceId: compCharId, name: compCharDef?.name ?? (compCharId as string) });
-          }
-          if (boostTargets.length === 0) {
-            logDetail(`Grant-action ${effect.action} on ${def?.name ?? '?'}: no untapped character in ${charDef?.name ?? '?'}'s company to boost`);
-            continue;
-          }
-          for (const { instanceId: targetId, name: targetName } of boostTargets) {
-            logDetail(`Grant-action ${effect.action} available: ${charDef?.name ?? '?'} can discard ${def?.name ?? '?'} to give ${targetName} +3 to an influence attempt`);
-            actions.push(grantedActionFor(playerId, charId, item, effect, { targetCardId: targetId }));
-          }
           continue;
         }
 
@@ -2755,6 +2512,51 @@ function isSiteResourceUnlocked(
 }
 
 /**
+ * Per-candidate gate shared by the character scopes of
+ * {@link enumerateGrantActionTargets}: the `excludeBearer` flag, the status
+ * requirement (`targets.status`, else the scope's `defaultStatus`) and the
+ * DSL `filter` (matched against the candidate's definition).
+ *
+ * `'tapped'` means "a legal untap target": tapped — an untapped character
+ * needs nothing and a wounded one may only be healed, never untapped (CoE
+ * glossary "untap") — and not locked by a bearer-cannot-untap constraint
+ * (Vein of Arda dm-162 until stored). `'not-untapped'` (the
+ * `company-characters` default) admits both tapped and wounded characters.
+ */
+function characterTargetMatches(
+  state: GameState,
+  member: import('../../index.js').CharacterInPlay,
+  bearerId: CardInstanceId,
+  targets: import('../../types/effects.js').GrantActionTargets,
+  defaultStatus: NonNullable<import('../../types/effects.js').GrantActionTargets['status']> | 'not-untapped',
+): boolean {
+  if (targets.excludeBearer && member.instanceId === bearerId) return false;
+  switch (targets.status ?? defaultStatus) {
+    case 'tapped':
+      if (member.status !== CardStatus.Tapped) return false;
+      if (characterHasCannotUntapConstraint(state, member.instanceId)) {
+        logDetail(`Grant-action target ${defById(state, member.definitionId)?.name ?? '?'} is locked by bearer-cannot-untap — not a target`);
+        return false;
+      }
+      break;
+    case 'wounded':
+      if (member.status !== CardStatus.Inverted) return false;
+      break;
+    case 'untapped':
+      if (member.status !== CardStatus.Untapped) return false;
+      break;
+    case 'not-untapped':
+      if (member.status === CardStatus.Untapped) return false;
+      break;
+    case 'any':
+      break;
+  }
+  if (!targets.filter) return true;
+  const memberDef = defById(state, member.definitionId);
+  return !!memberDef && matchesDefinition(memberDef, targets.filter);
+}
+
+/**
  * Enumerates candidate target cards for a grant-action's `targets`
  * descriptor. Walks the declared scope relative to the bearer character
  * and applies the optional DSL filter to each candidate's card
@@ -2797,77 +2599,50 @@ export function enumerateGrantActionTargets(
   }
 
   if (targets.scope === 'characters-at-site') {
-    // Find the bearer's current site
+    // Every character at the bearer's site, across both players' companies
+    // (The Arkenstone le-418, Ancient Black Axe as-122, the orc trio's
+    // untap-companion ability). "The same site" is matched by NAME, not
+    // definition id: each location exists as alignment-specific site cards
+    // (hero Moria tw-413 vs minion Moria le-392), so an opponent's company at
+    // the same location carries a different definition id.
     const bearerCompany = findCharacterCompany(player.companies, charId);
     if (!bearerCompany?.currentSite) return [];
-    const bearerSiteDefId = bearerCompany.currentSite.definitionId as string;
+    const bearerSiteName = defById(state, bearerCompany.currentSite.definitionId)?.name;
+    if (!bearerSiteName) return [];
     const allowedDefIds = targets.definitionIds ?? [];
-
-    // Scan all companies across both players for characters at the same site
     for (const p of state.players) {
       for (const company of p.companies) {
         if (!company.currentSite) continue;
-        if ((company.currentSite.definitionId as string) !== bearerSiteDefId) continue;
+        if (defById(state, company.currentSite.definitionId)?.name !== bearerSiteName) continue;
         for (const memberId of company.characters) {
-          // Exclude the bearer themselves
-          if (memberId === charId) continue;
           const member = p.characters[memberId];
           if (!member) continue;
-          // Restrict to specified definition IDs if given
           if (allowedDefIds.length > 0 && !allowedDefIds.includes(member.definitionId as string)) continue;
-          // Only tapped characters can be untapped — an untapped one needs
-          // nothing, and a wounded (inverted) one may only be healed, never
-          // untapped (CoE glossary "untap": requires the card be initially
-          // tapped, i.e. not wounded).
-          if (member.status !== CardStatus.Tapped) continue;
-          if (targets.filter) {
-            const memberDef = defById(state, member.definitionId);
-            if (!memberDef || !matchesDefinition(memberDef, targets.filter)) continue;
+          if (characterTargetMatches(state, member, charId, targets, 'tapped')) {
+            matches.push({ instanceId: member.instanceId, definitionId: member.definitionId });
           }
-          matches.push({ instanceId: member.instanceId, definitionId: member.definitionId });
         }
       }
     }
   }
 
-  if (targets.scope === 'company-characters') {
-    // The Arkenstone (tw-341): "tapped to untap a Dwarf character in the same
-    // company" — enumerate the bearer's own company (including the bearer),
-    // skipping already-untapped members (mirrors `characters-at-site`).
-    // `excludeBearer` (Waybread td-165) drops the bearer from the candidates
-    // when the ability separately untaps the bearer via its own `apply`.
+  if (targets.scope === 'company-characters' || targets.scope === 'company-wounded-characters') {
+    // The bearer's own company (including the bearer unless `excludeBearer`,
+    // e.g. Waybread td-165, whose `apply` untaps the bearer separately).
+    // `company-characters` defaults to every not-untapped member (The
+    // Arkenstone tw-341: "untap a Dwarf character in the same company");
+    // `company-wounded-characters` to wounded (Inverted) members only, since
+    // a merely tapped character is never a legal heal target (Warm Now Be
+    // Heart and Limb td-163, Athelas tw-195) — a wounded bearer may heal
+    // themselves.
     const company = findCharacterCompany(player.companies, charId);
     if (!company) return [];
-    for (const memberId of company.characters) {
-      if (targets.excludeBearer && memberId === charId) continue;
-      const member = player.characters[memberId];
-      if (!member) continue;
-      if (member.status === CardStatus.Untapped) continue;
-      if (targets.filter) {
-        const memberDef = defById(state, member.definitionId);
-        if (!memberDef || !matchesDefinition(memberDef, targets.filter)) continue;
-      }
-      matches.push({ instanceId: member.instanceId, definitionId: member.definitionId });
-    }
-  }
-
-  if (targets.scope === 'company-wounded-characters') {
-    // Warm Now Be Heart and Limb (td-163): "heal one character (from wounded
-    // to tapped)" — unlike `company-characters` (which admits both Tapped and
-    // Inverted candidates, correct for an *untap* ability), only a genuinely
-    // wounded (Inverted) company-mate is a legal heal target. The bearer
-    // (the tapping sage) is included — a wounded sage may heal themselves.
-    const company = findCharacterCompany(player.companies, charId);
-    if (!company) return [];
+    const defaultStatus = targets.scope === 'company-wounded-characters' ? 'wounded' : 'not-untapped';
     for (const memberId of company.characters) {
       const member = player.characters[memberId];
-      if (!member) continue;
-      if (member.status !== CardStatus.Inverted) continue;
-      if (targets.filter) {
-        const memberDef = defById(state, member.definitionId);
-        if (!memberDef || !matchesDefinition(memberDef, targets.filter)) continue;
+      if (member && characterTargetMatches(state, member, charId, targets, defaultStatus)) {
+        matches.push({ instanceId: member.instanceId, definitionId: member.definitionId });
       }
-      matches.push({ instanceId: member.instanceId, definitionId: member.definitionId });
     }
   }
 

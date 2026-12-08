@@ -6,7 +6,7 @@
  * planning movement, and sideboard access.
  */
 
-import type { GameState, CardInstanceId, CharacterInPlay, CardInstance, CompanyId, OrganizationPhaseState, Company, SiteInPlay, GameAction, FetchWizardOnStoreEffect, PlayItemOnStoreEffect, CardDefinition, ResolutionId } from '../index.js';
+import type { GameState, CardInstanceId, CharacterInPlay, CardInstance, CompanyId, OrganizationPhaseState, Company, SiteInPlay, GameAction, FetchWizardOnStoreEffect, PlayItemOnStoreEffect, CardDefinition } from '../index.js';
 import type { PlayFlagEffect } from '../types/effects.js';
 import type { PlayerState } from '../types/state-player.js';
 import { formatSignedNumber } from '../format-helpers.js';
@@ -22,7 +22,7 @@ import { resolveInstanceId, ownerOf } from '../types/state.js';
 import type { ReducerResult } from './reducer-utils.js';
 import { findCapturingPressGang, capturePressGang } from './press-gang.js';
 import { findEliminateInsteadOfDiscardHost, consumeEliminateInsteadOfDiscardHost } from './eliminate-instead-of-discard.js';
-import { discardEventCard, clearPlannedMovement, retargetMergedCompanyConstraints, cleanupEmptyCompanies, gateDeckSearchFetch, clonePlayers, companyHasImmobileCharacter, companyHasRingwraith, moveSideboardCard, nextCompanyId, handleFetchFromPile, sweepAutoDiscardHazards, sweepAutoDiscardResourceEvents, sweepCharacterLeavesCompanyEvents, sweepCharacterSplitsOffCompanyEvents, sweepCompanyMembershipChangedEvents, sweepLeaderLeavesCompanyEvents, removeAttachment, removeById, stagePointsOfCard, toCardInstance, updatePlayer, updateCharacter, wrongActionType, findCharacterCompany, findById, playerById, getCardEffects, getOnEventEffects, isSelfStoreMove, itemKeywordsOf, companyById, companySiteDef, defById, discardCardsInPlayWhere, selfSideboardToDeckMove, siteDeniesCompanyMove, siteForbidsStorage, siteMovementRolls, matchesDefinition, isUniqueCharacterInPlay, partitionLeavingAllies, findCardEffect, hasCardEffect } from './reducer-utils.js';
+import { discardEventCard, clearPlannedMovement, retargetMergedCompanyConstraints, cleanupEmptyCompanies, gateDeckSearchFetch, clonePlayers, companyHasImmobileCharacter, companyHasRingwraith, moveSideboardCard, nextCompanyId, handleFetchFromPile, sweepAutoDiscardHazards, sweepAutoDiscardResourceEvents, sweepCharacterLeavesCompanyEvents, sweepCharacterSplitsOffCompanyEvents, sweepCompanyMembershipChangedEvents, sweepLeaderLeavesCompanyEvents, removeAttachment, removeById, stagePointsOfCard, toCardInstance, updatePlayer, updateCharacter, wrongActionType, findCharacterCompany, findById, playerById, getCardEffects, getOnEventEffects, isSelfStoreMove, itemKeywordsOf, companyById, companySiteDef, defById, discardCardsInPlayWhere, selfSideboardToDeckMove, siteDeniesCompanyMove, siteForbidsStorage, siteMovementRolls, matchesDefinition, isUniqueCharacterInPlay, partitionLeavingAllies, findCardEffect, hasCardEffect, enqueueCorruptionChecksAllInPlay } from './reducer-utils.js';
 import { partitionLeavingTrophies } from './trophy-dispersal.js';
 import { manifestationOfEntityInPlay } from './manifestations.js';
 import { handlePlayPermanentEvent, handlePlayShortEvent, handlePlayResourceShortEvent } from './reducer-events.js';
@@ -1945,9 +1945,9 @@ export function handleStoreItem(state: GameState, action: GameAction): ReducerRe
  *   — enqueues a company-scoped `item-placement-offer` for the storing
  *   company (pick an untapped character, tap him, play a matching item from
  *   `fetchFrom` piles with him).
- * - `enqueue-corruption-check-all-in-play` — a corruption check (with
- *   `modifier`) for every character in play, both players, whose definition
- *   matches `filter`; the storing player's checks resolve first.
+ * - `force-check-all-in-play` — a corruption check (with `modifier`) for
+ *   every character in play, both players, whose definition matches
+ *   `filter`; the storing player's checks resolve first.
  */
 function fireSelfStoredTriggers(
   state: GameState,
@@ -1986,29 +1986,15 @@ function fireSelfStoredTriggers(
           ...(apply.keepSource ? { keepSource: true } : {}),
         },
       });
-    } else if (apply.type === 'enqueue-corruption-check-all-in-play') {
-      const ordered = [storer, ...current.players.filter(p => p.id !== storer.id)];
-      let storerCheckIds: ResolutionId[] = [];
-      for (const p of ordered) {
-        const isStorer = p.id === storer.id;
-        for (const char of Object.values(p.characters)) {
-          const charDef = defById(current, char.definitionId);
-          if (!charDef || !isCharacterCard(charDef)) continue;
-          if (apply.filter && !matchesDefinition(charDef, apply.filter)) continue;
-          current = enqueueCorruptionCheck(current, {
-            source: storedInstanceId,
-            actor: p.id,
-            scope: { kind: 'phase', phase },
-            characterId: char.instanceId,
-            reason: cardLabel,
-            modifier: apply.modifier ?? 0,
-            blockedBy: !isStorer && storerCheckIds.length > 0 ? storerCheckIds : undefined,
-          });
-          const minted = current.pendingResolutions[current.pendingResolutions.length - 1];
-          if (isStorer) storerCheckIds = [...storerCheckIds, minted.id];
-          logDetail(`${cardLabel}: stored — corruption check (${formatSignedNumber(apply.modifier ?? 0)}) enqueued for ${charDef.name} (${p.name})`);
-        }
-      }
+    } else if (apply.type === 'force-check-all-in-play') {
+      logDetail(`${cardLabel}: stored — every matching character in play makes a corruption check, ${storer.name} first`);
+      current = enqueueCorruptionChecksAllInPlay(current, apply, {
+        source: storedInstanceId,
+        reason: cardLabel,
+        scope: { kind: 'phase', phase },
+        firstPlayerId: storer.id,
+        declarerId: storer.id,
+      });
     }
   }
   return current;
