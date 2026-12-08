@@ -2,20 +2,21 @@
  * @module constraint-kind
  *
  * Builds the {@link ActiveConstraint} `kind` payload (and resolves the
- * active company's bound site) for the add-constraint applies declared by
- * short events and permanent events. Extracted from `chain-reducer.ts` into
+ * active company's bound site) and parses the {@link ConstraintScope} for
+ * every add-constraint apply — short events, permanent events, arrival
+ * triggers and grant-action activations. Extracted from `chain-reducer.ts` into
  * this neutral leaf module — it depends only on `reducer-utils`, the state
  * helpers, and the type modules, and is imported by chain-reducer rather
  * than the reverse — so the shared apply dispatcher (`apply-dispatcher.ts`)
  * can reach it without forming an `apply-dispatcher` <-> `chain-reducer`
  * import cycle when add-constraint migrates onto the dispatcher.
- *
- * Pure relocation: the logic is unchanged from its previous home.
  */
 
-import type { GameState } from '../index.js';
-import type { SiteFlag } from '../types/pending.js';
-import type { Race } from '../types/common.js';
+import type { GameState, CardInstanceId } from '../index.js';
+import type { ActiveConstraint, ConstraintScope, SiteFlag } from '../types/pending.js';
+import type { CardDefinitionId, CompanyId, PlayerId, Race, SiteType } from '../types/common.js';
+import type { Company } from '../types/state-cards.js';
+import type { TriggeredAction } from '../types/effects.js';
 import { Alignment, RegionType } from '../types/common.js';
 import { Phase } from '../types/state-phases.js';
 import { activePlayerState } from './reducer-utils.js';
@@ -23,14 +24,20 @@ import { resolveInstanceId } from '../types/state.js';
 
 /**
  * Map a DSL constraint-scope name to a {@link ConstraintScope}, using
- * `companyId` for the company-bound scopes. Returns null for an unknown scope
- * or a company-bound scope with no company. Shared by every add-constraint
- * applier (chain short-event arrival/self-enters-play, M/H arrival, play-option).
+ * `companyId` for the company-bound scopes. The `next-*-phase` scopes are
+ * stamped with the activating player and current turn (so the phase the
+ * constraint was created in does not immediately sweep it) and resolve only
+ * when `nextPhaseOwner` is supplied (grant-action activations). Returns null
+ * for an unknown scope, a company-bound scope with no company, or a
+ * `next-*-phase` scope without an owner. Shared by every add-constraint
+ * applier (chain short-event arrival/self-enters-play, M/H arrival,
+ * play-option, company-targeted short events, grant-actions).
  */
 export function parseConstraintScope(
-  scopeName: string,
-  companyId: import('../types/common.js').CompanyId | null,
-): import('../types/pending.js').ConstraintScope | null {
+  scopeName: string | undefined,
+  companyId: CompanyId | null,
+  nextPhaseOwner?: { readonly playerId: PlayerId; readonly turnNumber: number },
+): ConstraintScope | null {
   switch (scopeName) {
     case 'turn':
       return { kind: 'turn' };
@@ -39,6 +46,13 @@ export function parseConstraintScope(
     case 'company-site-phase':
     case 'company-mh-phase':
       return companyId ? { kind: scopeName, companyId } : null;
+    // Shifter of Hues (wh-115) / Book of Mazarbul (tw-201): "until your next
+    // organization/untap phase" must survive the rest of this turn.
+    case 'next-organization-phase':
+    case 'next-untap-phase':
+      return nextPhaseOwner
+        ? { kind: scopeName, playerId: nextPhaseOwner.playerId, afterTurn: nextPhaseOwner.turnNumber }
+        : null;
     default:
       return null;
   }
@@ -64,20 +78,46 @@ const SITE_BOUND_FLAGS: Record<string, SiteFlag> = {
   'site-untaps-during-untap-phase': 'site-untaps-during-untap-phase',
   'site-always-returns-to-deck': 'site-always-returns-to-deck',
   'dwarf-hold-override': 'dwarf-hold-override',
+  'war-forges-item-unlocked': 'war-forges-item-unlocked',
 };
+
+
+/**
+ * Optional resolution context for {@link buildConstraintKind}. Each field is
+ * supplied only by the add-constraint paths that know it; a kind that needs a
+ * field its caller did not supply returns null (fizzle).
+ */
+export interface ConstraintKindContext {
+  /**
+   * The site the constraint binds to, overriding the active-company fallback:
+   * the play action's target site, a Stage resource's draft site, or a
+   * grant-action source's bearer/attached site.
+   */
+  readonly explicitSiteDefId?: CardDefinitionId;
+  /** The target company of a company-targeted resource short event. */
+  readonly company?: Company;
+  /** The acting character of a grant-action activation. */
+  readonly characterId?: CardInstanceId;
+}
 
 /**
  * Build the {@link ActiveConstraint} `kind` payload for a supported
- * constraint name. Returns null when the constraint name is unknown or
- * when required fields are missing from the effect. Shared between the
- * short-event and permanent-event add-constraint code paths.
+ * constraint name from an `add-constraint` apply. Returns null when the apply
+ * is not an add-constraint, the constraint name is unknown, or required
+ * fields (on the apply or in `ctx`) are missing. The single builder behind
+ * every add-constraint path — chain short/permanent events, M/H arrival,
+ * on-guard reveal, company-targeted short events (reducer-events) and
+ * grant-action activations (grant-action-apply); path-specific side effects
+ * and mode gates stay at the call sites.
  */
 export function buildConstraintKind(
   state: GameState,
-  onEvent: import('../types/effects.js').OnEventEffect,
+  apply: TriggeredAction,
   constraintKind: string,
-  explicitSiteDefId?: import('../types/common.js').CardDefinitionId,
-): import('../types/pending.js').ActiveConstraint['kind'] | null {
+  ctx: ConstraintKindContext = {},
+): ActiveConstraint['kind'] | null {
+  if (apply.type !== 'add-constraint') return null;
+  const { explicitSiteDefId, company, characterId } = ctx;
   // Site-bound flags all resolve the played-at site and differ only in flag.
   const siteFlag = SITE_BOUND_FLAGS[constraintKind];
   if (siteFlag) {
@@ -92,54 +132,50 @@ export function buildConstraintKind(
       // return-to-origin, Darkness Made by Malice) leave this unset so the
       // restriction follows the company regardless of destination.
       return { type: 'site-phase-do-nothing', ...(explicitSiteDefId ? { boundSiteDefinitionId: explicitSiteDefId } : {}) };
+    // Payload-free kinds. Govern the Storms (wh-45) `cancel-return-and-site-tap`
+    // cancels every hazard effect that would return the company to its site
+    // of origin or tap its site (see `hasCancelReturnAndSiteTap`); Hiding's
+    // `company-cannot-move` has its planned-movement side effect applied by
+    // the reducer-events call site.
     case 'no-creature-hazards-on-company':
-      return { type: 'no-creature-hazards-on-company' };
     case 'only-creatures-keyed-to-site':
-      return { type: 'only-creatures-keyed-to-site' };
     case 'only-creatures-keyed-to-site-at-ruins-lairs':
-      return { type: 'only-creatures-keyed-to-site-at-ruins-lairs' };
     case 'only-creatures-keyed-to-site-if-safe-path':
-      return { type: 'only-creatures-keyed-to-site-if-safe-path' };
-    case 'extra-mh-phase': {
-      // Master of Esgaroth (td-135). The destination gate is stored on the
-      // constraint and evaluated when the company's M/H phase ends, since the
-      // card is played before the move resolves.
-      const required = (onEvent.apply as { requiresDestinationSiteType?: import('../types/common.js').SiteType })
-        .requiresDestinationSiteType;
-      return { type: 'extra-mh-phase', ...(required ? { requiresDestinationSiteType: required } : {}) };
-    }
+    case 'deny-scout-resources':
+    case 'auto-attack-duplicate':
+    case 'company-cannot-move':
+    case 'cancel-return-and-site-tap':
+    case 'cancel-character-discard':
+    case 'can-use-palantir':
+    case 'skip-untap-and-heal':
+      return { type: constraintKind };
+    case 'extra-mh-phase':
     case 'end-of-mh-heal-and-untap': {
-      // Healing of Nimrodel (dm-135): destination gate evaluated when the
-      // company's M/H phase ends, like `extra-mh-phase` above.
-      const required = (onEvent.apply as { requiresDestinationSiteType?: import('../types/common.js').SiteType })
-        .requiresDestinationSiteType;
-      return { type: 'end-of-mh-heal-and-untap', ...(required ? { requiresDestinationSiteType: required } : {}) };
+      // Master of Esgaroth (td-135) / Healing of Nimrodel (dm-135): the
+      // destination gate is stored on the constraint and evaluated when the
+      // company's M/H phase ends, since the card is played before the move
+      // resolves.
+      const required = apply.requiresDestinationSiteType as SiteType | undefined;
+      return { type: constraintKind, ...(required ? { requiresDestinationSiteType: required } : {}) };
     }
-    case 'untap-on-site-reveal': {
+    case 'untap-on-site-reveal':
       // Washed and Refreshed (td-164): `value` carries the region threshold
       // (4); the untap count is computed when the site path is declared.
-      const threshold = (onEvent.apply as { value?: number }).value;
-      if (typeof threshold !== 'number') return null;
-      return { type: 'untap-on-site-reveal', regionThreshold: threshold };
-    }
+      if (typeof apply.value !== 'number') return null;
+      return { type: 'untap-on-site-reveal', regionThreshold: apply.value };
     case 'no-creatures-keyed-to-site': {
-      const unless = (onEvent.apply as { unlessSiteRegionType?: import('../types/common.js').RegionType }).unlessSiteRegionType;
+      const unless = apply.unlessSiteRegionType as RegionType | undefined;
       return { type: 'no-creatures-keyed-to-site', ...(unless ? { unlessSiteRegionType: unless } : {}) };
     }
-    case 'no-creatures-keyed-to-region-type': {
-      const regionType = (onEvent.apply as { regionType?: RegionType }).regionType;
-      if (!regionType) return null;
-      return { type: 'no-creatures-keyed-to-region-type', regionType };
-    }
-    case 'deny-scout-resources':
-      return { type: 'deny-scout-resources' };
-    case 'dragon-ambush-window': {
-      const creatureFilter = (onEvent.apply as { creatureFilter?: import('../types/effects.js').Condition }).creatureFilter;
-      return { type: 'dragon-ambush-window', ...(creatureFilter ? { creatureFilter } : {}) };
-    }
+    case 'no-creatures-keyed-to-region-type':
+      // Ford (tw-242): "No hazard creatures may be keyed by type to
+      // Wilderness [{w}] against the ranger's company this turn."
+      if (!apply.regionType) return null;
+      return { type: 'no-creatures-keyed-to-region-type', regionType: apply.regionType };
+    case 'dragon-ambush-window':
+      return { type: 'dragon-ambush-window', ...(apply.creatureFilter ? { creatureFilter: apply.creatureFilter } : {}) };
     case 'auto-attack-prowess-boost': {
-      const value = (onEvent.apply as { value?: number }).value;
-      const siteType = (onEvent.apply as { siteType?: import('../types/common.js').SiteType }).siteType;
+      const { value, siteType } = apply;
       if (value === undefined || !siteType) return null;
       return {
         type: 'attribute-modifier',
@@ -150,34 +186,28 @@ export function buildConstraintKind(
       };
     }
     case 'site-type-override': {
-      const overrideType = (onEvent.apply as { overrideType?: import('../types/common.js').SiteType }).overrideType;
+      const overrideType = apply.overrideType as SiteType | undefined;
       if (!overrideType) return null;
       const ps = state.phaseState;
-      let siteDefinitionId: import('../types/common.js').CardDefinitionId | null = explicitSiteDefId ?? null;
+      let siteDefinitionId: CardDefinitionId | null = explicitSiteDefId ?? null;
       if (siteDefinitionId === null && ps.phase === Phase.MovementHazard) {
         // M/H phase: resolve from active company's destination site
-        const activePlayer = activePlayerState(state);
-        const company = activePlayer?.companies[ps.activeCompanyIndex];
-        if (company?.destinationSite?.instanceId) {
-          siteDefinitionId = resolveInstanceId(state, company.destinationSite.instanceId) ?? null;
+        const activeCompany = activePlayerState(state)?.companies[ps.activeCompanyIndex];
+        if (activeCompany?.destinationSite?.instanceId) {
+          siteDefinitionId = resolveInstanceId(state, activeCompany.destinationSite.instanceId) ?? null;
         }
         if (!siteDefinitionId && ps.destinationSiteName) {
           for (const [defId, d] of Object.entries(state.cardPool)) {
             const ct = (d as { cardType?: string }).cardType;
-            const name = d.name;
-            if (ct?.includes('site') && name === ps.destinationSiteName) {
-              siteDefinitionId = defId as import('../types/common.js').CardDefinitionId;
+            if (ct?.includes('site') && d.name === ps.destinationSiteName) {
+              siteDefinitionId = defId as CardDefinitionId;
               break;
             }
           }
         }
-      } else if (siteDefinitionId === null && ps.phase === Phase.Site) {
+      } else if (siteDefinitionId === null) {
         // Site phase: resolve from active company's current site
-        const activePlayer = activePlayerState(state);
-        const company = activePlayer?.companies[ps.activeCompanyIndex];
-        if (company?.currentSite) {
-          siteDefinitionId = company.currentSite.definitionId;
-        }
+        siteDefinitionId = activeCompanySiteDefId(state);
       }
       if (!siteDefinitionId) return null;
       // Houses of Healing (td-125): `purpose: 'healing'` makes this a
@@ -192,13 +222,13 @@ export function buildConstraintKind(
       // inverse — hidden from every general consumer (movement, hazard
       // keying, storage, item/faction/ally playability) but honoured by
       // healing and character recruiting.
-      const purpose = (onEvent.apply as { purpose?: string }).purpose;
+      const purpose = apply.purpose;
       // Nature's Revenge (wh-27): "All versions of the site become Ruins &
       // Lairs" — scope the override by printed *name* so the hero, minion,
       // Fallen-wizard and Balrog printings of the location (distinct
       // definitions sharing a name) are all retyped, not just the one the
       // card was played on.
-      const allVersions = (onEvent.apply as { allVersions?: boolean }).allVersions === true;
+      const allVersions = apply.allVersions === true;
       const siteName = state.cardPool[siteDefinitionId]?.name;
       if (allVersions && siteName === undefined) return null;
       return {
@@ -215,8 +245,8 @@ export function buildConstraintKind(
       };
     }
     case 'region-type-override': {
-      const overrideType = (onEvent.apply as { overrideType?: import('../types/common.js').RegionType }).overrideType;
-      let regionName = (onEvent.apply as { regionName?: string }).regionName;
+      const overrideType = apply.overrideType as RegionType | undefined;
+      let regionName = apply.regionName;
       if (!overrideType || !regionName) return null;
       // Special token: pick the destination region (last entry in the
       // resolved site-path names) for the active company. This lets a
@@ -249,15 +279,7 @@ export function buildConstraintKind(
       // as-88). Resolve the bound site from the active company's current site
       // during the site phase and flag every automatic-attack at that site
       // (by definition id) as detainment for as long as the constraint lives.
-      const ps = state.phaseState;
-      let siteDefId: import('../types/common.js').CardDefinitionId | null = null;
-      if (ps.phase === Phase.Site) {
-        const activePlayer = activePlayerState(state);
-        const company = activePlayer?.companies[ps.activeCompanyIndex];
-        if (company?.currentSite) {
-          siteDefId = company.currentSite.definitionId;
-        }
-      }
+      const siteDefId = activeCompanySiteDefId(state);
       if (!siteDefId) return null;
       return {
         type: 'attribute-modifier',
@@ -273,28 +295,24 @@ export function buildConstraintKind(
       // an explicit site (the played-on site, or — for td-126 — the site
       // resolved from `siteFrom: 'dragon-at-home-victory'` in `chain-reducer`)
       // takes priority, falling back to the active company's current site.
-      const race = (onEvent.apply as { race?: Race }).race;
-      if (!race) return null;
-      const ps = state.phaseState;
-      let siteDefId: import('../types/common.js').CardDefinitionId | null = explicitSiteDefId ?? null;
-      if (!siteDefId && ps.phase === Phase.Site) {
-        const activePlayer = activePlayerState(state);
-        const company = activePlayer?.companies[ps.activeCompanyIndex];
-        if (company?.currentSite) {
-          siteDefId = company.currentSite.definitionId;
-        }
-      }
+      if (!apply.race) return null;
+      const siteDefId = explicitSiteDefId ?? activeCompanySiteDefId(state);
       if (!siteDefId) return null;
-      return { type: 'item-play-race-restriction', siteDefinitionId: siteDefId, race };
+      return { type: 'item-play-race-restriction', siteDefinitionId: siteDefId, race: apply.race };
+    }
+    case 'influence-at-site-modifier': {
+      // Blasting Fire (wh-51): bound to the site the grant-action source's
+      // bearer is at, which the caller supplies as `explicitSiteDefId`.
+      if (!explicitSiteDefId) return null;
+      return { type: 'influence-at-site-modifier', siteDefinitionId: explicitSiteDefId, value: apply.value ?? 0 };
     }
     case 'mirror-automatic-attacks': {
       // Whole Villages Roused (wh-31): only ever installed via the
       // company-arrives-at-site arrival trigger, so the destination site is
       // resolved exactly like site-type-override's M/H branch.
       if (state.phaseState.phase !== Phase.MovementHazard) return null;
-      const activePlayer = activePlayerState(state);
-      const company = activePlayer?.companies[state.phaseState.activeCompanyIndex];
-      const siteInstanceId = company?.destinationSite?.instanceId;
+      const activeCompany = activePlayerState(state)?.companies[state.phaseState.activeCompanyIndex];
+      const siteInstanceId = activeCompany?.destinationSite?.instanceId;
       if (!siteInstanceId) return null;
       const siteDefId = resolveInstanceId(state, siteInstanceId);
       if (!siteDefId) return null;
@@ -308,8 +326,8 @@ export function buildConstraintKind(
           && (d as { cardType?: string }).cardType === mirrorCardType,
       );
       if (!mirrorEntry) return null;
-      const mirrorSiteDefinitionId = mirrorEntry[0] as import('../types/common.js').CardDefinitionId;
-      const prowessBoost = (onEvent.apply as { value?: number }).value ?? 0;
+      const mirrorSiteDefinitionId = mirrorEntry[0] as CardDefinitionId;
+      const prowessBoost = apply.value ?? 0;
 
       if (siteDef.cardType === 'hero-site') {
         // "The site has the automatic-attacks indicated on the corresponding
@@ -335,53 +353,156 @@ export function buildConstraintKind(
         detainmentAgainstOvert: true,
       };
     }
-    case 'hazard-limit-multiplier': {
-      const value = (onEvent.apply as { value?: number }).value;
-      if (typeof value !== 'number') return null;
-      return { type: 'hazard-limit-multiplier', value };
-    }
-    case 'auto-attack-duplicate':
-      return { type: 'auto-attack-duplicate' };
-    case 'auto-attack-race-duplicate': {
-      const race = (onEvent.apply as { race?: Race }).race;
-      if (!race) return null;
-      return { type: 'auto-attack-race-duplicate', race };
-    }
-    case 'only-race-creatures-on-company': {
-      const race = (onEvent.apply as { race?: Race }).race;
-      if (!race) return null;
-      return { type: 'only-race-creatures-on-company', race };
-    }
-    case 'hazard-limit-modifier': {
-      const value = (onEvent.apply as { value?: number }).value;
-      if (typeof value !== 'number') return null;
-      return { type: 'hazard-limit-modifier', value };
-    }
+    case 'hazard-limit-multiplier':
+    case 'hazard-limit-modifier':
+      if (typeof apply.value !== 'number') return null;
+      return { type: constraintKind, value: apply.value };
+    case 'hazard-draw-multiplier':
+      return { type: 'hazard-draw-multiplier', multiplier: typeof apply.value === 'number' ? apply.value : 2 };
+    case 'hand-size-modifier':
+      if (typeof apply.value !== 'number') return null;
+      return { type: 'hand-size-modifier', value: apply.value };
+    case 'auto-attack-race-duplicate':
+      return apply.race ? { type: 'auto-attack-race-duplicate', race: apply.race } : null;
+    case 'only-race-creatures-on-company':
+      return apply.race ? { type: 'only-race-creatures-on-company', race: apply.race } : null;
     case 'hazard-limit-region-count': {
-      // Lost in Border-lands (tw-51/le-118) and its "Lost in X" siblings: a
-      // hazard-event short event ("its hazard limit increases by one for
-      // every <region type> in its site path"), unlike Fair Sailing
-      // (tw-232, a resource short event routed through
-      // `applyShortEventOnEntersPlay` in reducer-events.ts). Hazard short
-      // events resolve through the chain's generic self-enters-play
-      // add-constraint path (`applyAddConstraintFromOnEvent`), which builds
-      // its constraint kind here — so this kind needs its own case in this
-      // builder even though the constraint itself (and its consumption in
-      // `snapshotHazardLimit`/`effectiveHazardLimit`) is shared.
-      const apply = onEvent.apply as { regionType?: import('../types/common.js').RegionType; value?: number; floor?: number };
+      // Lost in Border-lands (tw-51/le-118) and its "Lost in X" siblings
+      // (hazard short events resolved through the chain) and Fair Sailing
+      // (tw-232, a company-targeted resource short event): "its hazard limit
+      // increases by one for every <region type> in its site path". Consumed
+      // by `snapshotHazardLimit`/`effectiveHazardLimit`.
       const { regionType, value: perCount, floor } = apply;
       if (!regionType || typeof perCount !== 'number' || typeof floor !== 'number') return null;
       return { type: 'hazard-limit-region-count', regionType, perCount, floor };
     }
-    case 'nazgul-boost-pending': {
-      const apply = onEvent.apply as {
-        race?: Race;
-        strikesModifier?: number;
-        prowessModifier?: number;
-        grantAttackerChoosesDefenders?: true;
-        keyingRegionTypes?: import('../types/common.js').RegionType[];
-        keyingSiteTypes?: import('../types/common.js').SiteType[];
+    case 'hazard-limit-region-name-match': {
+      // Anduin River (tw-191) and the "mountain-crossing" family's no-tap
+      // mode; the call site picks the mode from the action shape.
+      const { regionNames, value, floor } = apply;
+      if (!regionNames || regionNames.length === 0 || typeof value !== 'number' || typeof floor !== 'number') return null;
+      return { type: 'hazard-limit-region-name-match', regionNames, value, floor };
+    }
+    case 'region-adjacency-shortcut':
+      // The ranger-tap mode of the same family.
+      if (!apply.regionPairs || apply.regionPairs.length === 0) return null;
+      return { type: 'region-adjacency-shortcut', pairs: apply.regionPairs };
+    case 'region-shortcut': {
+      const { pairs, requiredSkill, value, floor, race, strikes, prowess } = apply;
+      if (!pairs || pairs.length === 0 || !requiredSkill || typeof value !== 'number' || typeof floor !== 'number') return null;
+      return {
+        type: 'region-shortcut',
+        pairs,
+        requiredSkill,
+        ...(race && typeof strikes === 'number' && typeof prowess === 'number' ? { attack: { race, strikes, prowess } } : {}),
+        hazardLimitReduction: { value, floor },
       };
+    }
+    case 'site-path-reduction': {
+      // Hey! come merry dol! (td-124): "Each Wilderness [{w}] symbol in the
+      // company's site path counts as half a Wilderness [{w}] … round down
+      // the final result." Read when the company's path resolves.
+      const halvings = apply.regionHalvings ?? [];
+      const reductions = apply.regionReductions ?? {};
+      if (halvings.length === 0 && Object.keys(reductions).length === 0) return null;
+      return {
+        type: 'site-path-reduction',
+        reductions: reductions as Partial<Record<RegionType, number>>,
+        ...(halvings.length > 0 ? { halve: halvings as RegionType[] } : {}),
+      };
+    }
+    case 'storage-as-darkhaven':
+      // Messenger of Mordor (le-204): "Any items and resource events with his
+      // company that can be stored at a Darkhaven may now be so stored."
+      // Bound to the site the target company occupies right now.
+      if (!company?.currentSite) return null;
+      return { type: 'storage-as-darkhaven', siteDefinitionId: company.currentSite.definitionId };
+    case 'haven-return-option':
+      // Great-road (tw-249) / Ancient Stair (dm-115): snapshot the target
+      // company's origin haven for the end-of-turn return offer.
+      if (!company?.currentSite) return null;
+      return {
+        type: 'haven-return-option',
+        originHavenInstanceId: company.currentSite.instanceId,
+        originHavenDefinitionId: company.currentSite.definitionId,
+        originHavenStatus: company.currentSite.status,
+        ...(apply.requiresMovedToKeyword ? { requiresMovedToKeyword: apply.requiresMovedToKeyword } : {}),
+      };
+    case 'company-stat-modifier': {
+      // Company-targeted bonus for the rest of the turn to every character in
+      // the target company (Orc-draughts style grant-actions, Drughu as-47).
+      // An optional `constraintWhen` ("against attacks keyed to Wilderness
+      // and during combat at Ruins & Lairs") is carried onto the constraint's
+      // own `when` and re-evaluated by `collectCompanyStatModifierEffects`
+      // every time the bonus is synthesised.
+      const { stat, value, max, constraintWhen } = apply;
+      if ((stat !== 'prowess' && stat !== 'body') || typeof value !== 'number') return null;
+      return {
+        type: 'company-stat-modifier',
+        stat,
+        value,
+        ...(typeof max === 'number' ? { max } : {}),
+        ...(constraintWhen ? { when: constraintWhen } : {}),
+      };
+    }
+    case 'character-stat-modifier': {
+      // Necklace of Silver and Pearls (td-141): "+3 direct influence and +5
+      // mind to bearer until the end of the turn" — a turn-scoped bonus on the
+      // activating character.
+      const { stat, value, max } = apply;
+      if (!characterId || !stat || typeof value !== 'number') return null;
+      return {
+        type: 'character-stat-modifier',
+        stat,
+        value,
+        characterId,
+        ...(typeof max === 'number' ? { max } : {}),
+      };
+    }
+    case 'control-cost-override': {
+      // Necklace of Silver and Pearls (td-141): "The bearer's additional mind
+      // does not use any controlling influence" — freezes the influence-to-
+      // control cost at the bearer's own printed mind, resolved at activation.
+      if (!characterId) return null;
+      const defId = resolveInstanceId(state, characterId);
+      const charDef = defId ? state.cardPool[defId] as { mind?: number | null } | undefined : undefined;
+      if (typeof charDef?.mind !== 'number') return null;
+      return { type: 'control-cost-override', characterId, cost: charDef.mind };
+    }
+    case 'site-resource-unlocked':
+      // Either a fixed site type (Records Unread as-130: Information at any
+      // Shadow-hold) or a compound site condition (A Panoply of Wings wh-37:
+      // Information at any non-Haven/non-Shadow-hold/non-Dark-hold Wilderness site).
+      if (typeof apply.subtype !== 'string') return null;
+      if (typeof apply.siteType === 'string') {
+        return { type: 'site-resource-unlocked', siteType: apply.siteType, subtype: apply.subtype };
+      }
+      if (apply.siteCondition) {
+        return { type: 'site-resource-unlocked', siteCondition: apply.siteCondition, subtype: apply.subtype };
+      }
+      return null;
+    case 'defeat-attack-strikes':
+      // Liquid Fire (wh-52): all strikes of the next qualifying automatic-
+      // attack automatically fail, with `value` (negative) penalizing the
+      // resulting creature body checks; `excludeRaces` lists the races this
+      // does not apply to (reducer-site.ts keeps the constraint for a later
+      // qualifying attack).
+      if (typeof apply.value !== 'number') return null;
+      return { type: 'defeat-attack-strikes', bodyCheckModifier: apply.value, excludeRaces: apply.excludeRaces ?? [] };
+    case 'check-modifier':
+      // A one-shot roll modifier consumed the first time the targeted
+      // character makes a matching check — e.g. When You Know More (dm-163),
+      // When I Know Anything (td-166). `lasting` keeps it for the scope.
+      if (typeof apply.check !== 'string' || typeof apply.value !== 'number') return null;
+      return {
+        type: 'check-modifier',
+        check: apply.check,
+        value: apply.value,
+        ...(apply.autoPass ? { autoPass: true } : {}),
+        ...(apply.lasting ? { lasting: true } : {}),
+        ...(apply.constraintWhen ? { when: apply.constraintWhen } : {}),
+      };
+    case 'nazgul-boost-pending':
       if (!apply.race) return null;
       return {
         type: 'nazgul-boost-pending',
@@ -392,27 +513,26 @@ export function buildConstraintKind(
         ...(apply.keyingRegionTypes ? { keyingRegionTypes: apply.keyingRegionTypes } : {}),
         ...(apply.keyingSiteTypes ? { keyingSiteTypes: apply.keyingSiteTypes } : {}),
       };
-    }
     case 'creature-attack-boost': {
-      // Worm's Stench (td-88): a hazard short-event boosting matching
+      // Worm's Stench (td-88) / Wizard's Flame (tw-361): boosts matching
       // creature attacks against the target company for the rest of the
       // turn. An absent `race` matches every attack (see the resolver's
       // `collectCreatureAttackBoostEffects`).
-      const apply = onEvent.apply as { race?: Race | readonly Race[]; prowess?: number; strikes?: number };
+      const race = (apply as { race?: Race | readonly Race[] }).race;
       return {
         type: 'creature-attack-boost',
-        ...(apply.race ? { race: apply.race } : {}),
+        ...(race ? { race } : {}),
         prowess: apply.prowess ?? 0,
         strikes: apply.strikes ?? 0,
       };
     }
     case 'granted-action': {
-      const payload = (onEvent.apply as { grantedAction?: import('../types/effects.js').GrantedActionConstraintPayload }).grantedAction;
+      const payload = apply.grantedAction;
       if (!payload) return null;
       return {
         type: 'granted-action',
         action: payload.action,
-        phase: payload.phase as import('../types/state-phases.js').Phase | undefined,
+        phase: payload.phase as Phase | undefined,
         window: payload.window,
         cost: payload.cost,
         when: payload.when,
@@ -434,7 +554,7 @@ export function buildConstraintKind(
  */
 function activeCompanySiteDefId(
   state: GameState,
-): import('../types/common.js').CardDefinitionId | null {
+): CardDefinitionId | null {
   const ps = state.phaseState;
   if (ps.phase !== Phase.Site) return null;
   const activePlayer = activePlayerState(state);

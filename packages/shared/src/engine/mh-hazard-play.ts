@@ -2485,7 +2485,7 @@ export function fireCompanyArrivesAtSite(
 
         const scope = parseConstraintScope(scopeName, arrivingCompanyId);
         if (!scope) continue;
-        const kind = buildConstraintKind(state, effect, constraintKind);
+        const kind = buildConstraintKind(state, effect.apply, constraintKind);
         if (!kind) continue;
         logDetail(`company-arrives-at-site: "${def?.name}" fires → adding constraint ${constraintKind} on company ${arrivingCompanyId as string}`);
         newState = addConstraint(newState, {

@@ -8,7 +8,7 @@
 
 import type { GameState, CardInstance, CardInstanceId, ChainEntryPayload, PendingEffect, GameAction, GameEffect, PlayerId } from '../index.js';
 import type { ResolutionId } from '../types/pending.js';
-import { parseConstraintScope } from './constraint-kind.js';
+import { buildConstraintKind, parseConstraintScope } from './constraint-kind.js';
 import { enterMovementHazardPhase } from './mh-phase-state.js';
 import { getPlayerIndex } from '../state-utils.js';
 import { CardStatus, cardStatusFromName, Race, type CardDefinitionId } from '../types/common.js';
@@ -3464,301 +3464,35 @@ function applyShortEventOnEntersPlay(
         continue;
       }
 
-      // Map constraint name to kind
-      type Kind = import('../types/pending.js').ActiveConstraint['kind'];
-      let kind: Kind;
-      switch (constraintKind) {
-        case 'no-creature-hazards-on-company':
-          kind = { type: 'no-creature-hazards-on-company' };
-          break;
-        case 'only-creatures-keyed-to-site':
-          kind = { type: 'only-creatures-keyed-to-site' };
-          break;
-        case 'only-creatures-keyed-to-site-at-ruins-lairs':
-          kind = { type: 'only-creatures-keyed-to-site-at-ruins-lairs' };
-          break;
-        case 'only-creatures-keyed-to-site-if-safe-path':
-          kind = { type: 'only-creatures-keyed-to-site-if-safe-path' };
-          break;
-        case 'only-race-creatures-on-company': {
-          const race = onEvent.apply.race;
-          if (!race) {
-            logDetail(`add-constraint(only-race-creatures-on-company): missing race — fizzle`);
-            continue;
-          }
-          kind = { type: 'only-race-creatures-on-company', race };
-          break;
-        }
-        case 'extra-mh-phase': {
-          // Master of Esgaroth (td-135): "Playable at the end of the
-          // organization phase on a moving company. If the company moves to a
-          // Border-hold, it can take a second movement/hazard phase." The
-          // destination is not final at play time, so the site-type gate rides
-          // on the constraint and is evaluated by `advanceAfterCompanyMH`.
-          const required = onEvent.apply.requiresDestinationSiteType as
-            import('../types/common.js').SiteType | undefined;
-          kind = { type: 'extra-mh-phase', ...(required ? { requiresDestinationSiteType: required } : {}) };
-          break;
-        }
-        case 'end-of-mh-heal-and-untap': {
-          // Healing of Nimrodel (dm-135): "If the company moves to another
-          // Haven this turn, at the end of the movement/hazard phase …" —
-          // gate evaluated by `fireEndOfMHHealAndUntap` once the move resolves.
-          const required = onEvent.apply.requiresDestinationSiteType as
-            import('../types/common.js').SiteType | undefined;
-          kind = { type: 'end-of-mh-heal-and-untap', ...(required ? { requiresDestinationSiteType: required } : {}) };
-          break;
-        }
-        case 'untap-on-site-reveal': {
-          // Washed and Refreshed (td-164): "When the company's new site is
-          // revealed, the company may untap a number of characters equal to
-          // the number of regions less than four in its site path." The path
-          // is unknown at play time, so the threshold rides on the constraint
-          // and `fireUntapOnSiteReveal` (mh-steps.ts) computes the count.
-          const threshold = onEvent.apply.value;
-          if (typeof threshold !== 'number') {
-            logDetail(`add-constraint(untap-on-site-reveal): missing value (region threshold) — fizzle`);
-            continue;
-          }
-          kind = { type: 'untap-on-site-reveal', regionThreshold: threshold };
-          break;
-        }
-        case 'site-path-reduction': {
-          // Hey! come merry dol! (td-124): "Each Wilderness [{w}] symbol in the
-          // company's site path counts as half a Wilderness [{w}] … round down
-          // the final result." Company-targeted counterpart of the
-          // player-scoped branch above; read when the company's path resolves.
-          const halvings = onEvent.apply.regionHalvings ?? [];
-          const reductions = onEvent.apply.regionReductions ?? {};
-          if (halvings.length === 0 && Object.keys(reductions).length === 0) {
-            logDetail(`add-constraint(site-path-reduction): missing regionReductions/regionHalvings — fizzle`);
-            continue;
-          }
-          kind = {
-            type: 'site-path-reduction',
-            reductions: reductions as Partial<Record<import('../types/common.js').RegionType, number>>,
-            ...(halvings.length > 0 ? { halve: halvings as import('../types/common.js').RegionType[] } : {}),
-          };
-          break;
-        }
-        case 'no-creatures-keyed-to-site': {
-          const unless = onEvent.apply.unlessSiteRegionType as import('../types/common.js').RegionType | undefined;
-          kind = { type: 'no-creatures-keyed-to-site', ...(unless ? { unlessSiteRegionType: unless } : {}) };
-          break;
-        }
-        case 'no-creatures-keyed-to-region-type': {
-          // Ford (tw-242): "No hazard creatures may be keyed by type to
-          // Wilderness [{w}] against the ranger's company this turn."
-          const regionType = onEvent.apply.regionType;
-          if (!regionType) {
-            logDetail(`add-constraint(no-creatures-keyed-to-region-type): missing regionType — fizzle`);
-            continue;
-          }
-          kind = { type: 'no-creatures-keyed-to-region-type', regionType };
-          break;
-        }
-        case 'company-stat-modifier': {
-          // Company-targeted bonus for the rest of the turn to every
-          // character in the target company (Miruvor / Orc-draughts style),
-          // played proactively during the organization phase — as opposed to
-          // the player-scoped branch above (Praise to Elbereth) and the
-          // combat-reactive branch in combat-hazard-play.ts (Words of Power
-          // and Terror). An optional `constraintWhen` (Drughu as-47: "against
-          // attacks keyed to Wilderness [{w}] and during combat at Ruins &
-          // Lairs [{R}]") is carried onto the constraint's own `when` and
-          // re-evaluated by `collectCompanyStatModifierEffects` every time
-          // the bonus is synthesised, so it only contributes against a
-          // matching later attack instead of being baked in at play time.
-          const stat = onEvent.apply.stat;
-          const value = onEvent.apply.value;
-          if (!stat || (stat !== 'prowess' && stat !== 'body') || typeof value !== 'number') {
-            logDetail(`add-constraint(company-stat-modifier): missing/unsupported stat or value — fizzle`);
-            continue;
-          }
-          const max = onEvent.apply.max;
-          const constraintWhen = onEvent.apply.constraintWhen;
-          kind = {
-            type: 'company-stat-modifier',
-            stat,
-            value,
-            ...(max !== undefined ? { max } : {}),
-            ...(constraintWhen ? { when: constraintWhen } : {}),
-          };
-          break;
-        }
-        case 'company-cannot-move':
-          // "The company may not move to another site this turn" (Hiding
-          // tw-256). End-of-org cards are played *alongside* the other
-          // organization actions, so the company may already have declared a
-          // destination — locking it stationary has to strip that declaration
-          // (returning the site card to the location deck) as well as barring a
-          // fresh one, exactly as Siege's `lock-company-movement` does. A no-op
-          // for a company that never planned a move (Hide in Dark Places
-          // le-192, which may only target a non-moving company).
-          if (company.destinationSite) {
-            logDetail(`"${def.name}": company ${company.id as string} may not move this turn — dropping its declared destination`);
-            state = clearPlannedMovement(state, playerIndex, company.id);
-          }
-          kind = { type: 'company-cannot-move' };
-          break;
-        case 'site-phase-do-nothing':
-          kind = { type: 'site-phase-do-nothing' };
-          break;
-        case 'deny-scout-resources':
-          kind = { type: 'deny-scout-resources' };
-          break;
-        case 'cancel-return-and-site-tap':
-          // Govern the Storms (wh-45): cancels, for the rest of the turn,
-          // every hazard effect that would force this company back to its
-          // site of origin or tap its current/new site — see
-          // `hasCancelReturnAndSiteTap` (pending.ts) for every call site.
-          kind = { type: 'cancel-return-and-site-tap' };
-          break;
-        case 'storage-as-darkhaven':
-          // Messenger of Mordor (le-204): "Any items and resource events with
-          // his company that can be stored at a Darkhaven may now be so
-          // stored." Bound to the site the company occupies right now — see
-          // `companyStoresAsDarkhaven` (pending.ts) and `storeItemActions`.
-          if (!company.currentSite) {
-            logDetail(`add-constraint(storage-as-darkhaven): company has no current site — fizzle`);
-            continue;
-          }
-          kind = { type: 'storage-as-darkhaven', siteDefinitionId: company.currentSite.definitionId };
-          break;
-        case 'hazard-limit-modifier': {
-          if (typeof onEvent.apply.value !== 'number') {
-            logDetail(`add-constraint(hazard-limit-modifier): missing numeric value — fizzle`);
-            continue;
-          }
-          kind = { type: 'hazard-limit-modifier', value: onEvent.apply.value };
-          break;
-        }
-        case 'hazard-limit-region-count': {
-          const regionType = onEvent.apply.regionType;
-          const perCount = onEvent.apply.value;
-          const floor = onEvent.apply.floor;
-          if (!regionType || typeof perCount !== 'number' || typeof floor !== 'number') {
-            logDetail(`add-constraint(hazard-limit-region-count): missing regionType, value, or floor — fizzle`);
-            continue;
-          }
-          kind = { type: 'hazard-limit-region-count', regionType, perCount, floor };
-          break;
-        }
-        case 'hazard-limit-region-name-match': {
-          // Anduin River (tw-191) and the "mountain-crossing" family's
-          // no-tap "alternatively" mode — mutually exclusive with the
-          // ranger-tap `region-adjacency-shortcut` mode below. The two
-          // on-event effects live on the same card; the action shape (which
-          // `endOfOrgEligibility`'s two play-target variants produce)
-          // decides which one actually fires: a tapped ranger carries
-          // `targetScoutInstanceId`, the no-tap mode carries only
-          // `targetCompanyId`.
-          if (action.type === 'play-short-event' && action.targetScoutInstanceId) {
-            logDetail(`add-constraint(hazard-limit-region-name-match): ranger was tapped instead — mode not selected, fizzle`);
-            continue;
-          }
-          const regionNames = onEvent.apply.regionNames;
-          const value = onEvent.apply.value;
-          const floor = onEvent.apply.floor;
-          if (!regionNames || regionNames.length === 0 || typeof value !== 'number' || typeof floor !== 'number') {
-            logDetail(`add-constraint(hazard-limit-region-name-match): missing regionNames, value, or floor — fizzle`);
-            continue;
-          }
-          kind = { type: 'hazard-limit-region-name-match', regionNames, value, floor };
-          break;
-        }
-        case 'region-adjacency-shortcut': {
-          // Anduin River (tw-191) and the "mountain-crossing" family's
-          // ranger-tap mode — mutually exclusive with the no-tap
-          // `hazard-limit-region-name-match` mode above; see that case for
-          // how the action shape picks the mode.
-          if (!(action.type === 'play-short-event' && action.targetScoutInstanceId)) {
-            logDetail(`add-constraint(region-adjacency-shortcut): no ranger tapped — mode not selected, fizzle`);
-            continue;
-          }
-          const pairs = onEvent.apply.regionPairs;
-          if (!pairs || pairs.length === 0) {
-            logDetail(`add-constraint(region-adjacency-shortcut): missing regionPairs — fizzle`);
-            continue;
-          }
-          kind = { type: 'region-adjacency-shortcut', pairs };
-          break;
-        }
-        case 'region-shortcut': {
-          const pairs = onEvent.apply.pairs;
-          const requiredSkill = onEvent.apply.requiredSkill;
-          const hazardValue = onEvent.apply.value;
-          const hazardFloor = onEvent.apply.floor;
-          if (!pairs || pairs.length === 0 || !requiredSkill || typeof hazardValue !== 'number' || typeof hazardFloor !== 'number') {
-            logDetail(`add-constraint(region-shortcut): missing pairs, requiredSkill, value, or floor — fizzle`);
-            continue;
-          }
-          const { race, strikes, prowess } = onEvent.apply;
-          kind = {
-            type: 'region-shortcut',
-            pairs,
-            requiredSkill,
-            ...(race && typeof strikes === 'number' && typeof prowess === 'number' ? { attack: { race, strikes, prowess } } : {}),
-            hazardLimitReduction: { value: hazardValue, floor: hazardFloor },
-          };
-          break;
-        }
-        case 'granted-action': {
-          const payload = onEvent.apply.grantedAction;
-          if (!payload) {
-            logDetail(`add-constraint(granted-action): missing grantedAction payload — fizzle`);
-            continue;
-          }
-          kind = {
-            type: 'granted-action',
-            action: payload.action,
-            phase: payload.phase as import('../types/state-phases.js').Phase,
-            window: payload.window,
-            cost: payload.cost,
-            when: payload.when,
-            apply: payload.apply,
-            ...(payload.targets ? { targets: payload.targets } : {}),
-          };
-          break;
-        }
-        case 'hazard-draw-multiplier': {
-          const multiplier = typeof onEvent.apply.value === 'number' ? onEvent.apply.value : 2;
-          kind = { type: 'hazard-draw-multiplier', multiplier };
-          break;
-        }
-        case 'haven-return-option': {
-          if (!company.currentSite) {
-            logDetail(`add-constraint(haven-return-option): company has no current site — fizzle`);
-            continue;
-          }
-          kind = {
-            type: 'haven-return-option',
-            originHavenInstanceId: company.currentSite.instanceId,
-            originHavenDefinitionId: company.currentSite.definitionId,
-            originHavenStatus: company.currentSite.status,
-            ...(onEvent.apply.requiresMovedToKeyword ? { requiresMovedToKeyword: onEvent.apply.requiresMovedToKeyword } : {}),
-          };
-          break;
-        }
-        // Wizard's Flame (tw-361): "All attacks against Wizard's company
-        // suffer a -2 modification to prowess for the rest of the turn."
-        // The `race` field is omitted — collectCreatureAttackBoostEffects
-        // treats an absent race as "matches every attack", unlike the
-        // race-filtered use on Chill Douser (dm-106) / Dwar of Waw (tw-31).
-        case 'creature-attack-boost': {
-          const prowess = onEvent.apply.prowess ?? 0;
-          const strikes = onEvent.apply.strikes ?? 0;
-          kind = {
-            type: 'creature-attack-boost',
-            ...(onEvent.apply.race ? { race: onEvent.apply.race } : {}),
-            prowess,
-            strikes,
-          };
-          break;
-        }
-        default:
-          logDetail(`add-constraint: unknown constraint kind "${constraintKind}" — fizzle`);
-          continue;
+      // Anduin River (tw-191) and the "mountain-crossing" family carry two
+      // mutually exclusive on-event modes on one card; the action shape
+      // (which `endOfOrgEligibility`'s two play-target variants produce)
+      // decides which one fires: a tapped ranger carries
+      // `targetScoutInstanceId` (`region-adjacency-shortcut`), the no-tap
+      // mode carries only `targetCompanyId` (`hazard-limit-region-name-match`).
+      const rangerTapped = action.type === 'play-short-event' && !!action.targetScoutInstanceId;
+      if ((constraintKind === 'hazard-limit-region-name-match' && rangerTapped)
+        || (constraintKind === 'region-adjacency-shortcut' && !rangerTapped)) {
+        logDetail(`add-constraint(${constraintKind}): ${rangerTapped ? 'ranger was tapped instead' : 'no ranger tapped'} — mode not selected, fizzle`);
+        continue;
+      }
+
+      const kind = buildConstraintKind(state, onEvent.apply, constraintKind, { company });
+      if (!kind) {
+        logDetail(`add-constraint(${constraintKind}): unknown constraint kind or missing fields/site — fizzle`);
+        continue;
+      }
+      if (kind.type === 'company-cannot-move' && company.destinationSite) {
+        // "The company may not move to another site this turn" (Hiding
+        // tw-256). End-of-org cards are played *alongside* the other
+        // organization actions, so the company may already have declared a
+        // destination — locking it stationary has to strip that declaration
+        // (returning the site card to the location deck) as well as barring a
+        // fresh one, exactly as Siege's `lock-company-movement` does. A no-op
+        // for a company that never planned a move (Hide in Dark Places
+        // le-192, which may only target a non-moving company).
+        logDetail(`"${def.name}": company ${company.id as string} may not move this turn — dropping its declared destination`);
+        state = clearPlannedMovement(state, playerIndex, company.id);
       }
 
       logDetail(`"${def.name}" played — adding constraint ${constraintKind} on company ${company.id as string}, scope ${scopeName}`);
