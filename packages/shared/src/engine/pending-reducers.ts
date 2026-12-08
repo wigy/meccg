@@ -63,7 +63,7 @@ import {
 import { autoResolve, initiateChain } from './chain-reducer.js';
 import { recomputeDerived } from './recompute-derived.js';
 import { availableDI } from './legal-actions/organization.js';
-import { attemptBonus, diceCheckModifierTotal, corruptionCheckModifierScope, eligibleRingCategories, opposedRollStat, eligibleCompanyDiscardItems, itemOrWoundChoiceActions, discardCompanyCharacterCandidates, tapOneCharacterCandidates } from './legal-actions/pending.js';
+import { REVEAL_CHOOSE_ACTION_TYPES, attemptBonus, diceCheckModifierTotal, corruptionCheckModifierScope, eligibleRingCategories, opposedRollStat, eligibleCompanyDiscardItems, itemOrWoundChoiceActions, discardCompanyCharacterCandidates, tapOneCharacterCandidates } from './legal-actions/pending.js';
 import type { RingTestTableEffect, RingTestSearchEffect, TriggeredAction } from '../types/effects.js';
 import { applyMove, type MoveContext } from './reducer-move.js';
 import { autoStoreCharacterCards } from './auto-store.js';
@@ -2130,7 +2130,7 @@ export function applyRiddlingAttemptResolution(
         hazardLimitReduction,
       },
     });
-    return { state: postRoll };
+    return { state: postRoll, effects: [rollEffect] };
   }
 
   logDetail(`Riddling attempt failed: combat continues`);
@@ -4981,97 +4981,86 @@ export function applyRearrangeDefenderDeckResolution(
 }
 
 /**
- * Resolve a `reveal-choose-to-hand` pending resolution (Eyes of Mandos, dm-126).
+ * Resolve a `reveal-choose` pending resolution (Eyes of Mandos dm-126, Aware
+ * of their Ways dm-46, Great Secrets Buried There dm-63, Desire All for Thy
+ * Belly ba-16 step 1). The actor answers with the choice action fixed by
+ * `chosenTo` ({@link REVEAL_CHOOSE_ACTION_TYPES}), or with `pass` when the
+ * choice is optional.
  *
- * The player picks one of the revealed top-of-deck cards via a
- * `choose-revealed-card` action. The chosen card is removed from the play deck
- * and placed in their hand; the remaining play deck is then shuffled (folding
- * the un-chosen revealed cards back in, per "shuffle the remaining ones into
- * your play deck"). The choice is mandatory, so no pass path exists.
+ * The chosen eligible card is taken out of its pile, the other cards are
+ * disposed of per `restTo` (shuffle the whole remaining play deck, shuffle the
+ * un-chosen revealed cards back on top, or leave them), and the chosen card is
+ * placed per `chosenTo`. `show-then-penalty` instead leaves every card where it
+ * is, shows the chosen one to the pile owner and hands off to their mandatory
+ * `desire-belly-choose-penalty` choice.
  */
-export function applyRevealChooseToHandResolution(
+export function applyRevealChooseResolution(
   state: GameState,
   rawAction: GameAction,
   top: PendingResolution,
 ): ReducerResult | null {
-  const g = guardResolution(state, rawAction, top, 'choose-revealed-card', 'reveal-choose-to-hand');
+  if (top.kind.type !== 'reveal-choose') return null;
+  const { pile, pileOwnerId, revealedInstanceIds, eligibleInstanceIds, optional, chosenTo, restTo, sourceDefinitionId } = top.kind;
+  const actionType = REVEAL_CHOOSE_ACTION_TYPES[chosenTo];
+  const g = optional
+    ? guardResolutionOrPass(state, rawAction, top, actionType, 'reveal-choose', 'reveal-choose: declined — nothing chosen')
+    : guardResolution(state, rawAction, top, actionType, 'reveal-choose');
   if (!g.ok) return g.result;
-  const { action, kind, actorIndex: playerIdx, player } = g;
-
-  const { revealedInstanceIds } = kind;
-  if (!revealedInstanceIds.includes(action.cardInstanceId)) {
-    return { state, error: `Card ${action.cardInstanceId as string} was not among the revealed cards` };
+  const chosenId = g.action.cardInstanceId;
+  if (!eligibleInstanceIds.includes(chosenId)) {
+    return { state, error: `Card ${chosenId as string} is not one of the eligible revealed cards` };
   }
-
-  const chosen = player.playDeck.find(c => c.instanceId === action.cardInstanceId);
+  const ownerIdx = getPlayerIndex(state, pileOwnerId);
+  const pileKey = pile === 'play-deck' ? 'playDeck' : 'discardPile';
+  const chosen = state.players[ownerIdx][pileKey].find(c => c.instanceId === chosenId);
   if (!chosen) {
-    return { state, error: `Revealed card ${action.cardInstanceId as string} not found in play deck` };
+    return { state, error: `Revealed card ${chosenId as string} not found in ${pileOwnerId as string}'s ${pile}` };
+  }
+  logDetail(`reveal-choose: ${g.action.player as string} chooses "${cardName(state, chosen.definitionId)}" → ${chosenTo} (rest: ${restTo})`);
+
+  if (chosenTo === 'show-then-penalty') {
+    // Show the chosen card to the pile owner, who must then pick the penalty.
+    const shown = dequeueResolution(revealInstances(state, [chosen]), top.id);
+    return {
+      state: enqueueResolution(shown, {
+        source: top.source,
+        actor: pileOwnerId,
+        scope: { kind: 'phase', phase: Phase.MovementHazard },
+        kind: {
+          type: 'desire-belly-choose-penalty',
+          chosenInstanceId: chosenId,
+          revealedInstanceIds,
+          opponentId: pileOwnerId,
+          cardPlayerId: g.action.player,
+          sourceDefinitionId,
+        },
+      }),
+    };
+  }
+  if (chosenTo === 'set-aside-under-source' && !top.source) {
+    return { state, error: 'reveal-choose set-aside resolution is missing its source card' };
   }
 
-  // Remove the chosen card, shuffle the rest of the deck (the un-chosen revealed
-  // cards fold back into the play deck), and hand the chosen card to the player.
-  const remaining = player.playDeck.filter(c => c.instanceId !== action.cardInstanceId);
-  const [shuffledDeck, nextRng] = shuffle(remaining, state.rng);
-  const chosenName = cardName(state, chosen.definitionId);
-  logDetail(
-    `reveal-choose-to-hand: ${action.player as string} takes "${chosenName}" into hand, ` +
-    `shuffling ${shuffledDeck.length} card(s) back into the play deck`,
-  );
-  const newState = forgetDeckReveals(
-    updatePlayer({ ...state, rng: nextRng }, playerIdx, p => ({
-      ...p,
-      hand: [...p.hand, chosen],
-      playDeck: shuffledDeck,
-    })),
-    playerIdx,
-  );
-  return { state: dequeueResolution(newState, top.id) };
-}
-
-/**
- * Resolve a `reveal-remove-from-discard` pending resolution (Aware of their
- * Ways, dm-46).
- *
- * The card-player picks one of the revealed non-unique cards in the opponent's
- * discard pile via a `remove-revealed-card` action (moving it to the opponent's
- * out-of-play pile — removed from the game), or declines with `pass`. Either
- * way the remaining revealed cards stay in the discard pile. The choice is
- * optional ("You may choose…").
- */
-export function applyRevealRemoveFromDiscardResolution(
-  state: GameState,
-  rawAction: GameAction,
-  top: PendingResolution,
-): ReducerResult | null {
-  const g = guardResolutionOrPass(state, rawAction, top, 'remove-revealed-card', 'reveal-remove-from-discard',
-    'reveal-remove-from-discard: card-player declines — no card removed from play');
-  if (!g.ok) return g.result;
-  const { action, kind } = g;
-
-  const { removableInstanceIds, opponentId } = kind;
-  if (!removableInstanceIds.includes(action.cardInstanceId)) {
-    return { state, error: `Card ${action.cardInstanceId as string} is not a removable revealed card` };
+  // Take the chosen card out of its pile, then dispose of the rest.
+  let newState = updatePlayer(state, ownerIdx, p => ({ ...p, [pileKey]: p[pileKey].filter(c => c.instanceId !== chosenId) }));
+  if (restTo === 'shuffle-into-deck') {
+    const [shuffled, rng] = shuffle(newState.players[ownerIdx].playDeck, newState.rng);
+    newState = forgetDeckReveals(updatePlayer({ ...newState, rng }, ownerIdx, p => ({ ...p, playDeck: shuffled })), ownerIdx);
+  } else if (restTo === 'shuffle-on-top') {
+    const revealedSet = new Set(revealedInstanceIds as readonly string[]);
+    const deck = newState.players[ownerIdx].playDeck;
+    const [shuffled, rng] = shuffle(deck.filter(c => revealedSet.has(c.instanceId)), newState.rng);
+    const rest = deck.filter(c => !revealedSet.has(c.instanceId));
+    newState = updatePlayer({ ...newState, rng }, ownerIdx, p => ({ ...p, playDeck: [...shuffled, ...rest] }));
   }
 
-  const opponentIdx = getPlayerIndex(state, opponentId);
-  const opponent = state.players[opponentIdx];
-  const chosen = opponent.discardPile.find(c => c.instanceId === action.cardInstanceId);
-  if (!chosen) {
-    return { state, error: `Revealed card ${action.cardInstanceId as string} not found in discard pile` };
+  if (chosenTo === 'hand') {
+    newState = updatePlayer(newState, ownerIdx, p => ({ ...p, hand: [...p.hand, chosen] }));
+  } else if (chosenTo === 'out-of-play') {
+    newState = updatePlayer(newState, ownerIdx, p => ({ ...p, outOfPlayPile: [...p.outOfPlayPile, chosen] }));
+  } else {
+    newState = placeCardSetAside(newState, top.source!, chosen, false, true);
   }
-
-  const chosenName = cardName(state, chosen.definitionId);
-  logDetail(
-    `reveal-remove-from-discard: ${action.player as string} removes "${chosenName}" from play ` +
-    `(${opponent.name}'s discard → out-of-play)`,
-  );
-  // Move the chosen card from the opponent's discard pile to their out-of-play
-  // pile (removed from the game). No instance is lost.
-  const newState = updatePlayer(state, opponentIdx, p => ({
-    ...p,
-    discardPile: p.discardPile.filter(c => c.instanceId !== action.cardInstanceId),
-    outOfPlayPile: [...p.outOfPlayPile, chosen],
-  }));
   return { state: dequeueResolution(newState, top.id) };
 }
 
@@ -5317,54 +5306,6 @@ export function applyPlayOrDiscardFetchedItemResolution(
 }
 
 /**
- * Resolve a `desire-belly-choose-card` pending resolution (Desire All for Thy
- * Belly, ba-16, step 1): the card-player chooses one of the revealed
- * top-of-deck cards to show to the opponent. The choice is mandatory. On
- * resolution a `desire-belly-choose-penalty` resolution is enqueued for the
- * opponent.
- */
-export function applyDesireBellyChooseCardResolution(
-  state: GameState,
-  rawAction: GameAction,
-  top: PendingResolution,
-): ReducerResult | null {
-  const g = guardResolution(state, rawAction, top, 'desire-choose-shown-card', 'desire-belly-choose-card');
-  if (!g.ok) return g.result;
-  const { action, kind } = g;
-  const { revealedInstanceIds, opponentId, cardPlayerId, sourceDefinitionId } = kind;
-  if (!revealedInstanceIds.includes(action.cardInstanceId)) {
-    return { state, error: `Card ${action.cardInstanceId as string} is not one of the revealed cards` };
-  }
-
-  // Show the chosen card to the opponent (the whole set was already revealed to
-  // the card-player when the effect resolved).
-  const opponentIdx = getPlayerIndex(state, opponentId);
-  const chosen = state.players[opponentIdx].playDeck.find(c => c.instanceId === action.cardInstanceId);
-  let newState = state;
-  if (chosen) {
-    newState = revealInstances(newState, [chosen]);
-    logDetail(`Desire All for Thy Belly: card-player shows "${cardName(newState, chosen.definitionId)}" to the opponent`);
-  }
-
-  // Hand off to the opponent's forced penalty choice.
-  newState = dequeueResolution(newState, top.id);
-  newState = enqueueResolution(newState, {
-    source: top.source,
-    actor: opponentId,
-    scope: { kind: 'phase', phase: Phase.MovementHazard },
-    kind: {
-      type: 'desire-belly-choose-penalty',
-      chosenInstanceId: action.cardInstanceId,
-      revealedInstanceIds,
-      opponentId,
-      cardPlayerId,
-      sourceDefinitionId,
-    },
-  });
-  return { state: newState };
-}
-
-/**
  * Resolve a `desire-belly-choose-penalty` pending resolution (Desire All for
  * Thy Belly, ba-16, step 2): the opponent must choose to either remove the
  * shown card from the game or permanently reduce his hand size by one. Either
@@ -5436,56 +5377,6 @@ export function applyDesireBellyChoosePenaltyResolution(
       `${shuffled.length} revealed card(s) shuffled back on top of the deck`,
     );
   }
-
-  return { state: dequeueResolution(newState, top.id) };
-}
-
-/**
- * Resolve a `great-secrets-choose-item` pending resolution (Great Secrets
- * Buried There, dm-63): the deck owner chooses one of the revealed eligible
- * items to place off to the side under the host card. The choice is
- * mandatory. The remaining revealed cards (every revealed card except the
- * chosen one) are shuffled and returned to the top of the deck.
- */
-export function applyGreatSecretsChooseItemResolution(
-  state: GameState,
-  rawAction: GameAction,
-  top: PendingResolution,
-): ReducerResult | null {
-  const g = guardResolution(state, rawAction, top, 'choose-set-aside-item', 'great-secrets-choose-item');
-  if (!g.ok) return g.result;
-  const { action, kind } = g;
-  const { revealedInstanceIds, eligibleInstanceIds, deckOwnerId, hostInstanceId } = kind;
-  if (!eligibleInstanceIds.includes(action.cardInstanceId)) {
-    return { state, error: `Card ${action.cardInstanceId as string} is not one of the eligible items` };
-  }
-
-  const deckOwnerIdx = getPlayerIndex(state, deckOwnerId);
-  const deck = state.players[deckOwnerIdx].playDeck;
-  const chosen = deck.find(c => c.instanceId === action.cardInstanceId);
-  if (!chosen) {
-    return { state, error: `Chosen item ${action.cardInstanceId as string} not found in ${deckOwnerId as string}'s play deck` };
-  }
-
-  const revealedSet = new Set(revealedInstanceIds as readonly string[] as string[]);
-  const rest = deck.filter(c => !revealedSet.has(c.instanceId as string));
-  const remainingRevealed = deck.filter(
-    c => revealedSet.has(c.instanceId as string) && c.instanceId !== action.cardInstanceId,
-  );
-  const [shuffled, nextRng] = shuffle(remainingRevealed, state.rng);
-
-  let newState: GameState = {
-    ...updatePlayer(state, deckOwnerIdx, p => ({
-      ...p,
-      playDeck: [...shuffled, ...rest],
-    })),
-    rng: nextRng,
-  };
-  newState = placeCardSetAside(newState, hostInstanceId, chosen, false, true);
-  logDetail(
-    `Great Secrets Buried There: ${deckOwnerId as string} sets aside "${cardName(newState, chosen.definitionId)}" ` +
-    `under the host; ${shuffled.length} card(s) shuffled back on top of the deck`,
-  );
 
   return { state: dequeueResolution(newState, top.id) };
 }

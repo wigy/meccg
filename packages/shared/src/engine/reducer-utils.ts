@@ -4158,6 +4158,22 @@ export function companyById(
 }
 
 /**
+ * {@link companyById} across every player's companies — for callers that hold
+ * only a {@link CompanyId} (e.g. an active constraint's company target or an
+ * attack's defending company) and do not know which player owns it.
+ */
+export function companyByIdInGame(
+  state: GameState,
+  id: CompanyId,
+): Company | undefined {
+  for (const player of state.players) {
+    const company = companyById(player.companies, id);
+    if (company) return company;
+  }
+  return undefined;
+}
+
+/**
  * Finds the player and company containing the given character across all players.
  *
  * Each character belongs to exactly one player's company. This helper replaces the
