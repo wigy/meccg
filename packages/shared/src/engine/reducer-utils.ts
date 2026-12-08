@@ -30,6 +30,8 @@ import type { ResolverContext } from './effects/index.js';
 import { addConstraint, characterPossessions, enqueueCorruptionCheck, enqueueResolution } from './pending.js';
 import { revealInstances, forgetDeckReveals } from './visibility.js';
 import { placeCardSetAside } from './set-aside.js';
+import { freeOrDiscardFollowers } from './follower-dispersal.js';
+import { partitionLeavingTrophies } from './trophy-dispersal.js';
 import { evaluateRules } from '../rules/evaluator.js';
 import { STAGE_RESOURCE_DRAFT_RULES } from '../rules/definitions/character-draft.js';
 
@@ -660,8 +662,8 @@ export function removeAttachment(
  * `controller-leaves-play` (Radagast's Black Bird wh-114: "You may return … to
  * your hand … if its controlling character leaves active play") is preserved to
  * hand instead of discarded. Every "controlling character leaves active play"
- * site (combat elimination, body-check discard, dice-check eliminate, hazard
- * discard) routes its allies through this helper so the rule fires uniformly.
+ * path goes through {@link removeCharacterFromPlay}, which routes its allies
+ * through this helper so the rule fires uniformly.
  */
 export function partitionLeavingAllies(
   state: GameState,
@@ -677,6 +679,128 @@ export function partitionLeavingAllies(
     (returnsToHand ? toHand : toDiscard).push(toCardInstance(ally));
   }
   return { toHand, toDiscard };
+}
+
+/**
+ * Where the card of a character leaving play lands:
+ * - `'discard'` — its owner's discard pile;
+ * - `'out-of-play'` — its owner's out-of-play pile (eliminated);
+ * - `'kill'` — the *opposing* player's kill pile (CvCC elimination, CoE 3.v);
+ * - `'hand'` — its owner's hand;
+ * - `'off-to-side'` — kept in its owner's `characters` map as a bare record
+ *   (no possessions, no followers, under general influence) but in no
+ *   company — a Press-gang / No Better Use capture.
+ */
+export type CharacterLeavePlayDestination = 'discard' | 'out-of-play' | 'kill' | 'hand' | 'off-to-side';
+
+/** Options for {@link removeCharacterFromPlay}. */
+export interface RemoveCharacterOptions {
+  /** Where the character card itself goes. */
+  readonly destination: CharacterLeavePlayDestination;
+  /**
+   * Where the character's items go: its owner's discard pile (default), its
+   * owner's hand (Unhappy Blows as-42), or nowhere — `'keep'` leaves them to
+   * the caller, which still reads them off its own `CharacterInPlay`
+   * (combat item salvage, CoE 3.I.2; Sacrifice of Form setting them aside).
+   */
+  readonly items?: 'discard' | 'hand' | 'keep';
+  /**
+   * Defer the freed followers' general-influence charge to the next
+   * organization phase (CoE 2.II.2.2.3). Default `true`; `false` only for a
+   * removal during the owner's own organization phase.
+   */
+  readonly deferFollowers?: boolean;
+  /** Prefix for the trace log lines. */
+  readonly logPrefix: string;
+}
+
+/**
+ * Take a character out of active play and disperse everything it held, so
+ * no card instance disappears. The one shared shape behind every "character
+ * leaves play" path (corruption failure, body check, strike elimination,
+ * effect discard, CoE 3.22 voluntary discard, return to hand, successful
+ * influence, captures):
+ *
+ * - the character is removed from its company (and from its controller's
+ *   followers list); its card goes to `options.destination`;
+ * - followers revert to general influence ({@link freeOrDiscardFollowers});
+ * - items go to the owner's discard pile, unless `options.items` says
+ *   otherwise;
+ * - allies are discarded, except one that returns to hand when its
+ *   controller leaves play — Radagast's Black Bird wh-114
+ *   ({@link partitionLeavingAllies});
+ * - attached hazards go to their *owner's* discard pile (a card is always
+ *   discarded to its owner's pile), falling back to the opponent when the
+ *   owner cannot be resolved;
+ * - trophies go to the owner's marshalling-point pile or out of play per
+ *   CoE 3.IV.4 ({@link partitionLeavingTrophies}).
+ *
+ * Replacement effects that redirect a discard (Tookish Blood, Press-gang,
+ * Pallando the Soul-keeper) and the follow-up sweeps (empty companies,
+ * departure events) stay with the callers, which differ on those. Returns
+ * `state` unchanged when the character is not in play.
+ */
+export function removeCharacterFromPlay(
+  state: GameState,
+  playerIndex: number,
+  characterId: CardInstanceId,
+  options: RemoveCharacterOptions,
+): GameState {
+  const owner = state.players[playerIndex];
+  const char = owner?.characters[characterId];
+  if (!char) {
+    logDetail(`${options.logPrefix}: ${characterId as string} not in play — nothing to remove`);
+    return state;
+  }
+  const { destination, logPrefix } = options;
+  const itemsTo = options.items ?? 'discard';
+  const opponentIndex = 1 - playerIndex;
+  const card = toCardInstance(char);
+  const items = itemsTo === 'keep' ? [] : char.items.map(toCardInstance);
+  const { toHand: alliesToHand, toDiscard: alliesToDiscard } = partitionLeavingAllies(state, char.allies);
+  const { toKillPile, toOutOfPlay } = partitionLeavingTrophies(state, char, logPrefix);
+  logDetail(`${logPrefix}: ${cardName(state, char.definitionId, characterId as string)} leaves play → ${destination} — ${char.items.length} item(s) → ${itemsTo}, ${alliesToHand.length} ally(ies) → hand, ${alliesToDiscard.length} ally(ies) discarded, ${char.hazards.length} hazard(s) to their owners, ${char.followers.length} follower(s) revert to GI`);
+
+  const characters: Record<CardInstanceId, CharacterInPlay> = { ...owner.characters };
+  freeOrDiscardFollowers(state, characters, char, logPrefix, options.deferFollowers ?? true);
+  if (destination === 'off-to-side') {
+    characters[characterId] = { ...char, items: [], allies: [], hazards: [], followers: [], trophies: [], controlledBy: 'general' };
+  } else {
+    delete characters[characterId];
+  }
+
+  const players = clonePlayers(state);
+  players[playerIndex] = {
+    ...owner,
+    characters,
+    companies: owner.companies.map(c => (c.characters.includes(characterId)
+      ? { ...c, characters: c.characters.filter(id => id !== characterId) }
+      : c)),
+    hand: [
+      ...owner.hand,
+      ...(destination === 'hand' ? [card] : []),
+      ...(itemsTo === 'hand' ? items : []),
+      ...alliesToHand,
+    ],
+    discardPile: [
+      ...owner.discardPile,
+      ...(destination === 'discard' ? [card] : []),
+      ...(itemsTo === 'discard' ? items : []),
+      ...alliesToDiscard,
+    ],
+    outOfPlayPile: [...owner.outOfPlayPile, ...(destination === 'out-of-play' ? [card] : []), ...toOutOfPlay],
+    killPile: [...owner.killPile, ...toKillPile],
+  };
+  if (destination === 'kill') {
+    players[opponentIndex] = { ...players[opponentIndex], killPile: [...players[opponentIndex].killPile, card] };
+  }
+  for (const hazard of char.hazards) {
+    let hazOwnerIdx = players.findIndex(p => p.id === ownerOf(hazard.instanceId));
+    if (hazOwnerIdx === -1) hazOwnerIdx = opponentIndex;
+    logDetail(`${logPrefix}: hazard ${hazard.instanceId as string} → ${players[hazOwnerIdx].name}'s discard pile`);
+    players[hazOwnerIdx] = { ...players[hazOwnerIdx], discardPile: [...players[hazOwnerIdx].discardPile, toCardInstance(hazard)] };
+  }
+  return { ...state, players };
 }
 
 /**

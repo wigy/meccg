@@ -16,18 +16,15 @@ import { getPlayerIndex, computeTournamentScore, requirePhaseState } from '../st
 import { CardStatus, Alignment } from '../types/common.js';
 import { Phase } from '../types/state-phases.js';
 import { logHeading, logDetail } from './legal-actions/log.js';
-import { resolveInstanceId, ownerOf } from '../types/state.js';
 import { resolveDef } from './effects/index.js';
 import type { ReducerResult } from './reducer-utils.js';
 import { modifyCorruptionCheckGrantActions } from './legal-actions/organization.js';
 import { reactiveCorruptionCheckPlays, corruptionCheckModifierScope } from './legal-actions/pending.js';
 import { freeCouncilCheckCannotFail } from './legal-actions/free-council.js';
-import { rollDiceForPlayer, classifyCorruptionOutcome, clonePlayers, cleanupEmptyCompanies, updatePlayer, updateCharacter, findCharacterCompany, playerById, defById, toCardInstance, hasEliminatedAvatar, findCardEffect } from './reducer-utils.js';
+import { removeCharacterFromPlay, rollDiceForPlayer, classifyCorruptionOutcome, clonePlayers, cleanupEmptyCompanies, updatePlayer, updateCharacter, findCharacterCompany, playerById, defById, toCardInstance, hasEliminatedAvatar, findCardEffect } from './reducer-utils.js';
 import { handleGrantActionApply } from './grant-action-apply.js';
-import { freeOrDiscardFollowers } from './follower-dispersal.js';
-import { partitionLeavingTrophies } from './trophy-dispersal.js';
 import { dispatchShortEventByCardType } from './reducer-events.js';
-import { addConstraint, characterPossessions, matchingCheckModifiers, sumCheckModifiers, consumeOneShotCheckModifiers } from './pending.js';
+import { addConstraint, matchingCheckModifiers, sumCheckModifiers, consumeOneShotCheckModifiers } from './pending.js';
 
 
 /**
@@ -309,17 +306,15 @@ function resolveCorruptionCheck(
   const char = player.characters[pending.characterId];
   const charDef = resolveDef(state, pending.characterId);
   const charName = charDef?.name ?? '?';
-  // Re-derive CP and possessions from live state rather than the snapshot
-  // frozen into `pendingCheck` at declare time: the support window allows
-  // reactive plays that change both — Pledge of Conduct (td-144) moves an
-  // item to a company mate, lowering the checked character's CP and taking
-  // the item out of the set discarded on failure. Resolving from the stale
-  // snapshot rolled against the old CP and pushed the transferred item into
-  // the discard pile while it still sat on the new bearer (duplicating the
-  // instance). Mirrors the generic corruption-check path, whose roll action
-  // recomputes both every time legal actions are generated.
+  // Re-derive CP from live state rather than the snapshot frozen into
+  // `pendingCheck` at declare time: the support window allows reactive plays
+  // that change it — Pledge of Conduct (td-144) moves an item to a company
+  // mate, lowering the checked character's CP and taking the item out of the
+  // set discarded on failure. Resolving from the stale snapshot rolled against
+  // the old CP and pushed the transferred item into the discard pile while it
+  // still sat on the new bearer (duplicating the instance). The failure
+  // removal likewise disperses only what the character bears right now.
   const cp = char.effectiveStats.corruptionPoints;
-  const possessions = characterPossessions(char);
   const modifier = pending.corruptionModifier + pending.supportCount + effectModifier;
 
   const { roll, rollEffect, state: rolledState } = rollDiceForPlayer(state, playerIndex, `Corruption: ${charName}`);
@@ -367,106 +362,20 @@ function resolveCorruptionCheck(
     };
   }
 
-  // Failed — character is discarded or eliminated
-  const newCharacters = { ...player.characters };
-  delete newCharacters[pending.characterId];
-
-  const newCompanies = player.companies.map(c => ({
-    ...c,
-    characters: c.characters.filter(id => id !== pending.characterId),
-  }));
-
-  // Followers revert to general influence with the mind subtraction deferred
-  // to the player's next organization phase (CoE 2.II.2.2.3). The Free Council
+  // Failed — the character is discarded (roll == CP or CP-1 on a hero
+  // character) or eliminated (hard fail, or a Wizard avatar on any failure),
+  // its possessions dispersed by removeCharacterFromPlay. The Free Council
   // (CoE 7.1) is not the organization phase, so — like every other mid-turn
-  // controller loss — the freed follower is not charged on the spot.
-  freeOrDiscardFollowers(state, newCharacters, char, 'free-council-corruption-removal');
-
-  // Dispatch hazards on this character to their owner's discard pile
-  for (const hazard of char.hazards) {
-    logDetail(`Free Council: discarding hazard ${hazard.instanceId as string} from ${charName}`);
-    const hazOwner = ownerOf(hazard.instanceId);
-    const hazOwnerIdx = newPlayers.findIndex(p => p.id === hazOwner);
-    const safeIdx = hazOwnerIdx !== -1 ? hazOwnerIdx : 1 - playerIndex;
-    newPlayers[safeIdx] = { ...newPlayers[safeIdx], discardPile: [...newPlayers[safeIdx].discardPile, toCardInstance(hazard)] };
-  }
-
-  // Separate hazards (owned by opponent) from non-hazard possessions (owned by
-  // resource player). The character's *attached* hazards were already routed
-  // to their owner's discard pile by the char.hazards loop above — and the
-  // live `possessions` list is characterPossessions (items + allies +
-  // hazards), so those same instance IDs appear here too. Skip them, or each
-  // attached hazard would be pushed to the discard pile twice (duplicating
-  // the instance).
-  const attachedHazardIds = new Set(char.hazards.map(h => h.instanceId as string));
-  const hazardPlayerIndex = playerIndex === 0 ? 1 : 0;
-  const hazardPossessions: CardInstance[] = [];
-  const nonHazardPossessions: CardInstance[] = [];
-  for (const id of possessions) {
-    if (attachedHazardIds.has(id as string)) continue;
-    const hazOwner = ownerOf(id) as string;
-    const defId = resolveInstanceId(state, id)!;
-    if (hazOwner === (state.players[hazardPlayerIndex].id as string)) {
-      logDetail(`Discarding hazard ${id as string} to hazard player`);
-      hazardPossessions.push({ instanceId: id, definitionId: defId });
-    } else {
-      nonHazardPossessions.push({ instanceId: id, definitionId: defId });
-    }
-  }
-
-  // Route hazards to the hazard player's discard
-  if (hazardPossessions.length > 0) {
-    newPlayers[hazardPlayerIndex] = {
-      ...newPlayers[hazardPlayerIndex],
-      discardPile: [...newPlayers[hazardPlayerIndex].discardPile, ...hazardPossessions],
-    };
-  }
-
-  // Trophies live only on the bearer's `trophies` list — disperse them per
-  // CoE 3.IV.4 (MP-worth → marshalling-point pile, otherwise removed from
-  // play), or the creature CardInstance would vanish with the removed
-  // character (violating the "no card instance may ever disappear" invariant)
-  // and its kill MP would be lost from the final score.
-  const { toKillPile: trophyKill, toOutOfPlay: trophyOop } =
-    partitionLeavingTrophies(state, char, 'free-council corruption removal');
-
-  if (outcome === 'discard') {
-    // Roll == CP or CP-1 on a hero character: it and its possessions are discarded
-    logDetail(`Free Council corruption check FAILED (${total} within 1 of ${cp}) — discarding ${charName}`);
-    const toDiscard: CardInstance[] = [
-      { instanceId: pending.characterId, definitionId: char.definitionId },
-      ...nonHazardPossessions,
-    ];
-    newPlayers[playerIndex] = {
-      ...newPlayers[playerIndex],
-      characters: newCharacters,
-      companies: newCompanies,
-      discardPile: [...newPlayers[playerIndex].discardPile, ...toDiscard],
-      killPile: [...newPlayers[playerIndex].killPile, ...trophyKill],
-      outOfPlayPile: [...newPlayers[playerIndex].outOfPlayPile, ...trophyOop],
-    };
-    // (Attached hazards were already discarded to their owners above.)
-  } else {
-    // outcome === 'eliminate': hard fail (≥2 below CP) or a Wizard avatar on any
-    // failure — character eliminated, possessions discarded.
-    logDetail(`Free Council corruption check FAILED (outcome eliminate, ${total} vs CP ${cp}) — eliminating ${charName}`);
-    newPlayers[playerIndex] = {
-      ...newPlayers[playerIndex],
-      characters: newCharacters,
-      companies: newCompanies,
-      outOfPlayPile: [...player.outOfPlayPile, { instanceId: pending.characterId, definitionId: char.definitionId }, ...trophyOop],
-      killPile: [...newPlayers[playerIndex].killPile, ...trophyKill],
-      discardPile: [...newPlayers[playerIndex].discardPile, ...nonHazardPossessions],
-    };
-    // (Attached hazards were already discarded to their owners above.)
-  }
+  // controller loss — freed followers are not charged on the spot (CoE
+  // 2.II.2.2.3).
+  logDetail(`Free Council corruption check FAILED (outcome ${outcome}, ${total} vs CP ${cp}) — ${outcome === 'discard' ? 'discarding' : 'eliminating'} ${charName}`);
+  const removed = removeCharacterFromPlay({ ...rolledState, players: newPlayers }, playerIndex, pending.characterId, {
+    destination: outcome === 'discard' ? 'discard' : 'out-of-play',
+    logPrefix: 'free-council corruption removal',
+  });
 
   return {
-    state: cleanupEmptyCompanies({
-      ...rolledState,
-      players: newPlayers,
-      phaseState: newFcBase,
-    }),
+    state: cleanupEmptyCompanies({ ...removed, phaseState: newFcBase }),
     effects: [rollEffect],
   };
 }

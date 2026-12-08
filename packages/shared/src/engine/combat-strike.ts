@@ -4,7 +4,7 @@
  * The strike-resolution core of a combat: resolving individual strikes
  * (`resolveStrikeCore`, `resolveStrikeCvCC`), the `handleResolveStrike` action
  * handler, strike-phase advancement (`nextStrikePhase`), combatant elimination
- * (`eliminateCombatantFromStrike`), follower pruning (`pruneLeaderFollowers`),
+ * (`eliminateCombatantFromStrike`) and its item salvage (`salvageLeavingCharacterItems`),
  * the creature prowess delta and character-status update helpers. Extracted
  * from `reducer-combat.ts` as the full, provably-closed transitive closure of
  * `handleResolveStrike`/`resolveStrikeCore` — it calls no other `reducer-combat`
@@ -16,7 +16,7 @@
  * Pure relocation: the logic is unchanged from its previous home.
  */
 
-import type { GameState, CombatState, GameAction, GameEffect, CardInstanceId, TwoDiceSix } from '../index.js';
+import type { GameState, CombatState, GameAction, GameEffect, CardInstanceId, TwoDiceSix, Company } from '../index.js';
 import type { PlayerState } from '../types/state-player.js';
 import type { CharacterInPlay, ItemInPlay } from '../types/state-cards.js';
 import type { ReducerResult } from './reducer-utils.js';
@@ -28,29 +28,11 @@ import { CardStatus } from '../types/common.js';
 import { logDetail } from './legal-actions/log.js';
 import { recordAttackChanges } from './attack-log.js';
 import { findAllyInCompany } from './legal-actions/combat.js';
-import { resolveInstanceId } from '../types/state.js';
-import { applyBearerWoundedDiscards, applyCompanyMemberWoundedConstraints, clonePlayers, companyById, defById, diceRollEffect, excessStrikePenalty, getCardEffects, getOnEventEffects, isSelfDiscardMove, partitionLeavingAllies, ringwraithReclaimMark, roll2d6, toCardInstance, updatePlayer, wrongActionType } from './reducer-utils.js';
+import { removeCharacterFromPlay, applyBearerWoundedDiscards, cardName, applyCompanyMemberWoundedConstraints, clonePlayers, companyById, defById, diceRollEffect, excessStrikePenalty, getCardEffects, getOnEventEffects, isSelfDiscardMove, roll2d6, toCardInstance, updatePlayer, wrongActionType } from './reducer-utils.js';
 import { computeStayUntappedPenalty } from './recompute-derived.js';
 import { findTakePrisonerHazard, applyTakePrisoner, applyTakePrisonerAtSite, applyTakePrisonerAtAgentHome } from './combat-hazard-play.js';
 import { finalizeCombat } from './combat-finalize.js';
 import { passiveModifyAttackProwessBonus, strikeProwessTerms } from './strike-prowess.js';
-import { partitionLeavingTrophies } from './trophy-dispersal.js';
-
-/**
- * When a follower character leaves play, removes their ID from their leader's
- * followers list. This prevents stale follower references after elimination.
- */
-export function pruneLeaderFollowers(
-  chars: Record<string, CharacterInPlay>,
-  eliminatedId: CardInstanceId,
-  controlledBy: 'general' | CardInstanceId,
-): Record<string, CharacterInPlay> {
-  if (controlledBy === 'general') return chars;
-  const leaderId = controlledBy as string;
-  const leader = chars[leaderId];
-  if (!leader) return chars;
-  return { ...chars, [leaderId]: { ...leader, followers: leader.followers.filter(f => f !== eliminatedId) } };
-}
 
 /**
  * Dispatch a combat action to the appropriate handler based on the
@@ -814,120 +796,66 @@ export function eliminateCombatantFromStrike(
     return advanceStrikeOrFinalize({ ...state, players: newPlayers2 }, combatWithElim, effects);
   }
 
-  // Character eliminated — remove from company and add to eliminated pile
-  if (company) {
-    newPlayerData.companies = newPlayerData.companies.map(c =>
-      c.id === combat.companyId
-        ? { ...c, characters: c.characters.filter(ch => ch !== strike.characterId) }
-        : c,
-    );
-  }
-  const elimCharDefId = resolveInstanceId(state, strike.characterId);
-  const elimCharInstance = { instanceId: strike.characterId, definitionId: elimCharDefId! };
-  // CoE rule 3.v: in company vs. company combat, a defending character
-  // eliminated by the attacker's strike awards its MP value to the attacker
-  // as kill MP (killPile), mirroring the `attacker-character` body-check-target
-  // path in combat-actions.ts. Outside CvCC (e.g. a hazard creature killing a
-  // hero character), the eliminated character simply leaves play.
-  if (combat.isCvCC) {
-    const atkPlayerIdx = getPlayerIndex(state, combat.attackingPlayerId);
-    newPlayers2[atkPlayerIdx] = { ...newPlayers2[atkPlayerIdx], killPile: [...newPlayers2[atkPlayerIdx].killPile, elimCharInstance] };
-  } else {
-    newPlayerData.outOfPlayPile = [...newPlayerData.outOfPlayPile, elimCharInstance];
-  }
+  // Character eliminated. CoE rule 3.v: in company vs. company combat, a
+  // defending character eliminated by the attacker's strike awards its MP
+  // value to the attacker as kill MP (killPile), mirroring the
+  // `attacker-character` body-check-target path in combat-actions.ts. Outside
+  // CvCC (e.g. a hazard creature killing a hero character), the eliminated
+  // character simply leaves play. Its items stay for salvage (CoE 3.I.2).
+  const afterRemoval = removeCharacterFromPlay(state, defPlayerIndex, strike.characterId, {
+    destination: combat.isCvCC ? 'kill' : 'out-of-play',
+    items: 'keep',
+    logPrefix: 'Eliminated character',
+  });
+  return salvageLeavingCharacterItems(afterRemoval, combatWithElim, defPlayerIndex, company, charData, effects);
+}
 
-  // Discard allies on the eliminated character immediately (an ally that returns
-  // to hand when its controller leaves play — Radagast's Black Bird wh-114 —
-  // goes to the owner's hand instead); hazards go to opposing (hazard) player.
-  {
-    const { toHand, toDiscard } = partitionLeavingAllies(state, charData.allies);
-    if (toHand.length > 0) logDetail(`${toHand.length} ally(ies) return to hand from eliminated character`);
-    newPlayerData.hand = [...newPlayerData.hand, ...toHand];
-    newPlayerData.discardPile = [...newPlayerData.discardPile, ...toDiscard];
-  }
-  // Trophies on the eliminated Orc/Troll are relocated per CoE 3.IV.4 — worth
-  // MP → the holder's marshalling-point pile, otherwise removed from play — or
-  // the creature CardInstance would vanish with the deleted character.
-  {
-    const { toKillPile, toOutOfPlay } = partitionLeavingTrophies(state, charData, 'eliminated character');
-    newPlayerData.killPile = [...newPlayerData.killPile, ...toKillPile];
-    newPlayerData.outOfPlayPile = [...newPlayerData.outOfPlayPile, ...toOutOfPlay];
-  }
-  newPlayers2[defPlayerIndex] = newPlayerData;
-  const hazardPlayerElim = newPlayers2[1 - defPlayerIndex];
-  let hazardDiscardElim = [...hazardPlayerElim.discardPile];
-  for (const hazard of charData.hazards) {
-    logDetail(`Discarding hazard ${hazard.instanceId as string} from eliminated character`);
-    hazardDiscardElim = [...hazardDiscardElim, toCardInstance(hazard)];
-  }
-  newPlayers2[1 - defPlayerIndex] = { ...hazardPlayerElim, discardPile: hazardDiscardElim };
-
-  const { [strike.characterId]: _, ...remainingChars } = newPlayers2[defPlayerIndex].characters;
-  // Followers of the eliminated character lose their controller — revert to
-  // general influence with the mind subtraction deferred to the player's next
-  // organization phase (CoE rule 3.13 — combat never happens during the
-  // controller's organization phase).
-  const charsWithFreedFollowers = { ...remainingChars };
-  for (const followerId of charData.followers) {
-    const follower = charsWithFreedFollowers[followerId];
-    if (follower) {
-      logDetail(`Follower ${followerId as string} of eliminated character reverts to general influence (subtraction deferred, CoE 3.13)`);
-      charsWithFreedFollowers[followerId] = { ...follower, controlledBy: 'general', influenceUnsubtracted: true, ...ringwraithReclaimMark(state, follower) };
-    }
-  }
-  const prunedChars = pruneLeaderFollowers(charsWithFreedFollowers, strike.characterId, charData.controlledBy);
-  newPlayers2[defPlayerIndex] = { ...newPlayers2[defPlayerIndex], characters: prunedChars };
-
-  // Per CoE rule 3.I.2: for each unwounded character in the same company,
-  // an item the eliminated character controlled may be transferred (one per
-  // recipient); "all other non-follower cards" the character controlled are
-  // discarded immediately. `charData.items` also holds permanent events
-  // attached via `in-play-on-character` (e.g. Align Palantír tw-190, which
-  // is not itself an item but is stored alongside items for its bearer) —
-  // those are not salvageable and go straight to the discard pile.
+/**
+ * CoE rule 3.I.2 for a character that just left play in combat (eliminated,
+ * or discarded by a body check): for each unwounded character in the same
+ * company, an item the character controlled may be transferred (one per
+ * recipient), so the combat enters the `item-salvage` sub-phase; with no
+ * item or no recipient, the items are discarded at once and the combat
+ * advances. "All other non-follower cards" the character controlled are
+ * discarded immediately — `charData.items` also holds permanent events
+ * attached via `in-play-on-character` (e.g. Align Palantír tw-190, not
+ * itself an item), which are never salvageable.
+ *
+ * `state` already has the character removed ({@link removeCharacterFromPlay}
+ * with `items: 'keep'`); `charData` is its record from before the removal and
+ * `company` the company it left.
+ */
+export function salvageLeavingCharacterItems(
+  state: GameState,
+  combat: CombatState,
+  playerIndex: number,
+  company: Company | undefined,
+  charData: CharacterInPlay,
+  effects: GameEffect[],
+): ReducerResult {
   const salvageItems = charData.items.filter(item => isItemCard(defById(state, item.definitionId)));
   const nonItemPermanentEvents = charData.items.filter(item => !isItemCard(defById(state, item.definitionId)));
   for (const item of nonItemPermanentEvents) {
-    const itemDef = defById(state, item.definitionId);
-    logDetail(`Discarding non-item permanent event "${itemDef?.name ?? item.instanceId as string}" from eliminated character (not salvageable, CoE 3.I.2)`);
+    logDetail(`Discarding non-item permanent event "${cardName(state, item.definitionId, item.instanceId as string)}" from removed character (not salvageable, CoE 3.I.2)`);
   }
-  if (nonItemPermanentEvents.length > 0) {
-    newPlayers2[defPlayerIndex] = {
-      ...newPlayers2[defPlayerIndex],
-      discardPile: [...newPlayers2[defPlayerIndex].discardPile, ...nonItemPermanentEvents.map(toCardInstance)],
-    };
-  }
-  const unwoundedRecipients: CardInstanceId[] = company
-    ? company.characters
-      .filter(ch => ch !== strike.characterId)
-      .filter(ch => {
-        const cd = newPlayerData.characters[ch];
-        return cd && cd.status !== CardStatus.Inverted;
-      })
+  const recipients: CardInstanceId[] = company
+    ? company.characters.filter(ch => {
+      const cd = ch !== charData.instanceId ? state.players[playerIndex].characters[ch] : undefined;
+      return cd !== undefined && cd.status !== CardStatus.Inverted;
+    })
     : [];
-
-  if (salvageItems.length > 0 && unwoundedRecipients.length > 0) {
-    logDetail(`Entering item-salvage phase: ${salvageItems.length} item(s) available, ${unwoundedRecipients.length} unwounded recipient(s)`);
-    const combatWithSalvage: CombatState = {
-      ...combatWithElim,
-      phase: 'item-salvage',
-      salvageItems,
-      salvageRecipients: unwoundedRecipients,
-    };
-    return { state: { ...state, players: newPlayers2, combat: combatWithSalvage }, effects };
+  const salvaging = salvageItems.length > 0 && recipients.length > 0;
+  if (!salvaging) {
+    for (const item of salvageItems) logDetail(`Discarding item ${item.instanceId as string} (no salvage possible)`);
   }
-
-  // No items or no recipients — discard all items immediately
-  for (const item of salvageItems) {
-    logDetail(`Discarding item ${item.instanceId as string} (no salvage possible)`);
-    newPlayers2[defPlayerIndex] = {
-      ...newPlayers2[defPlayerIndex],
-      discardPile: [...newPlayers2[defPlayerIndex].discardPile, toCardInstance(item)],
-    };
-  }
-
-  // Advance to next strike or finalize
-  return advanceStrikeOrFinalize({ ...state, players: newPlayers2 }, combatWithElim, effects);
+  const discarded = salvaging ? nonItemPermanentEvents : [...nonItemPermanentEvents, ...salvageItems];
+  const s = discarded.length === 0 ? state : updatePlayer(state, playerIndex, p => ({
+    ...p,
+    discardPile: [...p.discardPile, ...discarded.map(toCardInstance)],
+  }));
+  if (!salvaging) return advanceStrikeOrFinalize(s, combat, effects);
+  logDetail(`Entering item-salvage phase: ${salvageItems.length} item(s) available, ${recipients.length} unwounded recipient(s)`);
+  return { state: { ...s, combat: { ...combat, phase: 'item-salvage', salvageItems, salvageRecipients: recipients } }, effects };
 }
 
 /** Resolve the current strike — roll dice and determine outcome. */

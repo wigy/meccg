@@ -391,6 +391,41 @@ describe('No Better Use (ba-41)', () => {
     expect(newCompany!.currentSite?.definitionId).toBe(bearerSite?.definitionId);
   });
 
+  test('a captured follower leaves its leader\'s direct influence: it is released under general influence', () => {
+    const state = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.Organization,
+      recompute: true,
+      players: [
+        { id: PLAYER_1, alignment: Alignment.Wizard, companies: [{ site: RIVENDELL, characters: [{ defId: PERCHEN }, { defId: ASTERNAK, followerOf: 0 }] }], hand: [], siteDeck: [MORIA] },
+        { id: PLAYER_2, alignment: Alignment.Ringwraith, companies: [{ site: MORIA, characters: [{ defId: ARAGORN, items: [NO_BETTER_USE] }] }], hand: [], siteDeck: [MORIA_AS] },
+      ],
+    });
+    const perchenId = findCharInstanceId(state, RESOURCE_PLAYER, PERCHEN);
+    const asternakId = findCharInstanceId(state, RESOURCE_PLAYER, ASTERNAK);
+    expect(state.players[RESOURCE_PLAYER].characters[asternakId].controlledBy).toBe(perchenId);
+    const bearerId = findCharInstanceId(state, 1, ARAGORN);
+    const hostId = state.players[1].characters[bearerId].items[0].instanceId;
+    const bearerSite = state.players[1].companies[0].currentSite;
+
+    const captured = captureCharacterInLieuOfBodyCheck(state, RESOURCE_PLAYER, asternakId, hostId, bearerId, state.players[1].id, bearerSite);
+    expect(captured.players[RESOURCE_PLAYER].characters[perchenId].followers).not.toContain(asternakId);
+
+    const wounded: GameState = {
+      ...captured,
+      players: [
+        captured.players[0],
+        { ...captured.players[1], characters: { ...captured.players[1].characters, [bearerId as string]: { ...captured.players[1].characters[bearerId], status: CardStatus.Inverted } } },
+      ] as unknown as GameState['players'],
+    };
+    const released = sweepNoBetterUseCaptures(wounded);
+
+    // Released into a fresh company, no longer naming Perchen — whose followers
+    // list no longer holds it — as its controller.
+    expect(released.players[RESOURCE_PLAYER].companies.find(c => c.characters.includes(asternakId))?.characters).toEqual([asternakId]);
+    expect(released.players[RESOURCE_PLAYER].characters[asternakId].controlledBy).toBe('general');
+  });
+
   test('bearer leaves play entirely: the captured character is released at the bearer\'s last known site, tracking movement since capture', () => {
     const state = buildTestState({
       activePlayer: PLAYER_1,
