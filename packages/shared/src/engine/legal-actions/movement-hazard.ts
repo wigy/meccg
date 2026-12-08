@@ -44,7 +44,7 @@ import { recruitViaEventActions } from './recruit-via-event.js';
 import { manifestationSwapActions } from './manifestation-swap.js';
 import { discardToRecruitActions } from './discard-to-recruit.js';
 import { emitGrantedActionConstraintActions } from './granted-action-constraints.js';
-import { countExtraAgentActions } from '../mh-agents.js';
+import { countExtraAgentActions, isPlayableAtAgentSite } from '../mh-agents.js';
 import { extraMHMoveDestinations, extraMHUnderDeepsDestinations, findAllyTapExtraMHPhaseSources, findCharacterTapExtraMHPhaseSources, gangwaysExtraDestinations, isHazardLimitRaceGrantAvailable } from '../mh-hazard-play.js';
 import { currentHazardLimit } from '../hazard-limit.js';
 import { collectRegionNameKeyingGrants, computeCandidateRegionPaths, extraKeyedToFromRegionNameGrants } from '../region-keying.js';
@@ -1501,7 +1501,9 @@ function agentInfluenceTargets(
     for (const cip of resourcePlayer.cardsInPlay) {
       const factionDef = defById(state, cip.definitionId);
       if (!factionDef || !isFactionCard(factionDef)) continue;
-      if (!(factionDef.playableAt ?? []).some(e => 'site' in e && e.site === factionSiteName)) continue;
+      // "At any site where the faction could have been played" (CRF): a
+      // region or site-type entry counts, not just one naming the site.
+      if (!isPlayableAtAgentSite(state, resourcePlayer, factionDef, [factionSiteName])) continue;
       // "May not be influenced by an opponent" (Army of the Dead tw-193):
       // rule-10.14 agent influence is a second route to the same CoE 8.3
       // re-influence outcome, so it must honor the same suppression.

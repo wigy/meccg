@@ -76,6 +76,7 @@ const BILL_THE_PONY = 'tw-198' as CardDefinitionId;       // hero ally, mind 1, 
 const MEN_OF_DORWINION = 'tw-278' as CardDefinitionId;    // hero faction @ Shrel-Kain
 const MEN_OF_ANORIEN = 'tw-277' as CardDefinitionId;      // hero faction @ Minas Tirith, influence 8
 const RANGERS_OF_THE_NORTH = 'tw-311' as CardDefinitionId; // hero faction @ Bree
+const WILD_HORSES = 'wh-39' as CardDefinitionId;          // hero faction @ any non-Haven in Rohan/Khand/Dorwinion/…
 const MINAS_TIRITH_MINION = 'le-391' as CardDefinitionId;
 const SHREL_KAIN_MINION = 'le-403' as CardDefinitionId;   // minion "Shrel-Kain" — Gergeli's first home site
 const LORIEN = 'tw-408' as CardDefinitionId;              // hero haven "Lórien" — active company's site
@@ -348,6 +349,28 @@ describe('Good Sense Revolts (dm-61)', () => {
     expect(attempt.boostModifier).toBe(8);
     expect(attempt.targetMind).toBe(0);
     expect(attempt.influencerDI).toBe(4); // Gergeli DI 2 + 2 (at home)
+  });
+
+  test('faction playable by region at the agent site is a target ("any site where the faction could have been played")', () => {
+    // Wild Horses names no site: playable at any non-Haven in Dorwinion (among
+    // other regions). Gergeli stands at his home Shrel-Kain, a Dorwinion
+    // Border-hold — so the faction is a target, and counts as at his home.
+    const state = baseState({ faction: WILD_HORSES });
+    const plays = viableActions(state, PLAYER_2, 'play-hazard').map(p => p.action as PlayHazardAction);
+    const action = plays.find(a => a.targetFactionInstanceId)!;
+    expect(action).toBeDefined();
+    const attempt = queuedAttempt(dispatch(state, action))!;
+    expect(attempt).toBeDefined();
+    expect(attempt.targetKind).toBe('faction');
+    expect(attempt.boostModifier).toBe(8);
+    expect(attempt.targetMind).toBe(0);
+  });
+
+  test('faction playable by region is NOT a target when the agent stands outside those regions', () => {
+    // Gergeli at Minas Tirith (Anórien): Wild Horses is not playable there.
+    const state = baseState({ agentSite: MINAS_TIRITH_MINION, faction: WILD_HORSES });
+    const plays = viableActions(state, PLAYER_2, 'play-hazard').map(p => p.action as PlayHazardAction);
+    expect(plays.filter(a => a.targetFactionInstanceId)).toHaveLength(0);
   });
 
   test('full resolution: the +8 boost carries a marginal attempt to success', () => {
