@@ -16,13 +16,12 @@
  * cards and show reasons for non-playable ones.
  */
 
-import type { GameState, PlayerId, EvaluatedAction, PlayTargetEffect, CardInstanceId, PlayerState, SitePhaseState, Company } from '../../index.js';
+import type { GameState, PlayerId, EvaluatedAction, PlayTargetEffect, CardInstanceId, PlayerState, SitePhaseState } from '../../index.js';
 import type { PlayOptionEffect } from '../../types/effects.js';
 import { matchesCondition } from '../../effects/condition-matcher.js';
 import { hasPlayFlag } from '../../effects/play-flags.js';
 import { isResourceEventCard, isSiteCard } from '../../types/cards.js';
 import { CardStatus } from '../../types/common.js';
-import { Phase } from '../../types/state-phases.js';
 import { canCallEndgameNow } from '../../state-utils.js';
 import { logHeading, logDetail } from './log.js';
 import { notPlayable } from './action-builders.js';
@@ -31,7 +30,7 @@ import { getPlayTargetEffect, getPlayOptionEffects, buildPlayOptionContext, play
 import { playPermanentEventActions } from './organization-events.js';
 import type { WithdrawAgentEffect } from '../../types/effects.js';
 import { findMoveEffectByShape } from '../reducer-move.js';
-import { characterEntries, companyMHPhaseOptionSpent, playerById, defById, getCardEffects, countCopiesInPlay, countCopiesDeclaredInChain, altShortEventReshuffleEffect, playerHasReshuffleMatch, findPlayConditionEffect, isCardNameInPlayForPlayer, collectTapDiscardInPlayTargets, itemsMatchingFilter, findCharacterCompany, hasCardEffect, findCardEffect } from '../reducer-utils.js';
+import { activeCompany, characterEntries, companyMHPhaseOptionSpent, playerById, defById, getCardEffects, countCopiesInPlay, countCopiesDeclaredInChain, altShortEventReshuffleEffect, playerHasReshuffleMatch, findPlayConditionEffect, isCardNameInPlayForPlayer, collectTapDiscardInPlayTargets, itemsMatchingFilter, findCharacterCompany, hasCardEffect, findCardEffect } from '../reducer-utils.js';
 import { buildInPlayNames } from '../recompute-derived.js';
 
 /**
@@ -175,31 +174,6 @@ export function longEventActions(state: GameState, playerId: PlayerId): Evaluate
  * (with reasons) for cards that were considered but rejected, so the UI
  * can explain why.
  */
-/**
- * Resolve the "active company" a `play-target: company` resource short-event
- * may target in the current phase. Only meaningful for `playerId ===
- * state.activePlayer` — a company-targeting resource event is played by its
- * owner on their own moving/visiting company, and `activeCompanyIndex` only
- * cycles through the active player's companies during the movement/hazard
- * and site phases. Returns null everywhere else (no active-company concept),
- * which safely falls through to "not playable" for the caller.
- */
-function resolveActiveCompanyForTarget(
-  state: GameState,
-  player: PlayerState,
-  playerId: PlayerId,
-  currentPhase: string,
-): Company | null {
-  if (playerId !== state.activePlayer) return null;
-  if (currentPhase === 'movement-hazard' && state.phaseState.phase === Phase.MovementHazard) {
-    return player.companies[state.phaseState.activeCompanyIndex] ?? null;
-  }
-  if (currentPhase === 'site' && state.phaseState.phase === Phase.Site) {
-    return player.companies[state.phaseState.activeCompanyIndex] ?? null;
-  }
-  return null;
-}
-
 export function heroResourceShortEventActions(
   state: GameState,
   playerId: PlayerId,
@@ -708,7 +682,11 @@ export function heroResourceShortEventActions(
       // during its M/H phase). Mirrors the end-of-org company-target filter
       // shape (`company.atHaven` / `company.moving`) so both paths agree on
       // the same DSL context.
-      const targetCompany = resolveActiveCompanyForTarget(state, player, playerId, currentPhase);
+      // Only the active player's own moving/visiting company is a target, and
+      // only while the M/H or site phase is the phase being enumerated.
+      const targetCompany = playerId === state.activePlayer && state.phaseState.phase === currentPhase
+        ? activeCompany(state)
+        : undefined;
       if (!targetCompany) {
         logDetail(`${def.name}: no active company to target in this phase — not playable`);
         actions.push(notPlayable(playerId, cardInstanceId, `${def.name} requires an active company`));

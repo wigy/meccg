@@ -440,6 +440,23 @@ export function activeCompany(state: GameState): Company | undefined {
 }
 
 /**
+ * Variant of {@link activeCompany} for call sites that also need the active
+ * player's index (e.g. to {@link updatePlayer} it afterwards), or that hold a
+ * phase-state snapshot rather than reading `state.phaseState`. Looks up
+ * `state.players[activeIdx].companies[activeCompanyIndex]` with no phase
+ * check. `company` is typed like that plain array index, so callers that may
+ * run after the company dissolved mid-phase must still guard against
+ * `undefined` at runtime.
+ */
+export function activeCompanyAt(
+  state: GameState,
+  activeCompanyIndex: number,
+): { playerIndex: 0 | 1; company: Company } {
+  const playerIndex = getPlayerIndex(state, state.activePlayer!);
+  return { playerIndex, company: state.players[playerIndex].companies[activeCompanyIndex] };
+}
+
+/**
  * Look up the hazard player — the non-active player in a two-player game.
  * Centralizes the ubiquitous `state.players.find(p => p.id !== state.activePlayer)!`
  * lookup used wherever a hazard/opponent reference is needed (auto-attacks,

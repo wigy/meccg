@@ -25,7 +25,7 @@
  * | 4 | Bearer may not untap until stored            | `play-flag: bearer-cannot-untap-until-stored` (item attach path)          |
  * | 5 | 7 MP when stored                             | `storable-at` Haven, `marshallingPoints: 7`                               |
  * | 6 | Org-phase store: tap a company mate, play a non-unique non-special weapon/armor/shield/helmet from hand or discard | `on-event: self-stored` (`when phase = organization`) → company-scoped `item-placement-offer` |
- * | 7 | On store, each Dwarf in play: CC at -3       | `on-event: self-stored` → `enqueue-corruption-check-all-in-play` (dwarf)  |
+ * | 7 | On store, each Dwarf in play: CC at -3       | `on-event: self-stored` → `force-check-all-in-play` (dwarf)             |
  */
 
 import { describe, test, expect, beforeEach } from 'vitest';
