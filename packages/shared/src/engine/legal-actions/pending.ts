@@ -27,6 +27,7 @@ import type {
   CardInstanceId,
   CompanyId,
   CardDefinition,
+  CharacterInPlay,
   PlayerState,
   Company,
 } from '../../index.js';
@@ -46,7 +47,7 @@ import { buildPlayOptionContext, availableDI, conditionalDISpentOnFollowers, nor
 import { playResourcesActions } from './site.js';
 import { logDetail } from './log.js';
 import { canPayCost } from '../cost-evaluator.js';
-import { activeCompany, collectFactionCardEffects, cardName, matchesDefinition, findCharacterCompany, riddlingCompanyBonus, findById, findAttachment, playerById, activePlayerState, getCardEffects, companyById, countCopiesInPlay, defById, findEventMaintenanceEffect, findDuplicationLimitEffect, effectiveGeneralInfluence, generalInfluenceControlLimit, defNamesOf, itemKeywordsOf, itemSubtypesOf, collectGlobalCheckModifier, influenceModificationsNullified, characterHomeSiteRegions, siteRegionTypeOf, deckSearchCancellerFor, buildFactionCheckContext, buildFactionControllerContext, regionTypeCounts, regionAdjacentSwapEligibleSites, isCardNameEffectCanceled, fetchZoneItemInstanceIds, characterHasCannotUntapConstraint, onGuardEventDuplicationBlocked, findCardEffect, hasCardEffect, characterHasRequiredRace } from '../reducer-utils.js';
+import { activeCompany, collectFactionCardEffects, cardName, matchesDefinition, findCharacterCompany, riddlingCompanyBonus, findById, findAttachment, playerById, activePlayerState, getCardEffects, companyById, countCopiesInPlay, defById, findEventMaintenanceEffect, findDuplicationLimitEffect, effectiveGeneralInfluence, generalInfluenceControlLimit, defNamesOf, itemKeywordsOf, itemSubtypesOf, collectGlobalCheckModifier, influenceModificationsNullified, characterHomeSiteRegions, siteRegionTypeOf, deckSearchCancellerFor, buildFactionCheckContext, buildFactionControllerContext, regionTypeCounts, regionAdjacentSwapEligibleSites, isCardNameEffectCanceled, fetchZoneItemInstanceIds, characterHasCannotUntapConstraint, onGuardEventDuplicationBlocked, findCardEffect, hasCardEffect, characterHasRequiredRace, copiesOnCharacter, copiesInCompany } from '../reducer-utils.js';
 import { extraGeneralInfluence } from '../../alignment-rules.js';
 import { isBalrogAvatarDef } from '../../state-utils.js';
 import { effectiveItemCorruptionPoints } from '../../item-corruption.js';
@@ -167,23 +168,18 @@ function onGuardCharTargetEligible(
     }
   }
 
-  const copiesOn = (targetCharId: CardInstanceId): number => {
-    const target = resourcePlayer.characters[targetCharId];
-    if (!target) return 0;
-    return target.hazards.filter(h => defById(state, h.definitionId)?.name === def.name).length;
-  };
-
   const charDupLimit = findDuplicationLimitEffect(def, 'character');
-  if (charDupLimit && copiesOn(charId) >= charDupLimit.max) {
-    logDetail(`On-guard window: "${def.name}" already on ${charLabel} (${copiesOn(charId)}/${charDupLimit.max})`);
+  const copiesOnChar = copiesOnCharacter(state, resourcePlayer.characters[charId], def, 'hazards');
+  if (charDupLimit && copiesOnChar >= charDupLimit.max) {
+    logDetail(`On-guard window: "${def.name}" already on ${charLabel} (${copiesOnChar}/${charDupLimit.max})`);
     return false;
   }
 
   const companyDupLimit = findDuplicationLimitEffect(def, 'company');
   if (companyDupLimit) {
-    const copiesInCompany = company.characters.reduce((sum, cId) => sum + copiesOn(cId), 0);
-    if (copiesInCompany >= companyDupLimit.max) {
-      logDetail(`On-guard window: "${def.name}" already in ${charLabel}'s company (${copiesInCompany}/${companyDupLimit.max})`);
+    const copies = copiesInCompany(state, resourcePlayer, company.characters, def, 'hazards');
+    if (copies >= companyDupLimit.max) {
+      logDetail(`On-guard window: "${def.name}" already in ${charLabel}'s company (${copies}/${companyDupLimit.max})`);
       return false;
     }
   }
@@ -1927,49 +1923,12 @@ function applyOneConstraint(
       return applyOnlyCreaturesKeyedToSiteIfSafePath(state, playerId, base, constraint);
     case 'only-race-creatures-on-company':
       return applyOnlyRaceCreaturesOnCompany(state, playerId, base, constraint);
-    case 'extra-mh-phase':
-      // Master of Esgaroth (td-135): consumed directly by
-      // `advanceAfterCompanyMH` (mh-hazard-play.ts) once the company's
-      // movement/hazard phase ends — no broad legal-action filtering here.
-      return base;
-    case 'end-of-mh-heal-and-untap':
-      // Healing of Nimrodel (dm-135): applied directly by
-      // `fireEndOfMHHealAndUntap` (mh-hazard-play.ts) when the company's
-      // movement/hazard phase ends — no legal-action filtering.
-      return base;
-    case 'untap-on-site-reveal':
-      // Washed and Refreshed (td-164): consumed directly by
-      // `fireUntapOnSiteReveal` (mh-steps.ts) when the company's new site is
-      // revealed — no legal-action filtering.
-      return base;
-    case 'keyed-attacks-normal':
-      // World Gnawed by the Nameless (as-110): consulted directly at
-      // hazard-creature combat initiation (`normalAttackOverride`
-      // → `isDetainmentAttack`) — no broad legal-action filtering here.
-      return base;
     case 'no-creatures-keyed-to-site':
       return applyNoCreaturesKeyedToSite(state, playerId, base, constraint);
     case 'no-creatures-keyed-to-region-type':
       return applyNoCreaturesKeyedToRegionType(state, playerId, base, constraint);
-    case 'company-cannot-move':
-      // Enforced directly by the org-phase `plan-movement` emitter
-      // (`planMovementActions`) and reducer (`handlePlanMovement`) — no broad
-      // legal-action filtering needed here. Used by Hide in Dark Places (le-192).
-      return base;
-    case 'check-modifier':
-      return base;
-    case 'site-path-reduction':
-      // Roam the Waste (ba-73): consulted directly when a moving company's
-      // resolved site path is built (`applySitePathReduction` in mh-steps.ts) —
-      // no broad legal-action filtering needed here.
-      return base;
     case 'deny-scout-resources':
       return applyDenyScoutResources(state, playerId, base, constraint);
-    case 'attribute-modifier':
-      // Consulted directly by the combat / keying / haven-lookup code
-      // paths (see `engine/effective.ts` and `legal-actions/
-      // movement-hazard.ts`) — no legal-action filtering needed here.
-      return base;
     case 'granted-action':
       // Cards whose `when` references window-specific context fields
       // (e.g. Great Ship's `path` + `chain.hazardCount`) rely on the
@@ -1981,277 +1940,251 @@ function applyOneConstraint(
       // River's ranger-cancel (per-character filter on `actor`) runs
       // through this path in both Site and M/H phases.
       return applyGrantedActionConstraint(state, playerId, base, constraint);
+    // Pass-through kinds: each is consulted directly by the code path that
+    // owns its behaviour, so no broad legal-action filtering is needed here.
+
+    // Master of Esgaroth (td-135): consumed directly by
+    // `advanceAfterCompanyMH` (mh-hazard-play.ts) once the company's
+    // movement/hazard phase ends — no broad legal-action filtering here.
+    case 'extra-mh-phase':
+    // Healing of Nimrodel (dm-135): applied directly by
+    // `fireEndOfMHHealAndUntap` (mh-hazard-play.ts) when the company's
+    // movement/hazard phase ends — no legal-action filtering.
+    case 'end-of-mh-heal-and-untap':
+    // Washed and Refreshed (td-164): consumed directly by
+    // `fireUntapOnSiteReveal` (mh-steps.ts) when the company's new site is
+    // revealed — no legal-action filtering.
+    case 'untap-on-site-reveal':
+    // World Gnawed by the Nameless (as-110): consulted directly at
+    // hazard-creature combat initiation (`normalAttackOverride`
+    // → `isDetainmentAttack`) — no broad legal-action filtering here.
+    case 'keyed-attacks-normal':
+    // Enforced directly by the org-phase `plan-movement` emitter
+    // (`planMovementActions`) and reducer (`handlePlanMovement`) — no broad
+    // legal-action filtering needed here. Used by Hide in Dark Places (le-192).
+    case 'company-cannot-move':
+    case 'check-modifier':
+    // Roam the Waste (ba-73): consulted directly when a moving company's
+    // resolved site path is built (`applySitePathReduction` in mh-steps.ts) —
+    // no broad legal-action filtering needed here.
+    case 'site-path-reduction':
+    // Consulted directly by the combat / keying / haven-lookup code
+    // paths (see `engine/effective.ts` and `legal-actions/
+    // movement-hazard.ts`) — no legal-action filtering needed here.
+    case 'attribute-modifier':
     case 'creature-type-no-hazard-limit':
-      return base;
+    // Consulted directly by the M/H creature-play emitter
+    // (see `legal-actions/movement-hazard.ts` `hasCreatureKeyingBypass`)
+    // — no broad legal-action filtering needed here.
     case 'creature-keying-bypass':
-      // Consulted directly by the M/H creature-play emitter
-      // (see `legal-actions/movement-hazard.ts` `hasCreatureKeyingBypass`)
-      // — no broad legal-action filtering needed here.
-      return base;
+    // Consulted directly by the creature-keying matchers (Withered Lands)
+    // via `collectRegionKeyingBoosts` — no broad legal-action filtering
+    // needed here.
     case 'region-keying-boost':
-      // Consulted directly by the creature-keying matchers (Withered Lands)
-      // via `collectRegionKeyingBoosts` — no broad legal-action filtering
-      // needed here.
-      return base;
     case 'auto-attack-duplicate':
-      return base;
     case 'auto-attack-race-duplicate':
-      return base;
     case 'hazard-limit-modifier':
     case 'stage-points-modifier':
-      return base;
+    // Lost in Dark-domains (tw-52): consulted directly by
+    // `effectiveHazardLimit` (hazard-limit.ts) — no broad legal-action
+    // filtering needed here.
     case 'hazard-limit-multiplier':
-      // Lost in Dark-domains (tw-52): consulted directly by
-      // `effectiveHazardLimit` (hazard-limit.ts) — no broad legal-action
-      // filtering needed here.
-      return base;
+    // Consulted directly by `snapshotHazardLimit` (mh-steps.ts) against the
+    // resolved site path — no broad legal-action filtering needed here.
     case 'hazard-limit-region-count':
-      // Consulted directly by `snapshotHazardLimit` (mh-steps.ts) against the
-      // resolved site path — no broad legal-action filtering needed here.
-      return base;
+    // Consulted directly by `snapshotHazardLimit` (mh-steps.ts) against the
+    // destination site's region — no broad legal-action filtering needed here.
     case 'hazard-limit-region-name-match':
-      // Consulted directly by `snapshotHazardLimit` (mh-steps.ts) against the
-      // destination site's region — no broad legal-action filtering needed here.
-      return base;
+    // Consulted directly by `planMovementActions` (organization-companies.ts)
+    // and the M/H declare-path region-path search (movement-hazard.ts) via
+    // `withExtraRegionAdjacency` — no broad legal-action filtering needed here.
     case 'region-adjacency-shortcut':
-      // Consulted directly by `planMovementActions` (organization-companies.ts)
-      // and the M/H declare-path region-path search (movement-hazard.ts) via
-      // `withExtraRegionAdjacency` — no broad legal-action filtering needed here.
-      return base;
+    // Consulted directly: `companyRegionShortcutPairs`
+    // (legal-actions/movement-hazard.ts) widens declare-path region
+    // enumeration, `checkRegionShortcutUsage`/`snapshotHazardLimit`
+    // (mh-steps.ts) apply its attack/hazard-limit payoffs — no broad
+    // legal-action filtering needed here.
     case 'region-shortcut':
-      // Consulted directly: `companyRegionShortcutPairs`
-      // (legal-actions/movement-hazard.ts) widens declare-path region
-      // enumeration, `checkRegionShortcutUsage`/`snapshotHazardLimit`
-      // (mh-steps.ts) apply its attack/hazard-limit payoffs — no broad
-      // legal-action filtering needed here.
-      return base;
     case 'cancel-return-and-site-tap':
     case 'storage-as-darkhaven':
-      return base;
     case 'cancel-character-discard':
-      return base;
+    // Every site-flag marker is consulted directly by the code path that
+    // owns its behaviour (skip/cancel/replace automatic-attacks in
+    // `reducer-site.ts`; nothing-playable / cross-alignment / technology /
+    // site-protected in `legal-actions/site.ts`; wizardhaven-conversion in
+    // `isHavenForPlayer`) — no broad legal-action filtering needed here.
     case 'site-flag':
-      // Every site-flag marker is consulted directly by the code path that
-      // owns its behaviour (skip/cancel/replace automatic-attacks in
-      // `reducer-site.ts`; nothing-playable / cross-alignment / technology /
-      // site-protected in `legal-actions/site.ts`; wizardhaven-conversion in
-      // `isHavenForPlayer`) — no broad legal-action filtering needed here.
-      return base;
+    // Consumed directly by `manifestations.ts` `getActiveAutoAttacks` —
+    // no broad legal-action filtering needed here.
     case 'replace-automatic-attacks':
-      // Consumed directly by `manifestations.ts` `getActiveAutoAttacks` —
-      // no broad legal-action filtering needed here.
-      return base;
+    // FEAR! FIRE! FOES! (as-29) Mode A — consumed directly by
+    // `manifestations.ts` `getActiveAutoAttacks`; no filtering needed here.
     case 'extra-automatic-attack':
-      // FEAR! FIRE! FOES! (as-29) Mode A — consumed directly by
-      // `manifestations.ts` `getActiveAutoAttacks`; no filtering needed here.
-      return base;
+    // Whole Villages Roused (wh-31) — consumed directly by
+    // `manifestations.ts` `getActiveAutoAttacks`; no filtering needed here.
     case 'mirror-automatic-attacks':
-      // Whole Villages Roused (wh-31) — consumed directly by
-      // `manifestations.ts` `getActiveAutoAttacks`; no filtering needed here.
-      return base;
+    // Consulted directly by the faction-influence emitter in
+    // `legal-actions/site.ts` — no broad legal-action filtering needed.
     case 'influence-at-site-modifier':
-      // Consulted directly by the faction-influence emitter in
-      // `legal-actions/site.ts` — no broad legal-action filtering needed.
-      return base;
+    // Consulted directly by the corruption-removal action emitter
+    // (see legal-actions/site.ts / organization.ts) — no broad
+    // legal-action filtering needed here.
     case 'corruption-removal-locked':
-      // Consulted directly by the corruption-removal action emitter
-      // (see legal-actions/site.ts / organization.ts) — no broad
-      // legal-action filtering needed here.
-      return base;
+    // Consulted directly by the corruption-removal action emitter
+    // (see organization.ts) to withhold the no-tap variant once a
+    // tap-and-roll attempt has already been made this turn — no
+    // broad legal-action filtering needed here.
     case 'corruption-removal-attempted':
-      // Consulted directly by the corruption-removal action emitter
-      // (see organization.ts) to withhold the no-tap variant once a
-      // tap-and-roll attempt has already been made this turn — no
-      // broad legal-action filtering needed here.
-      return base;
+    // Once-per-turn grant-action lock, consulted directly by the
+    // grant-action scanner (grantedActionActivations) — no broad
+    // legal-action filtering needed here. Used by Strangling Coils (ba-76).
     case 'granted-action-used':
-      // Once-per-turn grant-action lock, consulted directly by the
-      // grant-action scanner (grantedActionActivations) — no broad
-      // legal-action filtering needed here. Used by Strangling Coils (ba-76).
-      return base;
+    // Consumed directly by the effects resolver via
+    // `collectCharacterEffects` — no legal-action filtering needed.
     case 'company-stat-modifier':
-      // Consumed directly by the effects resolver via
-      // `collectCharacterEffects` — no legal-action filtering needed.
-      return base;
+    // Consumed directly by the effects resolver via
+    // `collectCharacterEffects` — no legal-action filtering needed.
     case 'character-stat-modifier':
-      // Consumed directly by the effects resolver via
-      // `collectCharacterEffects` — no legal-action filtering needed.
-      return base;
+    // Consumed directly by `controlCostOf` (`control-cost.ts`) — no
+    // legal-action filtering needed here.
     case 'control-cost-override':
-      // Consumed directly by `controlCostOf` (`control-cost.ts`) — no
-      // legal-action filtering needed here.
-      return base;
+    // Consumed directly by `handleBodyCheckRoll`'s creature body-check
+    // branch — no legal-action filtering needed.
     case 'character-creature-body-modifier':
-      // Consumed directly by `handleBodyCheckRoll`'s creature body-check
-      // branch — no legal-action filtering needed.
-      return base;
+    // Consumed directly by `resolveHandSize` — no legal-action filtering needed.
     case 'hand-size-modifier':
-      // Consumed directly by `resolveHandSize` — no legal-action filtering needed.
-      return base;
+    // Consumed directly by strike assignment, `finalizeCombat` and the
+    // end-of-turn transition (Skin-changer td-152) — no filtering here.
     case 'multi-strike-allowance':
     case 'post-attack-check':
     case 'return-to-hand-at-end-of-turn':
-      // Consumed directly by strike assignment, `finalizeCombat` and the
-      // end-of-turn transition (Skin-changer td-152) — no filtering here.
-      return base;
+    // Consumed directly by `buildGrantActionContext` (Palantír of Elostirion
+    // le-332) when gating the source Palantír's own granted ability — no
+    // broad legal-action filtering needed here.
     case 'can-use-palantir':
-      // Consumed directly by `buildGrantActionContext` (Palantír of Elostirion
-      // le-332) when gating the source Palantír's own granted ability — no
-      // broad legal-action filtering needed here.
-      return base;
+    // Consumed directly by `resolveAttackProwess`/`resolveAttackStrikes` —
+    // no legal-action filtering needed here.
     case 'creature-attack-boost':
-      // Consumed directly by `resolveAttackProwess`/`resolveAttackStrikes` —
-      // no legal-action filtering needed here.
-      return base;
+    // Enforced directly by `reducer-untap.ts` `performUntap` —
+    // no legal-action filtering needed here.
     case 'bearer-cannot-untap':
-      // Enforced directly by `reducer-untap.ts` `performUntap` —
-      // no legal-action filtering needed here.
-      return base;
+    // Fled into Darkness (ba-18) / Fireworks (dm-130): consumed directly by
+    // `reducer-untap.ts` `performUntap` for the untap-phase sweep, and by
+    // `interceptSkipNextUntap` for any other code path that sets a
+    // character's status to untapped directly (e.g. And Forth He Hastened
+    // td-98) — no broad legal-action filtering needed here.
     case 'skip-next-untap':
-      // Fled into Darkness (ba-18) / Fireworks (dm-130): consumed directly by
-      // `reducer-untap.ts` `performUntap` for the untap-phase sweep, and by
-      // `interceptSkipNextUntap` for any other code path that sets a
-      // character's status to untapped directly (e.g. And Forth He Hastened
-      // td-98) — no broad legal-action filtering needed here.
-      return base;
+    // Pure marker for the duplication-limit mechanism; consulted directly
+    // by `modifyAttackFromHandActions` — no broad legal-action filtering.
     case 'attack-card-played':
-      // Pure marker for the duplication-limit mechanism; consulted directly
-      // by `modifyAttackFromHandActions` — no broad legal-action filtering.
-      return base;
+    // Consulted directly by `playResourcesActions` in `legal-actions/site.ts`
+    // to allow major and hoard items — no broad legal-action filtering here.
     case 'major-item-unlocked':
-      // Consulted directly by `playResourcesActions` in `legal-actions/site.ts`
-      // to allow major and hoard items — no broad legal-action filtering here.
-      return base;
+    // Consulted directly by `playResourcesActions` in `legal-actions/site.ts`
+    // to allow one gold ring regardless of its text restrictions (Hermit's
+    // Hill le-382) — no broad legal-action filtering needed here.
     case 'gold-ring-item-unlocked':
-      // Consulted directly by `playResourcesActions` in `legal-actions/site.ts`
-      // to allow one gold ring regardless of its text restrictions (Hermit's
-      // Hill le-382) — no broad legal-action filtering needed here.
-      return base;
+    // Consulted directly by `fireDragonAmbushWindow` in `reducer-site.ts`
+    // when a major/greater item successfully attaches (Rumor of Wealth
+    // td-58) — no broad legal-action filtering needed here.
     case 'dragon-ambush-window':
-      // Consulted directly by `fireDragonAmbushWindow` in `reducer-site.ts`
-      // when a major/greater item successfully attaches (Rumor of Wealth
-      // td-58) — no broad legal-action filtering needed here.
-      return base;
+    // Consulted directly by `playResourceShortEventActions` in
+    // `legal-actions/organization.ts` (Records Unread: Information at any
+    // Shadow-hold) — no broad legal-action filtering needed here.
     case 'site-resource-unlocked':
-      // Consulted directly by `playResourceShortEventActions` in
-      // `legal-actions/organization.ts` (Records Unread: Information at any
-      // Shadow-hold) — no broad legal-action filtering needed here.
-      return base;
+    // Applied in `transitionToDrawCards` when computing hazardDrawMax —
+    // no broad legal-action filtering needed here.
     case 'hazard-draw-multiplier':
-      // Applied in `transitionToDrawCards` when computing hazardDrawMax —
-      // no broad legal-action filtering needed here.
-      return base;
+    // Consumed by `havenReturnActions` in `legal-actions/end-of-turn.ts` —
+    // no broad legal-action filtering needed here.
     case 'haven-return-option':
-      // Consumed by `havenReturnActions` in `legal-actions/end-of-turn.ts` —
-      // no broad legal-action filtering needed here.
-      return base;
+    // Enforced by `reducer-untap.ts` (blocks untap/heal), `recompute-derived.ts`
+    // (negative MP, 0 GI), and checked by any action computer that requires
+    // the acting character to be free — no broad legal-action filtering here.
     case 'character-is-prisoner':
-      // Enforced by `reducer-untap.ts` (blocks untap/heal), `recompute-derived.ts`
-      // (negative MP, 0 GI), and checked by any action computer that requires
-      // the acting character to be free — no broad legal-action filtering here.
-      return base;
+    // Press-gang (ba-22): the held character is off to the side in no company,
+    // so it never surfaces in company-driven action menus. Its negative MP / 0
+    // GI / no-untap are enforced in `recompute-derived.ts` / `reducer-untap.ts`.
     case 'character-pressed':
-      // Press-gang (ba-22): the held character is off to the side in no company,
-      // so it never surfaces in company-driven action menus. Its negative MP / 0
-      // GI / no-untap are enforced in `recompute-derived.ts` / `reducer-untap.ts`.
-      return base;
+    // No Better Use (ba-41): same off-to-the-side shape as `character-pressed`
+    // (see that case) — the held character is in no company, so it never
+    // surfaces in company-driven action menus.
     case 'character-captured-by-bearer':
-      // No Better Use (ba-41): same off-to-the-side shape as `character-pressed`
-      // (see that case) — the held character is in no company, so it never
-      // surfaces in company-driven action menus.
-      return base;
+    // Consumed directly by `finalizeCombat` in `reducer-combat.ts` to
+    // chain successive Tidings of Bold Spies attacks — no broad legal-action
+    // filtering needed here.
     case 'tidings-attacks-queue':
-      // Consumed directly by `finalizeCombat` in `reducer-combat.ts` to
-      // chain successive Tidings of Bold Spies attacks — no broad legal-action
-      // filtering needed here.
-      return base;
+    // Traitor (tw-105): consumed by `initiateQueuedTraitorAttack`
+    // (combat-finalize.ts) when the combat that was active during the failed
+    // corruption check ends — no broad legal-action filtering needed here.
     case 'traitor-attack-queued':
-      // Traitor (tw-105): consumed by `initiateQueuedTraitorAttack`
-      // (combat-finalize.ts) when the combat that was active during the failed
-      // corruption check ends — no broad legal-action filtering needed here.
-      return base;
+    // The Great Hunt (wh-91) state holders: the reveal queue is consumed by
+    // combat finalization and the discard tracker by the post-reduce sweep —
+    // neither restricts legal actions here.
     case 'great-hunt-reveal':
     case 'great-hunt-active':
-      // The Great Hunt (wh-91) state holders: the reveal queue is consumed by
-      // combat finalization and the discard tracker by the post-reduce sweep —
-      // neither restricts legal actions here.
-      return base;
+    // Greed (le-113 / tw-42): consumed directly by the site-phase item-play
+    // handler (`fireItemPlayCorruptionChecks` in `reducer-site.ts`), which
+    // enqueues the corruption checks when an item is played at the bound
+    // site — no broad legal-action filtering needed here.
     case 'item-play-corruption-check':
-      // Greed (le-113 / tw-42): consumed directly by the site-phase item-play
-      // handler (`fireItemPlayCorruptionChecks` in `reducer-site.ts`), which
-      // enqueues the corruption checks when an item is played at the bound
-      // site — no broad legal-action filtering needed here.
-      return base;
+    // Sudden Fury (dm-91): consumed by the agent-attack builders through
+    // `agentAttackSiteBoost` when an agent attacks at the bound site — no
+    // broad legal-action filtering needed here.
     case 'agent-attack-boost':
-      // Sudden Fury (dm-91): consumed by the agent-attack builders through
-      // `agentAttackSiteBoost` when an agent attacks at the bound site — no
-      // broad legal-action filtering needed here.
-      return base;
+    // King under the Mountain (td-126): consumed directly by the item-play
+    // candidate-character filter in `legal-actions/site.ts` — no broad
+    // legal-action filtering needed here.
     case 'item-play-race-restriction':
-      // King under the Mountain (td-126): consumed directly by the item-play
-      // candidate-character filter in `legal-actions/site.ts` — no broad
-      // legal-action filtering needed here.
-      return base;
+    // Darkness Wielded (ba-55): the deferred free-cancel grant is offered
+    // directly by `cancelAttackActions` (combat.ts) and consumed by
+    // `handleCancelAttack` — no broad legal-action filtering needed here.
     case 'free-attack-cancel':
-      // Darkness Wielded (ba-55): the deferred free-cancel grant is offered
-      // directly by `cancelAttackActions` (combat.ts) and consumed by
-      // `handleCancelAttack` — no broad legal-action filtering needed here.
-      return base;
+    // Dragon-feuds (td-107): offered directly by `cancelAttackActions`
+    // (combat.ts) and paid by `handleCancelAttack` — no broad legal-action
+    // filtering needed here.
     case 'discard-to-cancel-attack':
-      // Dragon-feuds (td-107): offered directly by `cancelAttackActions`
-      // (combat.ts) and paid by `handleCancelAttack` — no broad legal-action
-      // filtering needed here.
-      return base;
+    // Arouse Defenders (le-101): consumed directly by the site auto-attack
+    // initiation in `reducer-site.ts` (adds prowess / marks the attack
+    // uncancelable) — no broad legal-action filtering needed here.
     case 'auto-attack-boost':
-      // Arouse Defenders (le-101): consumed directly by the site auto-attack
-      // initiation in `reducer-site.ts` (adds prowess / marks the attack
-      // uncancelable) — no broad legal-action filtering needed here.
-      return base;
+    // Unabated in Malice (ba-26): consumed directly by the site auto-attack
+    // initiation in `reducer-site.ts`, and by Tidings of Bold Spies's
+    // immediate M/H-phase duplicate attack in `chain-reducer.ts` — no
+    // broad legal-action filtering needed here.
     case 'pending-attack-modifier':
-      // Unabated in Malice (ba-26): consumed directly by the site auto-attack
-      // initiation in `reducer-site.ts`, and by Tidings of Bold Spies's
-      // immediate M/H-phase duplicate attack in `chain-reducer.ts` — no
-      // broad legal-action filtering needed here.
-      return base;
+    // Quiet Lands (tw-309): read directly by the site auto-attack
+    // initiation in `reducer-site.ts` — no legal-action filtering.
     case 'auto-attack-strikes-halved':
-      // Quiet Lands (tw-309): read directly by the site auto-attack
-      // initiation in `reducer-site.ts` — no legal-action filtering.
-      return base;
+    // Veils of Shadow (le-249): read directly by the site auto-attack
+    // initiation in `reducer-site.ts` — no legal-action filtering.
     case 'auto-attack-strikes-set':
-      // Veils of Shadow (le-249): read directly by the site auto-attack
-      // initiation in `reducer-site.ts` — no legal-action filtering.
-      return base;
+    // Liquid Fire (wh-52): consumed directly by the site auto-attack
+    // initiation in `reducer-site.ts` (forces every strike of a qualifying
+    // attack to fail) — no broad legal-action filtering needed here.
     case 'defeat-attack-strikes':
-      // Liquid Fire (wh-52): consumed directly by the site auto-attack
-      // initiation in `reducer-site.ts` (forces every strike of a qualifying
-      // attack to fail) — no broad legal-action filtering needed here.
-      return base;
+    // Tookish Blood (tw-104) resource mode: consulted directly by the
+    // central return/discard helpers in `pending-reducers.ts` via
+    // `isCharacterRemovalProtected` — no broad legal-action filtering here.
     case 'character-removal-protected':
-      // Tookish Blood (tw-104) resource mode: consulted directly by the
-      // central return/discard helpers in `pending-reducers.ts` via
-      // `isCharacterRemovalProtected` — no broad legal-action filtering here.
-      return base;
+    // Fifteen Birds in Five Firtrees (dm-129): consumed directly by
+    // `applyTapOnStrikeAssignment` in `reducer-combat.ts`'s `assign-strike`
+    // handler — no broad legal-action filtering needed here.
     case 'tap-on-strike-assignment':
-      // Fifteen Birds in Five Firtrees (dm-129): consumed directly by
-      // `applyTapOnStrikeAssignment` in `reducer-combat.ts`'s `assign-strike`
-      // handler — no broad legal-action filtering needed here.
-      return base;
+    // Morgul-knife (tw-64) / The Pale Sword (tw-97): consumed directly by
+    // `performUntap` in `reducer-untap.ts` — no broad legal-action
+    // filtering needed here.
     case 'skip-untap-and-heal':
-      // Morgul-knife (tw-64) / The Pale Sword (tw-97): consumed directly by
-      // `performUntap` in `reducer-untap.ts` — no broad legal-action
-      // filtering needed here.
-      return base;
+    // Fell Beast (tw-33): consulted directly by `findCreatureKeyingMatches`/
+    // `checkCreatureKeying` (extra keying grant) and consumed by the
+    // creature-play handler in `mh-hazard-play.ts` (strikes/prowess/
+    // attacker-chooses-defenders bonus) — no broad legal-action filtering
+    // needed here.
     case 'nazgul-boost-pending':
-      // Fell Beast (tw-33): consulted directly by `findCreatureKeyingMatches`/
-      // `checkCreatureKeying` (extra keying grant) and consumed by the
-      // creature-play handler in `mh-hazard-play.ts` (strikes/prowess/
-      // attacker-chooses-defenders bonus) — no broad legal-action filtering
-      // needed here.
-      return base;
+    // Fell Beast (tw-33): a permanent marker consulted directly by
+    // `hasNazgulBoostBeenUsed` wherever the pending boost above is offered
+    // or consumed — no broad legal-action filtering needed here.
     case 'nazgul-boost-used':
-      // Fell Beast (tw-33): a permanent marker consulted directly by
-      // `hasNazgulBoostBeenUsed` wherever the pending boost above is offered
-      // or consumed — no broad legal-action filtering needed here.
       return base;
   }
 }
@@ -3374,6 +3307,43 @@ function isUniqueRingAlreadyInPlay(state: GameState, def: { readonly name?: stri
 }
 
 /**
+ * Decide whether `def` is a special ring that may be offered after a gold-ring
+ * test, returning the matched ring category or `null`.
+ *
+ * The card must be a special ring (subtype `special`, keyword `ring`) whose
+ * category keyword is one of `categories`. "Unique." rings (The One Ring
+ * tw-347/le-326, the Dwarven rings) are refused while a card of the same name
+ * is already in play — the same rule the site item-play path enforces, applied
+ * to the ring-test route. A character-scoped duplication limit ("Cannot be
+ * duplicated on a given character") is checked against the copies already
+ * borne by `targetChar`.
+ */
+function eligibleSpecialRing(
+  state: GameState,
+  def: CardDefinition,
+  categories: readonly string[],
+  targetChar: CharacterInPlay | undefined,
+): RingCategory | null {
+  if (!('subtype' in def) || (def as { subtype?: string }).subtype !== 'special') return null;
+  const keywords: readonly string[] = ('keywords' in def && Array.isArray((def as { keywords?: unknown }).keywords))
+    ? (def as unknown as { keywords: readonly string[] }).keywords
+    : [];
+  if (!keywords.includes('ring')) return null;
+  const category = categories.find(cat => keywords.includes(cat)) as RingCategory | undefined;
+  if (!category) return null;
+  if (isUniqueRingAlreadyInPlay(state, def)) return null;
+  const charDupLimit = findDuplicationLimitEffect(def, 'character');
+  if (charDupLimit) {
+    const copiesOnChar = copiesOnCharacter(state, targetChar, def, 'items');
+    if (copiesOnChar >= charDupLimit.max) {
+      logDetail(`ring-play-offer: ${def.name} blocked by duplication-limit on character (${copiesOnChar}/${charDupLimit.max})`);
+      return null;
+    }
+  }
+  return category;
+}
+
+/**
  * Compute the legal actions for a queued `ring-play-offer` resolution
  * (Rule 9.21). The player may play one special ring card from hand whose
  * category keyword matches an entry in `eligibleCategories`, or pass.
@@ -3389,44 +3359,18 @@ export function ringPlayOfferActions(
 ): EvaluatedAction[] {
   if (top.kind.type !== 'ring-play-offer') return [];
 
-  const { eligibleCategories } = top.kind;
+  const { eligibleCategories, searchCategories, characterInstanceId } = top.kind;
   const actions: EvaluatedAction[] = [passAction(actor)];
 
   const player = playerById(state, actor);
   if (!player) return actions;
+  const targetChar = player.characters[characterInstanceId];
 
   for (const card of player.hand) {
     const def = defById(state, card.definitionId);
     if (!def) continue;
-    // Must be a special ring (subtype 'special', keyword 'ring')
-    if (!('subtype' in def) || (def as { subtype?: string }).subtype !== 'special') continue;
-    const keywords: readonly string[] = ('keywords' in def && Array.isArray((def as { keywords?: unknown }).keywords))
-      ? (def as unknown as { keywords: readonly string[] }).keywords
-      : [];
-    if (!keywords.includes('ring')) continue;
-    // Find the ring's category from its keywords
-    const category = (eligibleCategories as readonly string[]).find(cat => keywords.includes(cat)) as RingCategory | undefined;
+    const category = eligibleSpecialRing(state, def, eligibleCategories, targetChar);
     if (!category) continue;
-    // "Unique." (The One Ring tw-347/le-326, the Dwarven rings): a unique ring
-    // cannot enter play while a card of the same name is already in play — the
-    // same rule the site item-play path enforces, applied to the ring-test route.
-    if (isUniqueRingAlreadyInPlay(state, def)) continue;
-    // Duplication-limit scope "character": skip if the target character already
-    // holds the maximum number of copies of this ring (Rule text "Cannot be
-    // duplicated on a given character").
-    const charDupLimit = findDuplicationLimitEffect(def, 'character');
-    if (charDupLimit) {
-      const { characterInstanceId } = top.kind as { characterInstanceId: CardInstanceId };
-      const targetChar = player.characters[characterInstanceId];
-      const copiesOnChar = targetChar?.items.filter(item => {
-        const iDef = defById(state, item.definitionId);
-        return iDef?.name === def.name;
-      }).length ?? 0;
-      if (copiesOnChar >= charDupLimit.max) {
-        logDetail(`ring-play-offer: ${def.name} blocked by duplication-limit on character (${copiesOnChar}/${charDupLimit.max})`);
-        continue;
-      }
-    }
     logDetail(`ring-play-offer: offering ${def.name} (${card.instanceId as string}) — category ${category}`);
     actions.push(viableAction({
       type: 'play-ring-after-test',
@@ -3437,7 +3381,6 @@ export function ringPlayOfferActions(
 
   // ring-test-search: also offer cards from play deck and discard pile for
   // categories that the gold ring's ring-test-search effect covers.
-  const { searchCategories } = top.kind;
   if (searchCategories && searchCategories.length > 0) {
     const searchSources: Array<{ pile: typeof player.hand; source: 'play-deck' | 'discard-pile' }> = [
       { pile: player.playDeck, source: 'play-deck' },
@@ -3447,27 +3390,8 @@ export function ringPlayOfferActions(
       for (const card of pile) {
         const def = defById(state, card.definitionId);
         if (!def) continue;
-        if (!('subtype' in def) || (def as { subtype?: string }).subtype !== 'special') continue;
-        const keywords: readonly string[] = ('keywords' in def && Array.isArray((def as { keywords?: unknown }).keywords))
-          ? (def as unknown as { keywords: readonly string[] }).keywords
-          : [];
-        if (!keywords.includes('ring')) continue;
-        const category = (searchCategories as readonly string[]).find(cat => keywords.includes(cat)) as RingCategory | undefined;
+        const category = eligibleSpecialRing(state, def, searchCategories, targetChar);
         if (!category) continue;
-        if (isUniqueRingAlreadyInPlay(state, def)) continue;
-        const charDupLimit = findDuplicationLimitEffect(def, 'character');
-        if (charDupLimit) {
-          const { characterInstanceId } = top.kind as { characterInstanceId: CardInstanceId };
-          const targetChar = player.characters[characterInstanceId];
-          const copiesOnChar = targetChar?.items.filter(item => {
-            const iDef = defById(state, item.definitionId);
-            return iDef?.name === def.name;
-          }).length ?? 0;
-          if (copiesOnChar >= charDupLimit.max) {
-            logDetail(`ring-play-offer (search): ${def.name} blocked by duplication-limit (${copiesOnChar}/${charDupLimit.max})`);
-            continue;
-          }
-        }
         logDetail(`ring-play-offer: offering ${def.name} (${card.instanceId as string}) from ${source} — category ${category} (ring-test-search)`);
         actions.push(viableAction({
           type: 'play-ring-after-test',
@@ -3486,29 +3410,10 @@ export function ringPlayOfferActions(
     if (!isSetAsideCard(card)) continue;
     const def = defById(state, card.definitionId);
     if (!def) continue;
-    if (!('subtype' in def) || (def as { subtype?: string }).subtype !== 'special') continue;
-    const keywords: readonly string[] = ('keywords' in def && Array.isArray((def as { keywords?: unknown }).keywords))
-      ? (def as unknown as { keywords: readonly string[] }).keywords
-      : [];
-    if (!keywords.includes('ring')) continue;
-    const category = (eligibleCategories as readonly string[]).find(cat => keywords.includes(cat)) as RingCategory | undefined;
-    if (!category) continue;
     const hostDef = defById(state, player.cardsInPlay.find(c => c.instanceId === card.setAsideHost)?.definitionId as CardDefinitionId);
     if (!hasCardEffect(hostDef, 'ring-cache-play-source')) continue;
-    if (isUniqueRingAlreadyInPlay(state, def)) continue;
-    const charDupLimit = findDuplicationLimitEffect(def, 'character');
-    if (charDupLimit) {
-      const { characterInstanceId } = top.kind as { characterInstanceId: CardInstanceId };
-      const targetChar = player.characters[characterInstanceId];
-      const copiesOnChar = targetChar?.items.filter(item => {
-        const iDef = defById(state, item.definitionId);
-        return iDef?.name === def.name;
-      }).length ?? 0;
-      if (copiesOnChar >= charDupLimit.max) {
-        logDetail(`ring-play-offer (set-aside): ${def.name} blocked by duplication-limit (${copiesOnChar}/${charDupLimit.max})`);
-        continue;
-      }
-    }
+    const category = eligibleSpecialRing(state, def, eligibleCategories, targetChar);
+    if (!category) continue;
     logDetail(`ring-play-offer: offering ${def.name} (${card.instanceId as string}) from set-aside cache — category ${category}`);
     actions.push(viableAction({
       type: 'play-ring-after-test',

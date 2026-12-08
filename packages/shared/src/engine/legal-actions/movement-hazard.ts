@@ -30,7 +30,7 @@ import { getActiveAutoAttacks, manifestationOfEntityInPlay } from '../manifestat
 import { isAtHomeDef } from '../legendary-hoard.js';
 import { normalizeCreatureRace } from '../effects/resolver.js';
 import { resolveHandSize, isWardedAgainst, resolveDef } from '../effects/index.js';
-import { activeCompany, activeCompanyAt, cardName, matchesDefinition, playerById, isNazgulPermanentEvent, untappedAltPermanentEvents, getCardEffects, defById, countCopiesInPlay, countCompanyBoundCopies, countCompanyBoundCopiesDeclaredInChain, countPermanentEventCopiesAtSite, defNamesOf, itemKeywordsOf, itemSubtypesOf, isCardNameInPlayOrCharacters, findDuplicationLimitEffect, findPlayConditionEffect, permanentEventSiteResourceSubtypes, activePlayerDeckSize, cardPlayerDeckSize, selectCompanyActions, parseHomesiteNames, filterSideboardByDef, buildTargetCompanyConditionContext, agentHomeSiteMatchesTypes, isAgentCharacter, siteRuleAllowsCreatureByRace, countSpawnCardsInPlay, stageCardsHeld, agentCurrentSiteName, agentMatchesFilter, regionTypeCounts, satisfiedRegionTypes, deriveFacedRaces, matchesFollowsAttackKeyedTo, raceForCardTextFilter, wouldViolateRingwraithComposition, countUnresolvedChainHazards, hazardPlayer, countFactionAttachedCopies, isDarkhavenSiteDef, siteRegionTypeOf, findCardEffect, hasCardEffect } from '../reducer-utils.js';
+import { activeCompany, activeCompanyAt, cardName, matchesDefinition, playerById, isNazgulPermanentEvent, untappedAltPermanentEvents, getCardEffects, defById, countCopiesInPlay, countCompanyBoundCopies, countCompanyBoundCopiesDeclaredInChain, countPermanentEventCopiesAtSite, defNamesOf, itemKeywordsOf, itemSubtypesOf, isCardNameInPlayOrCharacters, findDuplicationLimitEffect, findPlayConditionEffect, permanentEventSiteResourceSubtypes, activePlayerDeckSize, cardPlayerDeckSize, selectCompanyActions, parseHomesiteNames, filterSideboardByDef, buildTargetCompanyConditionContext, agentHomeSiteMatchesTypes, isAgentCharacter, siteRuleAllowsCreatureByRace, countSpawnCardsInPlay, stageCardsHeld, agentCurrentSiteName, agentMatchesFilter, regionTypeCounts, satisfiedRegionTypes, deriveFacedRaces, matchesFollowsAttackKeyedTo, raceForCardTextFilter, wouldViolateRingwraithComposition, countUnresolvedChainHazards, hazardPlayer, countFactionAttachedCopies, isDarkhavenSiteDef, siteRegionTypeOf, findCardEffect, hasCardEffect, copiesOnCharacter, copiesInCompany } from '../reducer-utils.js';
 import { isCardPlayProhibited } from '../card-play-prohibition.js';
 import { constraintFromCard, countConstraintsFromDefinition, hasCancelReturnAndSiteTap, hasNazgulBoostBeenUsed } from '../pending.js';
 import { buildInPlayNames, sitePlayTargetContext } from '../recompute-derived.js';
@@ -4333,16 +4333,9 @@ function playHazardsActionsForCompany(
         // company: count existing copies across every company member's hazards.
         const companyDupLimitOnChar = findDuplicationLimitEffect(def, 'company');
         if (companyDupLimitOnChar) {
-          const copiesInCompany = targetCompany.characters.reduce((sum, cId) => {
-            const ch = resourcePlayer.characters[cId];
-            if (!ch) return sum;
-            return sum + ch.hazards.filter(h => {
-              const hDef = defById(state, h.definitionId);
-              return hDef && hDef.name === def.name;
-            }).length;
-          }, 0);
-          if (copiesInCompany >= companyDupLimitOnChar.max) {
-            logDetail(`Hazard "${def.name}" already on target company (${copiesInCompany}/${companyDupLimitOnChar.max})`);
+          const copies = copiesInCompany(state, resourcePlayer, targetCompany.characters, def, 'hazards');
+          if (copies >= companyDupLimitOnChar.max) {
+            logDetail(`Hazard "${def.name}" already on target company (${copies}/${companyDupLimitOnChar.max})`);
             actions.push({ action, viable: false, reason: `${def.name} cannot be duplicated on this company` });
             continue;
           }
@@ -4407,10 +4400,7 @@ function playHazardsActionsForCompany(
           if (charDupLimit) {
             const charData = resourcePlayer.characters[charId];
             if (charData) {
-              const copiesOnChar = charData.hazards.filter(h => {
-                const hDef = defById(state, h.definitionId);
-                return hDef && hDef.name === def.name;
-              }).length;
+              const copiesOnChar = copiesOnCharacter(state, charData, def, 'hazards');
               if (copiesOnChar >= charDupLimit.max) {
                 const charName = cardName(state, charData.definitionId, charId as string);
                 logDetail(`Hazard "${def.name}" already on ${charName} (${copiesOnChar}/${charDupLimit.max})`);

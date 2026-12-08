@@ -4433,6 +4433,41 @@ export function generalInfluenceControlLimit(state: GameState, playerId: PlayerI
   return effectiveGeneralInfluence(state, playerId) - penalty;
 }
 
+/**
+ * Count copies of a card (matched by name, so reprints count together) in one
+ * of a character's attachment piles. This is the per-character count that a
+ * `duplication-limit` with scope `character` ("Cannot be duplicated on a given
+ * character") is checked against. A missing character holds no copies.
+ */
+export function copiesOnCharacter(
+  state: GameState,
+  char: CharacterInPlay | undefined,
+  def: { readonly name: string },
+  pile: 'items' | 'hazards',
+): number {
+  if (!char) return 0;
+  return char[pile].filter(c => defById(state, c.definitionId)?.name === def.name).length;
+}
+
+/**
+ * Sum {@link copiesOnCharacter} over every character of a company — the count
+ * a company-scoped `duplication-limit` on a character-attached card ("Cannot
+ * be duplicated on a given company") is checked against.
+ */
+export function copiesInCompany(
+  state: GameState,
+  player: PlayerState,
+  characterIds: readonly CardInstanceId[],
+  def: { readonly name: string },
+  pile: 'items' | 'hazards',
+): number {
+  return characterIds.reduce((sum, id) => sum + copiesOnCharacter(state, player.characters[id], def, pile), 0);
+}
+
+/**
+ * Count copies of a card (by name) currently in play across both players:
+ * every `cardsInPlay` entry plus Stage cards attached as character items.
+ */
 export function countCopiesInPlay(state: GameState, name: string): number {
   let count = 0;
   for (const p of state.players) {
