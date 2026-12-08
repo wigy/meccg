@@ -2529,6 +2529,7 @@
         },
         "targets": {
           "scope": "company-characters",
+          "status": "tapped",
           "filter": {
             "race": "dwarf"
           }
