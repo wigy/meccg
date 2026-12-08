@@ -6483,6 +6483,43 @@ export interface SiteItemRemovalCostEffect extends EffectBase {
 }
 
 /**
+ * Makes an item playable at the active site that the site (and the item's own
+ * text) would not otherwise allow. While the unlock is open, an item matching
+ * {@link itemFilter} bypasses the site's printed `playableResources` tier gate
+ * and the item's own `item-play-site` restriction (never an `item-play-site`
+ * `deny`). Declared on the card that grants the unlock; the engine discovers
+ * every such declaration in the card pool and checks {@link unlockedBy}
+ * against the current state.
+ *
+ * Used by Saruman's Machinery (wh-120), War-forges (wh-83), Thing Stolen
+ * (le-243) and both Hermit's Hills (dm-32, le-382).
+ */
+export interface BonusItemUnlockedEffect extends EffectBase {
+  readonly type: 'bonus-item-unlocked';
+  /**
+   * The state marker that opens the unlock: an active constraint (a
+   * player-owned `site-flag` bound to the active site, or a company-targeted
+   * constraint of that kind on the active company), or a `SitePhaseState`
+   * flag set by `set-site-phase-flag`.
+   */
+  readonly unlockedBy:
+    | { readonly constraint: 'technology-item-unlocked' | 'war-forges-item-unlocked' | 'major-item-unlocked' | 'gold-ring-item-unlocked' }
+    | { readonly sitePhaseFlag: 'stolenItemUnlocked' };
+  /** Which items the unlock applies to, matched against the item's card definition. */
+  readonly itemFilter: Condition;
+  /** The item is playable even when the site is already tapped. */
+  readonly evenIfSiteTapped?: boolean;
+  /**
+   * One bonus item per site phase, tracked by this `SitePhaseState` flag. Such
+   * a bonus play neither taps the site nor counts as the site's resource play.
+   * Absent: the play is ordinary (it taps the site, which ends the unlock).
+   */
+  readonly oncePerSitePhase?: 'technologyItemPlayed' | 'warForgesItemPlayed' | 'stolenItemPlayed';
+  /** Extra piles the bonus item may be played from, besides the hand. */
+  readonly fromPiles?: readonly ('discard-pile' | 'sideboard')[];
+}
+
+/**
  * Declares what this card targets when played. The engine uses this to
  * generate per-target actions (e.g. one per eligible character).
  *
@@ -11447,7 +11484,8 @@ export type CardEffect =
   | SwapNewSiteEffect
   | ActsAsSiteEffect
   | RollThenSwapNewSiteEffect
-  | SiteItemRemovalCostEffect;
+  | SiteItemRemovalCostEffect
+  | BonusItemUnlockedEffect;
 
 /**
  * One consequence of an {@link OpposedRollEffect} contest, run against one of

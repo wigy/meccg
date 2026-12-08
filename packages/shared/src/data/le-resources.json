@@ -5010,6 +5010,13 @@
         "type": "on-event",
         "event": "self-enters-play",
         "apply": { "type": "set-site-phase-flag", "flag": "stolenItemUnlocked" }
+      },
+      {
+        "type": "bonus-item-unlocked",
+        "unlockedBy": { "sitePhaseFlag": "stolenItemUnlocked" },
+        "itemFilter": { "subtype": { "$in": ["minor", "major"] }, "unique": { "$ne": true }, "keywords": { "$ne": "hoard" } },
+        "evenIfSiteTapped": true,
+        "oncePerSitePhase": "stolenItemPlayed"
       }
     ],
     "text": "Playable after a faction is successfully played at a Shadow-hold [{S}] or Dark-hold [{D}]. Tap a character at the site to play a non-unique, non-hoard minor or major item (even if the item is not normally playable there).",
