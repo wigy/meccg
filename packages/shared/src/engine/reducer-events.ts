@@ -2162,7 +2162,7 @@ export function handlePlayResourceShortEvent(state: GameState, action: GameActio
   // reveal-choose-shuffle (Eyes of Mandos dm-126): reveal the top up-to-`count`
   // cards of the play deck, then let the player choose one to put into hand and
   // shuffle the remaining ones back into the deck. The revealed cards stay
-  // physically on top of the play deck while a `reveal-choose-to-hand` pending
+  // physically on top of the play deck while a `reveal-choose` pending
   // resolution collects the choice (no instance floats). The event card itself
   // goes to the discard pile immediately (before the choice resolves).
   const revealChooseEffect = def.effects?.find(
@@ -2193,8 +2193,14 @@ export function handlePlayResourceShortEvent(state: GameState, action: GameActio
       actor: action.player,
       scope: { kind: 'phase', phase: working.phaseState.phase },
       kind: {
-        type: 'reveal-choose-to-hand',
+        type: 'reveal-choose',
+        pile: 'play-deck',
+        pileOwnerId: action.player,
         revealedInstanceIds: revealedCards.map(c => c.instanceId),
+        eligibleInstanceIds: revealedCards.map(c => c.instanceId),
+        optional: false,
+        chosenTo: 'hand',
+        restTo: 'shuffle-into-deck',
         sourceDefinitionId: handCard.definitionId,
       },
     });

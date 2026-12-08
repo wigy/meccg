@@ -24,7 +24,7 @@
  * | 2 | Not playable without a Spawn card in hand             | IMPLEMENTED | no viable play-hazard when none matches          |
  * | 3 | Reveal top N = number of Spawn cards in play          | IMPLEMENTED | reveal-deck-choose-penalty count over cardsInPlay|
  * | 4 | Eliminated spawn (not in play) do not count           | IMPLEMENTED | only cardsInPlay counted → 0 reveal fizzle       |
- * | 5 | Card-player shows one revealed card                   | IMPLEMENTED | desire-belly-choose-card pending (actor=player)  |
+ * | 5 | Card-player shows one revealed card                   | IMPLEMENTED | reveal-choose pending (actor=player)             |
  * | 6 | Opponent removes the card from the game               | IMPLEMENTED | desire-belly-choose-penalty → out-of-play        |
  * | 7 | Opponent permanently reduces hand size by one         | IMPLEMENTED | until-cleared hand-size-modifier -1 constraint   |
  * | 8 | Remaining revealed cards shuffled back on top of deck | IMPLEMENTED | deck length preserved, rest untouched            |
@@ -106,7 +106,7 @@ function playDesire(state: GameState): GameState {
 }
 
 const chooseCardPending = (s: GameState) =>
-  s.pendingResolutions.find(r => r.kind.type === 'desire-belly-choose-card');
+  s.pendingResolutions.find(r => r.kind.type === 'reveal-choose');
 const choosePenaltyPending = (s: GameState) =>
   s.pendingResolutions.find(r => r.kind.type === 'desire-belly-choose-penalty');
 
@@ -156,7 +156,7 @@ describe('Desire All for Thy Belly (ba-16)', () => {
     const pending = chooseCardPending(resolved);
     expect(pending).toBeDefined();
     expect(pending!.actor).toBe(PLAYER_2);
-    expect(pending!.kind.type === 'desire-belly-choose-card' && new Set(pending!.kind.revealedInstanceIds))
+    expect(pending!.kind.type === 'reveal-choose' && new Set(pending!.kind.revealedInstanceIds))
       .toEqual(new Set([top0, top1]));
     for (const id of [top0, top1]) expect(resolved.revealedInstances[id]).toBeDefined();
 
@@ -176,8 +176,8 @@ describe('Desire All for Thy Belly (ba-16)', () => {
     const resolved = playDesire(state);
     const pending = chooseCardPending(resolved);
     expect(pending).toBeDefined();
-    expect(pending!.kind.type === 'desire-belly-choose-card' && pending!.kind.revealedInstanceIds.length).toBe(1);
-    expect(pending!.kind.type === 'desire-belly-choose-card' && pending!.kind.revealedInstanceIds[0]).toBe(top0);
+    expect(pending!.kind.type === 'reveal-choose' && pending!.kind.revealedInstanceIds.length).toBe(1);
+    expect(pending!.kind.type === 'reveal-choose' && pending!.kind.revealedInstanceIds[0]).toBe(top0);
 
     assertEveryInstanceReachable(resolved);
   });
@@ -269,7 +269,7 @@ describe('Desire All for Thy Belly (ba-16)', () => {
     const resolved = playDesire(state);
     const pending = chooseCardPending(resolved);
     expect(pending).toBeDefined();
-    expect(pending!.kind.type === 'desire-belly-choose-card' && pending!.kind.revealedInstanceIds).toEqual(topFour);
+    expect(pending!.kind.type === 'reveal-choose' && pending!.kind.revealedInstanceIds).toEqual(topFour);
 
     assertEveryInstanceReachable(resolved);
   });
@@ -285,7 +285,7 @@ describe('Desire All for Thy Belly (ba-16)', () => {
     const resolved = playDesire(state);
     const pending = chooseCardPending(resolved);
     expect(pending).toBeDefined();
-    expect(pending!.kind.type === 'desire-belly-choose-card' && pending!.kind.revealedInstanceIds).toEqual([only]);
+    expect(pending!.kind.type === 'reveal-choose' && pending!.kind.revealedInstanceIds).toEqual([only]);
 
     assertEveryInstanceReachable(resolved);
   });

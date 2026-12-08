@@ -2435,6 +2435,30 @@ side face down on top of your play deck in any order you choose." Here
 `keepInHand` matches the hazard card types, so the *non-hazard* cards are the
 ones set aside.
 
+### 6f-bis. The shared `reveal-choose` pending resolution
+
+Four reveal-and-choose effects — `reveal-choose-shuffle` (§6g),
+`reveal-remove-from-discard` (§6h), `reveal-deck-choose-penalty` step 1 (§6i)
+and `reveal-deck-choose-set-aside` (§6i-ter) — enqueue the same `reveal-choose`
+pending kind. Its fields describe the choice declaratively:
+
+| Field | Meaning |
+| --- | --- |
+| `pile` | `play-deck` or `discard-pile` of `pileOwnerId` (where the revealed cards still sit) |
+| `revealedInstanceIds` / `eligibleInstanceIds` | every revealed card / the subset that may be chosen |
+| `optional` | `true` adds a `pass` ("You may choose…") |
+| `chosenTo` | `hand`, `out-of-play`, `set-aside-under-source` (under the pending's source card), or `show-then-penalty` (ba-16: shown to the pile owner, who then gets a `desire-belly-choose-penalty`) |
+| `restTo` | `shuffle-into-deck` (whole remaining play deck), `shuffle-on-top` (only the un-chosen revealed cards, back on top), or `stay` |
+
+One legal-action computer (`revealChooseActions`) and one reducer
+(`applyRevealChooseResolution`) serve every card. The choice action type is
+fixed per `chosenTo` (`REVEAL_CHOOSE_ACTION_TYPES`: `choose-revealed-card`,
+`remove-revealed-card`, `choose-set-aside-item`, `desire-choose-shown-card`) —
+these predate the shared kind and are part of the sim's append-only
+`ACTION_TYPES`, so they were kept. Long Dark Reach (`reveal-deck-choose-attacker`,
+§35c) keeps its own pending kind: its choice action carries the creature's
+`definitionId`, re-validates candidates at resolution and builds a combat.
+
 ### 6g. `reveal-choose-shuffle`
 
 Carried by a resource short-event. When the event is played (after any
@@ -2444,7 +2468,7 @@ play deck:
 1. The top `min(count, deckSize)` cards are revealed to the opponent (recorded
    in `GameState.revealedInstances`). They remain physically on top of the play
    deck the whole time, so no instance ever floats.
-2. When at least one card is revealed, a `reveal-choose-to-hand` pending
+2. When at least one card is revealed, a `reveal-choose` pending
    resolution is enqueued (actor = the playing player). The choice is
    **mandatory**: the player picks one revealed card via a `choose-revealed-card`
    action; it moves to their hand and the remaining play deck is shuffled
@@ -2453,8 +2477,8 @@ play deck:
    simply fizzles.
 
 The event card itself is discarded on play (before the choice resolves). The
-resolution lives in `legal-actions/pending.ts` (`revealChooseToHandActions`) and
-`pending-reducers.ts` (`applyRevealChooseToHandResolution`); the reveal +
+resolution lives in `legal-actions/pending.ts` (`revealChooseActions`) and
+`pending-reducers.ts` (`applyRevealChooseResolution`); the reveal +
 enqueue is in `reducer-events.ts` (`handlePlayResourceShortEvent`).
 
 ```json
@@ -2533,7 +2557,7 @@ pile and may remove one non-unique card from the game:
    `count` cards, all of them are revealed; an empty pile makes the event fizzle.
 2. A card is **removable** only if it is non-unique. Per the French errata,
    **sites are treated as unique** (never removable). When at least one revealed
-   card is removable, a `reveal-remove-from-discard` pending resolution is
+   card is removable, a `reveal-choose` pending resolution is
    enqueued (actor = the card-player).
 3. The card-player picks one removable card via a `remove-revealed-card` action —
    moving it from the opponent's discard pile to their **out-of-play pile**
@@ -2543,8 +2567,8 @@ pile and may remove one non-unique card from the game:
 
 Like the other discard-pick resolutions the pending resolution is independent of
 the chain (the entry is still marked resolved). The resolution lives in
-`legal-actions/pending.ts` (`revealRemoveFromDiscardActions`) and
-`pending-reducers.ts` (`applyRevealRemoveFromDiscardResolution`); the reveal +
+`legal-actions/pending.ts` (`revealChooseActions`) and
+`pending-reducers.ts` (`applyRevealChooseResolution`); the reveal +
 enqueue is in `chain-reducer.ts` (`resolveEntry`).
 
 ```json
@@ -2568,7 +2592,7 @@ deck and forces the opponent to pay one of two penalties:
    `cardsInPlay`. The count is capped by the deck length; a zero count (or empty
    deck) makes the reveal fizzle.
 2. The top N cards are revealed (recorded in `GameState.revealedInstances`) and a
-   `desire-belly-choose-card` pending resolution is enqueued (actor = the
+   `reveal-choose` pending resolution is enqueued (actor = the
    card-player). The card-player **must** choose one revealed card via a
    `desire-choose-shown-card` action to show to the opponent (no pass).
 3. A `desire-belly-choose-penalty` resolution is then enqueued (actor = the
@@ -2677,7 +2701,7 @@ correct target regardless of hazard-mode vs. resource self-cast mode):
    checked against `itemFilter` (a card-definition condition, e.g. non-special
    non-hoard items via `{ "$and": [{ "cardType": { "$in": [...] } },
    { "$not": { "subtype": { "$in": ["special", "hoard"] } } }] }`).
-3. If at least one revealed card is eligible, a `great-secrets-choose-item`
+3. If at least one revealed card is eligible, a `reveal-choose`
    pending resolution is enqueued (actor = the deck owner — **not** the
    card-player): they **must** choose one (`choose-set-aside-item`, no pass).
    The chosen card is placed "off to the side" under the host via
@@ -2689,8 +2713,8 @@ correct target regardless of hazard-mode vs. resource self-cast mode):
 
 The reveal + immediate fizzle path lives in `chain-reducer.ts` (`resolveEntry`,
 right after the generic permanent-event placement); the choice resolves via
-`legal-actions/pending.ts` (`greatSecretsChooseItemActions`) and
-`pending-reducers.ts` (`applyGreatSecretsChooseItemResolution`).
+`legal-actions/pending.ts` (`revealChooseActions`) and
+`pending-reducers.ts` (`applyRevealChooseResolution`).
 
 A set-aside item placed this way scores no marshalling points at all — the
 `CardInPlay.setAsideNoMp` flag (stamped via `placeCardSetAside`'s `noMp`
