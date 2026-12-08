@@ -54,6 +54,7 @@ import {
   ARAGORN,
   LEGOLAS,
   CAVE_DRAKE,
+  HOBGOBLINS,
   MORIA,
   MINAS_TIRITH,
   RIVENDELL,
@@ -71,7 +72,6 @@ const WAY_IS_SHUT = 'dm-98' as CardDefinitionId;
 const SECRET_ENTRANCE = 'tw-324' as CardDefinitionId;
 const SECRET_PASSAGE = 'tw-325' as CardDefinitionId;
 const UNDER_GATES = 'dm-38' as CardDefinitionId; // The Under-gates (Under-deeps, adjacent to Moria)
-const HUORN = 'tw-45' as CardDefinitionId; // hazard creature region-keyed to a plain Wilderness; not keyed to Rivendell (its own site/region-name entries name other sites/regions)
 
 describe('The Way is Shut (dm-98)', () => {
   beforeEach(() => resetMint());
@@ -300,35 +300,36 @@ describe('The Way is Shut (dm-98)', () => {
       recompute: true,
       players: [
         { id: PLAYER_1, companies: [{ site: MORIA, characters: [ARAGORN] }], hand: [], siteDeck: [MINAS_TIRITH] },
-        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand: [HUORN], siteDeck: [RIVENDELL] },
+        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand: [HOBGOBLINS], siteDeck: [RIVENDELL] },
       ],
     });
     const targetCompanyId = companyIdAt(base, RESOURCE_PLAYER);
-    // Destination is a Free-hold (not the site Huorn keys to) reached through a
-    // Wilderness, so Huorn keys via terrain but is NOT keyed to the site.
+    // Secret Passage only bites when the company moves to a Ruins & Lairs.
+    // The path is two Wildernesses, so Hobgoblins ({w}{w}, no site keying)
+    // keys via terrain but is NOT keyed to the site.
     const mhState = makeMHState({
       activeCompanyIndex: 0,
-      resolvedSitePath: [RegionType.Wilderness],
-      resolvedSitePathNames: ['Hithaeglir'],
-      destinationSiteType: SiteType.FreeHold,
-      destinationSiteName: 'Rivendell',
+      resolvedSitePath: [RegionType.Wilderness, RegionType.Wilderness],
+      resolvedSitePathNames: ['Rhudaur', 'Rhudaur'],
+      destinationSiteType: SiteType.RuinsAndLairs,
+      destinationSiteName: 'Ettenmoors',
     });
     const stateAtHazards = { ...base, phaseState: mhState };
 
-    // Sanity: Huorn is playable via region keying before any restriction.
+    // Sanity: Hobgoblins is playable via region keying before any restriction.
     const before = viableActions(stateAtHazards, PLAYER_2, 'play-hazard')
       .map(ea => ea.action as PlayHazardAction)
       .filter(a => a.targetCompanyId === targetCompanyId);
     expect(before.length).toBeGreaterThan(0);
 
     // Secret Passage restricts the opponent to site-keyed creatures only —
-    // Huorn (region-keyed) is dropped.
+    // Hobgoblins (region-keyed only) is dropped.
     const constrained = addConstraint(stateAtHazards, {
       source: mint(),
       sourceDefinitionId: SECRET_PASSAGE,
       scope: { kind: 'turn' },
       target: { kind: 'company', companyId: targetCompanyId },
-      kind: { type: 'only-creatures-keyed-to-site' },
+      kind: { type: 'only-creatures-keyed-to-site', requiresDestinationSiteType: SiteType.RuinsAndLairs },
     });
     const blocked = viableActions(constrained, PLAYER_2, 'play-hazard')
       .map(ea => ea.action as PlayHazardAction)

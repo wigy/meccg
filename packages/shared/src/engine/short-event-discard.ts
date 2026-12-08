@@ -385,95 +385,59 @@ export function applyShortEventRegionTransform(
 }
 
 /**
- * Resolve the "untap a chosen site" mode of a resource short event (Look
- * More Closely Later, td-128): flip the target site instance's status back
- * to `Untapped` and enqueue the sage's follow-up corruption check.
- *
- * Unlike `region-transform`'s permanent constraint, untapping is a direct,
- * one-shot state change with nothing left behind — the site's `currentSite`
- * entry (found by scanning every company of every player, since either
- * side's site may qualify) is simply rewritten.
- *
- * @param state - Game state at the moment the short event's chain entry resolves.
- * @param def - Definition of the short event being resolved.
- * @param sourceInstanceId - Instance of the short event (the corruption check's source).
- * @param actor - Player who declared the short event.
- * @param siteInstanceId - The site instance chosen at declaration time to untap.
- * @param costTapCharacterId - The character (or ally) tapped as the play cost, if any.
- *   Per rule 7.4 an ally, Ringwraith, or Balrog avatar that satisfied the
- *   skill requirement makes no corruption check, so the check is skipped.
- */
-export function applyShortEventSiteUntap(
-  state: GameState,
-  def: CardDefinition,
-  sourceInstanceId: CardInstanceId,
-  actor: PlayerId,
-  siteInstanceId: CardInstanceId,
-  costTapCharacterId: CardInstanceId | undefined,
-): ReducerResult {
-  const siteUntap = findCardEffect(def, 'site-untap');
-  if (!siteUntap) return { state, error: `${def.name}: no site-untap effect` };
-
-  let found = false;
-  const players = state.players.map(p => ({
-    ...p,
-    companies: p.companies.map(c => {
-      if (found || c.currentSite?.instanceId !== siteInstanceId) return c;
-      found = true;
-      return { ...c, currentSite: { ...c.currentSite, status: CardStatus.Untapped } };
-    }),
-  })) as unknown as typeof state.players;
-  if (!found) return { state, error: `${def.name}: target site ${siteInstanceId as string} is not any company's current site` };
-
-  const siteDef = defById(state, state.players
-    .flatMap(p => p.companies)
-    .find(c => c.currentSite?.instanceId === siteInstanceId)!.currentSite!.definitionId);
-  logDetail(`${def.name}: untapping site ${siteDef?.name ?? '?'}`);
-  const newState: GameState = { ...state, players };
-
-  return { state: enqueueCostTapperCorruptionCheck(newState, def, sourceInstanceId, actor, costTapCharacterId, siteUntap.corruptionCheck?.modifier) };
-}
-
-/**
- * Resolve the "untap an item in his company" mode of a resource short event
- * (Wielded Twice, td-167): flip the target item instance's status back to
+ * Resolve an `untap-target` resource short event: flip the chosen site
+ * (Look More Closely Later, td-128) or item (Wielded Twice, td-167) back to
  * `Untapped` and enqueue the sage's follow-up corruption check.
  *
- * Unlike `site-untap`'s cross-player scan, the item always belongs to the
- * declaring player (it must be borne by a character in the tapping sage's
- * own company), so the search is scoped to `actor`'s own characters via
- * {@link updateAttachment}.
+ * A site is found by scanning every company of every player (either side's
+ * site may qualify); an item always belongs to the declaring player (borne
+ * in the tapping sage's own company), so it is found via
+ * {@link updateAttachment} on `actor`'s characters.
  *
  * @param state - Game state at the moment the short event's chain entry resolves.
  * @param def - Definition of the short event being resolved.
  * @param sourceInstanceId - Instance of the short event (the corruption check's source).
  * @param actor - Player who declared the short event.
- * @param itemInstanceId - The item instance chosen at declaration time to untap.
+ * @param targetInstanceId - The site or item instance chosen at declaration time.
  * @param costTapCharacterId - The character (or ally) tapped as the play cost, if any.
  *   Per rule 7.4 an ally, Ringwraith, or Balrog avatar that satisfied the
  *   skill requirement makes no corruption check, so the check is skipped.
  */
-export function applyShortEventItemUntap(
+export function applyShortEventUntapTarget(
   state: GameState,
   def: CardDefinition,
   sourceInstanceId: CardInstanceId,
   actor: PlayerId,
-  itemInstanceId: CardInstanceId,
+  targetInstanceId: CardInstanceId,
   costTapCharacterId: CardInstanceId | undefined,
 ): ReducerResult {
-  const itemUntap = findCardEffect(def, 'item-untap');
-  if (!itemUntap) return { state, error: `${def.name}: no item-untap effect` };
+  const untap = findCardEffect(def, 'untap-target');
+  if (!untap) return { state, error: `${def.name}: no untap-target effect` };
 
-  const playerIndex = getPlayerIndex(state, actor);
-  const player = state.players[playerIndex];
-  const updated = updateAttachment(player, 'items', itemInstanceId, item => ({ ...item, status: CardStatus.Untapped }));
-  if (!updated) return { state, error: `${def.name}: target item ${itemInstanceId as string} is not borne by any of ${actor}'s characters` };
+  let newState: GameState;
+  if (untap.target === 'site') {
+    const site = state.players.flatMap(p => p.companies).find(c => c.currentSite?.instanceId === targetInstanceId)?.currentSite;
+    if (!site) return { state, error: `${def.name}: target site ${targetInstanceId as string} is not any company's current site` };
+    let found = false;
+    const players = state.players.map(p => ({
+      ...p,
+      companies: p.companies.map(c => {
+        if (found || c.currentSite?.instanceId !== targetInstanceId) return c;
+        found = true;
+        return { ...c, currentSite: { ...c.currentSite, status: CardStatus.Untapped } };
+      }),
+    })) as unknown as typeof state.players;
+    logDetail(`${def.name}: untapping site ${defById(state, site.definitionId)?.name ?? '?'}`);
+    newState = { ...state, players };
+  } else {
+    const playerIndex = getPlayerIndex(state, actor);
+    const updated = updateAttachment(state.players[playerIndex], 'items', targetInstanceId, item => ({ ...item, status: CardStatus.Untapped }));
+    if (!updated) return { state, error: `${def.name}: target item ${targetInstanceId as string} is not borne by any of ${actor}'s characters` };
+    logDetail(`${def.name}: untapping item ${defById(state, updated.attachment.definitionId)?.name ?? '?'}`);
+    newState = updatePlayer(state, playerIndex, () => updated.player);
+  }
 
-  const itemDef = defById(state, updated.attachment.definitionId);
-  logDetail(`${def.name}: untapping item ${itemDef?.name ?? '?'}`);
-  const newState: GameState = updatePlayer(state, playerIndex, () => updated.player);
-
-  return { state: enqueueCostTapperCorruptionCheck(newState, def, sourceInstanceId, actor, costTapCharacterId, itemUntap.corruptionCheck?.modifier) };
+  return { state: enqueueCostTapperCorruptionCheck(newState, def, sourceInstanceId, actor, costTapCharacterId, untap.corruptionCheck?.modifier) };
 }
 
 /**

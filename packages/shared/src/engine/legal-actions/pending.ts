@@ -59,7 +59,7 @@ import { asViable as viable, viableAction, passAction } from './evaluated.js';
 import { influenceOverflowAmount, influenceOverflowStep } from '../influence-overflow.js';
 import { grantedAction } from './granted-action-emit.js';
 import { sitePlayTargetContext, buildInPlayNames } from '../recompute-derived.js';
-import { revealAgentActions } from './movement-hazard.js';
+import { revealAgentActions, findCreatureKeyingMatches, creatureKeyingWhenContext } from './movement-hazard.js';
 import type { RevealAgentAction } from '../../types/actions-movement-hazard.js';
 import { findHuntCandidates } from '../hunt.js';
 import { isSetAsideCard } from '../set-aside.js';
@@ -1753,12 +1753,6 @@ function applyOneConstraint(
     // `effectiveHazardLimit` (hazard-limit.ts) — no broad legal-action
     // filtering needed here.
     case 'hazard-limit-multiplier':
-    // Consulted directly by `snapshotHazardLimit` (mh-steps.ts) against the
-    // resolved site path — no broad legal-action filtering needed here.
-    case 'hazard-limit-region-count':
-    // Consulted directly by `snapshotHazardLimit` (mh-steps.ts) against the
-    // destination site's region — no broad legal-action filtering needed here.
-    case 'hazard-limit-region-name-match':
     // Consulted directly by `planMovementActions` (organization-companies.ts)
     // and the M/H declare-path region-path search (movement-hazard.ts) via
     // `withExtraRegionAdjacency` — no broad legal-action filtering needed here.
@@ -2204,7 +2198,7 @@ function applyOnlyRevealedHazardsOnCompany(
  * categories and plays against other companies are unaffected.
  *
  * The constraint's optional gates turn the restriction off entirely unless
- * they all hold: `requiresDestinationSiteType` (le-181: the company moves to
+ * they all hold: `requiresDestinationSiteType` (tw-325, le-181: the company moves to
  * a Ruins & Lairs), `maxPathRegions` (td-111: the resolved site path has one
  * to that many regions) and `excludePathRegionTypes` (td-111: the path has no
  * Dark-domains or Shadow-lands). Destination and path are read from the M/H
@@ -2240,7 +2234,7 @@ function applyOnlyCreaturesKeyedToSite(
   }
 
   return filterCreaturePlaysAgainstCompany(state, base, constraint, protectedCompany, label, def => {
-    if (isCreatureKeyedToDestinationSite(state, def)) {
+    if (isCreatureKeyedToDestinationSite(state, protectedCompany, def)) {
       return { allow: true, note: `"${def.name}" is site-keyed — allowed` };
     }
     return { allow: false, note: `dropping non-site-keyed creature "${def.name}" against company ${protectedCompany as string}` };
@@ -2369,23 +2363,28 @@ function destinationSiteRegionType(
 
 /**
  * Whether the given creature is keyed to the target company's destination site
- * by site-type or site-name. Reads the M/H phase state's `destinationSiteType`
- * / `destinationSiteName` — the same source the creature-keying matchers use —
- * so the whitelist agrees with normal keying. Used to decide which creatures
- * survive Secret Passage's `only-creatures-keyed-to-site` restriction.
+ * by site-type or site-name. Delegates to {@link findCreatureKeyingMatches} —
+ * the same matcher the normal creature-play offer uses — so the whitelist
+ * honours every keying rule that path does, notably a keying entry's `when`
+ * condition (Huorn tw-45 is keyed to Ruins & Lairs only in Mirkwood regions)
+ * and active site-type overrides. Used to decide which creatures survive the
+ * `only-creatures-keyed-to-site` restriction (Secret Passage tw-325, Down Down
+ * to Goblin-town le-181, Elf-path td-111).
  */
 function isCreatureKeyedToDestinationSite(
   state: GameState,
+  companyId: CompanyId,
   def: import('../../types/cards-hazards.js').CreatureCard,
 ): boolean {
   const ps = state.phaseState;
   if (ps.phase !== Phase.MovementHazard) return false;
-  const destType = ps.destinationSiteType;
-  const destName = ps.destinationSiteName;
-  return def.keyedTo.some(k =>
-    (k.siteTypes && destType !== null && k.siteTypes.includes(destType))
-    || (k.siteNames && destName !== null && k.siteNames.includes(destName)),
-  );
+  for (const player of state.players) {
+    const company = companyById(player.companies, companyId);
+    if (!company) continue;
+    return findCreatureKeyingMatches(def, ps, state, company)
+      .some(m => m.method === 'site-type' || m.method === 'site-name');
+  }
+  return false;
 }
 
 /**
@@ -2412,7 +2411,8 @@ function constraintSuppressedByCancelEffect(
 /**
  * Check whether the target company's destination site carries the
  * `creatures-always-keyed-to-site` rule and the given creature is
- * keyed to the site's original type or name. Used to bypass the
+ * keyed to the site's original type or name (honouring the keying entry's
+ * `when` condition via {@link creatureKeyingWhenContext}). Used to bypass the
  * `no-creature-hazards-on-company` constraint at Mount Doom.
  */
 function isCreatureSiteKeyedBypassed(
@@ -2430,9 +2430,19 @@ function isCreatureSiteKeyedBypassed(
     if (!(siteDef.effects ?? []).some(e => e.type === 'site-rule' && e.rule === 'creatures-always-keyed-to-site')) return false;
     const siteType = siteDef.siteType;
     const siteName = siteDef.name;
+    // The creature's own keying `when` gates still apply (Huorn tw-45 is
+    // keyed to Shadow-holds only in Mirkwood) — evaluated against the same
+    // context the normal keying matcher uses. Other cards' site-type
+    // overrides deliberately do not: the site rule keys "regardless of any
+    // other cards played", so the printed type/name is matched.
+    const ps = state.phaseState;
+    const whenCtx = ps.phase === Phase.MovementHazard
+      ? creatureKeyingWhenContext(ps, siteDef, buildInPlayNames(state))
+      : undefined;
     return def.keyedTo.some(k =>
-      (k.siteTypes && k.siteTypes.includes(siteType))
-      || (k.siteNames && k.siteNames.includes(siteName)),
+      (!k.when || (whenCtx !== undefined && matchesCondition(k.when, whenCtx)))
+      && ((k.siteTypes && k.siteTypes.includes(siteType))
+        || (k.siteNames && k.siteNames.includes(siteName))),
     );
   }
   return false;

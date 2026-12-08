@@ -21,6 +21,42 @@ import type { ActiveConstraint } from '../types/pending.js';
 import type { CombatState } from '../types/state-combat.js';
 import type { CardEffect } from '../types/effects.js';
 
+/** The `hazard-limit-modifier` constraint kind. */
+type HazardLimitModifierKind = Extract<ActiveConstraint['kind'], { type: 'hazard-limit-modifier' }>;
+
+/**
+ * Add `delta` to `limit`, honouring an optional `floor`: a reduction never
+ * takes the limit below the floor, and never raises a limit already at or
+ * below it ("decreased by two (to a minimum of two)"). Increases and
+ * unfloored deltas apply unchanged.
+ */
+export function applyFlooredHazardLimitDelta(limit: number, delta: number, floor?: number): number {
+  const next = limit + delta;
+  return delta < 0 && floor !== undefined && next < floor ? Math.min(limit, floor) : next;
+}
+
+/**
+ * The delta one `hazard-limit-modifier` constraint contributes to a company's
+ * move, or `null` when its path condition does not match: a
+ * `perRegionType` modifier counts that region type in `pathRegionTypes`
+ * (null when absent); a `whenDestinationRegionIn` modifier applies once when
+ * `destinationRegion` is listed; a plain modifier always applies its value.
+ */
+export function hazardLimitModifierDelta(
+  kind: HazardLimitModifierKind,
+  pathRegionTypes: readonly RegionType[],
+  destinationRegion: string | undefined,
+): number | null {
+  if (kind.perRegionType !== undefined) {
+    const count = pathRegionTypes.filter(rt => rt === kind.perRegionType).length;
+    return count === 0 ? null : kind.value * count;
+  }
+  if (kind.whenDestinationRegionIn !== undefined) {
+    return destinationRegion !== undefined && kind.whenDestinationRegionIn.includes(destinationRegion) ? kind.value : null;
+  }
+  return kind.value;
+}
+
 /**
  * Compute the live hazard limit for `companyId` from its raw ingredients.
  *
@@ -28,14 +64,11 @@ import type { CardEffect } from '../types/effects.js';
  * (`hazardLimitAtReveal`) and applies every `hazard-limit-modifier` active
  * constraint targeting this company that was added *after* the reveal
  * (constraints present at reveal are already baked into `hazardLimitAtReveal`
- * and listed in `preRevealHazardLimitConstraintIds`). Also applies any
- * `hazard-limit-region-count` constraint added after reveal (e.g. a "Lost in
- * X" hazard event played mid-M/H-phase, tw-51/le-118 and its family: "the
- * hazard limit increases by one for every Border-land in its site path"),
- * counted against `resolvedSitePath` — unlike Fair Sailing's (tw-232)
- * end-of-organization-phase timing, these are played *after* the site path
- * is already resolved, so they are read live here rather than baked into
- * `hazardLimitAtReveal` by `snapshotHazardLimit`. Never returns negative.
+ * and listed in `preRevealHazardLimitConstraintIds`). Path-dependent
+ * modifiers are evaluated by {@link hazardLimitModifierDelta} against
+ * `resolvedSitePath` and `destinationRegion` — e.g. a "Lost in X" hazard event
+ * played mid-M/H-phase (tw-51/le-118: "the hazard limit increases by one for
+ * every Border-land in its site path"). Never returns negative.
  *
  * This structural overload takes only the pieces it needs — the active
  * constraints, the reveal snapshot, and the pre-reveal constraint ids — so the
@@ -51,22 +84,16 @@ export function effectiveHazardLimit(
   companyId: CompanyId,
   resolvedSitePath: readonly RegionType[] = [],
   facingAttackBonus = 0,
+  destinationRegion?: string,
 ): number {
   let limit = hazardLimitAtReveal + facingAttackBonus;
   for (const constraint of activeConstraints) {
+    if (constraint.kind.type !== 'hazard-limit-modifier') continue;
     if (constraint.target.kind !== 'company') continue;
     if (constraint.target.companyId !== companyId) continue;
     if (preRevealHazardLimitConstraintIds.includes(constraint.id as string)) continue;
-    if (constraint.kind.type === 'hazard-limit-modifier') {
-      limit += constraint.kind.value;
-    } else if (constraint.kind.type === 'hazard-limit-region-count') {
-      const { regionType, perCount, floor } = constraint.kind;
-      const count = resolvedSitePath.filter(rt => rt === regionType).length;
-      if (count === 0) continue;
-      let next = limit + perCount * count;
-      if (perCount < 0 && next < floor) next = Math.min(limit, floor);
-      limit = next;
-    }
+    const delta = hazardLimitModifierDelta(constraint.kind, resolvedSitePath, destinationRegion);
+    if (delta !== null) limit = applyFlooredHazardLimitDelta(limit, delta, constraint.kind.floor);
   }
   // Lost in Dark-domains (tw-52): "hazard limit is doubled until the end of
   // the turn" — a multiplier over the limit as computed so far (base plus
@@ -166,6 +193,21 @@ export function extraDrawHazardLimitBonus(
 }
 
 /**
+ * The named region of `company`'s destination site (its static `region`
+ * field, so it reads the same for starter, region and Under-deeps movement),
+ * or undefined for a stationary company. Matched by `whenDestinationRegionIn`
+ * hazard-limit modifiers (Anduin River tw-191: "if the site moved to is in one
+ * of the regions listed above").
+ */
+export function destinationRegionName(
+  cardPool: Readonly<Record<string, unknown>>,
+  company: { readonly destinationSite: { readonly definitionId: string } | null } | undefined,
+): string | undefined {
+  const site = company?.destinationSite;
+  return site ? (cardPool[site.definitionId] as { region?: string } | undefined)?.region : undefined;
+}
+
+/**
  * The live hazard limit for `companyId` in the current M/H phase.
  *
  * Thin server-side wrapper over {@link effectiveHazardLimit} that reads the
@@ -192,6 +234,10 @@ export function currentHazardLimit(
       state.players.flatMap(p => p.cardsInPlay),
       state.cardPool,
       mhState.resourceCardsDrawn ?? 0,
+    ),
+    destinationRegionName(
+      state.cardPool,
+      state.players.flatMap(p => p.companies).find(c => c.id === companyId),
     ),
   );
 }
