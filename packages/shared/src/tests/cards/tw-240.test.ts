@@ -533,7 +533,7 @@ describe('Fellowship (tw-240)', () => {
 
     const aragornId = findCharInstanceId(state, RESOURCE_PLAYER, ARAGORN);
     const bilboId = findCharInstanceId(state, RESOURCE_PLAYER, BILBO);
-    const ropeId = state.players[RESOURCE_PLAYER].characters[aragornId as string].items[0].instanceId;
+    const ropeId = state.players[RESOURCE_PLAYER].characters[aragornId].items[0].instanceId;
     const combat: CombatState = {
       attackSource: { type: 'creature', instanceId: creatureId },
       companyId: P1_COMPANY,

@@ -625,7 +625,7 @@ describe('Swarm of Bats (le-237)', () => {
     // Taking the trophy finishes the combat without resurrecting the event.
     const taken = dispatch(after, viableActions(after, PLAYER_1, 'take-trophy')[0].action);
     expect(taken.combat).toBeNull();
-    expect(taken.players[RESOURCE_PLAYER].characters[gorbagId as string].trophies?.map(c => c.instanceId)).toEqual([creatureId]);
+    expect(taken.players[RESOURCE_PLAYER].characters[gorbagId].trophies?.map(c => c.instanceId)).toEqual([creatureId]);
     expect(taken.players[RESOURCE_PLAYER].cardsInPlay.some(c => c.instanceId === swarmId)).toBe(false);
   });
 });
