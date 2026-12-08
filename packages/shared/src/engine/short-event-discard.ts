@@ -26,7 +26,7 @@ import { logDetail } from './legal-actions/log.js';
 import { addConstraint, enqueueCorruptionCheck } from './pending.js';
 import { applyMove, dropConstraintsSourcedBy, findMoveEffectByShape } from './reducer-move.js';
 import type { ReducerResult } from './reducer-utils.js';
-import { discardEventCard, defById, findAttachment, getCardEffects, matchesDefinition, toCardInstance, updateAttachment, updateCharacter, updatePlayer, findCardEffect } from './reducer-utils.js';
+import { discardEventCard, defById, findAttachment, getCardEffects, matchesDefinition, toCardInstance, updateAttachment, updateCharacter, updatePlayer, findCardEffect, setSiteStatusEverywhere } from './reducer-utils.js';
 import { buildInPlayNames } from './recompute-derived.js';
 import { recordAttackChanges } from './attack-log.js';
 import type { AttackChangeSource } from './attack-log.js';
@@ -418,17 +418,8 @@ export function applyShortEventUntapTarget(
   if (untap.target === 'site') {
     const site = state.players.flatMap(p => p.companies).find(c => c.currentSite?.instanceId === targetInstanceId)?.currentSite;
     if (!site) return { state, error: `${def.name}: target site ${targetInstanceId as string} is not any company's current site` };
-    let found = false;
-    const players = state.players.map(p => ({
-      ...p,
-      companies: p.companies.map(c => {
-        if (found || c.currentSite?.instanceId !== targetInstanceId) return c;
-        found = true;
-        return { ...c, currentSite: { ...c.currentSite, status: CardStatus.Untapped } };
-      }),
-    })) as unknown as typeof state.players;
-    logDetail(`${def.name}: untapping site ${defById(state, site.definitionId)?.name ?? '?'}`);
-    newState = { ...state, players };
+    logDetail(`${def.name}: untapping site ${defById(state, site.definitionId)?.name ?? '?'} (every company standing on it)`);
+    newState = setSiteStatusEverywhere(state, targetInstanceId, CardStatus.Untapped);
   } else {
     const playerIndex = getPlayerIndex(state, actor);
     const updated = updateAttachment(state.players[playerIndex], 'items', targetInstanceId, item => ({ ...item, status: CardStatus.Untapped }));
