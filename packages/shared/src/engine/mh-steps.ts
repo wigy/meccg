@@ -1273,8 +1273,14 @@ export function snapshotHazardLimit(
 
   // Named-region crossing (Belegaer td-100, Forod td-117, Harad td-121, Rhûn
   // td-147): "the hazard limit is decreased by two to a minimum of two" — the
-  // delta/floor are data on the granting card.
-  if (company.specialMovement && company.crossingHazardLimitDelta !== undefined) {
+  // delta/floor are data on the granting card. Only a move actually declared
+  // as Special uses the crossing: a company holding special movement whose
+  // pre-planned move touches an Under-deeps site falls back to Under-deeps
+  // movement (legal-actions/movement-hazard.ts) and keeps its normal limit.
+  if (company.crossingHazardLimitDelta !== undefined && movementType !== MovementType.Special) {
+    logDetail(`Named-region-crossing hazard-limit delta ${company.crossingHazardLimitDelta} skipped — movement declared as ${movementType ?? 'none'}, not special`);
+  }
+  if (company.specialMovement && company.crossingHazardLimitDelta !== undefined && movementType === MovementType.Special) {
     const prev = limit;
     const floor = company.crossingHazardLimitFloor ?? 0;
     limit = Math.max(floor, limit + company.crossingHazardLimitDelta);

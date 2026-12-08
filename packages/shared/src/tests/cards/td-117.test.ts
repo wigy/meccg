@@ -189,13 +189,13 @@ describe('Forod (td-117)', () => {
     expect(viableActions(afterPlay, PLAYER_1, 'plan-movement')).toHaveLength(0);
   });
 
-  test('a move to an Under-deeps site planned before the crossing was granted still declares Under-deeps movement, not Special', () => {
+  test('a move to an Under-deeps site planned before the crossing was granted still declares Under-deeps movement, not Special, and keeps its full hazard limit', () => {
     const base = buildTestState({
       activePlayer: PLAYER_1,
       phase: Phase.Organization,
       players: [
-        { id: PLAYER_1, alignment: Alignment.Wizard, companies: [{ site: CARN_DUM, characters: [ARAGORN], destinationSite: THE_IRON_DEEPS }], hand: [FOROD], siteDeck: [] },
-        { id: PLAYER_2, alignment: Alignment.Wizard, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand: [], siteDeck: [] },
+        { id: PLAYER_1, alignment: Alignment.Wizard, companies: [{ site: CARN_DUM, characters: [ARAGORN, LEGOLAS, GIMLI, FARAMIR, EOWYN], destinationSite: THE_IRON_DEEPS }], hand: [FOROD], siteDeck: [] },
+        { id: PLAYER_2, alignment: Alignment.Wizard, companies: [{ site: LORIEN, characters: [] }], hand: [], siteDeck: [] },
       ],
     });
     const afterPlay = dispatch(base, {
@@ -210,9 +210,13 @@ describe('Forod (td-117)', () => {
       ...afterPlay,
       phaseState: makeMHState({ step: 'reveal-new-site', activeCompanyIndex: 0 }),
     };
-    const movementTypes = viableActions(revealState, PLAYER_1, 'declare-path')
-      .map(ea => (ea.action as DeclarePathAction).movementType);
-    expect(movementTypes).toEqual(['under-deeps']);
+    const declareActions = viableActions(revealState, PLAYER_1, 'declare-path')
+      .map(ea => ea.action as DeclarePathAction);
+    expect(declareActions.map(a => a.movementType)).toEqual(['under-deeps']);
+
+    // The crossing is not used, so its -2 does not apply: company of 5 → hazard limit 5, not 3.
+    const afterDeclare = dispatch(revealState, declareActions[0]);
+    expect((afterDeclare.phaseState as MovementHazardPhaseState).hazardLimitAtReveal).toBe(5);
   });
 
   test('declared path is Special with the site path treated as three wilderness regions, and the hazard limit drops by 2', () => {
