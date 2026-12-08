@@ -11796,7 +11796,7 @@ the constraint imposes nothing — unless every gate that is set holds:
 
 | Card | Gates |
 |------|-------|
-| *Secret Passage* tw-325 | none (any destination; a difference from le-181 enshrined by the dm-98 test) |
+| *Secret Passage* tw-325 | `requiresDestinationSiteType: "ruins-and-lairs"` |
 | *Down Down to Goblin-town* le-181 | `requiresDestinationSiteType: "ruins-and-lairs"` |
 | *Elf-path* td-111 | `maxPathRegions: 2`, `excludePathRegionTypes: ["dark", "shadow"]` |
 

@@ -4290,6 +4290,7 @@
         "apply": {
           "type": "add-constraint",
           "constraint": "only-creatures-keyed-to-site",
+          "requiresDestinationSiteType": "ruins-and-lairs",
           "scope": "turn"
         },
         "target": "target-company"

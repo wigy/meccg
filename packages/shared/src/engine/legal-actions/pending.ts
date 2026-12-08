@@ -2436,7 +2436,7 @@ function applyOnlyRevealedHazardsOnCompany(
  * categories and plays against other companies are unaffected.
  *
  * The constraint's optional gates turn the restriction off entirely unless
- * they all hold: `requiresDestinationSiteType` (le-181: the company moves to
+ * they all hold: `requiresDestinationSiteType` (tw-325, le-181: the company moves to
  * a Ruins & Lairs), `maxPathRegions` (td-111: the resolved site path has one
  * to that many regions) and `excludePathRegionTypes` (td-111: the path has no
  * Dark-domains or Shadow-lands). Destination and path are read from the M/H

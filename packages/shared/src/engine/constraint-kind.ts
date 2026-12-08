@@ -156,7 +156,7 @@ export function buildConstraintKind(
       return { type: constraintKind, ...(required ? { requiresDestinationSiteType: required } : {}) };
     }
     case 'only-creatures-keyed-to-site': {
-      // Secret Passage (ungated), Down Down to Goblin-town (destination gate),
+      // Secret Passage and Down Down to Goblin-town (destination gate),
       // Elf-path (path gates): gates are evaluated when hazard plays are
       // computed, since the card is played before the move resolves.
       const required = apply.requiresDestinationSiteType as SiteType | undefined;
