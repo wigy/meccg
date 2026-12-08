@@ -14154,7 +14154,8 @@ export interface AgentInfluenceBoostEffect extends EffectBase {
  * the agent, or an ally is playable at one of the agent's home sites), on
  * top of which this card layers {@link attemptBonus} (or
  * {@link diplomatAttemptBonus}) plus {@link homeSiteBonus} under that same
- * shared-home-site condition.
+ * shared-home-site condition. The card names no location, so the rule-10.14
+ * default applies: the agent must be at the target company's site.
  */
 export interface AgentTapOpponentInfluenceEffect extends EffectBase {
   readonly type: 'agent-tap-opponent-influence';
