@@ -4278,6 +4278,171 @@ export function withdrawAgentTargetActions(
 }
 
 /**
+ * Gates every resource short-event enumerator applies before looking at the
+ * card's `play-window` (shared by {@link playResourceShortEventActions} and
+ * `heroResourceShortEventActions` in `long-event.ts`):
+ *
+ * - cards whose only effect is resolved by a dedicated action are skipped
+ *   silently: character recruitment (A Chance Meeting tw-188 — rule 5.1, via
+ *   `recruitViaEventActions`), Burglary (td-103, via `declare-burglary`) and
+ *   extra movement/hazard phase grants (Forced March le-185, Bridge tw-202 —
+ *   gated by `extraMHPhaseResourceActions`). Offering them here would discard
+ *   the card for no effect or bypass their window check;
+ * - non-short events are skipped, except a "Permanent-event/Short-event" card
+ *   (Great Army of the North ba-38) whose short-event reshuffle mode is
+ *   playable only while the discard pile holds a matching card.
+ *
+ * Returns the actions to emit for the card (empty = skip silently) when a
+ * gate decided it, or `null` when the caller should keep evaluating it.
+ */
+export function shortEventEntryGate(
+  state: GameState,
+  player: PlayerState,
+  playerId: PlayerId,
+  cardInstanceId: CardInstanceId,
+  def: ResourceEventCard,
+): EvaluatedAction[] | null {
+  if (hasCardEffect(def, 'recruit-character')) return [];
+  if (hasCardEffect(def, 'burglary-attempt')) return [];
+  if (hasCardEffect(def, 'grant-extra-mh-phase')) return [];
+  if (def.eventType === 'short') return null;
+  const altReshuffle = altShortEventReshuffleEffect(def);
+  if (!altReshuffle) return [];
+  if (!playerHasReshuffleMatch(state, player, altReshuffle)) {
+    logDetail(`${def.name}: short-event mode has no matching card in discard — not playable`);
+    return [notPlayable(playerId, cardInstanceId, `${def.name}: nothing to shuffle from your discard pile`)];
+  }
+  logDetail(`${def.name}: playable as alternative short-event (reshuffle from discard)`);
+  return [viableAction({ type: 'play-short-event', player: playerId, cardInstanceId })];
+}
+
+/**
+ * Gates every resource short-event enumerator applies once the card's
+ * `play-window` phase has been accepted:
+ *
+ * - a `play-window` site-type restriction (Lucky Search: Shadow-hold or
+ *   Dark-hold) is enforced against the active company's current site during
+ *   the site phase, once a company is selected (during `select-company` the
+ *   `activeCompanyIndex` still names the previously-handled company);
+ * - a `withdraw-agent` card (Withdrawn to Mordor dm-165) needs a concrete
+ *   target on the action — a face-up agent or an unrevealed on-guard card —
+ *   so it is offered once per target, or marked not-playable without one.
+ *
+ * Returns the actions to emit for the card when a gate decided it, or `null`
+ * when the caller should keep evaluating it.
+ */
+export function shortEventSiteAndAgentGate(
+  state: GameState,
+  player: PlayerState,
+  playerId: PlayerId,
+  cardInstanceId: CardInstanceId,
+  def: ResourceEventCard,
+  currentPhase: string,
+): EvaluatedAction[] | null {
+  const siteTypes = findCardEffect(def, 'play-window')?.siteTypes;
+  if (siteTypes && siteTypes.length > 0 && currentPhase === 'site') {
+    const siteState = state.phaseState as { activeCompanyIndex: number; step: string } | null;
+    if (siteState && siteState.step !== 'select-company') {
+      const site = player.companies[siteState.activeCompanyIndex]?.currentSite;
+      const siteDef = site ? defById(state, site.definitionId) : undefined;
+      if (siteDef && isSiteCard(siteDef) && !siteTypes.includes(siteDef.siteType)) {
+        logDetail(`${def.name}: play-window siteTypes [${siteTypes.join(', ')}] does not include active site type ${siteDef.siteType} (${siteDef.name}) — not playable`);
+        return [notPlayable(playerId, cardInstanceId, `${def.name} can only be played at ${siteTypes.map(s => s.replace(/-/g, ' ')).join(' or ')}`)];
+      }
+    }
+  }
+
+  const withdrawAgentEffect = findCardEffect(def, 'withdraw-agent');
+  if (!withdrawAgentEffect) return null;
+  const targeted = withdrawAgentTargetActions(state, playerId, player, cardInstanceId, withdrawAgentEffect);
+  if (targeted.length > 0) return targeted;
+  logDetail(`${def.name}: no face-up agent${withdrawAgentEffect.alternativeDiscardOnGuard ? ' or on-guard card' : ''} to target — not playable`);
+  return [notPlayable(playerId, cardInstanceId, `${def.name} has no valid target`)];
+}
+
+/**
+ * Effect types that never confer non-combat playability on a short event
+ * that otherwise only acts in combat: they describe how the combat effect
+ * applies (Escape's play-target + set-character-status), gate playing the
+ * card (play-condition — Eye Never Sleeping as-82, Hoarmûrath Unleashed
+ * le-193) or only constrain deck construction (deck-restriction).
+ */
+const COMBAT_SUPPORT_EFFECT_TYPES: ReadonlySet<string> = new Set([
+  ...COMBAT_ONLY_EFFECT_TYPES, 'modify-attack', 'play-target', 'set-character-status', 'play-condition', 'deck-restriction',
+]);
+
+/**
+ * Whether every effect of a short event only acts during combat (e.g.
+ * Concealment's cancel-attack), so the card has no immediate effect outside
+ * an attack. A `move` effect whose `when` gate is unmet counts as absent (The
+ * Cock Crows' Gates-of-Morning discard mode); one whose gate is met is a real
+ * non-combat mode. duplication-limit (The Dwarves Are upon You!, Not Slay
+ * Needlessly) and company-site-phase-do-nothing (Fifteen Birds in Five
+ * Firtrees dm-129) are companions of a combat effect, not independent modes.
+ */
+export function isCombatOnlyShortEvent(def: ResourceEventCard, inPlayNames: readonly string[]): boolean {
+  const effects = getCardEffects(def);
+  const hasCombatEffect = effects.some(
+    e => e.type === 'cancel-attack' || e.type === 'modify-attack' || e.type === 'company-combat-boost',
+  );
+  return effects.length > 0 && effects.every(e => {
+    if (COMBAT_SUPPORT_EFFECT_TYPES.has(e.type)) return true;
+    if (e.type === 'duplication-limit' && (e.scope === 'attack' || hasCombatEffect)) return true;
+    if (e.type === 'move' && e.when && !matchesCondition(e.when, { inPlay: inPlayNames })) return true;
+    return hasCombatEffect && e.type === 'company-site-phase-do-nothing';
+  });
+}
+
+/**
+ * Gates every resource short-event enumerator applies after its own
+ * targeting gates:
+ *
+ * - a combat-only short event ({@link isCombatOnlyShortEvent}) is never
+ *   offered here; outside combat it is marked not-playable when
+ *   `reportCombatOnly` is set, while during an attack the dedicated combat
+ *   generators (e.g. `cancelAttackActions`) are the authority — they know the
+ *   attack's keying and the defending company (Crept Along Cleverly wh-43:
+ *   "Ranger only"), so saying "only during combat" would mislead;
+ * - a resource-side `call-council` (Sudden Call le-235) is playable only when
+ *   the caller meets the end-of-game conditions (CoE 10.2) and nobody has
+ *   called the endgame yet.
+ *
+ * Returns the actions to emit for the card (empty = skip silently) when a
+ * gate decided it, or `null` when the caller should keep evaluating it.
+ */
+export function shortEventCombatAndCouncilGate(
+  state: GameState,
+  player: PlayerState,
+  playerId: PlayerId,
+  cardInstanceId: CardInstanceId,
+  def: ResourceEventCard,
+  inPlayNames: readonly string[],
+  reportCombatOnly: boolean,
+): EvaluatedAction[] | null {
+  if (isCombatOnlyShortEvent(def, inPlayNames)) {
+    if (state.combat) {
+      logDetail(`${def.name}: combat-only short-event, deferring to combat-specific legal actions (already in combat)`);
+      return [];
+    }
+    logDetail(`${def.name}: combat-only short-event, not playable outside combat`);
+    return reportCombatOnly ? [notPlayable(playerId, cardInstanceId, `${def.name} can only be played during combat`)] : [];
+  }
+
+  const callsCouncil = getCardEffects(def).some(e => e.type === 'call-council' && e.lastTurnFor === 'opponent');
+  if (!callsCouncil) return null;
+  if (!canCallEndgameNow(player, state.gameLength ?? 'short')) {
+    logDetail(`${def.name}: caller has not met end-of-game conditions`);
+    return [notPlayable(playerId, cardInstanceId, `${def.name}: end-of-game conditions not met`)];
+  }
+  if (player.freeCouncilCalled || state.lastTurnFor !== null) {
+    logDetail(`${def.name}: endgame already called`);
+    return [notPlayable(playerId, cardInstanceId, `${def.name}: endgame already called`)];
+  }
+  logDetail(`Resource short-event "${def.name}" playable — caller meets end-of-game conditions`);
+  return [viableAction({ type: 'play-short-event', player: playerId, cardInstanceId })];
+}
+
+/**
  * Evaluates hero-resource short-event cards in the active player's hand for
  * play in the given phase (CoE rule 2.1.1: resource short-events are legal
  * during any phase of the resource player's turn unless restricted by a
@@ -4309,42 +4474,9 @@ export function playResourceShortEventActions(
     const def = defById(state, handCard.definitionId);
     if (!isResourceEventCard(def)) continue;
     if (alreadyEvaluated.has(handCard.instanceId as string)) continue;
-    // Character-recruitment events (A Chance Meeting tw-188, We Have Come to
-    // Kill le-252): rule 5.1 — "Short-events can only be played if they would
-    // have an immediate effect on the game other than the play of the card
-    // itself". These cards' only effect is `recruit-character`, resolved
-    // exclusively via `recruitViaEventActions`'s paired `play-character`
-    // action. Falling through to the generic handling below would offer a
-    // bare no-op `play-short-event` (no recruit target) that discards the
-    // card for zero effect.
-    if (hasCardEffect(def, 'recruit-character')) continue;
-    // Burglary (td-103): its only effect is `burglary-attempt`, resolved
-    // exclusively via the dedicated `declare-burglary` action offered during
-    // the site phase's `automatic-attacks` step (see
-    // `automaticAttacksActions` in legal-actions/site.ts). Falling through to
-    // the generic handling below would offer a bare no-op `play-short-event`
-    // that silently discards the card for zero effect.
-    if (hasCardEffect(def, 'burglary-attempt')) continue;
-    // "Permanent-event/Short-event" card (Great Army of the North ba-38): admit
-    // its alternative short-event reshuffle mode during the organization phase
-    // (its permanent-event mode is offered separately by playPermanentEventActions).
-    const altReshuffle = altShortEventReshuffleEffect(def);
-    if (def.eventType !== 'short' && !altReshuffle) continue;
-    // grant-extra-mh-phase resources (World Gnawed by the Nameless as-110,
-    // Forced March le-185, Bridge tw-202, Leg It Double Quick le-202) are
-    // emitted by the movement/hazard-specific `extraMHPhaseResourceActions`,
-    // which enforces the "movement/hazard phase, on a company moving to the
-    // qualifying site" window. Skip them in this generic short-event path so
-    // they aren't offered ungated during the organization or site phase.
-    if ((def.effects ?? []).some(e => e.type === 'grant-extra-mh-phase')) continue;
-    if (def.eventType !== 'short' && altReshuffle) {
-      if (!playerHasReshuffleMatch(state, player, altReshuffle)) {
-        logDetail(`${def.name}: short-event mode has no matching card in discard — not playable`);
-        actions.push(notPlayable(playerId, handCard.instanceId, `${def.name}: nothing to shuffle from your discard pile`));
-        continue;
-      }
-      logDetail(`${def.name}: playable as alternative short-event (reshuffle from discard)`);
-      actions.push(viableAction({ type: 'play-short-event', player: playerId, cardInstanceId: handCard.instanceId }));
+    const entry = shortEventEntryGate(state, player, playerId, handCard.instanceId, def);
+    if (entry) {
+      actions.push(...entry);
       continue;
     }
     const playWindow = findCardEffect(def, 'play-window');
@@ -4356,43 +4488,9 @@ export function playResourceShortEventActions(
     // `phase` it carries gates only the opponent's-turn offering, which only
     // the any-phase emitter (`heroResourceShortEventActions`) makes.
     if (playWindow && !playWindow.crossTurn && playWindow.phase !== currentPhase) continue;
-    // When play-window declares a site-type restriction (e.g. Lucky Search
-    // requires shadow-hold or dark-hold), enforce it against the active
-    // company's current site. Only applies during the site phase after a
-    // company has been selected (activeCompanyIndex is valid outside of the
-    // select-company step).
-    if (playWindow?.siteTypes && playWindow.siteTypes.length > 0 && currentPhase === 'site') {
-      const siteState = state.phaseState as { activeCompanyIndex: number; step: string } | null;
-      if (siteState && siteState.step !== 'select-company') {
-        const activePlayer = activePlayerState(state);
-        const activeCompany = activePlayer?.companies[siteState.activeCompanyIndex];
-        const siteDef = activeCompany?.currentSite
-          ? defById(state, activeCompany.currentSite.definitionId)
-          : undefined;
-        if (siteDef && isSiteCard(siteDef) && !playWindow.siteTypes.includes(siteDef.siteType)) {
-          logDetail(`${def.name}: play-window siteTypes [${playWindow.siteTypes.join(', ')}] does not include active site type ${siteDef.siteType} — not playable`);
-          actions.push(notPlayable(playerId, handCard.instanceId, `${def.name} can only be played at ${playWindow.siteTypes.map((s: string) => s.replace(/-/g, ' ')).join(' or ')}`));
-          continue;
-        }
-      }
-    }
-    // Withdrawn to Mordor (dm-165): a `withdraw-agent` short event targets an
-    // opponent's face-up agent (removed by mind) or, in its alternative mode,
-    // discards one of the player's unrevealed on-guard cards. Enumerate one
-    // action per eligible target; mark not-playable when neither exists.
-    const withdrawAgentEffect = def.effects?.find(
-      (e): e is WithdrawAgentEffect => e.type === 'withdraw-agent',
-    );
-    if (withdrawAgentEffect) {
-      const targeted = withdrawAgentTargetActions(
-        state, playerId, player, handCard.instanceId, withdrawAgentEffect,
-      );
-      if (targeted.length === 0) {
-        logDetail(`${def.name}: no face-up agent${withdrawAgentEffect.alternativeDiscardOnGuard ? ' or on-guard card' : ''} to target — not playable`);
-        actions.push(notPlayable(playerId, handCard.instanceId, `${def.name} has no valid target`));
-      } else {
-        actions.push(...targeted);
-      }
+    const siteOrAgent = shortEventSiteAndAgentGate(state, player, playerId, handCard.instanceId, def, currentPhase);
+    if (siteOrAgent) {
+      actions.push(...siteOrAgent);
       continue;
     }
 
@@ -4590,67 +4688,13 @@ export function playResourceShortEventActions(
       continue;
     }
 
-    // Skip short events whose effects are only usable during combat
-    // (e.g. Concealment's cancel-attack). These require an active attack.
-    // Supporting effects like play-target and set-character-status do not
-    // confer non-combat playability on their own — they merely describe how
-    // the combat effect is applied (e.g. Escape: pick a character, cancel the
-    // attack, wound them via set-character-status{inverted}). A move
-    // (discard-in-play) effect whose `when` gate IS currently met represents a
-    // genuine non-combat mode and does allow the card to be played outside
-    // combat (e.g. The Cock Crows' GoM discard mode). A play-option effect
-    // with a met `when` also represents a non-combat mode (e.g. Many Turns
-    // and Doublings' hazard-limit reduction).
-    // play-condition is a gate on playing the card, never an independent
-    // effect — a gated combat-only card (Eye Never Sleeping as-82: "Playable
-    // if you are Sauron. Cancel one hazard creature attack.") stays
-    // combat-only. deck-restriction is a deck-construction-only marker (e.g.
-    // "excluded-from-deck") with no runtime effect, so it never confers
-    // non-combat playability either.
-    const combatSupportTypes = new Set([...COMBAT_ONLY_EFFECT_TYPES, 'modify-attack', 'play-target', 'set-character-status', 'play-condition', 'deck-restriction']);
-    const hasEffects = def.effects && def.effects.length > 0;
-    const hasCombatEffect = hasEffects && def.effects.some(
-      e => e.type === 'cancel-attack' || e.type === 'modify-attack' || e.type === 'company-combat-boost',
+    // Combat-only cards (offered by the combat generators; the caller's
+    // catch-all marks them not-playable) and Sudden Call (le-235).
+    const combatOrCouncil = shortEventCombatAndCouncilGate(
+      state, player, playerId, handCard.instanceId, def, inPlayNames, false,
     );
-    const allCombatOnly = hasEffects && def.effects.every(e => {
-      if (combatSupportTypes.has(e.type)) return true;
-      if (e.type === 'duplication-limit' && (e as { scope?: string }).scope === 'attack') return true;
-      // A turn/company/character-scoped duplication-limit is also a
-      // companion when the card's primary effect is combat-only.
-      if (hasCombatEffect && e.type === 'duplication-limit') return true;
-      if (e.type === 'move' && e.when && !matchesCondition(e.when, { inPlay: inPlayNames })) return true;
-      // company-site-phase-do-nothing is a downside companion to a
-      // cancel-attack effect (Fifteen Birds in Five Firtrees dm-129), not an
-      // independent non-combat mode.
-      if (hasCombatEffect && e.type === 'company-site-phase-do-nothing') return true;
-      return false;
-    });
-    if (allCombatOnly) {
-      logDetail(`${def.name}: combat-only short-event, not playable outside combat`);
-      continue;
-    }
-
-    // Resource-side `call-council` (e.g. Sudden Call, le-235): the caller
-    // must meet endgame conditions (CoE rule 10.2) and must not have already
-    // called. Without this gate a Ringwraith/Balrog player could end the
-    // game via Sudden Call without having exhausted their play deck or met
-    // the marshalling-point threshold.
-    const resourceCallCouncil = def.effects?.find(
-      (e): e is import('../../index.js').CallCouncilEffect => e.type === 'call-council' && e.lastTurnFor === 'opponent',
-    );
-    if (resourceCallCouncil) {
-      if (!canCallEndgameNow(player, state.gameLength ?? 'short')) {
-        logDetail(`${def.name}: caller has not met end-of-game conditions`);
-        actions.push(notPlayable(playerId, handCard.instanceId, `${def.name}: end-of-game conditions not met`));
-        continue;
-      }
-      if (player.freeCouncilCalled || state.lastTurnFor !== null) {
-        logDetail(`${def.name}: endgame already called`);
-        actions.push(notPlayable(playerId, handCard.instanceId, `${def.name}: endgame already called`));
-        continue;
-      }
-      logDetail(`Resource short-event "${def.name}" playable — caller meets end-of-game conditions`);
-      actions.push(viableAction({ type: 'play-short-event', player: playerId, cardInstanceId: handCard.instanceId }));
+    if (combatOrCouncil) {
+      actions.push(...combatOrCouncil);
       continue;
     }
 
