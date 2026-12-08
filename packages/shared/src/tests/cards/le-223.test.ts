@@ -53,7 +53,7 @@ import {
   viableActions, actionAs, findCharInstanceId, setCharStatus, expectCharStatus,
   expectInDiscardPile, pool, MINION_RESOURCES_30, HAZARD_CREATURES_12,
   MINAS_TIRITH,
-  PLAYER_1, PLAYER_2, RESOURCE_PLAYER,
+  PLAYER_1, PLAYER_2, RESOURCE_PLAYER, lockCharacterUntap,
 } from '../test-helpers.js';
 import { validateDeck } from '../../index.js';
 import type {
@@ -70,6 +70,7 @@ const FELL_RIDER = 'le-183' as CardDefinitionId;    // mode card
 const HERALDED_LORD = 'le-190' as CardDefinitionId; // mode card
 const BLACK_MACE = 'le-299' as CardDefinitionId;    // minion-resource-item (non-mode)
 const VARIAG_CAMP = 'le-411' as CardDefinitionId;   // minion border-hold
+const TO_SATISFY_THE_QUESTIONER = 'le-246' as CardDefinitionId; // "may not untap until this card is stored"
 
 /** A Ringwraith organization-phase state with configurable piles. */
 function buildRingwraithOrg(p1: {
@@ -230,6 +231,16 @@ describe('The Ring Leaves Its Mark (le-223)', () => {
     expect(next.players[RESOURCE_PLAYER].hand).toHaveLength(0);
     // The roll is surfaced to clients as a dice-roll effect.
     expect(result.effects?.some(e => e.effect === 'dice-roll')).toBe(true);
+  });
+
+  test('mode 2 success leaves a Ringwraith whose untap is locked (To Satisfy the Questioner) tapped', () => {
+    const tapped = setCharStatus(buildRingwraithOrg({}), RESOURCE_PLAYER, KHAMUL, CardStatus.Tapped);
+    const state = lockCharacterUntap(tapped, RESOURCE_PLAYER, KHAMUL, TO_SATISFY_THE_QUESTIONER);
+    const action = untapActions(state)[0];
+
+    const next = dispatch({ ...state, cheatRollTotal: 7 }, action);
+
+    expectCharStatus(next, RESOURCE_PLAYER, KHAMUL, CardStatus.Tapped);
   });
 
   test('mode 2 roll of 6 or less leaves the Ringwraith tapped and discards the event', () => {

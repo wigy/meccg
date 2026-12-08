@@ -373,20 +373,15 @@ function resolveShortEventRollUntap(
   logDetail(`${def.name}: ${player.name} rolls ${roll.die1} + ${roll.die2} = ${total} vs threshold ${apply.threshold} — ${success ? 'success' : 'failure'} (untap ${targetName})`);
   const rollEffect = diceRollEffect(player.name, roll, `${def.name}: untap ${targetName}`);
 
-  let newCharacters = player.characters;
   const branch = success ? apply.onSuccess : apply.onFailure;
-  if (branch && branch.type === 'set-character-status' && branch.status !== undefined) {
-    const statusEnum = cardStatusFromName(branch.status);
-    logDetail(`${def.name}: ${targetName} → status ${branch.status}`);
-    newCharacters = { ...newCharacters, [targetId as string]: { ...targetChar, status: statusEnum } };
-  }
-
-  const finalState = updatePlayer({ ...state, rng, cheatRollTotal }, playerIndex, p => ({
+  let finalState = updatePlayer({ ...state, rng, cheatRollTotal }, playerIndex, p => ({
     ...p,
     hand: newHand,
-    characters: newCharacters,
     discardPile: [...p.discardPile, handCard],
   }));
+  if (branch && branch.type === 'set-character-status' && branch.status !== undefined) {
+    finalState = applyCharacterStatusChange(finalState, targetId, branch.status, { label: def.name });
+  }
   return { state: finalState, effects: [rollEffect] };
 }
 
