@@ -1821,6 +1821,9 @@
       {
         "type": "hand-size-modifier",
         "value": 1
+      },
+      {
+        "type": "reveal-opponent-discard-top"
       }
     ],
     "certified": "2026-05-10"
