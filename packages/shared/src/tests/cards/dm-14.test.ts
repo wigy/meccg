@@ -33,7 +33,8 @@
  * Fixtures: Golodhros (Ringwraith) as the hazard player's agent, opposite a
  * Wizard resource player (cross-alignment penalty -5 throughout). Gorbag
  * (le-11, home Minas Morgul) is the shared-home character target; Bill the
- * Pony (tw-198, mind 1, no homesite) is the plain ally target; Orcs of
+ * Pony (tw-198, mind 1, playable at Bree / Bag End) is the plain ally target and
+ * Creature of an Older World (as-73, playable at Barad-dûr) the at-home one; Orcs of
  * Gorgoroth (le-275, playable at Barad-dûr — one of Golodhros's home sites)
  * is the at-home faction target, Men of Anórien (tw-277, playable at Minas
  * Tirith, influence 8) the away-from-home one.
@@ -58,7 +59,8 @@ import type {
 const GOLODHROS = 'dm-14' as CardDefinitionId;
 const GORBAG = 'le-11' as CardDefinitionId;                 // home Minas Morgul (shared with Golodhros)
 const BILL_THE_PONY = 'tw-198' as CardDefinitionId;         // hero ally, mind 1, no homesite
-const ORCS_OF_GORGOROTH = 'le-275' as CardDefinitionId;     // faction playable at Barad-dûr, influence 9
+const CREATURE_OF_AN_OLDER_WORLD = 'as-73' as CardDefinitionId; // ally, mind 3, playable at Barad-dûr
+const ORCS_OF_GORGOROTH ='le-275' as CardDefinitionId;     // faction playable at Barad-dûr, influence 9
 const MINAS_MORGUL_SITE = 'le-390' as CardDefinitionId;     // minion site, Golodhros home #1
 const BARAD_DUR_SITE = 'le-352' as CardDefinitionId;        // minion site, Golodhros home #3
 const MINAS_TIRITH_MINION_SITE = 'le-391' as CardDefinitionId; // minion "Minas Tirith", not a Golodhros home
@@ -236,6 +238,27 @@ describe('Golodhros (dm-14)', () => {
     const attempt = queuedAttempt(after)!;
     expect(attempt.targetKind).toBe('ally');
     expect(attempt.targetMind).toBe(1);
+  });
+
+  test('ally playable at a Golodhros home site: mind treated as 0, +2 roll', () => {
+    // Allies carry no printed home site; an ally "shares a home site" with
+    // the agent (rule 10.14) when it is playable at one of the agent's homes.
+    // Creature of an Older World is playable at Barad-dûr.
+    let state = baseState({
+      agentSite: BARAD_DUR_SITE,
+      companyCharacters: [ARAGORN],
+      destinationSite: 'Barad-dûr',
+    });
+    state = attachAllyToChar(state, RESOURCE_PLAYER, ARAGORN, CREATURE_OF_AN_OLDER_WORLD);
+
+    const actions = influenceAction(state, 'ally');
+    expect(actions).toHaveLength(1);
+
+    const after = dispatch({ ...state, cheatRollTotal: 5 }, actions[0].action);
+    const attempt = queuedAttempt(after)!;
+    expect(attempt.targetKind).toBe('ally');
+    expect(attempt.targetMind).toBe(0);   // printed mind 3, zeroed
+    expect(attempt.attackerRoll).toBe(7); // 5 + 2 rule-10.14 roll bonus
   });
 
   // ─── Faction target ─────────────────────────────────────────────────────

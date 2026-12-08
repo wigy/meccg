@@ -69,6 +69,7 @@ const LOBELIA = 'dm-28' as CardDefinitionId;              // agent w/ native age
 const BARD_BOWMAN = 'tw-124' as CardDefinitionId;         // hero character, mind 2, home Lake-town (shares w/ Gergeli)
 const ELLADAN = 'tw-143' as CardDefinitionId;             // hero character, mind 4, home Rivendell (no overlap)
 const NOBLE_HOUND = 'dm-179' as CardDefinitionId;         // hero ally, mind 1
+const BILL_THE_PONY = 'tw-198' as CardDefinitionId;       // hero ally, mind 1, playable at Bree / Bag End
 const MEN_OF_DORWINION = 'tw-278' as CardDefinitionId;    // hero faction @ Shrel-Kain
 const MEN_OF_ANORIEN = 'tw-277' as CardDefinitionId;      // hero faction @ Minas Tirith, influence 8
 const RANGERS_OF_THE_NORTH = 'tw-311' as CardDefinitionId; // hero faction @ Bree
@@ -250,6 +251,21 @@ describe('Good Sense Revolts (dm-61)', () => {
     expect(attempt.boostModifier).toBe(4);
     expect(attempt.targetMind).toBe(1); // Noble Hound's mind, not zeroed
     expect(attempt.targetKind).toBe('ally');
+  });
+
+  test('ally target playable at the agent home site: +8 bonus, mind zeroed, +2 roll', () => {
+    // Lobelia's homes are Bag End and Bree; Bill the Pony is playable at both.
+    let state = baseState({ agent: LOBELIA, agentSite: AS_LORIEN });
+    state = attachAllyToChar(state, RESOURCE_PLAYER, BARD_BOWMAN, BILL_THE_PONY);
+    const plays = viableActions(state, PLAYER_2, 'play-hazard').map(p => p.action as PlayHazardAction);
+    const action = plays.find(a => a.targetAllyId)!;
+    expect(action).toBeDefined();
+    const attempt = queuedAttempt(dispatch({ ...state, cheatRollTotal: 7 }, action))!;
+    expect(attempt).toBeDefined();
+    expect(attempt.targetKind).toBe('ally');
+    expect(attempt.boostModifier).toBe(8);
+    expect(attempt.targetMind).toBe(0);   // rule 10.14: playable at agent's home → mind 0
+    expect(attempt.attackerRoll).toBe(9); // 7 + 2 (rule-10.14 roll bonus)
   });
 
   // ─── Faction target ─────────────────────────────────────────────────────

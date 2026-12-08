@@ -511,9 +511,10 @@ export function handleAgentInfluenceAttempt(
         targetMind = allyEffectiveMind(state, allyInst, findCharacterCompany(resourcePlayer.companies, oppCharId));
         controllerDI = controllerUnusedDI(oppCharId);
 
-        // Rule 10.14: shared home site → mind = 0, +2 roll
-        const allyHomesites = parseHomesiteNames((allyDef as { homesite?: string }).homesite ?? '');
-        const sharesHome = allyHomesites.some(h => homesiteNames.includes(h));
+        // Rule 10.14: shared home site → mind = 0, +2 roll. Allies carry no
+        // printed home site; an ally's home is where it is playable.
+        const allyPlayableAt = allyDef && isAllyCard(allyDef) ? allyDef.playableAt ?? [] : [];
+        const sharesHome = allyPlayableAt.some(e => 'site' in e && homesiteNames.includes(e.site));
         if (sharesHome) {
           targetMind = 0;
           rollBonus += 2;
@@ -1215,8 +1216,9 @@ export function handleAgentTapMultiInfluence(
       targetMind = allyEffectiveMind(state, allyInst, findCharacterCompany(resourcePlayer.companies, oppCharId));
       controllerDI = controllerUnusedDI(oppCharId);
 
-      const allyHomesites = parseHomesiteNames((allyDef as { homesite?: string }).homesite ?? '');
-      if (allyHomesites.some(h => homesiteNames.includes(h))) {
+      // "+8 if ally ... is playable at agent's home site".
+      const allyPlayableAt = allyDef && isAllyCard(allyDef) ? allyDef.playableAt ?? [] : [];
+      if (allyPlayableAt.some(e => 'site' in e && homesiteNames.includes(e.site))) {
         targetMind = 0;
         rollBonus += 2;
         atHomeBonusTarget = true;
