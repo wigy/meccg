@@ -19,7 +19,7 @@
  * See `docs/card-effects-dsl.md` for the full design document with examples.
  */
 
-import type { CardDefinitionId, CompanyId, Keyword, MarshallingCategory, PlayerId, Race, RegionType, SiteType, Skill } from './common.js';
+import type { CardDefinitionId, CardInstanceId, CompanyId, Keyword, MarshallingCategory, PlayerId, Race, RegionType, SiteType, Skill } from './common.js';
 import type { SiteRuleEffect } from './effects/site-rules.js';
 import type { AutomaticAttack, PlayableResourceType } from './cards-sites.js';
 
@@ -2461,6 +2461,10 @@ export type TriggeredActionType =
   | 'lock-company-movement'
   | 'split-into-own-company'
   | 'cancel-current-attack'
+  | 'reduce-hazard-limit'
+  | 'skip-automatic-attacks'
+  | 'face-automatic-attacks-alone'
+  | 'split-to-site-of-origin'
   | 'traitor-attack'
   | 'site-entry-attack'
   | 'win-condition-roll'
@@ -4170,6 +4174,58 @@ export interface SplitIntoOwnCompanyAction extends TriggeredActionBase {
 }
 
 /**
+ * `reduce-hazard-limit` — lower the moving company's hazard-limit snapshot
+ * (`hazardLimitAtReveal`, floored at 0) by `amount`; a no-op outside the M/H
+ * phase. The `onPass` verb of the Flatter a Foe (td-116) flattery
+ * `dice-check`, after `cancel-current-attack`.
+ */
+export interface ReduceHazardLimitAction extends TriggeredActionBase {
+  readonly type: 'reduce-hazard-limit';
+  /** How much to lower the hazard limit by. */
+  readonly amount: number;
+}
+
+/**
+ * `skip-automatic-attacks` — the active company's automatic-attacks are not
+ * faced this site-phase slot (`SitePhaseState.autoAttacksSkipped`); with
+ * `unlockItemPlay`, an item normally playable at the site may also be played
+ * with `ctx.targetCharacterId` despite the tapped site
+ * (`SitePhaseState.burglaryItemUnlock`). The `onPass` verb of the Burglary
+ * (td-103) `dice-check`; a no-op outside the site phase.
+ */
+export interface SkipAutomaticAttacksAction extends TriggeredActionBase {
+  readonly type: 'skip-automatic-attacks';
+  /** Also unlock one item play with the target character. */
+  readonly unlockItemPlay?: boolean;
+}
+
+/**
+ * `face-automatic-attacks-alone` — `ctx.targetCharacterId` must face all of
+ * the site's automatic-attacks alone, with no combat support from his
+ * company (`SitePhaseState.soloAutoAttackCharacterId`). The `onFail` verb of
+ * the Burglary (td-103) `dice-check`; a no-op outside the site phase.
+ */
+export interface FaceAutomaticAttacksAloneAction extends TriggeredActionBase {
+  readonly type: 'face-automatic-attacks-alone';
+}
+
+/**
+ * `split-to-site-of-origin` — the `onFail` verb of the Seized by Terror
+ * (dm-57/dm-88) mind-roll `dice-check`: `ctx.targetCharacterId` splits off
+ * into a new company at `originSiteInstanceId` (or, if alone, his whole
+ * company stays there) whose site phase is blocked by a
+ * `site-phase-do-nothing` constraint sourced from `sourceDefinitionId`.
+ * Built by the engine at enqueue time (instance-specific fields).
+ */
+export interface SplitToSiteOfOriginAction extends TriggeredActionBase {
+  readonly type: 'split-to-site-of-origin';
+  /** The moving company's site of origin. */
+  readonly originSiteInstanceId: CardInstanceId;
+  /** The hazard card whose roll this is (constraint provenance). */
+  readonly sourceDefinitionId: CardDefinitionId;
+}
+
+/**
  * `cancel-current-attack` — cancel the combat currently in `state.combat`
  * (delegates to the shared `resolveCancelAttackEntry`). Used as the `onPass`
  * verb of a `dice-check` enqueued by a roll-to-cancel ability (Going Ever
@@ -4379,6 +4435,10 @@ export type TriggeredAction =
   | LockCompanyMovementAction
   | SplitIntoOwnCompanyAction
   | CancelCurrentAttackAction
+  | ReduceHazardLimitAction
+  | SkipAutomaticAttacksAction
+  | FaceAutomaticAttacksAloneAction
+  | SplitToSiteOfOriginAction
   | TraitorAttackAction
   | TransferItemFreeAction
   | ReattachToItemAction

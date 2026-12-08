@@ -116,7 +116,7 @@ describe('Burglary (td-103)', () => {
     expect(after.players[0].hand.find(c => c.instanceId === card)).toBeUndefined();
     expect(after.players[0].discardPile.some(c => c.instanceId === card)).toBe(true);
 
-    const pending = after.pendingResolutions.find(r => r.kind.type === 'burglary-attempt');
+    const pending = after.pendingResolutions.find(r => r.kind.type === 'dice-check' && r.kind.rollAction === 'burglary-attempt');
     expect(pending).toBeDefined();
     expect(computeLegalActions(after, PLAYER_1).filter(ea => ea.viable && ea.action.type === 'burglary-attempt')).toHaveLength(1);
   });
@@ -336,7 +336,7 @@ describe('Burglary (td-103)', () => {
     const card = findHandCardId(state, 0, BURGLARY);
 
     const after = dispatch(state, { type: 'declare-burglary', player: PLAYER_1, cardInstanceId: card, characterInstanceId: aragornId });
-    expect(after.pendingResolutions.find(r => r.kind.type === 'burglary-attempt')).toBeDefined();
+    expect(after.pendingResolutions.find(r => r.kind.type === 'dice-check' && r.kind.rollAction === 'burglary-attempt')).toBeDefined();
 
     // Aragorn leaves play while the roll is pending.
     const gone = eliminateCharacter(after, RESOURCE_PLAYER, aragornId, after.players[RESOURCE_PLAYER].characters[aragornId]);

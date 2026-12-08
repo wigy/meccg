@@ -167,7 +167,7 @@ describe('Seized by Terror (dm-88)', () => {
     s = dispatch(s, { type: 'pass-chain-priority', player: PLAYER_2 });
 
     expect(s.pendingResolutions).toHaveLength(1);
-    expect(s.pendingResolutions[0].kind.type).toBe('seized-by-terror-roll');
+    expect(s.pendingResolutions[0].kind.type === 'dice-check' && s.pendingResolutions[0].kind.rollAction).toBe('seized-by-terror-roll');
   });
 
   test('character stays when roll + mind >= 12', () => {
@@ -421,7 +421,7 @@ describe('Seized by Terror (dm-88)', () => {
     });
     s = dispatch(s, { type: 'pass-chain-priority', player: PLAYER_1 });
     s = dispatch(s, { type: 'pass-chain-priority', player: PLAYER_2 });
-    expect(s.pendingResolutions.find(r => r.kind.type === 'seized-by-terror-roll')).toBeDefined();
+    expect(s.pendingResolutions.find(r => r.kind.type === 'dice-check' && r.kind.rollAction === 'seized-by-terror-roll')).toBeDefined();
 
     // Aragorn leaves play while the roll is pending.
     const gone = eliminateCharacter(s, RESOURCE_PLAYER, aragornId, s.players[RESOURCE_PLAYER].characters[aragornId]);
