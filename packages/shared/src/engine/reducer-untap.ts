@@ -882,9 +882,10 @@ function advanceToOrganization(state: GameState): ReducerResult {
   // Enqueue the collected untap-phase-end corruption checks after the scan
   // loop, now that the batch size is known. When more than one check landed
   // in this pass, every entry gets `selectableOrder: true` (mirroring
-  // `applyForceCheckAllInPlay`'s pattern in chain-reducer.ts) so the player
-  // chooses which character checks first — e.g. tapping a character expected
-  // to fail first, freeing up a company-mate to support another check instead.
+  // `force-check-all-in-play` / `enqueueCorruptionChecksAllInPlay` in
+  // reducer-utils.ts) so the player chooses which character checks first —
+  // e.g. tapping a character expected to fail first, freeing up a
+  // company-mate to support another check instead.
   const orderable = untapEndCorruptionChecks.length > 1;
   for (const cc of untapEndCorruptionChecks) {
     advanced = enqueueCorruptionCheck(advanced, {

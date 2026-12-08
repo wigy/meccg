@@ -38,7 +38,7 @@ import { matchesCondition, matchesContext } from '../effects/condition-matcher.j
 import { logDetail } from './legal-actions/log.js';
 import { resolveInstanceId } from '../types/state.js';
 import { enqueueDiscardSubstituteOffer } from './discard-substitute.js';
-import { applyBearerWoundedDiscards, attackSourceCreatureInstanceId, makeCombatState, resolveAttackerChoosesDefenders, cardName, cleanupEmptyCompanies, clonePlayers, companyById, companySubphaseScope, defById, findById, getCardEffects, getOnEventEffects, isSelfDiscardMove, matchesDefinition, partitionLeavingAllies, raceForCardTextFilter, playerHasKillMpExemption, ringwraithReclaimMark, sweepCharacterLeavesCompanyEvents, sweepCompanyMembershipChangedEvents, sweepLeaderLeavesCompanyEvents, toCardInstance, updateCharacter, updatePlayer, findCardEffect } from './reducer-utils.js';
+import { applyBearerWoundedDiscards, attackSourceCreatureInstanceId, makeCombatState, resolveAttackerChoosesDefenders, cardName, cleanupEmptyCompanies, clonePlayers, companyById, companySubphaseScope, defById, findById, getCardEffects, getOnEventEffects, isSelfDiscardMove, matchesDefinition, partitionLeavingAllies, raceForCardTextFilter, playerHasKillMpExemption, ringwraithReclaimMark, sweepDepartureEvents, toCardInstance, updateCharacter, updatePlayer, findCardEffect } from './reducer-utils.js';
 import { normalAttackOverride } from './normal-attack-override.js';
 import { partitionLeavingTrophies, creatureKillMpMatchesAlignment } from './trophy-dispersal.js';
 import { resolveAttackProwess, resolveAttackStrikes, resolveAttackBody, normalizeCreatureRace, resolveDef, enemyRaceContext } from './effects/index.js';
@@ -1746,35 +1746,20 @@ export function finalizeCombat(state: GameState, effects: GameEffect[] = []): Re
   // permanent events — sweep here so a card like Fellowship (tw-240), which
   // must be discarded whenever a character or ally joins or leaves the
   // company, is not left stranded in play.
-  const anyCombatantEliminated = combat.strikeAssignments.some(a => a.result === 'eliminated');
-  if (anyCombatantEliminated) {
-    logDetail(`finalizeCombat: a combatant was eliminated — sweeping company-membership-changed events on company ${combat.companyId as string}`);
-    stateWithRule8_22 = sweepCompanyMembershipChangedEvents(stateWithRule8_22, [combat.companyId]);
-  }
-
   // Swarm of Bats (le-237)-style events discard only when a *character*
   // leaves; an eliminated ally does not count.
-  const anyCharacterEliminated = combat.strikeAssignments.some(a => {
-    if (a.result !== 'eliminated') return false;
-    const defId = resolveInstanceId(stateWithRule8_22, a.characterId);
-    const def = defId ? defById(stateWithRule8_22, defId) : undefined;
-    return !!(def && isCharacterCard(def));
-  });
-  if (anyCharacterEliminated) {
-    logDetail(`finalizeCombat: a character was eliminated — sweeping character-leaves-company events on company ${combat.companyId as string}`);
-    stateWithRule8_22 = sweepCharacterLeavesCompanyEvents(stateWithRule8_22, [combat.companyId]);
-  }
-
-  // Sweep leader-leaves-company events for any eliminated leaders
-  const anyLeaderEliminated = combat.strikeAssignments.some(a => {
-    if (a.result !== 'eliminated') return false;
-    const defId = resolveInstanceId(stateWithRule8_22, a.characterId);
-    const def = defId ? defById(stateWithRule8_22, defId) : undefined;
-    return !!(def && isCharacterCard(def) && (def.keywords ?? []).includes('leader'));
-  });
-  if (anyLeaderEliminated) {
-    logDetail(`finalizeCombat: an eliminated character is a Leader — sweeping leader-leaves-company events on company ${combat.companyId as string}`);
-    stateWithRule8_22 = sweepLeaderLeavesCompanyEvents(stateWithRule8_22, [combat.companyId]);
+  const eliminatedDefs = combat.strikeAssignments
+    .filter(a => a.result === 'eliminated')
+    .map(a => {
+      const defId = resolveInstanceId(stateWithRule8_22, a.characterId);
+      return defId ? defById(stateWithRule8_22, defId) : undefined;
+    });
+  if (eliminatedDefs.length > 0) {
+    logDetail(`finalizeCombat: ${eliminatedDefs.length} combatant(s) eliminated — sweeping departure events on company ${combat.companyId as string}`);
+    stateWithRule8_22 = sweepDepartureEvents(stateWithRule8_22, [combat.companyId], {
+      characterLeft: eliminatedDefs.some(def => !!def && isCharacterCard(def)),
+      leaderLeft: eliminatedDefs.some(def => !!def && isCharacterCard(def) && (def.keywords ?? []).includes('leader')),
+    });
   }
 
   return {

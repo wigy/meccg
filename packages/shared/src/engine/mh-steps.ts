@@ -31,7 +31,7 @@ import { matchesCondition, matchesContext } from '../effects/condition-matcher.j
 import { logDetail } from './legal-actions/log.js';
 import { resolveInstanceId } from '../types/state.js';
 import type { ReducerResult } from './reducer-utils.js';
-import { activeCompany, makeCombatState, resolveAttackerChoosesDefenders, cardName, companyEffectiveSize, companyMovesUnderDeeps, clonePlayers, completeDeckExhaust, defById, getCardEffects, handleExchangeSideboard, hazardPlayer, isCardNameEffectCanceled, isCovertCompany, playerById, regionTypeCounts, startDeckExhaust, toCardInstance, updateCharacter, updatePlayer, roll2d6, diceRollEffect, attachedFactionDef, factionPlayableRegionsAndAdjacent, findCardEffect , inPlayEffects } from './reducer-utils.js';
+import { activeCompany, activeCompanyAt, makeCombatState, resolveAttackerChoosesDefenders, cardName, companyEffectiveSize, companyMovesUnderDeeps, clonePlayers, completeDeckExhaust, defById, getCardEffects, handleExchangeSideboard, hazardPlayer, isCardNameEffectCanceled, isCovertCompany, playerById, regionTypeCounts, startDeckExhaust, toCardInstance, updateCharacter, updatePlayer, roll2d6, diceRollEffect, attachedFactionDef, factionPlayableRegionsAndAdjacent, findCardEffect , inPlayEffects } from './reducer-utils.js';
 import { normalAttackOverride } from './normal-attack-override.js';
 import { enqueueResolution, removeConstraint } from './pending.js';
 import { resolveAdjacency, cavernsUnchokedAdjacencyRoll, breachTheHoldSurfaceRoll, balrogOutHeSprangRegionAllowance, dynamicUnderDeepsAdjacencyRoll, collectPassiveMovementBonus } from './legal-actions/organization-companies.js';
@@ -60,8 +60,7 @@ export function enterSetHazardLimitAndAutoAdvance(
   state: GameState,
   mhState: MovementHazardPhaseState,
 ): ReducerResult {
-  const activeIndex = getPlayerIndex(state, state.activePlayer!);
-  const company = state.players[activeIndex].companies[mhState.activeCompanyIndex];
+  const { playerIndex: activeIndex, company } = activeCompanyAt(state, mhState.activeCompanyIndex);
   // Capture the region path actually traveled before the hazard-keying
   // override below (if any) replaces `resolvedSitePath` with a virtual path.
   // This is the single funnel every company passes through exactly once en
@@ -1273,8 +1272,14 @@ export function snapshotHazardLimit(
 
   // Named-region crossing (Belegaer td-100, Forod td-117, Harad td-121, Rhûn
   // td-147): "the hazard limit is decreased by two to a minimum of two" — the
-  // delta/floor are data on the granting card.
-  if (company.specialMovement && company.crossingHazardLimitDelta !== undefined) {
+  // delta/floor are data on the granting card. Only a move actually declared
+  // as Special uses the crossing: a company holding special movement whose
+  // pre-planned move touches an Under-deeps site falls back to Under-deeps
+  // movement (legal-actions/movement-hazard.ts) and keeps its normal limit.
+  if (company.crossingHazardLimitDelta !== undefined && movementType !== MovementType.Special) {
+    logDetail(`Named-region-crossing hazard-limit delta ${company.crossingHazardLimitDelta} skipped — movement declared as ${movementType ?? 'none'}, not special`);
+  }
+  if (company.specialMovement && company.crossingHazardLimitDelta !== undefined && movementType === MovementType.Special) {
     const prev = limit;
     const floor = company.crossingHazardLimitFloor ?? 0;
     limit = Math.max(floor, limit + company.crossingHazardLimitDelta);
@@ -1643,8 +1648,7 @@ function startNextHeldCreatureAttack(state: GameState, mhState: MovementHazardPh
     };
     const creatureDef = defById(working, next.creature.definitionId);
     const creatureName = creatureDef?.name ?? (next.creature.definitionId as string);
-    const activeIdx = getPlayerIndex(working, working.activePlayer!);
-    const company = working.players[activeIdx].companies[workingMh.activeCompanyIndex];
+    const { company } = activeCompanyAt(working, workingMh.activeCompanyIndex);
     const matches = creatureDef && creatureDef.cardType === 'hazard-creature' && company
       ? findCreatureKeyingMatches(creatureDef, workingMh, working, company)
       : [];

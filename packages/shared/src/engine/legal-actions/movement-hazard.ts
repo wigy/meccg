@@ -30,7 +30,7 @@ import { getActiveAutoAttacks, manifestationOfEntityInPlay } from '../manifestat
 import { isAtHomeDef } from '../legendary-hoard.js';
 import { normalizeCreatureRace } from '../effects/resolver.js';
 import { resolveHandSize, isWardedAgainst, resolveDef } from '../effects/index.js';
-import { activeCompany, cardName, matchesDefinition, playerById, isNazgulPermanentEvent, untappedAltPermanentEvents, getCardEffects, defById, countCopiesInPlay, countCompanyBoundCopies, countCompanyBoundCopiesDeclaredInChain, countPermanentEventCopiesAtSite, defNamesOf, itemKeywordsOf, itemSubtypesOf, isCardNameInPlayOrCharacters, findDuplicationLimitEffect, findPlayConditionEffect, permanentEventSiteResourceSubtypes, activePlayerDeckSize, cardPlayerDeckSize, selectCompanyActions, parseHomesiteNames, filterSideboardByDef, buildTargetCompanyConditionContext, agentHomeSiteMatchesTypes, isAgentCharacter, siteRuleAllowsCreatureByRace, countSpawnCardsInPlay, stageCardsHeld, agentCurrentSiteName, agentMatchesFilter, regionTypeCounts, satisfiedRegionTypes, deriveFacedRaces, matchesFollowsAttackKeyedTo, raceForCardTextFilter, wouldViolateRingwraithComposition, countUnresolvedChainHazards, hazardPlayer, countFactionAttachedCopies, isDarkhavenSiteDef, siteRegionTypeOf, findCardEffect, hasCardEffect } from '../reducer-utils.js';
+import { activeCompany, activeCompanyAt, cardName, matchesDefinition, playerById, isNazgulPermanentEvent, untappedAltPermanentEvents, getCardEffects, defById, countCopiesInPlay, countCompanyBoundCopies, countCompanyBoundCopiesDeclaredInChain, countPermanentEventCopiesAtSite, defNamesOf, itemKeywordsOf, itemSubtypesOf, isCardNameInPlayOrCharacters, findDuplicationLimitEffect, findPlayConditionEffect, permanentEventSiteResourceSubtypes, activePlayerDeckSize, cardPlayerDeckSize, selectCompanyActions, parseHomesiteNames, filterSideboardByDef, buildTargetCompanyConditionContext, agentHomeSiteMatchesTypes, isAgentCharacter, siteRuleAllowsCreatureByRace, countSpawnCardsInPlay, stageCardsHeld, agentCurrentSiteName, agentMatchesFilter, regionTypeCounts, satisfiedRegionTypes, deriveFacedRaces, matchesFollowsAttackKeyedTo, raceForCardTextFilter, wouldViolateRingwraithComposition, countUnresolvedChainHazards, hazardPlayer, countFactionAttachedCopies, isDarkhavenSiteDef, siteRegionTypeOf, findCardEffect, hasCardEffect } from '../reducer-utils.js';
 import { isCardPlayProhibited } from '../card-play-prohibition.js';
 import { constraintFromCard, countConstraintsFromDefinition, hasCancelReturnAndSiteTap, hasNazgulBoostBeenUsed } from '../pending.js';
 import { buildInPlayNames, sitePlayTargetContext } from '../recompute-derived.js';
@@ -628,7 +628,16 @@ function revealNewSiteActions(
   const actions: GameAction[] = [];
 
   // --- Special movement (e.g. Gwaihir, Eagle-mounts, Paths of the Dead, named-region-crossing) ---
-  if (company.specialMovement) {
+  // No special movement starts or ends at an Under-deeps site (CoE glossary
+  // "Under-deeps", 2.IV.i.1). A destination planned before the company gained
+  // special movement can still be one, so such a move falls through to the
+  // normal (Under-deeps) movement rules below.
+  const specialTouchesUnderDeeps = (originDef.keywords?.includes('under-deeps') ?? false)
+    || (destDef.keywords?.includes('under-deeps') ?? false);
+  if (company.specialMovement && specialTouchesUnderDeeps) {
+    logDetail(`Special movement (${company.specialMovement}) cannot reach or leave an Under-deeps site (${originDef.name} → ${destDef.name}) — using normal movement rules`);
+  }
+  if (company.specialMovement && !specialTouchesUnderDeeps) {
     logDetail(`Special movement (${company.specialMovement}): ${originDef.name} → ${destDef.name}`);
     actions.push({ type: 'declare-path', player: playerId, movementType: MovementType.Special });
     return actions;
@@ -2566,8 +2575,7 @@ function playHazardsActionsForCompany(
   isResourcePlayer: boolean,
 ): EvaluatedAction[] {
   const actions: EvaluatedAction[] = [];
-  const activeIdx = getPlayerIndex(state, state.activePlayer!);
-  const targetCompanyRef = state.players[activeIdx].companies[mhState.activeCompanyIndex];
+  const { playerIndex: activeIdx, company: targetCompanyRef } = activeCompanyAt(state, mhState.activeCompanyIndex);
   if (!targetCompanyRef || (targetCompanyRef.characters.length === 0 && isResourcePlayer)) {
     // The active company dissolved mid-phase (all characters eliminated).
     // A missing company leaves both players only pass; an emptied one is

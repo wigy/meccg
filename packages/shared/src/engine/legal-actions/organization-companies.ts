@@ -712,8 +712,20 @@ export function computeCompanyMovementPreview(
   // destination must lie in one of these named regions) and
   // `specialMovementDestinationFilter` (a condition over the destination
   // `site.*` and the `origin.*` site, e.g. Gwaihir's Shadow-land/Dark-domain
-  // region-type exclusion or MEAS §6(b)'s Under-deeps exclusion).
+  // region-type exclusion or Paths of the Dead's Vale of Erech).
+  //
+  // The Under-deeps exclusion is NOT card data: it holds for every special
+  // movement. An Under-deeps site "requires Under-deeps movement for a company
+  // to move to the site" (CoE glossary), and a company whose site of origin is
+  // an Under-deeps site must make the Under-deeps movement roll against its
+  // adjacency list (CoE 2.IV.i.1) — so no special movement may start or end
+  // at one (MEAS §6(b) restates this for Gwaihir and Eagle-mounts). A company
+  // at an Under-deeps site gets no special destination at all.
   if (company.specialMovement) {
+    if (currentSiteDef.keywords?.includes('under-deeps')) {
+      logDetail(`Company ${company.id as string} at Under-deeps site ${currentSiteDef.name}: ${company.specialMovement} special movement cannot start at an Under-deeps site — no destinations`);
+      return out;
+    }
     const crossingRegions = company.crossingRegions;
     const filter = company.specialMovementDestinationFilter;
     const regionTypeMap = filter ? buildRegionTypeMap(state) : undefined;
@@ -728,6 +740,10 @@ export function computeCompanyMovementPreview(
     logDetail(`Company ${company.id as string} at ${currentSiteDef.name}: ${company.specialMovement} special movement — filtering sites`);
     for (const siteDef of candidateSites) {
       if (siteDef.id === currentSiteDef.id) continue;
+      if (siteDef.keywords?.includes('under-deeps')) {
+        logDetail(`  ${siteDef.name} is an Under-deeps site — never reachable by ${company.specialMovement} special movement`);
+        continue;
+      }
       if (crossingRegions && (!siteDef.region || !crossingRegions.includes(siteDef.region))) continue;
       const destInstId = siteInstMap.get(siteDef.id);
       if (!destInstId) continue;
