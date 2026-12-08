@@ -1565,6 +1565,14 @@ export function renderInPlayCardImage(
   const img = createCardImageFromDefId(card.definitionId, cardPool, 'company-card', card.instanceId as string);
   if (!img) return null;
   if (card.status === CardStatus.Tapped) img.classList.add('company-card--tapped');
+  /** Highlight `img` with `cls` and run `fn` on click, stopping propagation. */
+  const onClick = (cls: string, fn: (e: Event) => void): void => {
+    img.classList.add(cls);
+    img.addEventListener('click', (e) => {
+      e.stopPropagation();
+      fn(e);
+    });
+  };
   const selectedSE = shortEventSlot.get();
   // Highlight as discard target when a short event with discardTargetInstanceId is selected
   if (selectedSE && onAction) {
@@ -1574,9 +1582,7 @@ export function renderInPlayCardImage(
         && a.discardTargetInstanceId === card.instanceId,
     );
     if (seAction) {
-      img.classList.add('company-card--influence-target');
-      img.addEventListener('click', (e) => {
-        e.stopPropagation();
+      onClick('company-card--influence-target', () => {
         shortEventSlot.clear();
         onAction(seAction);
       });
@@ -1588,9 +1594,7 @@ export function renderInPlayCardImage(
       viableActions(view.legalActions), selectedInfluencer, card.instanceId,
     );
     if (oppInfluenceActions.length > 0) {
-      img.classList.add('company-card--influence-target');
-      img.addEventListener('click', (e) => {
-        e.stopPropagation();
+      onClick('company-card--influence-target', (e) => {
         if (oppInfluenceActions.length === 1) {
           opponentInfluenceSlot.clear();
           onAction(oppInfluenceActions[0]);
@@ -1614,9 +1618,7 @@ export function renderInPlayCardImage(
         && permanentEventCardTargetId(a) === card.instanceId,
     );
     if (targetAction) {
-      img.classList.add('company-card--influence-target');
-      img.addEventListener('click', (e) => {
-        e.stopPropagation();
+      onClick('company-card--influence-target', () => {
         longEventTargetSlot.clear();
         onAction(targetAction);
       });
@@ -1680,10 +1682,8 @@ export function renderInPlayCardImage(
     const setAsideItemActs = findSetAsideItemPlayActions(viableActions(view.legalActions), card.instanceId);
     if (setAsideItemActs.length > 0) {
       const isSelected = resourcePlaySlot.get() === card.instanceId;
-      img.classList.add('company-card--movable');
       if (isSelected) img.classList.add('company-card--influence-source');
-      img.addEventListener('click', (e) => {
-        e.stopPropagation();
+      onClick('company-card--movable', () => {
         if (setAsideItemActs.length === 1) {
           resourcePlaySlot.clear();
           onAction(setAsideItemActs[0]);
@@ -1703,10 +1703,8 @@ export function renderInPlayCardImage(
       // 2.IV.vii.5): the click must offer both, or the tap ability shadows
       // the fetch and the player can't pick which Nazgûl to discard.
       const isSelected = tapAltPermanentEventSlot.get() === card.instanceId;
-      img.classList.add('company-card--movable');
       if (isSelected) img.classList.add('company-card--influence-source');
-      img.addEventListener('click', (e) => {
-        e.stopPropagation();
+      onClick('company-card--movable', () => {
         if (isSelected) {
           // Second click on a card awaiting a tap target cancels the selection.
           tapAltPermanentEventSlot.clear();
@@ -1731,40 +1729,20 @@ export function renderInPlayCardImage(
       });
     } else if (tapAltActions.length > 0) {
       const isSelected = tapAltPermanentEventSlot.get() === card.instanceId;
-      img.classList.add('company-card--movable');
       if (isSelected) img.classList.add('company-card--influence-source');
-      img.addEventListener('click', (e) => {
-        e.stopPropagation();
+      onClick('company-card--movable', () => {
         beginTapAltPermanentEvent(card.instanceId, tapAltActions, isSelected, onAction);
       });
     } else if (tapAction) {
-      img.classList.add('company-card--movable');
-      img.addEventListener('click', (e) => {
-        e.stopPropagation();
-        onAction(tapAction);
-      });
+      onClick('company-card--movable', () => onAction(tapAction));
     } else if (discardForLimitAction) {
-      img.classList.add('company-card--movable');
-      img.addEventListener('click', (e) => {
-        e.stopPropagation();
-        onAction(discardForLimitAction);
-      });
+      onClick('company-card--movable', () => onAction(discardForLimitAction));
     } else if (orgFetchAction) {
-      img.classList.add('company-card--movable');
-      img.addEventListener('click', (e) => {
-        e.stopPropagation();
-        onAction(orgFetchAction);
-      });
+      onClick('company-card--movable', () => onAction(orgFetchAction));
     } else if (grantedActions.length > 0) {
-      img.classList.add('company-card--movable');
-      img.addEventListener('click', (e) => {
-        e.stopPropagation();
-        showInPlayGrantedActionMenu(img, grantedActions, cardPool, onAction);
-      });
+      onClick('company-card--movable', () => showInPlayGrantedActionMenu(img, grantedActions, cardPool, onAction));
     } else if (maintenanceActions.length > 0) {
-      img.classList.add('company-card--movable');
-      img.addEventListener('click', (e) => {
-        e.stopPropagation();
+      onClick('company-card--movable', () => {
         if (maintenanceActions.length === 1) {
           onAction(maintenanceActions[0]);
           return;
@@ -1780,9 +1758,7 @@ export function renderInPlayCardImage(
         );
       });
     } else if (sideboardWithNazgulActs.length > 0) {
-      img.classList.add('company-card--movable');
-      img.addEventListener('click', (e) => {
-        e.stopPropagation();
+      onClick('company-card--movable', () => {
         if (sideboardWithNazgulActs.length === 1) {
           onAction(sideboardWithNazgulActs[0]);
           return;
@@ -1798,9 +1774,7 @@ export function renderInPlayCardImage(
         );
       });
     } else if (summonsActs.length > 0) {
-      img.classList.add('company-card--movable');
-      img.addEventListener('click', (e) => {
-        e.stopPropagation();
+      onClick('company-card--movable', () => {
         if (summonsActs.length === 1) {
           onAction(summonsActs[0]);
           return;

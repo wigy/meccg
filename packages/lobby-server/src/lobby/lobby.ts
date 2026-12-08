@@ -484,39 +484,23 @@ function handleMessage(fromName: string, msg: LobbyClientMessage): void {
       break;
     }
 
-    case 'play-heuristic-ai': {
+    case 'play-heuristic-ai':
+    case 'play-mc-ai':
+    case 'play-modular-ai':
+    case 'play-real-ai':
+    case 'play-pseudo-ai': {
       if (from.inGame) {
         send(from.ws, { type: 'error', message: 'You are already in a game' });
         return;
       }
-      void startAiGame(from, msg.deckId);
-      break;
-    }
-
-    case 'play-mc-ai': {
-      if (from.inGame) {
-        send(from.ws, { type: 'error', message: 'You are already in a game' });
-        return;
+      if (msg.type === 'play-pseudo-ai') void startPseudoAiGame(from, msg.deckId);
+      else if (msg.type === 'play-real-ai') void startAiGame(from, msg.deckId, msg.model);
+      else {
+        const agentSpec = msg.type === 'play-mc-ai' ? MC_AGENT_SPEC
+          : msg.type === 'play-modular-ai' ? modularAgentSpec()
+            : undefined;
+        void startAiGame(from, msg.deckId, undefined, agentSpec);
       }
-      void startAiGame(from, msg.deckId, undefined, MC_AGENT_SPEC);
-      break;
-    }
-
-    case 'play-modular-ai': {
-      if (from.inGame) {
-        send(from.ws, { type: 'error', message: 'You are already in a game' });
-        return;
-      }
-      void startAiGame(from, msg.deckId, undefined, modularAgentSpec());
-      break;
-    }
-
-    case 'play-real-ai': {
-      if (from.inGame) {
-        send(from.ws, { type: 'error', message: 'You are already in a game' });
-        return;
-      }
-      void startAiGame(from, msg.deckId, msg.model);
       break;
     }
 
@@ -542,15 +526,6 @@ function handleMessage(fromName: string, msg: LobbyClientMessage): void {
         deleteSaveFiles(from.name, 'mentor');
         await startTutorialGame(from);
       })();
-      break;
-    }
-
-    case 'play-pseudo-ai': {
-      if (from.inGame) {
-        send(from.ws, { type: 'error', message: 'You are already in a game' });
-        return;
-      }
-      void startPseudoAiGame(from, msg.deckId);
       break;
     }
 
