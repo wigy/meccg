@@ -926,8 +926,13 @@ export function applyCorruptionCheckResolution(
   if (elimHost) cleanedState = consumeEliminateInsteadOfDiscardHost(cleanedState, elimHost);
   // The failed character just left its company (discarded or eliminated) — sweep
   // any company-bound permanent event (e.g. Fellowship tw-240) that must be
-  // discarded when company membership changes (CoE — card text).
-  if (traitorCompanyId) cleanedState = sweepDepartureEvents(cleanedState, [traitorCompanyId]);
+  // discarded when company membership changes (CoE — card text), and — when
+  // the failed character was a leader — any "discard when a leader leaves the
+  // company" event (Orders from Lugbúrz as-94).
+  if (traitorCompanyId) {
+    const failedIsLeader = !!(charDef && isCharacterCard(charDef) && (charDef.keywords ?? []).includes('leader'));
+    cleanedState = sweepDepartureEvents(cleanedState, [traitorCompanyId], { leaderLeft: failedIsLeader });
+  }
 
   const failedState = dequeueResolution(cleanedState, top.id);
   return {

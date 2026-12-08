@@ -616,6 +616,89 @@ describe('Orders from Lugbúrz (as-94)', () => {
     )).toBe(true);
   });
 
+  test('discards when a leader fails a corruption check and leaves the company', () => {
+    // Gorbag (leader) fails a corruption check and is eliminated out of the
+    // bound company — "when a leader leaves the company" applies to any
+    // departure, not only organization moves.
+    const state = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.Organization,
+      players: [
+        {
+          id: PLAYER_1,
+          alignment: Alignment.Ringwraith,
+          companies: [{ site: MORIA_LE, characters: [GORBAG, PERCHEN] }],
+          hand: [],
+          siteDeck: [VARIAG_CAMP],
+        },
+        { id: PLAYER_2, companies: [{ site: DOL_GULDUR, characters: [ASTERNAK] }], hand: [], siteDeck: [MINAS_MORGUL] },
+      ],
+    });
+
+    const companyId = companyIdAt(state, RESOURCE_PLAYER);
+    const withCard = addCardInPlay(state, RESOURCE_PLAYER, ORDERS_FROM_LUGBURZ, companyId);
+    const gorbagId = findCharInstanceId(withCard, RESOURCE_PLAYER, GORBAG);
+    const withCheck = enqueueCorruptionCheck(withCard, PLAYER_1, gorbagId);
+
+    // Roll 2 vs CP 4: a minion fails by 2+ → eliminated (CP/CP-1 would only tap).
+    const after = dispatch({ ...withCheck, cheatRollTotal: 2 }, {
+      type: 'corruption-check',
+      player: PLAYER_1,
+      characterId: gorbagId,
+      corruptionPoints: 4,
+      corruptionModifier: 0,
+      possessions: [],
+      need: 5,
+      explanation: 'Test',
+    });
+
+    expect(after.players[RESOURCE_PLAYER].companies[0].characters).not.toContain(gorbagId);
+    expect(after.players[RESOURCE_PLAYER].cardsInPlay.some(
+      c => c.definitionId === ORDERS_FROM_LUGBURZ,
+    )).toBe(false);
+    expect(after.players[RESOURCE_PLAYER].discardPile.some(
+      c => c.definitionId === ORDERS_FROM_LUGBURZ,
+    )).toBe(true);
+  });
+
+  test('not discarded when a non-leader fails a corruption check and leaves the company', () => {
+    const state = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.Organization,
+      players: [
+        {
+          id: PLAYER_1,
+          alignment: Alignment.Ringwraith,
+          companies: [{ site: MORIA_LE, characters: [GORBAG, PERCHEN] }],
+          hand: [],
+          siteDeck: [VARIAG_CAMP],
+        },
+        { id: PLAYER_2, companies: [{ site: DOL_GULDUR, characters: [ASTERNAK] }], hand: [], siteDeck: [MINAS_MORGUL] },
+      ],
+    });
+
+    const companyId = companyIdAt(state, RESOURCE_PLAYER);
+    const withCard = addCardInPlay(state, RESOURCE_PLAYER, ORDERS_FROM_LUGBURZ, companyId);
+    const perchenId = findCharInstanceId(withCard, RESOURCE_PLAYER, PERCHEN);
+    const withCheck = enqueueCorruptionCheck(withCard, PLAYER_1, perchenId);
+
+    const after = dispatch({ ...withCheck, cheatRollTotal: 2 }, {
+      type: 'corruption-check',
+      player: PLAYER_1,
+      characterId: perchenId,
+      corruptionPoints: 4,
+      corruptionModifier: 0,
+      possessions: [],
+      need: 5,
+      explanation: 'Test',
+    });
+
+    expect(after.players[RESOURCE_PLAYER].companies[0].characters).not.toContain(perchenId);
+    expect(after.players[RESOURCE_PLAYER].cardsInPlay.some(
+      c => c.definitionId === ORDERS_FROM_LUGBURZ,
+    )).toBe(true);
+  });
+
   test('not discarded when a non-leader leaves via split-company', () => {
     // PERCHEN is not a leader — splitting them out must not discard the event
     const state = buildTestState({
