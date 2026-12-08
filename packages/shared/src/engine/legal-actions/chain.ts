@@ -23,7 +23,7 @@ import { isSiteCard, isCharacterCard } from '../../types/cards.js';
 import { matchesCondition } from '../../effects/condition-matcher.js';
 import { cardStatusToName } from '../../types/common.js';
 import { logDetail } from './log.js';
-import { playerById, getCardEffects, defById, companyById, pendingChainCards, countUnresolvedChainHazards, mostRecentUnresolvedHazardTargetsCompany, onGuardEventDuplicationBlocked, hasCardEffect, findCardEffect } from '../reducer-utils.js';
+import { activeCompanyAt, playerById, getCardEffects, defById, companyById, pendingChainCards, countUnresolvedChainHazards, mostRecentUnresolvedHazardTargetsCompany, onGuardEventDuplicationBlocked, hasCardEffect, findCardEffect } from '../reducer-utils.js';
 import { companyContainsBalrogAvatar } from '../../state-utils.js';
 import { emitGrantedActionConstraintActions } from './granted-action-constraints.js';
 import { heroResourceShortEventActions } from './long-event.js';
@@ -476,8 +476,7 @@ function cancelReturnToOriginChainActions(state: GameState, playerId: PlayerId):
   // Only the resource (active) player may use this ability
   if (state.activePlayer !== playerId) return [];
 
-  const playerIndex = getPlayerIndex(state, playerId);
-  const company = state.players[playerIndex].companies[mhState.activeCompanyIndex];
+  const { playerIndex, company } = activeCompanyAt(state, mhState.activeCompanyIndex);
   if (!company) return [];
 
   // Collect unresolved chain entries carrying force-return-to-origin
