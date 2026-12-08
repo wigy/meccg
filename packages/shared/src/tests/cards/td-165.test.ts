@@ -239,6 +239,19 @@ describe('Waybread (td-165)', () => {
     expectInDiscardPile(after, RESOURCE_PLAYER, WAYBREAD);
   });
 
+  test('untap-bearer-and-company-character untaps the tapped company-mate but leaves a wounded bearer wounded (untapping is not healing)', () => {
+    const state = buildCompanyState({ defId: GIMLI, status: CardStatus.Tapped }, CardStatus.Inverted);
+
+    const grant = viableActions(state, PLAYER_1, 'activate-granted-action')
+      .map(ea => ea.action as ActivateGrantedAction)
+      .find(a => a.actionId === 'untap-bearer-and-company-character')!;
+    const after = dispatch(state, grant);
+
+    expectCharStatus(after, RESOURCE_PLAYER, ARAGORN, CardStatus.Inverted);
+    expectCharStatus(after, RESOURCE_PLAYER, GIMLI, CardStatus.Untapped);
+    expectInDiscardPile(after, RESOURCE_PLAYER, WAYBREAD);
+  });
+
   // ─── Rule 4: discard during organization for +1 region card ────────────────
 
   test('extra-region-movement is offered during organization', () => {

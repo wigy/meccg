@@ -184,6 +184,14 @@ function runGrantApply(
       return { error: `set-character-status apply missing status on ${ctx.sourceName}` };
     }
     const statusEnum = cardStatusFromName(apply.status);
+    // "Untapping effects are not healing effects" (CRF, CoE 2002): every
+    // bearer-untap card (Waybread td-165's two-character mode, Jewel of
+    // Beleriand as-70 "untaps if tapped", Cram, Gandalf) only untaps a tapped
+    // bearer — a wounded bearer stays wounded.
+    if (statusEnum === CardStatus.Untapped && char.status === CardStatus.Inverted) {
+      logDetail(`Grant-action ${ctx.action.actionId}: ${ctx.charName} is wounded — untapping is not healing, no effect`);
+      return { updatedChar: char, effects: [], stateOps: [] };
+    }
     // bearer-cannot-untap (e.g. Reforging tw-314, stored/unstored hoard items):
     // a granted-action untap (Jewel of Beleriand as-70's tap-roll-untap-bearer)
     // must respect the same lock the organization-phase untap sweep honours —
