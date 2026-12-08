@@ -15,8 +15,8 @@
  * Engine Support:
  * | # | Rule                                                            | Status      | Notes                                                          |
  * |---|-------------------------------------------------------------------|-------------|-----------------------------------------------------------------|
- * | 1 | Offers the tap when Carambor is untapped in the company          | IMPLEMENTED | `findCharacterTapExtraMHPhase` (no composition condition)       |
- * | 2 | An already-tapped Carambor offers nothing                        | IMPLEMENTED | untapped-status check in `findCharacterTapExtraMHPhase`         |
+ * | 1 | Offers the tap when Carambor is untapped in the company          | IMPLEMENTED | `findCharacterTapExtraMHPhaseSources` (no composition condition)       |
+ * | 2 | An already-tapped Carambor offers nothing                        | IMPLEMENTED | untapped-status check in `findCharacterTapExtraMHPhaseSources`         |
  * | 3 | Tapping Carambor grants an extra movement/hazard phase           | IMPLEMENTED | routes to the shared `extra-mh-move-offer` step                 |
  * | 4 | Destination offer restricted to sites with a Wilderness in path  | IMPLEMENTED | `requiresDestinationSitePathIncludes` filters `extraMHMoveDestinations` |
  * | 5 | Declining leaves the company untapped and finishes normally      | IMPLEMENTED | `pass` at `character-tap-mh-offer` → `finalizeCompanyMH`        |
@@ -124,6 +124,44 @@ describe('Carambor (le-5)', () => {
     expect(extraMoves.some(a => a.destinationSite === bagEndInst.instanceId)).toBe(true);
     expect(extraMoves.some(a => a.destinationSite === zarakDumInst.instanceId)).toBe(false);
     expect(viableActions(tapped, PLAYER_1, 'pass').length).toBe(1);
+  });
+
+  test('with two qualifying bearers, tapping the second one taps exactly that character', () => {
+    // Two Carambor copies are not deck-legal (unique), but the engine must
+    // still resolve exactly the character the action names: legal actions
+    // offer every qualifying bearer, so the handler must accept each one.
+    const base = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.MovementHazard,
+      players: [
+        {
+          id: PLAYER_1,
+          alignment: Alignment.Ringwraith,
+          companies: [{ site: CARN_DUM, characters: [CARAMBOR, CARAMBOR] }],
+          hand: [],
+          siteDeck: [BAG_END],
+        },
+        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand: [], siteDeck: [] },
+      ],
+    });
+    const offered = passToAdvance({ ...base, phaseState: makeMHState({ activeCompanyIndex: 0 }) });
+    expect((offered.phaseState as MovementHazardPhaseState).step).toBe('character-tap-mh-offer');
+
+    const [firstId, secondId] = offered.players[0].companies[0].characters;
+    const offeredIds = viableActions(offered, PLAYER_1, 'character-tap-extra-mh-phase')
+      .map(ea => (ea.action as CharacterTapExtraMHPhaseAction).characterInstanceId);
+    expect(offeredIds).toEqual([firstId, secondId]);
+
+    const tapped = dispatch(offered, {
+      type: 'character-tap-extra-mh-phase',
+      player: PLAYER_1,
+      companyId: offered.players[0].companies[0].id,
+      characterInstanceId: secondId,
+    });
+
+    expect((tapped.phaseState as MovementHazardPhaseState).step).toBe('extra-mh-move-offer');
+    expect(tapped.players[0].characters[secondId].status).toBe(CardStatus.Tapped);
+    expect(tapped.players[0].characters[firstId].status).toBe(CardStatus.Untapped);
   });
 
   test('accepting the extra move re-enters a fresh movement/hazard phase at the new destination', () => {
