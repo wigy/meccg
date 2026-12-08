@@ -40,7 +40,7 @@ import { Phase } from '../types/state-phases.js';
 import { resolveInstanceId, ownerOf } from '../types/state.js';
 import { resolveDef, getEffectiveSkills, collectCharacterEffects, resolveCheckModifier } from './effects/index.js';
 import { hasPlayFlag } from '../effects/index.js';
-import { discardEventCard, makeCombatState, retargetMergedCompanyConstraints, activePlayerState, characterHasCannotUntapConstraint, markPrisonersRescued, cardName, clearPlannedMovement, companyById, deckSearchCancellerFor, classifyCorruptionOutcome, cleanupEmptyCompanies, clonePlayers, defById, discardOrRecyclePlayedEvent, findById, findCharacterCompany, findEventMaintenanceEffect, gateDeckSearchFetch, getCardEffects, getOnEventEffects, matchesDefinition, nextCompanyId, partitionLeavingAllies, regionAdjacentSwapEligibleSites, removeById, removePrisonerFromHost, rollDiceForPlayer, siteNeverUntapsForOwner, sweepDepartureEvents, toCardInstance, tapCompanyCardsOnItemPlay, updateCharacter, updatePlayer, wrongActionType, findCardEffect, characterHasRequiredRace, setSiteStatusEverywhere } from './reducer-utils.js';
+import { removeCharacterFromPlay, discardEventCard, makeCombatState, retargetMergedCompanyConstraints, activePlayerState, characterHasCannotUntapConstraint, markPrisonersRescued, cardName, clearPlannedMovement, companyById, deckSearchCancellerFor, classifyCorruptionOutcome, cleanupEmptyCompanies, clonePlayers, defById, discardOrRecyclePlayedEvent, findById, findCharacterCompany, findEventMaintenanceEffect, gateDeckSearchFetch, getCardEffects, getOnEventEffects, matchesDefinition, nextCompanyId, regionAdjacentSwapEligibleSites, removeById, removePrisonerFromHost, rollDiceForPlayer, siteNeverUntapsForOwner, sweepDepartureEvents, toCardInstance, tapCompanyCardsOnItemPlay, updateCharacter, updatePlayer, wrongActionType, findCardEffect, characterHasRequiredRace, setSiteStatusEverywhere } from './reducer-utils.js';
 import { applyCost } from './cost-evaluator.js';
 import { findCapturingPressGang, capturePressGang } from './press-gang.js';
 import { influenceOverflowAmount, influenceOverflowStep } from './influence-overflow.js';
@@ -2495,72 +2495,13 @@ function discardCharacter(
     : null;
   if (elimHost) destination = 'out-of-play';
 
-  const newPlayers = clonePlayers(state);
-  const player = newPlayers[playerIndex];
-  const opponentIndex = playerIndex === 0 ? 1 : 0;
-  const opponent = newPlayers[opponentIndex];
-  const newDiscard = [...player.discardPile];
-  const newHand = [...player.hand];
-  const newOpponentDiscard = [...opponent.discardPile];
-
-  for (const item of charInPlay.items) {
-    newDiscard.push(toCardInstance(item));
-  }
-  // An ally that "may return to hand … if its controlling character leaves
-  // active play" (Radagast's Black Bird wh-114) goes to its owner's hand
-  // instead of the discard pile.
-  {
-    const { toHand, toDiscard } = partitionLeavingAllies(state, charInPlay.allies);
-    newHand.push(...toHand);
-    newDiscard.push(...toDiscard);
-  }
-  for (const hazard of charInPlay.hazards) {
-    newOpponentDiscard.push(toCardInstance(hazard));
-  }
-
-  const newCharacters = { ...player.characters };
-  freeOrDiscardFollowers(state, newCharacters, charInPlay, 'discard-character');
-
-  // Relocate trophies per CoE 3.IV.4 — worth MP → the holder's marshalling-
-  // point pile, otherwise removed from play — or the creature CardInstance
-  // would vanish with the deleted character.
-  const { toKillPile: trophiesToKillPile, toOutOfPlay: trophiesToOutOfPlay } =
-    partitionLeavingTrophies(state, charInPlay, 'discard-character');
-
-  const affectedCompanies = player.companies
+  const affectedCompanies = state.players[playerIndex].companies
     .filter(c => c.characters.includes(characterId))
     .map(c => c.id);
-
-  delete newCharacters[characterId];
-  const newCompanies = player.companies.map(company => {
-    if (!company.characters.includes(characterId)) return company;
-    return { ...company, characters: company.characters.filter(id => id !== characterId) };
-  });
-
-  // The character card itself: discarded (default) or eliminated to the owner's
-  // out-of-play pile. Its possessions were already pushed to newDiscard above.
-  const newOutOfPlay = destination === 'out-of-play'
-    ? [...player.outOfPlayPile, ...trophiesToOutOfPlay, toCardInstance(charInPlay)]
-    : [...player.outOfPlayPile, ...trophiesToOutOfPlay];
-  if (destination === 'discard') {
-    newDiscard.push(toCardInstance(charInPlay));
-  }
-
-  newPlayers[playerIndex] = {
-    ...player,
-    characters: newCharacters,
-    companies: newCompanies,
-    hand: newHand,
-    discardPile: newDiscard,
-    outOfPlayPile: newOutOfPlay,
-    killPile: [...player.killPile, ...trophiesToKillPile],
-  };
-  newPlayers[opponentIndex] = { ...opponent, discardPile: newOpponentDiscard };
-
   const removedDef = defById(state, charInPlay.definitionId);
   const removedIsLeader = !!(removedDef && isCharacterCard(removedDef) && (removedDef.keywords ?? []).includes('leader'));
 
-  let result: GameState = { ...state, players: newPlayers };
+  let result = removeCharacterFromPlay(state, playerIndex, characterId, { destination, logPrefix: 'discard-character' });
   if (elimHost) result = consumeEliminateInsteadOfDiscardHost(result, elimHost);
   result = cleanupEmptyCompanies(result);
   return sweepDepartureEvents(result, affectedCompanies, { leaderLeft: removedIsLeader });

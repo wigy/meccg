@@ -37,12 +37,18 @@ import { logDetail } from './legal-actions/log.js';
  * `followers` list — otherwise the controller keeps a dangling id and
  * directInfluenceLedger keeps charging its mind against the controller's
  * direct influence.
+ *
+ * `deferred` is `false` only when the removal happens during the owner's own
+ * organization phase (CoE 3.22 voluntary discard): 2.II.2.2.3's deferral
+ * applies to a follower freed *outside* an organization phase, so there the
+ * follower's mind is charged to general influence at once.
  */
 export function freeOrDiscardFollowers(
   state: GameState,
   characters: Record<CardInstanceId, CharacterInPlay>,
   removedCharacter: CharacterInPlay,
   logPrefix: string,
+  deferred = true,
 ): void {
   if (removedCharacter.controlledBy !== 'general') {
     const leader = characters[removedCharacter.controlledBy];
@@ -60,9 +66,9 @@ export function freeOrDiscardFollowers(
     characters[followerId] = {
       ...follower,
       controlledBy: 'general',
-      influenceUnsubtracted: true,
+      ...(deferred ? { influenceUnsubtracted: true } : {}),
       ...ringwraithReclaimMark(state, follower),
     };
-    logDetail(`${logPrefix}: follower ${followerId as string} reverts to general influence, deferred (CoE 2.II.2.2.3)`);
+    logDetail(`${logPrefix}: follower ${followerId as string} reverts to general influence${deferred ? ', deferred (CoE 2.II.2.2.3)' : ' (organization phase — charged immediately)'}`);
   }
 }
