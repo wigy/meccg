@@ -22,7 +22,7 @@ import { nextStrikePhase, handleResolveStrike, advanceStrikeOrFinalize } from '.
 import { assignStrikeActions, findAllyInCompany, findCompanyAllies, isAllyImmuneToSiteKeyedAttack } from './legal-actions/combat.js';
 import { hasPlayFlag } from '../effects/play-flags.js';
 import { handleCancelAttack, handleCancelByTap, handleCancelWeaponEffects } from './combat-cancel.js';
-import { handleHavenJoinAttack, handleAgentStrikeRoll, handleSupportStrike, handleCancelStrike, handleDodgeStrike, handleFleeFromStrike, handleSacrificeOfForm, handlePlayStrikeEvent, handleBodyCheckRoll, handleShieldDiscardRoll, handleConvertCreatureToAlly, handleHalveStrikes, handleProtectFromStrikeAssignment, handleEnableMultiStrikeOption, handleTapItemForStrike, handleFaceStrikeOnTap, handleTapAllyCombatBoost, handleTapAllyBodyCheckBoost, handleCombatTapAltPermanentEvent, handleModifyAttack, handleSalvageItem, finishSalvage, handleDiscardItemFromCompany, handleTakeTrophy, finalizeCombatFromTrophyOffer, handleStoreCreatureInItem, finalizeCombatFromCreatureStorageOffer, handleCancelPrisonerTaking, finalizeCombatFromCancelPrisonerTakingOffer, handleCaptureInLieuOfBodyCheck } from './combat-actions.js';
+import { handleHavenJoinAttack, handleAgentStrikeRoll, handleSupportStrike, handleCancelStrike, handleDodgeStrike, handleFleeFromStrike, handleSacrificeOfForm, handlePlayStrikeEvent, handleBodyCheckRoll, handleShieldDiscardRoll, handleConvertCreatureToAlly, handleHalveStrikes, handleProtectFromStrikeAssignment, handleEnableMultiStrikeOption, handleTapItemForStrike, handleFaceStrikeOnTap, handleTapAllyCombatBoost, handleTapAllyBodyCheckBoost, handleCombatTapAltPermanentEvent, handleModifyAttack, handleSalvageItem, finishSalvage, handleDiscardItemFromCompany, handleTakeTrophy, handleStoreCreatureInItem, declineCombatOffer, handleCancelPrisonerTaking, finalizeCombatFromCancelPrisonerTakingOffer, handleCaptureInLieuOfBodyCheck } from './combat-actions.js';
 import { finalizeCombat } from './combat-finalize.js';
 import { handleGrantActionApply } from './grant-action-apply.js';
 
@@ -582,15 +582,10 @@ function handleCombatPass(state: GameState, action: GameAction, combat: CombatSt
     };
   }
 
-  // Pass during trophy-offer: defending player declines to take a trophy.
-  if (combat.phase === 'trophy-offer') {
-    return finalizeCombatFromTrophyOffer(state, combat);
-  }
-
-  // Pass during creature-storage-offer: defending player declines to store
-  // the defeated creature with an eligible item (Elven Rope ba-34).
-  if (combat.phase === 'creature-storage-offer') {
-    return finalizeCombatFromCreatureStorageOffer(state, combat);
+  // Pass during trophy-offer / creature-storage-offer: defending player
+  // declines to take a trophy or store the creature (Elven Rope ba-34).
+  if (combat.phase === 'trophy-offer' || combat.phase === 'creature-storage-offer') {
+    return declineCombatOffer(state, combat);
   }
 
   // Pass during cancel-prisoner-taking-choice: defending player declines to

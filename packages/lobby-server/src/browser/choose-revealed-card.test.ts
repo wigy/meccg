@@ -3,9 +3,9 @@
  *
  * Regression test for bug report a351d6df04d1bd7c (game mua0e0xx-9en7b6, seq
  * 919): playing *Eyes of Mandos* (dm-126) correctly enqueues a
- * `reveal-choose-to-hand` pending resolution with one `choose-revealed-card`
+ * `reveal-choose` pending resolution with one `choose-revealed-card`
  * legal action per revealed top-of-deck card — confirmed by the engine's
- * `revealChooseToHandActions` — but the browser client never wired those
+ * `revealChooseActions` — but the browser client never wired those
  * actions to anything clickable. Same class of bug as
  * `reveal-remove-from-discard.test.ts` (Aware of their Ways) and
  * `arrange-deck-top.test.ts` (Revealed to all Watchers): every pile-picking
@@ -111,7 +111,7 @@ const view = {
   legalActions,
 } as unknown as PlayerView;
 
-describe('reveal-choose-to-hand sub-flow (Eyes of Mandos, dm-126)', () => {
+describe('reveal-choose (hand) sub-flow (Eyes of Mandos, dm-126)', () => {
   // Both assertions share one `renderDeckPiles` call: the pile-browser click
   // listener is wired to a DOM element only the first time it runs (a
   // module-level "already installed" guard), so a second call in a later

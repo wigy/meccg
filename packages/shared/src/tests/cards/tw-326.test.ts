@@ -3,7 +3,7 @@
  *
  * Card test: Shadowfax (tw-326)
  * Type: hero-resource-ally
- * Effects: 1 (`ally-tap-extra-mh-phase`)
+ * Effects: 1 (`tap-self-extra-mh-phase`, `source: "ally"`)
  *
  * Card text:
  *   "Unique. Playable at Edoras or Dunharrow. If his company has only one
@@ -20,7 +20,7 @@
  * | 3 | Other company shapes do not qualify (no offer)                | IMPLEMENTED | condition fails → straight to `finalizeCompanyMH`      |
  * | 4 | Tapping Shadowfax grants an extra movement/hazard phase       | IMPLEMENTED | routes to the shared `extra-mh-move-offer` step         |
  * | 5 | Declining leaves the company untapped and finishes normally   | IMPLEMENTED | `pass` at `ally-tap-mh-offer` → `finalizeCompanyMH`     |
- * | 6 | An already-tapped Shadowfax offers nothing                    | IMPLEMENTED | tap-cost check in `findAllyTapExtraMHPhaseSources`             |
+ * | 6 | An already-tapped Shadowfax offers nothing                    | IMPLEMENTED | tap-cost check in `findTapSelfExtraMHPhaseSources`             |
  *
  * Playable: YES
  */
