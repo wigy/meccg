@@ -21420,3 +21420,22 @@ tw-55, le-118: `regionType`, positive, played mid-M/H), and the no-tap
 "alternatively" mode of Anduin River (tw-191) and Misty Mountains (tw-284)
 (`regionNames`; the ranger-tap mode is `region-adjacency-shortcut`, chosen by
 the action shape in `reducer-events.ts`).
+
+### 96. `reveal-opponent-discard-top` (Pallando)
+
+A marker effect on a character: while the player controls it, the game
+server's view projection (`projectPlayerView` in
+`packages/game-server/src/ws/projection.ts`) shows that player the top (most
+recently discarded) card of the opponent's discard pile. No parameters, no
+engine state — it is pure information projection. Cards already public via
+`handRevealedInstances` stay revealed.
+
+```json
+{ "type": "reveal-opponent-discard-top" }
+```
+
+Used by Pallando (tw-175): "Opponent must discard his cards face-up", which
+CRF 22 narrows to "can only see the top card of an opponent's discard pile".
+The Great Hunt (wh-91)'s "thereafter, your opponent discards face-up" is not
+this effect: the engine records each discard in `handRevealedInstances` as it
+happens (`sweepGreatHuntDiscards`), so every later discard stays visible.
