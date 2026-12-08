@@ -216,7 +216,13 @@
         "condition": {
           "$or": [
             { "company.itemNames": { "$includes": "Return of the King" } },
-            { "company.playedUniqueHeroFactionAtFreeHold": true }
+            {
+              "$and": [
+                { "company.uniqueFactionPlayedAtSite": "hero-resource-faction" },
+                { "site.type": "free-hold" },
+                { "site.name": { "$ne": "Bag End" } }
+              ]
+            }
           ]
         }
       },

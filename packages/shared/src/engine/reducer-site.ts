@@ -71,7 +71,7 @@ const COMPANY_SCOPED_SITE_FLAGS_RESET = {
   hoardKeywordGranted: undefined,
   technologyItemPlayed: undefined,
   warForgesItemPlayed: undefined,
-  uniqueHeroFactionPlayedAtFreeHold: undefined,
+  uniqueFactionPlayedAtSite: undefined,
   prisonersRescuedThisSitePhase: undefined,
   allyOrFactionPlayedAtSite: undefined,
   factionPlayedAtSite: undefined,
@@ -4565,20 +4565,6 @@ export function resolveInfluenceAttemptRoll(
     // the site untapped, so it does not open that window.
     const openMinorItemBonus = !siteState.resourcePlayed && !skipSiteTap;
 
-    // To Fealty Sworn (ba-33): record when the active company successfully plays
-    // a unique hero faction at a Free-hold that is not Bag End, so the
-    // `company-context` play-condition can open the window to attach it to a
-    // Hobbit in the company during this same site phase.
-    const siteDefForFaction = siteInPlay ? defById(state, siteInPlay.definitionId) : undefined;
-    const factionAtFreeHold = def.unique
-      && def.cardType === 'hero-resource-faction'
-      && !!siteDefForFaction && isSiteCard(siteDefForFaction)
-      && siteDefForFaction.siteType === 'free-hold'
-      && siteDefForFaction.name !== 'Bag End';
-    if (factionAtFreeHold) {
-      logDetail(`Site: ${def.name} is a unique hero faction played at Free-hold ${siteDefForFaction.name} — opening To Fealty Sworn window`);
-    }
-
     // Await the Advent of Allies (dm-117): a faction played (influenced) at the
     // company's site taps and requires that site — discard any attached event
     // that self-discards on such a play.
@@ -4590,7 +4576,9 @@ export function resolveInfluenceAttemptRoll(
         ...siteState,
         resourcePlayed: true,
         minorItemAvailable: openMinorItemBonus ? true : siteState.minorItemAvailable,
-        ...(factionAtFreeHold ? { uniqueHeroFactionPlayedAtFreeHold: true } : {}),
+        // To Fealty Sworn (ba-33): record the card type of a *unique* faction
+        // played here; the site type/name gate lives in the card's condition.
+        ...(def.unique ? { uniqueFactionPlayedAtSite: def.cardType } : {}),
         // Ent-draughts (tw-227): record that a faction was successfully
         // played at the current site this site phase.
         allyOrFactionPlayedAtSite: true,
