@@ -40,8 +40,7 @@ import { Phase } from '../types/state-phases.js';
 import { resolveInstanceId, ownerOf } from '../types/state.js';
 import { resolveDef, getEffectiveSkills, collectCharacterEffects, resolveCheckModifier } from './effects/index.js';
 import { hasPlayFlag } from '../effects/index.js';
-import { extraGeneralInfluence } from '../alignment-rules.js';
-import { discardEventCard, makeCombatState, retargetMergedCompanyConstraints, activePlayerState, characterHasCannotUntapConstraint, markPrisonersRescued, cardName, clearPlannedMovement, companyById, deckSearchCancellerFor, classifyCorruptionOutcome, cleanupEmptyCompanies, clonePlayers, defById, discardOrRecyclePlayedEvent, effectiveGeneralInfluence, findById, findCharacterCompany, findEventMaintenanceEffect, gateDeckSearchFetch, getCardEffects, getOnEventEffects, matchesDefinition, nextCompanyId, partitionLeavingAllies, regionAdjacentSwapEligibleSites, removeById, removePrisonerFromHost, rollDiceForPlayer, siteNeverUntapsForOwner, sweepDepartureEvents, toCardInstance, tapCompanyCardsOnItemPlay, updateCharacter, updatePlayer, wrongActionType, findCardEffect, characterHasRequiredRace, setSiteStatusEverywhere } from './reducer-utils.js';
+import { discardEventCard, makeCombatState, retargetMergedCompanyConstraints, activePlayerState, characterHasCannotUntapConstraint, markPrisonersRescued, cardName, clearPlannedMovement, companyById, deckSearchCancellerFor, classifyCorruptionOutcome, cleanupEmptyCompanies, clonePlayers, defById, discardOrRecyclePlayedEvent, findById, findCharacterCompany, findEventMaintenanceEffect, gateDeckSearchFetch, getCardEffects, getOnEventEffects, matchesDefinition, nextCompanyId, partitionLeavingAllies, regionAdjacentSwapEligibleSites, removeById, removePrisonerFromHost, rollDiceForPlayer, siteNeverUntapsForOwner, sweepDepartureEvents, toCardInstance, tapCompanyCardsOnItemPlay, updateCharacter, updatePlayer, wrongActionType, findCardEffect, characterHasRequiredRace, setSiteStatusEverywhere } from './reducer-utils.js';
 import { applyCost } from './cost-evaluator.js';
 import { findCapturingPressGang, capturePressGang } from './press-gang.js';
 import { influenceOverflowAmount, influenceOverflowStep } from './influence-overflow.js';
@@ -64,7 +63,7 @@ import {
 import { autoResolve, initiateChain } from './chain-reducer.js';
 import { recomputeDerived } from './recompute-derived.js';
 import { availableDI } from './legal-actions/organization.js';
-import { attemptBonus, corruptionCheckModifierScope, eligibleRingCategories, opposedRollStat, eligibleCompanyDiscardItems, itemOrWoundChoiceActions, discardCompanyCharacterCandidates, tapOneCharacterCandidates } from './legal-actions/pending.js';
+import { attemptBonus, diceCheckModifierTotal, corruptionCheckModifierScope, eligibleRingCategories, opposedRollStat, eligibleCompanyDiscardItems, itemOrWoundChoiceActions, discardCompanyCharacterCandidates, tapOneCharacterCandidates } from './legal-actions/pending.js';
 import type { RingTestTableEffect, RingTestSearchEffect, TriggeredAction } from '../types/effects.js';
 import { applyMove, type MoveContext } from './reducer-move.js';
 import { autoStoreCharacterCards } from './auto-store.js';
@@ -1604,6 +1603,37 @@ function applyDiceCheckBranch(
     logDetail('wound-or-eliminate: no target character/instance in context — no-op');
     return { state };
   }
+  if (branch.type === 'reduce-hazard-limit') {
+    // Flatter a Foe (td-116): a passed flattery roll lowers the company's
+    // hazard limit snapshot — only meaningful during the M/H phase.
+    if (state.phaseState.phase !== Phase.MovementHazard) return { state };
+    const current = state.phaseState.hazardLimitAtReveal;
+    const reduced = Math.max(0, current - branch.amount);
+    logDetail(`reduce-hazard-limit: hazard limit reduced from ${current} to ${reduced}`);
+    return { state: { ...state, phaseState: { ...state.phaseState, hazardLimitAtReveal: reduced } } };
+  }
+  if (branch.type === 'skip-automatic-attacks' || branch.type === 'face-automatic-attacks-alone') {
+    // Burglary (td-103): the roll decides how the company's automatic-attacks
+    // are met — skipped (plus an item unlock for the burglar) or faced alone.
+    if (state.phaseState.phase !== Phase.Site || !ctx.targetCharacterId) {
+      logDetail(`${branch.type}: not in the site phase / no target character — no-op`);
+      return { state };
+    }
+    const flags = branch.type === 'face-automatic-attacks-alone'
+      ? { soloAutoAttackCharacterId: ctx.targetCharacterId }
+      : { autoAttacksSkipped: true, ...(branch.unlockItemPlay ? { burglaryItemUnlock: ctx.targetCharacterId } : {}) };
+    logDetail(`${branch.type}: ${JSON.stringify(flags)}`);
+    return { state: { ...state, phaseState: { ...state.phaseState, ...flags } } };
+  }
+  if (branch.type === 'split-to-site-of-origin') {
+    // Seized by Terror (dm-57/dm-88): a failed mind roll splits the target
+    // off into a new company at the moving company's site of origin.
+    if (!ctx.targetCharacterId) return { state };
+    const targetId = ctx.targetCharacterId;
+    const ownerIndex = state.players.findIndex(p => !!p.characters[targetId]);
+    if (ownerIndex === -1) return { state };
+    return { state: splitCharacterToOrigin(state, ownerIndex, targetId, branch.originSiteInstanceId, ctx.source, branch.sourceDefinitionId) };
+  }
   if (branch.type === 'lock-company-movement') {
     // Siege (tw-87): the end-of-organization-phase roll failed, so "the company
     // may not move this turn" — drop any destination it declared earlier in the
@@ -1760,7 +1790,13 @@ export function applyDiceCheckResolution(
   action: GameAction,
   top: PendingResolution,
 ): ReducerResult | null {
-  const g = guardResolution(state, action, top, 'resolve-dice-check', 'dice-check');
+  if (top.kind.type !== 'dice-check') return null;
+  // Reactive window (Fast Asleep td-115): a short-event play falls through to
+  // the per-phase reducer, leaving the roll queued — the next legal-action
+  // cycle re-emits the roll with any freshly-added check-modifier included.
+  if (top.kind.reactiveWindow && action.type === 'play-short-event') return null;
+  const rollAction = top.kind.rollAction ?? 'resolve-dice-check';
+  const g = guardResolution(state, action, top, rollAction, 'dice-check');
   if (!g.ok) return g.result;
   const { kind } = g;
   const rollerIndex = getPlayerIndex(state, kind.roller ?? top.actor);
@@ -1781,20 +1817,7 @@ export function applyDiceCheckResolution(
   }
 
   const rolled = rollDiceForPlayer(state, rollerIndex, kind.label);
-  let mod = 0;
-  for (const m of kind.modifiers) {
-    if (m.kind === 'constant') {
-      mod += m.value;
-    } else {
-      const pi = getPlayerIndex(state, m.player);
-      // Rules 1.55/1.56 (CoE 1.12.R1 / 1.12.B1): a Ringwraith or Balrog player's
-      // unused general influence for this kind of check — Muster Disperses
-      // tw-67, Call of Home — includes their flat +5 that "cannot be used to
-      // control characters ... added on top of available general influence".
-      mod += effectiveGeneralInfluence(state, m.player) - state.players[pi].generalInfluenceUsed
-        + extraGeneralInfluence(state.players[pi].alignment);
-    }
-  }
+  const mod = diceCheckModifierTotal(state, kind.modifiers);
   const total = rolled.total + mod;
   const rawFail = kind.alwaysFailRolls?.includes(rolled.total) ?? false;
   // Matched totals take a dedicated branch instead of pass/fail — the
@@ -1805,7 +1828,10 @@ export function applyDiceCheckResolution(
   const passed = !rawFail && !matched && (kind.comparison === 'gt' ? total > kind.threshold : total >= kind.threshold);
   logDetail(`${kind.label}: rolled ${rolled.total}${mod ? ` ${mod >= 0 ? '+' : ''}${mod}` : ''} = ${total} ${kind.comparison === 'gt' ? '>' : '>='} ${kind.threshold}${rawFail ? ` (raw roll ${rolled.total} always fails)` : ''} → ${matched ? `MATCH (${kind.matchOutcome!.values.join(',')})` : passed ? 'PASS' : 'FAIL'}`);
 
-  let post = dequeueResolution(rolled.state, top.id);
+  // Remove the one-shot check-modifier constraints summed into this roll.
+  const consumed = kind.modifiers.flatMap(m => (m.kind === 'check-modifier-constraints' && m.consume
+    ? matchingCheckModifiers(state, m.check, { characterId: m.character }) : []));
+  let post = consumeOneShotCheckModifiers(dequeueResolution(rolled.state, top.id), consumed);
   const branch = matched ? kind.matchOutcome!.action : passed ? kind.onPass : kind.onFail;
   if (branch) {
     const r = applyDiceCheckBranch(post, branch, {
@@ -2042,148 +2068,6 @@ export function applyRemoveCorruptionOfferResolution(
   }));
 
   return { state: finalState };
-}
-
-/**
- * Resolve a queued `flattery-attempt` resolution (Flatter a Foe, td-116).
- * The defending player rolls 2d6; total = roll + unusedDI + diplomatBonus (if
- * the character has the diplomat skill). Success if total > threshold: cancel
- * the current attack and decrease the company's hazard limit by
- * `hazardLimitReduction`.
- */
-export function applyFlateryAttemptResolution(
-  state: GameState,
-  action: GameAction,
-  top: PendingResolution,
-): ReducerResult | null {
-  const g = guardResolution(state, action, top, 'flattery-attempt', 'flattery-attempt');
-  if (!g.ok) return g.result;
-  const { actorIndex, player, kind } = g;
-  const { characterInstanceId, creatureRace, threshold, hazardLimitReduction } = kind;
-
-  const charInPlay = player.characters[characterInstanceId];
-  if (!charInPlay) {
-    // The character left play before the roll (e.g. eliminated by a chain
-    // response) — the attempt fails without a roll and the chain resumes.
-    logDetail(`Flattery attempt: character no longer in play — the attempt fails, combat continues`);
-    const fizzled = dequeueResolution(state, top.id);
-    return resolveChainEntryAndContinue(fizzled, e => e.card?.instanceId === top.source, []);
-  }
-
-  const charDef = defById(state, charInPlay.definitionId);
-  const charName = isCharacterCard(charDef) ? charDef.name : String(characterInstanceId);
-  const { bonus, breakdown } = attemptBonus(state, player, kind);
-
-  const { roll, rollEffect, state: rolledState } = rollDiceForPlayer(state, actorIndex, `Flattery attempt: ${charName} vs ${creatureRace}`);
-  const total = roll.die1 + roll.die2 + bonus;
-  const success = total > threshold;
-
-  logDetail(`Flattery attempt by ${charName} vs "${creatureRace}": rolled ${roll.die1}+${roll.die2} + ${breakdown} = ${total} vs threshold ${threshold} → ${success ? 'SUCCESS' : 'FAILURE'}`);
-
-  let postRoll = dequeueResolution(rolledState, top.id);
-
-  if (success) {
-    logDetail(`Flattery attempt succeeded: cancelling attack and reducing hazard limit by ${hazardLimitReduction}`);
-    postRoll = resolveCancelAttackEntry(postRoll);
-
-    // Decrease hazard limit snapshot if in the M/H phase
-    if (postRoll.phaseState.phase === Phase.MovementHazard) {
-      const mh = postRoll.phaseState;
-      const current = mh.hazardLimitAtReveal;
-      postRoll = {
-        ...postRoll,
-        phaseState: {
-          ...mh,
-          hazardLimitAtReveal: Math.max(0, current - hazardLimitReduction),
-        },
-      };
-      logDetail(`Flattery attempt: hazard limit reduced from ${current} to ${postRoll.phaseState.phase === Phase.MovementHazard ? (postRoll.phaseState).hazardLimitAtReveal : '?'}`);
-    }
-  } else {
-    logDetail(`Flattery attempt failed: combat continues`);
-  }
-
-  // The flattery-attempt resolution paused the chain (needsInput) without
-  // marking the originating Flatter a Foe entry resolved — mirror the
-  // dice-check `continuation: { kind: 'chain-entry' }` path so the chain
-  // actually resumes instead of being left stuck in 'resolving' mode with
-  // no legal actions for either player.
-  return resolveChainEntryAndContinue(postRoll, e => e.card?.instanceId === top.source, [rollEffect]);
-}
-
-/**
- * Resolve a queued `burglary-attempt` resolution (Burglary, td-103). The
- * player rolls 2d6; total = roll + `scoutBonus` if the character has the
- * Scout skill + `hobbitBonus` if he is a Hobbit. Success (total > threshold)
- * skips the company's automatic-attacks entirely for this site-phase slot
- * (`SitePhaseState.autoAttacksSkipped`) and unlocks an item play with the
- * character (`SitePhaseState.burglaryItemUnlock`). Failure marks the
- * character as the sole defender of the company's automatic-attacks
- * (`SitePhaseState.soloAutoAttackCharacterId`) — threaded into every
- * automatic-attack `CombatState` built for this slot as
- * `soloDefenderInstanceId`.
- */
-export function applyBurglaryAttemptResolution(
-  state: GameState,
-  action: GameAction,
-  top: PendingResolution,
-): ReducerResult | null {
-  // Reactive short-event plays (Fast Asleep td-115: "+3 to one burglary
-  // attempt") are legal while this roll awaits resolution — fall through to
-  // the per-phase `play-short-event` handler, leaving the roll queued (the
-  // riddling-attempt carve-out, verbatim).
-  if (action.type === 'play-short-event') return null;
-  const g = guardResolution(state, action, top, 'burglary-attempt', 'burglary-attempt');
-  if (!g.ok) return g.result;
-  const { actorIndex, player, kind } = g;
-  const { characterInstanceId, threshold } = kind;
-
-  const charInPlay = player.characters[characterInstanceId];
-  if (!charInPlay) {
-    // The character left play before the roll — the attempt fizzles: no
-    // auto-attack skip, no solo-defender mark, automatic-attacks proceed
-    // normally.
-    logDetail(`Burglary attempt: character no longer in play — the attempt fails with no further effect`);
-    return { state: dequeueResolution(state, top.id) };
-  }
-  const charDef = defById(state, charInPlay.definitionId);
-  const charName = isCharacterCard(charDef) ? charDef.name : String(characterInstanceId);
-  const { bonus, breakdown, checkModifiers } = attemptBonus(state, player, kind);
-
-  const { roll, rollEffect, state: rolledState } = rollDiceForPlayer(state, actorIndex, `Burglary attempt: ${charName}`);
-  const total = roll.die1 + roll.die2 + bonus;
-  const success = total > threshold;
-
-  logDetail(`Burglary attempt by ${charName}: rolled ${roll.die1}+${roll.die2}, ${breakdown} = ${total} vs threshold ${threshold} → ${success ? 'SUCCESS' : 'FAILURE'}`);
-
-  // Consume the one-shot burglary check-modifier constraints summed above.
-  const postRoll = consumeOneShotCheckModifiers(dequeueResolution(rolledState, top.id), checkModifiers);
-
-  if (postRoll.phaseState.phase !== Phase.Site) {
-    logDetail('Burglary attempt resolved outside the site phase — no-op beyond the roll');
-    return { state: postRoll, effects: [rollEffect] };
-  }
-  const siteState = postRoll.phaseState;
-
-  if (success) {
-    logDetail(`Burglary attempt succeeded: automatic-attacks skipped; an item may be played with ${charName}`);
-    return {
-      state: {
-        ...postRoll,
-        phaseState: { ...siteState, autoAttacksSkipped: true, burglaryItemUnlock: characterInstanceId },
-      },
-      effects: [rollEffect],
-    };
-  }
-
-  logDetail(`Burglary attempt failed: ${charName} must face all automatic-attacks alone`);
-  return {
-    state: {
-      ...postRoll,
-      phaseState: { ...siteState, soloAutoAttackCharacterId: characterInstanceId },
-    },
-    effects: [rollEffect],
-  };
 }
 
 /**
@@ -2765,60 +2649,6 @@ export function applyInfluenceOverflowDiscardResolution(
     return { state: after };
   }
   return { state: dequeueResolution(after, top.id) };
-}
-
-/**
- * Resolve a queued `seized-by-terror-roll` resolution. The character's
- * player rolls 2d6 and adds the character's mind. If roll + mind < threshold
- * (12), the character splits off into a new company at the original company's
- * site of origin. The original company continues to its destination.
- *
- * If the character is alone in their company, the whole company returns to
- * the site of origin (destinationSite is cleared).
- */
-export function applySeizedByTerrorRollResolution(
-  state: GameState,
-  action: GameAction,
-  top: PendingResolution,
-): ReducerResult | null {
-  const g = guardResolution(state, action, top, 'seized-by-terror-roll', 'seized-by-terror-roll');
-  if (!g.ok) return g.result;
-  const { actorIndex, player, kind } = g;
-  const { targetCharacterId, threshold, originSiteInstanceId } = kind;
-  const charInPlay = player.characters[targetCharacterId];
-  if (!charInPlay) {
-    // The target left play before the roll — nothing to seize. Resolve the
-    // source chain entry so the chain resumes instead of erroring out (an
-    // error result is a rejection: the dequeue would never commit and the
-    // game would deadlock on the unresolvable pending roll).
-    logDetail(`Seized by Terror: target character no longer in play — no effect`);
-    return resolveChainEntryAndContinue(
-      dequeueResolution(state, top.id),
-      e => e.payload.type === 'short-event' && e.payload.targetCharacterId === targetCharacterId,
-      [],
-    );
-  }
-
-  const charDef = defById(state, charInPlay.definitionId);
-  const charName = isCharacterCard(charDef) ? charDef.name : (targetCharacterId as string);
-  const mind = printedMind(charDef);
-
-  const rolled = rollDiceForPlayer(state, actorIndex, `Seized by Terror: ${charName}`);
-  const checkValue = rolled.total + mind;
-  const passed = checkValue >= threshold;
-  logDetail(`Seized by Terror on ${charName}: rolled ${rolled.total} + mind ${mind} = ${checkValue} vs threshold ${threshold} → ${passed ? 'STAYS' : 'SPLITS OFF TO ORIGIN'}`);
-
-  let postRoll = dequeueResolution(rolled.state, top.id);
-
-  if (!passed) {
-    postRoll = splitCharacterToOrigin(postRoll, actorIndex, targetCharacterId, originSiteInstanceId, top.source, kind.hazardDefinitionId);
-  }
-
-  return resolveChainEntryAndContinue(
-    postRoll,
-    e => e.payload.type === 'short-event' && e.payload.targetCharacterId === targetCharacterId,
-    [rolled.rollEffect],
-  );
 }
 
 /**

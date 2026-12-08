@@ -41,12 +41,24 @@ export type ConstraintId = string & { readonly __brand: 'ConstraintId' };
 /**
  * A modifier term summed into a {@link PendingResolution} `dice-check`'s 2d6
  * total at roll time (dynamic terms must be re-read at resolve, not snapshotted
- * at enqueue). `constant` covers pre-resolved values (printed mind, card roll
- * bonuses); `unused-gi` is a player's unused general influence.
+ * at enqueue). `constant` covers pre-resolved values (card roll bonuses);
+ * `unused-gi` is a player's unused general influence; `unused-di` a
+ * character's unused direct influence (Flatter a Foe td-116);
+ * `character-mind` a character's printed mind (Seized by Terror dm-57);
+ * `if-character` adds `value` when the character's `bearer` context
+ * (`bearer.skills`, `bearer.race`, …) matches `when` (the +2 diplomat bonus);
+ * `check-modifier-constraints` sums the `check-modifier` constraints keyed to
+ * `check` on the character (Fast Asleep td-115), removing the one-shot ones
+ * after the roll when `consume` is set. Character-stat terms contribute 0
+ * once the character has left play.
  */
 export type DiceCheckModifier =
   | { readonly kind: 'constant'; readonly value: number }
-  | { readonly kind: 'unused-gi'; readonly player: PlayerId };
+  | { readonly kind: 'unused-gi'; readonly player: PlayerId }
+  | { readonly kind: 'unused-di'; readonly character: CardInstanceId }
+  | { readonly kind: 'character-mind'; readonly character: CardInstanceId }
+  | { readonly kind: 'if-character'; readonly character: CardInstanceId; readonly when: Condition; readonly value: number }
+  | { readonly kind: 'check-modifier-constraints'; readonly check: string; readonly character: CardInstanceId; readonly consume?: boolean };
 
 /**
  * What a `dice-check` resolver does AFTER running onPass/onFail and dequeuing.
@@ -373,14 +385,33 @@ export interface PendingResolution {
          * Collapses the former roll-vs-threshold family (muster, glamour,
          * cvcc-ally-discard, call-of-home, body-check). The `continuation`
          * carries the generic chain re-entry; bespoke roll resolutions
-         * (gold-ring table, seized-by-terror relocation, stay-her-appetite /
-         * flattery / faction-influence interaction windows) stay their own kinds.
+         * (gold-ring table, stay-her-appetite / faction-influence interaction
+         * windows) stay their own kinds.
          */
         readonly type: 'dice-check';
         /** UI/log banner. */
         readonly label: string;
         /** Who rolls; defaults to the resolution `actor`. */
         readonly roller?: PlayerId;
+        /**
+         * Legacy roll action this check is resolved by, instead of the generic
+         * `resolve-dice-check` (action types are a serialization format and
+         * never renamed): `flattery-attempt` (Flatter a Foe td-116) and
+         * `burglary-attempt` (Burglary td-103) carry `characterInstanceId`,
+         * `seized-by-terror-roll` (Seized by Terror dm-57/dm-88)
+         * `targetCharacterId` — all `targetCharacterId` here — plus the 2d6
+         * `need`. With `requireTargetPresent`, an absent target is still
+         * offered this action (need 13, or 0 for seized-by-terror) so the
+         * game never stalls.
+         */
+        readonly rollAction?: 'flattery-attempt' | 'seized-by-terror-roll' | 'burglary-attempt';
+        /**
+         * When true, reactive short events targeting `targetCharacterId` (gated
+         * by their own `when`, e.g. `pending.burglaryAttemptTargetsMe`) stay
+         * playable while the roll awaits resolution — Fast Asleep td-115: "+3
+         * to one burglary attempt". The roll stays queued meanwhile.
+         */
+        readonly reactiveWindow?: boolean;
         /** Terms summed into the 2d6 total at roll time. */
         readonly modifiers: readonly DiceCheckModifier[];
         /** Pre-resolved threshold the modified total is compared against. */
@@ -432,26 +463,6 @@ export interface PendingResolution {
       }
     | {
         /**
-         * Flattery attempt (td-116 Flatter a Foe): a resource short event has
-         * resolved against a creature attack. The defending player rolls 2d6;
-         * total = roll + unusedDI (+ diplomatBonus if the character is a diplomat).
-         * If total > threshold, the attack is cancelled and the hazard limit
-         * for the company is decreased by `hazardLimitReduction`.
-         */
-        readonly type: 'flattery-attempt';
-        /** The character making the flattery check. */
-        readonly characterInstanceId: CardInstanceId;
-        /** Race of the attacking creature. */
-        readonly creatureRace: Race;
-        /** Roll + modifiers must exceed this for success. */
-        readonly threshold: number;
-        /** Bonus added when the character has the diplomat skill. */
-        readonly diplomatBonus: number;
-        /** Reduction to the company hazard limit on success. */
-        readonly hazardLimitReduction: number;
-      }
-    | {
-        /**
          * Riddling attempt, roll stage (td-148 Riddling Talk): a resource short
          * event has resolved against a creature attack. The defending player
          * rolls 2d6; total = roll + `sageBonus` per Sage in the company +
@@ -488,32 +499,6 @@ export interface PendingResolution {
       }
     | {
         /**
-         * Burglary attempt (td-103 Burglary): a character and the site have
-         * been tapped "in lieu of facing" the site's automatic-attacks. The
-         * player rolls 2d6, modified by `scoutBonus` if the character has the
-         * Scout skill and `hobbitBonus` if he is a Hobbit. If the total is
-         * greater than `threshold`, the company's automatic-attacks are
-         * skipped entirely (`SitePhaseState.autoAttacksSkipped`) and an item
-         * normally playable at the site may be played with the character
-         * (`SitePhaseState.burglaryItemUnlock`). Otherwise the character must
-         * face all of the site's automatic-attacks alone
-         * (`SitePhaseState.soloAutoAttackCharacterId`), with no combat support
-         * from the rest of his company.
-         */
-        readonly type: 'burglary-attempt';
-        /** The character making the burglary attempt. */
-        readonly characterInstanceId: CardInstanceId;
-        /** The character's company. */
-        readonly companyId: CompanyId;
-        /** Roll + modifiers must exceed this for success. */
-        readonly threshold: number;
-        /** Bonus added to the roll if the character has the Scout skill. */
-        readonly scoutBonus: number;
-        /** Bonus added to the roll if the character is a Hobbit. */
-        readonly hobbitBonus: number;
-      }
-    | {
-        /**
          * Goodwill attempt (dm-160 Token of Goodwill): the diplomat passed his
          * corruption check and now discards one company item of `itemSubtype`
          * to make an influence roll (2d6 + unused DI). If the total exceeds
@@ -529,24 +514,6 @@ export interface PendingResolution {
         readonly itemSubtype: 'minor' | 'major' | 'greater';
         /** Roll + unused DI must exceed this for success. */
         readonly threshold: number;
-      }
-    | {
-        /**
-         * Seized by Terror roll: a hazard short event has resolved against a
-         * character moving through Shadow-land or Dark-domain. The character's
-         * player rolls 2d6 and adds the character's mind. If roll + mind < 12,
-         * the character splits off into a new company that returns to the
-         * original company's site of origin.
-         */
-        readonly type: 'seized-by-terror-roll';
-        /** The targeted character instance. */
-        readonly targetCharacterId: CardInstanceId;
-        /** The hazard card that caused this check. */
-        readonly hazardDefinitionId: CardDefinitionId;
-        /** Roll + mind must meet or exceed this to stay in the moving company. */
-        readonly threshold: number;
-        /** Instance ID of the site of origin (original company's currentSite). */
-        readonly originSiteInstanceId: CardInstanceId;
       }
     | {
         /**

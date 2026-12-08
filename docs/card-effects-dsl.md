@@ -5441,7 +5441,8 @@ effect is in hand.
 
 **Declaration** (`reducer-site.ts`, `handleSiteAutomaticAttacks`): taps the
 character and the site (unless `never-taps`), discards the card, and
-enqueues a `burglary-attempt` pending resolution — kept separate from the
+enqueues a generic `dice-check` resolved by the legacy `burglary-attempt`
+action (`rollAction`) — kept separate from the
 site step so a future on-guard interaction (Half an Eye Open, td-29: "may be
 revealed as an on-guard card when a burglary attempt is announced" to modify
 the roll by -5) can hook the same window later.
@@ -5452,20 +5453,26 @@ while the roll is queued, the burglar's player may make reactive
 rolls. A card gates on `pending.burglaryAttemptTargetsMe` and applies a
 one-shot `add-constraint` `check-modifier` with `check: "burglary"` on the
 character; the roll emitter adds it to the shown bonus and the resolution
-sums then consumes it.
+sums then consumes it. The window is the dice-check's `reactiveWindow: true`
+flag: the emitter appends the reactive plays and the resolver lets a
+`play-short-event` fall through, leaving the roll queued.
 
-**The roll** (`legal-actions/pending.ts` `burglaryAttemptRollActions`,
-`pending-reducers.ts` `applyBurglaryAttemptResolution`): 2d6 + `scoutBonus`
-if the character has the Scout skill + `hobbitBonus` if he is a Hobbit,
-compared against `threshold`.
+**The roll** (`legal-actions/pending.ts` `diceCheckActions`,
+`pending-reducers.ts` `applyDiceCheckResolution`): 2d6 + `scoutBonus`
+if the character has the Scout skill + `hobbitBonus` if he is a Hobbit
+(two `if-character` modifiers) + the `burglary` check-modifiers
+(`check-modifier-constraints`, `consume: true`), compared against
+`threshold` (`comparison: "gt"`).
 
-- **Success** sets `SitePhaseState.autoAttacksSkipped = true` (the existing
+- **Success** (`onPass` verb `skip-automatic-attacks`, `unlockItemPlay: true`)
+  sets `SitePhaseState.autoAttacksSkipped = true` (the existing
   Farmer Maggot as-48 "sequence abandoned" flag — `handleSiteAutomaticAttacks`
   already treats it as "all attacks resolved" with no combat) and
   `SitePhaseState.burglaryItemUnlock = characterInstanceId`: `playResourcesActions`
   and `handleSitePlayHeroResource` let that one (already-tapped) character
   receive one item normally playable at the site, consuming the allowance.
-- **Failure** sets `SitePhaseState.soloAutoAttackCharacterId = characterInstanceId`,
+- **Failure** (`onFail` verb `face-automatic-attacks-alone`) sets
+  `SitePhaseState.soloAutoAttackCharacterId = characterInstanceId`,
   threaded into every automatic-attack `CombatState` built for this company
   slot (including the race-duplicate, Incite Defenders, and No Strangers at
   this Time copies) as `CombatState.soloDefenderInstanceId`. Both halves of
@@ -5481,6 +5488,30 @@ compared against `threshold`.
 Both `SitePhaseState.soloAutoAttackCharacterId` and `burglaryItemUnlock` are
 explicitly reset to absent whenever a fresh `SitePhaseState` is built for a
 new company slot.
+
+**Roll attempts as `dice-check`.** Flattery (Flatter a Foe td-116's
+`flattery-cancel-attack`), burglary and Seized by Terror (`seized-by-terror-check`,
+§59) all enqueue the generic `dice-check` pending resolution rather than
+bespoke kinds. Riddling (td-148) keeps its own `riddling-attempt` /
+`riddling-guess` kinds: a passed roll enqueues the guess and must *not*
+resume the chain, which the single `continuation` cannot express. The
+pieces they share:
+
+| Field / term | Meaning |
+|--------------|---------|
+| `rollAction` | Legacy action that resolves the check instead of `resolve-dice-check` (`flattery-attempt`, `burglary-attempt`: `characterInstanceId`; `seized-by-terror-roll`: `targetCharacterId`), with the 2d6 `need`. Action types are never renamed. |
+| `reactiveWindow` | Reactive short events on `targetCharacterId` stay playable while the roll is queued (Fast Asleep td-115). |
+| modifier `unused-di` | The character's unused direct influence (flattery). |
+| modifier `character-mind` | The character's printed mind (Seized by Terror). |
+| modifier `if-character` | `value` when the character's `bearer.*` context matches `when`, e.g. `{ "bearer.skills": { "$includes": "diplomat" } }`. |
+| modifier `check-modifier-constraints` | Sum of `check-modifier` constraints keyed to `check` on the character; one-shot ones are removed after the roll when `consume` is set. |
+| verb `reduce-hazard-limit` | `amount` off the M/H hazard-limit snapshot (flattery `onPass`, after `cancel-current-attack`). |
+| verb `skip-automatic-attacks` / `face-automatic-attacks-alone` | The burglary outcomes above. |
+| verb `split-to-site-of-origin` | The Seized by Terror `onFail` split. |
+
+Character terms add 0 once the character has left play; with
+`requireTargetPresent` the roll is skipped (the legacy action is still offered,
+need 13 or 0) and only the continuation runs.
 
 ### 10. `strike-modifier`
 
@@ -18163,13 +18194,19 @@ is a minion player."
 Hazard short-event check played on a **character** in the active Movement/Hazard
 company (paired with a `play-target` `target: 'character'` and, typically, a
 `play-condition` `requires: 'site-path'`). When the short-event chain entry
-resolves un-negated (`chain-reducer.ts`), the engine enqueues a
-`seized-by-terror-roll` pending resolution: the targeted character's player rolls
-2d6 and adds the character's mind. If `roll + mind < threshold`, the character
-**splits off into a new company** that immediately returns to the original
-company's site of origin (`splitCharacterToOrigin` in `pending-reducers.ts` — a
-lone character's whole company returns to origin; otherwise the character forms a
-new solo company at the origin site). No card instance is lost.
+resolves un-negated (`chain-reducer.ts`), the engine enqueues a generic
+`dice-check` (resolved by the legacy `seized-by-terror-roll` action via
+`rollAction`): the targeted character's player rolls 2d6 and adds the
+character's printed mind (`{ kind: "character-mind" }` modifier,
+`comparison: "gte"`). If `roll + mind < threshold`, the `onFail` verb
+`split-to-site-of-origin` makes the character **split off into a new company**
+that immediately returns to the original company's site of origin
+(`splitCharacterToOrigin` in `pending-reducers.ts` — a lone character's whole
+company returns to origin; otherwise the character forms a new solo company at
+the origin site, whose site phase is blocked by `site-phase-do-nothing`). The
+check's `chain-entry` continuation (`match: "target-character"`) resumes the
+chain; a target that left play skips the roll (`requireTargetPresent`). No card
+instance is lost.
 
 | Field | Required | Description |
 |-------|----------|-------------|

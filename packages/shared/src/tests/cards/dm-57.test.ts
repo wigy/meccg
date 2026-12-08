@@ -195,8 +195,8 @@ describe('Faces of the Dead (dm-57)', () => {
 
     expect(s.pendingResolutions).toHaveLength(1);
     const kind = s.pendingResolutions[0].kind;
-    expect(kind.type).toBe('seized-by-terror-roll');
-    expect(kind.type === 'seized-by-terror-roll' && kind.threshold).toBe(13);
+    expect(kind.type === 'dice-check' && kind.rollAction).toBe('seized-by-terror-roll');
+    expect(kind.type === 'dice-check' && kind.threshold).toBe(13);
   });
 
   test('character stays when roll + mind >= 13', () => {
