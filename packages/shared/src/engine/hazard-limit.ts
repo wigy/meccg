@@ -243,29 +243,48 @@ export function currentHazardLimit(
 }
 
 /**
+ * Charge one hazard slot unless the play is `free`, and reset the resource
+ * player's pass, since any hazard action lets them respond again (the
+ * company's M/H phase only ends once both players are done, CoE 2.IV.viii).
+ *
+ * Free plays are a hazard with the `no-hazard-limit` flag or a limit exemption,
+ * and an agent's extra action granted by an effect like Great Need or Purpose:
+ * only the agent's BASE action costs a slot (extra actions have
+ * remainingActions <= extraAgentActions before decrement).
+ */
+export function chargeHazardSlot(mhState: MovementHazardPhaseState, free: boolean): MovementHazardPhaseState {
+  return {
+    ...mhState,
+    hazardsPlayedThisCompany: free ? mhState.hazardsPlayedThisCompany : (mhState.hazardsPlayedThisCompany ?? 0) + 1,
+    resourcePlayerPassed: false,
+  };
+}
+
+/**
  * The hazard-limit "charge" idiom shared by every reducer that plays a
  * limit-counted hazard action during the M/H phase: compute the live limit for
  * the target company, refuse the action when the limit is already reached, and
- * otherwise hand back the limit together with the incremented
- * `hazardsPlayedThisCompany` count for the caller to store (and log).
+ * otherwise hand back the limit together with the charged phase state
+ * ({@link chargeHazardSlot}: count incremented, resource player's pass reset)
+ * for the caller to store (and log).
  *
  * `actionName` prefixes the refusal message so each reducer keeps its
  * action-specific error text (`"<action>: hazard limit reached (<limit>)"`).
  * Callers that only need the check (e.g. a validation pass whose increment
- * happens later after other state updates) simply ignore the returned count.
+ * happens later after other state updates) simply ignore the returned state.
  */
 export function chargeHazardLimit(
   state: GameState,
   mhState: MovementHazardPhaseState,
   companyId: CompanyId,
   actionName: string,
-): { error: string } | { limit: number; newHazardCount: number } {
+): { error: string } | { limit: number; phaseState: MovementHazardPhaseState } {
   const limit = currentHazardLimit(state, mhState, companyId);
   const played = mhState.hazardsPlayedThisCompany ?? 0;
   if (played >= limit) {
     return { error: `${actionName}: hazard limit reached (${limit})` };
   }
-  return { limit, newHazardCount: played + 1 };
+  return { limit, phaseState: chargeHazardSlot(mhState, false) };
 }
 
 /**
