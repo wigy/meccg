@@ -44,6 +44,7 @@ import { hazardLongEventsRetained } from './retain-hazard-long-events.js';
 import { pickActiveItemsForCharacter } from './item-slots.js';
 import { cvccSides } from './cvcc-sides.js';
 import { findHuntCandidates } from './hunt.js';
+import { freshEndOfTurnPhaseState } from './state-factories.js';
 
 
 /**
@@ -324,7 +325,7 @@ export function handleLongEvent(state: GameState, action: GameAction): ReducerRe
       return {
         state: {
           ...afterPass,
-          phaseState: { phase: Phase.EndOfTurn, step: 'discard' as const, discardDone: [false, false] as const, resetHandDone: [false, false] as const },
+          phaseState: freshEndOfTurnPhaseState(),
         },
       };
     }

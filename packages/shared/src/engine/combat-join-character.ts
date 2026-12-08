@@ -15,7 +15,6 @@
  */
 
 import type { GameState, GameAction, CombatState, CharacterInPlay, CardInstanceId } from '../index.js';
-import { ZERO_EFFECTIVE_STATS } from '../types/state-cards.js';
 import { CardStatus } from '../types/common.js';
 import { matchesCondition } from '../effects/condition-matcher.js';
 import { logDetail } from './legal-actions/log.js';
@@ -31,6 +30,7 @@ import {
   findCardEffect,
 } from './reducer-utils.js';
 import { getPlayerIndex } from '../state-utils.js';
+import { freshCharacterInPlay } from './state-factories.js';
 
 /** Handle a combat-join `play-character` (Helm of Her Secrecy td-122). */
 export function handleCombatJoinCharacter(state: GameState, action: GameAction, combat: CombatState): ReducerResult {
@@ -56,17 +56,7 @@ export function handleCombatJoinCharacter(state: GameState, action: GameAction, 
   const eventName = eventDef?.name ?? (eventCard.definitionId as string);
 
   const charId = charCard.instanceId;
-  const newChar: CharacterInPlay = {
-    instanceId: charId,
-    definitionId: charCard.definitionId,
-    status: CardStatus.Untapped,
-    items: [{ instanceId: eventCard.instanceId, definitionId: eventCard.definitionId, status: CardStatus.Untapped }],
-    allies: [],
-    hazards: [],
-    followers: [],
-    controlledBy: action.controlledBy,
-    effectiveStats: ZERO_EFFECTIVE_STATS,
-  };
+  const newChar = freshCharacterInPlay(charCard, action.controlledBy, [{ instanceId: eventCard.instanceId, definitionId: eventCard.definitionId, status: CardStatus.Untapped }]);
 
   const characters: Record<CardInstanceId, CharacterInPlay> = { ...player.characters, [charId]: newChar };
   if (action.controlledBy !== 'general') {

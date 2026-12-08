@@ -72,6 +72,7 @@ import { fetchFromSideboardActions, cardSideboardToDeckActions } from './organiz
 import { canPayCost } from '../cost-evaluator.js';
 import { grantedAction, grantedActionFor } from './granted-action-emit.js';
 import { emitGrantedActionConstraintActions } from './granted-action-constraints.js';
+import { viableAction, passAction } from './evaluated.js';
 
 /**
  * Filter mode for {@link grantedActionActivations}. Selects which subset
@@ -536,10 +537,7 @@ export function discardStageResourceActions(state: GameState, playerId: PlayerId
       continue;
     }
     logDetail(`Discard-stage-resource: ${def.name} can be discarded (stage points ${player.stagePoints} → ${player.stagePoints - contribution})`);
-    actions.push({
-      action: { type: 'discard-stage-resource', player: playerId, cardInstanceId: card.instanceId },
-      viable: true,
-    });
+    actions.push(viableAction({ type: 'discard-stage-resource', player: playerId, cardInstanceId: card.instanceId }));
   }
   return actions;
 }
@@ -560,10 +558,7 @@ export function voluntaryDiscardInPlayActions(state: GameState, playerId: Player
     const eff = findCardEffect(def, 'voluntary-discard');
     if (!eff || (eff as { phase?: string }).phase !== 'organization') continue;
     logDetail(`Voluntary-discard: ${cardName(state, card.definitionId)} can be discarded during the organization phase`);
-    actions.push({
-      action: { type: 'voluntary-discard-in-play', player: playerId, cardInstanceId: card.instanceId },
-      viable: true,
-    });
+    actions.push(viableAction({ type: 'voluntary-discard-in-play', player: playerId, cardInstanceId: card.instanceId }));
   }
   return actions;
 }
@@ -588,10 +583,7 @@ export function payMovementTaxActions(state: GameState, playerId: PlayerId): Eva
       const char = player.characters[charId];
       if (!char || char.status !== CardStatus.Untapped) continue;
       logDetail(`Enchanted Stream: offering to tap ${cardName(state, char.definitionId)} toward company ${company.id as string}'s movement tax`);
-      actions.push({
-        action: { type: 'pay-movement-tax', player: playerId, companyId: company.id, characterId: charId },
-        viable: true,
-      });
+      actions.push(viableAction({ type: 'pay-movement-tax', player: playerId, companyId: company.id, characterId: charId }));
     }
   }
   return actions;
@@ -622,10 +614,7 @@ export function evilHourGrantMovementActions(state: GameState, playerId: PlayerI
         continue;
       }
       logDetail(`A More Evil Hour: ${cardName(state, card.definitionId)} may be discarded to grant company ${company.id as string} the region-movement bonus`);
-      actions.push({
-        action: { type: 'discard-for-evil-hour-movement', player: playerId, cardInstanceId: card.instanceId, companyId: company.id },
-        viable: true,
-      });
+      actions.push(viableAction({ type: 'discard-for-evil-hour-movement', player: playerId, cardInstanceId: card.instanceId, companyId: company.id }));
     }
   }
   return actions;
@@ -672,10 +661,7 @@ export function orgPhaseFetchActivations(state: GameState, playerId: PlayerId): 
         continue;
       }
       logDetail(`${def.name}: org-phase-fetch available (take one matching card to hand)`);
-      actions.push({
-        action: { type: 'activate-org-fetch', player: playerId, cardInstanceId: card.instanceId },
-        viable: true,
-      });
+      actions.push(viableAction({ type: 'activate-org-fetch', player: playerId, cardInstanceId: card.instanceId }));
     }
   }
   return actions;
@@ -703,10 +689,7 @@ export function itemCacheHandStoreActions(state: GameState, playerId: PlayerId):
       if (!itemDef || !isItemCard(itemDef)) continue;
       if (!cacheEffect.subtypes.includes(itemDef.subtype)) continue;
       logDetail(`${hostDef?.name ?? '?'}: ${itemDef.name} may be placed under it from hand`);
-      actions.push({
-        action: { type: 'store-item-in-cache', player: playerId, itemInstanceId: card.instanceId, hostInstanceId: host.instanceId },
-        viable: true,
-      });
+      actions.push(viableAction({ type: 'store-item-in-cache', player: playerId, itemInstanceId: card.instanceId, hostInstanceId: host.instanceId }));
     }
   }
   return actions;
@@ -794,15 +777,12 @@ export function cofPairResourceActions(state: GameState, playerId: PlayerId): Ev
       }
 
       logDetail(`${cofDef.name}: offering ${def.name} (${card.instanceId as string}) as pair`);
-      actions.push({
-        action: {
-          type: 'pair-resource-with-cof',
-          player: playerId,
-          cardInstanceId: card.instanceId,
-          cofInstanceId: cof.instanceId,
-        },
-        viable: true,
-      });
+      actions.push(viableAction({
+        type: 'pair-resource-with-cof',
+        player: playerId,
+        cardInstanceId: card.instanceId,
+        cofInstanceId: cof.instanceId,
+      }));
     }
   }
   return actions;
@@ -1183,7 +1163,7 @@ export function organizationActions(state: GameState, playerId: PlayerId): Evalu
   if (canStillDeclareMovement) {
     logDetail(`Organization: withholding pass — rule 2.II.3.6 requires ${pendingSplitMovement.length} more split company(ies) to declare movement`);
   } else {
-    cappedActions.push({ action: { type: 'pass', player: playerId }, viable: true });
+    cappedActions.push(passAction(playerId));
   }
   return cappedActions;
 }
@@ -1211,10 +1191,7 @@ export function returnAttachedToHandActions(state: GameState, playerId: PlayerId
       );
       if (!canReturn) continue;
       logDetail(`Return-to-hand available: ${def?.name ?? (attached.definitionId as string)} may return to hand`);
-      actions.push({
-        action: { type: 'return-attached-to-hand', player: playerId, cardInstanceId: attached.instanceId },
-        viable: true,
-      });
+      actions.push(viableAction({ type: 'return-attached-to-hand', player: playerId, cardInstanceId: attached.instanceId }));
     }
   }
   return actions;
@@ -1275,15 +1252,12 @@ export function siteSageRingTestActivations(state: GameState, playerId: PlayerId
       if (!skills.includes('sage')) continue;
       for (const ringInstanceId of ringInstanceIds) {
         logDetail(`sage-tap-ring-test at ${siteDef.name}: ${sageDef.name} may tap to test a gold ring (modifier ${formatSignedNumber((rule as { rollModifier: number }).rollModifier)})`);
-        actions.push({
-          action: {
-            type: 'test-ring-at-site',
-            player: playerId,
-            characterId: charInstId,
-            targetCardId: ringInstanceId,
-          },
-          viable: true,
-        });
+        actions.push(viableAction({
+          type: 'test-ring-at-site',
+          player: playerId,
+          characterId: charInstId,
+          targetCardId: ringInstanceId,
+        }));
       }
     }
   }
@@ -1351,16 +1325,13 @@ export function siteRingwraithReanimateActivations(state: GameState, playerId: P
         continue;
       }
       logDetail(`${siteDef.name}: Ringwraith may tap to reanimate ${cardDef.name} from the discard pile as a new company`);
-      actions.push({
-        action: {
-          type: 'reanimate-from-discard',
-          player: playerId,
-          ringwraithInstanceId: ringwraithId,
-          characterInstanceId: card.instanceId,
-          siteInstanceId: company.currentSite.instanceId,
-        },
-        viable: true,
-      });
+      actions.push(viableAction({
+        type: 'reanimate-from-discard',
+        player: playerId,
+        ringwraithInstanceId: ringwraithId,
+        characterInstanceId: card.instanceId,
+        siteInstanceId: company.currentSite.instanceId,
+      }));
     }
   }
   return actions;
@@ -3174,16 +3145,13 @@ export function companyHazardDiscardActions(
         const hDef = defById(state, haz.definitionId);
         if (!hDef || (move.filter && !matchesDefinition(hDef, move.filter))) continue;
         logDetail(`${def.name} playable: caster ${casterId as string} discards ${hDef.name} (${haz.instanceId as string}) from ${charId as string}`);
-        actions.push({
-          action: {
-            type: 'play-short-event',
-            player: playerId,
-            cardInstanceId,
-            targetScoutInstanceId: casterId,
-            discardTargetInstanceId: haz.instanceId,
-          },
-          viable: true,
-        });
+        actions.push(viableAction({
+          type: 'play-short-event',
+          player: playerId,
+          cardInstanceId,
+          targetScoutInstanceId: casterId,
+          discardTargetInstanceId: haz.instanceId,
+        }));
       }
     }
   }
@@ -4075,17 +4043,14 @@ function playOptionActionsForCard(
         continue;
       }
       logDetail(`${def.name} playable on ${targetName}: option "${opt.id}"`);
-      actions.push({
-        action: {
-          type: 'play-short-event',
-          player: playerId,
-          cardInstanceId,
-          targetCharacterId: targetId,
-          optionId: opt.id,
-          ...(hasTapCost ? { targetScoutInstanceId: targetId } : {}),
-        },
-        viable: true,
-      });
+      actions.push(viableAction({
+        type: 'play-short-event',
+        player: playerId,
+        cardInstanceId,
+        targetCharacterId: targetId,
+        optionId: opt.id,
+        ...(hasTapCost ? { targetScoutInstanceId: targetId } : {}),
+      }));
     }
   }
   return actions;
@@ -4119,10 +4084,7 @@ export function withdrawAgentTargetActions(
     const agentDef = defById(state, agent.character.definitionId);
     const agentName = agentDef?.name ?? (agent.character.definitionId as string);
     logDetail(`Withdrawn to Mordor: can target face-up agent ${agentName} (${agent.id as string})`);
-    actions.push({
-      action: { type: 'play-short-event', player: playerId, cardInstanceId, targetAgentId: agent.id },
-      viable: true,
-    });
+    actions.push(viableAction({ type: 'play-short-event', player: playerId, cardInstanceId, targetAgentId: agent.id }));
   }
 
   if (effect.alternativeDiscardOnGuard) {
@@ -4130,10 +4092,7 @@ export function withdrawAgentTargetActions(
       for (const og of company.onGuardCards) {
         if (og.revealed) continue;
         logDetail(`Withdrawn to Mordor: can discard unrevealed on-guard card (${og.instanceId as string}) at company ${company.id as string}`);
-        actions.push({
-          action: { type: 'play-short-event', player: playerId, cardInstanceId, discardTargetInstanceId: og.instanceId },
-          viable: true,
-        });
+        actions.push(viableAction({ type: 'play-short-event', player: playerId, cardInstanceId, discardTargetInstanceId: og.instanceId }));
       }
     }
   }
@@ -4210,10 +4169,7 @@ export function playResourceShortEventActions(
         continue;
       }
       logDetail(`${def.name}: playable as alternative short-event (reshuffle from discard)`);
-      actions.push({
-        action: { type: 'play-short-event', player: playerId, cardInstanceId: handCard.instanceId },
-        viable: true,
-      });
+      actions.push(viableAction({ type: 'play-short-event', player: playerId, cardInstanceId: handCard.instanceId }));
       continue;
     }
     const playWindow = findCardEffect(def, 'play-window');
@@ -4360,30 +4316,24 @@ export function playResourceShortEventActions(
               // playing a card without possible effect).
               for (const factionCard of handFactions) {
                 logDetail(`Resource short-event playable (end-of-org, diplomat ${targetId as string}, faction ${factionCard.instanceId as string}): ${def.name} (${handCard.instanceId as string})`);
-                actions.push({
-                  action: {
-                    type: 'play-short-event',
-                    player: playerId,
-                    cardInstanceId: handCard.instanceId,
-                    targetScoutInstanceId: targetId,
-                    targetFactionCardId: factionCard.instanceId,
-                  },
-                  viable: true,
-                });
+                actions.push(viableAction({
+                  type: 'play-short-event',
+                  player: playerId,
+                  cardInstanceId: handCard.instanceId,
+                  targetScoutInstanceId: targetId,
+                  targetFactionCardId: factionCard.instanceId,
+                }));
                 anyModeEmitted = true;
               }
               continue;
             }
             logDetail(`Resource short-event playable (end-of-org, target ${targetId as string}): ${def.name} (${handCard.instanceId as string})`);
-            actions.push({
-              action: {
-                type: 'play-short-event',
-                player: playerId,
-                cardInstanceId: handCard.instanceId,
-                targetScoutInstanceId: targetId,
-              },
-              viable: true,
-            });
+            actions.push(viableAction({
+              type: 'play-short-event',
+              player: playerId,
+              cardInstanceId: handCard.instanceId,
+              targetScoutInstanceId: targetId,
+            }));
             anyModeEmitted = true;
           }
         } else if (eoTarget && eligibility.eligibleTargets.length > 0 && eoTarget.target === 'company') {
@@ -4431,39 +4381,30 @@ export function playResourceShortEventActions(
               if (companyDiscardCostEffect) {
                 for (const costCard of companyDiscardCostCards) {
                   logDetail(`Resource short-event playable (end-of-org, company ${company.id as string}, discard cost "${defById(state, costCard.definitionId)?.name ?? costCard.definitionId}"): ${def.name} (${handCard.instanceId as string})`);
-                  actions.push({
-                    action: {
-                      type: 'play-short-event',
-                      player: playerId,
-                      cardInstanceId: handCard.instanceId,
-                      targetCompanyId: company.id,
-                      costDiscardInstanceId: costCard.instanceId,
-                    },
-                    viable: true,
-                  });
+                  actions.push(viableAction({
+                    type: 'play-short-event',
+                    player: playerId,
+                    cardInstanceId: handCard.instanceId,
+                    targetCompanyId: company.id,
+                    costDiscardInstanceId: costCard.instanceId,
+                  }));
                   anyModeEmitted = true;
                 }
                 continue;
               }
               logDetail(`Resource short-event playable (end-of-org, company ${company.id as string}): ${def.name} (${handCard.instanceId as string})`);
-              actions.push({
-                action: {
-                  type: 'play-short-event',
-                  player: playerId,
-                  cardInstanceId: handCard.instanceId,
-                  targetCompanyId: company.id,
-                },
-                viable: true,
-              });
+              actions.push(viableAction({
+                type: 'play-short-event',
+                player: playerId,
+                cardInstanceId: handCard.instanceId,
+                targetCompanyId: company.id,
+              }));
               anyModeEmitted = true;
             }
           }
         } else if (!eoTarget || (eoTarget.target !== 'character' && eoTarget.target !== 'company')) {
           logDetail(`Resource short-event playable (end-of-org): ${def.name} (${handCard.instanceId as string})`);
-          actions.push({
-            action: { type: 'play-short-event', player: playerId, cardInstanceId: handCard.instanceId },
-            viable: true,
-          });
+          actions.push(viableAction({ type: 'play-short-event', player: playerId, cardInstanceId: handCard.instanceId }));
           anyModeEmitted = true;
         }
       }
@@ -4537,10 +4478,7 @@ export function playResourceShortEventActions(
         continue;
       }
       logDetail(`Resource short-event "${def.name}" playable — caller meets end-of-game conditions`);
-      actions.push({
-        action: { type: 'play-short-event', player: playerId, cardInstanceId: handCard.instanceId },
-        viable: true,
-      });
+      actions.push(viableAction({ type: 'play-short-event', player: playerId, cardInstanceId: handCard.instanceId }));
       continue;
     }
 
@@ -4782,25 +4720,19 @@ export function playResourceShortEventActions(
         });
         if (pileHasMatch) {
           logDetail(`Resource short-event playable (mode 1 fetch-to-deck): ${def.name}`);
-          actions.push({
-            action: { type: 'play-short-event', player: playerId, cardInstanceId: handCard.instanceId },
-            viable: true,
-          });
+          actions.push(viableAction({ type: 'play-short-event', player: playerId, cardInstanceId: handCard.instanceId }));
           anyMode = true;
         }
       }
       // Mode 2: roll to untap the player's own tapped revealed Ringwraith avatar.
       for (const targetId of eligiblePlayOptionTargets(state, player, playTarget)) {
         logDetail(`Resource short-event playable (mode 2 roll-to-untap, target ${String(targetId)}): ${def.name}`);
-        actions.push({
-          action: {
-            type: 'play-short-event',
-            player: playerId,
-            cardInstanceId: handCard.instanceId,
-            targetCharacterId: targetId,
-          },
-          viable: true,
-        });
+        actions.push(viableAction({
+          type: 'play-short-event',
+          player: playerId,
+          cardInstanceId: handCard.instanceId,
+          targetCharacterId: targetId,
+        }));
         anyMode = true;
       }
       if (!anyMode) {
@@ -4896,59 +4828,47 @@ export function playResourceShortEventActions(
       if (discardTargetIds) {
         for (const discardId of discardTargetIds) {
           logDetail(`Resource short-event playable (target ${String(tapTargetId)}, discard ${String(discardId)}): ${def.name}`);
-          actions.push({
-            action: {
-              type: 'play-short-event',
-              player: playerId,
-              cardInstanceId: handCard.instanceId,
-              ...(tapTargetId ? { targetScoutInstanceId: tapTargetId } : {}),
-              discardTargetInstanceId: discardId,
-            },
-            viable: true,
-          });
-        }
-      } else if (regionTransformTargets) {
-        for (const { regionName, newRegionType } of regionTransformTargets) {
-          logDetail(`Resource short-event playable (target ${String(tapTargetId)}, region ${regionName} → ${newRegionType}): ${def.name}`);
-          actions.push({
-            action: {
-              type: 'play-short-event',
-              player: playerId,
-              cardInstanceId: handCard.instanceId,
-              ...(tapTargetId ? { targetScoutInstanceId: tapTargetId } : {}),
-              targetRegionName: regionName,
-              newRegionType,
-            },
-            viable: true,
-          });
-        }
-      } else if (siteUntapTargets) {
-        for (const { siteInstanceId, siteName } of siteUntapTargets) {
-          logDetail(`Resource short-event playable (target ${String(tapTargetId)}, untap site ${siteName}): ${def.name}`);
-          actions.push({
-            action: {
-              type: 'play-short-event',
-              player: playerId,
-              cardInstanceId: handCard.instanceId,
-              ...(tapTargetId ? { targetScoutInstanceId: tapTargetId } : {}),
-              targetSiteInstanceId: siteInstanceId,
-            },
-            viable: true,
-          });
-        }
-      } else {
-        logDetail(`Resource short-event playable${tapTargetId ? ` (target ${String(tapTargetId)})` : ''}${playTargetId ? ` (target ${String(playTargetId)})` : ''}${goldRingId ? ` (ring ${String(goldRingId)})` : ''}: ${def.name}`);
-        actions.push({
-          action: {
+          actions.push(viableAction({
             type: 'play-short-event',
             player: playerId,
             cardInstanceId: handCard.instanceId,
             ...(tapTargetId ? { targetScoutInstanceId: tapTargetId } : {}),
-            ...(playTargetId ? { targetCharacterId: playTargetId } : {}),
-            ...(goldRingId ? { targetGoldRingInstanceId: goldRingId } : {}),
-          },
-          viable: true,
-        });
+            discardTargetInstanceId: discardId,
+          }));
+        }
+      } else if (regionTransformTargets) {
+        for (const { regionName, newRegionType } of regionTransformTargets) {
+          logDetail(`Resource short-event playable (target ${String(tapTargetId)}, region ${regionName} → ${newRegionType}): ${def.name}`);
+          actions.push(viableAction({
+            type: 'play-short-event',
+            player: playerId,
+            cardInstanceId: handCard.instanceId,
+            ...(tapTargetId ? { targetScoutInstanceId: tapTargetId } : {}),
+            targetRegionName: regionName,
+            newRegionType,
+          }));
+        }
+      } else if (siteUntapTargets) {
+        for (const { siteInstanceId, siteName } of siteUntapTargets) {
+          logDetail(`Resource short-event playable (target ${String(tapTargetId)}, untap site ${siteName}): ${def.name}`);
+          actions.push(viableAction({
+            type: 'play-short-event',
+            player: playerId,
+            cardInstanceId: handCard.instanceId,
+            ...(tapTargetId ? { targetScoutInstanceId: tapTargetId } : {}),
+            targetSiteInstanceId: siteInstanceId,
+          }));
+        }
+      } else {
+        logDetail(`Resource short-event playable${tapTargetId ? ` (target ${String(tapTargetId)})` : ''}${playTargetId ? ` (target ${String(playTargetId)})` : ''}${goldRingId ? ` (ring ${String(goldRingId)})` : ''}: ${def.name}`);
+        actions.push(viableAction({
+          type: 'play-short-event',
+          player: playerId,
+          cardInstanceId: handCard.instanceId,
+          ...(tapTargetId ? { targetScoutInstanceId: tapTargetId } : {}),
+          ...(playTargetId ? { targetCharacterId: playTargetId } : {}),
+          ...(goldRingId ? { targetGoldRingInstanceId: goldRingId } : {}),
+        }));
       }
     };
 
@@ -4962,15 +4882,12 @@ export function playResourceShortEventActions(
       } else {
         for (const targetId of maladyTargets) {
           logDetail(`Resource short-event playable (malady target ${String(targetId)}): ${def.name}`);
-          actions.push({
-            action: {
-              type: 'play-short-event',
-              player: playerId,
-              cardInstanceId: handCard.instanceId,
-              targetCharacterId: targetId,
-            },
-            viable: true,
-          });
+          actions.push(viableAction({
+            type: 'play-short-event',
+            player: playerId,
+            cardInstanceId: handCard.instanceId,
+            targetCharacterId: targetId,
+          }));
         }
       }
     } else if (playTarget && playTarget.cost?.tap === 'character') {
@@ -4989,16 +4906,13 @@ export function playResourceShortEventActions(
           const itemIds = targetChar ? itemsMatchingFilter(state, targetChar.items, playTarget.itemFilter) : [];
           for (const itemId of itemIds) {
             logDetail(`Resource short-event playable (sage ${String(targetId)}, item ${String(itemId)}): ${def.name}`);
-            actions.push({
-              action: {
-                type: 'play-short-event',
-                player: playerId,
-                cardInstanceId: handCard.instanceId,
-                targetScoutInstanceId: targetId,
-                targetItemInstanceId: itemId,
-              },
-              viable: true,
-            });
+            actions.push(viableAction({
+              type: 'play-short-event',
+              player: playerId,
+              cardInstanceId: handCard.instanceId,
+              targetScoutInstanceId: targetId,
+              targetItemInstanceId: itemId,
+            }));
             anyOffered = true;
           }
         }
@@ -5016,16 +4930,13 @@ export function playResourceShortEventActions(
           const itemTargets = collectItemUntapTargets(state, player, targetId, itemUntapEffect);
           for (const { itemInstanceId, itemName } of itemTargets) {
             logDetail(`Resource short-event playable (sage ${String(targetId)}, untap item ${itemName}): ${def.name}`);
-            actions.push({
-              action: {
-                type: 'play-short-event',
-                player: playerId,
-                cardInstanceId: handCard.instanceId,
-                targetScoutInstanceId: targetId,
-                targetItemInstanceId: itemInstanceId,
-              },
-              viable: true,
-            });
+            actions.push(viableAction({
+              type: 'play-short-event',
+              player: playerId,
+              cardInstanceId: handCard.instanceId,
+              targetScoutInstanceId: targetId,
+              targetItemInstanceId: itemInstanceId,
+            }));
             anyOffered = true;
           }
         }
@@ -5069,16 +4980,13 @@ export function playResourceShortEventActions(
       if (sideboardModeAvailable) {
         for (const targetId of tapTargets) {
           logDetail(`Resource short-event playable (sideboard-fetch, target ${String(targetId)}): ${def.name}`);
-          actions.push({
-            action: {
-              type: 'play-short-event',
-              player: playerId,
-              cardInstanceId: handCard.instanceId,
-              targetScoutInstanceId: targetId,
-              optionId: 'sideboard-fetch',
-            },
-            viable: true,
-          });
+          actions.push(viableAction({
+            type: 'play-short-event',
+            player: playerId,
+            cardInstanceId: handCard.instanceId,
+            targetScoutInstanceId: targetId,
+            optionId: 'sideboard-fetch',
+          }));
         }
       }
     } else if (playTarget && playTarget.target === 'character' && playTarget.filter) {
@@ -5140,15 +5048,12 @@ export function playResourceShortEventActions(
             }
           }
           logDetail(`Resource short-event playable (filter-target ${String(targetId)}): ${def.name}`);
-          actions.push({
-            action: {
-              type: 'play-short-event',
-              player: playerId,
-              cardInstanceId: handCard.instanceId,
-              targetCharacterId: targetId,
-            },
-            viable: true,
-          });
+          actions.push(viableAction({
+            type: 'play-short-event',
+            player: playerId,
+            cardInstanceId: handCard.instanceId,
+            targetCharacterId: targetId,
+          }));
           // The Evenstar (tw-343): "you may choose: one Wilderness ... or
           // one Border-land ..." — an optional region-transform layered on
           // top of the mandatory character target, offered as additional
@@ -5157,17 +5062,14 @@ export function playResourceShortEventActions(
           if (regionTransformTargets && regionTransformTargets.length > 0) {
             for (const { regionName, newRegionType } of regionTransformTargets) {
               logDetail(`Resource short-event playable (filter-target ${String(targetId)}, region ${regionName} → ${newRegionType}): ${def.name}`);
-              actions.push({
-                action: {
-                  type: 'play-short-event',
-                  player: playerId,
-                  cardInstanceId: handCard.instanceId,
-                  targetCharacterId: targetId,
-                  targetRegionName: regionName,
-                  newRegionType,
-                },
-                viable: true,
-              });
+              actions.push(viableAction({
+                type: 'play-short-event',
+                player: playerId,
+                cardInstanceId: handCard.instanceId,
+                targetCharacterId: targetId,
+                targetRegionName: regionName,
+                newRegionType,
+              }));
             }
           }
         }

@@ -3062,8 +3062,8 @@ Actions:
   company taps — one activation per eligible sage; Dragon's Curse).
 - `gwaihir-special-movement` — discard this ally during organization to
   grant the company special movement via its `set-company-special-movement`
-  apply, whose `destinationFilter` limits it to non-Shadow-land/Dark-domain,
-  non-Under-deeps sites. Only site-keyed hazard creatures may be played.
+  apply, whose `destinationFilter` limits it to non-Shadow-land/Dark-domain
+  sites (Under-deeps sites are excluded for every special movement). Only site-keyed hazard creatures may be played.
   Requires company size ≤ 2 (`when`)
 - `untap-bearer` — discard this item during organization to untap its
   bearer. Bearer must be tapped (implemented in `reducer-organization.ts`)
@@ -11875,17 +11875,20 @@ that pass these filters (plus rule 2.II.7.1 and the shared candidate rules),
 and `legal-actions/movement-hazard.ts` declares its path as
 `MovementType.Special`.
 
+Under-deeps sites are never card data: no special movement may start or end
+at one, so `computeCompanyMovementPreview` drops Under-deeps destinations and
+offers a company at an Under-deeps site no special destination at all, for
+every mode. An Under-deeps site "requires Under-deeps movement for a company to
+move to the site" (CoE glossary) and a company leaving one must make the
+Under-deeps movement roll (CoE 2.IV.i.1); MEAS §6(b) restates this for Gwaihir
+and Eagle-mounts.
+
 Gwaihir (tw-251) excludes destinations by **region** type (Shadow-land [{s}] /
-Dark-domain [{d}], its printed lowercase symbols) and, per MEAS §6(b),
-Under-deeps at either end:
+Dark-domain [{d}], its printed lowercase symbols):
 
 ```json
 { "type": "set-company-special-movement", "specialMovement": "gwaihir",
-  "destinationFilter": { "$not": { "$or": [
-    { "site.regionType": { "$in": ["shadow", "dark"] } },
-    { "site.keywords": { "$includes": "under-deeps" } },
-    { "origin.keywords": { "$includes": "under-deeps" } }
-  ] } } }
+  "destinationFilter": { "$not": { "site.regionType": { "$in": ["shadow", "dark"] } } } }
 ```
 
 Eagle-mounts (tw-220) is printed near-identically but excludes by **site**
@@ -11903,11 +11906,7 @@ Eagle-mounts. Its filter is Gwaihir's with `"site.siteType": { "$in":
   ] } },
 { "type": "on-event", "event": "self-enters-play",
   "apply": { "type": "set-company-special-movement", "specialMovement": "eagle-mounts",
-    "destinationFilter": { "$not": { "$or": [
-      { "site.siteType": { "$in": ["shadow-hold", "dark-hold"] } },
-      { "site.keywords": { "$includes": "under-deeps" } },
-      { "origin.keywords": { "$includes": "under-deeps" } }
-    ] } } },
+    "destinationFilter": { "$not": { "site.siteType": { "$in": ["shadow-hold", "dark-hold"] } } } },
   "target": "target-company" }
 ```
 

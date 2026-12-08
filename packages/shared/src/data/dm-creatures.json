@@ -298,6 +298,7 @@
     "body": 9,
     "killMarshallingPoints": 4,
     "race": "spider",
+    "keywords": ["spawn"],
     "keyedTo": [
       { "siteNames": ["Dol Guldur", "The Sulfur-deeps"] },
       { "regionNames": ["Southern Mirkwood", "Heart of Mirkwood", "Woodland Realm"], "when": { "inPlay": "Doors of Night" } },
