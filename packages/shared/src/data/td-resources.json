@@ -799,7 +799,12 @@
         "event": "self-enters-play",
         "apply": {
           "type": "add-constraint",
-          "constraint": "only-creatures-keyed-to-site-if-safe-path",
+          "constraint": "only-creatures-keyed-to-site",
+          "maxPathRegions": 2,
+          "excludePathRegionTypes": [
+            "dark",
+            "shadow"
+          ],
           "scope": "turn"
         }
       }

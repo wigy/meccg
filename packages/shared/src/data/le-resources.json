@@ -3565,7 +3565,8 @@
         "event": "self-enters-play",
         "apply": {
           "type": "add-constraint",
-          "constraint": "only-creatures-keyed-to-site-at-ruins-lairs",
+          "constraint": "only-creatures-keyed-to-site",
+          "requiresDestinationSiteType": "ruins-and-lairs",
           "scope": "turn"
         },
         "target": "target-company"

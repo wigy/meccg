@@ -47,7 +47,7 @@ import { buildPlayOptionContext, availableDI, conditionalDISpentOnFollowers, nor
 import { playResourcesActions } from './site.js';
 import { logDetail } from './log.js';
 import { canPayCost } from '../cost-evaluator.js';
-import { activeCompany, collectFactionCardEffects, cardName, matchesDefinition, findCharacterCompany, riddlingCompanyBonus, findById, findAttachment, playerById, activePlayerState, getCardEffects, companyById, countCopiesInPlay, defById, findEventMaintenanceEffect, findDuplicationLimitEffect, effectiveGeneralInfluence, generalInfluenceControlLimit, defNamesOf, itemKeywordsOf, itemSubtypesOf, collectGlobalCheckModifier, influenceModificationsNullified, characterHomeSiteRegions, siteRegionTypeOf, deckSearchCancellerFor, buildFactionCheckContext, buildFactionControllerContext, regionTypeCounts, regionAdjacentSwapEligibleSites, isCardNameEffectCanceled, fetchZoneItemInstanceIds, characterHasCannotUntapConstraint, onGuardEventDuplicationBlocked, findCardEffect, hasCardEffect, characterHasRequiredRace, copiesOnCharacter, copiesInCompany } from '../reducer-utils.js';
+import { activeCompany, collectFactionCardEffects, cardName, matchesDefinition, findCharacterCompany, riddlingCompanyBonus, findById, findAttachment, playerById, activePlayerState, getCardEffects, companyById, countCopiesInPlay, defById, findEventMaintenanceEffect, findDuplicationLimitEffect, effectiveGeneralInfluence, generalInfluenceControlLimit, defNamesOf, itemKeywordsOf, itemSubtypesOf, collectGlobalCheckModifier, influenceModificationsNullified, characterHomeSiteRegions, siteRegionTypeOf, deckSearchCancellerFor, buildFactionCheckContext, buildFactionControllerContext, regionAdjacentSwapEligibleSites, isCardNameEffectCanceled, fetchZoneItemInstanceIds, characterHasCannotUntapConstraint, onGuardEventDuplicationBlocked, findCardEffect, hasCardEffect, characterHasRequiredRace, copiesOnCharacter, copiesInCompany } from '../reducer-utils.js';
 import { extraGeneralInfluence } from '../../alignment-rules.js';
 import { isBalrogAvatarDef } from '../../state-utils.js';
 import { effectiveItemCorruptionPoints } from '../../item-corruption.js';
@@ -1917,10 +1917,6 @@ function applyOneConstraint(
       return applyOnlyRevealedHazardsOnCompany(state, playerId, base, constraint);
     case 'only-creatures-keyed-to-site':
       return applyOnlyCreaturesKeyedToSite(state, playerId, base, constraint);
-    case 'only-creatures-keyed-to-site-at-ruins-lairs':
-      return applyOnlyCreaturesKeyedToSiteAtRuinsLairs(state, playerId, base, constraint);
-    case 'only-creatures-keyed-to-site-if-safe-path':
-      return applyOnlyCreaturesKeyedToSiteIfSafePath(state, playerId, base, constraint);
     case 'only-race-creatures-on-company':
       return applyOnlyRaceCreaturesOnCompany(state, playerId, base, constraint);
     case 'no-creatures-keyed-to-site':
@@ -2432,11 +2428,20 @@ function applyOnlyRevealedHazardsOnCompany(
 }
 
 /**
- * Secret Passage (tw-325): drop every play-hazard action whose target company
- * matches the constraint *and* whose card is a hazard creature that is NOT
- * keyed to the company's destination site (by site-type or site-name). Only
- * site-keyed creatures survive; region-keyed creatures are blocked. Other
- * hazard categories and plays against other companies are unaffected.
+ * Secret Passage (tw-325), Down Down to Goblin-town (le-181), Elf-path
+ * (td-111): drop every play-hazard action whose target company matches the
+ * constraint *and* whose card is a hazard creature that is NOT keyed to the
+ * company's destination site (by site-type or site-name). Only site-keyed
+ * creatures survive; region-keyed creatures are blocked. Other hazard
+ * categories and plays against other companies are unaffected.
+ *
+ * The constraint's optional gates turn the restriction off entirely unless
+ * they all hold: `requiresDestinationSiteType` (le-181: the company moves to
+ * a Ruins & Lairs), `maxPathRegions` (td-111: the resolved site path has one
+ * to that many regions) and `excludePathRegionTypes` (td-111: the path has no
+ * Dark-domains or Shadow-lands). Destination and path are read from the M/H
+ * phase state, which reflects the active moving company — the only company
+ * for which `play-hazard` actions are generated.
  */
 function applyOnlyCreaturesKeyedToSite(
   state: GameState,
@@ -2445,9 +2450,28 @@ function applyOnlyCreaturesKeyedToSite(
   constraint: ActiveConstraint,
 ): EvaluatedAction[] {
   if (constraint.target.kind !== 'company') return base;
+  if (constraint.kind.type !== 'only-creatures-keyed-to-site') return base;
   const protectedCompany = constraint.target.companyId;
+  const { requiresDestinationSiteType, maxPathRegions, excludePathRegionTypes } = constraint.kind;
+  const label = 'only-creatures-keyed-to-site';
 
-  return filterCreaturePlaysAgainstCompany(state, base, constraint, protectedCompany, 'only-creatures-keyed-to-site', def => {
+  if (requiresDestinationSiteType !== undefined || maxPathRegions !== undefined || excludePathRegionTypes !== undefined) {
+    const ps = state.phaseState;
+    if (ps.phase !== Phase.MovementHazard) return base;
+    if (requiresDestinationSiteType !== undefined && ps.destinationSiteType !== requiresDestinationSiteType) {
+      logDetail(`Constraint ${constraint.id as string} (${label}): destination is ${ps.destinationSiteType ?? 'unknown'}, not ${requiresDestinationSiteType} — no restriction`);
+      return base;
+    }
+    const path = ps.resolvedSitePath;
+    const pathTooLong = maxPathRegions !== undefined && (path.length < 1 || path.length > maxPathRegions);
+    const pathExcluded = excludePathRegionTypes?.some(rt => path.includes(rt)) ?? false;
+    if (pathTooLong || pathExcluded) {
+      logDetail(`Constraint ${constraint.id as string} (${label}): site path ${JSON.stringify(path)} fails the path gate (max ${maxPathRegions ?? '-'} regions, none of ${JSON.stringify(excludePathRegionTypes ?? [])}) — no restriction`);
+      return base;
+    }
+  }
+
+  return filterCreaturePlaysAgainstCompany(state, base, constraint, protectedCompany, label, def => {
     if (isCreatureKeyedToDestinationSite(state, def)) {
       return { allow: true, note: `"${def.name}" is site-keyed — allowed` };
     }
@@ -2477,79 +2501,6 @@ function applyOnlyRaceCreaturesOnCompany(
       return { allow: true, note: `"${def.name}" is ${race} — allowed` };
     }
     return { allow: false, note: `dropping non-${race} creature "${def.name}" against company ${protectedCompany as string}` };
-  });
-}
-
-/**
- * Down Down to Goblin-town (le-181): like `applyOnlyCreaturesKeyedToSite`, but
- * the restriction is gated on the target company moving to a Ruins & Lairs
- * [{R}]. When the company's destination is a Ruins & Lairs, drop every
- * hazard-creature play against it that is not keyed to that site (region-keyed
- * creatures, "by type or name"); site-keyed creatures survive. When the company
- * moves anywhere else the card is inert and every hazard is allowed. The
- * destination type is read from the M/H phase state (the same source the
- * creature-keying matchers use), which reflects the active moving company — the
- * only company for which `play-hazard` actions are generated.
- */
-function applyOnlyCreaturesKeyedToSiteAtRuinsLairs(
-  state: GameState,
-  _playerId: PlayerId,
-  base: EvaluatedAction[],
-  constraint: ActiveConstraint,
-): EvaluatedAction[] {
-  if (constraint.target.kind !== 'company') return base;
-  const protectedCompany = constraint.target.companyId;
-
-  // R&L gate: the restriction only bites if the company moves to a Ruins &
-  // Lairs. Otherwise the card imposes nothing.
-  const ps = state.phaseState;
-  if (ps.phase !== Phase.MovementHazard || ps.destinationSiteType !== SiteType.RuinsAndLairs) {
-    logDetail(`Constraint ${constraint.id as string} (only-creatures-keyed-to-site-at-ruins-lairs): destination is not a Ruins & Lairs — no restriction`);
-    return base;
-  }
-
-  return filterCreaturePlaysAgainstCompany(state, base, constraint, protectedCompany, 'only-creatures-keyed-to-site-at-ruins-lairs', def => {
-    if (isCreatureKeyedToDestinationSite(state, def)) {
-      return { allow: true, note: `"${def.name}" is site-keyed — allowed` };
-    }
-    return { allow: false, note: `dropping region-keyed creature "${def.name}" against company ${protectedCompany as string}` };
-  });
-}
-
-/**
- * Elf-path (td-111): like {@link applyOnlyCreaturesKeyedToSiteAtRuinsLairs},
- * but the gate is the target company's resolved site path rather than its
- * destination site type. "If his company's site path only has one or two
- * regions with no Dark-domains [{d}] and no Shadow-lands [{s}]" — when the
- * path is exactly one or two regions and contains neither region type, the
- * opponent may only play hazard creatures keyed to the company's new site
- * (by site-type or site-name); region-keyed creatures are dropped. Otherwise
- * the card imposes nothing.
- */
-function applyOnlyCreaturesKeyedToSiteIfSafePath(
-  state: GameState,
-  _playerId: PlayerId,
-  base: EvaluatedAction[],
-  constraint: ActiveConstraint,
-): EvaluatedAction[] {
-  if (constraint.target.kind !== 'company') return base;
-  const protectedCompany = constraint.target.companyId;
-
-  const ps = state.phaseState;
-  if (ps.phase !== Phase.MovementHazard) return base;
-  const path = ps.resolvedSitePath;
-  const counts = regionTypeCounts(path);
-  const isSafePath = (path.length === 1 || path.length === 2) && counts.darkCount === 0 && counts.shadowCount === 0;
-  if (!isSafePath) {
-    logDetail(`Constraint ${constraint.id as string} (only-creatures-keyed-to-site-if-safe-path): site path ${JSON.stringify(path)} is not a safe one/two-region path — no restriction`);
-    return base;
-  }
-
-  return filterCreaturePlaysAgainstCompany(state, base, constraint, protectedCompany, 'only-creatures-keyed-to-site-if-safe-path', def => {
-    if (isCreatureKeyedToDestinationSite(state, def)) {
-      return { allow: true, note: `"${def.name}" is site-keyed — allowed` };
-    }
-    return { allow: false, note: `dropping non-site-keyed creature "${def.name}" against company ${protectedCompany as string}` };
   });
 }
 
