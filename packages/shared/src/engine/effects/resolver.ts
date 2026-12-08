@@ -30,6 +30,7 @@ import type {
   SiteCard,
   CompanyId,
   PlayerId,
+  ItemInPlay,
 } from '../../index.js';
 import type { ActiveConstraint } from '../../types/pending.js';
 import { Race, RegionType } from '../../types/common.js';
@@ -850,9 +851,18 @@ function forEachCompanyMemberSource(
 }
 
 /**
+ * The items `member` is currently using (rule 6.1: an item's effects are only
+ * implemented while it is in use), in carrying order.
+ */
+function itemsInUse(state: GameState, member: CharacterInPlay): readonly ItemInPlay[] {
+  const active = pickActiveItemsForCharacter(state, member);
+  return member.items.filter(item => active.has(item.instanceId as string));
+}
+
+/**
  * Collects `stat-modifier` effects with `target: "company-others"` from the
- * attached hazards and items of **every other** character in the same company
- * as `char`.
+ * attached hazards and in-use items (rule 6.1) of **every other** character in
+ * the same company as `char`.
  *
  * Unlike {@link collectCompanyItemEffects} (`target: "company"`, which applies
  * to the bearer too), a `company-others` modifier explicitly excludes its own
@@ -874,7 +884,7 @@ function collectCompanyOthersEffects(
     state,
     char,
     // "each *other* character"
-    other => (other.instanceId === char.instanceId ? [] : [...other.hazards, ...other.items]),
+    other => (other.instanceId === char.instanceId ? [] : [...other.hazards, ...itemsInUse(state, other)]),
     (def, id) => collectFromDef(def, id, context, results,
       effect => effect.type === 'stat-modifier' && effect.target === 'company-others'),
   );
@@ -903,10 +913,7 @@ function collectCompanyItemEffects(
   forEachCompanyMemberSource(
     state,
     char,
-    member => {
-      const active = pickActiveItemsForCharacter(state, member);
-      return [...member.items.filter(item => active.has(item.instanceId as string)), ...member.hazards];
-    },
+    member => [...itemsInUse(state, member), ...member.hazards],
     (def, id) => collectFromDef(def, id, context, results,
       effect => (effect.type === 'stat-modifier' || effect.type === 'check-modifier') && effect.target === 'company'),
   );
