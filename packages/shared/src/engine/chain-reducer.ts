@@ -4824,6 +4824,38 @@ function settleSpentShortEventMode(
   return discardSpentChainCard(current, entry, def.name);
 }
 
+/** Which payload target a short-event guard requires to be set. */
+type ShortEventTarget = 'character' | 'ally';
+
+/**
+ * A non-negated short-event chain entry that still carries its card,
+ * narrowed further when the guard required a target character / ally.
+ */
+type LiveShortEventEntry<T extends ShortEventTarget | undefined> = ChainEntry & {
+  readonly card: NonNullable<ChainEntry['card']>;
+  readonly payload: Extract<ChainEntryPayload, { readonly type: 'short-event' }>
+    & (T extends 'character' ? { readonly targetCharacterId: CardInstanceId }
+      : T extends 'ally' ? { readonly targetAllyId: CardInstanceId } : unknown);
+};
+
+/**
+ * The shared prologue of `resolveEntry`'s short-event effect blocks: the
+ * entry is a short event that was not negated and still carries its card.
+ * `untargeted` additionally requires no target character on the payload;
+ * `target` requires a target character / ally to have ridden on it.
+ */
+function isLiveShortEvent<T extends ShortEventTarget | undefined = undefined>(
+  entry: ChainEntry,
+  opts: { readonly untargeted?: boolean; readonly target?: T } = {},
+): entry is LiveShortEventEntry<T> {
+  const p = entry.payload;
+  if (p.type !== 'short-event' || entry.negated || !entry.card) return false;
+  if (opts.untargeted && p.targetCharacterId) return false;
+  if (opts.target === 'character') return !!p.targetCharacterId;
+  if (opts.target === 'ally') return !!p.targetAllyId;
+  return true;
+}
+
 function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
   const chain = state.chain!;
   const entry = chain.entries[entryIndex];
@@ -4922,7 +4954,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
   // placed at play time) to their out-of-play pile once its entry resolves
   // un-negated, so it can never be recurred. A negated entry leaves the card
   // in the discard pile — a canceled card's instructions never execute.
-  if (entry.payload.type === 'short-event' && !entry.negated && entry.card) {
+  if (isLiveShortEvent(entry)) {
     const def = defById(current, entry.card.definitionId);
     const removesSelf = getCardEffects(def).some(
       e => e.type === 'on-event'
@@ -4941,20 +4973,20 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
   // determined at play time (the active M/H company). Fire the trigger
   // directly on resolution so the card can go to discard as a normal
   // short event — no deferred tracking needed.
-  if (entry.payload.type === 'short-event' && !entry.negated && entry.card) {
+  if (isLiveShortEvent(entry)) {
     current = applyShortEventArrivalTrigger(current, entry);
   }
 
   // Short events with self-enters-play → add-constraint effects (e.g. Lost in
   // Free-domains): fire the constraint immediately on resolution. The card was
   // already moved to discard at play time.
-  if (entry.payload.type === 'short-event' && !entry.negated && entry.card) {
+  if (isLiveShortEvent(entry)) {
     current = applyShortEventSelfEntersPlayConstraints(current, entry);
   }
 
   // Unhappy Blows (as-42): roll a mind threshold and offer the defending
   // company's controller a forced (if reachable) return-to-hand selection.
-  if (entry.payload.type === 'short-event' && !entry.negated && entry.card) {
+  if (isLiveShortEvent(entry)) {
     const rollReturnResult = applyRollReturnMindThreshold(current, entry);
     current = rollReturnResult.state;
     if (rollReturnResult.effect) resolveEffects.push(rollReturnResult.effect);
@@ -4964,13 +4996,9 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
   // resource permanent-event. Discard the targeted stored card from the
   // opponent's marshalling-point pile. The card was already moved to discard
   // at play time, like any short-event.
-  if (
-    entry.payload.type === 'short-event'
-    && !entry.negated
-    && entry.card
+  if (isLiveShortEvent(entry)
     && entry.payload.targetStoredPermanentEventInstanceId
-    && hasCardEffect(defById(current, entry.card.definitionId), 'discard-stored-permanent-event')
-  ) {
+    && hasCardEffect(defById(current, entry.card.definitionId), 'discard-stored-permanent-event')) {
     current = resolveDiscardStoredPermanentEvent(current, entry, entry.payload.targetStoredPermanentEventInstanceId);
   }
 
@@ -4978,7 +5006,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
   // set-character-status effect (e.g. Hundreds of Butterflies dm-142: "Untap
   // the character"): fire the status change on resolution, after the entry
   // survived any hazard response (Many Sorrows Befall td-46 and similar).
-  if (entry.payload.type === 'short-event' && !entry.negated && entry.card && !entry.payload.optionId) {
+  if (isLiveShortEvent(entry) && !entry.payload.optionId) {
     current = applyShortEventSelfEntersPlaySetStatus(current, entry);
   }
 
@@ -4987,12 +5015,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
   // every item played at the site for the rest of the turn triggers corruption
   // checks on the (non-exempt) characters there. The target site rode on the
   // chain payload; the card goes to discard as a normal short event.
-  if (
-    entry.payload.type === 'short-event'
-    && !entry.negated
-    && entry.card
-    && entry.payload.targetSiteDefinitionId
-  ) {
+  if (isLiveShortEvent(entry) && entry.payload.targetSiteDefinitionId) {
     current = applyItemPlayCorruptionCheckConstraint(current, entry, entry.payload.targetSiteDefinitionId);
     current = applyAgentAttackBoostConstraint(current, entry, entry.payload.targetSiteDefinitionId);
   }
@@ -5003,17 +5026,14 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
   // A dual-mode card played in its discard-in-play mode (Ancient Secrets
   // ba-36 mode 1) carries a discard target on the payload and must NOT also
   // run its sideboard fetch — the same guard the play-time handler applies.
-  if (entry.payload.type === 'short-event'
-    && !entry.negated
-    && entry.card
-    && !entry.payload.discardTargetInstanceId) {
+  if (isLiveShortEvent(entry) && !entry.payload.discardTargetInstanceId) {
     current = queueFetchToDecEffects(current, entry);
   }
 
   // Discard-agent-at-site short events (Seek without Success dm-87): discard
   // the hazard player's chosen agent before the paired company-return-to-origin
   // effect (dispatched next) forces the return.
-  if (entry.payload.type === 'short-event' && !entry.negated && entry.card && entry.payload.agentInstanceId) {
+  if (isLiveShortEvent(entry) && entry.payload.agentInstanceId) {
     current = applyDiscardAgentAtSite(current, entry);
   }
 
@@ -5021,7 +5041,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
   // (e.g. Beorning Skin-changers ba-10 played as a short-event) — unless the
   // effect's `unless` company condition (Beorn / an untapped warrior with
   // prowess > 4) is met.
-  if (entry.payload.type === 'short-event' && !entry.negated && entry.card) {
+  if (isLiveShortEvent(entry)) {
     current = applyCompanyReturnToOrigin(current, entry);
   }
 
@@ -5029,53 +5049,53 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
   // Seas tw-30): the hazard player chose one mutually-exclusive option at
   // play time, carried on the chain entry as `optionId`. Dispatch the chosen
   // option's `apply` now that the entry resolved un-negated.
-  if (entry.payload.type === 'short-event' && !entry.negated && entry.card && entry.payload.optionId) {
+  if (isLiveShortEvent(entry) && entry.payload.optionId) {
     current = applyCompanyPlayOption(current, entry);
   }
 
   // Short events that forbid the active M/H company from acting during its site
   // phase this turn without moving it back to origin (Darkness Made by Malice
   // ba-15).
-  if (entry.payload.type === 'short-event' && !entry.negated && entry.card) {
+  if (isLiveShortEvent(entry)) {
     current = applyCompanySitePhaseDoNothing(current, entry);
   }
 
   // Short events that tap one chosen character (e.g. Adûnaphel tw-2's on-tap
   // "causes any one character to tap"). The target was chosen at play/tap time
   // and rides on the chain entry's payload.
-  if (entry.payload.type === 'short-event' && !entry.negated && entry.card) {
+  if (isLiveShortEvent(entry)) {
     current = applyTapCharacter(current, entry);
   }
 
   // Short events that force every character in play — both players' — to make
   // a corruption check (Ren the Unclean tw-83's on-tap short-event conversion).
-  if (entry.payload.type === 'short-event' && !entry.negated && entry.card) {
+  if (isLiveShortEvent(entry)) {
     current = applyForceCheckAllInPlay(current, entry);
   }
 
   // Short events that make one chosen character give up an item of the owner's
   // choice (Indûr Dawndeath tw-46's on-tap short-event conversion). The victim
   // was chosen at tap time and rides on the chain entry's payload.
-  if (entry.payload.type === 'short-event' && !entry.negated && entry.card) {
+  if (isLiveShortEvent(entry)) {
     current = applyForceDiscardTargetItem(current, entry);
   }
 
   // Short events that boost every attack of a set of races for the rest of the
   // turn (Dwar of Waw tw-31's on-tap short-event conversion).
-  if (entry.payload.type === 'short-event' && !entry.negated && entry.card) {
+  if (isLiveShortEvent(entry)) {
     current = applyAttackRaceBoost(current, entry);
   }
 
   // Short events that modify one named character's stat for the rest of the
   // turn (Akhôrahil tw-4's on-tap short-event conversion: body -1). The target
   // was chosen at tap time and rides on the chain entry's payload.
-  if (entry.payload.type === 'short-event' && !entry.negated && entry.card) {
+  if (isLiveShortEvent(entry)) {
     current = applyTargetCharacterStatModifier(current, entry);
   }
 
   // Short events that retype a whole class of sites (Witch-king of Angmar
   // tw-113's on-tap long-event: "all Shadow-holds become Dark-holds").
-  if (entry.payload.type === 'short-event' && !entry.negated && entry.card) {
+  if (isLiveShortEvent(entry)) {
     current = applySiteTypeRemap(current, entry);
   }
 
@@ -5090,7 +5110,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
   // immediately, and the draw resumes from the reshuffled deck —
   // `drawCardsExhausting` handles that; it only stops short if the discard
   // pile is also empty (nothing left to shuffle in).
-  if (entry.payload.type === 'short-event' && !entry.negated && entry.card) {
+  if (isLiveShortEvent(entry)) {
     const def = defById(current, entry.card.definitionId);
     const drawEffect = findCardEffect(def, 'draw-cards');
     if (drawEffect) {
@@ -5126,7 +5146,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
   // pile AFTER the shuffle, where the `play-flag: remove-from-game` branch
   // below relocates it to the out-of-play pile. This card-driven reshuffle is
   // not a rule-1.31 deck exhaustion (deckExhaustionCount is untouched).
-  if (entry.payload.type === 'short-event' && !entry.negated && entry.card) {
+  if (isLiveShortEvent(entry)) {
     const def = defById(current, entry.card.definitionId);
     const newHandEffect = findCardEffect(def, 'new-hand');
     if (newHandEffect) {
@@ -5161,7 +5181,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
   // resolves here once both players pass priority — CoE 9.4/9.5 gives the
   // opponent a chance to respond (e.g. cancel the event) before the company
   // is flagged.
-  if (entry.payload.type === 'short-event' && !entry.negated && entry.card) {
+  if (isLiveShortEvent(entry)) {
     const card = entry.card;
     const def = defById(current, card.definitionId);
     const grantExtraMHPhase = findCardEffect(def, 'grant-extra-mh-phase');
@@ -5224,7 +5244,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
   // must perform its own removal inline before pausing — once a chain entry
   // is later marked resolved via `resolveChainEntryAndContinue` rather than a
   // fresh call into this function, this block never runs for it.
-  if (entry.payload.type === 'short-event' && !entry.negated && entry.card) {
+  if (isLiveShortEvent(entry)) {
     const cardDef = defById(current, entry.card.definitionId);
     if (hasPlayFlag(cardDef, 'remove-from-game')) {
       current = removeSpentEventFromGame(current, entry.declaredBy, entry.card.instanceId, cardDef?.name ?? (entry.card.definitionId as string));
@@ -5239,10 +5259,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
   // un-negated, perform the discard plus its follow-up corruption check and
   // dispose of the spent event card. A negated entry never discards anything;
   // `completeChain` flushes its card to the declaring player's discard.
-  if (entry.payload.type === 'short-event'
-    && !entry.negated
-    && entry.card
-    && entry.payload.discardTargetInstanceId) {
+  if (isLiveShortEvent(entry) && entry.payload.discardTargetInstanceId) {
     const def = defById(current, entry.card.definitionId);
     if (def) current = settleSpentShortEventMode(current, entry, def, 'discard-in-play', resolveEffects, applyShortEventDiscardInPlay(
       current,
@@ -5261,11 +5278,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
   // Now that the entry resolved un-negated, install the permanent region
   // override plus its follow-up corruption check, and dispose of the spent
   // event card.
-  if (entry.payload.type === 'short-event'
-    && !entry.negated
-    && entry.card
-    && entry.payload.regionTransformName
-    && entry.payload.regionTransformType) {
+  if (isLiveShortEvent(entry) && entry.payload.regionTransformName && entry.payload.regionTransformType) {
     const def = defById(current, entry.card.definitionId);
     if (def) current = settleSpentShortEventMode(current, entry, def, 'region-transform', resolveEffects, applyShortEventRegionTransform(
       current,
@@ -5282,9 +5295,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
   // target: halve one automatic-attack's strikes, or treat one site as another
   // type, until the end of the turn. Install the turn-scoped constraint and
   // dispose of the spent event card.
-  if (entry.payload.type === 'short-event'
-    && !entry.negated
-    && entry.card
+  if (isLiveShortEvent(entry)
     && (entry.payload.halveAutoAttack
       || (entry.payload.siteTransformDefinitionId && entry.payload.siteTransformType))) {
     const def = defById(current, entry.card.definitionId);
@@ -5327,10 +5338,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
   // 9.4/9.5 reason as the region-transform mode above. Now that the entry
   // resolved un-negated, untap the chosen site plus its follow-up corruption
   // check, and dispose of the spent event card.
-  if (entry.payload.type === 'short-event'
-    && !entry.negated
-    && entry.card
-    && entry.payload.siteUntapInstanceId) {
+  if (isLiveShortEvent(entry) && entry.payload.siteUntapInstanceId) {
     const def = defById(current, entry.card.definitionId);
     if (def) current = settleSpentShortEventMode(current, entry, def, 'site-untap', resolveEffects, applyShortEventSiteUntap(
       current,
@@ -5345,10 +5353,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
   // A resource short-event that rolls to bring an ally into play under the
   // tapped character (Here, There, or Yonder td-123): make the roll, enqueue
   // the ally-placement offer, and dispose of the spent event card.
-  if (entry.payload.type === 'short-event'
-    && !entry.negated
-    && entry.card
-    && entry.payload.rollPlayAlly) {
+  if (isLiveShortEvent(entry) && entry.payload.rollPlayAlly) {
     const def = defById(current, entry.card.definitionId);
     if (def) current = settleSpentShortEventMode(current, entry, def, 'ally roll', resolveEffects, applyShortEventRollPlayAlly(
       current,
@@ -5364,10 +5369,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
   // hand for the same CoE 9.4/9.5 reason as the site-untap mode above. Now
   // that the entry resolved un-negated, untap the chosen item plus its
   // follow-up corruption check, and dispose of the spent event card.
-  if (entry.payload.type === 'short-event'
-    && !entry.negated
-    && entry.card
-    && entry.payload.itemUntapInstanceId) {
+  if (isLiveShortEvent(entry) && entry.payload.itemUntapInstanceId) {
     const def = defById(current, entry.card.definitionId);
     if (def) current = settleSpentShortEventMode(current, entry, def, 'item-untap', resolveEffects, applyShortEventItemUntap(
       current,
@@ -5385,10 +5387,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
   // resolution every in-play card matching the effect's filter goes to its
   // owner's discard pile, the `play-target` Wizard makes the follow-up
   // corruption check, and the spent event card is disposed of.
-  if (entry.payload.type === 'short-event'
-    && !entry.negated
-    && entry.card
-    && entry.payload.discardAllInPlay) {
+  if (isLiveShortEvent(entry) && entry.payload.discardAllInPlay) {
     const def = defById(current, entry.card.definitionId);
     if (def) current = settleSpentShortEventMode(current, entry, def, 'discard-all-in-play', resolveEffects, applyShortEventDiscardAllInPlay(
       current,
@@ -5407,7 +5406,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
   // opponent's hand identities to the card-player instead. The chain entry is
   // still marked resolved below (the pending resolution is independent of the
   // chain, like Brigands' discard-one-company-item).
-  if (entry.payload.type === 'short-event' && !entry.negated && entry.card) {
+  if (isLiveShortEvent(entry)) {
     const def = defById(current, entry.card.definitionId);
     const forceDiscard = findCardEffect(def, 'force-opponent-discard');
     if (forceDiscard) {
@@ -5496,7 +5495,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
   // hand, keep the matching (hazard) cards, refill the hand from the deck, and
   // place the set-aside (non-hazard) cards on top of the play deck — then let
   // the player order them via an arrange-deck-top pending resolution.
-  if (entry.payload.type === 'short-event' && !entry.negated && entry.card) {
+  if (isLiveShortEvent(entry)) {
     const def = defById(current, entry.card.definitionId);
     const cycle = findCardEffect(def, 'cycle-hand');
     if (cycle) {
@@ -5513,7 +5512,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
   // pile ("Opponent discards the other three"). Like the other discard-pick
   // resolutions, the pending resolution is independent of the chain (the entry
   // is still marked resolved below).
-  if (entry.payload.type === 'short-event' && !entry.negated && entry.card) {
+  if (isLiveShortEvent(entry)) {
     const def = defById(current, entry.card.definitionId);
     const revealRemove = findCardEffect(def, 'reveal-remove-from-discard');
     if (revealRemove) {
@@ -5583,7 +5582,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
   // one to show (step-1 pending resolution `desire-belly-choose-card`) and the
   // opponent chooses the penalty (step-2 `desire-belly-choose-penalty`). The
   // event card is always removed from the game.
-  if (entry.payload.type === 'short-event' && !entry.negated && entry.card) {
+  if (isLiveShortEvent(entry)) {
     const def = defById(current, entry.card.definitionId);
     const penaltyEff = findCardEffect(def, 'reveal-deck-choose-penalty');
     if (penaltyEff) {
@@ -5644,7 +5643,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
   // one to immediately attack the targeted company. With none eligible, every
   // revealed card is shuffled straight back to the top of the deck (no
   // pending resolution — see `engine/long-dark-reach.ts`).
-  if (entry.payload.type === 'short-event' && !entry.negated && entry.card) {
+  if (isLiveShortEvent(entry)) {
     const def = defById(current, entry.card.definitionId);
     const attackerEff = findCardEffect(def, 'reveal-deck-choose-attacker');
     if (attackerEff) {
@@ -5692,7 +5691,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
   // agents whose printed home site is one of the listed types; the deck is
   // reshuffled and the chosen agent is revealed to the opponent. The card was
   // already discarded at play time (short-event mode), so skipDiscard is set.
-  if (entry.payload.type === 'short-event' && !entry.negated && entry.card) {
+  if (isLiveShortEvent(entry)) {
     const def = defById(current, entry.card.definitionId);
     const fetchEff = findCardEffect(def, 'fetch-agent-to-hand');
     if (fetchEff) {
@@ -5784,11 +5783,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
   // If he survives, the `enqueue-goodwill-attempt` onSuccess hook (resolved in
   // pending-reducers.ts) raises a `goodwill-attempt` resolution for the item
   // discard + influence roll. Do NOT immediately cancel the attack here.
-  if (entry.payload.type === 'short-event'
-    && entry.payload.targetCharacterId
-    && !entry.negated
-    && entry.card
-    && current.combat) {
+  if (isLiveShortEvent(entry, { target: 'character' }) && current.combat) {
     const cardDef = defById(current, entry.card.definitionId);
     const goodwillEffect = findCardEffect(cardDef, 'goodwill-cancel-attack');
     if (goodwillEffect) {
@@ -5823,11 +5818,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
   // A): when the countering short event resolves un-negated, either enqueue a
   // `dice-check` (roll-gated variant) or negate the target immediately
   // (instant variant, no `threshold` — Prowess of Age).
-  if (entry.payload.type === 'short-event'
-    && entry.payload.counterCancelTargetInstanceId
-    && !entry.negated
-    && entry.card
-    && current.combat) {
+  if (isLiveShortEvent(entry) && entry.payload.counterCancelTargetInstanceId && current.combat) {
     const cardDef = defById(current, entry.card.definitionId);
     const cardLabel = cardDef?.name ?? (entry.card.definitionId as string);
     const rollEffect = findCardEffect(cardDef, 'counter-cancel-attack-roll');
@@ -5891,7 +5882,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
   // resolves un-negated, fire each matching effect through the shared apply
   // dispatcher. The opponent had a chance to negate this entry during chain
   // declaration.
-  if (entry.payload.type === 'short-event' && !entry.negated && entry.card) {
+  if (isLiveShortEvent(entry)) {
     const def = defById(current, entry.card.definitionId);
     {
       const ctx = buildChainApplyContext(current, entry);
@@ -5912,12 +5903,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
   // set-character-status{inverted, target-character} (e.g. Escape): when the
   // cancel-attack resolves, wound the targeted character without a body check.
   // The targetCharacterId was captured on the chain entry at declaration time.
-  if (
-    entry.payload.type === 'short-event' &&
-    !entry.negated &&
-    entry.card &&
-    entry.payload.targetCharacterId
-  ) {
+  if (isLiveShortEvent(entry, { target: 'character' })) {
     const def = defById(current, entry.card.definitionId);
     if (getCardEffects(def).some(e => e.type === 'set-character-status' && (e as { status?: string }).status === 'inverted' && (e as { target?: string }).target === 'target-character')) {
       const targetId = entry.payload.targetCharacterId;
@@ -5979,7 +5965,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
   // draining on the same source so the chain entry stays unresolved until
   // every roll is in (mirrors force-check-all-company's "all company
   // members" pattern).
-  if (entry.payload.type === 'short-event' && !entry.negated && entry.card) {
+  if (isLiveShortEvent(entry)) {
     const cardDef = defById(current, entry.card.definitionId);
     const multiFactionEffect = findCardEffect(cardDef, 'multi-faction-check');
     if (multiFactionEffect) {
@@ -6030,10 +6016,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
   // Call of Home: hazard short event targeting a character. Enqueue a
   // pending resolution so the character's player rolls 2d6. Like the
   // influence-attempt pattern, do NOT mark the entry resolved yet.
-  if (entry.payload.type === 'short-event'
-    && entry.payload.targetCharacterId
-    && !entry.negated
-    && entry.card) {
+  if (isLiveShortEvent(entry, { target: 'character' })) {
     const cardDef = defById(current, entry.card.definitionId);
     const cohEffect = findCardEffect(cardDef, 'call-of-home-check');
     if (cohEffect) {
@@ -6090,10 +6073,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
   // (no corruption checks) and, if the total exceeds the threshold, the
   // target is discarded. The stored value is fixed at enqueue time — nothing
   // can change the target's cards while the roll is pending.
-  if (entry.payload.type === 'short-event'
-    && entry.payload.targetCharacterId
-    && !entry.negated
-    && entry.card) {
+  if (isLiveShortEvent(entry, { target: 'character' })) {
     const cardDef = defById(current, entry.card.definitionId);
     const svrEffect = findCardEffect(cardDef, 'stored-value-roll');
     if (svrEffect) {
@@ -6130,10 +6110,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
   // controller (the defending player) picks how to respond. Like Call of
   // Home, do NOT mark the entry resolved yet — the pending resolution (and,
   // if "roll" is picked, the follow-up dice-check) does that.
-  if (entry.payload.type === 'short-event'
-    && entry.payload.targetCharacterId
-    && !entry.negated
-    && entry.card) {
+  if (isLiveShortEvent(entry, { target: 'character' })) {
     const cardDef = defById(current, entry.card.definitionId);
     const tapOrRollEffect = findCardEffect(cardDef, 'opponent-choose-tap-or-roll');
     if (tapOrRollEffect) {
@@ -6163,10 +6140,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
   // Stay Her Appetite (le-140): hazard short-event targeting an ally.
   // Enqueue a stay-her-appetite-roll pending resolution so the hazard player
   // rolls 2d6 for the condition check.
-  if (entry.payload.type === 'short-event'
-    && !entry.negated
-    && entry.card
-    && entry.payload.targetAllyId) {
+  if (isLiveShortEvent(entry, { target: 'ally' })) {
     const cardDef = defById(current, entry.card.definitionId);
     const shaEffect = findCardEffect(cardDef, 'stay-her-appetite');
     if (shaEffect) {
@@ -6235,10 +6209,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
   // remaining attacks are stored in a `tidings-attacks-queue` constraint and
   // each subsequent attack is initiated by finalizeCombat after the previous one
   // completes. The created attacks are NOT automatic-attacks.
-  if (entry.payload.type === 'short-event'
-    && !entry.negated
-    && entry.card
-    && current.phaseState.phase === Phase.MovementHazard) {
+  if (isLiveShortEvent(entry) && current.phaseState.phase === Phase.MovementHazard) {
     const tadCardDef = defById(current, entry.card.definitionId);
     const dupEffect = findCardEffect(tadCardDef, 'duplicate-site-auto-attacks');
     if (dupEffect) {
@@ -6322,10 +6293,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
   // a turn-scoped `extra-automatic-attack` constraint keyed to the destination
   // site instance (which becomes the company's currentSite on arrival), so the
   // company faces one additional real automatic-attack at the site this turn.
-  if (entry.payload.type === 'short-event'
-    && !entry.negated
-    && entry.card
-    && current.phaseState.phase === Phase.MovementHazard) {
+  if (isLiveShortEvent(entry) && current.phaseState.phase === Phase.MovementHazard) {
     const fffCardDef = defById(current, entry.card.definitionId);
     const createEffect = findCardEffect(fffCardDef, 'create-site-auto-attack');
     if (createEffect) {
@@ -6362,10 +6330,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
   // company-site-phase, keyed to the destination site definition), so the first
   // automatic-attack the company faces at the site this turn gets +prowessBonus
   // and (if flagged) cannot be canceled.
-  if (entry.payload.type === 'short-event'
-    && !entry.negated
-    && entry.card
-    && current.phaseState.phase === Phase.MovementHazard) {
+  if (isLiveShortEvent(entry) && current.phaseState.phase === Phase.MovementHazard) {
     const boostCardDef = defById(current, entry.card.definitionId);
     const boostEffect = findCardEffect(boostCardDef, 'auto-attack-boost');
     if (boostEffect) {
@@ -6401,10 +6366,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
   // faces there consumes (`reducer-site.ts`). (Interaction with Tidings of
   // Bold Spies's immediate M/H-phase duplicate attack — CoE Rulings Digest
   // #61/#103 — is not modelled here; that duplicate is unaffected.)
-  if (entry.payload.type === 'short-event'
-    && !entry.negated
-    && entry.card
-    && current.phaseState.phase === Phase.MovementHazard) {
+  if (isLiveShortEvent(entry) && current.phaseState.phase === Phase.MovementHazard) {
     const uimCardDef = defById(current, entry.card.definitionId);
     const uimEffect = getCardEffects(uimCardDef).find(
       (e): e is import('../index.js').ModifyAttackEffect => e.type === 'modify-attack' && !!e.fromHand,
@@ -6435,10 +6397,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
   // Veils Flung Away / force-check-all-company{body}: hazard short event targeting the whole
   // company. Enqueue one body-check-company pending resolution per character in
   // the active M/H company so each character rolls 2d6 against their body.
-  if (entry.payload.type === 'short-event'
-    && !entry.payload.targetCharacterId
-    && !entry.negated
-    && entry.card) {
+  if (isLiveShortEvent(entry, { untargeted: true })) {
     const cardDef = defById(current, entry.card.definitionId);
     const fcacEffect = getCardEffects(cardDef).find(
       (e): e is ForceCheckAllCompanyTopEffect =>
@@ -6513,11 +6472,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
   // resulting body check is modified by `bodyCheckModifier`. The normal combat
   // machinery resolves one strike per character (each unassigned character is
   // offered exactly one strike), runs body checks, and finalizes.
-  if (entry.payload.type === 'short-event'
-    && !entry.payload.targetCharacterId
-    && !entry.negated
-    && entry.card
-    && current.phaseState.phase === Phase.MovementHazard) {
+  if (isLiveShortEvent(entry, { untargeted: true }) && current.phaseState.phase === Phase.MovementHazard) {
     const csCardDef = defById(current, entry.card.definitionId);
     const csEffect = findCardEffect(csCardDef, 'company-strike');
     if (csEffect) {
@@ -6561,11 +6516,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
   // threshold (here "2 + spawnCardsInPlay") and that matches the effect filter
   // (excluding Wizards and Ringwraiths). Applied directly here, then the chain
   // entry is marked resolved and the event is discarded with the chain.
-  if (entry.payload.type === 'short-event'
-    && !entry.payload.targetCharacterId
-    && !entry.negated
-    && entry.card
-    && current.phaseState.phase === Phase.MovementHazard) {
+  if (isLiveShortEvent(entry, { untargeted: true }) && current.phaseState.phase === Phase.MovementHazard) {
     const reekCardDef = defById(current, entry.card.definitionId);
     const tapEffect = findCardEffect(reekCardDef, 'company-tap-characters');
     if (tapEffect) {
@@ -6609,11 +6560,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
   // the character. Enqueue one pending resolution carrying every qualifying
   // character; the company's controller rolls them one at a time. With no
   // qualifying characters the entry resolves as a no-op.
-  if (entry.payload.type === 'short-event'
-    && !entry.payload.targetCharacterId
-    && !entry.negated
-    && entry.card
-    && current.phaseState.phase === Phase.MovementHazard) {
+  if (isLiveShortEvent(entry, { untargeted: true }) && current.phaseState.phase === Phase.MovementHazard) {
     const revelryCardDef = defById(current, entry.card.definitionId);
     const tapRollEffect = findCardEffect(revelryCardDef, 'company-tap-roll');
     if (tapRollEffect) {
@@ -6667,11 +6614,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
   // character become wounded (no body check). Enqueue an item-or-wound-choice
   // pending resolution for the company's controller rather than resolving
   // inline, mirroring company-tap-roll's enqueue-and-wait shape above.
-  if (entry.payload.type === 'short-event'
-    && !entry.payload.targetCharacterId
-    && !entry.negated
-    && entry.card
-    && current.phaseState.phase === Phase.MovementHazard) {
+  if (isLiveShortEvent(entry, { untargeted: true }) && current.phaseState.phase === Phase.MovementHazard) {
     const ratsCardDef = defById(current, entry.card.definitionId);
     const itemOrWoundEffect = findCardEffect(ratsCardDef, 'discard-item-or-wound-character');
     if (itemOrWoundEffect) {
@@ -6717,11 +6660,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
   // tap-one-character pending resolution (Stench of Mordor le-141) carrying
   // the filter; with no eligible untapped character at resolution (e.g. the
   // only Orc tapped in response) the entry resolves as a no-op.
-  if (entry.payload.type === 'short-event'
-    && !entry.payload.targetCharacterId
-    && !entry.negated
-    && entry.card
-    && current.phaseState.phase === Phase.MovementHazard) {
+  if (isLiveShortEvent(entry, { untargeted: true }) && current.phaseState.phase === Phase.MovementHazard) {
     const tapOneCardDef = defById(current, entry.card.definitionId);
     const tapOneEffect = findCardEffect(tapOneCardDef, 'company-tap-one-character');
     if (tapOneEffect) {
@@ -6755,11 +6694,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
   // untapped character in the active company matching the filter (no rolls,
   // no mind threshold). The deferred resource play it responded to is not
   // interfered with — it runs when the on-guard window closes.
-  if (entry.payload.type === 'short-event'
-    && !entry.payload.targetCharacterId
-    && !entry.negated
-    && entry.card
-    && current.phaseState.phase === Phase.Site) {
+  if (isLiveShortEvent(entry, { untargeted: true }) && current.phaseState.phase === Phase.Site) {
     const ogCardDef = defById(current, entry.card.definitionId);
     const ogRevealEffect = getCardEffects(ogCardDef).find(
       (e): e is import('../index.js').OnGuardRevealEffect =>
@@ -6803,11 +6738,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
   // on-guard resolves in the Site phase, where `applyShortEventArrivalTrigger`
   // (M/H-only) never fires. The deferred resource play it responded to is not
   // interfered with — it runs when the on-guard window closes.
-  if (entry.payload.type === 'short-event'
-    && !entry.payload.targetCharacterId
-    && !entry.negated
-    && entry.card
-    && current.phaseState.phase === Phase.Site) {
+  if (isLiveShortEvent(entry, { untargeted: true }) && current.phaseState.phase === Phase.Site) {
     const ogCardDef = defById(current, entry.card.definitionId);
     const ogAddConstraintEffect = getCardEffects(ogCardDef).find(
       (e): e is import('../index.js').OnGuardRevealEffect =>
@@ -6836,10 +6767,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
 
   // Seized by Terror: hazard short event targeting a character. Enqueue a
   // pending resolution so the character's player rolls 2d6 + mind.
-  if (entry.payload.type === 'short-event'
-    && entry.payload.targetCharacterId
-    && !entry.negated
-    && entry.card) {
+  if (isLiveShortEvent(entry, { target: 'character' })) {
     const cardDef = defById(current, entry.card.definitionId);
     const sbtEffect = findCardEffect(cardDef, 'seized-by-terror-check');
     if (sbtEffect) {
@@ -6867,11 +6795,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
   // Heart le-149): the hazard player chose one mutually-exclusive option at
   // play time, carried on the chain entry as `optionId`. Dispatch the chosen
   // option's `apply` clause now that the entry resolved un-negated.
-  if (entry.payload.type === 'short-event'
-    && entry.payload.targetCharacterId
-    && entry.payload.optionId
-    && !entry.negated
-    && entry.card) {
+  if (isLiveShortEvent(entry, { target: 'character' }) && entry.payload.optionId) {
     const targetCharId = entry.payload.targetCharacterId;
     const optionId = entry.payload.optionId;
     const cardDef = defById(current, entry.card.definitionId);
@@ -7019,11 +6943,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
   // the Song wh-17 mode A): the option was chosen at play time and rides the
   // chain entry as `optionId` with no `targetCharacterId`. Dispatch its `apply`
   // now that the entry resolved un-negated.
-  if (entry.payload.type === 'short-event'
-    && !entry.payload.targetCharacterId
-    && entry.payload.optionId
-    && !entry.negated
-    && entry.card) {
+  if (isLiveShortEvent(entry, { untargeted: true }) && entry.payload.optionId) {
     const cardDef = defById(current, entry.card.definitionId);
     const cardNm = cardDef?.name ?? '';
     const untargetedOptionId = entry.payload.optionId;
@@ -7127,10 +7047,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
 
   // Hazard short events with play-target cost: corruption check (e.g. Dragon-sickness).
   // When the chain entry resolves, enqueue a corruption check on the targeted character.
-  if (entry.payload.type === 'short-event'
-    && entry.payload.targetCharacterId
-    && !entry.negated
-    && entry.card) {
+  if (isLiveShortEvent(entry, { target: 'character' })) {
     const cardDef = defById(current, entry.card.definitionId);
     const playTargetWithCostCorruption = getCardEffects(cardDef).find(
       (e): e is PlayTargetEffect => e.type === 'play-target' && (e).cost?.check === 'corruption',
