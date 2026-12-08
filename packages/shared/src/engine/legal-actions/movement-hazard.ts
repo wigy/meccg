@@ -1933,6 +1933,95 @@ function summonsFromLongSleepActions(
 }
 
 /**
+ * Shared context for the "play a creature from somewhere other than hand"
+ * emitters below: the hazard player, the resource player and the moving
+ * company the creature would attack.
+ */
+interface KeyedCreatureContext {
+  readonly player: PlayerState;
+  readonly resourcePlayer: PlayerState;
+  readonly targetCompany: Company;
+}
+
+/** Resolve the {@link KeyedCreatureContext} for the current company's M/H phase, or `null` when incomplete. */
+function keyedCreatureContext(
+  state: GameState,
+  playerId: PlayerId,
+  mhState: MovementHazardPhaseState,
+): KeyedCreatureContext | null {
+  const player = playerById(state, playerId);
+  if (!player) return null;
+  const resourcePlayer = state.players[getPlayerIndex(state, state.activePlayer!)];
+  const targetCompany = resourcePlayer.companies[mhState.activeCompanyIndex];
+  return targetCompany ? { player, resourcePlayer, targetCompany } : null;
+}
+
+/**
+ * Gates shared by every creature play that does not come from hand: creatures
+ * must initiate a new chain (CoE rule 307), and a cancel-attacks site rule on
+ * the target company's effective site (e.g. Dol Guldur, Moria) forbids the
+ * play. Logs the reason under `label` and returns true when blocked.
+ */
+function creaturePlayBlocked(state: GameState, targetCompany: Company, label: string): boolean {
+  if (state.chain != null) {
+    logDetail(`${label} not available — chain in progress`);
+    return true;
+  }
+  const cancelSiteName = cancelAttacksSiteName(state, targetCompany);
+  if (cancelSiteName) {
+    logDetail(`${label} blocked by site-rule on ${cancelSiteName}`);
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Push one viable action per keying match of `creatureDef` against the target
+ * company (same creature-keying check as a normal creature play from hand),
+ * built by `build`. Logs the unkeyable reason under `label` when none match.
+ */
+function pushKeyedCreatureActions(
+  actions: EvaluatedAction[],
+  state: GameState,
+  mhState: MovementHazardPhaseState,
+  ctx: KeyedCreatureContext,
+  playerId: PlayerId,
+  creatureDef: CreatureCard,
+  label: string,
+  build: (keyedBy: CreatureKeyingMatch) => GameAction,
+): void {
+  const { resourcePlayer, targetCompany } = ctx;
+  const keyings = resolveCreatureKeyings(
+    state, mhState, targetCompany, creatureDef,
+    grantsCreatureKeying(state, mhState, resourcePlayer, targetCompany, creatureDef, playerId),
+  );
+  if (keyings.length === 0) {
+    logDetail(`${label} not keyable: ${describeKeyingRequirement(creatureDef)}`);
+    return;
+  }
+  for (const keyedBy of keyings) {
+    logDetail(`${label} keyable by ${keyedBy.method}: ${keyedBy.value}`);
+    actions.push(viableAction(build(keyedBy)));
+  }
+}
+
+/** Hazard-creatures in `player`'s discard pile matching `filter`, with their instances. */
+function discardCreaturesMatching(
+  state: GameState,
+  player: PlayerState,
+  filter: Condition,
+): { readonly card: PlayerState['discardPile'][number]; readonly def: CreatureCard }[] {
+  const out: { card: PlayerState['discardPile'][number]; def: CreatureCard }[] = [];
+  for (const card of player.discardPile) {
+    const def = defById(state, card.definitionId);
+    if (!def || def.cardType !== 'hazard-creature') continue;
+    if (!matchesCondition(filter, def as unknown as Record<string, unknown>)) continue;
+    out.push({ card, def });
+  }
+  return out;
+}
+
+/**
  * Generate play-creature-from-discard actions for hazard short-events carrying
  * a `play-creature-from-discard` effect (Exhalation of Decay dm-55, filtered
  * to Undead; In Great Wrath dm-66, filtered to Nazgûl/Ringwraith).
@@ -1956,69 +2045,34 @@ function playCreatureFromDiscardActions(
   limitReached: boolean,
 ): EvaluatedAction[] {
   const actions: EvaluatedAction[] = [];
-  const player = playerById(state, playerId);
-  if (!player) return actions;
-  const activeIdx = getPlayerIndex(state, state.activePlayer!);
-  const resourcePlayer = state.players[activeIdx];
-  const targetCompany = resourcePlayer.companies[mhState.activeCompanyIndex];
-  if (!targetCompany) return actions;
+  const ctx = keyedCreatureContext(state, playerId, mhState);
+  if (!ctx) return actions;
 
-  for (const handCard of player.hand) {
+  for (const handCard of ctx.player.hand) {
     const def = defById(state, handCard.definitionId);
     if (!def) continue;
     const effect = findCardEffect(def, 'play-creature-from-discard');
     if (!effect) continue;
 
-    const defName = def?.name ?? (handCard.definitionId as string);
+    const label = `${def.name}: play-creature-from-discard`;
 
     // The short-event itself counts against the hazard limit (CoE 2.IV.vii.3).
     if (limitReached) {
-      logDetail(`${defName}: play-creature-from-discard not available — hazard limit reached`);
+      logDetail(`${label} not available — hazard limit reached`);
       continue;
     }
+    if (creaturePlayBlocked(state, ctx.targetCompany, label)) continue;
 
-    // Creatures must initiate a new chain — not playable in response (CoE rule 307).
-    if (state.chain != null) {
-      logDetail(`${defName}: play-creature-from-discard not available — chain in progress`);
-      continue;
-    }
-
-    // Cancel-attacks site rule (e.g. Dol Guldur, Moria): when the target
-    // company's effective site forbids creatures, this play is unavailable.
-    const cancelSiteName = cancelAttacksSiteName(state, targetCompany);
-    if (cancelSiteName) {
-      logDetail(`${defName}: play-creature-from-discard blocked by site-rule on ${cancelSiteName}`);
-      continue;
-    }
-
-    for (const discardCard of player.discardPile) {
-      const creatureDef = defById(state, discardCard.definitionId);
-      if (!creatureDef || creatureDef.cardType !== 'hazard-creature') continue;
-      if (!matchesCondition(effect.filter, creatureDef as unknown as Record<string, unknown>)) continue;
-
-      const creatureName = creatureDef?.name ?? (discardCard.definitionId as string);
-
-      const keyings = resolveCreatureKeyings(
-        state, mhState, targetCompany, creatureDef,
-        grantsCreatureKeying(state, mhState, resourcePlayer, targetCompany, creatureDef, playerId),
-      );
-
-      if (keyings.length === 0) {
-        logDetail(`${defName}: discard creature "${creatureName}" not keyable: ${describeKeyingRequirement(creatureDef)}`);
-        continue;
-      }
-
-      for (const keyedBy of keyings) {
-        logDetail(`${defName}: discard creature "${creatureName}" keyable by ${keyedBy.method}: ${keyedBy.value}`);
-        actions.push(viableAction({
+    for (const { card, def: creatureDef } of discardCreaturesMatching(state, ctx.player, effect.filter)) {
+      pushKeyedCreatureActions(actions, state, mhState, ctx, playerId, creatureDef,
+        `${def.name}: discard creature "${creatureDef.name}"`, keyedBy => ({
           type: 'play-creature-from-discard',
           player: playerId,
           cardInstanceId: handCard.instanceId,
-          creatureInstanceId: discardCard.instanceId,
+          creatureInstanceId: card.instanceId,
           targetCompanyId,
           keyedBy,
         }));
-      }
     }
   }
 
@@ -2047,64 +2101,30 @@ function nazgulPermanentEventAttackActions(
   targetCompanyId: CompanyId,
 ): EvaluatedAction[] {
   const actions: EvaluatedAction[] = [];
-  const player = playerById(state, playerId);
-  if (!player) return actions;
-  const activeIdx = getPlayerIndex(state, state.activePlayer!);
-  const resourcePlayer = state.players[activeIdx];
-  const targetCompany = resourcePlayer.companies[mhState.activeCompanyIndex];
-  if (!targetCompany) return actions;
+  const ctx = keyedCreatureContext(state, playerId, mhState);
+  if (!ctx) return actions;
 
-  for (const handCard of player.hand) {
+  for (const handCard of ctx.player.hand) {
     const def = defById(state, handCard.definitionId);
-    if (!def) continue;
-    const effect = findCardEffect(def, 'nazgul-permanent-event-attack');
-    if (!effect) continue;
-
-    const defName = def?.name ?? (handCard.definitionId as string);
-
-    // Creatures must initiate a new chain — not playable in response (CoE rule 307).
-    if (state.chain != null) {
-      logDetail(`${defName}: nazgul-permanent-event-attack not available — chain in progress`);
-      continue;
-    }
+    if (!def || !findCardEffect(def, 'nazgul-permanent-event-attack')) continue;
 
     // play-condition: card-in-play (Doors of Night) — a named card must
     // already be in play (either player's), mirroring the generic gate used
     // for short-events (e.g. Darkness Under Tree le-108).
     const cardInPlayCond = findPlayConditionEffect(def, 'card-in-play');
     if (cardInPlayCond?.cardName && !isCardNameInPlayOrCharacters(state, cardInPlayCond.cardName)) {
-      logDetail(`${defName}: play-condition card-in-play requires "${cardInPlayCond.cardName}" in play`);
+      logDetail(`${def.name}: play-condition card-in-play requires "${cardInPlayCond.cardName}" in play`);
       continue;
     }
-
-    // Cancel-attacks site rule (e.g. Dol Guldur, Moria): when the target
-    // company's effective site forbids creatures, this play is unavailable.
-    const cancelSiteName = cancelAttacksSiteName(state, targetCompany);
-    if (cancelSiteName) {
-      logDetail(`${defName}: blocked by site-rule on ${cancelSiteName}`);
-      continue;
-    }
+    if (creaturePlayBlocked(state, ctx.targetCompany, `${def.name}: nazgul-permanent-event-attack`)) continue;
 
     for (const owner of state.players) {
       for (const cip of owner.cardsInPlay) {
         const nazgulDef = defById(state, cip.definitionId);
         if (!isNazgulPermanentEvent(nazgulDef)) continue;
         const creatureDef = nazgulDef as unknown as CreatureCard;
-        const nazgulName = creatureDef?.name ?? (cip.definitionId as string);
-
-        const keyings = resolveCreatureKeyings(
-          state, mhState, targetCompany, creatureDef,
-          grantsCreatureKeying(state, mhState, resourcePlayer, targetCompany, creatureDef, playerId),
-        );
-
-        if (keyings.length === 0) {
-          logDetail(`${defName}: "${nazgulName}" (owner ${owner.id as string}) not keyable: ${describeKeyingRequirement(creatureDef)}`);
-          continue;
-        }
-
-        for (const keyedBy of keyings) {
-          logDetail(`${defName}: "${nazgulName}" (owner ${owner.id as string}) keyable by ${keyedBy.method}: ${keyedBy.value}`);
-          actions.push(viableAction({
+        pushKeyedCreatureActions(actions, state, mhState, ctx, playerId, creatureDef,
+          `${def.name}: "${creatureDef.name}" (owner ${owner.id as string})`, keyedBy => ({
             type: 'attack-nazgul-permanent-event',
             player: playerId,
             cardInstanceId: handCard.instanceId,
@@ -2113,7 +2133,6 @@ function nazgulPermanentEventAttackActions(
             targetCompanyId,
             keyedBy,
           }));
-        }
       }
     }
   }
@@ -2144,83 +2163,45 @@ function spawnReplayCreatureFromDiscardActions(
   limitReached: boolean,
 ): EvaluatedAction[] {
   const actions: EvaluatedAction[] = [];
-  const player = playerById(state, playerId);
-  if (!player) return actions;
-
   // The replay counts against the hazard limit — do not offer when reached.
   if (limitReached) return actions;
-
-  const activeIdx = getPlayerIndex(state, state.activePlayer!);
-  const resourcePlayer = state.players[activeIdx];
-  const targetCompany = resourcePlayer.companies[mhState.activeCompanyIndex];
-  if (!targetCompany) return actions;
+  const ctx = keyedCreatureContext(state, playerId, mhState);
+  if (!ctx) return actions;
 
   const usedSources = mhState.spawnReplayUsedSources ?? [];
   const encountered = mhState.hazardsEncountered;
 
-  for (const sourceCard of player.cardsInPlay) {
+  for (const sourceCard of ctx.player.cardsInPlay) {
     const sourceDef = defById(state, sourceCard.definitionId);
     if (!sourceDef) continue;
     const effect = findCardEffect(sourceDef, 'grant-replay-attacked-creature');
     if (!effect) continue;
 
-    const sourceName = sourceDef?.name ?? (sourceCard.definitionId as string);
+    const label = `${sourceDef.name}: replay-attacked-creature`;
 
     // Once per company's M/H phase per source.
     if (usedSources.includes(sourceCard.instanceId)) {
-      logDetail(`${sourceName}: replay-attacked-creature already used this M/H phase`);
+      logDetail(`${label} already used this M/H phase`);
       continue;
     }
+    if (creaturePlayBlocked(state, ctx.targetCompany, label)) continue;
 
-    // Creatures must initiate a new chain — not playable in response.
-    if (state.chain != null) {
-      logDetail(`${sourceName}: replay-attacked-creature not available — chain in progress`);
-      continue;
-    }
-
-    // Cancel-attacks site rule (e.g. Dol Guldur, Moria): when the target
-    // company's effective site forbids creatures, this play is unavailable.
-    const cancelSiteName = cancelAttacksSiteName(state, targetCompany);
-    if (cancelSiteName) {
-      logDetail(`${sourceName}: replay-attacked-creature blocked by site-rule on ${cancelSiteName}`);
-      continue;
-    }
-
-    for (const discardCard of player.discardPile) {
-      const creatureDef = defById(state, discardCard.definitionId);
-      if (!creatureDef || creatureDef.cardType !== 'hazard-creature') continue;
-      if (!matchesCondition(effect.filter, creatureDef as unknown as Record<string, unknown>)) continue;
-
-      const creatureName = creatureDef?.name ?? (discardCard.definitionId as string);
-
+    for (const { card, def: creatureDef } of discardCreaturesMatching(state, ctx.player, effect.filter)) {
       // "This card must have already attacked the company this turn" — the
       // creature's name must appear in the company's hazardsEncountered list.
-      if (!encountered.includes(creatureName)) {
-        logDetail(`${sourceName}: discard creature "${creatureName}" has not attacked this company this turn`);
+      if (!encountered.includes(creatureDef.name)) {
+        logDetail(`${sourceDef.name}: discard creature "${creatureDef.name}" has not attacked this company this turn`);
         continue;
       }
-
-      const keyings = resolveCreatureKeyings(
-        state, mhState, targetCompany, creatureDef,
-        grantsCreatureKeying(state, mhState, resourcePlayer, targetCompany, creatureDef, playerId),
-      );
-
-      if (keyings.length === 0) {
-        logDetail(`${sourceName}: replay creature "${creatureName}" not keyable: ${describeKeyingRequirement(creatureDef)}`);
-        continue;
-      }
-
-      for (const keyedBy of keyings) {
-        logDetail(`${sourceName}: replay creature "${creatureName}" keyable by ${keyedBy.method}: ${keyedBy.value}`);
-        actions.push(viableAction({
+      pushKeyedCreatureActions(actions, state, mhState, ctx, playerId, creatureDef,
+        `${sourceDef.name}: replay creature "${creatureDef.name}"`, keyedBy => ({
           type: 'spawn-replay-creature',
           player: playerId,
           sourceInstanceId: sourceCard.instanceId,
-          creatureInstanceId: discardCard.instanceId,
+          creatureInstanceId: card.instanceId,
           targetCompanyId,
           keyedBy,
         }));
-      }
     }
   }
 
