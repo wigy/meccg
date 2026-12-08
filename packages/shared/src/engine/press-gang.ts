@@ -38,7 +38,8 @@
 import type { GameState, CardInstanceId, PlayerState, CardInstance, CharacterInPlay } from '../index.js';
 import { ownerOf } from '../types/state.js';
 import { addConstraint, removeConstraint } from './pending.js';
-import { toCardInstance, defById, cleanupEmptyCompanies, hasCardEffect } from './reducer-utils.js';
+import { toCardInstance, defById, cleanupEmptyCompanies, hasCardEffect, sweepDepartureEvents } from './reducer-utils.js';
+import { isCharacterCard } from '../types/cards.js';
 import { logDetail } from './legal-actions/log.js';
 import { partitionLeavingTrophies } from './trophy-dispersal.js';
 import { freeOrDiscardFollowers } from './follower-dispersal.js';
@@ -117,6 +118,8 @@ export function returnPressedCharacter(state: GameState, characterId: CardInstan
  * 4. Removes the character from every company and strips its possessions, but
  *    keeps the bare card in its owner's `characters` map (off to the side).
  * 5. Adds a `character-pressed` constraint tying it to the host.
+ * 6. Sweeps the departure events of the company it left (`character-leaves-company`,
+ *    plus `leader-leaves-company` for a leader).
  *
  * Returns the original state unchanged if the character is not in play.
  */
@@ -137,6 +140,11 @@ export function capturePressGang(
 
   const char = s.players[ownerIndex].characters[characterId];
   const charDefId = char.definitionId;
+  // The company the character is pulled out of — captured before removal so the
+  // departure sweep below can fire its "leaves the company" events.
+  const leftCompanyId = s.players[ownerIndex].companies.find(c => c.characters.includes(characterId))?.id;
+  const charDef = defById(s, charDefId);
+  const isLeader = !!(charDef && isCharacterCard(charDef) && (charDef.keywords ?? []).includes('leader'));
 
   // (2) Route the character's possessions to the appropriate discard piles.
   const ownerAdds: CardInstance[] = [...char.items.map(toCardInstance), ...char.allies.map(toCardInstance)];
@@ -208,7 +216,15 @@ export function capturePressGang(
     kind: { type: 'character-pressed', hostInstanceId },
   });
 
-  return cleanupEmptyCompanies(s);
+  s = cleanupEmptyCompanies(s);
+  // Off to the side is outside every company: the character left its company,
+  // so company-bound events keyed on departures (Fellowship tw-240; Orders from
+  // Lugbúrz as-94 when a leader leaves) are swept like any other departure.
+  if (leftCompanyId) {
+    logDetail(`Press-gang: ${characterId as string} left company ${leftCompanyId as string}${isLeader ? ' (leader)' : ''} — sweeping departure events`);
+    s = sweepDepartureEvents(s, [leftCompanyId], { characterLeft: true, leaderLeft: isLeader });
+  }
+  return s;
 }
 
 /**
