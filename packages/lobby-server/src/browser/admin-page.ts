@@ -33,7 +33,7 @@ import { appState, ADMIN_TAB_KEY, type ScreenId } from './app-state.js';
 import { apiGet, apiSend } from './api.js';
 import { escapeHtml, formatDateTime, formatDuration, orDash } from './html-utils.js';
 import { renderMarkdown } from './markdown.js';
-import { showConfirm } from './dialog.js';
+import { openModal, showConfirm } from './dialog.js';
 import type { CreditHistoryEntry, MailMessage, PlayerGame, PlayerProfile, PlayerSummary, UnhandledRequest } from '@meccg/shared';
 
 // Forward-declared showScreen, set by the lobby module at startup to
@@ -236,11 +236,8 @@ function storedAdminTab(): AdminTab {
  * non-system player's inbox. Reports the delivery count in `note`.
  */
 function showMailAllDialog(note: HTMLElement): void {
-  const modal = document.createElement('div');
-  modal.className = 'app-dialog';
-  modal.innerHTML = `
-    <div class="app-dialog-backdrop"></div>
-    <div class="app-dialog-box">
+  const { box, close } = openModal();
+  box.innerHTML = `
       <h3 class="admin-mail-all-title">Send Mail to All</h3>
       <p class="admin-mail-all-hint">Delivered to every registered player's inbox (system accounts excluded). Markdown supported.</p>
       <input type="text" class="admin-mail-all-subject" maxlength="200" placeholder="Subject...">
@@ -249,16 +246,12 @@ function showMailAllDialog(note: HTMLElement): void {
         <span class="admin-mail-all-error"></span>
         <button type="button" class="app-dialog-btn-cancel">Cancel</button>
         <button type="button" class="admin-mail-all-send">Send</button>
-      </div>
-    </div>`;
-  const subject = modal.querySelector<HTMLInputElement>('.admin-mail-all-subject')!;
-  const body = modal.querySelector<HTMLTextAreaElement>('.admin-mail-all-body')!;
-  const error = modal.querySelector<HTMLElement>('.admin-mail-all-error')!;
-  const sendBtn = modal.querySelector<HTMLButtonElement>('.admin-mail-all-send')!;
-
-  const close = (): void => modal.remove();
-  modal.querySelector('.app-dialog-backdrop')!.addEventListener('click', close);
-  modal.querySelector('.app-dialog-btn-cancel')!.addEventListener('click', close);
+      </div>`;
+  const subject = box.querySelector<HTMLInputElement>('.admin-mail-all-subject')!;
+  const body = box.querySelector<HTMLTextAreaElement>('.admin-mail-all-body')!;
+  const error = box.querySelector<HTMLElement>('.admin-mail-all-error')!;
+  const sendBtn = box.querySelector<HTMLButtonElement>('.admin-mail-all-send')!;
+  box.querySelector('.app-dialog-btn-cancel')!.addEventListener('click', close);
 
   sendBtn.addEventListener('click', () => { void (async () => {
     error.textContent = '';
@@ -280,7 +273,6 @@ function showMailAllDialog(note: HTMLElement): void {
     note.textContent = `Mailed ${r.data.recipients} player${r.data.recipients === 1 ? '' : 's'}.`;
   })(); });
 
-  document.body.appendChild(modal);
   subject.focus();
 }
 

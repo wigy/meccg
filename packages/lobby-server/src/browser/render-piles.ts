@@ -882,6 +882,45 @@ export function prepareEmptyFetchNotice(view: PlayerView): boolean {
   return true;
 }
 
+/** The own pile cell highlighted for each `fetch-from-pile` source. */
+const FETCH_SOURCE_PILES: Readonly<Record<string, string>> = {
+  'sideboard': 'self-sideboard-pile',
+  'discard-pile': 'self-discard-pile',
+  'deck': 'self-deck-pile',
+};
+
+/**
+ * Shared setup of the pile-browser sub-flows: collects the viable legal
+ * actions of `actionType` and, when there are any, expands `deckBoxId`,
+ * highlights the `pileIds` cells, and wires up the pile browser so clicking
+ * a card sends the action whose `cardInstanceId` matches it.
+ *
+ * @returns The matching actions, or null (with nothing set up) when none exist.
+ */
+function beginPileSubFlow(
+  view: PlayerView,
+  cardPool: Readonly<Record<string, CardDefinition>>,
+  onAction: (action: GameAction) => void,
+  actionType: GameAction['type'],
+  deckBoxId: string,
+  pileIds: readonly string[],
+): EvaluatedAction[] | null {
+  const actions = view.legalActions.filter(ea => ea.viable && ea.action.type === actionType);
+  if (actions.length === 0) return null;
+
+  cachedCardPool = cardPool;
+  document.getElementById(deckBoxId)?.classList.remove('deck-box--compact');
+  for (const id of pileIds) document.getElementById(id)?.classList.add('pile--fetch-active');
+
+  pileSubFlowActive = true;
+  siteSelectionActions = actions;
+  siteSelectionMatcher = (card) => actions.find(
+    ea => (ea.action as { cardInstanceId?: unknown }).cardInstanceId === card.instanceId,
+  );
+  siteSelectionCallback = onAction;
+  return actions;
+}
+
 /**
  * Prepare the fetch-from-pile sub-flow UI.
  *
@@ -897,11 +936,13 @@ export function prepareFetchFromPile(
   onAction: (action: GameAction) => void,
 ): void {
   const fetchActions = view.legalActions.filter(ea => ea.viable && ea.action.type === 'fetch-from-pile');
-  if (fetchActions.length === 0) return;
+  // Highlight sideboard, discard, and play deck pile cells
+  const pileIds = Object.entries(FETCH_SOURCE_PILES)
+    .filter(([source]) => fetchActions.some(ea => (ea.action as { source: string }).source === source))
+    .map(([, pileId]) => pileId);
+  if (!beginPileSubFlow(view, cardPool, onAction, 'fetch-from-pile', 'self-deck-box', pileIds)) return;
 
-  cachedCardPool = cardPool;
-
-  // Open deck box so piles are visible. The all-companies overview hides
+  // Keep the piles visible: the all-companies overview hides
   // #self-deck-box entirely (`.all-companies-mode #self-deck-box { display:
   // none }`) — e.g. auto-forced on the opponent's turn, or left on by a
   // manual toggle from before this effect appeared. Without clearing it here,
@@ -909,30 +950,6 @@ export function prepareFetchFromPile(
   // sideboard/discard piles impossible to see or click (reported: Smoke Rings
   // played mid-attack, "the discard/sideboard never lights up for retrieval").
   document.body.classList.remove('all-companies-mode');
-  document.getElementById('self-deck-box')?.classList.remove('deck-box--compact');
-
-  // Highlight sideboard, discard, and play deck pile cells
-  const hasSideboard = fetchActions.some(ea => (ea.action as { source: string }).source === 'sideboard');
-  const hasDiscard = fetchActions.some(ea => (ea.action as { source: string }).source === 'discard-pile');
-  const hasDeck = fetchActions.some(ea => (ea.action as { source: string }).source === 'deck');
-  if (hasSideboard) {
-    document.getElementById('self-sideboard-pile')?.classList.add('pile--fetch-active');
-  }
-  if (hasDiscard) {
-    document.getElementById('self-discard-pile')?.classList.add('pile--fetch-active');
-  }
-  if (hasDeck) {
-    document.getElementById('self-deck-pile')?.classList.add('pile--fetch-active');
-  }
-
-  // Set up selection state so pile browser highlights eligible cards
-  pileSubFlowActive = true;
-  siteSelectionActions = fetchActions;
-  siteSelectionMatcher = (card) => fetchActions.find(
-    ea => ea.action.type === 'fetch-from-pile'
-      && ea.action.cardInstanceId === card.instanceId,
-  );
-  siteSelectionCallback = onAction;
 
   // The pulsing pile highlight above is the only visual cue this sub-flow
   // exists — unlike the Hidden Haven pairing and arrange-deck-top sub-flows,
@@ -971,23 +988,9 @@ export function prepareRevealRemoveFromDiscard(
   cardPool: Readonly<Record<string, CardDefinition>>,
   onAction: (action: GameAction) => void,
 ): void {
-  const removeActions = view.legalActions.filter(ea => ea.viable && ea.action.type === 'remove-revealed-card');
-  if (removeActions.length === 0) return;
-
-  cachedCardPool = cardPool;
-
-  // Open the opponent's deck box so the discard pile is visible
-  document.getElementById('opponent-deck-box')?.classList.remove('deck-box--compact');
-  document.getElementById('opponent-discard-pile')?.classList.add('pile--fetch-active');
-
-  pileSubFlowActive = true;
-  revealRemoveDiscardFilterActive = true;
-  siteSelectionActions = removeActions;
-  siteSelectionMatcher = (card) => removeActions.find(
-    ea => ea.action.type === 'remove-revealed-card'
-      && ea.action.cardInstanceId === card.instanceId,
-  );
-  siteSelectionCallback = onAction;
+  if (beginPileSubFlow(view, cardPool, onAction, 'remove-revealed-card', 'opponent-deck-box', ['opponent-discard-pile'])) {
+    revealRemoveDiscardFilterActive = true;
+  }
 }
 
 /**
@@ -1002,22 +1005,7 @@ export function prepareArrangeDeckTop(
   cardPool: Readonly<Record<string, CardDefinition>>,
   onAction: (action: GameAction) => void,
 ): void {
-  const arrangeActions = view.legalActions.filter(ea => ea.viable && ea.action.type === 'arrange-deck-top-card');
-  if (arrangeActions.length === 0) return;
-
-  cachedCardPool = cardPool;
-
-  // Open the self deck box so the play deck is visible
-  document.getElementById('self-deck-box')?.classList.remove('deck-box--compact');
-  document.getElementById('self-deck-pile')?.classList.add('pile--fetch-active');
-
-  pileSubFlowActive = true;
-  siteSelectionActions = arrangeActions;
-  siteSelectionMatcher = (card) => arrangeActions.find(
-    ea => ea.action.type === 'arrange-deck-top-card'
-      && ea.action.cardInstanceId === card.instanceId,
-  );
-  siteSelectionCallback = onAction;
+  if (!beginPileSubFlow(view, cardPool, onAction, 'arrange-deck-top-card', 'self-deck-box', ['self-deck-pile'])) return;
 
   // If the browser was already opened for this flow, re-populate it now with
   // the updated legal actions instead of leaving it hidden after the pick
@@ -1043,21 +1031,7 @@ export function prepareChooseRevealedCard(
   cardPool: Readonly<Record<string, CardDefinition>>,
   onAction: (action: GameAction) => void,
 ): void {
-  const chooseActions = view.legalActions.filter(ea => ea.viable && ea.action.type === 'choose-revealed-card');
-  if (chooseActions.length === 0) return;
-
-  cachedCardPool = cardPool;
-
-  document.getElementById('self-deck-box')?.classList.remove('deck-box--compact');
-  document.getElementById('self-deck-pile')?.classList.add('pile--fetch-active');
-
-  pileSubFlowActive = true;
-  siteSelectionActions = chooseActions;
-  siteSelectionMatcher = (card) => chooseActions.find(
-    ea => ea.action.type === 'choose-revealed-card'
-      && ea.action.cardInstanceId === card.instanceId,
-  );
-  siteSelectionCallback = onAction;
+  beginPileSubFlow(view, cardPool, onAction, 'choose-revealed-card', 'self-deck-box', ['self-deck-pile']);
 }
 
 /**
@@ -1073,23 +1047,11 @@ export function prepareRearrangeDefenderDeck(
   cardPool: Readonly<Record<string, CardDefinition>>,
   onAction: (action: GameAction) => void,
 ): void {
-  const rearrangeActions = view.legalActions.filter(ea => ea.viable && ea.action.type === 'rearrange-defender-deck-card');
-  if (rearrangeActions.length === 0) return;
+  const rearrangeActions = beginPileSubFlow(view, cardPool, onAction, 'rearrange-defender-deck-card', 'opponent-deck-box', ['opponent-deck-pile']);
+  if (!rearrangeActions) return;
 
-  cachedCardPool = cardPool;
   cachedOppPlayDeck = view.opponent.playDeck;
-
-  document.getElementById('opponent-deck-box')?.classList.remove('deck-box--compact');
-  document.getElementById('opponent-deck-pile')?.classList.add('pile--fetch-active');
-
-  pileSubFlowActive = true;
   rearrangeDefenderDeckIds = new Set(rearrangeActions.map(ea => (ea.action as { cardInstanceId: string }).cardInstanceId));
-  siteSelectionActions = rearrangeActions;
-  siteSelectionMatcher = (card) => rearrangeActions.find(
-    ea => ea.action.type === 'rearrange-defender-deck-card'
-      && ea.action.cardInstanceId === card.instanceId,
-  );
-  siteSelectionCallback = onAction;
 
   if (rearrangeDefenderDeckBrowserOpened) {
     cachedBrowserCards = rearrangeDefenderDeckCards();

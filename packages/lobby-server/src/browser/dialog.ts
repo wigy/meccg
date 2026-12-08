@@ -14,6 +14,53 @@ interface DialogButton<T> {
   readonly className?: string;
 }
 
+/** The pieces of a modal created by {@link openModal}. */
+export interface ModalHandle {
+  /** The `app-dialog-box` element to fill with the modal's content. */
+  readonly box: HTMLElement;
+  /** Remove the modal and its keyboard listener. */
+  readonly close: () => void;
+}
+
+/**
+ * Create the shared modal scaffolding: an `app-dialog` element holding an
+ * `app-dialog-backdrop` and an `app-dialog-box` (plus `boxClass`, if given),
+ * appended to the document body. Each entry of `keys` becomes a
+ * capture-phase keydown handler for that key (default prevented,
+ * propagation stopped). A backdrop click runs the `Escape` handler, or just
+ * closes the modal when there is none.
+ */
+export function openModal(
+  keys: Partial<Record<'Enter' | 'Escape', () => void>> = {},
+  boxClass?: string,
+): ModalHandle {
+  const modal = document.createElement('div');
+  modal.className = 'app-dialog';
+  const backdrop = document.createElement('div');
+  backdrop.className = 'app-dialog-backdrop';
+  modal.appendChild(backdrop);
+  const box = document.createElement('div');
+  box.className = boxClass ? `app-dialog-box ${boxClass}` : 'app-dialog-box';
+  modal.appendChild(box);
+
+  const onKey = (e: KeyboardEvent) => {
+    const handler = e.key === 'Enter' || e.key === 'Escape' ? keys[e.key] : undefined;
+    if (!handler) return;
+    e.preventDefault();
+    e.stopPropagation();
+    handler();
+  };
+  const close = () => {
+    document.removeEventListener('keydown', onKey, true);
+    modal.remove();
+  };
+
+  document.body.appendChild(modal);
+  backdrop.addEventListener('click', keys.Escape ?? close);
+  document.addEventListener('keydown', onKey, true);
+  return { box, close };
+}
+
 /**
  * Build and show a modal dialog with a message and action buttons.
  * Resolves with the clicked button's value; Enter and Escape resolve with
@@ -26,34 +73,19 @@ function showDialog<T>(
   keys: { enter: T; escape: T },
 ): Promise<T> {
   return new Promise<T>((resolve) => {
-    const modal = document.createElement('div');
-    modal.className = 'app-dialog';
-
-    const backdrop = document.createElement('div');
-    backdrop.className = 'app-dialog-backdrop';
-    modal.appendChild(backdrop);
-
-    const dialog = document.createElement('div');
-    dialog.className = 'app-dialog-box';
+    const finish = (result: T) => {
+      close();
+      resolve(result);
+    };
+    const { box, close } = openModal({
+      Enter: () => finish(keys.enter),
+      Escape: () => finish(keys.escape),
+    });
 
     const msg = document.createElement('p');
     msg.className = 'app-dialog-message';
     msg.textContent = message;
-    dialog.appendChild(msg);
-
-    const finish = (result: T) => {
-      document.removeEventListener('keydown', onKey, true);
-      modal.remove();
-      resolve(result);
-    };
-
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Enter' || e.key === 'Escape') {
-        e.preventDefault();
-        e.stopPropagation();
-        finish(e.key === 'Enter' ? keys.enter : keys.escape);
-      }
-    };
+    box.appendChild(msg);
 
     const actions = document.createElement('div');
     actions.className = 'app-dialog-actions';
@@ -66,13 +98,7 @@ function showDialog<T>(
       actions.appendChild(btn);
       if (button.value === keys.enter) focusBtn = btn;
     }
-    dialog.appendChild(actions);
-
-    modal.appendChild(dialog);
-    document.body.appendChild(modal);
-
-    backdrop.addEventListener('click', () => finish(keys.escape));
-    document.addEventListener('keydown', onKey, true);
+    box.appendChild(actions);
 
     focusBtn?.focus();
   });
