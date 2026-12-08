@@ -22,7 +22,7 @@
  *     untapped agent) x (opponent character not an avatar, or opponent ally),
  *     independent of the active company (mirrors Pilfer Anything Unwatched).
  *     Gated off against a minion opponent (isMinionOrBalrog).
- *   - Reducer (mh-agents.ts handleAgentTapOpponentInfluence): taps AND
+ *   - Reducer (mh-agents.ts handleAgentGrantedInfluence): taps AND
  *     reveals the agent (declaring an influence attempt reveals it, rule
  *     10.14), discards the event, counts the hazard, and enqueues the
  *     standard `opponent-influence-defend` resolution carrying the rule-10.14
@@ -65,10 +65,12 @@ import type {
 } from '../../index.js';
 
 const YOUR_WELCOME = 'dm-104' as CardDefinitionId;
+const GOOD_SENSE_REVOLTS = 'dm-61' as CardDefinitionId; // mode B banks a +4 agent influence boost
 const BILL_FERNY = 'dm-3' as CardDefinitionId;   // agent, no diplomat, home Bree / Cameth Brin
 const GERGELI = 'dm-12' as CardDefinitionId;     // diplomat agent, DI 2, home Shrel-Kain / Lake-town / Easterling Camp
 const BILL_THE_PONY = 'tw-198' as CardDefinitionId; // ally, mind 1, playable at Bree / Bag End
 const MINAS_TIRITH_MINION = 'le-391' as CardDefinitionId;
+const MINION_BREE = 'le-356' as CardDefinitionId; // minion "Bree" — Bill Ferny's first home site
 const MINION_LORIEN = 'le-388' as CardDefinitionId;
 
 /** The queued influence attempt, or undefined when none was enqueued. */
@@ -205,6 +207,34 @@ describe('Your Welcome Is Doubtful (dm-104)', () => {
     expect(after.players[HAZARD_PLAYER].discardPile.some(c => c.definitionId === YOUR_WELCOME)).toBe(true);
   });
 
+  test('revealing a traveled face-down agent returns its earlier stack sites to the site deck (rule 9.04)', () => {
+    // Bill Ferny face-down after moving Bree → Minas Tirith: only the site he
+    // is at stays with him once revealed.
+    const base = baseState({ agentSite: MINAS_TIRITH_MINION });
+    const breeId = mint();
+    const baseAgent = base.players[HAZARD_PLAYER].agents[0];
+    const state: GameState = {
+      ...base,
+      players: [
+        base.players[RESOURCE_PLAYER],
+        {
+          ...base.players[HAZARD_PLAYER],
+          agents: [{
+            ...baseAgent,
+            revealed: false,
+            siteStack: [{ instanceId: breeId, definitionId: MINION_BREE, status: CardStatus.Untapped }, ...baseAgent.siteStack],
+          }],
+        },
+      ] as typeof base.players,
+    };
+    const legolasId = findCharInstanceId(state, RESOURCE_PLAYER, LEGOLAS);
+    const after = playAgainst(state, { targetCharacterId: legolasId });
+    const agent = after.players[HAZARD_PLAYER].agents[0];
+    expect(agent.revealed).toBe(true);
+    expect(agent.siteStack.map(s => s.definitionId)).toEqual([MINAS_TIRITH_MINION]);
+    expect(after.players[HAZARD_PLAYER].siteDeck.some(s => s.instanceId === breeId)).toBe(true);
+  });
+
   test('the influence attempt is not an agent action and counts one hazard', () => {
     const state = baseState();
     const legolasId = findCharInstanceId(state, RESOURCE_PLAYER, LEGOLAS);
@@ -235,6 +265,36 @@ describe('Your Welcome Is Doubtful (dm-104)', () => {
     expect(attempt).toBeDefined();
     expect(attempt.boostModifier).toBe(10);
     expect(attempt.influencerDI).toBe(2);   // Gergeli DI 2, away from home: no +2
+  });
+
+  test('a Good Sense Revolts boost banked on the agent stacks with the card bonus and is consumed', () => {
+    // Good Sense Revolts (dm-61) mode B: "modify an influence attempt by an
+    // agent by +4" — any agent influence attempt, including this card's.
+    const base = baseState({ agent: BILL_FERNY, agentSite: MINAS_TIRITH_MINION, characters: [LEGOLAS] });
+    const gsrInstanceId = mint();
+    const state: GameState = {
+      ...base,
+      players: [
+        base.players[RESOURCE_PLAYER],
+        {
+          ...base.players[HAZARD_PLAYER],
+          hand: [...base.players[HAZARD_PLAYER].hand, { instanceId: gsrInstanceId, definitionId: GOOD_SENSE_REVOLTS }],
+        },
+      ] as typeof base.players,
+    };
+    const boostPlay = viableActions(state, PLAYER_2, 'play-hazard')
+      .map(p => p.action as PlayHazardAction)
+      .find(a => a.cardInstanceId === gsrInstanceId && !a.targetCharacterId && !a.targetAllyId && !a.targetFactionInstanceId)!;
+    expect(boostPlay).toBeDefined();
+    const boosted = dispatch(state, boostPlay);
+    expect(boosted.activeConstraints.some(c => c.kind.type === 'check-modifier')).toBe(true);
+
+    const legolasId = findCharInstanceId(boosted, RESOURCE_PLAYER, LEGOLAS);
+    const played = playAgainst(boosted, { targetCharacterId: legolasId });
+    const attempt = queuedAttempt(played)!;
+    expect(attempt).toBeDefined();
+    expect(attempt.boostModifier).toBe(10); // +6 card bonus + banked +4
+    expect(played.activeConstraints.some(c => c.kind.type === 'check-modifier')).toBe(false);
   });
 
   // ─── "An additional +7 … target character has the same home site" ────────

@@ -19233,7 +19233,7 @@ influence attempt", and this card is such an effect.
   player". The agent's current site and the filter test use the shared
   `agentCurrentSiteName` / `agentMatchesFilter` helpers (`reducer-utils.ts`) so
   the emitter and the reducer agree on "the agent's site".
-- **Reducer** (`handleAgentTapFactionInfluence`, `mh-agents.ts`, dispatched from
+- **Reducer** (`handleAgentGrantedInfluence`, `mh-agents.ts`, dispatched from
   `mh-hazard-play.ts`): taps **and reveals** the agent (declaring an influence
   attempt reveals it), discards the event, counts it against the hazard limit,
   and enqueues the standard `opponent-influence-defend` resolution. The attempt
@@ -19291,7 +19291,7 @@ effect of its own.
   character`), an opponent-influence attempt is not restricted to the company
   currently in its M/H sub-phase. Blocked when the opponent is a
   minion/Balrog player (`isMinionOrBalrog`).
-- **Reducer** (`handleAgentTapOpponentInfluence`, `mh-agents.ts`, dispatched
+- **Reducer** (`handleAgentGrantedInfluence`, `mh-agents.ts`, dispatched
   from `mh-hazard-play.ts`): taps **and reveals** the agent, discards the
   event, counts it against the hazard limit (`remainingActions` untouched —
   not an agent action). Rule-10.14 bonuses apply as usual: +2 direct
