@@ -10941,6 +10941,12 @@ play" clause).
   "attack": { "creatureType": "Dragon", "strikes": 2, "prowess": 18 } }
 ```
 
+Optional `recordsCompanyVictory: false` stops a defeat of the augmented
+attack from stamping `dragonAtHomeVictorySiteId` on the defending
+company's characters (Eärcaraxë at Home td-22 — King under the Mountain
+td-126 excludes it). The site-scoped `dragonAtHomeVictorySiteIds` record
+is still kept.
+
 Implemented in `engine/manifestations.ts` (`getActiveAutoAttacks`).
 
 ### 31. `ward-bearer`

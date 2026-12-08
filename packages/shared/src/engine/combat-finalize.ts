@@ -1343,10 +1343,12 @@ export function finalizeCombat(state: GameState, effects: GameEffect[] = []): Re
       // effect), not the lair's baseline printed Dragon attack. Stamp every
       // member of the defending company with the site's definition id so a
       // later play-target filter can query `target.dragonAtHomeVictorySiteId`.
+      // Eärcaraxë at Home opts out via `recordsCompanyVictory: false` on its
+      // `dragon-at-home` effect.
       if (sourceInstId) {
         const atHomeDef = resolveDef(state, sourceInstId);
-        const isDragonAtHome = ((atHomeDef as { effects?: readonly { type: string }[] } | undefined)?.effects ?? [])
-          .some(e => e.type === 'dragon-at-home');
+        const atHomeEffect = findCardEffect(atHomeDef, 'dragon-at-home');
+        const isDragonAtHome = atHomeEffect !== undefined;
 
         // g.man.3: "<Dragon> at Home" (e.g. Smaug at Home td-71) IS the At
         // Home Dragon manifestation — the augmented attack it contributes to
@@ -1384,8 +1386,7 @@ export function finalizeCombat(state: GameState, effects: GameEffect[] = []): Re
           };
         }
 
-        const EARCARAXE_AT_HOME_ID = 'td-22' as CardDefinitionId;
-        if (isDragonAtHome && atHomeDef?.id !== EARCARAXE_AT_HOME_ID) {
+        if (isDragonAtHome && atHomeEffect.recordsCompanyVictory !== false) {
           const defIdx = getPlayerIndex(stateAfterCombat, combat.defendingPlayerId);
           const defCompany = companyById(stateAfterCombat.players[defIdx].companies, combat.companyId);
           if (defCompany && defCompany.characters.length > 0) {
