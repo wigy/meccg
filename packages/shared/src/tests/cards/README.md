@@ -6,7 +6,7 @@
 
 | Total Cards | Certified | Remaining | Progress |
 |:-----------:|:---------:|:---------:|:--------:|
-| 1448 | 1448 | 0 | 100.0% |
+| 1450 | 1450 | 0 | 100.0% |
 
 ## Category Breakdown
 
@@ -16,8 +16,8 @@
 | BA | 101 | 101 | 100.0% |
 | DM | 164 | 164 | 100.0% |
 | LE | 355 | 355 | 100.0% |
-| TD | 157 | 157 | 100.0% |
-| TW | 431 | 431 | 100.0% |
+| TD | 158 | 158 | 100.0% |
+| TW | 432 | 432 | 100.0% |
 | WH | 105 | 105 | 100.0% |
 
 ## Detailed Test Matrix
@@ -795,6 +795,7 @@
 | td-19 | Dunlending Raiders | — | 2 | ☑ |
 | td-20 | Eärcaraxë | — | 9 | ☑ |
 | td-21 | Eärcaraxë Ahunt | — | 11 | ☑ |
+| td-22 | Eärcaraxë at Home | — | 3 | ☑ |
 | td-25 | Foolish Words | — | 8 | ☑ |
 | td-27 | From the Pits of Angband | — | 15 | ☑ |
 | td-28 | Gothmog | — | 8 | ☑ |
@@ -1247,6 +1248,7 @@
 | tw-322 | Sapling of the White Tree | — | 8 | ☑ |
 | tw-323 | Scroll of Isildur | — | 5 | ☑ |
 | tw-324 | Secret Entrance | — | 8 | ☑ |
+| tw-325 | Secret Passage | — | 4 | ☑ |
 | tw-326 | Shadowfax | — | 8 | ☑ |
 | tw-327 | Shield of Iron-bound Ash | — | 7 | ☑ |
 | tw-328 | Skinbark | — | 5 | ☑ |
