@@ -327,4 +327,47 @@ describe("Mine or No One's (ba-68)", () => {
         && (ea.action as { targetCharacterId?: CardInstanceId }).targetCharacterId === balrogId);
     expect(offers).toHaveLength(0);
   });
+
+  test('cannot be duplicated on a given attempt during the long-event phase either', () => {
+    // The any-phase resource short-event path (long-event, M/H, combat
+    // windows) must honour the same active-check duplication limit as the
+    // organization/site path.
+    resetMint();
+    const state = buildTestState({
+      activePlayer: PLAYER_1,
+      recompute: true,
+      players: [
+        {
+          id: PLAYER_1, alignment: Alignment.Balrog,
+          companies: [{ site: MORIA, characters: [THE_BALROG] }],
+          hand: [MINE_OR_NO_ONES],
+          siteDeck: [MINAS_TIRITH],
+        },
+        {
+          id: PLAYER_2, alignment: Alignment.Ringwraith,
+          companies: [{ site: MORIA, characters: [LUITPRAND] }],
+          hand: [],
+          siteDeck: [LORIEN],
+        },
+      ],
+      phase: Phase.LongEvent,
+    });
+    const balrogId = findCharInstanceId(state, RESOURCE_PLAYER, THE_BALROG);
+    const offers = computeLegalActions(state, PLAYER_1)
+      .filter(ea => ea.viable && ea.action.type === 'play-short-event'
+        && (ea.action as { optionId?: string }).optionId === 'influence-boost'
+        && (ea.action as { targetCharacterId?: CardInstanceId }).targetCharacterId === balrogId);
+    expect(offers).toHaveLength(1);
+    const boosted = resolveChain(dispatch(state, offers[0].action));
+    expect(boosted.activeConstraints.some(
+      c => c.kind.type === 'check-modifier' && c.kind.check === 'influence',
+    )).toBe(true);
+
+    const withSecond = addCardToHand(boosted, RESOURCE_PLAYER, MINE_OR_NO_ONES);
+    const secondOffers = computeLegalActions(withSecond, PLAYER_1)
+      .filter(ea => ea.viable && ea.action.type === 'play-short-event'
+        && (ea.action as { optionId?: string }).optionId === 'influence-boost'
+        && (ea.action as { targetCharacterId?: CardInstanceId }).targetCharacterId === balrogId);
+    expect(secondOffers).toHaveLength(0);
+  });
 });
