@@ -26,7 +26,7 @@
  *   at the Door tw-497 uses for its own "must be playable in a non-Coastal
  *   Sea region" clause).
  * - The choice is mandatory once at least one eligible candidate exists
- *   ("must immediately attack") — mirrors `desire-belly-choose-card`'s
+ *   ("must immediately attack") — mirrors `reveal-choose` (ba-16)'s
  *   mandatory, no-pass shape. With none eligible, the reveal fizzles: every
  *   revealed card is immediately shuffled back to the top of the deck (no
  *   pending resolution), mirroring `reveal-deck-choose-set-aside`'s
