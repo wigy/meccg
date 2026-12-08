@@ -47,7 +47,7 @@ import type {
   CorruptionCheckAction,
 } from '../../index.js';
 import { computeLegalActions, Phase } from '../../index.js';
-import type { SitePhaseState } from '../../index.js';
+import type { SitePhaseState, FreeCouncilPhaseState, GameState } from '../../index.js';
 import { addConstraint } from '../../engine/pending.js';
 
 const NENYA = 'tw-291' as CardDefinitionId;
@@ -313,5 +313,50 @@ describe('Nenya (tw-291)', () => {
       c => c.kind.type === 'check-modifier' && c.kind.check === 'corruption' && c.target.kind === 'player',
     );
     expect(remaining).toHaveLength(1);
+  });
+
+  test('player-scoped autoPass also covers a Free Council corruption check (it is "any one corruption check")', () => {
+    // Aragorn at Minas Tirith (neither Shadow- nor Dark-hold) bears the
+    // Dwarven Ring; at the Free Council a roll of 2 fails his check — unless
+    // an unused Nenya auto-pass is still standing.
+    const base = recomputeDerived(attachItemToChar(buildNenya({ site: MINAS_TIRITH, companyCharacters: [GALADRIEL, ARAGORN] }), RESOURCE_PLAYER, ARAGORN, DWARVEN_RING));
+    const aragornId = findCharInstanceId(base, RESOURCE_PLAYER, ARAGORN);
+    const cp = getCharacter(base, RESOURCE_PLAYER, ARAGORN).effectiveStats.corruptionPoints;
+    expect(cp).toBeGreaterThan(2);
+    const fcState: FreeCouncilPhaseState = {
+      phase: Phase.FreeCouncil,
+      tiebreaker: false,
+      step: 'corruption-checks',
+      currentPlayer: PLAYER_1,
+      checkedCharacters: [],
+      firstPlayerDone: false,
+      pendingCheck: {
+        characterId: aragornId,
+        corruptionPoints: cp,
+        corruptionModifier: 0,
+        possessions: [],
+        need: cp + 1,
+        explanation: 'test',
+        supportCount: 0,
+      },
+    };
+    const atCouncil: GameState = { ...base, phaseState: fcState, cheatRollTotal: 2 };
+
+    // Control: no Nenya constraint — the roll of 2 fails and Aragorn leaves play.
+    const control = dispatch(atCouncil, { type: 'pass', player: PLAYER_1 });
+    expect(control.players[RESOURCE_PLAYER].characters[aragornId]).toBeUndefined();
+
+    // With the standing Nenya auto-pass the check succeeds and the one-shot
+    // constraint is consumed.
+    const withAutoPass = addConstraint(atCouncil, {
+      source: aragornId,
+      sourceDefinitionId: NENYA,
+      scope: { kind: 'until-cleared' },
+      target: { kind: 'player', playerId: PLAYER_1 },
+      kind: { type: 'check-modifier', check: 'corruption', value: 0, autoPass: true, when: NENYA_AUTO_PASS_WHEN },
+    });
+    const outcome = dispatch(withAutoPass, { type: 'pass', player: PLAYER_1 });
+    expect(outcome.players[RESOURCE_PLAYER].characters[aragornId]).toBeDefined();
+    expect(outcome.activeConstraints.some(c => c.kind.type === 'check-modifier' && c.kind.check === 'corruption')).toBe(false);
   });
 });

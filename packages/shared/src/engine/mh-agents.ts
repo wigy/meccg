@@ -29,7 +29,7 @@ import { matchesCondition } from '../effects/condition-matcher.js';
 import type { ReducerResult } from './reducer-utils.js';
 import { controlCostOf } from './control-cost.js';
 import { activeCompany, agentAttackSiteBoost, makeCombatState, characterEntries, defById, findById, findCharacterCompany, getCardEffects, removeById, updatePlayer, wrongActionType, roll2d6, diceRollEffect, effectiveGeneralInfluence, parseHomesiteNames, influenceModificationsNullified, agentCurrentSiteName, agentMatchesFilter, findCardEffect } from './reducer-utils.js';
-import { enqueueResolution, addConstraint } from './pending.js';
+import { enqueueResolution, addConstraint, matchingCheckModifiers } from './pending.js';
 import { allyEffectiveMind } from './ally-stats.js';
 import { availableDI, normalUnusedDI } from './legal-actions/organization.js';
 import { crossAlignmentInfluencePenalty } from '../alignment-rules.js';
@@ -407,11 +407,8 @@ function foldAgentInfluenceBoost(
 ): { boost: number; consumedIds: readonly string[] } {
   let boost = 0;
   const consumedIds: string[] = [];
-  for (const constraint of state.activeConstraints) {
-    if (constraint.kind.type !== 'check-modifier') continue;
-    if (constraint.kind.check !== 'influence') continue;
-    if (constraint.target.kind !== 'character' || constraint.target.characterId !== agentCharacterInstanceId) continue;
-    if (!constraint.kind.when || !matchesCondition(constraint.kind.when, ctx)) continue;
+  for (const constraint of matchingCheckModifiers(state, 'influence', { characterId: agentCharacterInstanceId, ctx })) {
+    if (!constraint.kind.when) continue;
     boost += constraint.kind.value;
     consumedIds.push(constraint.id as string);
     logDetail(`Agent influence boost ${formatSignedNumber(constraint.kind.value)} from ${constraint.sourceDefinitionId as string} (consumed)`);
