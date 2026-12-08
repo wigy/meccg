@@ -258,6 +258,22 @@ describe('Desire All for Thy Belly (ba-16)', () => {
     assertEveryInstanceReachable(done);
   });
 
+  test('Spider of the Môrlat (dm-110, Spawn) in play counts toward the reveal', () => {
+    // Regression (game mxe03wyi-mlavpb): four Spawn permanents in play, one of
+    // them Spider of the Môrlat played as a permanent-event, revealed only three.
+    const state = buildDesire({
+      spawnInPlay: [SPAWN_IN_PLAY_A, SPAWN_IN_PLAY_B, 'ba-21' as CardDefinitionId, 'dm-110' as CardDefinitionId],
+    });
+    const topFour = [0, 1, 2, 3].map(i => deckIdAt(state, i));
+
+    const resolved = playDesire(state);
+    const pending = chooseCardPending(resolved);
+    expect(pending).toBeDefined();
+    expect(pending!.kind.type === 'desire-belly-choose-card' && pending!.kind.revealedInstanceIds).toEqual(topFour);
+
+    assertEveryInstanceReachable(resolved);
+  });
+
   test('reveal count is capped by the opponent deck length', () => {
     // Three Spawn cards in play but only one card in the opponent's deck.
     const state = buildDesire({
