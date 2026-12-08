@@ -43,7 +43,9 @@ export type ConstraintId = string & { readonly __brand: 'ConstraintId' };
  * total at roll time (dynamic terms must be re-read at resolve, not snapshotted
  * at enqueue). `constant` covers pre-resolved values (card roll bonuses);
  * `unused-gi` is a player's unused general influence; `unused-di` a
- * character's unused direct influence (Flatter a Foe td-116);
+ * character's unused direct influence (Flatter a Foe td-116), including his
+ * conditional DI against `against` when set (Dáin II's +1 against Men when
+ * flattering a Men creature — CRF Flatter a Foe);
  * `character-mind` a character's printed mind (Seized by Terror dm-57);
  * `if-character` adds `value` when the character's `bearer` context
  * (`bearer.skills`, `bearer.race`, …) matches `when` (the +2 diplomat bonus);
@@ -55,7 +57,7 @@ export type ConstraintId = string & { readonly __brand: 'ConstraintId' };
 export type DiceCheckModifier =
   | { readonly kind: 'constant'; readonly value: number }
   | { readonly kind: 'unused-gi'; readonly player: PlayerId }
-  | { readonly kind: 'unused-di'; readonly character: CardInstanceId }
+  | { readonly kind: 'unused-di'; readonly character: CardInstanceId; readonly against?: { readonly name: string; readonly race: Race } }
   | { readonly kind: 'character-mind'; readonly character: CardInstanceId }
   | { readonly kind: 'if-character'; readonly character: CardInstanceId; readonly when: Condition; readonly value: number }
   | { readonly kind: 'check-modifier-constraints'; readonly check: string; readonly character: CardInstanceId; readonly consume?: boolean };

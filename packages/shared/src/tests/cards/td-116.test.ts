@@ -36,6 +36,8 @@ import { computeLegalActions, Phase, reduce, Race } from '../../index.js';
 import type { CardDefinitionId, GameState, SitePhaseState } from '../../index.js';
 
 const FLATTER_A_FOE = 'td-116' as CardDefinitionId;
+const DAIN_II = 'tw-138' as CardDefinitionId;
+const NECKLACE_OF_GIRION = 'dm-174' as CardDefinitionId;
 
 const SITE_PLAY_RESOURCES_PHASE: SitePhaseState = {
   phase: Phase.Site,
@@ -418,6 +420,35 @@ describe('Flatter a Foe (td-116)', () => {
     expect(flatAction).toBeDefined();
     // Gimli DI=2, diplomat=+2; Dragon threshold=10 → need = 10 - (2+2) + 1 = 7
     expect((flatAction!.action as { need: number }).need).toBe(7);
+  });
+
+  test('need value includes DI bonuses against the attacking race (Dáin II + Necklace of Girion vs Men)', () => {
+    // CRF Flatter a Foe: "A direct influence bonus against the race of the
+    // hazard does apply (for example: Dáin II does get to use his +1 against
+    // Men when flattering a Men creature)". Dáin II: DI 3, +1 vs Men, diplomat;
+    // Necklace of Girion: +3 DI vs Men. Total 3 + 1 + 3 + 2 = 9 against a
+    // threshold of 11 → need = 11 - 9 + 1 = 3.
+    const base = buildTestState({
+      phase: Phase.MovementHazard,
+      activePlayer: PLAYER_1,
+      players: [
+        { id: PLAYER_1, companies: [{ site: MINAS_TIRITH, characters: [{ defId: DAIN_II, items: [NECKLACE_OF_GIRION] }] }], hand: [FLATTER_A_FOE], siteDeck: [RIVENDELL] },
+        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand: [], siteDeck: [RIVENDELL] },
+      ],
+    });
+    const state = makeCancelWindowCombat(base, { creatureRace: Race.Man });
+
+    const flatCard = handCardId(state, RESOURCE_PLAYER);
+    const dainId = charIdAt(state, RESOURCE_PLAYER);
+    const afterChain = resolveChain(dispatch(state, {
+      type: 'cancel-attack', player: PLAYER_1, cardInstanceId: flatCard, targetCharacterId: dainId,
+    }));
+
+    const flatAction = computeLegalActions(afterChain, PLAYER_1).find(
+      ea => ea.viable && ea.action.type === 'flattery-attempt',
+    );
+    expect(flatAction).toBeDefined();
+    expect((flatAction!.action as { need: number }).need).toBe(3);
   });
 
   // ── Roll resolution: success ──────────────────────────────────────────────
