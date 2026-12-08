@@ -8,7 +8,7 @@
  * handleTapItemForStrike, handleTapAllyCombatBoost, handleModifyAttack,
  * handleAgentStrikeRoll), salvage (handleSalvageItem, finishSalvage,
  * handleDiscardItemFromCompany), trophy resolution (handleTakeTrophy,
- * finalizeCombatFromTrophyOffer), creature-to-ally conversion, and haven-join.
+ * declineCombatOffer), creature-to-ally conversion, and haven-join.
  * Extracted from reducer-combat.ts as the provably-closed transitive closure of
  * these handlers (call-graph fixpoint) — it calls no other reducer-combat
  * function. reducer-combat imports the handlers it dispatches one-way from here;
@@ -3067,32 +3067,41 @@ export function finalizeCombatFromCancelPrisonerTakingOffer(state: GameState, co
 }
 
 /**
- * Remove a card-triggered-attack card from cardsInPlay and send it to the
- * defending player's discard pile. Used when no untapped characters survive
- * the attack (or the attack is cancelled) so the card cannot be assigned.
+ * Pull the creature card offered in a `trophy-offer` /
+ * `creature-storage-offer` combat phase out of its resting place: the
+ * defender's kill pile (non-detainment attack, kill MP already counted
+ * there) or, when `allowAttackerDiscard` is set, the ATTACKING player's
+ * discard pile (a detainment attack, CoE 3.II.3). Returns the card, whether
+ * it came from the kill pile, and the players with it removed.
  */
+function takeOfferedCreature(
+  state: GameState,
+  combat: CombatState,
+  creatureInstanceId: CardInstanceId,
+  allowAttackerDiscard: boolean,
+): { card: CardInstance; fromKillPile: boolean; players: [PlayerState, PlayerState] } | undefined {
+  const defIdx = getPlayerIndex(state, combat.defendingPlayerId);
+  const atkIdx = getPlayerIndex(state, combat.attackingPlayerId);
+  const players = clonePlayers(state);
+  const inKillPile = findById(players[defIdx].killPile, creatureInstanceId);
+  if (inKillPile) {
+    players[defIdx] = { ...players[defIdx], killPile: removeById(players[defIdx].killPile, creatureInstanceId) };
+    return { card: inKillPile, fromKillPile: true, players };
+  }
+  const inAtkDiscard = allowAttackerDiscard ? findById(players[atkIdx].discardPile, creatureInstanceId) : undefined;
+  if (!inAtkDiscard) return undefined;
+  players[atkIdx] = { ...players[atkIdx], discardPile: removeById(players[atkIdx].discardPile, creatureInstanceId) };
+  return { card: inAtkDiscard, fromKillPile: false, players };
+}
 
-/**
- * Finalize combat after all strikes are resolved.
- *
- * If all strikes were defeated (result === 'success' — the character won the
- * roll and any creature body check failed), the creature card moves to the
- * defending player's marshalling point pile. If any strike was not defeated
- * (e.g. a creature that passed its body check, result === 'survived'), the
- * creature stays in the hazard player's discard pile.
- */
 /**
  * Handle a `take-trophy` action during the `trophy-offer` combat phase.
  *
  * The chosen Orc/Troll character receives the defeated creature card as a
- * trophy (placed under the character). For a non-detainment attack the
- * creature was moved to the defender's kill pile in `finalizeCombat`
- * (kill-MP already counted there); for a detainment attack (CoE 3.II.3) it
- * instead sits in the ATTACKING player's discard pile, since a detainment
- * kill never scores MP even when taken as a trophy (CoE 3.IV.2). Either way
- * the card is pulled from wherever it rests and stored on the character
- * instead. After taking a trophy the phase returns to normal (removes the
- * combat state).
+ * trophy (placed under the character), pulled from the defender's kill pile
+ * or — for a detainment attack — the attacker's discard pile (see
+ * {@link takeOfferedCreature}). A detainment kill never scores MP even when
+ * taken as a trophy (CoE 3.IV.2). Taking the trophy completes the combat.
  */
 export function handleTakeTrophy(state: GameState, action: GameAction, combat: CombatState): ReducerResult {
   if (action.type !== 'take-trophy') return wrongActionType(state, action, 'take-trophy');
@@ -3103,57 +3112,26 @@ export function handleTakeTrophy(state: GameState, action: GameAction, combat: C
   const char = defPlayer.characters[action.characterId];
   if (!char) return { state, error: 'Trophy character not found' };
 
-  const atkPlayerIndex = getPlayerIndex(state, combat.attackingPlayerId);
-  const atkPlayer = state.players[atkPlayerIndex];
-  const creatureInKillPile = findById(defPlayer.killPile, action.creatureInstanceId);
-  const creatureInAtkDiscard = creatureInKillPile
-    ? undefined
-    : findById(atkPlayer.discardPile, action.creatureInstanceId);
-  const creatureCard = creatureInKillPile ?? creatureInAtkDiscard;
-  if (!creatureCard) return { state, error: 'Creature not found for trophy' };
+  const taken = takeOfferedCreature(state, combat, action.creatureInstanceId, true);
+  if (!taken) return { state, error: 'Creature not found for trophy' };
+  const { card, fromKillPile, players: newPlayers } = taken;
 
-  logDetail(`Trophy: ${action.characterId as string} takes ${action.creatureInstanceId as string} as a trophy${creatureInAtkDiscard ? ' (detainment — 0 kill MP)' : ''} (MELE §8.37)`);
+  logDetail(`Trophy: ${action.characterId as string} takes ${action.creatureInstanceId as string} as a trophy${fromKillPile ? '' : ' (detainment — 0 kill MP)'} (MELE §8.37)`);
 
-  const newPlayers = clonePlayers(state);
-  if (creatureInKillPile) {
-    newPlayers[defPlayerIndex] = { ...newPlayers[defPlayerIndex], killPile: removeById(defPlayer.killPile, action.creatureInstanceId) };
-  } else {
-    newPlayers[atkPlayerIndex] = { ...newPlayers[atkPlayerIndex], discardPile: removeById(atkPlayer.discardPile, action.creatureInstanceId) };
-  }
   // CoE 3.IV.2: a trophy provides the kill MP the creature would have given
   // the defender had it not been taken — none for a detainment attack (it sat
   // in the attacker's discard pile) or a CoE 8.22 starred/alignment mismatch.
-  const worthMp = creatureInKillPile !== undefined
-    && creatureKillMpMatchesAlignment(resolveDef(state, creatureCard.instanceId) as { starredKillMarshallingPoints?: boolean } | undefined, defPlayer.alignment);
+  const worthMp = fromKillPile
+    && creatureKillMpMatchesAlignment(resolveDef(state, card.instanceId) as { starredKillMarshallingPoints?: boolean } | undefined, defPlayer.alignment);
   const trophyCard: CardInstance = worthMp
-    ? { instanceId: creatureCard.instanceId, definitionId: creatureCard.definitionId }
-    : { instanceId: creatureCard.instanceId, definitionId: creatureCard.definitionId, trophyWorthNoMarshallingPoints: true };
-  const newTrophies = [...(char.trophies ?? []), trophyCard];
-  newPlayers[defPlayerIndex] = {
-    ...newPlayers[defPlayerIndex],
-    characters: {
-      ...newPlayers[defPlayerIndex].characters,
-      [action.characterId as string]: { ...char, trophies: newTrophies },
-    },
-  };
+    ? { instanceId: card.instanceId, definitionId: card.definitionId }
+    : { instanceId: card.instanceId, definitionId: card.definitionId, trophyWorthNoMarshallingPoints: true };
+  newPlayers[defPlayerIndex] = updateCharacter(newPlayers[defPlayerIndex], action.characterId, c => ({
+    ...c, trophies: [...(c.trophies ?? []), trophyCard],
+  }));
 
   // Clear combat and return (a Traitor attack queued mid-combat starts now)
   return { state: completeCombat({ ...state, players: newPlayers, combat: null }) };
-}
-
-/**
- * Handle a `pass` action during the `trophy-offer` combat phase.
- * The defending player declines to take any trophy; combat ends normally.
- * Applies rule 8.22: if the defeated creature is in the defender's kill pile
- * but alignment-mismatched, move it to out-of-play instead. For a detainment
- * attack the creature already sits in the attacker's discard pile with no
- * kill MP (CoE 3.II.3) — `applyRule8_22AfterTrophyDecision` is a no-op for
- * `combat.detainment`, so declining leaves it there untouched.
- */
-export function finalizeCombatFromTrophyOffer(state: GameState, combat: CombatState): ReducerResult {
-  logDetail('Trophy offer declined — combat finalized without trophy');
-  const finalState = applyRule8_22AfterTrophyDecision(state, combat);
-  return { state: completeCombat({ ...finalState, combat: null }) };
 }
 
 /**
@@ -3163,8 +3141,8 @@ export function finalizeCombatFromTrophyOffer(state: GameState, combat: CombatSt
  * The chosen item receives the defeated creature card, attached as
  * `ItemInPlay.storedCreature`. The creature is removed from the kill pile
  * (like `handleTakeTrophy`, rule 8.22's alignment-based kill-pile/out-of-play
- * routing never applies — the creature isn't left in the kill pile). After
- * storing, the phase returns to normal (removes the combat state).
+ * routing never applies — the creature isn't left in the kill pile). Storing
+ * completes the combat.
  */
 export function handleStoreCreatureInItem(state: GameState, action: GameAction, combat: CombatState): ReducerResult {
   if (action.type !== 'store-creature-in-item') return wrongActionType(state, action, 'store-creature-in-item');
@@ -3178,42 +3156,35 @@ export function handleStoreCreatureInItem(state: GameState, action: GameAction, 
   const found = findItemInCompany(defPlayer, company.characters, action.itemInstanceId);
   if (!found) return { state, error: 'Storage item not found in defending company' };
 
-  const creatureInKillPile = findById(defPlayer.killPile, action.creatureInstanceId);
-  if (!creatureInKillPile) return { state, error: 'Creature not found in kill pile for storage' };
+  const taken = takeOfferedCreature(state, combat, action.creatureInstanceId, false);
+  if (!taken) return { state, error: 'Creature not found in kill pile for storage' };
+  const { card, players: newPlayers } = taken;
 
-  const { item, hostCharId } = found;
-  const itemDef = defById(state, item.definitionId);
-  const itemName = itemDef?.name ?? (item.definitionId as string);
-
+  const itemName = cardName(state, found.item.definitionId);
   logDetail(`Creature storage: ${itemName} stores ${action.creatureInstanceId as string} instead of scoring kill MP (Elven Rope ba-34)`);
 
-  const newKillPile = removeById(defPlayer.killPile, action.creatureInstanceId);
-  const newPlayers = clonePlayers(state);
-  const hostChar = newPlayers[defPlayerIndex].characters[hostCharId];
-  newPlayers[defPlayerIndex] = {
-    ...newPlayers[defPlayerIndex],
-    killPile: newKillPile,
-    characters: {
-      ...newPlayers[defPlayerIndex].characters,
-      [hostCharId as string]: {
-        ...hostChar,
-        items: hostChar.items.map(i =>
-          i.instanceId === action.itemInstanceId ? { ...i, storedCreature: creatureInKillPile } : i),
-      },
-    },
-  };
+  newPlayers[defPlayerIndex] = updateCharacter(newPlayers[defPlayerIndex], found.hostCharId, c => ({
+    ...c,
+    items: c.items.map(i => i.instanceId === action.itemInstanceId ? { ...i, storedCreature: card } : i),
+  }));
 
   return { state: completeCombat({ ...state, players: newPlayers, combat: null }) };
 }
 
 /**
- * Handle a `pass` action during the `creature-storage-offer` combat phase.
- * The defending player declines to store the creature; combat ends normally,
- * with the creature already scored via the kill pile. Applies rule 8.22 the
- * same as a declined trophy offer.
+ * Handle a `pass` action during the `trophy-offer` or
+ * `creature-storage-offer` combat phase: the defending player declines the
+ * offer and combat ends normally. Applies rule 8.22 — a defeated creature in
+ * the defender's kill pile that is alignment-mismatched moves to
+ * out-of-play instead. For a detainment attack the creature already sits in
+ * the attacker's discard pile with no kill MP (CoE 3.II.3) —
+ * `applyRule8_22AfterTrophyDecision` is a no-op for `combat.detainment`, so
+ * declining leaves it there untouched.
  */
-export function finalizeCombatFromCreatureStorageOffer(state: GameState, combat: CombatState): ReducerResult {
-  logDetail('Creature storage offer declined — combat finalized without storage (Elven Rope ba-34)');
+export function declineCombatOffer(state: GameState, combat: CombatState): ReducerResult {
+  logDetail(combat.phase === 'trophy-offer'
+    ? 'Trophy offer declined — combat finalized without trophy'
+    : 'Creature storage offer declined — combat finalized without storage (Elven Rope ba-34)');
   const finalState = applyRule8_22AfterTrophyDecision(state, combat);
   return { state: completeCombat({ ...finalState, combat: null }) };
 }
