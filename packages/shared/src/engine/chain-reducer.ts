@@ -5493,7 +5493,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
   // reveal-remove-from-discard effect. When it resolves un-negated, reveal a
   // random subset of the opponent's discard pile to the card-player; if any
   // revealed card is non-unique (sites treated as unique per errata), enqueue a
-  // reveal-remove-from-discard pending resolution so the card-player may remove
+  // reveal-choose (out-of-play) pending resolution so the card-player may remove
   // one of them from the game. The un-chosen revealed cards stay in the discard
   // pile ("Opponent discards the other three"). Like the other discard-pick
   // resolutions, the pending resolution is independent of the chain (the entry
@@ -5540,16 +5540,21 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
         if (removableInstanceIds.length > 0) {
           logDetail(
             `${cardName}: ${removableInstanceIds.length} of the revealed card(s) are non-unique — ` +
-            `enqueuing reveal-remove-from-discard for ${entry.declaredBy as string}`,
+            `enqueuing reveal-choose for ${entry.declaredBy as string}`,
           );
           current = enqueueResolution(current, {
             source: entry.card.instanceId,
             actor: entry.declaredBy,
             scope: { kind: 'phase', phase: Phase.MovementHazard },
             kind: {
-              type: 'reveal-remove-from-discard',
-              removableInstanceIds,
-              opponentId,
+              type: 'reveal-choose',
+              pile: 'discard-pile',
+              pileOwnerId: opponentId,
+              revealedInstanceIds: revealed.map(c => c.instanceId),
+              eligibleInstanceIds: removableInstanceIds,
+              optional: true,
+              chosenTo: 'out-of-play',
+              restTo: 'stay',
               sourceDefinitionId: entry.card.definitionId,
             },
           });
@@ -5565,7 +5570,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
   // top N cards of the opponent's play deck (N = the number of in-play cards
   // matching the effect's filter — Spawn cards — across either player's
   // cardsInPlay, so eliminated spawn do not count). The card-player then chooses
-  // one to show (step-1 pending resolution `desire-belly-choose-card`) and the
+  // one to show (step-1 pending resolution `reveal-choose`, show-then-penalty) and the
   // opponent chooses the penalty (step-2 `desire-belly-choose-penalty`). The
   // event card is always removed from the game.
   if (isLiveShortEvent(entry)) {
@@ -5608,10 +5613,14 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
           actor: entry.declaredBy,
           scope: { kind: 'phase', phase: Phase.MovementHazard },
           kind: {
-            type: 'desire-belly-choose-card',
+            type: 'reveal-choose',
+            pile: 'play-deck',
+            pileOwnerId: opponentId,
             revealedInstanceIds: revealed.map(c => c.instanceId),
-            opponentId,
-            cardPlayerId: entry.declaredBy,
+            eligibleInstanceIds: revealed.map(c => c.instanceId),
+            optional: false,
+            chosenTo: 'show-then-penalty',
+            restTo: 'stay',
             sourceDefinitionId: entry.card.definitionId,
           },
         });
@@ -6778,7 +6787,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
         scope: { kind: 'phase-step', phase: Phase.MovementHazard, step: 'play-hazards' },
         kind: {
           type: 'dice-check',
-          label: `Seized by Terror: ${charName}`,
+          label: `${cardDef?.name ?? 'Seized by Terror'}: ${charName}`,
           rollAction: 'seized-by-terror-roll',
           modifiers: [{ kind: 'character-mind', character: targetCharacterId }],
           threshold: sbtEffect.threshold,
@@ -7159,11 +7168,15 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
             actor: deckOwnerId,
             scope: { kind: 'phase', phase: current.phaseState.phase },
             kind: {
-              type: 'great-secrets-choose-item',
+              type: 'reveal-choose',
+              pile: 'play-deck',
+              pileOwnerId: deckOwnerId,
               revealedInstanceIds: revealed.map(c => c.instanceId),
               eligibleInstanceIds: eligible.map(c => c.instanceId),
-              deckOwnerId,
-              hostInstanceId: entry.card.instanceId,
+              optional: false,
+              chosenTo: 'set-aside-under-source',
+              restTo: 'shuffle-on-top',
+              sourceDefinitionId: entry.card.definitionId,
             },
           });
         } else {
