@@ -1822,7 +1822,8 @@ export interface ActiveConstraint {
          * in the path are dropped. The optional gates switch the restriction
          * off (the constraint imposes nothing) unless every set gate holds:
          *
-         * - Secret Passage (tw-325): no gate.
+         * - Secret Passage (tw-325): `requiresDestinationSiteType`
+         *   Ruins & Lairs — "If the company ... moves to a Ruins & Lairs [{R}] site".
          * - Down Down to Goblin-town (le-181): `requiresDestinationSiteType`
          *   Ruins & Lairs — "If the company moves to a Ruins & Lairs [{R}]".
          * - Elf-path (td-111): `maxPathRegions: 2` +

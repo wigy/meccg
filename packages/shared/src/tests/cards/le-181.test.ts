@@ -16,11 +16,10 @@
  *    moves to a Ruins & Lairs [{R}], no hazard creatures may be played (by type
  *    or name) keyed to regions against his company."
  *
- * This is the minion twin of Secret Passage (tw-325). Unlike Secret Passage's
- * ungated `only-creatures-keyed-to-site` constraint (which drops region-keyed
- * creatures at any destination — enshrined by the dm-98 test), le-181 uses the
- * same kind with a `requiresDestinationSiteType` R&L gate: the restriction only bites when the protected company
- * actually moves to a Ruins & Lairs. Region-keyed creatures ("by type or name")
+ * This is the minion twin of Secret Passage (tw-325): both use the
+ * `only-creatures-keyed-to-site` constraint with a `requiresDestinationSiteType`
+ * R&L gate, so the restriction only bites when the protected company actually
+ * moves to a Ruins & Lairs. Region-keyed creatures ("by type or name")
  * are dropped there; creatures keyed to the R&L site survive. When the company
  * moves anywhere else the card is inert.
  *
@@ -198,8 +197,7 @@ describe('Down Down to Goblin-town (le-181)', () => {
     expect(before.length).toBeGreaterThan(0);
 
     // With the constraint present but the destination NOT a Ruins & Lairs, the
-    // card imposes nothing — Hobgoblins is still allowed. (This is the point of
-    // difference from Secret Passage's ungated only-creatures-keyed-to-site.)
+    // card imposes nothing — Hobgoblins is still allowed.
     const constrained = addConstraint(atDarkHold, {
       source: mint(),
       sourceDefinitionId: DOWN_DOWN,

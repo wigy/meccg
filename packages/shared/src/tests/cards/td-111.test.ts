@@ -23,8 +23,8 @@
  * Like Secret Passage (tw-325) / Down Down to Goblin-town (le-181), Elf-path
  * installs a constraint that restricts the opponent to hazard creatures keyed
  * to the protected company's new site (by site-type or site-name), dropping
- * region-keyed creatures. Unlike those two, the gate is neither unconditional
- * (Secret Passage) nor destination-site-type-based (le-181): it reads the
+ * region-keyed creatures. Unlike those two, the gate is not
+ * destination-site-type-based (a Ruins & Lairs destination): it reads the
  * company's *resolved site path* — the restriction only bites when the path
  * is exactly one or two regions and contains no Dark-domain or Shadow-land.
  * Otherwise the card is inert for the rest of the turn.
