@@ -28,6 +28,7 @@ import {
   findCardEffect,
 } from '../reducer-utils.js';
 import { manifestationOfEntityInPlay } from '../manifestations.js';
+import { viableAction } from './evaluated.js';
 
 /** True if `homesite` (a comma-separated list of site names) includes `siteName`. */
 export function homesiteListIncludes(homesite: string | undefined, siteName: string): boolean {
@@ -104,7 +105,7 @@ export function combatJoinCharacterActions(
       const remainingGI = generalInfluenceControlLimit(state, playerId) - player.generalInfluenceUsed;
       if (mind <= remainingGI) {
         logDetail(`${eventName}: ${charDef.name} (mind ${mind}) joins under general influence (remaining ${remainingGI})`);
-        actions.push({ action: { ...base, controlledBy: 'general' }, viable: true });
+        actions.push(viableAction({ ...base, controlledBy: 'general' }));
       }
 
       for (const ctrlId of company.characters) {
@@ -116,7 +117,7 @@ export function combatJoinCharacterActions(
         const avail = availableDI(state, ctrlId, player, charDef);
         if (avail < mind) continue;
         logDetail(`${eventName}: ${charDef.name} (mind ${mind}) joins under ${ctrlDef.name}'s direct influence (avail ${avail})`);
-        actions.push({ action: { ...base, controlledBy: ctrlId }, viable: true });
+        actions.push(viableAction({ ...base, controlledBy: ctrlId }));
       }
     }
   }

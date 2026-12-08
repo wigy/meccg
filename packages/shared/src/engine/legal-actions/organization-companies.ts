@@ -49,6 +49,7 @@ import { isBalrogAvatarDef, companyContainsBalrogAvatar, companyContainsRingwrai
 import { availableDI } from './organization.js';
 import { controlCostOf, directInfluenceControlAllowed, governingControlRestriction, governingControlRestrictionSourceName } from '../control-cost.js';
 import { getItemSlot, pickActiveItemsForCharacter } from '../item-slots.js';
+import { viableAction } from './evaluated.js';
 
 /** A `plan-movement` candidate: send `companyId` to the site-deck instance `destinationSite`. */
 function planMovement(playerId: PlayerId, companyId: CompanyId, destinationSite: CardInstanceId): GameAction {
@@ -1454,15 +1455,12 @@ export function storeItemActions(state: GameState, playerId: PlayerId, onlyCompa
         continue;
       }
       logDetail(`  → viable: store ${cipDef?.name ?? '?'} from company ${company.id as string} at ${siteName}`);
-      actions.push({
-        action: {
-          type: 'store-item',
-          player: playerId,
-          itemInstanceId: cip.instanceId,
-          companyId: company.id,
-        },
-        viable: true,
-      });
+      actions.push(viableAction({
+        type: 'store-item',
+        player: playerId,
+        itemInstanceId: cip.instanceId,
+        companyId: company.id,
+      }));
     }
 
     for (const charInstId of company.characters) {
@@ -1527,15 +1525,12 @@ export function storeItemActions(state: GameState, playerId: PlayerId, onlyCompa
 
         const itemName = itemDef.name ?? '?';
         logDetail(`  → viable: store ${itemName} from ${charName} at ${siteName}`);
-        actions.push({
-          action: {
-            type: 'store-item',
-            player: playerId,
-            itemInstanceId: item.instanceId,
-            characterId: charInstId,
-          },
-          viable: true,
-        });
+        actions.push(viableAction({
+          type: 'store-item',
+          player: playerId,
+          itemInstanceId: item.instanceId,
+          characterId: charInstId,
+        }));
 
         // Item-cache alternate destination (Armory dm-116): "A character at a
         // Haven can store a minor item under Armory instead of to your
@@ -1549,16 +1544,13 @@ export function storeItemActions(state: GameState, playerId: PlayerId, onlyCompa
             if (!cacheEffect.siteTypes.includes(siteType)) continue;
             if (!cacheEffect.subtypes.includes(itemDef.subtype)) continue;
             logDetail(`  → viable: store ${itemName} from ${charName} under ${hostDef?.name ?? '?'} instead of marshalling-point pile`);
-            actions.push({
-              action: {
-                type: 'store-item',
-                player: playerId,
-                itemInstanceId: item.instanceId,
-                characterId: charInstId,
-                cacheHostInstanceId: host.instanceId,
-              },
-              viable: true,
-            });
+            actions.push(viableAction({
+              type: 'store-item',
+              player: playerId,
+              itemInstanceId: item.instanceId,
+              characterId: charInstId,
+              cacheHostInstanceId: host.instanceId,
+            }));
           }
         }
       }
