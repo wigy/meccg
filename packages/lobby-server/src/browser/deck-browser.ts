@@ -11,7 +11,7 @@ import {
   appState, cardPool, type FullDeck, type DeckListEntry,
   missingCards, uncertifiedCards, sortDeckEntries,
 } from './app-state.js';
-import { showAlert, showConfirm } from './dialog.js';
+import { openModal, showAlert, showConfirm } from './dialog.js';
 import { apiGet, apiSend } from './api.js';
 import { renderMarkdown } from './markdown.js';
 import { downloadDeck } from './deck-editor.js';
@@ -608,13 +608,7 @@ function newDeckId(name: string): string {
  * an empty deck whose sites section is pre-filled for that alignment.
  */
 function showNewDeckDialog(): void {
-  const modal = document.createElement('div');
-  modal.className = 'app-dialog';
-  const backdrop = document.createElement('div');
-  backdrop.className = 'app-dialog-backdrop';
-  modal.appendChild(backdrop);
-  const dialog = document.createElement('div');
-  dialog.className = 'app-dialog-box';
+  const { box: dialog, close } = openModal({ Enter: () => create(), Escape: () => close() });
 
   const msg = document.createElement('p');
   msg.className = 'app-dialog-message';
@@ -651,11 +645,6 @@ function showNewDeckDialog(): void {
   alignField.appendChild(alignSelect);
   dialog.appendChild(alignField);
 
-  const close = () => {
-    document.removeEventListener('keydown', onKey, true);
-    modal.remove();
-  };
-
   const create = () => {
     const name = nameInput.value.trim();
     if (!name) {
@@ -678,15 +667,6 @@ function showNewDeckDialog(): void {
     });
   };
 
-  const onKey = (e: KeyboardEvent) => {
-    if (e.key === 'Enter' || e.key === 'Escape') {
-      e.preventDefault();
-      e.stopPropagation();
-      if (e.key === 'Enter') create();
-      else close();
-    }
-  };
-
   const actions = document.createElement('div');
   actions.className = 'app-dialog-actions';
   const cancelBtn = document.createElement('button');
@@ -699,10 +679,5 @@ function showNewDeckDialog(): void {
   createBtn.addEventListener('click', create);
   actions.appendChild(createBtn);
   dialog.appendChild(actions);
-
-  modal.appendChild(dialog);
-  document.body.appendChild(modal);
-  backdrop.addEventListener('click', close);
-  document.addEventListener('keydown', onKey, true);
   nameInput.focus();
 }
