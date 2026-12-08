@@ -1575,6 +1575,31 @@ export function finalizeCombat(state: GameState, effects: GameEffect[] = []): Re
   // from short events like "The Dwarves Are upon You!").
   stateAfterCombat = sweepExpired(stateAfterCombat, { kind: 'attack-end' });
 
+  // Any 'eliminated' strike result already removed its combatant (character or
+  // ally) from the defending company (see `eliminateCombatantFromStrike` and
+  // `discardCharacterAfterBodyCheck`) without sweeping company-bound
+  // permanent events — sweep here so a card like Fellowship (tw-240), which
+  // must be discarded whenever a character or ally joins or leaves the
+  // company, is not left stranded in play. The combatant left the company
+  // the moment it was eliminated, so this runs before any exit that pauses
+  // the combat (a queued Tidings attack, a trophy or Elven Rope storage
+  // offer) — those exits never reach the end of this function.
+  // Swarm of Bats (le-237)-style events discard only when a *character*
+  // leaves; an eliminated ally does not count.
+  const eliminatedDefs = combat.strikeAssignments
+    .filter(a => a.result === 'eliminated')
+    .map(a => {
+      const defId = resolveInstanceId(stateAfterCombat, a.characterId);
+      return defId ? defById(stateAfterCombat, defId) : undefined;
+    });
+  if (eliminatedDefs.length > 0) {
+    logDetail(`finalizeCombat: ${eliminatedDefs.length} combatant(s) eliminated — sweeping departure events on company ${combat.companyId as string}`);
+    stateAfterCombat = sweepDepartureEvents(stateAfterCombat, [combat.companyId], {
+      characterLeft: eliminatedDefs.some(def => !!def && isCharacterCard(def)),
+      leaderLeft: eliminatedDefs.some(def => !!def && isCharacterCard(def) && (def.keywords ?? []).includes('leader')),
+    });
+  }
+
   // Tidings of Bold Spies (le-143): if the company being attacked has a
   // tidings-attacks-queue constraint with remaining attacks, initiate the next
   // combat immediately. Each queued attack mirrors the site's auto-attack stats
@@ -1739,29 +1764,7 @@ export function finalizeCombat(state: GameState, effects: GameEffect[] = []): Re
   }
 
   // No trophy offer — apply rule 8.22 alignment-based routing now.
-  let stateWithRule8_22 = applyRule8_22AfterTrophyDecision(stateAfterCombat, combat);
-
-  // Any 'eliminated' strike result already removed its combatant (character or
-  // ally) from the defending company (see `eliminateCombatantFromStrike` and
-  // `discardCharacterAfterBodyCheck`) without sweeping company-bound
-  // permanent events — sweep here so a card like Fellowship (tw-240), which
-  // must be discarded whenever a character or ally joins or leaves the
-  // company, is not left stranded in play.
-  // Swarm of Bats (le-237)-style events discard only when a *character*
-  // leaves; an eliminated ally does not count.
-  const eliminatedDefs = combat.strikeAssignments
-    .filter(a => a.result === 'eliminated')
-    .map(a => {
-      const defId = resolveInstanceId(stateWithRule8_22, a.characterId);
-      return defId ? defById(stateWithRule8_22, defId) : undefined;
-    });
-  if (eliminatedDefs.length > 0) {
-    logDetail(`finalizeCombat: ${eliminatedDefs.length} combatant(s) eliminated — sweeping departure events on company ${combat.companyId as string}`);
-    stateWithRule8_22 = sweepDepartureEvents(stateWithRule8_22, [combat.companyId], {
-      characterLeft: eliminatedDefs.some(def => !!def && isCharacterCard(def)),
-      leaderLeft: eliminatedDefs.some(def => !!def && isCharacterCard(def) && (def.keywords ?? []).includes('leader')),
-    });
-  }
+  const stateWithRule8_22 = applyRule8_22AfterTrophyDecision(stateAfterCombat, combat);
 
   return {
     state: completeCombat(stateWithRule8_22),
