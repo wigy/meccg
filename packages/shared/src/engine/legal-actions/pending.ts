@@ -42,13 +42,14 @@ import { resolveInstanceId } from '../../types/state.js';
 import type { OpponentInfluenceAttempt } from '../../types/pending.js';
 import { characterPossessions, constraintFromCard, scopesMatch, matchingCheckModifiers, sumCheckModifiers } from '../pending.js';
 import type { CheckModifierScope, CheckModifierConstraint } from '../pending.js';
-import { buildBearerContext, resolveDef, collectCharacterEffects, collectCompanyAllyEffects, checkConditionalEffects, resolveCheckModifier, resolveStatModifiers, resolveAutoInfluenceFaction, getEffectiveSkills } from '../effects/index.js';
-import type { ResolverContext } from '../effects/index.js';
-import { buildPlayOptionContext, availableDI, conditionalDISpentOnFollowers, normalUnusedDI, modifyCorruptionCheckGrantActions, autoPassCorruptionCheckGrantActions } from './organization.js';
+import { resolveDef, collectCharacterEffects, resolveCheckModifier, getEffectiveSkills } from '../effects/index.js';
+
+import { factionInfluenceModifier } from '../faction-influence-modifier.js';
+import { buildPlayOptionContext, availableDI, modifyCorruptionCheckGrantActions, autoPassCorruptionCheckGrantActions } from './organization.js';
 import { playResourcesActions } from './site.js';
 import { logDetail } from './log.js';
 import { canPayCost } from '../cost-evaluator.js';
-import { activeCompany, collectFactionCardEffects, cardName, matchesDefinition, findCharacterCompany, riddlingCompanyBonus, findById, findAttachment, playerById, activePlayerState, getCardEffects, companyById, countCopiesInPlay, defById, findEventMaintenanceEffect, findDuplicationLimitEffect, effectiveGeneralInfluence, generalInfluenceControlLimit, defNamesOf, itemKeywordsOf, itemSubtypesOf, collectGlobalCheckModifier, influenceModificationsNullified, characterHomeSiteRegions, siteRegionTypeOf, deckSearchCancellerFor, buildFactionCheckContext, buildFactionControllerContext, regionAdjacentSwapEligibleSites, isCardNameEffectCanceled, fetchZoneItemInstanceIds, characterHasCannotUntapConstraint, onGuardEventDuplicationBlocked, findCardEffect, hasCardEffect, characterHasRequiredRace, copiesOnCharacter, copiesInCompany } from '../reducer-utils.js';
+import { activeCompany, cardName, matchesDefinition, findCharacterCompany, riddlingCompanyBonus, findById, findAttachment, playerById, activePlayerState, getCardEffects, companyById, countCopiesInPlay, defById, findEventMaintenanceEffect, findDuplicationLimitEffect, effectiveGeneralInfluence, generalInfluenceControlLimit, defNamesOf, itemKeywordsOf, itemSubtypesOf, siteRegionTypeOf, deckSearchCancellerFor, regionAdjacentSwapEligibleSites, isCardNameEffectCanceled, fetchZoneItemInstanceIds, characterHasCannotUntapConstraint, onGuardEventDuplicationBlocked, findCardEffect, hasCardEffect, characterHasRequiredRace, copiesOnCharacter, copiesInCompany } from '../reducer-utils.js';
 import { extraGeneralInfluence } from '../../alignment-rules.js';
 import { isBalrogAvatarDef } from '../../state-utils.js';
 import { effectiveItemCorruptionPoints } from '../../item-corruption.js';
@@ -496,6 +497,7 @@ export function computeFactionInfluenceRollAction(
   factionInstanceId: CardInstanceId,
   factionDefinitionId: CardDefinitionId,
   influencingCharacterId: CardInstanceId,
+  bonusModifier = 0,
 ): EvaluatedAction['action'] | null {
   const player = playerById(state, playerId);
   if (!player) return null;
@@ -503,11 +505,13 @@ export function computeFactionInfluenceRollAction(
   const def = defById(state, factionDefinitionId);
   if (!def || !isFactionCard(def)) return null;
 
-  const charInPlay = player.characters[influencingCharacterId];
-  // The influencer may be a character or an ally that "influences factions as
-  // if a character" (Radagast's Black Bird wh-114).
-  const influencerAlly = charInPlay ? null : findAttachment(player, 'allies', influencingCharacterId);
-  if (!charInPlay && !influencerAlly) {
+  // The same computation as the declare-time `need` (legal-actions/site.ts)
+  // and the roll itself (reducer-site.ts), so the three never drift.
+  const influence = factionInfluenceModifier(
+    state, player, def, factionInstanceId, influencingCharacterId,
+    activeCompany(state)?.currentSite?.definitionId, bonusModifier,
+  );
+  if (!influence) {
     // The influencer left play before the roll. Offer the resolution anyway —
     // the resolver fails the attempt and discards the faction. Returning no
     // actions would deadlock the game outright: this resolution's chain entry
@@ -525,132 +529,12 @@ export function computeFactionInfluenceRollAction(
     };
   }
 
-  const charDef = defById(state, (charInPlay ?? influencerAlly!.attachment).definitionId);
-  const charName = (isCharacterCard(charDef) || isAllyCard(charDef)) ? charDef.name : '?';
+  // The influencer may be a character or an ally that "influences factions as
+  // if a character" (Radagast's Black Bird wh-114).
+  const influencer = player.characters[influencingCharacterId] ?? findAttachment(player, 'allies', influencingCharacterId)!.attachment;
+  const charName = cardName(state, influencer.definitionId, '?');
   const factionName = def.name;
-
-  // Calculate influence modifier using current state (post-chain effects)
-  let modifier = 0;
-  const parts: string[] = [];
-
-  // Webs of Fear & Treachery (le-150): every card-sourced modification to this
-  // attempt is reduced to zero (see `influenceModificationsNullified`).
-  const nullifyMods = influenceModificationsNullified(state);
-
-  // Red Arrow (tw-312): an `auto-influence-faction` grant on the influencer (or
-  // an item they bear) skips the 2d6 check entirely — mirrors the declare-time
-  // computation (legal-actions/site.ts) and the resolution (reducer-site.ts),
-  // both of which already special-case this.
-  let autoInfluence = false;
-
-  if (charInPlay && charDef && isCharacterCard(charDef)) {
-    const resolverCtx: ResolverContext = {
-      ...buildFactionCheckContext(state, def),
-      bearer: {
-        ...buildBearerContext(charDef),
-        stagePoints: player.stagePoints,
-        homesiteRegions: characterHomeSiteRegions(state, charDef),
-        // Names of items borne by the influencer — including character-
-        // attached permanent events (there is no separate attached-event
-        // zone; see `keyword-replaced.ts`). Mirrors the declare-time `need`
-        // computation (legal-actions/site.ts), so a faction standard keyed to
-        // a named card holder (Returned Exiles td-146: "King under the
-        // Mountain Dwarf (+5)") prices the pending roll identically instead
-        // of drifting from the declared need.
-        itemNames: defNamesOf(state, charInPlay.items),
-      },
-      // Includes `controller.wizard`, which this pending-roll path previously
-      // omitted — the declare-time `need` computation (legal-actions/site.ts)
-      // and the resolution (reducer-site.ts) both carry it, so a
-      // wizard-conditioned faction standard (wh-37/38/40) now prices the
-      // pending roll identically instead of drifting from the declared need.
-      controller: buildFactionControllerContext(state, playerId),
-    };
-
-    const ownEffects = collectCharacterEffects(state, charInPlay, resolverCtx);
-    const charEffects = [...ownEffects];
-    charEffects.push(...collectCompanyAllyEffects(state, charInPlay, resolverCtx));
-
-    charEffects.push(...collectFactionCardEffects(state, def, resolverCtx, factionInstanceId));
-
-    // Under nullification only the influencer's own card text counts
-    // (distinct from `ownEffects`, which is every effect collected for him).
-    const ownCardEffects = charEffects.filter(e => e.sourceInstance === influencingCharacterId);
-
-    const freeDI = nullifyMods
-      ? normalUnusedDI(state, influencingCharacterId, player, ownCardEffects, resolverCtx)
-      : availableDI(state, influencingCharacterId, player);
-    modifier += freeDI;
-    parts.push(nullifyMods ? `normal DI ${freeDI}` : `DI ${freeDI}`);
-
-    const dslModifier = resolveCheckModifier(nullifyMods ? ownCardEffects : charEffects, 'influence');
-    if (dslModifier !== 0) {
-      modifier += dslModifier;
-      parts.push(`check mod ${formatSignedNumber(dslModifier)}`);
-    }
-
-    // `freeDI` already carries the influencer's effective DI, so only the
-    // faction-conditional modifiers borne by the character are added here
-    // (see `checkConditionalEffects`). Under a le-150 nullification every
-    // card-sourced modification is stripped — the influencer's own ones are
-    // already inside `freeDI`.
-    const diEffects = [
-      ...checkConditionalEffects(ownEffects),
-      ...charEffects.slice(ownEffects.length),
-    ];
-    const dslDI = nullifyMods
-      ? 0
-      : resolveStatModifiers(diEffects, 'direct-influence', 0, resolverCtx)
-        - conditionalDISpentOnFollowers(state, influencingCharacterId, player, diEffects, resolverCtx);
-    if (dslDI !== 0) {
-      modifier += dslDI;
-      parts.push(`DI mod ${formatSignedNumber(dslDI)}`);
-    }
-
-    autoInfluence = resolveAutoInfluenceFaction(charEffects, factionName);
-    if (autoInfluence) parts.push('automatic');
-
-    // One-shot check-modifier constraints for influence (e.g. Muster): must match the pending roll
-    for (const constraint of nullifyMods ? [] : matchingCheckModifiers(state, 'influence', { characterId: influencingCharacterId })) {
-      if (constraint.kind.prowessSubstitution) {
-        // Threats (le-244): unused DI is replaced by min(prowess, max).
-        const effectiveProwess = charInPlay.effectiveStats.prowess;
-        const substituted = Math.min(constraint.kind.prowessSubstitution.max, effectiveProwess);
-        modifier += substituted - freeDI - dslDI;
-        parts.push(`prowess ${substituted} replaces DI ${freeDI + dslDI}`);
-        continue;
-      }
-      modifier += constraint.kind.value;
-      parts.push(`constraint ${formatSignedNumber(constraint.kind.value)}`);
-    }
-  } else if (influencerAlly && charDef && isAllyCard(charDef)) {
-    // Ally influencing "as if a character" (Radagast's Black Bird wh-114): its
-    // printed direct influence plus any player-scoped influence bonuses.
-    const allyDI = charDef.directInfluence ?? 0;
-    modifier += allyDI;
-    parts.push(`DI ${allyDI}`);
-
-    for (const constraint of nullifyMods ? [] : matchingCheckModifiers(state, 'influence', { playerId })) {
-      modifier += constraint.kind.value;
-      parts.push(`player-wide ${formatSignedNumber(constraint.kind.value)}`);
-    }
-  }
-
-  // Game-wide ongoing influence modifier from a bare in-play event owned by
-  // either player (Times Are Evil td-76: "All … influence attempts are modified
-  // by -3"). Applies to every influence attempt regardless of the influencer.
-  // The context carries the faction being influenced so a game-wide modifier
-  // can be race-gated (Lord of the Carrock as-14). Webs of Fear & Treachery
-  // (le-150) nullifies every card-sourced modification, so the gate wins.
-  const globalInfluenceMod = nullifyMods
-    ? 0
-    : collectGlobalCheckModifier(state, 'influence', buildFactionCheckContext(state, def));
-  if (globalInfluenceMod !== 0) {
-    modifier += globalInfluenceMod;
-    parts.push(`game-wide ${formatSignedNumber(globalInfluenceMod)}`);
-  }
-  if (nullifyMods) parts.push('all other modifications nullified');
-
+  const { modifier, parts, autoInfluence } = influence;
   const influenceNumber = def.influenceNumber;
   const need = autoInfluence ? 0 : influenceNumber - modifier;
   const modStr = parts.length > 0 ? ` (${parts.join(', ')})` : '';
@@ -680,8 +564,8 @@ export function factionInfluenceRollActions(
   top: PendingResolution,
 ): EvaluatedAction[] {
   if (top.kind.type !== 'faction-influence-roll') return [];
-  const { factionInstanceId, factionDefinitionId, influencingCharacterId } = top.kind;
-  const action = computeFactionInfluenceRollAction(state, playerId, factionInstanceId, factionDefinitionId, influencingCharacterId);
+  const { factionInstanceId, factionDefinitionId, influencingCharacterId, bonusModifier } = top.kind;
+  const action = computeFactionInfluenceRollAction(state, playerId, factionInstanceId, factionDefinitionId, influencingCharacterId, bonusModifier);
   if (!action) return [];
   return [viableAction(action)];
 }
@@ -717,6 +601,7 @@ export function factionInfluenceRollPreview(state: GameState): EvaluatedAction |
     entry.card.instanceId,
     entry.card.definitionId,
     entry.payload.influencingCharacterId,
+    entry.payload.bonusModifier,
   );
   if (!action) return null;
   return { action, viable: false };

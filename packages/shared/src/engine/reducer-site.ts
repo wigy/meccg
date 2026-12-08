@@ -18,7 +18,7 @@ import { logDetail } from './legal-actions/log.js';
 import { fireEndOfTurnCharacterReturns } from './end-of-turn-return.js';
 import { freeOrDiscardFollowers } from './follower-dispersal.js';
 import { partitionLeavingTrophies } from './trophy-dispersal.js';
-import { buildBearerContext, buildInfluenceTargetContext, collectCharacterEffects, collectCompanyAllyEffects, checkConditionalEffects, resolveCheckModifier, resolveAutoInfluenceFaction, resolveStatModifiers, resolveAttackProwess, resolveAttackStrikes, resolveAttackBody, normalizeCreatureRace, applyWardToBearer, resolveDef } from './effects/index.js';
+import { buildBearerContext, buildInfluenceTargetContext, collectCharacterEffects, checkConditionalEffects, resolveCheckModifier, resolveStatModifiers, resolveAttackProwess, resolveAttackStrikes, resolveAttackBody, normalizeCreatureRace, applyWardToBearer, resolveDef } from './effects/index.js';
 import type { ResolverContext } from './effects/index.js';
 import { allyEffectiveMind } from './ally-stats.js';
 import { hasPlayFlag } from '../effects/play-flags.js';
@@ -28,7 +28,7 @@ import { availableDI, conditionalDISpentOnFollowers, normalUnusedDI } from './le
 import { crossAlignmentInfluencePenalty } from '../alignment-rules.js';
 import type { ReducerResult } from './reducer-utils.js';
 import { controlCostOf } from './control-cost.js';
-import { activeCompany, activeCompanyAt, specialMovementCompanyFields, collectFactionCardEffects, agentAttackSiteBoost, gateDeckSearchFetch, hasSiteFlag, markPrisonersRescued, makeCombatState, matchesDefinition, companySiteName, resolveAttackerChoosesDefenders, resolveDefenderFreeStrikeAssignment, canAttackAlignment, companyAttemptSupportBonus, companyHasBalrog, companyHasRingwraith, cvccAttackPermitted, siteDeniesCompanyAttack, cardName, characterEntries, cleanupEmptyCompanies, companyEffectiveSize, clonePlayers, collectFactionInfluenceRestriction, collectPlayerInPlayInfluenceEffects, collectGlobalCheckModifier, globalCheckExtraRollSource, roll2d6KeepBetter, influenceModificationsNullified, characterHomeSiteRegions, defById, diceRollEffect, drawCardsExhausting, effectiveGeneralInfluence, findById, findCharacterCompany, getCardEffects, getOnEventEffects, isSelfDiscardMove, getOpponentInfluenceOverride, generalInfluenceSubstitutionValue, companySiteRegion, factionPlayableSiteRegions, influenceRegionPenalty, hazardPlayer, isCovertCompany, leaderControlEligibility, parseHomesiteNames, playerById, companySiteDef, playedAfterFactionMpPin, factionContainerHost, unrevealedOnGuardDiscarded, agentAttackAllowedOnSkip, companySkipsSiteOnGuardCards, siteLockAntiMinion, siteFactionInfluenceModifier, findAttachment, updateAttachment, removeAttachment, removeById, rescuablePrisonersAtSite, roll2d6, sweepCompanyMembershipChangedEvents, sweepDepartureEvents, toCardInstance, tapCompanyCardsOnItemPlay, updatePlayer, wrongActionType, siteStartOfPhaseAttacks, buildFactionCheckContext, buildFactionControllerContext, defNamesOf, findCardEffect , inPlayEffects, hasCardEffect } from './reducer-utils.js';
+import { activeCompany, activeCompanyAt, specialMovementCompanyFields, agentAttackSiteBoost, gateDeckSearchFetch, hasSiteFlag, markPrisonersRescued, makeCombatState, matchesDefinition, companySiteName, resolveAttackerChoosesDefenders, resolveDefenderFreeStrikeAssignment, canAttackAlignment, companyAttemptSupportBonus, companyHasBalrog, companyHasRingwraith, cvccAttackPermitted, siteDeniesCompanyAttack, cardName, characterEntries, cleanupEmptyCompanies, companyEffectiveSize, clonePlayers, collectGlobalCheckModifier, globalCheckExtraRollSource, roll2d6KeepBetter, influenceModificationsNullified, defById, diceRollEffect, drawCardsExhausting, effectiveGeneralInfluence, findById, findCharacterCompany, getCardEffects, getOnEventEffects, isSelfDiscardMove, getOpponentInfluenceOverride, generalInfluenceSubstitutionValue, companySiteRegion, factionPlayableSiteRegions, influenceRegionPenalty, hazardPlayer, isCovertCompany, leaderControlEligibility, parseHomesiteNames, playerById, companySiteDef, playedAfterFactionMpPin, factionContainerHost, unrevealedOnGuardDiscarded, agentAttackAllowedOnSkip, companySkipsSiteOnGuardCards, siteLockAntiMinion, findAttachment, updateAttachment, removeAttachment, removeById, rescuablePrisonersAtSite, roll2d6, sweepCompanyMembershipChangedEvents, sweepDepartureEvents, toCardInstance, tapCompanyCardsOnItemPlay, updatePlayer, wrongActionType, siteStartOfPhaseAttacks, buildFactionCheckContext, findCardEffect, inPlayEffects, hasCardEffect } from './reducer-utils.js';
 import { openBonusItemUnlocks, unlocksForItem } from './bonus-item-unlock.js';
 import { normalAttackOverride } from './normal-attack-override.js';
 import { handlePlayPermanentEvent, handlePlayResourceShortEvent, handlePlayShortEvent, dispatchShortEventByCardType } from './reducer-events.js';
@@ -37,7 +37,8 @@ import { handleGrantActionApply } from './grant-action-apply.js';
 import { resolveInstanceId, ownerOf } from '../types/state.js';
 import { shuffle } from '../rng.js';
 import { buildInPlayNames } from './recompute-derived.js';
-import { sweepExpired, enqueueResolution, removeConstraint, enqueueCorruptionCheck, characterPossessions, addConstraint, companyStoresAsDarkhaven, matchingCheckModifiers } from './pending.js';
+import { sweepExpired, enqueueResolution, removeConstraint, enqueueCorruptionCheck, characterPossessions, addConstraint, companyStoresAsDarkhaven, matchingCheckModifiers, consumeOneShotCheckModifiers } from './pending.js';
+import { factionInfluenceModifier } from './faction-influence-modifier.js';
 import { resolveEffective, getEffectiveSiteType, siteAutoAttacksForcedDetainment, siteAttacksCanceled } from './effective.js';
 import { parseConstraintScope, buildConstraintKind } from './constraint-kind.js';
 import { getActiveAutoAttacks, isReduceAttacksToOneInPlay, consumePendingAttackModifier, installPendingAttackModifier } from './manifestations.js';
@@ -4127,229 +4128,16 @@ export function resolveInfluenceAttemptRoll(
   const charDef = defById(state, (charInPlay ?? influencerAlly!.attachment).definitionId);
   const charName = charDef?.name ?? charId;
 
-  // Calculate influence modifier using current state (post-on-guard effects)
-  let modifier = 0;
-  // The Dark Power (as-79): a consumed one-shot boost may flag that a failed
-  // check shuffles the faction into the play deck instead of discarding it.
-  let shuffleFactionOnFailure = false;
-  // Lordly Presence (tw-267): a consumed one-shot boost may flag that a
-  // successful check draws a card for the influencer's controller.
-  let drawCardOnSuccess = false;
-  // Red Arrow (tw-312): an `auto-influence-faction` grant on the influencer (or
-  // an item they bear) lets this faction be influenced with no 2d6 check.
-  let autoInfluence = false;
-  // Webs of Fear & Treachery (le-150): every card-sourced modification to this
-  // attempt is reduced to zero — only unused general influence and unused
-  // *normal* direct influence survive (see `influenceModificationsNullified`).
-  const nullifyMods = influenceModificationsNullified(state);
-  if (charInPlay && charDef && isCharacterCard(charDef)) {
-    const resolverCtx: ResolverContext = {
-      ...buildFactionCheckContext(state, def),
-      bearer: {
-        ...buildBearerContext(charDef),
-        stagePoints: player.stagePoints,
-        homesiteRegions: characterHomeSiteRegions(state, charDef),
-        // Names of items borne by the influencer — including character-
-        // attached permanent events (there is no separate attached-event
-        // zone; see `keyword-replaced.ts`). Lets a faction's printed
-        // modification target a named card holder, e.g. Returned Exiles
-        // (td-146): "King under the Mountain Dwarf (+5)" via
-        // `bearer.itemNames`. Must mirror the legal-actions preview in
-        // `legal-actions/site.ts` so the roll matches the declared "need".
-        itemNames: defNamesOf(state, charInPlay.items),
-      },
-      controller: buildFactionControllerContext(state, entry.declaredBy),
-    };
-
-    const ownEffects = collectCharacterEffects(state, charInPlay, resolverCtx);
-    const charEffects = [...ownEffects];
-    charEffects.push(...collectCompanyAllyEffects(state, charInPlay, resolverCtx));
-    // Player-scoped ongoing influence bonuses from bare in-play permanent-events
-    // (Great Army of the North ba-38: +1 vs Orc/Troll factions while in play).
-    charEffects.push(...collectPlayerInPlayInfluenceEffects(state, entry.declaredBy, resolverCtx));
-
-    charEffects.push(...collectFactionCardEffects(state, def, resolverCtx, entry.card.instanceId));
-
-    // Under nullification only the influencer's OWN card text contributes.
-    const ownCardEffects = charEffects.filter(e => e.sourceInstance === charId);
-
-    // Use free DI (total DI minus mind cost of followers), not the raw card
-    // stat — or, under nullification, his *normal* unused DI (printed value
-    // plus his own card-text modifications, without rings and other grants).
-    const freeDI = nullifyMods
-      ? normalUnusedDI(state, charId, player, ownCardEffects, resolverCtx)
-      : availableDI(state, charId, player);
-    modifier += freeDI;
-
-    const dslModifier = resolveCheckModifier(nullifyMods ? ownCardEffects : charEffects, 'influence');
-    if (dslModifier !== 0) {
-      logDetail(`DSL influence check-modifiers: ${formatSignedNumber(dslModifier)}`);
-    }
-    modifier += dslModifier;
-
-    // `freeDI` already carries every DI modifier baked into the influencer's
-    // effective stats, so only the faction-conditional ones borne by the
-    // character are folded in here (see `checkConditionalEffects`). Under a
-    // le-150 nullification all card-sourced modifications are stripped.
-    const diEffects = [
-      ...checkConditionalEffects(ownEffects),
-      ...charEffects.slice(ownEffects.length),
-    ];
-    const dslDI = nullifyMods
-      ? 0
-      : resolveStatModifiers(diEffects, 'direct-influence', 0, resolverCtx)
-        - conditionalDISpentOnFollowers(state, charId, player, diEffects, resolverCtx);
-    if (dslDI !== 0) {
-      logDetail(`DSL direct-influence modifiers: ${formatSignedNumber(dslDI)}`);
-    }
-    modifier += dslDI;
-
-    autoInfluence = resolveAutoInfluenceFaction(charEffects, def.name);
-    if (autoInfluence) {
-      logDetail(`Auto-influence grant applies to ${def.name} — attempt succeeds with no check`);
-    }
-
-    // Faction-influence-restriction environment (e.g. Mordor in Arms dm-72):
-    // a hazard permanent-event in play penalises faction influence at sites in
-    // named regions and may suppress specific card boosts ("cannot be done with
-    // Muster"). Has no effect on a minion (Ringwraith) influencer when so flagged.
-    const influencingCompanyForRegion = player.companies[siteState.activeCompanyIndex];
-    const currentSiteDef = influencingCompanyForRegion?.currentSite
-      ? defById(state, influencingCompanyForRegion.currentSite.definitionId)
-      : undefined;
-    const siteRegionName = (currentSiteDef as { region?: string } | undefined)?.region;
-    const influencerIsMinion = player.alignment === Alignment.Ringwraith;
-    const { modifier: restrictionModifier, blockedCardNames: blockedBoostCardNames } =
-      collectFactionInfluenceRestriction(state, siteRegionName, influencerIsMinion, def);
-    if (restrictionModifier !== 0) {
-      logDetail(`Faction-influence-restriction at ${siteRegionName}: ${formatSignedNumber(restrictionModifier)}${blockedBoostCardNames.size > 0 ? `, blocks [${[...blockedBoostCardNames].join(', ')}]` : ''}${nullifyMods ? ' — nullified' : ''}`);
-      if (!nullifyMods) modifier += restrictionModifier;
-    }
-    // Self-restriction printed on the faction card itself (e.g. Angmarim
-    // as-58, Nûrniags as-64): "Muster has no effect on this attempt".
-    for (const effect of def.effects ?? []) {
-      if (effect.type !== 'block-influence-boost') continue;
-      for (const name of effect.blockCards) blockedBoostCardNames.add(name);
-      logDetail(`${def.name} suppresses influence boosts from [${effect.blockCards.join(', ')}] for this attempt`);
-    }
-
-    // One-shot check-modifier constraints for influence (e.g. Muster): consume after use
-    const consumedConstraintIds: string[] = [];
-    // A constraint that opted into a specific influence flavour via `when`
-    // (e.g. Mine or No One's ba-68 → opponent-influence only) is left for that
-    // path; only consume it here if its condition matches this faction check.
-    for (const constraint of matchingCheckModifiers(state, 'influence', { characterId: charId, ctx: resolverCtx })) {
-      const boostSourceName = defById(state, constraint.sourceDefinitionId)?.name;
-      if (boostSourceName && blockedBoostCardNames.has(boostSourceName)) {
-        // "cannot be done with <named card>": the boost is suppressed (still consumed).
-        consumedConstraintIds.push(constraint.id as string);
-        logDetail(`Influence boost from "${boostSourceName}" suppressed by faction-influence-restriction (consumed, no effect)`);
-        continue;
-      }
-      if (nullifyMods) {
-        // Webs of Fear & Treachery (le-150): the boost is a modification to the
-        // attempt, so it is worth zero — but the card was still played on this
-        // attempt, so the constraint is consumed all the same.
-        consumedConstraintIds.push(constraint.id as string);
-        logDetail(`Influence boost from ${constraint.sourceDefinitionId as string} reduced to zero (consumed)`);
-        continue;
-      }
-      if (constraint.kind.prowessSubstitution) {
-        // Threats (le-244): the warrior does not use his unused direct
-        // influence — back out the whole DI contribution (free DI plus
-        // conditional DI bonuses) and add min(effective prowess, max)
-        // instead. Prowess is read here, at resolution (CRF 22).
-        const effectiveProwess = charInPlay.effectiveStats.prowess;
-        const substituted = Math.min(constraint.kind.prowessSubstitution.max, effectiveProwess);
-        modifier += substituted - freeDI - dslDI;
-        consumedConstraintIds.push(constraint.id as string);
-        logDetail(`Prowess substitution from ${constraint.sourceDefinitionId as string}: unused DI ${formatSignedNumber(freeDI + dslDI)} replaced by min(prowess ${effectiveProwess}, ${constraint.kind.prowessSubstitution.max}) = ${formatSignedNumber(substituted)} (consumed)`);
-        continue;
-      }
-      modifier += constraint.kind.value;
-      consumedConstraintIds.push(constraint.id as string);
-      if (constraint.kind.onFailure === 'shuffle-faction-into-deck') {
-        shuffleFactionOnFailure = true;
-      }
-      if (constraint.kind.onSuccess === 'draw-card') {
-        drawCardOnSuccess = true;
-      }
-      logDetail(`Influence one-shot constraint ${formatSignedNumber(constraint.kind.value)} from ${constraint.sourceDefinitionId as string} (consumed)`);
-    }
-    if (consumedConstraintIds.length > 0) {
-      state = { ...state, activeConstraints: state.activeConstraints.filter(c => !consumedConstraintIds.includes(c.id as string)) };
-    }
-
-    // Player-scoped influence check-modifier constraints (Terror Heralds Doom
-    // ba-78: "+2 to all influence attempts this turn by any of your
-    // characters"): applied to every influence check by any character of the
-    // targeted player, and NOT consumed (persist for the constraint's scope).
-    for (const constraint of nullifyMods ? [] : matchingCheckModifiers(state, 'influence', { playerId: player.id })) {
-      modifier += constraint.kind.value;
-      logDetail(`Influence player-wide constraint ${formatSignedNumber(constraint.kind.value)} from ${constraint.sourceDefinitionId as string}`);
-    }
-  } else if (influencerAlly && charDef && isAllyCard(charDef)) {
-    // Ally influencing "as if a character" (Radagast's Black Bird wh-114): its
-    // printed direct influence plus the player-scoped/region influence
-    // modifiers that apply to any influencer.
-    const allyDI = charDef.directInfluence ?? 0;
-    modifier += allyDI;
-    logDetail(`Influence attempt by ally ${charName}: DI ${allyDI}`);
-
-    const influencingCompanyForRegion = player.companies[siteState.activeCompanyIndex];
-    const currentSiteDef = influencingCompanyForRegion?.currentSite
-      ? defById(state, influencingCompanyForRegion.currentSite.definitionId)
-      : undefined;
-    const siteRegionName = (currentSiteDef as { region?: string } | undefined)?.region;
-    const influencerIsMinion = player.alignment === Alignment.Ringwraith;
-    const { modifier: restrictionModifier } = collectFactionInfluenceRestriction(state, siteRegionName, influencerIsMinion, def);
-    if (restrictionModifier !== 0 && !nullifyMods) {
-      modifier += restrictionModifier;
-      logDetail(`Faction-influence-restriction at ${siteRegionName}: ${formatSignedNumber(restrictionModifier)}`);
-    }
-
-    for (const constraint of nullifyMods ? [] : matchingCheckModifiers(state, 'influence', { playerId: player.id })) {
-      modifier += constraint.kind.value;
-      logDetail(`Influence player-wide constraint ${formatSignedNumber(constraint.kind.value)} from ${constraint.sourceDefinitionId as string}`);
-    }
-  }
-
-  // Game-wide ongoing influence modifier from a bare in-play event owned by
-  // either player (Times Are Evil td-76: "All … influence attempts are modified
-  // by -3"). Applies to every influence attempt regardless of the influencer.
-  // The context carries the faction being influenced so a game-wide modifier
-  // can be race-gated (Lord of the Carrock as-14: "all influence attempts
-  // against Man factions are modified by -2"). Webs of Fear & Treachery
-  // (le-150) nullifies every card-sourced modification, so the gate wins.
-  const globalInfluenceMod = nullifyMods
-    ? 0
-    : collectGlobalCheckModifier(state, 'influence', buildFactionCheckContext(state, def));
-  if (globalInfluenceMod !== 0) {
-    modifier += globalInfluenceMod;
-    logDetail(`Game-wide influence check-modifier: ${formatSignedNumber(globalInfluenceMod)}`);
-  }
-
-  // People Diminished (ba-72) / Long Grievous Siege (ba-40): a bound
-  // `site-lock` / `faction-siege` card modifies every faction-play influence
-  // attempt at any version of the company's current site, for either player —
-  // mirroring the legal-action `need` computation.
+  // The modifier is computed by the same function as the declare-time and
+  // pending-roll `need` previews, so the roll can never drift from them.
   const influenceSiteDefId = player.companies[siteState.activeCompanyIndex]?.currentSite?.definitionId;
-  const siteBoundInfluenceMod = nullifyMods ? 0 : siteFactionInfluenceModifier(state, influenceSiteDefId);
-  if (siteBoundInfluenceMod !== 0) {
-    modifier += siteBoundInfluenceMod;
-    logDetail(`Site-bound faction-influence modifier at ${influenceSiteDefId as string}: ${formatSignedNumber(siteBoundInfluenceMod)}`);
-  }
-
-  // Paid `influence-modification` bonus (Dragons "Roused" factions, e.g. Smaug
-  // Roused le-285): the influencer discarded an item on declare to gain this
-  // modifier. The item is already in the discard pile; the modifier applies
-  // whether or not the check now succeeds.
-  // A nullifying event (le-150) reduces it to zero like every other
-  // modification; the discarded item is not returned.
-  const paidBonus = nullifyMods ? 0 : (entry.payload.bonusModifier ?? 0);
-  if (paidBonus !== 0) {
-    modifier += paidBonus;
-    logDetail(`Influence paid-modification bonus ${formatSignedNumber(paidBonus)} (item discarded on declare)`);
+  const influence = factionInfluenceModifier(
+    state, player, def, entry.card.instanceId, charId, influenceSiteDefId, entry.payload.bonusModifier ?? 0,
+  )!;
+  const { modifier, autoInfluence, shuffleFactionOnFailure, drawCardOnSuccess } = influence;
+  state = consumeOneShotCheckModifiers(state, influence.spentBoosters);
+  if (autoInfluence) {
+    logDetail(`Auto-influence grant applies to ${def.name} — attempt succeeds with no check`);
   }
 
   const influenceNumber = def.influenceNumber;
