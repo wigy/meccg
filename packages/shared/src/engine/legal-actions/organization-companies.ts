@@ -704,116 +704,42 @@ export function computeCompanyMovementPreview(
     }
   }
 
-  // Gwaihir special movement (tw-251): can reach any site not in a
-  // Shadow-land [{s}] or Dark-domain [{d}] region — a REGION-type
-  // exclusion, per the card's printed lowercase symbols.
-  if (company.specialMovement === 'gwaihir') {
-    // MEAS §6(b): Eagle-mounts and Gwaihir cannot move to or from an
-    // Under-deeps site. When the origin is Under-deeps, special movement is
-    // unavailable entirely.
-    if (currentSiteDef.keywords?.includes('under-deeps')) {
-      logDetail(`Company ${company.id as string} at ${currentSiteDef.name} is under-deeps — excluded from Eagle/Gwaihir movement`);
-      return out;
-    }
-    const regionTypeMap = buildRegionTypeMap(state);
-    logDetail(`Company ${company.id as string} at ${currentSiteDef.name}: Gwaihir special movement — filtering sites`);
-    for (const siteDef of candidateSites) {
-      const destInstId = siteInstMap.get(siteDef.id);
-      if (!destInstId) continue;
-      if (blockedByRule_2_II_7_1.has(siteDef.id)) {
-        logDetail(`  ${siteDef.name} blocked by rule 2.II.7.1 (sibling at same origin already targets it)`);
-        continue;
-      }
-      // MEAS §6(b): an Under-deeps destination is never reachable by Eagle/Gwaihir.
-      if (siteDef.keywords?.includes('under-deeps')) {
-        logDetail(`  ${siteDef.name} is under-deeps — excluded from Eagle/Gwaihir movement`);
-        continue;
-      }
-      // Exclude sites in Shadow-land (shadow) or Dark-domain (dark) regions
-      const regionType = siteDef.region ? regionTypeMap.get(siteDef.region) : undefined;
-      if (regionType === 'shadow' || regionType === 'dark') {
-        logDetail(`  ${siteDef.name} in ${siteDef.region} (${regionType}) — excluded by Gwaihir`);
-        continue;
-      }
-      logDetail(`  ${siteDef.name} in ${siteDef.region ?? '?'} (${regionType ?? '?'}) — reachable via Gwaihir`);
-      add(siteDef.id, 'special', destInstId);
-    }
-    return out;
-  }
-
-  // Eagle-mounts special movement (tw-220): can reach any site that is not
-  // itself a Shadow-hold [{S}] or Dark-hold [{D}] — a SITE-type exclusion,
-  // per the card's printed uppercase symbols. Distinct from Gwaihir's
-  // region-type exclusion above: e.g. Moria is a Shadow-hold sitting in a
-  // wilderness region, so it is reachable via Gwaihir but not Eagle-mounts.
-  if (company.specialMovement === 'eagle-mounts') {
-    // MEAS §6(b): Eagle-mounts and Gwaihir cannot move to or from an
-    // Under-deeps site. When the origin is Under-deeps, special movement is
-    // unavailable entirely.
-    if (currentSiteDef.keywords?.includes('under-deeps')) {
-      logDetail(`Company ${company.id as string} at ${currentSiteDef.name} is under-deeps — excluded from Eagle/Gwaihir movement`);
-      return out;
-    }
-    logDetail(`Company ${company.id as string} at ${currentSiteDef.name}: Eagle-mounts special movement — filtering sites`);
-    for (const siteDef of candidateSites) {
-      const destInstId = siteInstMap.get(siteDef.id);
-      if (!destInstId) continue;
-      if (blockedByRule_2_II_7_1.has(siteDef.id)) {
-        logDetail(`  ${siteDef.name} blocked by rule 2.II.7.1 (sibling at same origin already targets it)`);
-        continue;
-      }
-      // MEAS §6(b): an Under-deeps destination is never reachable by Eagle/Gwaihir.
-      if (siteDef.keywords?.includes('under-deeps')) {
-        logDetail(`  ${siteDef.name} is under-deeps — excluded from Eagle-mounts movement`);
-        continue;
-      }
-      // Exclude sites that are themselves a Shadow-hold or Dark-hold
-      if (siteDef.siteType === 'shadow-hold' || siteDef.siteType === 'dark-hold') {
-        logDetail(`  ${siteDef.name} is a ${siteDef.siteType} — excluded by Eagle-mounts`);
-        continue;
-      }
-      logDetail(`  ${siteDef.name} (${siteDef.siteType}) — reachable via Eagle-mounts`);
-      add(siteDef.id, 'special', destInstId);
-    }
-    return out;
-  }
-
-  // Paths of the Dead (tw-302, CoE IE 2018 erratum): the company may move
-  // directly to the Vale of Erech site, regardless of region adjacency.
-  if (company.specialMovement === 'paths-of-the-dead') {
-    logDetail(`Company ${company.id as string} at ${currentSiteDef.name}: Paths of the Dead special movement — Vale of Erech only`);
-    for (const siteDef of candidateSites) {
-      if (siteDef.name !== 'Vale of Erech') continue;
-      const destInstId = siteInstMap.get(siteDef.id);
-      if (!destInstId) continue;
-      if (blockedByRule_2_II_7_1.has(siteDef.id)) {
-        logDetail(`  ${siteDef.name} blocked by rule 2.II.7.1 (sibling at same origin already targets it)`);
-        continue;
-      }
-      logDetail(`  ${siteDef.name} reachable via Paths of the Dead`);
-      add(siteDef.id, 'special', destInstId);
-    }
-    return out;
-  }
-
-  // Named-region crossing (Belegaer td-100, Forod td-117, Harad td-121, Rhûn
-  // td-147): the region list comes from the granting card's own effect data
-  // (`company.crossingRegions`). The card's play-target already required the
-  // company's origin to be in one of these regions; here we filter candidate
-  // destinations to sites in the same region list.
-  if (company.specialMovement === 'named-region-crossing') {
-    const crossingRegions = company.crossingRegions ?? [];
-    logDetail(`Company ${company.id as string} at ${currentSiteDef.name}: named-region-crossing special movement — filtering to [${crossingRegions.join(', ')}]`);
+  // Special movement (Gwaihir tw-251, Eagle-mounts tw-220, Paths of the Dead
+  // tw-302, Belegaer td-100 and the other named-region crossings): every rule
+  // about where the company may go is data on the granting card, copied onto
+  // the company when the movement is granted — `crossingRegions` (the
+  // destination must lie in one of these named regions) and
+  // `specialMovementDestinationFilter` (a condition over the destination
+  // `site.*` and the `origin.*` site, e.g. Gwaihir's Shadow-land/Dark-domain
+  // region-type exclusion or MEAS §6(b)'s Under-deeps exclusion).
+  if (company.specialMovement) {
+    const crossingRegions = company.crossingRegions;
+    const filter = company.specialMovementDestinationFilter;
+    const regionTypeMap = filter ? buildRegionTypeMap(state) : undefined;
+    const siteContext = (s: SiteCard) => ({
+      name: s.name,
+      siteType: s.siteType,
+      region: s.region,
+      regionType: s.region ? regionTypeMap?.get(s.region) : undefined,
+      keywords: s.keywords ?? [],
+    });
+    const origin = siteContext(currentSiteDef);
+    logDetail(`Company ${company.id as string} at ${currentSiteDef.name}: ${company.specialMovement} special movement — filtering sites`);
     for (const siteDef of candidateSites) {
       if (siteDef.id === currentSiteDef.id) continue;
-      if (!siteDef.region || !crossingRegions.includes(siteDef.region)) continue;
+      if (crossingRegions && (!siteDef.region || !crossingRegions.includes(siteDef.region))) continue;
       const destInstId = siteInstMap.get(siteDef.id);
       if (!destInstId) continue;
       if (blockedByRule_2_II_7_1.has(siteDef.id)) {
         logDetail(`  ${siteDef.name} blocked by rule 2.II.7.1 (sibling at same origin already targets it)`);
         continue;
       }
-      logDetail(`  ${siteDef.name} in ${siteDef.region} reachable via named-region-crossing`);
+      const site = siteContext(siteDef);
+      if (filter && !matchesCondition(filter, { site, origin })) {
+        logDetail(`  ${siteDef.name} (${site.siteType}, ${site.region ?? '?'} ${site.regionType ?? '?'}) — excluded by ${company.specialMovement} destination filter`);
+        continue;
+      }
+      logDetail(`  ${siteDef.name} in ${siteDef.region ?? '?'} reachable via ${company.specialMovement}`);
       add(siteDef.id, 'special', destInstId);
     }
     return out;

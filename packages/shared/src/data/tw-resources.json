@@ -32,7 +32,16 @@
         },
         "apply": {
           "type": "set-company-special-movement",
-          "specialMovement": "gwaihir"
+          "specialMovement": "gwaihir",
+          "destinationFilter": {
+            "$not": {
+              "$or": [
+                { "site.regionType": { "$in": ["shadow", "dark"] } },
+                { "site.keywords": { "$includes": "under-deeps" } },
+                { "origin.keywords": { "$includes": "under-deeps" } }
+              ]
+            }
+          }
         }
       }
     ],
@@ -2666,7 +2675,16 @@
         "event": "self-enters-play",
         "apply": {
           "type": "set-company-special-movement",
-          "specialMovement": "eagle-mounts"
+          "specialMovement": "eagle-mounts",
+          "destinationFilter": {
+            "$not": {
+              "$or": [
+                { "site.siteType": { "$in": ["shadow-hold", "dark-hold"] } },
+                { "site.keywords": { "$includes": "under-deeps" } },
+                { "origin.keywords": { "$includes": "under-deeps" } }
+              ]
+            }
+          }
         },
         "target": "target-company"
       }
@@ -3910,7 +3928,8 @@
         "event": "self-enters-play",
         "apply": {
           "type": "set-company-special-movement",
-          "specialMovement": "paths-of-the-dead"
+          "specialMovement": "paths-of-the-dead",
+          "destinationFilter": { "site.name": "Vale of Erech" }
         },
         "target": "target-company"
       },

@@ -3061,10 +3061,10 @@ Actions:
   `{ "tap": "sage-in-company" }` (an untapped sage in the bearer's
   company taps — one activation per eligible sage; Dragon's Curse).
 - `gwaihir-special-movement` — discard this ally during organization to
-  grant the company special movement to any non-Shadow-land/Dark-domain
-  site. Only site-keyed hazard creatures may be played. Requires company
-  size ≤ 2 (implemented in `reducer-organization.ts`,
-  `organization-companies.ts`, `movement-hazard.ts`)
+  grant the company special movement via its `set-company-special-movement`
+  apply, whose `destinationFilter` limits it to non-Shadow-land/Dark-domain,
+  non-Under-deeps sites. Only site-keyed hazard creatures may be played.
+  Requires company size ≤ 2 (`when`)
 - `untap-bearer` — discard this item during organization to untap its
   bearer. Bearer must be tapped (implemented in `reducer-organization.ts`)
 - `extra-region-movement` — discard this item during organization to
@@ -11833,41 +11833,66 @@ the target, not a separately declared company.
   "target": "target-company" }
 ```
 
-`set-company-special-movement` (§ "Actions" above, previously only reachable
-via a grant-action apply — e.g. Gwaihir's `gwaihir-special-movement`) is also
-supported directly on a **resource short-event's** `on-event: self-enters-play`
-(`reducer-events.ts` `applyShortEventOnEntersPlay`), resolving the target
-company from the play-target character (`action.targetScoutInstanceId ??
-action.targetCharacterId`) rather than a grant-action bearer. Used by *Paths of
-the Dead* (tw-302) with `specialMovement: "paths-of-the-dead"`: the org-phase
-movement planner (`organization-companies.ts` `planMovementActions`) offers a
-direct `plan-movement` to a site card named "Vale of Erech" regardless of
-region adjacency, and the M/H `reveal-new-site` step
-(`legal-actions/movement-hazard.ts`) declares the path as
-`MovementType.Special` with no traversed regions — the same "no path traversed"
-handling as `'gwaihir'`.
+`set-company-special-movement` (§ "Actions" above) flags the target company
+for special movement — moving without region cards. It is reachable both via a
+grant-action apply (Gwaihir tw-251's `gwaihir-special-movement`,
+`grant-action-apply.ts`) and directly on a **resource short-event's**
+`on-event: self-enters-play` (`reducer-events.ts`
+`applyShortEventOnEntersPlay`, resolving the target company from the
+play-target character, `action.targetScoutInstanceId ??
+action.targetCharacterId`). The `specialMovement` value is only a **label**
+naming the movement mode (Army of the Dead tw-193 reads it via
+`company.specialMovement`); everything about *where* the company may go and
+*how* the crossing plays is data on the apply, copied onto the company by
+`specialMovementCompanyFields` (`reducer-utils.ts`) and cleared again at the
+Site→End-of-Turn transition (`reducer-site.ts` `endSitePhase`):
+
+- `destinationFilter` (`Condition`) — every destination must match it.
+  `organization-companies.ts` `computeCompanyMovementPreview` evaluates it
+  against `{ site, origin }`, each a `{ name, siteType, region, regionType,
+  keywords }` view of the destination / origin site card (printed site type;
+  `regionType` looked up from the region card named by `region`). An `origin.*`
+  term that fails excludes every destination, i.e. no special movement at all
+  from that origin.
+- `crossingRegions` (`readonly string[]`) — the destination must lie in one of
+  these named regions (the card's own `play-target` filter gates the origin
+  via `company.siteRegion` `$in` the same list, exposed by
+  `buildPlayOptionContext` in `legal-actions/organization.ts`).
+- `crossingSitePath` (`readonly RegionType[]`) — the region-type path the
+  crossing is treated as, in order (e.g. `["wilderness", "wilderness",
+  "wilderness"]` for Forod's printed `[{w} {w} {w}]`). `mh-steps.ts`'s
+  `declare-path` handler sets `resolvedSitePath` to it, so hazard-creature
+  keying, `hazard-limit-region-count` and `ahunt-attack` type-matching see the
+  crossing as if it traversed those regions. Without it no region path is
+  traversed, so only site-keyed hazard creatures match.
+- `crossingHazardLimitDelta` / `crossingHazardLimitFloor` (`number`) — the flat
+  hazard-limit adjustment and its floor (e.g. `-2` floored at `2`), applied by
+  `snapshotHazardLimit` (`mh-steps.ts`) after every other modifier alongside
+  the Going Ever Under Dark (ba-37) movement-restriction reduction.
+
+Every special-movement company is offered only `plan-movement` destinations
+that pass these filters (plus rule 2.II.7.1 and the shared candidate rules),
+and `legal-actions/movement-hazard.ts` declares its path as
+`MovementType.Special`.
+
+Gwaihir (tw-251) excludes destinations by **region** type (Shadow-land [{s}] /
+Dark-domain [{d}], its printed lowercase symbols) and, per MEAS §6(b),
+Under-deeps at either end:
 
 ```json
-{ "type": "on-event", "event": "self-enters-play",
-  "apply": { "type": "set-company-special-movement", "specialMovement": "paths-of-the-dead" },
-  "target": "target-company" }
+{ "type": "set-company-special-movement", "specialMovement": "gwaihir",
+  "destinationFilter": { "$not": { "$or": [
+    { "site.regionType": { "$in": ["shadow", "dark"] } },
+    { "site.keywords": { "$includes": "under-deeps" } },
+    { "origin.keywords": { "$includes": "under-deeps" } }
+  ] } } }
 ```
 
-A third `specialMovement` value, `"eagle-mounts"`, backs *Eagle-mounts*
-(tw-220): "Company may move to any site that is not a Shadow-hold [{S}],
-Dark-hold [{D}], or Under-deeps." This is a **SITE-type** exclusion, distinct
-from `'gwaihir'`'s **REGION-type** exclusion (Shadow-land [{s}] / Dark-domain
-[{d}]) even though both cards are printed near-identically and share the "any
-site not X, only site-keyed hazards" shape — e.g. Moria is a Shadow-hold
-sitting in a wilderness region, so it is reachable via `'gwaihir'` but not via
-`'eagle-mounts'`. `organization-companies.ts` `planMovementActions` carries a
-separate `'eagle-mounts'` branch alongside `'gwaihir'`'s, filtering candidate
-destinations on `siteDef.siteType !== 'shadow-hold' && siteDef.siteType !==
-'dark-hold'` instead of the destination region's type; both branches apply the
-same MEAS §6(b) Under-deeps exclusion (origin and destination). Falls through
-to the shared "no path traversed" handling in `legal-actions/movement-hazard.ts`
-(`MovementType.Special`) and `mh-steps.ts` (empty `resolvedSitePath`, so only
-site-keyed hazard creatures match) exactly like `'gwaihir'`/`'paths-of-the-dead'`.
+Eagle-mounts (tw-220) is printed near-identically but excludes by **site**
+type (Shadow-hold [{S}] / Dark-hold [{D}], uppercase symbols) — e.g. Moria is a
+Shadow-hold in a wilderness region, reachable via Gwaihir but not
+Eagle-mounts. Its filter is Gwaihir's with `"site.siteType": { "$in":
+["shadow-hold", "dark-hold"] }` in place of the region-type term:
 
 ```json
 { "type": "play-window", "phase": "organization", "step": "end-of-org" },
@@ -11877,47 +11902,29 @@ site-keyed hazard creatures match) exactly like `'gwaihir'`/`'paths-of-the-dead'
     { "company.siteName": "Eagles’ Eyrie" }
   ] } },
 { "type": "on-event", "event": "self-enters-play",
-  "apply": { "type": "set-company-special-movement", "specialMovement": "eagle-mounts" },
+  "apply": { "type": "set-company-special-movement", "specialMovement": "eagle-mounts",
+    "destinationFilter": { "$not": { "$or": [
+      { "site.siteType": { "$in": ["shadow-hold", "dark-hold"] } },
+      { "site.keywords": { "$includes": "under-deeps" } },
+      { "origin.keywords": { "$includes": "under-deeps" } }
+    ] } } },
   "target": "target-company" }
 ```
 
-A fourth `specialMovement` value, `"named-region-crossing"`, backs Belegaer
-(td-100), Forod (td-117) and its region-list siblings Harad (td-121) and Rhûn
-(td-147), each "moving without region cards" between its own printed region
-list with its own site-path region types and hazard-limit delta. Rather than a
-hardcoded literal and region constant per card, the `set-company-special-
-movement` apply itself carries the card-specific data, which is copied onto
-the company alongside `specialMovement` (`reducer-events.ts`
-`applyShortEventOnEntersPlay`, and `grant-action-apply.ts` for the grant-action
-route):
+Paths of the Dead (tw-302, CoE IE 2018 erratum) moves directly to the Vale of
+Erech site regardless of region adjacency:
 
-- `crossingRegions` (`readonly string[]`) — the shared origin/destination
-  region list. `organization-companies.ts` `planMovementActions`'s `'named-region-crossing'` branch reads
-  `company.crossingRegions` instead of a hardcoded constant to filter
-  destination candidates once `company.specialMovement ===
-  'named-region-crossing'`.
-- `crossingSitePath` (`readonly RegionType[]`) — the region-type path the
-  crossing is treated as, in order (e.g. `["wilderness", "wilderness",
-  "wilderness"]` for Forod's printed `[{w} {w} {w}]`, `["coastal", "coastal",
-  "coastal"]` for Belegaer's `[{c} {c} {c}]`). `mh-steps.ts`'s `declare-path`
-  handler sets `resolvedSitePath` to `company.crossingSitePath`, so
-  hazard-creature keying, `hazard-limit-region-count` and `ahunt-attack`
-  type-matching see the crossing as if it traversed those regions.
-- `crossingHazardLimitDelta` / `crossingHazardLimitFloor` (`number`) — the flat
-  hazard-limit adjustment and its floor (e.g. `-2` floored at `2`).
-  `snapshotHazardLimit` (`mh-steps.ts`) applies `Math.max(floor, limit +
-  delta)` when `company.specialMovement === 'named-region-crossing'`, after
-  every other modifier alongside the Going Ever Under Dark (ba-37)
-  movement-restriction reduction.
+```json
+{ "type": "on-event", "event": "self-enters-play",
+  "apply": { "type": "set-company-special-movement", "specialMovement": "paths-of-the-dead",
+    "destinationFilter": { "site.name": "Vale of Erech" } },
+  "target": "target-company" }
+```
 
-The card's own `play-target` filter gates the origin via `company.siteRegion`
-(the region name of the target character's company's current site, exposed by
-`buildPlayOptionContext` in `legal-actions/organization.ts`) `$in` its own
-region list.
-`legal-actions/movement-hazard.ts` offers `declare-path` with
-`MovementType.Special` for `'named-region-crossing'` alongside the other three
-modes. Cleared (along with `specialMovement`) at the Site→End-of-Turn
-transition (`reducer-site.ts` `endSitePhase`).
+Belegaer (td-100), Forod (td-117) and its siblings Harad (td-121) and Rhûn
+(td-147) use `"named-region-crossing"`, each "moving without region cards"
+between its own printed region list with its own site-path region types and
+hazard-limit delta:
 
 ```json
 { "type": "play-window", "phase": "organization" },

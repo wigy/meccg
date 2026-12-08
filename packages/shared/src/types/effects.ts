@@ -3979,13 +3979,14 @@ export interface SetCompanySpecialMovementAction extends TriggeredActionBase {
   /** The special-movement mode. */
   readonly specialMovement?: 'gwaihir' | 'eagle-mounts' | 'paths-of-the-dead' | 'named-region-crossing';
   /**
-   * For `specialMovement: 'named-region-crossing'` only: the card-specific
-   * crossing data — see
+   * Card-specific movement data copied onto the company — see
    * {@link Company.crossingRegions} et al. for what each field means. Forod
    * (td-117): `crossingRegions` the 7 printed regions, `crossingSitePath`
    * `['wilderness', 'wilderness', 'wilderness']`, `crossingHazardLimitDelta`
-   * `-2`, `crossingHazardLimitFloor` `2`.
+   * `-2`, `crossingHazardLimitFloor` `2`. `destinationFilter` restricts the
+   * reachable sites (see {@link Company.specialMovementDestinationFilter}).
    */
+  readonly destinationFilter?: Condition;
   readonly crossingRegions?: readonly string[];
   readonly crossingSitePath?: readonly RegionType[];
   readonly crossingHazardLimitDelta?: number;
