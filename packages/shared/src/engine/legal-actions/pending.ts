@@ -1868,12 +1868,6 @@ function applyOneConstraint(
     // `effectiveHazardLimit` (hazard-limit.ts) — no broad legal-action
     // filtering needed here.
     case 'hazard-limit-multiplier':
-    // Consulted directly by `snapshotHazardLimit` (mh-steps.ts) against the
-    // resolved site path — no broad legal-action filtering needed here.
-    case 'hazard-limit-region-count':
-    // Consulted directly by `snapshotHazardLimit` (mh-steps.ts) against the
-    // destination site's region — no broad legal-action filtering needed here.
-    case 'hazard-limit-region-name-match':
     // Consulted directly by `planMovementActions` (organization-companies.ts)
     // and the M/H declare-path region-path search (movement-hazard.ts) via
     // `withExtraRegionAdjacency` — no broad legal-action filtering needed here.
@@ -2319,7 +2313,7 @@ function applyOnlyRevealedHazardsOnCompany(
  * categories and plays against other companies are unaffected.
  *
  * The constraint's optional gates turn the restriction off entirely unless
- * they all hold: `requiresDestinationSiteType` (le-181: the company moves to
+ * they all hold: `requiresDestinationSiteType` (tw-325, le-181: the company moves to
  * a Ruins & Lairs), `maxPathRegions` (td-111: the resolved site path has one
  * to that many regions) and `excludePathRegionTypes` (td-111: the path has no
  * Dark-domains or Shadow-lands). Destination and path are read from the M/H

@@ -20,7 +20,7 @@ import type { GameState, MovementHazardPhaseState, Company, CreatureCard, GameAc
 import type { AgentInfluenceBoostEffect, AgentTapFactionInfluenceEffect, AgentTapMultiInfluenceEffect, AgentTapOpponentInfluenceEffect, AgentTapReturnCharacterEffect, CallCouncilEffect, CardEffect, CharacterTapExtraMHPhaseEffect, Condition, CreatureAltEventEffect, HazardLimitRaceGrantEffect, PlayDiscardCostEffect, RegionKeyingBoostEffect, SwapNewSiteEffect, TapAgentEffect } from '../types/effects.js';
 import type { CardInstance, ChainEntryPayload, PlayHazardAction } from '../index.js';
 import { revealInstances } from './visibility.js';
-import type { TapHazardCardForLimitAction, PayHazardLimitToUntapCardAction, TapAllyDiscardHazardAction } from '../types/actions-movement-hazard.js';
+import type { TapHazardCardForLimitAction, PayHazardLimitToUntapCardAction, DiscardCardForHazardLimitAction, TapAllyDiscardHazardAction } from '../types/actions-movement-hazard.js';
 import { flagCouncilCall } from './reducer-end-of-turn.js';
 import type { CompanyId, CardDefinitionId, CardInstanceId, PlayerId } from '../types/common.js';
 import { hasPlayFlag } from '../effects/play-flags.js';
@@ -4161,6 +4161,64 @@ function handleAttackFromAltPermanentEvent(
 }
 
 /**
+ * Shared front half of the in-play hazard-limit abilities (Power Built by
+ * Waiting as-34, Daelomin at Home td-11): locate the acting player's in-play
+ * card, check it is in `requiredStatus` (when given), and read the effect of
+ * `effectType` that grants the ability. Errors are prefixed with the
+ * action's type.
+ */
+function hazardLimitAbilityCard<K extends 'hazard-limit-swap' | 'discard-for-hazard-limit'>(
+  state: GameState,
+  action: TapHazardCardForLimitAction | PayHazardLimitToUntapCardAction | DiscardCardForHazardLimitAction,
+  effectType: K,
+  requiredStatus?: CardStatus,
+): { error: string } | {
+  playerIndex: number;
+  card: GameState['players'][number]['cardsInPlay'][number];
+  effect: Extract<CardEffect, { readonly type: K }>;
+  defName: string;
+} {
+  const playerIndex = getPlayerIndex(state, action.player);
+  const card = state.players[playerIndex].cardsInPlay.find(c => c.instanceId === action.cardInstanceId);
+  if (!card) return { error: `${action.type}: card ${action.cardInstanceId as string} not found in cardsInPlay` };
+  if (requiredStatus !== undefined && card.status !== requiredStatus) {
+    return { error: `${action.type}: card ${action.cardInstanceId as string} is ${card.status}, expected ${requiredStatus}` };
+  }
+  const def = defById(state, card.definitionId);
+  const effect = findCardEffect(def, effectType);
+  if (!effect) return { error: `${action.type}: no ${effectType} effect on ${card.definitionId as string}` };
+  return { playerIndex, card, effect, defName: def?.name ?? card.definitionId as string };
+}
+
+/** Set the status of one of `playerIndex`'s in-play cards. */
+function setInPlayCardStatus(state: GameState, playerIndex: number, instanceId: CardInstanceId, status: CardStatus): GameState {
+  return updatePlayer(state, playerIndex, p => ({
+    ...p,
+    cardsInPlay: p.cardsInPlay.map(c => c.instanceId === instanceId ? { ...c, status } : c),
+  }));
+}
+
+/**
+ * Raise the hazard limit against `companyId` by `value` for the rest of its
+ * current M/H phase, as a `hazard-limit-modifier` constraint sourced from the
+ * in-play card that paid for it.
+ */
+function addHazardLimitBoost(
+  state: GameState,
+  card: { readonly instanceId: CardInstanceId; readonly definitionId: CardDefinitionId },
+  companyId: CompanyId,
+  value: number,
+): GameState {
+  return addConstraint(state, {
+    source: card.instanceId,
+    sourceDefinitionId: card.definitionId,
+    target: { kind: 'company', companyId },
+    kind: { type: 'hazard-limit-modifier', value },
+    scope: { kind: 'company-mh-phase', companyId },
+  });
+}
+
+/**
  * Handle tap-hazard-card-for-limit: hazard player taps a cardsInPlay permanent
  * event (e.g. Power Built by Waiting) to increase the hazard limit against the
  * current target company by the card's HazardLimitSwapEffect.tapValue.
@@ -4172,39 +4230,12 @@ export function handleTapHazardCardForLimit(
   action: TapHazardCardForLimitAction,
   _mhState: MovementHazardPhaseState,
 ): ReducerResult {
-  const playerIndex = getPlayerIndex(state, action.player);
-  const player = state.players[playerIndex];
-
-  // Find the card in cardsInPlay
-  const cardIdx = player.cardsInPlay.findIndex(c => c.instanceId === action.cardInstanceId);
-  if (cardIdx < 0) return { state, error: `tap-hazard-card-for-limit: card ${action.cardInstanceId as string} not found in cardsInPlay` };
-
-  const card = player.cardsInPlay[cardIdx];
-  if (card.status !== CardStatus.Untapped) return { state, error: `tap-hazard-card-for-limit: card ${action.cardInstanceId as string} is already tapped` };
-
-  const def = defById(state, card.definitionId);
-  const effect = findCardEffect(def, 'hazard-limit-swap');
-  if (!effect) return { state, error: `tap-hazard-card-for-limit: no hazard-limit-swap effect on ${card.definitionId as string}` };
-
-  const defName = def?.name ?? card.definitionId as string;
+  const found = hazardLimitAbilityCard(state, action, 'hazard-limit-swap', CardStatus.Untapped);
+  if ('error' in found) return { state, error: found.error };
+  const { playerIndex, card, effect, defName } = found;
   logDetail(`Tap hazard card for limit: "${defName}" taps → +${effect.tapValue} hazard limit against company ${action.targetCompanyId as string}`);
-
-  // Tap the card
-  const newCardsInPlay = player.cardsInPlay.map((c, i) =>
-    i === cardIdx ? { ...c, status: CardStatus.Tapped } : c,
-  );
-  const stateAfterTap = updatePlayer(state, playerIndex, p => ({ ...p, cardsInPlay: newCardsInPlay }));
-
-  // Add hazard-limit-modifier constraint on the target company
-  const stateWithConstraint = addConstraint(stateAfterTap, {
-    source: action.cardInstanceId,
-    sourceDefinitionId: card.definitionId,
-    target: { kind: 'company', companyId: action.targetCompanyId },
-    kind: { type: 'hazard-limit-modifier', value: effect.tapValue },
-    scope: { kind: 'company-mh-phase', companyId: action.targetCompanyId },
-  });
-
-  return { state: stateWithConstraint };
+  const tapped = setInPlayCardStatus(state, playerIndex, card.instanceId, CardStatus.Tapped);
+  return { state: addHazardLimitBoost(tapped, card, action.targetCompanyId, effect.tapValue) };
 }
 
 /**
@@ -4217,36 +4248,13 @@ export function handlePayHazardLimitToUntapCard(
   action: PayHazardLimitToUntapCardAction,
   mhState: MovementHazardPhaseState,
 ): ReducerResult {
-  const playerIndex = getPlayerIndex(state, action.player);
-  const player = state.players[playerIndex];
-
-  // Find the card in cardsInPlay
-  const cardIdx = player.cardsInPlay.findIndex(c => c.instanceId === action.cardInstanceId);
-  if (cardIdx < 0) return { state, error: `pay-hazard-limit-to-untap-card: card ${action.cardInstanceId as string} not found in cardsInPlay` };
-
-  const card = player.cardsInPlay[cardIdx];
-  if (card.status !== CardStatus.Tapped) return { state, error: `pay-hazard-limit-to-untap-card: card ${action.cardInstanceId as string} is not tapped` };
-
-  const def = defById(state, card.definitionId);
-  const effect = findCardEffect(def, 'hazard-limit-swap');
-  if (!effect) return { state, error: `pay-hazard-limit-to-untap-card: no hazard-limit-swap effect on ${card.definitionId as string}` };
-
-  const defName = def?.name ?? card.definitionId as string;
+  const found = hazardLimitAbilityCard(state, action, 'hazard-limit-swap', CardStatus.Tapped);
+  if ('error' in found) return { state, error: found.error };
+  const { playerIndex, card, effect, defName } = found;
   const newHazardCount = mhState.hazardsPlayedThisCompany + effect.untapCost;
   logDetail(`Pay hazard limit to untap: "${defName}" costs ${effect.untapCost} hazard limit (${newHazardCount}/${currentHazardLimit(state, mhState, action.targetCompanyId)}) → card untaps`);
-
-  // Untap the card
-  const newCardsInPlay = player.cardsInPlay.map((c, i) =>
-    i === cardIdx ? { ...c, status: CardStatus.Untapped } : c,
-  );
-  const stateAfterUntap = updatePlayer(state, playerIndex, p => ({ ...p, cardsInPlay: newCardsInPlay }));
-
-  return {
-    state: {
-      ...stateAfterUntap,
-      phaseState: { ...mhState, hazardsPlayedThisCompany: newHazardCount },
-    },
-  };
+  const untapped = setInPlayCardStatus(state, playerIndex, card.instanceId, CardStatus.Untapped);
+  return { state: { ...untapped, phaseState: { ...mhState, hazardsPlayedThisCompany: newHazardCount } } };
 }
 
 /**
@@ -4257,41 +4265,20 @@ export function handlePayHazardLimitToUntapCard(
  *
  * The card moves from cardsInPlay to the owner's discard pile (a routine
  * discard — it does NOT break the Dragon manifestation chain, and it does NOT
- * count against the hazard limit). The boost is added as a
- * `hazard-limit-modifier` constraint scoped to the target company's current
- * M/H phase, exactly like {@link handleTapHazardCardForLimit}.
+ * count against the hazard limit). The boost is added exactly like
+ * {@link handleTapHazardCardForLimit}'s.
  */
 export function handleDiscardCardForHazardLimit(
   state: GameState,
-  action: import('../types/actions-movement-hazard.js').DiscardCardForHazardLimitAction,
+  action: DiscardCardForHazardLimitAction,
   _mhState: MovementHazardPhaseState,
 ): ReducerResult {
-  const playerIndex = getPlayerIndex(state, action.player);
-  const player = state.players[playerIndex];
-
-  const card = player.cardsInPlay.find(c => c.instanceId === action.cardInstanceId);
-  if (!card) return { state, error: `discard-card-for-hazard-limit: card ${action.cardInstanceId as string} not found in cardsInPlay` };
-
-  const def = defById(state, card.definitionId);
-  const effect = findCardEffect(def, 'discard-for-hazard-limit');
-  if (!effect) return { state, error: `discard-card-for-hazard-limit: no discard-for-hazard-limit effect on ${card.definitionId as string}` };
-
-  const defName = def?.name ?? card.definitionId as string;
+  const found = hazardLimitAbilityCard(state, action, 'discard-for-hazard-limit');
+  if ('error' in found) return { state, error: found.error };
+  const { playerIndex, card, effect, defName } = found;
   logDetail(`Discard for hazard limit: "${defName}" discarded from play → +${effect.value} hazard limit against company ${action.targetCompanyId as string}`);
-
-  // Discard the card from play (routine discard — chain is not broken).
-  const stateAfterDiscard = discardEventCard(state, action.cardInstanceId, playerIndex);
-
-  // Add hazard-limit-modifier constraint on the target company.
-  const stateWithConstraint = addConstraint(stateAfterDiscard, {
-    source: action.cardInstanceId,
-    sourceDefinitionId: card.definitionId,
-    target: { kind: 'company', companyId: action.targetCompanyId },
-    kind: { type: 'hazard-limit-modifier', value: effect.value },
-    scope: { kind: 'company-mh-phase', companyId: action.targetCompanyId },
-  });
-
-  return { state: stateWithConstraint };
+  const discarded = discardEventCard(state, action.cardInstanceId, playerIndex);
+  return { state: addHazardLimitBoost(discarded, card, action.targetCompanyId, effect.value) };
 }
 
 /**

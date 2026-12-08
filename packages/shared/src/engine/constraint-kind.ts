@@ -156,7 +156,7 @@ export function buildConstraintKind(
       return { type: constraintKind, ...(required ? { requiresDestinationSiteType: required } : {}) };
     }
     case 'only-creatures-keyed-to-site': {
-      // Secret Passage (ungated), Down Down to Goblin-town (destination gate),
+      // Secret Passage and Down Down to Goblin-town (destination gate),
       // Elf-path (path gates): gates are evaluated when hazard plays are
       // computed, since the card is played before the move resolves.
       const required = apply.requiresDestinationSiteType as SiteType | undefined;
@@ -364,9 +364,24 @@ export function buildConstraintKind(
       };
     }
     case 'hazard-limit-multiplier':
-    case 'hazard-limit-modifier':
       if (typeof apply.value !== 'number') return null;
       return { type: constraintKind, value: apply.value };
+    case 'hazard-limit-modifier': {
+      // Optional `floor`, plus at most one path condition: `regionType`
+      // (Fair Sailing tw-232, "Lost in X" tw-51: per region of that type in
+      // the site path) or `regionNames` (Anduin River tw-191's no-tap mode:
+      // once, if the destination site's region is listed). Consumed by
+      // `snapshotHazardLimit`/`effectiveHazardLimit`.
+      const { value, floor, regionType, regionNames } = apply;
+      if (typeof value !== 'number') return null;
+      return {
+        type: 'hazard-limit-modifier',
+        value,
+        ...(typeof floor === 'number' ? { floor } : {}),
+        ...(regionType ? { perRegionType: regionType } : {}),
+        ...(regionNames && regionNames.length > 0 ? { whenDestinationRegionIn: regionNames } : {}),
+      };
+    }
     case 'hazard-draw-multiplier':
       return { type: 'hazard-draw-multiplier', multiplier: typeof apply.value === 'number' ? apply.value : 2 };
     case 'hand-size-modifier':
@@ -376,25 +391,9 @@ export function buildConstraintKind(
       return apply.race ? { type: 'auto-attack-race-duplicate', race: apply.race } : null;
     case 'only-race-creatures-on-company':
       return apply.race ? { type: 'only-race-creatures-on-company', race: apply.race } : null;
-    case 'hazard-limit-region-count': {
-      // Lost in Border-lands (tw-51/le-118) and its "Lost in X" siblings
-      // (hazard short events resolved through the chain) and Fair Sailing
-      // (tw-232, a company-targeted resource short event): "its hazard limit
-      // increases by one for every <region type> in its site path". Consumed
-      // by `snapshotHazardLimit`/`effectiveHazardLimit`.
-      const { regionType, value: perCount, floor } = apply;
-      if (!regionType || typeof perCount !== 'number' || typeof floor !== 'number') return null;
-      return { type: 'hazard-limit-region-count', regionType, perCount, floor };
-    }
-    case 'hazard-limit-region-name-match': {
-      // Anduin River (tw-191) and the "mountain-crossing" family's no-tap
-      // mode; the call site picks the mode from the action shape.
-      const { regionNames, value, floor } = apply;
-      if (!regionNames || regionNames.length === 0 || typeof value !== 'number' || typeof floor !== 'number') return null;
-      return { type: 'hazard-limit-region-name-match', regionNames, value, floor };
-    }
     case 'region-adjacency-shortcut':
-      // The ranger-tap mode of the same family.
+      // Anduin River (tw-191) and the "mountain-crossing" family's ranger-tap
+      // mode; the call site picks the mode from the action shape.
       if (!apply.regionPairs || apply.regionPairs.length === 0) return null;
       return { type: 'region-adjacency-shortcut', pairs: apply.regionPairs };
     case 'region-shortcut': {

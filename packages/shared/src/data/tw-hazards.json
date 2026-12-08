@@ -1779,7 +1779,7 @@
         "event": "self-enters-play",
         "apply": {
           "type": "add-constraint",
-          "constraint": "hazard-limit-region-count",
+          "constraint": "hazard-limit-modifier",
           "scope": "turn",
           "regionType": "border",
           "value": 1,
@@ -1843,7 +1843,7 @@
         "event": "self-enters-play",
         "apply": {
           "type": "add-constraint",
-          "constraint": "hazard-limit-region-count",
+          "constraint": "hazard-limit-modifier",
           "scope": "turn",
           "regionType": "shadow",
           "value": 1,
@@ -1879,7 +1879,7 @@
         "event": "self-enters-play",
         "apply": {
           "type": "add-constraint",
-          "constraint": "hazard-limit-region-count",
+          "constraint": "hazard-limit-modifier",
           "scope": "turn",
           "regionType": "wilderness",
           "value": 1,
