@@ -8,7 +8,7 @@
  * the hand renderer looked for that action type, so the card rendered as
  * unplayable and the player could only assign the strike.
  *
- * `findConvertCreatureToAllyActions` (extracted from `render-hand.ts`'s
+ * `handCardActions().convertCreatureToAlly` (extracted from `render-hand.ts`'s
  * per-card dispatch) now surfaces those actions so the hand click handler can
  * play the card.
  */
@@ -16,7 +16,7 @@
 import './test-dom-bootstrap.js'; // must precede the render-hand import (load-time window access)
 import { describe, test, expect } from 'vitest';
 import type { CardInstanceId, GameAction } from '@meccg/shared';
-import { findConvertCreatureToAllyActions } from './render-hand.js';
+import { handCardActions } from './render-hand.js';
 
 const READY_TO_HIS_WILL_INSTANCE = 'p1-28' as CardInstanceId;
 const OTHER_HAND_INSTANCE = 'p1-22' as CardInstanceId;
@@ -30,15 +30,15 @@ const legalActions: GameAction[] = [
 
 describe('convert-creature-to-ally hand click (Ready to His Will vs "Tom")', () => {
   test('surfaces one action per eligible controlling character', () => {
-    expect(findConvertCreatureToAllyActions(READY_TO_HIS_WILL_INSTANCE, legalActions))
+    expect(handCardActions(READY_TO_HIS_WILL_INSTANCE, legalActions, {}).convertCreatureToAlly)
       .toEqual([legalActions[0], legalActions[1]]);
   });
 
   test('ignores actions for a different hand card instance', () => {
-    expect(findConvertCreatureToAllyActions(OTHER_HAND_INSTANCE, legalActions)).toEqual([]);
+    expect(handCardActions(OTHER_HAND_INSTANCE, legalActions, {}).convertCreatureToAlly).toEqual([]);
   });
 
   test('returns nothing when instanceId is null', () => {
-    expect(findConvertCreatureToAllyActions(null, legalActions)).toEqual([]);
+    expect(handCardActions(null, legalActions, {}).convertCreatureToAlly).toEqual([]);
   });
 });

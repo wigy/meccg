@@ -13,7 +13,7 @@
  * Desolation tw-29, Forewarned tw-346) had none, so the card never became
  * selectable.
  *
- * `findModifyAttackActions` now identifies exactly those `modify-attack`
+ * `handCardActions().modifyAttack` now identifies exactly those `modify-attack`
  * actions played from a hand card (no `characterInstanceId`), as opposed to
  * an in-play item/ally activation, which is rendered by clicking the item on
  * the combat board instead.
@@ -22,7 +22,7 @@
 import './test-dom-bootstrap.js'; // must precede the render-hand import (load-time window access)
 import { describe, test, expect } from 'vitest';
 import type { CardInstanceId, GameAction, ModifyAttackAction, PlayerId } from '@meccg/shared';
-import { findModifyAttackActions } from './render-hand.js';
+import { handCardActions } from './render-hand.js';
 
 const MORGUL_KNIFE = 'p1-67' as CardInstanceId;
 const BLACK_ARROW_ITEM = 'p2-10' as CardInstanceId;
@@ -38,18 +38,18 @@ function itemModifyAttack(cardInstanceId: CardInstanceId, characterInstanceId: C
   return { type: 'modify-attack', player: P2, cardInstanceId, characterInstanceId };
 }
 
-describe('findModifyAttackActions (Morgul-knife: from-hand modify-attack during a Nazgûl attack)', () => {
+describe('handCardActions().modifyAttack (Morgul-knife: from-hand modify-attack during a Nazgûl attack)', () => {
   test('includes a from-hand modify-attack action for the matching hand card', () => {
     const actions: GameAction[] = [handModifyAttack(MORGUL_KNIFE)];
-    expect(findModifyAttackActions(MORGUL_KNIFE, actions)).toEqual([handModifyAttack(MORGUL_KNIFE)]);
+    expect(handCardActions(MORGUL_KNIFE, actions, {}).modifyAttack).toEqual([handModifyAttack(MORGUL_KNIFE)]);
   });
 
   test('excludes an in-play item modify-attack action (already has its own click target)', () => {
     const actions: GameAction[] = [itemModifyAttack(BLACK_ARROW_ITEM, WITCH_KING_CHAR)];
-    expect(findModifyAttackActions(BLACK_ARROW_ITEM, actions)).toEqual([]);
+    expect(handCardActions(BLACK_ARROW_ITEM, actions, {}).modifyAttack).toEqual([]);
   });
 
   test('returns nothing for a null instance id', () => {
-    expect(findModifyAttackActions(null, [handModifyAttack(MORGUL_KNIFE)])).toEqual([]);
+    expect(handCardActions(null, [handModifyAttack(MORGUL_KNIFE)], {}).modifyAttack).toEqual([]);
   });
 });

@@ -10,7 +10,7 @@
  * nothing in the hand renderer looked for that action type, so the creature
  * rendered as unplayable and the player could only pass.
  *
- * `findSiteAutoAttackAction` (extracted from `render-hand.ts`'s per-card
+ * `handCardActions().siteAutoAttack` (extracted from `render-hand.ts`'s per-card
  * dispatch) now surfaces that action so the hand click handler can dispatch
  * it directly.
  */
@@ -18,7 +18,7 @@
 import './test-dom-bootstrap.js'; // must precede the render-hand import (load-time window access)
 import { describe, test, expect } from 'vitest';
 import type { CardInstanceId, GameAction } from '@meccg/shared';
-import { findSiteAutoAttackAction } from './render-hand.js';
+import { handCardActions } from './render-hand.js';
 
 const URUK_LIEUTENANT_INSTANCE = 'p1-68' as CardInstanceId;
 const ARAGORN_INSTANCE = 'p1-119' as CardInstanceId;
@@ -30,19 +30,19 @@ const siteAutoAttackActions: GameAction[] = [
 
 describe('play-site-auto-attack hand click (The Gem-deeps 2nd automatic-attack)', () => {
   test('surfaces the play-site-auto-attack action for the eligible creature', () => {
-    const action = findSiteAutoAttackAction(URUK_LIEUTENANT_INSTANCE, siteAutoAttackActions);
+    const action = handCardActions(URUK_LIEUTENANT_INSTANCE, siteAutoAttackActions, {}).siteAutoAttack;
     expect(action).toEqual(siteAutoAttackActions[0]);
   });
 
   test('ignores actions for a different hand card instance', () => {
-    expect(findSiteAutoAttackAction(ARAGORN_INSTANCE, siteAutoAttackActions)).toBeNull();
+    expect(handCardActions(ARAGORN_INSTANCE, siteAutoAttackActions, {}).siteAutoAttack).toBeNull();
   });
 
   test('returns null when only pass is legal', () => {
-    expect(findSiteAutoAttackAction(URUK_LIEUTENANT_INSTANCE, [siteAutoAttackActions[1]])).toBeNull();
+    expect(handCardActions(URUK_LIEUTENANT_INSTANCE, [siteAutoAttackActions[1]], {}).siteAutoAttack).toBeNull();
   });
 
   test('returns null when instanceId is null', () => {
-    expect(findSiteAutoAttackAction(null, siteAutoAttackActions)).toBeNull();
+    expect(handCardActions(null, siteAutoAttackActions, {}).siteAutoAttack).toBeNull();
   });
 });
