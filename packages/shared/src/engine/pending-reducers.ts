@@ -42,7 +42,7 @@ import { resolveInstanceId, ownerOf } from '../types/state.js';
 import { resolveDef, getEffectiveSkills, collectCharacterEffects, resolveCheckModifier } from './effects/index.js';
 import { hasPlayFlag } from '../effects/index.js';
 import { extraGeneralInfluence } from '../alignment-rules.js';
-import { discardEventCard, makeCombatState, retargetMergedCompanyConstraints, activePlayerState, characterHasCannotUntapConstraint, markPrisonersRescued, cardName, clearPlannedMovement, companyById, deckSearchCancellerFor, classifyCorruptionOutcome, cleanupEmptyCompanies, clonePlayers, defById, discardOrRecyclePlayedEvent, effectiveGeneralInfluence, findById, findCharacterCompany, findEventMaintenanceEffect, riddlingCompanyBonus, gateDeckSearchFetch, getCardEffects, getOnEventEffects, matchesDefinition, nextCompanyId, partitionLeavingAllies, regionAdjacentSwapEligibleSites, removeById, removePrisonerFromHost, rollDiceForPlayer, siteNeverUntapsForOwner, sweepCharacterLeavesCompanyEvents, sweepCompanyMembershipChangedEvents, sweepLeaderLeavesCompanyEvents, toCardInstance, tapCompanyCardsOnItemPlay, updateCharacter, updatePlayer, wrongActionType, findCardEffect, characterHasRequiredRace } from './reducer-utils.js';
+import { discardEventCard, makeCombatState, retargetMergedCompanyConstraints, activePlayerState, characterHasCannotUntapConstraint, markPrisonersRescued, cardName, clearPlannedMovement, companyById, deckSearchCancellerFor, classifyCorruptionOutcome, cleanupEmptyCompanies, clonePlayers, defById, discardOrRecyclePlayedEvent, effectiveGeneralInfluence, findById, findCharacterCompany, findEventMaintenanceEffect, riddlingCompanyBonus, gateDeckSearchFetch, getCardEffects, getOnEventEffects, matchesDefinition, nextCompanyId, partitionLeavingAllies, regionAdjacentSwapEligibleSites, removeById, removePrisonerFromHost, rollDiceForPlayer, siteNeverUntapsForOwner, sweepDepartureEvents, toCardInstance, tapCompanyCardsOnItemPlay, updateCharacter, updatePlayer, wrongActionType, findCardEffect, characterHasRequiredRace } from './reducer-utils.js';
 import { applyCost } from './cost-evaluator.js';
 import { findCapturingPressGang, capturePressGang } from './press-gang.js';
 import { influenceOverflowAmount, influenceOverflowStep } from './influence-overflow.js';
@@ -927,10 +927,7 @@ export function applyCorruptionCheckResolution(
   // The failed character just left its company (discarded or eliminated) — sweep
   // any company-bound permanent event (e.g. Fellowship tw-240) that must be
   // discarded when company membership changes (CoE — card text).
-  if (traitorCompanyId) {
-    cleanedState = sweepCompanyMembershipChangedEvents(cleanedState, [traitorCompanyId]);
-    cleanedState = sweepCharacterLeavesCompanyEvents(cleanedState, [traitorCompanyId]);
-  }
+  if (traitorCompanyId) cleanedState = sweepDepartureEvents(cleanedState, [traitorCompanyId]);
 
   const failedState = dequeueResolution(cleanedState, top.id);
   return {
@@ -2598,12 +2595,7 @@ export function returnCharacterToHand(
 
   let result: GameState = { ...state, players: newPlayers };
   result = cleanupEmptyCompanies(result);
-  result = sweepCompanyMembershipChangedEvents(result, affectedCompanies);
-  result = sweepCharacterLeavesCompanyEvents(result, affectedCompanies);
-  if (removedIsLeader) {
-    logDetail(`return-character-to-hand: removed character is a Leader — sweeping leader-leaves-company events`);
-    result = sweepLeaderLeavesCompanyEvents(result, affectedCompanies);
-  }
+  result = sweepDepartureEvents(result, affectedCompanies, { leaderLeft: removedIsLeader });
 
   // Pilfer Anything Unwatched (as-33): "one item may be transferred to another
   // character in the same company." The character's items were just discarded;
@@ -2748,13 +2740,7 @@ function discardCharacter(
   let result: GameState = { ...state, players: newPlayers };
   if (elimHost) result = consumeEliminateInsteadOfDiscardHost(result, elimHost);
   result = cleanupEmptyCompanies(result);
-  result = sweepCompanyMembershipChangedEvents(result, affectedCompanies);
-  result = sweepCharacterLeavesCompanyEvents(result, affectedCompanies);
-  if (removedIsLeader) {
-    logDetail(`discardCharacter: removed character is a Leader — sweeping leader-leaves-company events`);
-    result = sweepLeaderLeavesCompanyEvents(result, affectedCompanies);
-  }
-  return result;
+  return sweepDepartureEvents(result, affectedCompanies, { leaderLeft: removedIsLeader });
 }
 
 /**

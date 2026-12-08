@@ -18,7 +18,7 @@
  * |   |                      |        | orcCount≥2 — organization-events.ts                     |
  * | 2 | stat-modifier prowess| OK     | -1 to all-attacks, company-scoped — resolver.ts         |
  * | 3 | stat-modifier body   | OK     | -1 to all-attacks, company-scoped — resolver.ts         |
- * | 4 | on-event:character-  | OK     | sweepCharacterLeavesCompanyEvents — reducer-utils.ts    |
+ * | 4 | on-event:character-  | OK     | sweepDepartureEvents — reducer-utils.ts                 |
  * |   | leaves-company       |        | (a character joining does NOT discard it)                |
  * | 5 | duplication-limit    | OK     | scope=company, max=1 — organization-events.ts           |
  *
