@@ -189,13 +189,24 @@ export interface DirectInfluenceLedger {
 }
 
 /**
+ * The target of an influence check that a controller's target-conditional DI
+ * modifiers ("+1 direct influence against Men") are evaluated against. A
+ * character definition satisfies it; a non-character target — the attacking
+ * creature of a flattery attempt (Flatter a Foe td-116, CRF: "Dáin II does get
+ * to use his +1 against Men when flattering a Men creature") — supplies just
+ * its name and race.
+ */
+export type InfluenceTarget = Pick<CharacterCard, 'name' | 'race'>
+  & Partial<Pick<CharacterCard, 'homesite' | 'keywords' | 'mind' | 'prowess'>>;
+
+/**
  * Builds the `influence-check` resolver context a controller's conditional DI
  * modifiers are evaluated against for one prospective target.
  */
 function influenceCheckContext(
   controller: import('../../index.js').CharacterInPlay,
   ctrlDef: CharacterCard,
-  targetDef: CharacterCard,
+  targetDef: InfluenceTarget,
 ): ResolverContext {
   return {
     reason: 'influence-check',
@@ -210,8 +221,8 @@ function influenceCheckContext(
       keywords: targetDef.keywords ?? [],
       // Printed stats — the target is a definition, not yet in play here.
       // `mind` is omitted for avatars so "with a mind" gates fail (Whip le-348).
-      ...(targetDef.mind !== null ? { mind: targetDef.mind } : {}),
-      prowess: targetDef.prowess,
+      ...(targetDef.mind !== null && targetDef.mind !== undefined ? { mind: targetDef.mind } : {}),
+      ...(targetDef.prowess !== undefined ? { prowess: targetDef.prowess } : {}),
     },
   };
 }
@@ -235,7 +246,7 @@ function influenceCheckContext(
 function targetConditionalDIPools(
   state: GameState,
   controller: import('../../index.js').CharacterInPlay,
-  targetDef: CharacterCard,
+  targetDef: InfluenceTarget,
 ): Map<CardInstanceId, number> {
   const pools = new Map<CardInstanceId, number>();
   const ctrlDef = resolveDef(state, controller.instanceId);
@@ -420,7 +431,7 @@ export function availableDI(
   state: GameState,
   controllerInstanceId: CardInstanceId,
   player: { readonly characters: Readonly<Record<string, import('../../index.js').CharacterInPlay>> },
-  targetDef?: CharacterCard,
+  targetDef?: InfluenceTarget,
 ): number {
   const controller = player.characters[controllerInstanceId as string];
   if (!controller) return 0;
@@ -497,7 +508,7 @@ export function conditionalDISpentOnFollowers(
 export function targetConditionalDIBonus(
   state: GameState,
   controller: import('../../index.js').CharacterInPlay,
-  targetDef: CharacterCard,
+  targetDef: InfluenceTarget,
 ): number {
   const ctrlDef = resolveDef(state, controller.instanceId);
   if (!ctrlDef || !isCharacterCard(ctrlDef)) return 0;

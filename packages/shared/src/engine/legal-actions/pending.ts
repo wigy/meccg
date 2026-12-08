@@ -631,7 +631,7 @@ export function diceCheckModifierTotal(state: GameState, modifiers: readonly Dic
       const owner = state.players.find(p => !!p.characters[m.character]);
       if (!owner) continue;
       const charDef = defById(state, owner.characters[m.character].definitionId);
-      if (m.kind === 'unused-di') mod += availableDI(state, m.character, owner);
+      if (m.kind === 'unused-di') mod += availableDI(state, m.character, owner, m.against);
       else if (m.kind === 'character-mind') mod += printedMind(charDef);
       else if (isCharacterCard(charDef) && matchesCondition(m.when, { bearer: buildBearerContext(charDef) })) mod += m.value;
     }
