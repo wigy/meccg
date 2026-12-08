@@ -2466,7 +2466,6 @@ export type TriggeredActionType =
   | 'reveal-opponent-hand'
   | 'discard-target-corruption-card'
   | 'offer-corruption-removal-at-site'
-  | 'roll-check'
   | 'roll-then-apply'
   | 'faction-influence-untethered'
   | 'un-eliminate-creature'
@@ -2794,15 +2793,6 @@ export interface MaladyWithoutHealingAction extends TriggeredActionBase {
  */
 export interface MountSlainAction extends TriggeredActionBase {
   readonly type: 'mount-slain';
-}
-
-/** `roll-check` — roll 2d6, sum check modifiers, emit a labelled dice GameEffect. */
-export interface RollCheckAction extends TriggeredActionBase {
-  readonly type: 'roll-check';
-  /** Which check's modifiers are summed into the roll. */
-  readonly check: string;
-  /** Human-readable dice label; defaults to the check name. */
-  readonly label?: string;
 }
 
 /**
@@ -4382,7 +4372,6 @@ export type TriggeredAction =
   | EnqueueSiteWoundRollsAction
   | MaladyWithoutHealingAction
   | MountSlainAction
-  | RollCheckAction
   | RollThenApplyAction
   | FactionInfluenceUntetheredAction
   | FactionInfluenceRegionPenaltyAction

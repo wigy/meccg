@@ -3074,9 +3074,8 @@ Actions:
   rolls 2d6, discards the gold ring. Declared with a generic `targets`
   descriptor (`scope: "company-items"`, `filter: { "subtype":
   "gold-ring" }`) so the legal-action generator emits one activation
-  per candidate ring. The apply is a generic `sequence` chaining
-  `roll-check` and `discard-target-item` (implemented in
-  `reducer-organization.ts`).
+  per candidate ring. The apply is `enqueue-gold-ring-test`, which
+  enqueues the shared `gold-ring-test` resolution (see below).
 - `remove-self-on-roll` — roll 2d6, discard this card on success
   (implemented in `reducer-organization.ts`). Supported cost variants:
   `{ "tap": "bearer" }` (bearer taps, e.g. Lure of the Senses),
@@ -3503,10 +3502,7 @@ Example (Gandalf's gold-ring test):
   "cost": { "tap": "self" },
   "targets": { "scope": "company-items",
                "filter": { "subtype": "gold-ring" } },
-  "apply": { "type": "sequence", "apps": [
-    { "type": "roll-check", "check": "gold-ring-test" },
-    { "type": "discard-target-item" }
-  ] } }
+  "apply": { "type": "enqueue-gold-ring-test" } }
 ```
 
 ```json
