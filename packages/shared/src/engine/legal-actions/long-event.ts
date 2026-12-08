@@ -33,6 +33,7 @@ import type { WithdrawAgentEffect } from '../../types/effects.js';
 import { findMoveEffectByShape } from '../reducer-move.js';
 import { characterEntries, companyMHPhaseOptionSpent, playerById, defById, getCardEffects, countCopiesInPlay, countCopiesDeclaredInChain, altShortEventReshuffleEffect, playerHasReshuffleMatch, findPlayConditionEffect, isCardNameInPlayForPlayer, collectTapDiscardInPlayTargets, itemsMatchingFilter, findCharacterCompany, hasCardEffect, findCardEffect } from '../reducer-utils.js';
 import { buildInPlayNames } from '../recompute-derived.js';
+import { viableAction, passAction } from './evaluated.js';
 
 /**
  * Computes the legal actions for the active player during the long-event phase.
@@ -53,7 +54,7 @@ export function longEventActions(state: GameState, playerId: PlayerId): Evaluate
 
   const actions: EvaluatedAction[] = [];
   const player = playerById(state, playerId);
-  if (!player) return [{ action: { type: 'pass', player: playerId }, viable: true }];
+  if (!player) return [passAction(playerId)];
 
   // Track which hand cards have been evaluated so we can mark the rest not-playable
   const evaluatedInstances = new Set<string>();
@@ -117,10 +118,7 @@ export function longEventActions(state: GameState, playerId: PlayerId): Evaluate
       }
 
       logDetail(`Resource long-event playable: ${def.name} (${cardInstanceId as string})`);
-      actions.push({
-        action: { type: 'play-long-event', player: playerId, cardInstanceId },
-        viable: true,
-      });
+      actions.push(viableAction({ type: 'play-long-event', player: playerId, cardInstanceId }));
     }
   }
 
@@ -157,7 +155,7 @@ export function longEventActions(state: GameState, playerId: PlayerId): Evaluate
   // Rule 2.1.1: resource player may activate any-phase grant-actions (e.g. Cram untap-bearer)
   actions.push(...grantedActionActivations(state, playerId, 'anyPhase'));
 
-  actions.push({ action: { type: 'pass', player: playerId }, viable: true });
+  actions.push(passAction(playerId));
   const playableCount = actions.filter(a => a.viable).length - 1; // exclude pass
   logDetail(`Long-event phase: ${playableCount} playable events + pass, ${actions.length - playableCount - 1} not playable`);
   return actions;
@@ -262,10 +260,7 @@ export function heroResourceShortEventActions(
         continue;
       }
       logDetail(`${def.name}: playable as alternative short-event (reshuffle from discard)`);
-      actions.push({
-        action: { type: 'play-short-event', player: playerId, cardInstanceId },
-        viable: true,
-      });
+      actions.push(viableAction({ type: 'play-short-event', player: playerId, cardInstanceId }));
       continue;
     }
 
@@ -443,10 +438,7 @@ export function heroResourceShortEventActions(
         continue;
       }
       logDetail(`Resource short-event "${def.name}" playable — caller meets end-of-game conditions`);
-      actions.push({
-        action: { type: 'play-short-event', player: playerId, cardInstanceId },
-        viable: true,
-      });
+      actions.push(viableAction({ type: 'play-short-event', player: playerId, cardInstanceId }));
       continue;
     }
 
@@ -524,59 +516,47 @@ export function heroResourceShortEventActions(
         }
         for (const itemId of itemIds) {
           logDetail(`Resource short-event playable (sage ${String(sageId)}, item ${String(itemId)}): ${def.name}`);
-          actions.push({
-            action: {
-              type: 'play-short-event',
-              player: playerId,
-              cardInstanceId,
-              targetScoutInstanceId: sageId,
-              targetItemInstanceId: itemId,
-            },
-            viable: true,
-          });
+          actions.push(viableAction({
+            type: 'play-short-event',
+            player: playerId,
+            cardInstanceId,
+            targetScoutInstanceId: sageId,
+            targetItemInstanceId: itemId,
+          }));
         }
       } else if (discardTargetIds) {
         for (const discardId of discardTargetIds) {
           logDetail(`Resource short-event playable (sage ${String(sageId)}, discard ${String(discardId)}): ${def.name}`);
-          actions.push({
-            action: {
-              type: 'play-short-event',
-              player: playerId,
-              cardInstanceId,
-              ...(sageId ? { targetScoutInstanceId: sageId } : {}),
-              discardTargetInstanceId: discardId,
-            },
-            viable: true,
-          });
+          actions.push(viableAction({
+            type: 'play-short-event',
+            player: playerId,
+            cardInstanceId,
+            ...(sageId ? { targetScoutInstanceId: sageId } : {}),
+            discardTargetInstanceId: discardId,
+          }));
         }
       } else if (regionTransformTargets) {
         for (const { regionName, newRegionType } of regionTransformTargets) {
           logDetail(`Resource short-event playable (sage ${String(sageId)}, region ${regionName} → ${newRegionType}): ${def.name}`);
-          actions.push({
-            action: {
-              type: 'play-short-event',
-              player: playerId,
-              cardInstanceId,
-              ...(sageId ? { targetScoutInstanceId: sageId } : {}),
-              targetRegionName: regionName,
-              newRegionType,
-            },
-            viable: true,
-          });
+          actions.push(viableAction({
+            type: 'play-short-event',
+            player: playerId,
+            cardInstanceId,
+            ...(sageId ? { targetScoutInstanceId: sageId } : {}),
+            targetRegionName: regionName,
+            newRegionType,
+          }));
         }
       } else if (siteUntapTargets) {
         for (const { siteInstanceId, siteName } of siteUntapTargets) {
           logDetail(`Resource short-event playable (sage ${String(sageId)}, untap site ${siteName}): ${def.name}`);
-          actions.push({
-            action: {
-              type: 'play-short-event',
-              player: playerId,
-              cardInstanceId,
-              ...(sageId ? { targetScoutInstanceId: sageId } : {}),
-              targetSiteInstanceId: siteInstanceId,
-            },
-            viable: true,
-          });
+          actions.push(viableAction({
+            type: 'play-short-event',
+            player: playerId,
+            cardInstanceId,
+            ...(sageId ? { targetScoutInstanceId: sageId } : {}),
+            targetSiteInstanceId: siteInstanceId,
+          }));
         }
       } else if (itemUntapEffect && sageId) {
         const itemTargets = collectItemUntapTargets(state, player, sageId, itemUntapEffect);
@@ -586,28 +566,22 @@ export function heroResourceShortEventActions(
         }
         for (const { itemInstanceId, itemName } of itemTargets) {
           logDetail(`Resource short-event playable (sage ${String(sageId)}, untap item ${itemName}): ${def.name}`);
-          actions.push({
-            action: {
-              type: 'play-short-event',
-              player: playerId,
-              cardInstanceId,
-              targetScoutInstanceId: sageId,
-              targetItemInstanceId: itemInstanceId,
-            },
-            viable: true,
-          });
-        }
-      } else {
-        logDetail(`Resource short-event playable${sageId ? ` (target ${String(sageId)})` : ''}: ${def.name}`);
-        actions.push({
-          action: {
+          actions.push(viableAction({
             type: 'play-short-event',
             player: playerId,
             cardInstanceId,
-            ...(sageId ? { targetScoutInstanceId: sageId } : {}),
-          },
-          viable: true,
-        });
+            targetScoutInstanceId: sageId,
+            targetItemInstanceId: itemInstanceId,
+          }));
+        }
+      } else {
+        logDetail(`Resource short-event playable${sageId ? ` (target ${String(sageId)})` : ''}: ${def.name}`);
+        actions.push(viableAction({
+          type: 'play-short-event',
+          player: playerId,
+          cardInstanceId,
+          ...(sageId ? { targetScoutInstanceId: sageId } : {}),
+        }));
       }
     };
 
@@ -673,16 +647,13 @@ export function heroResourceShortEventActions(
             const itemDef = defById(state, item.definitionId);
             if (itemDef && 'subtype' in itemDef && (itemDef as { subtype?: string }).subtype === 'gold-ring') {
               logDetail(`${def.name} playable on ${sageId as string} (ring ${item.instanceId as string})`);
-              actions.push({
-                action: {
-                  type: 'play-short-event',
-                  player: playerId,
-                  cardInstanceId,
-                  targetCharacterId: sageId,
-                  targetGoldRingInstanceId: item.instanceId,
-                },
-                viable: true,
-              });
+              actions.push(viableAction({
+                type: 'play-short-event',
+                player: playerId,
+                cardInstanceId,
+                targetCharacterId: sageId,
+                targetGoldRingInstanceId: item.instanceId,
+              }));
               offeredRings.add(item.instanceId);
             }
           }
@@ -730,10 +701,7 @@ export function heroResourceShortEventActions(
           actions.push(notPlayable(playerId, cardInstanceId, `${def.name} cannot be played on this company`));
         } else {
           logDetail(`Resource short-event playable on company ${targetCompany.id as string}: ${def.name}`);
-          actions.push({
-            action: { type: 'play-short-event', player: playerId, cardInstanceId, targetCompanyId: targetCompany.id },
-            viable: true,
-          });
+          actions.push(viableAction({ type: 'play-short-event', player: playerId, cardInstanceId, targetCompanyId: targetCompany.id }));
         }
       }
     } else {
@@ -770,16 +738,13 @@ function playOptionActionsForShortEvent(
     const ctx = buildPlayOptionContext(state, char, player, currentPhase);
     if (options.length === 0) {
       logDetail(`${def.name} playable on ${targetId as string} (no options)`);
-      actions.push({
-        action: {
-          type: 'play-short-event',
-          player: playerId,
-          cardInstanceId,
-          targetCharacterId: targetId,
-          ...(hasTapCost ? { targetScoutInstanceId: targetId } : {}),
-        },
-        viable: true,
-      });
+      actions.push(viableAction({
+        type: 'play-short-event',
+        player: playerId,
+        cardInstanceId,
+        targetCharacterId: targetId,
+        ...(hasTapCost ? { targetScoutInstanceId: targetId } : {}),
+      }));
     } else {
       for (const opt of options) {
         if (opt.when && !matchesCondition(opt.when, ctx)) continue;
@@ -788,17 +753,14 @@ function playOptionActionsForShortEvent(
           continue;
         }
         logDetail(`${def.name} playable on ${targetId as string}: option "${opt.id}"`);
-        actions.push({
-          action: {
-            type: 'play-short-event',
-            player: playerId,
-            cardInstanceId,
-            targetCharacterId: targetId,
-            optionId: opt.id,
-            ...(hasTapCost ? { targetScoutInstanceId: targetId } : {}),
-          },
-          viable: true,
-        });
+        actions.push(viableAction({
+          type: 'play-short-event',
+          player: playerId,
+          cardInstanceId,
+          targetCharacterId: targetId,
+          optionId: opt.id,
+          ...(hasTapCost ? { targetScoutInstanceId: targetId } : {}),
+        }));
       }
     }
   }

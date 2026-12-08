@@ -32,6 +32,7 @@ import { findEnvironmentTargets } from '../environment-targets.js';
 import { cardTargetsSetAside } from '../set-aside.js';
 import { grantedAction } from './granted-action-emit.js';
 import { factionInfluenceRollPreview } from './pending.js';
+import { viableAction } from './evaluated.js';
 
 /**
  * Returns the legal actions available to the given player while a chain
@@ -125,11 +126,11 @@ export function chainActions(state: GameState, playerId: PlayerId): EvaluatedAct
   }
 
   // The priority player can always pass
-  const passAction: PassChainPriorityAction = {
+  const passPriority: PassChainPriorityAction = {
     type: 'pass-chain-priority',
     player: playerId,
   };
-  actions.push({ action: passAction, viable: true });
+  actions.push(viableAction(passPriority));
 
   logDetail(`Chain declaring: player ${playerId as string} has ${actions.length} action(s) (pass${actions.length > 1 ? ' + responses' : ' only'})`);
 
@@ -281,15 +282,12 @@ function playShortEventChainActions(state: GameState, playerId: PlayerId): Evalu
     for (const target of envTargets) {
       const targetDef = state.cardPool[target.definitionId as CardDefinitionId];
       logDetail(`Chain response: ${def.name} can cancel ${targetDef?.name ?? target.definitionId}`);
-      actions.push({
-        action: {
-          type: 'play-short-event',
-          player: playerId,
-          cardInstanceId,
-          targetInstanceId: target.instanceId,
-        },
-        viable: true,
-      });
+      actions.push(viableAction({
+        type: 'play-short-event',
+        player: playerId,
+        cardInstanceId,
+        targetInstanceId: target.instanceId,
+      }));
     }
   }
 
@@ -372,15 +370,12 @@ function playSkillCancelChainActions(state: GameState, playerId: PlayerId): Eval
       }
 
       logDetail(`Chain response: ${hazDef.name} can cancel ${targetDef?.name ?? card.definitionId}${requiredSkill != null ? ` (requires ${requiredSkill})` : ''}`);
-      actions.push({
-        action: {
-          type: 'play-short-event',
-          player: playerId,
-          cardInstanceId: handCard.instanceId,
-          targetInstanceId: card.instanceId,
-        },
-        viable: true,
-      });
+      actions.push(viableAction({
+        type: 'play-short-event',
+        player: playerId,
+        cardInstanceId: handCard.instanceId,
+        targetInstanceId: card.instanceId,
+      }));
     }
   }
 
@@ -447,15 +442,12 @@ function playReturnChainEntryCardActions(state: GameState, playerId: PlayerId): 
       }
 
       logDetail(`Chain response: ${hazDef.name} can return ${targetDef?.name ?? card.definitionId} to hand`);
-      actions.push({
-        action: {
-          type: 'play-short-event',
-          player: playerId,
-          cardInstanceId: handCard.instanceId,
-          targetInstanceId: card.instanceId,
-        },
-        viable: true,
-      });
+      actions.push(viableAction({
+        type: 'play-short-event',
+        player: playerId,
+        cardInstanceId: handCard.instanceId,
+        targetInstanceId: card.instanceId,
+      }));
     }
   }
 
@@ -512,15 +504,12 @@ function cancelReturnToOriginChainActions(state: GameState, playerId: PlayerId):
       }
       for (const entry of returnEntries) {
         logDetail(`cancel-chain-return-to-origin: ${allyName} can cancel "${entry.defName}"`);
-        actions.push({
-          action: {
-            type: 'cancel-return-to-origin',
-            player: playerId,
-            allyInstanceId: ally.instanceId,
-            targetInstanceId: entry.instanceId,
-          },
-          viable: true,
-        });
+        actions.push(viableAction({
+          type: 'cancel-return-to-origin',
+          player: playerId,
+          allyInstanceId: ally.instanceId,
+          targetInstanceId: entry.instanceId,
+        }));
       }
     }
   }
@@ -575,15 +564,12 @@ function cancelHazardEventChainActions(state: GameState, playerId: PlayerId): Ev
       ?? (source.definitionId as string);
     for (const target of targets) {
       logDetail(`cancel-hazard-event: ${sourceName} may be discarded to cancel "${target.name}"`);
-      actions.push({
-        action: {
-          type: 'cancel-hazard-event',
-          player: playerId,
-          cardInstanceId: source.instanceId,
-          targetInstanceId: target.instanceId,
-        },
-        viable: true,
-      });
+      actions.push(viableAction({
+        type: 'cancel-hazard-event',
+        player: playerId,
+        cardInstanceId: source.instanceId,
+        targetInstanceId: target.instanceId,
+      }));
     }
   }
   return actions;
@@ -636,15 +622,12 @@ function counterCancelAttackChainActions(state: GameState, playerId: PlayerId): 
     if (!hasCardEffect(def, 'cancel-chain-attack-cancel')) continue;
     for (const targetInstanceId of cancelEntries) {
       logDetail(`counter-cancel-attack: ${def?.name ?? (handCard.definitionId as string)} can negate an opponent's cancel-attack on the chain`);
-      actions.push({
-        action: {
-          type: 'counter-cancel-attack',
-          player: playerId,
-          cardInstanceId: handCard.instanceId,
-          targetInstanceId,
-        },
-        viable: true,
-      });
+      actions.push(viableAction({
+        type: 'counter-cancel-attack',
+        player: playerId,
+        cardInstanceId: handCard.instanceId,
+        targetInstanceId,
+      }));
     }
   }
   return actions;
@@ -742,10 +725,7 @@ function counterCancelRollChainActions(state: GameState, playerId: PlayerId): Ev
     }
     for (const targetInstanceId of cancelEntries) {
       logDetail(`counter-cancel-roll: ${def?.name ?? (c.definitionId as string)} may counter cancel entry ${targetInstanceId as string}`);
-      actions.push({
-        action: { type: 'counter-cancel-roll', player: playerId, cardInstanceId: c.instanceId, targetInstanceId },
-        viable: true,
-      });
+      actions.push(viableAction({ type: 'counter-cancel-roll', player: playerId, cardInstanceId: c.instanceId, targetInstanceId }));
     }
   }
   return actions;
@@ -822,26 +802,20 @@ function onGuardRevealChainActions(state: GameState, playerId: PlayerId): Evalua
     if (isCharTargeting) {
       for (const charId of company.characters) {
         logDetail(`Chain on-guard reveal: "${def.name}" targeting ${charId as string}`);
-        actions.push({
-          action: {
-            type: 'reveal-on-guard',
-            player: playerId,
-            cardInstanceId: ogCard.instanceId,
-            targetCharacterId: charId,
-          },
-          viable: true,
-        });
-      }
-    } else {
-      logDetail(`Chain on-guard reveal: "${def.name}" eligible`);
-      actions.push({
-        action: {
+        actions.push(viableAction({
           type: 'reveal-on-guard',
           player: playerId,
           cardInstanceId: ogCard.instanceId,
-        },
-        viable: true,
-      });
+          targetCharacterId: charId,
+        }));
+      }
+    } else {
+      logDetail(`Chain on-guard reveal: "${def.name}" eligible`);
+      actions.push(viableAction({
+        type: 'reveal-on-guard',
+        player: playerId,
+        cardInstanceId: ogCard.instanceId,
+      }));
     }
   }
 
