@@ -11,11 +11,10 @@
  * derive from the agent's seeded stream, keeping games reproducible.
  */
 
-import type { CardDefinition } from '@meccg/shared';
 import type { Agent, AgentContext, AgentDecision } from '../types.js';
 import { loadBcWeights, runBcSelfTest, bcForward } from './bc-agent.js';
-import { buildCardVocab, featurizeState, featurizeActions } from '../features/index.js';
-import type { CardVocab } from '../features/index.js';
+import { assertSelfTest, createVocabGuard, argmaxViable } from './nn-runtime.js';
+import { featurizeState, featurizeActions } from '../features/index.js';
 import { searchBestAction } from '../search/puct.js';
 import { loadWinProbModel } from '../ai/h2/core/winprob.js';
 import type { LoadedDeck } from '../decks.js';
@@ -42,25 +41,15 @@ export interface SearchAgentOptions {
 /** Creates the search agent from a weights file. */
 export function createSearchAgent(weightsPath: string, options: SearchAgentOptions): Agent {
   const model = loadBcWeights(weightsPath);
-  const selfTestError = runBcSelfTest(model);
-  if (!(selfTestError <= 2e-4)) {
-    throw new Error(`search agent weights self-test failed: deviation ${selfTestError}`);
-  }
-  let vocab: CardVocab | null = null;
-  let cachedPool: Readonly<Record<string, CardDefinition>> | null = null;
+  assertSelfTest('search agent weights', runBcSelfTest(model));
+  const vocabFor = createVocabGuard(model.vocabHash);
 
   return {
     // The leaf evaluator is part of the agent's identity: a gate that cannot
     // tell `search` from `search-h2` in its own output is not a comparison.
     name: `search${options.winProbWeight ? '-h2' : ''}@${options.sims ?? 192}`,
     chooseAction(context: AgentContext): AgentDecision {
-      if (vocab === null || cachedPool !== context.cardPool) {
-        vocab = buildCardVocab(context.cardPool);
-        cachedPool = context.cardPool;
-        if (vocab.hash !== model.vocabHash) {
-          throw new Error(`card vocabulary mismatch: weights ${model.vocabHash}, pool ${vocab.hash}`);
-        }
-      }
+      const vocab = vocabFor(context.cardPool);
 
       const result = context.legalActions.length > 1
         ? searchBestAction(context.view, {
@@ -87,12 +76,7 @@ export function createSearchAgent(weightsPath: string, options: SearchAgentOptio
       const state = featurizeState(context.view, context.cardPool, vocab);
       const actions = featurizeActions(context.view, context.cardPool, vocab);
       const output = bcForward(model, state, actions);
-      let bestIndex = -1;
-      output.probs.forEach((prob, i) => {
-        if (context.view.legalActions[i].viable && (bestIndex === -1 || prob > output.probs[bestIndex])) {
-          bestIndex = i;
-        }
-      });
+      const bestIndex = argmaxViable(output.probs, context.view.legalActions);
       if (bestIndex === -1) {
         return { action: context.legalActions[0], note: 'search: fallback took first legal action' };
       }
