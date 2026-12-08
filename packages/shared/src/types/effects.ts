@@ -3099,8 +3099,23 @@ export interface AddConstraintAction extends TriggeredActionBase {
    * somewhere other than a Border-hold. Omit for an unconditional grant.
    * Also gates an `end-of-mh-heal-and-untap` constraint (Healing of Nimrodel
    * dm-135: "If the company moves to another Haven") the same way.
+   * Also gates an `only-creatures-keyed-to-site` constraint (Down Down to
+   * Goblin-town le-181: "If the company moves to a Ruins & Lairs"), checked
+   * whenever hazard plays are computed.
    */
   readonly requiresDestinationSiteType?: string;
+  /**
+   * For an `only-creatures-keyed-to-site` constraint: the restriction only
+   * applies while the target company's resolved site path has between one and
+   * this many regions (Elf-path td-111: "only has one or two regions" → 2).
+   */
+  readonly maxPathRegions?: number;
+  /**
+   * For an `only-creatures-keyed-to-site` constraint: the restriction only
+   * applies while the target company's resolved site path contains none of
+   * these region types (Elf-path td-111: `["dark", "shadow"]`).
+   */
+  readonly excludePathRegionTypes?: readonly RegionType[];
   /**
    * For a `haven-return-option` constraint (Ancient Stair dm-115): only offer
    * the end-of-turn return option when the target company's site at end of
@@ -4539,29 +4554,6 @@ export interface FleeFromStrikeEffect extends EffectBase {
  */
 export interface SacrificeOfFormEffect extends EffectBase {
   readonly type: 'sacrifice-of-form';
-}
-
-/**
- * On-play roll that untaps the target character's company's current site.
- *
- * Carried by a resource permanent-event played on a character at a site. When
- * the card enters play (`resolvePermanentEvent`), a generic {@link
- * PendingResolution} `dice-check` is enqueued: the card player rolls 2d6, adds
- * the target character's effective mind, plus {@link wizardBonus} when the
- * character is a Wizard. If the modified total is strictly greater than {@link
- * threshold}, the `untap-site` onPass verb untaps the site the character's
- * company occupies. The roll surfaces as its own explicit `resolve-dice-check`
- * action so the die roll is a distinct, replayable step.
- *
- * Used by Fireworks (dm-130): "Make a roll and add the mind of the sage (+10 if
- * a Wizard) — if the result is greater than 12, the site untaps."
- */
-export interface RollUntapSiteEffect extends EffectBase {
-  readonly type: 'roll-untap-site';
-  /** The modified 2d6 total must be strictly greater than this to untap the site. */
-  readonly threshold: number;
-  /** Bonus added to the roll when the target character is a Wizard. */
-  readonly wizardBonus: number;
 }
 
 /**
@@ -6171,37 +6163,57 @@ export interface AutoAttackStrikeHalvingEffect extends EffectBase {
 }
 
 /**
- * A resource short-event that lets the player untap one currently-tapped
- * site in play, chosen at play time from every company's `currentSite`
- * matching {@link filter}. The sibling of {@link RegionTransformEffect} for a
- * one-shot site-state change rather than a permanent region retype — nothing
- * is installed, the site instance simply flips back to `Untapped`.
+ * Untap one chosen tapped site or item. Shared by three cards:
  *
- * Combined with a `play-target` tap-cost effect naming the sage who pays the
- * ritual's cost, exactly like `region-transform`. Resolved as a top-level
- * effect when the carrying short-event resolves on the chain of effects (CoE
- * 9.4/9.5): `handlePlayResourceShortEvent` (`reducer-events.ts`) pushes the
- * chosen site instance onto the chain entry payload (`siteUntapInstanceId`);
- * on un-negated resolution `applyShortEventSiteUntap`
- * (`short-event-discard.ts`) untaps the site and enqueues the sage's
- * follow-up corruption check (rule 7.4: skipped when the tap-cost payer is
- * an ally).
+ * - **Short-event site mode** (`target: "site"`, no {@link roll}) — Look More
+ *   Closely Later (td-128): "Tap a sage to untap a site at which Information
+ *   is playable. Sage makes a corruption check." The site is chosen at play
+ *   time from every company's (either player's) tapped `currentSite`
+ *   matching {@link filter} (evaluated via `buildSiteFilterContext`).
+ * - **Short-event item mode** (`target: "item"`) — Wielded Twice (td-167):
+ *   "Tap a sage to untap an item in his company. Sage makes a corruption
+ *   check." The item is chosen at play time from the tapped items borne in
+ *   the tapping sage's own company whose definition matches {@link filter}
+ *   (evaluated via `matchesDefinition`).
+ * - **Permanent-event roll mode** (`target: "site"` with {@link roll}) —
+ *   Fireworks (dm-130): "Make a roll and add the mind of the sage (+10 if a
+ *   Wizard) — if the result is greater than 12, the site untaps." When the
+ *   card enters play a `dice-check` pending resolution is enqueued whose
+ *   `untap-site` onPass verb untaps the target character's company's site.
  *
- * Used by: *Look More Closely Later* (td-128) — "Tap a sage to untap a site
- * at which Information is playable. Sage makes a corruption check."
+ * In the short-event modes the effect pairs with a `play-target` tap-cost
+ * naming the sage. The event rides the chain of effects (CoE 9.4/9.5):
+ * `handlePlayResourceShortEvent` (`reducer-events.ts`) pushes the chosen
+ * instance onto the chain payload (`untapTargetInstanceId`); on un-negated
+ * resolution `applyShortEventUntapTarget` (`short-event-discard.ts`) untaps
+ * it and enqueues the sage's follow-up corruption check (rule 7.4: skipped
+ * when the tap-cost payer is an ally).
  */
-export interface SiteUntapEffect extends EffectBase {
-  readonly type: 'site-untap';
+export interface UntapTargetEffect extends EffectBase {
+  readonly type: 'untap-target';
+  /** What the effect untaps. */
+  readonly target: 'site' | 'item';
   /**
-   * Condition evaluated against the site's {@link buildSiteFilterContext}
-   * fields (e.g. `{ "playableResources": { "$includes": "information" } }`).
-   * A site qualifies only while its `currentSite.status` is `Tapped`
-   * (untapping an already-untapped site is not offered) AND this filter
-   * (when present) matches.
+   * Optional condition a candidate must match (site: its site filter
+   * context; item: its card definition). Only currently-`Tapped` candidates
+   * are ever offered.
    */
   readonly filter?: Condition;
   /** Modifier applied to the sage's follow-up corruption check (default 0). */
   readonly corruptionCheck?: { readonly modifier: number };
+  /**
+   * When present, the untap is not automatic: the card player rolls 2d6 and
+   * the target untaps only when the modified total is strictly greater than
+   * `threshold`.
+   */
+  readonly roll?: {
+    /** The modified 2d6 total must be strictly greater than this. */
+    readonly threshold: number;
+    /** Add the target character's effective mind to the roll. */
+    readonly addMind?: boolean;
+    /** Extra bonus added when the target character is of the given race. */
+    readonly bonus?: { readonly race: Race; readonly value: number };
+  };
 }
 
 /**
@@ -6232,42 +6244,6 @@ export interface RollPlayAllyEffect extends EffectBase {
   readonly threshold: number;
   /** When `true`, playing an ally taps the company's site. */
   readonly tapSite?: boolean;
-}
-
-/**
- * A resource short-event that lets the player untap one currently-tapped
- * item borne by a character in the tapping sage's **own company**, chosen at
- * play time (Wielded Twice, td-167). The company-scoped sibling of
- * {@link SiteUntapEffect} — instead of scanning every company on the map for
- * a matching site, this scans only the characters of the sage's own company
- * for a `Tapped` item.
- *
- * Combined with a `play-target` tap-cost effect naming the sage who pays the
- * ritual's cost, exactly like `site-untap`/`region-transform`. Resolved as a
- * top-level effect when the carrying short-event resolves on the chain of
- * effects (CoE 9.4/9.5): `handlePlayResourceShortEvent` (`reducer-events.ts`)
- * pushes the chosen item instance onto the chain entry payload
- * (`itemUntapInstanceId`); on un-negated resolution `applyShortEventItemUntap`
- * (`short-event-discard.ts`) untaps the item and enqueues the sage's
- * follow-up corruption check (rule 7.4: skipped when the tap-cost payer is
- * an ally).
- *
- * Used by: *Wielded Twice* (td-167) — "Sage only. Ritual. Tap a sage to
- * untap an item in his company. Sage makes a corruption check."
- */
-export interface ItemUntapEffect extends EffectBase {
-  readonly type: 'item-untap';
-  /**
-   * Optional condition evaluated against the item's card definition (via
-   * {@link matchesDefinition}) — e.g. `{ "subtype": "major" }`. An item
-   * qualifies only while its instance `status` is `Tapped` (untapping an
-   * already-untapped item is not offered) AND this filter (when present)
-   * matches. Omitted entirely by Wielded Twice, which imposes no restriction
-   * beyond "an item in his company".
-   */
-  readonly filter?: Condition;
-  /** Modifier applied to the sage's follow-up corruption check (default 0). */
-  readonly corruptionCheck?: { readonly modifier: number };
 }
 
 /**
@@ -11253,7 +11229,6 @@ export type CardEffect =
   | ProtectFromStrikeAssignmentEffect
   | FleeFromStrikeEffect
   | SacrificeOfFormEffect
-  | RollUntapSiteEffect
   | UntapMindRollEffect
   | SkipNextUntapOnPlayEffect
   | ReturnToHandEffect
@@ -11282,9 +11257,8 @@ export type CardEffect =
   | RegionTransformEffect
   | SiteTransformEffect
   | AutoAttackStrikeHalvingEffect
-  | SiteUntapEffect
+  | UntapTargetEffect
   | RollPlayAllyEffect
-  | ItemUntapEffect
   | ItemPlayCorruptionCheckEffect
   | AgentAttackBoostEffect
   | TapAtSiteEffect

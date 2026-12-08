@@ -37,7 +37,7 @@ import { handleGrantActionApply } from './grant-action-apply.js';
 import { resolveInstanceId, ownerOf } from '../types/state.js';
 import { shuffle } from '../rng.js';
 import { buildInPlayNames } from './recompute-derived.js';
-import { sweepExpired, enqueueResolution, removeConstraint, enqueueCorruptionCheck, characterPossessions, addConstraint, companyStoresAsDarkhaven } from './pending.js';
+import { sweepExpired, enqueueResolution, removeConstraint, enqueueCorruptionCheck, characterPossessions, addConstraint, companyStoresAsDarkhaven, matchingCheckModifiers } from './pending.js';
 import { resolveEffective, getEffectiveSiteType, siteAutoAttacksForcedDetainment, siteAttacksCanceled } from './effective.js';
 import { parseConstraintScope, buildConstraintKind } from './constraint-kind.js';
 import { getActiveAutoAttacks, isReduceAttacksToOneInPlay, consumePendingAttackModifier, installPendingAttackModifier } from './manifestations.js';
@@ -4235,15 +4235,10 @@ export function resolveInfluenceAttemptRoll(
 
     // One-shot check-modifier constraints for influence (e.g. Muster): consume after use
     const consumedConstraintIds: string[] = [];
-    for (const constraint of state.activeConstraints) {
-      if (constraint.kind.type !== 'check-modifier') continue;
-      if (constraint.kind.check !== 'influence') continue;
-      if (constraint.target.kind !== 'character') continue;
-      if (constraint.target.characterId !== charId) continue;
-      // A constraint that opted into a specific influence flavour via `when`
-      // (e.g. Mine or No One's ba-68 → opponent-influence only) is left for that
-      // path; only consume it here if its condition matches this faction check.
-      if (constraint.kind.when && !matchesContext(constraint.kind.when, resolverCtx)) continue;
+    // A constraint that opted into a specific influence flavour via `when`
+    // (e.g. Mine or No One's ba-68 → opponent-influence only) is left for that
+    // path; only consume it here if its condition matches this faction check.
+    for (const constraint of matchingCheckModifiers(state, 'influence', { characterId: charId, ctx: resolverCtx })) {
       const boostSourceName = defById(state, constraint.sourceDefinitionId)?.name;
       if (boostSourceName && blockedBoostCardNames.has(boostSourceName)) {
         // "cannot be done with <named card>": the boost is suppressed (still consumed).
@@ -4289,11 +4284,7 @@ export function resolveInfluenceAttemptRoll(
     // ba-78: "+2 to all influence attempts this turn by any of your
     // characters"): applied to every influence check by any character of the
     // targeted player, and NOT consumed (persist for the constraint's scope).
-    for (const constraint of nullifyMods ? [] : state.activeConstraints) {
-      if (constraint.kind.type !== 'check-modifier') continue;
-      if (constraint.kind.check !== 'influence') continue;
-      if (constraint.target.kind !== 'player') continue;
-      if (constraint.target.playerId !== player.id) continue;
+    for (const constraint of nullifyMods ? [] : matchingCheckModifiers(state, 'influence', { playerId: player.id })) {
       modifier += constraint.kind.value;
       logDetail(`Influence player-wide constraint ${formatSignedNumber(constraint.kind.value)} from ${constraint.sourceDefinitionId as string}`);
     }
@@ -4317,11 +4308,7 @@ export function resolveInfluenceAttemptRoll(
       logDetail(`Faction-influence-restriction at ${siteRegionName}: ${formatSignedNumber(restrictionModifier)}`);
     }
 
-    for (const constraint of nullifyMods ? [] : state.activeConstraints) {
-      if (constraint.kind.type !== 'check-modifier') continue;
-      if (constraint.kind.check !== 'influence') continue;
-      if (constraint.target.kind !== 'player') continue;
-      if (constraint.target.playerId !== player.id) continue;
+    for (const constraint of nullifyMods ? [] : matchingCheckModifiers(state, 'influence', { playerId: player.id })) {
       modifier += constraint.kind.value;
       logDetail(`Influence player-wide constraint ${formatSignedNumber(constraint.kind.value)} from ${constraint.sourceDefinitionId as string}`);
     }
@@ -4814,12 +4801,8 @@ function handleOpponentInfluenceAttempt(
   // race so the booster can gate on the printed target list.
   let boostModifier = 0;
   const consumedBoostIds: string[] = [];
-  for (const constraint of state.activeConstraints) {
-    if (constraint.kind.type !== 'check-modifier') continue;
-    if (constraint.kind.check !== 'influence') continue;
-    if (constraint.target.kind !== 'character' || constraint.target.characterId !== charId) continue;
+  for (const constraint of matchingCheckModifiers(state, 'influence', { characterId: charId, ctx: oppInfluenceCtx })) {
     if (!constraint.kind.when) continue; // no `when` → faction-influence booster, not for this path
-    if (!matchesContext(constraint.kind.when, oppInfluenceCtx)) continue;
     // Under a le-150 nullification the boost is still spent on this attempt,
     // but contributes nothing.
     if (!nullifyMods) boostModifier += constraint.kind.value;
