@@ -36,13 +36,15 @@ import {
   buildTestState, buildSitePhaseState, resetMint,
   findCharInstanceId, viablePlayCharacterActions,
   getCharacter, viableActions, dispatch,
-  CardStatus, Phase,
+  CardStatus, Phase, lockCharacterUntap,
 } from '../test-helpers.js';
 import { computeLegalActions } from '../../index.js';
 import type { CardDefinitionId, InfluenceAttemptAction, ActivateGrantedAction } from '../../index.js';
 import type { CorruptionCheckAction } from '../../types/actions-universal.js';
 
 const ARKENSTONE = 'tw-341' as CardDefinitionId;
+const REFORGING = 'tw-314' as CardDefinitionId; // "may not untap until this card is stored"
+const FIREWORKS = 'dm-130' as CardDefinitionId; // "the next time he would untap, he stays tapped"
 
 describe('The Arkenstone (tw-341)', () => {
   beforeEach(() => resetMint());
@@ -211,6 +213,17 @@ describe('The Arkenstone (tw-341)', () => {
       .map(ea => ea.action as ActivateGrantedAction)
       .filter(a => a.actionId === 'untap-company-dwarf');
     expect(grants.length).toBe(0);
+  });
+
+  test('untap-company-dwarf is NOT offered for a tapped Dwarf whose untap is locked (Reforging, Fireworks)', () => {
+    for (const [lockDef, lock] of [[REFORGING, 'bearer-cannot-untap'], [FIREWORKS, 'skip-next-untap']] as const) {
+      resetMint();
+      const state = lockCharacterUntap(buildCompanyState({ defId: GIMLI, status: CardStatus.Tapped }), RESOURCE_PLAYER, GIMLI, lockDef, lock);
+      const grants = viableActions(state, PLAYER_1, 'activate-granted-action')
+        .map(ea => ea.action as ActivateGrantedAction)
+        .filter(a => a.actionId === 'untap-company-dwarf');
+      expect(grants.length).toBe(0);
+    }
   });
 
   test('untap-company-dwarf is NOT offered for a tapped non-dwarf company-mate (Legolas)', () => {
