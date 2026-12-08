@@ -34,13 +34,7 @@
           "type": "set-company-special-movement",
           "specialMovement": "gwaihir",
           "destinationFilter": {
-            "$not": {
-              "$or": [
-                { "site.regionType": { "$in": ["shadow", "dark"] } },
-                { "site.keywords": { "$includes": "under-deeps" } },
-                { "origin.keywords": { "$includes": "under-deeps" } }
-              ]
-            }
+            "$not": { "site.regionType": { "$in": ["shadow", "dark"] } }
           }
         }
       }
@@ -2677,13 +2671,7 @@
           "type": "set-company-special-movement",
           "specialMovement": "eagle-mounts",
           "destinationFilter": {
-            "$not": {
-              "$or": [
-                { "site.siteType": { "$in": ["shadow-hold", "dark-hold"] } },
-                { "site.keywords": { "$includes": "under-deeps" } },
-                { "origin.keywords": { "$includes": "under-deeps" } }
-              ]
-            }
+            "$not": { "site.siteType": { "$in": ["shadow-hold", "dark-hold"] } }
           }
         },
         "target": "target-company"

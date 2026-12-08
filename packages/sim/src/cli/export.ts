@@ -35,7 +35,7 @@ import {
   ACTION_FEATURE_WIDTH,
 } from '../features/index.js';
 import { parseCliArgs, numberFlag, resolveAgent, resolvePair, resolveDecks, stringFlag } from './common.js';
-import { sliceGames, runChildren } from './jobs.js';
+import { sliceGames, runChildren, runJobsEntry, mergeShards, sumChildCounts } from './jobs.js';
 
 const args = parseCliArgs(process.argv.slice(2));
 const games = numberFlag(args, 'games', 10);
@@ -53,16 +53,6 @@ const jobs = numberFlag(args, 'jobs', Number(process.env.SIM_JOBS ?? 1) || 1);
 const gameOffset = numberFlag(args, 'game-offset', 0);
 const noHeader = args.flags['no-header'] === true;
 const decks = resolveDecks(args);
-
-/** Appends one file to an open stream, resolving when fully flushed. */
-function appendFile(target: fs.WriteStream, path: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const source = fs.createReadStream(path);
-    source.on('error', reject);
-    source.on('end', resolve);
-    source.pipe(target, { end: false });
-  });
-}
 
 /** Parent mode: fan out to children, then merge shards in seed order. */
 async function runParent(): Promise<void> {
@@ -88,20 +78,9 @@ async function runParent(): Promise<void> {
     }
   }
 
-  const cardPool = loadCardPool();
-  const vocab = buildCardVocab(cardPool);
-  const out = fs.createWriteStream(outFile, { encoding: 'utf-8' });
-  out.write(JSON.stringify(headerRecord(vocab.size, vocab.hash)) + '\n');
-  for (const shardPath of shardPaths) {
-    await appendFile(out, shardPath);
-    fs.unlinkSync(shardPath);
-  }
-  await new Promise<void>((resolve, reject) => out.end((err?: Error | null) => (err ? reject(err) : resolve())));
-
-  const totalExamples = outputs.reduce((sum, output) => {
-    const match = /Wrote (\d+) examples/.exec(output);
-    return sum + (match ? Number(match[1]) : 0);
-  }, 0);
+  const vocab = buildCardVocab(loadCardPool());
+  await mergeShards(outFile, headerRecord(vocab.size, vocab.hash), shardPaths);
+  const totalExamples = sumChildCounts(outputs, /Wrote (\d+) examples/);
   const wallSec = (Date.now() - startedAt) / 1000;
   console.log(`\nWrote ${totalExamples} examples from ${games} games to ${outFile} in ${wallSec.toFixed(1)}s (${slices.length} jobs)`);
 }
@@ -222,11 +201,4 @@ function runSerial(): void {
   console.log(`\nWrote ${totalExamples} examples from ${games} games to ${outFile} in ${wallSec.toFixed(1)}s`);
 }
 
-if (jobs > 1) {
-  runParent().catch(err => {
-    console.error(err instanceof Error ? err.message : String(err));
-    process.exitCode = 1;
-  });
-} else {
-  runSerial();
-}
+runJobsEntry(jobs, runParent, runSerial, false);

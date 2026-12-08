@@ -42,7 +42,7 @@ import { cachedDeckLoader, listApprovedDecks } from '../decks.js';
 import { rotationPairs, deckPairForSeed } from '../deck-rotation.js';
 import { createRandomStream } from '../random-stream.js';
 import { parseCliArgs, numberFlag, stringFlag, resolveAgent } from './common.js';
-import { sliceGames, runChildren } from './jobs.js';
+import { sliceGames, runChildren, runJobsEntry, prefixedJson } from './jobs.js';
 import { calibrate, meanLeafProbability } from '../value-calibration.js';
 import type { CalibrationLeaf, CalibrationPosition } from '../value-calibration.js';
 
@@ -194,21 +194,8 @@ async function runParent(): Promise<void> {
     '--jobs', '1',
   ]));
   const rows: CalibrationPosition[] = [];
-  for (const output of outputs) {
-    const line = output.split('\n').find(l => l.startsWith('ROWS '));
-    if (line) rows.push(...(JSON.parse(line.slice('ROWS '.length)) as CalibrationPosition[]));
-  }
+  for (const output of outputs) rows.push(...prefixedJson<CalibrationPosition[]>(output, 'ROWS ') ?? []);
   report(rows);
 }
 
-if (require.main === module) {
-  if (jobs > 1) {
-    runParent().catch(err => {
-      console.error(err instanceof Error ? err.stack ?? err.message : String(err));
-      process.exitCode = 1;
-    });
-  } else {
-    runSerial();
-    process.exit(0);
-  }
-}
+if (require.main === module) runJobsEntry(jobs, runParent, runSerial);

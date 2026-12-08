@@ -65,7 +65,7 @@ import { cachedDeckLoader, listApprovedDecks } from '../decks.js';
 import { rotationPairs, deckPairForSeed } from '../deck-rotation.js';
 import { createRandomStream } from '../random-stream.js';
 import { parseCliArgs, numberFlag, stringFlag, resolveAgent } from './common.js';
-import { sliceGames, runChildren } from './jobs.js';
+import { sliceGames, runChildren, runJobsEntry, mergeShards, sumChildCounts } from './jobs.js';
 import { rootTargets, heuristicPrior, PRIOR_WIDTH, PRIOR_VERSION } from '../exit-data.js';
 
 const args = parseCliArgs(process.argv.slice(2));
@@ -243,28 +243,10 @@ async function runParent(): Promise<void> {
     '--no-header',
     '--jobs', '1',
   ]));
-  const vocab = buildCardVocab(loadCardPool());
-  const out = fs.openSync(outFile, 'w');
-  fs.writeSync(out, JSON.stringify(headerRecord(vocab)) + '\n');
-  for (const shard of shardPaths) {
-    fs.writeSync(out, fs.readFileSync(shard));
-    fs.unlinkSync(shard);
-  }
-  fs.closeSync(out);
-  const total = outputs.reduce((sum, o) => sum + Number(/Wrote (\d+) samples/.exec(o)?.[1] ?? 0), 0);
-  const valueTotal = outputs.reduce((sum, o) => sum + Number(/\(\+(\d+) value-only\)/.exec(o)?.[1] ?? 0), 0);
+  await mergeShards(outFile, headerRecord(buildCardVocab(loadCardPool())), shardPaths);
+  const total = sumChildCounts(outputs, /Wrote (\d+) samples/);
+  const valueTotal = sumChildCounts(outputs, /\(\+(\d+) value-only\)/);
   console.log(`Wrote ${total} samples (+${valueTotal} value-only) from ${games} games to ${outFile}`);
 }
 
-if (require.main === module) {
-  if (jobs > 1) {
-    runParent().catch(err => {
-      console.error(err instanceof Error ? err.stack ?? err.message : String(err));
-      process.exitCode = 1;
-    });
-  } else {
-    runSerial();
-    // Search agents may hold worker pools that keep the event loop alive.
-    process.exit(0);
-  }
-}
+if (require.main === module) runJobsEntry(jobs, runParent, runSerial);

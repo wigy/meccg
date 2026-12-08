@@ -888,31 +888,23 @@ function collectCompanyItemEffects(
     const companyChar = player.characters[companyCharId];
     if (!companyChar) continue;
     const active = pickActiveItemsForCharacter(state, companyChar);
-    // Company-scoped item modifiers (The One Ring, I'll Be At Your Heels).
-    for (const item of companyChar.items) {
-      if (!active.has(item.instanceId as string)) continue;
-      const itemDef = resolveDef(state, item.instanceId);
-      if (!itemDef) continue;
-      for (const effect of getCardEffects(itemDef)) {
+    // Company-scoped modifiers on active items (The One Ring, I'll Be At Your
+    // Heels), then on attached hazards (Diminish and Depart ba-17: raises the
+    // mind of every Elf/Hobbit and lowers a Wizard's direct influence
+    // throughout the target's whole company).
+    const sources = [
+      ...companyChar.items.filter(item => active.has(item.instanceId as string)),
+      ...companyChar.hazards,
+    ];
+    for (const source of sources) {
+      const sourceDef = resolveDef(state, source.instanceId);
+      if (!sourceDef) continue;
+      for (const effect of getCardEffects(sourceDef)) {
         const isCompanyStat = effect.type === 'stat-modifier' && effect.target === 'company';
         const isCompanyCheck = effect.type === 'check-modifier' && effect.target === 'company';
         if (!isCompanyStat && !isCompanyCheck) continue;
         if (effect.when && !matchesCondition(effect.when, baseCtx)) continue;
-        results.push({ effect, sourceDef: itemDef, sourceInstance: item.instanceId });
-      }
-    }
-    // Company-scoped modifiers on an attached hazard (Diminish and Depart
-    // ba-17): the hazard raises the mind of every Elf/Hobbit and lowers a
-    // Wizard's direct influence throughout the target's whole company.
-    for (const hazard of companyChar.hazards) {
-      const hazardDef = resolveDef(state, hazard.instanceId);
-      if (!hazardDef) continue;
-      for (const effect of getCardEffects(hazardDef)) {
-        const isCompanyStat = effect.type === 'stat-modifier' && effect.target === 'company';
-        const isCompanyCheck = effect.type === 'check-modifier' && effect.target === 'company';
-        if (!isCompanyStat && !isCompanyCheck) continue;
-        if (effect.when && !matchesCondition(effect.when, baseCtx)) continue;
-        results.push({ effect, sourceDef: hazardDef, sourceInstance: hazard.instanceId });
+        results.push({ effect, sourceDef, sourceInstance: source.instanceId });
       }
     }
   }
@@ -1667,6 +1659,28 @@ export function resolveAttackProwess(
   isAgentAttack = false,
   siteType?: string,
 ): number {
+  return resolveAttackStat(state, 'prowess', baseProwess, inPlayNames, creatureRace, isAutomaticAttack, creatureSelf, attackBoostCtx, isAgentAttack, siteType);
+}
+
+/**
+ * Shared body of {@link resolveAttackProwess} and {@link resolveAttackStrikes}:
+ * builds the attack context, gathers `all-attacks` (plus `all-automatic-attacks`
+ * for site automatic-attacks) globals, the creature's own untargeted
+ * `stat-modifier`s and any `creature-attack-boost` constraints, then resolves
+ * the requested stat from its base value.
+ */
+function resolveAttackStat(
+  state: GameState,
+  stat: 'prowess' | 'strikes',
+  baseValue: number,
+  inPlayNames: readonly string[],
+  creatureRace: Race | undefined,
+  isAutomaticAttack: boolean,
+  creatureSelf: CreatureSelfContext | undefined,
+  attackBoostCtx: CreatureAttackBoostContext | undefined,
+  isAgentAttack: boolean,
+  siteType: string | undefined,
+): number {
   const context = withDefendingCompanyFacts(
     state,
     buildAttackContext(inPlayNames, creatureRace, creatureSelf?.companyFacedRaces, creatureSelf?.defenderAlignment, siteType, isAgentAttack, isAutomaticAttack, creatureSelf?.attackKeying, creatureSelf?.companyFacedNames),
@@ -1688,9 +1702,9 @@ export function resolveAttackProwess(
     }
   }
   if (attackBoostCtx) {
-    globalEffects.push(...collectCreatureAttackBoostEffects(state, 'prowess', creatureRace, attackBoostCtx));
+    globalEffects.push(...collectCreatureAttackBoostEffects(state, stat, creatureRace, attackBoostCtx));
   }
-  return resolveStatModifiers(globalEffects, 'prowess', baseProwess, context);
+  return resolveStatModifiers(globalEffects, stat, baseValue, context);
 }
 
 /**
@@ -1735,30 +1749,7 @@ export function resolveAttackStrikes(
   isAgentAttack = false,
   creatureSelf?: CreatureSelfContext,
 ): number {
-  const context = withDefendingCompanyFacts(
-    state,
-    buildAttackContext(inPlayNames, creatureRace, creatureSelf?.companyFacedRaces, creatureSelf?.defenderAlignment, siteType, isAgentAttack, isAutomaticAttack, creatureSelf?.attackKeying, creatureSelf?.companyFacedNames),
-    attackBoostCtx?.companyId,
-    isAutomaticAttack,
-  );
-  const globalEffects = collectGlobalEffects(state, 'all-attacks', context, attackBoostCtx?.companyId);
-  if (isAutomaticAttack) {
-    globalEffects.push(...collectGlobalEffects(state, 'all-automatic-attacks', context, attackBoostCtx?.companyId));
-  }
-  if (creatureSelf) {
-    for (const effect of creatureSelf.effects) {
-      if (effect.type !== 'stat-modifier') continue;
-      if ('target' in effect && (effect as { target?: string }).target) continue;
-      if (effect.when && !matchesContext(effect.when, context)) {
-        continue;
-      }
-      globalEffects.push({ effect, sourceDef: {} as CardDefinition, sourceInstance: '' as CardInstanceId });
-    }
-  }
-  if (attackBoostCtx) {
-    globalEffects.push(...collectCreatureAttackBoostEffects(state, 'strikes', creatureRace, attackBoostCtx));
-  }
-  return resolveStatModifiers(globalEffects, 'strikes', baseStrikes, context);
+  return resolveAttackStat(state, 'strikes', baseStrikes, inPlayNames, creatureRace, isAutomaticAttack, creatureSelf, attackBoostCtx, isAgentAttack, siteType);
 }
 
 /**

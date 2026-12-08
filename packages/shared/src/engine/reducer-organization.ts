@@ -41,6 +41,7 @@ import { discardCharacterToDiscardPile } from './pending-reducers.js';
 import { isLongEventProtected } from './protected-long-event.js';
 import { hasPlayFlag } from '../effects/play-flags.js';
 import { placeCardSetAside } from './set-aside.js';
+import { freshCharacterInPlay } from './state-factories.js';
 
 
 type OrgHandler = (state: GameState, action: GameAction) => ReducerResult;
@@ -697,17 +698,7 @@ export function handlePlayCharacter(state: GameState, action: GameAction): Reduc
   }
 
   // Build the new CharacterInPlay
-  const newChar: CharacterInPlay = {
-    instanceId: charInstId,
-    definitionId: handCard.definitionId,
-    status: CardStatus.Untapped,
-    items: recruitItems,
-    allies: [],
-    hazards: [],
-    followers: [],
-    controlledBy: action.controlledBy,
-    effectiveStats: ZERO_EFFECTIVE_STATS,
-  };
+  const newChar = freshCharacterInPlay(handCard, action.controlledBy, recruitItems);
 
   // Remove the character from its source pile. For a hand play this is the
   // hand; MEBA discard/sideboard plays remove it from those piles instead.
@@ -966,17 +957,7 @@ function handleReanimateFromDiscard(state: GameState, action: GameAction): Reduc
   logDetail(`Reanimate ${targetDef.name} from discard at ${'name' in (siteDef ?? {}) ? (siteDef as { name: string }).name : action.siteInstanceId as string} — ${rwDef.name} taps to bring it in as a new company`);
 
   // Tap the Ringwraith (the cost) and mint the reanimated character.
-  const newChar: CharacterInPlay = {
-    instanceId: targetCard.instanceId,
-    definitionId: targetCard.definitionId,
-    status: CardStatus.Untapped,
-    items: [],
-    allies: [],
-    hazards: [],
-    followers: [],
-    controlledBy: 'general',
-    effectiveStats: ZERO_EFFECTIVE_STATS,
-  };
+  const newChar = freshCharacterInPlay(targetCard);
   const newCharacters: Record<CardInstanceId, CharacterInPlay> = {
     ...player.characters,
     [action.ringwraithInstanceId]: { ...ringwraith, status: CardStatus.Tapped },
