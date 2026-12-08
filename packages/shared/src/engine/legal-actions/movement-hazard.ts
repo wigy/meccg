@@ -5135,6 +5135,31 @@ function resetHandActions(
 }
 
 /**
+ * Build the context a creature `keyedTo` entry's `when` condition is evaluated
+ * against: names in play, the destination site's region / printed site type /
+ * site-path region counts, and the hazards already encountered this M/H
+ * sub-phase. Shared by {@link findCreatureKeyingMatches} and the Mount Doom
+ * `creatures-always-keyed-to-site` bypass so both gate keying entries
+ * identically (e.g. Huorn tw-45 keys to Ruins & Lairs / Shadow-holds only in
+ * Mirkwood regions).
+ */
+export function creatureKeyingWhenContext(
+  mhState: MovementHazardPhaseState,
+  destSiteCard: SiteCard | undefined,
+  inPlayNames: readonly string[],
+): Record<string, unknown> {
+  return {
+    inPlay: inPlayNames,
+    destinationSite: {
+      sitePath: regionTypeCounts(destSiteCard?.sitePath ?? []),
+      region: destSiteCard?.region,
+      siteType: destSiteCard?.siteType,
+    },
+    hazardsEncountered: mhState.hazardsEncountered,
+  };
+}
+
+/**
  * Find all keying matches for a creature against the current company's
  * travel path and destination site. Returns one entry per distinct match.
  *
@@ -5194,13 +5219,7 @@ export function findCreatureKeyingMatches(
             && (moverAlignment === undefined || c.alignment === moverAlignment),
         ) as SiteCard | undefined
       : undefined);
-  const destSitePath = destSiteCard?.sitePath ?? [];
-  const destSitePathCounts = regionTypeCounts(destSitePath);
-  const whenContext: Record<string, unknown> = {
-    inPlay: inPlayNames,
-    destinationSite: { sitePath: destSitePathCounts, region: destSiteCard?.region, siteType: destSiteCard?.siteType },
-    hazardsEncountered: mhState.hazardsEncountered,
-  };
+  const whenContext = creatureKeyingWhenContext(mhState, destSiteCard, inPlayNames);
   // Derive the keyable region paths — name-scoped overrides (Choking
   // Shadows, Deeper Shadow), class remaps (Fell Winter), name conversions
   // (Girdle of Radagast), keying boosts (Withered Lands) — via the shared
