@@ -131,49 +131,16 @@ function handleEndOfTurnDiscard(
 ): ReducerResult {
   const playerIndex = getPlayerIndex(state, action.player);
 
-  /** Mark this player done and advance to reset-hand if both are done. */
-  function markDone(updatedState: GameState, updatedEot: EndOfTurnPhaseState): ReducerResult {
-    const newDone: [boolean, boolean] = [...updatedEot.discardDone] as [boolean, boolean];
-    newDone[playerIndex] = true;
-
-    if (newDone[0] && newDone[1]) {
-      logDetail(`End-of-Turn discard: both players done → advancing to reset-hand`);
-      return {
-        state: {
-          ...updatedState,
-          phaseState: { ...updatedEot, step: 'reset-hand' as const, discardDone: newDone },
-        },
-      };
-    }
-
-    logDetail(`End-of-Turn discard: player ${action.player as string} done, waiting for other player`);
-    return {
-      state: {
-        ...updatedState,
-        phaseState: { ...updatedEot, discardDone: newDone },
-      },
-    };
-  }
-
   if (action.type === 'pass') {
     logDetail(`End-of-Turn discard: player ${action.player as string} passed`);
-    return markDone(state, eotState);
+    return markStepDone(state, eotState, playerIndex, 'discardDone', 'reset-hand');
   }
 
   if (action.type === 'discard-card') {
-    const player = state.players[playerIndex];
-    const discardedCard = findById(player.hand, action.cardInstanceId);
-    if (!discardedCard) return { state, error: 'Card not found in hand' };
-    const newHand = removeById(player.hand, discardedCard.instanceId);
-
-    const updatedState = updatePlayer(state, playerIndex, p => ({
-      ...p,
-      hand: newHand,
-      ...discardOrBecomePlayDeck(p, discardedCard),
-    }));
-
-    logDetail(`End-of-Turn discard: player ${player.name} discarded 1 card (hand now ${newHand.length})`);
-    return markDone(updatedState, eotState);
+    const discarded = discardFromHand(state, playerIndex, action.cardInstanceId);
+    if (!discarded) return { state, error: 'Card not found in hand' };
+    logDetail(`End-of-Turn discard: player ${state.players[playerIndex].name} discarded 1 card (hand now ${discarded.handLength})`);
+    return markStepDone(discarded.state, eotState, playerIndex, 'discardDone', 'reset-hand');
   }
 
   const shared = handleSharedEndOfTurnAction(state, action);
@@ -183,13 +150,49 @@ function handleEndOfTurnDiscard(
 }
 
 /**
- * Step 2 (reset-hand): Both players draw or discard to base hand size (8).
- *
- * Players above hand size must discard one card at a time. Players below
- * hand size draw all at once. Once both are at hand size, advance to
- * signal-end.
+ * Mark a player done in a two-player end-of-turn step (`doneKey` names the
+ * step's per-player flags), advancing to `nextStep` once both are done.
  */
+function markStepDone(
+  state: GameState,
+  eotState: EndOfTurnPhaseState,
+  playerIndex: number,
+  doneKey: 'discardDone' | 'resetHandDone',
+  nextStep: 'reset-hand' | 'signal-end',
+): ReducerResult {
+  const newDone: [boolean, boolean] = [...eotState[doneKey]] as [boolean, boolean];
+  newDone[playerIndex] = true;
 
+  if (newDone[0] && newDone[1]) {
+    logDetail(`End-of-Turn ${eotState.step}: both players done → advancing to ${nextStep}`);
+    return { state: { ...state, phaseState: { ...eotState, step: nextStep, [doneKey]: newDone } } };
+  }
+
+  logDetail(`End-of-Turn ${eotState.step}: player ${state.players[playerIndex].name} done, waiting for other player`);
+  return { state: { ...state, phaseState: { ...eotState, [doneKey]: newDone } } };
+}
+
+/**
+ * Discard a card from a player's hand at end of turn (to the discard pile,
+ * or the play deck — see {@link discardOrBecomePlayDeck}). Returns null when
+ * the card is not in that player's hand.
+ */
+function discardFromHand(
+  state: GameState,
+  playerIndex: number,
+  cardInstanceId: CardInstanceId,
+): { readonly state: GameState; readonly handLength: number } | null {
+  const hand = state.players[playerIndex].hand;
+  const discardedCard = findById(hand, cardInstanceId);
+  if (!discardedCard) return null;
+  const newHand = removeById(hand, discardedCard.instanceId);
+  const updatedState = updatePlayer(state, playerIndex, p => ({
+    ...p,
+    hand: newHand,
+    ...discardOrBecomePlayDeck(p, discardedCard),
+  }));
+  return { state: updatedState, handLength: newHand.length };
+}
 
 /**
  * Step 2 (reset-hand): Both players draw or discard to base hand size (8).
@@ -198,30 +201,6 @@ function handleEndOfTurnDiscard(
  * hand size draw all at once. Once both are at hand size, advance to
  * signal-end.
  */
-/** Mark a player done in the reset-hand step, advancing to signal-end when both are done. */
-function markResetHandDone(state: GameState, eotState: EndOfTurnPhaseState, playerIndex: number): ReducerResult {
-  const newDone: [boolean, boolean] = [...eotState.resetHandDone] as [boolean, boolean];
-  newDone[playerIndex] = true;
-
-  if (newDone[0] && newDone[1]) {
-    logDetail(`End-of-Turn reset-hand: both players done → advancing to signal-end`);
-    return {
-      state: {
-        ...state,
-        phaseState: { ...eotState, step: 'signal-end' as const, resetHandDone: newDone },
-      },
-    };
-  }
-
-  logDetail(`End-of-Turn reset-hand: player ${state.players[playerIndex].name} done, waiting for other player`);
-  return {
-    state: {
-      ...state,
-      phaseState: { ...eotState, resetHandDone: newDone },
-    },
-  };
-}
-
 function handleEndOfTurnResetHand(
   state: GameState,
   action: GameAction,
@@ -240,31 +219,22 @@ function handleEndOfTurnResetHand(
     const playerIndex = getPlayerIndex(state, action.player);
     const player = state.players[playerIndex];
     logDetail(`End-of-Turn reset-hand: player ${player.name} at hand size, passed`);
-    return markResetHandDone(state, eotState, playerIndex);
+    return markStepDone(state, eotState, playerIndex, 'resetHandDone', 'signal-end');
   }
 
   if (action.type === 'discard-card') {
     const playerIndex = getPlayerIndex(state, action.player);
-    const player = state.players[playerIndex];
     const handSize = resolveHandSize(state, playerIndex);
-    const discardedCard = findById(player.hand, action.cardInstanceId);
-    if (!discardedCard) return { state, error: 'Card not found in hand' };
-    const newHand = removeById(player.hand, discardedCard.instanceId);
-
-    const updatedState = updatePlayer(state, playerIndex, p => ({
-      ...p,
-      hand: newHand,
-      ...discardOrBecomePlayDeck(p, discardedCard),
-    }));
-
-    logDetail(`End-of-Turn reset-hand: player ${player.name} discards 1 card (${newHand.length}/${handSize})`);
+    const discarded = discardFromHand(state, playerIndex, action.cardInstanceId);
+    if (!discarded) return { state, error: 'Card not found in hand' };
+    logDetail(`End-of-Turn reset-hand: player ${state.players[playerIndex].name} discards 1 card (${discarded.handLength}/${handSize})`);
 
     // At hand size after discarding → mark done
-    if (newHand.length === handSize) {
-      return markResetHandDone(updatedState, eotState, playerIndex);
+    if (discarded.handLength === handSize) {
+      return markStepDone(discarded.state, eotState, playerIndex, 'resetHandDone', 'signal-end');
     }
 
-    return { state: updatedState };
+    return { state: discarded.state };
   }
 
   if (action.type === 'deck-exhaust') {
@@ -283,7 +253,7 @@ function handleEndOfTurnResetHand(
 
     if (player.playDeck.length === 0) {
       logDetail(`End-of-Turn reset-hand: player ${player.name} has no cards to draw`);
-      return markResetHandDone(state, eotState, playerIndex);
+      return markStepDone(state, eotState, playerIndex, 'resetHandDone', 'signal-end');
     }
 
     const drawCount = Math.min(action.count, handSize - player.hand.length);
@@ -312,7 +282,7 @@ function handleEndOfTurnResetHand(
 
     // At hand size after drawing → mark done
     if (newHand.length === handSize) {
-      return markResetHandDone(updatedState, eotState, playerIndex);
+      return markStepDone(updatedState, eotState, playerIndex, 'resetHandDone', 'signal-end');
     }
 
     return { state: updatedState };
