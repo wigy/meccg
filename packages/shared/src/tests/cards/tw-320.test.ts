@@ -23,7 +23,7 @@
 import { describe, test, expect, beforeEach } from 'vitest';
 import {
   resetMint, CardStatus,
-  PLAYER_1, RESOURCE_PLAYER,
+  PLAYER_1, RESOURCE_PLAYER, HAZARD_PLAYER,
   buildSitePhaseState,
   attachAllyToChar, findCharInstanceId, findHandCardId,
   viableActions, viableActionsForHandCard, dispatch,
@@ -34,6 +34,7 @@ import type { CardDefinitionId, CardInstanceId, GameState } from '../../index.js
 const ROAC = 'tw-320' as CardDefinitionId;
 const LAKE_TOWN = 'tw-406' as CardDefinitionId; // hero border-hold, region Northern Rhovanion
 const MEN_OF_NORTHERN_RHOVANION = 'tw-281' as CardDefinitionId; // hero faction, influence # 7, playable only at Lake-town
+const TIMES_ARE_EVIL = 'td-76' as CardDefinitionId; // long hazard event: "All … influence attempts are modified by -3."
 
 /** Instance id of the (single) Roäc ally borne by Aragorn. */
 function roacOn(state: GameState): CardInstanceId {
@@ -139,6 +140,37 @@ describe('Roäc the Raven (tw-320)', () => {
     expect(after.players[RESOURCE_PLAYER].discardPile.some(c => c.instanceId === roacId)).toBe(true);
 
     expect(after.players[RESOURCE_PLAYER].companies[0].currentSite!.status).toBe(CardStatus.Untapped);
+  });
+
+  test('the attempt takes the same game-wide modifiers as any faction influence attempt (Times Are Evil -3)', () => {
+    // Roäc's check is an ordinary faction influence check ("treat this
+    // influence check as if it was made by a diplomat"), so Times Are Evil's
+    // "All … influence attempts are modified by -3" applies to it.
+    const base: GameState = buildSitePhaseState({ site: MORIA, hand: [MEN_OF_NORTHERN_RHOVANION] });
+    const withRoac = attachAllyToChar(base, RESOURCE_PLAYER, ARAGORN, ROAC);
+    const hazardPlayer = withRoac.players[HAZARD_PLAYER];
+    const state: GameState = {
+      ...withRoac,
+      players: [
+        withRoac.players[RESOURCE_PLAYER],
+        {
+          ...hazardPlayer,
+          cardsInPlay: [...hazardPlayer.cardsInPlay, { instanceId: 'tae-1' as CardInstanceId, definitionId: TIMES_ARE_EVIL, status: CardStatus.Untapped }],
+        },
+      ],
+    };
+    const activation = viableActions(state, PLAYER_1, 'activate-granted-action')
+      .map(ea => ea.action)
+      .find(a => (a as { actionId: string }).actionId === 'roac-faction-influence')!;
+
+    // influence # 7; roll forced to 9 ⇒ 9 + 0 DI - 3 = 6 < 7 ⇒ fails.
+    const failed = dispatch({ ...state, cheatRollTotal: 9 }, activation);
+    expect(failed.players[RESOURCE_PLAYER].cardsInPlay.some(c => c.definitionId === MEN_OF_NORTHERN_RHOVANION)).toBe(false);
+    expect(failed.players[RESOURCE_PLAYER].discardPile.some(c => c.definitionId === MEN_OF_NORTHERN_RHOVANION)).toBe(true);
+
+    // Control: roll forced to 10 ⇒ 10 - 3 = 7 ≥ 7 ⇒ succeeds.
+    const succeeded = dispatch({ ...state, cheatRollTotal: 10 }, activation);
+    expect(succeeded.players[RESOURCE_PLAYER].cardsInPlay.some(c => c.definitionId === MEN_OF_NORTHERN_RHOVANION)).toBe(true);
   });
 
   test('not offered once Roäc has already been discarded', () => {
