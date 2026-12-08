@@ -259,32 +259,16 @@ function runGrantApply(
     if (apply.status === undefined) {
       return { error: `set-character-status apply missing status on ${ctx.sourceName}` };
     }
+    const status = apply.status;
     const targetCardId = ctx.action.targetCardId;
     if (!targetCardId) {
       return { error: `set-character-status target-instance: action has no targetCardId on ${ctx.sourceName}` };
     }
-    const statusEnum = cardStatusFromName(apply.status);
-    // Find the target across all players
-    for (let pi = 0; pi < newPlayers.length; pi++) {
-      const p = newPlayers[pi];
-      const targetChar = p.characters[targetCardId];
-      if (!targetChar) continue;
-      const targetDef = defById(state, targetChar.definitionId);
-      const targetName = targetDef?.name ?? '?';
-      logDetail(`Grant-action ${ctx.action.actionId}: ${targetName} (player ${p.id as string}) → status ${apply.status}`);
-      newPlayers[pi] = {
-        ...p,
-        characters: {
-          ...p.characters,
-          [targetCardId as string]: { ...targetChar, status: statusEnum },
-        },
-      };
-      const updatedChar2 = targetCardId === ctx.action.characterId
-        ? { ...char, status: statusEnum }
-        : char;
-      return { updatedChar: updatedChar2, effects: [], stateOps: [] };
+    if (!newPlayers.some(p => (targetCardId as string) in p.characters)) {
+      return { error: `set-character-status target-instance: target ${targetCardId as string} not found` };
     }
-    return { error: `set-character-status target-instance: target ${targetCardId as string} not found` };
+    const label = `Grant-action ${ctx.action.actionId}`;
+    return { updatedChar: char, effects: [], stateOps: [s => applyCharacterStatusChange(s, targetCardId, status, { label })] };
   }
 
   // company: set the given status on every character in the bearer's company

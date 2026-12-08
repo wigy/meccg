@@ -552,16 +552,20 @@ export function attachItemToChar(
 }
 
 /**
- * Lock a character's untapping the way a "may not untap until this card is
- * stored" card does (Reforging tw-314, To Satisfy the Questioner le-246):
- * attaches `lockDefId` to the character and adds the `bearer-cannot-untap`
- * constraint that card installs, bound to the attached instance.
+ * Lock a character's untapping the way a real card does: attaches
+ * `lockDefId` to the character and adds the constraint that card installs,
+ * bound to the attached instance. `bearer-cannot-untap` is the "may not
+ * untap until this card is stored" lock (Reforging tw-314, To Satisfy the
+ * Questioner le-246); `skip-next-untap` is the one-shot "the next time he
+ * would untap, he stays tapped and this card is discarded" lock (Fireworks
+ * dm-130, Fled into Darkness ba-18).
  */
 export function lockCharacterUntap(
   state: GameState,
   playerIdx: number,
   charDefId: CardDefinitionId,
   lockDefId: CardDefinitionId,
+  lock: 'bearer-cannot-untap' | 'skip-next-untap' = 'bearer-cannot-untap',
 ): GameState {
   const withCard = attachItemToChar(state, playerIdx, charDefId, lockDefId);
   const charId = findCharInstanceId(withCard, playerIdx, charDefId);
@@ -571,7 +575,7 @@ export function lockCharacterUntap(
     sourceDefinitionId: lockDefId,
     scope: { kind: 'until-cleared' },
     target: { kind: 'character', characterId: charId },
-    kind: { type: 'bearer-cannot-untap', cardInstanceId: lockCard.instanceId },
+    kind: { type: lock, cardInstanceId: lockCard.instanceId },
   });
 }
 
