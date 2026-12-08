@@ -6778,7 +6778,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
         scope: { kind: 'phase-step', phase: Phase.MovementHazard, step: 'play-hazards' },
         kind: {
           type: 'dice-check',
-          label: `Seized by Terror: ${charName}`,
+          label: `${cardDef?.name ?? 'Seized by Terror'}: ${charName}`,
           rollAction: 'seized-by-terror-roll',
           modifiers: [{ kind: 'character-mind', character: targetCharacterId }],
           threshold: sbtEffect.threshold,
