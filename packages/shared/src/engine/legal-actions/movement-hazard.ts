@@ -49,7 +49,7 @@ import { extraMHMoveDestinations, extraMHUnderDeepsDestinations, gangwaysExtraDe
 import { buildCompanyCompositionContext } from '../company-composition.js';
 import { currentHazardLimit } from '../hazard-limit.js';
 import { collectRegionNameKeyingGrants, computeCandidateRegionPaths, extraKeyedToFromRegionNameGrants } from '../region-keying.js';
-import { asViable as viable } from './evaluated.js';
+import { asViable as viable, viableAction, passAction } from './evaluated.js';
 import { applicableArrivalModeIndices, describeArrivalMode } from '../arrival-modes.js';
 
 /**
@@ -160,7 +160,7 @@ export function movementHazardActions(state: GameState, playerId: PlayerId): Eva
     // select-company step (legal-actions/site.ts).
     if (isActive && base.length === 0) {
       logDetail('M/H select-company: no companies left to select — offering pass to end the phase');
-      base.push({ action: { type: 'pass', player: playerId }, viable: true });
+      base.push(passAction(playerId));
     }
     // Rule 2.1.1: resource player may play resource short-events and
     // resource permanent-events during any phase of their turn, including
@@ -486,7 +486,7 @@ function extraMHPhaseResourceActions(
       continue;
     }
     logDetail(`Resource short-event "${def.name}" playable — company ${company.id as string} moving to ${destSite.name} qualifies for an extra M/H phase`);
-    actions.push({ action: { type: 'play-short-event', player: playerId, cardInstanceId }, viable: true });
+    actions.push(viableAction({ type: 'play-short-event', player: playerId, cardInstanceId }));
   }
   return actions;
 }
@@ -628,7 +628,16 @@ function revealNewSiteActions(
   const actions: GameAction[] = [];
 
   // --- Special movement (e.g. Gwaihir, Eagle-mounts, Paths of the Dead, named-region-crossing) ---
-  if (company.specialMovement) {
+  // No special movement starts or ends at an Under-deeps site (CoE glossary
+  // "Under-deeps", 2.IV.i.1). A destination planned before the company gained
+  // special movement can still be one, so such a move falls through to the
+  // normal (Under-deeps) movement rules below.
+  const specialTouchesUnderDeeps = (originDef.keywords?.includes('under-deeps') ?? false)
+    || (destDef.keywords?.includes('under-deeps') ?? false);
+  if (company.specialMovement && specialTouchesUnderDeeps) {
+    logDetail(`Special movement (${company.specialMovement}) cannot reach or leave an Under-deeps site (${originDef.name} → ${destDef.name}) — using normal movement rules`);
+  }
+  if (company.specialMovement && !specialTouchesUnderDeeps) {
     logDetail(`Special movement (${company.specialMovement}): ${originDef.name} → ${destDef.name}`);
     actions.push({ type: 'declare-path', player: playerId, movementType: MovementType.Special });
     return actions;
@@ -1030,7 +1039,7 @@ function playAgentHazardActions(
       actions.push({ action, viable: false, reason: `Hazard limit reached (${liveLimit})` });
     } else {
       logDetail(`Agent "${def.name}" playable as face-down hazard (home site chosen at reveal)`);
-      actions.push({ action, viable: true });
+      actions.push(viableAction(action));
     }
   }
 
@@ -1099,7 +1108,7 @@ export function revealAgentActions(
         agentId: agent.id,
         homeSiteInstanceId: top.instanceId,
       };
-      actions.push({ action, viable: true });
+      actions.push(viableAction(action));
       continue;
     }
 
@@ -1133,7 +1142,7 @@ export function revealAgentActions(
         agentId: agent.id,
         homeSiteInstanceId: siteInst.instanceId,
       };
-      actions.push({ action, viable: true });
+      actions.push(viableAction(action));
     }
 
     if (seenNames.size === 0) {
@@ -1145,7 +1154,7 @@ export function revealAgentActions(
         agentId: agent.id,
         // no homeSiteInstanceId
       };
-      actions.push({ action, viable: true });
+      actions.push(viableAction(action));
     }
   }
 
@@ -1196,7 +1205,7 @@ function agentTurnActions(
       if (limitReached && !isExtraAction) {
         actions.push({ action, viable: false, reason: `Hazard limit reached (${liveLimit})` });
       } else {
-        actions.push({ action, viable: true });
+        actions.push(viableAction(action));
       }
     }
 
@@ -1496,18 +1505,15 @@ function agentInfluenceActions(
           const influencerDI = agentDef.directInfluence ?? 0;
           const explanation = `Agent ${agentDef.name} DI: ${influencerDI}, opponent GI: ${opponentGI}, target: ${oppCharDef.name} (mind: ${oppCharDef.mind ?? 0})`;
           logDetail(`Agent influence: ${agentDef.name} → character ${oppCharDef.name} (${explanation})`);
-          actions.push({
-            action: {
-              type: 'agent-influence-attempt',
-              player: playerId,
-              agentId: agent.id,
-              targetPlayer: resourcePlayer.id,
-              targetInstanceId: oppCharId,
-              targetKind: 'character',
-              explanation,
-            } as AgentInfluenceAttemptAction,
-            viable: true,
-          });
+          actions.push(viableAction({
+            type: 'agent-influence-attempt',
+            player: playerId,
+            agentId: agent.id,
+            targetPlayer: resourcePlayer.id,
+            targetInstanceId: oppCharId,
+            targetKind: 'character',
+            explanation,
+          } as AgentInfluenceAttemptAction));
         }
 
         // Ally targets on this character
@@ -1518,18 +1524,15 @@ function agentInfluenceActions(
             const influencerDI = agentDef.directInfluence ?? 0;
             const explanation = `Agent ${agentDef.name} DI: ${influencerDI}, opponent GI: ${opponentGI}, target ally: ${allyDef.name} (mind: ${allyDef.mind})`;
             logDetail(`Agent influence: ${agentDef.name} → ally ${allyDef.name} (${explanation})`);
-            actions.push({
-              action: {
-                type: 'agent-influence-attempt',
-                player: playerId,
-                agentId: agent.id,
-                targetPlayer: resourcePlayer.id,
-                targetInstanceId: allyInst.instanceId,
-                targetKind: 'ally',
-                explanation,
-              } as AgentInfluenceAttemptAction,
-              viable: true,
-            });
+            actions.push(viableAction({
+              type: 'agent-influence-attempt',
+              player: playerId,
+              agentId: agent.id,
+              targetPlayer: resourcePlayer.id,
+              targetInstanceId: allyInst.instanceId,
+              targetKind: 'ally',
+              explanation,
+            } as AgentInfluenceAttemptAction));
           }
         }
       }
@@ -1552,18 +1555,15 @@ function agentInfluenceActions(
           const targetValue = factionDef.inPlayInfluenceNumber ?? factionDef.influenceNumber;
           const explanation = `Agent ${agentDef.name} DI: ${influencerDI}, opponent GI: ${opponentGI}, faction: ${factionDef.name} (value: ${targetValue})`;
           logDetail(`Agent influence: ${agentDef.name} → faction ${factionDef.name} at ${agentSiteName} (${explanation})`);
-          actions.push({
-            action: {
-              type: 'agent-influence-attempt',
-              player: playerId,
-              agentId: agent.id,
-              targetPlayer: resourcePlayer.id,
-              targetInstanceId: factionInPlay.instanceId,
-              targetKind: 'faction',
-              explanation,
-            } as AgentInfluenceAttemptAction,
-            viable: true,
-          });
+          actions.push(viableAction({
+            type: 'agent-influence-attempt',
+            player: playerId,
+            agentId: agent.id,
+            targetPlayer: resourcePlayer.id,
+            targetInstanceId: factionInPlay.instanceId,
+            targetKind: 'faction',
+            explanation,
+          } as AgentInfluenceAttemptAction));
         }
       }
     }
@@ -1618,10 +1618,7 @@ function agentTapAttackActions(
       // 4.2.2 / 9.04 penalty. Offer the plain attack; a homeSiteInstanceId
       // variant would (wrongly) pull a home-site card from the deck.
       logDetail(`Agent tap-attack ${agentDef.name}: face-down with traveled site stack — offering without home site`);
-      actions.push({
-        action: { type: 'agent-tap-attack', player: playerId, agentId: agent.id } as AgentTapAttackAction,
-        viable: true,
-      });
+      actions.push(viableAction({ type: 'agent-tap-attack', player: playerId, agentId: agent.id } as AgentTapAttackAction));
     } else if (!agent.revealed) {
       // Face-down: offer one action per home site in deck (reveal at attack)
       const homesiteNames = parseHomesiteNames(agentDef.homesite ?? '');
@@ -1634,31 +1631,22 @@ function agentTapAttackActions(
         if (seenHome.has(siteDef.name)) continue;
         seenHome.add(siteDef.name);
         logDetail(`Agent tap-attack ${agentDef.name}: face-down, offering with home site "${siteDef.name}"`);
-        actions.push({
-          action: {
-            type: 'agent-tap-attack',
-            player: playerId,
-            agentId: agent.id,
-            homeSiteInstanceId: siteInst.instanceId,
-          } as AgentTapAttackAction,
-          viable: true,
-        });
+        actions.push(viableAction({
+          type: 'agent-tap-attack',
+          player: playerId,
+          agentId: agent.id,
+          homeSiteInstanceId: siteInst.instanceId,
+        } as AgentTapAttackAction));
         offeredAny = true;
       }
       if (!offeredAny) {
         // No home site in deck — reveal without site, discard at EOT
         logDetail(`Agent tap-attack ${agentDef.name}: face-down, no home site in deck — offering without site`);
-        actions.push({
-          action: { type: 'agent-tap-attack', player: playerId, agentId: agent.id } as AgentTapAttackAction,
-          viable: true,
-        });
+        actions.push(viableAction({ type: 'agent-tap-attack', player: playerId, agentId: agent.id } as AgentTapAttackAction));
       }
     } else {
       // Face-up: single action
-      actions.push({
-        action: { type: 'agent-tap-attack', player: playerId, agentId: agent.id } as AgentTapAttackAction,
-        viable: true,
-      });
+      actions.push(viableAction({ type: 'agent-tap-attack', player: playerId, agentId: agent.id } as AgentTapAttackAction));
     }
   });
 
@@ -1705,15 +1693,12 @@ function agentTapGrantCreatureKeyingActions(
       }
 
       logDetail(`Agent tap-grant-creature-keying "${def.name}" on ${agentDef.name}: offering at site "${siteDef.name}"`);
-      actions.push({
-        action: {
-          type: 'agent-tap-grant-creature-keying',
-          player: playerId,
-          agentId: agent.id,
-          sourceInstanceId: cip.instanceId,
-        } as AgentTapGrantCreatureKeyingAction,
-        viable: true,
-      });
+      actions.push(viableAction({
+        type: 'agent-tap-grant-creature-keying',
+        player: playerId,
+        agentId: agent.id,
+        sourceInstanceId: cip.instanceId,
+      } as AgentTapGrantCreatureKeyingAction));
     }
   }
 
@@ -1763,10 +1748,7 @@ function agentDiscardReturnToOriginActions(
     }
 
     logDetail(`Agent discard-return-to-origin ${agentDef.name}: at company's new site "${mhState.destinationSiteName}" — offering discard`);
-    actions.push({
-      action: { type: 'agent-discard-return-to-origin', player: playerId, agentId: agent.id } as AgentDiscardReturnToOriginAction,
-      viable: true,
-    });
+    actions.push(viableAction({ type: 'agent-discard-return-to-origin', player: playerId, agentId: agent.id } as AgentDiscardReturnToOriginAction));
   });
 
   return actions;
@@ -1808,7 +1790,7 @@ function tapHazardCardForLimitActions(
     };
     if (card.status === CardStatus.Untapped) {
       logDetail(`${def.name}: untapped — offering tap-hazard-card-for-limit (+${swapEffect.tapValue} hazard limit)`);
-      actions.push({ action: tapAction, viable: true });
+      actions.push(viableAction(tapAction));
     } else {
       logDetail(`${def.name}: already tapped — tap-hazard-card-for-limit not available`);
       actions.push({ action: tapAction, viable: false, reason: `${def.name} is already tapped` });
@@ -1822,7 +1804,7 @@ function tapHazardCardForLimitActions(
     };
     if (card.status === CardStatus.Tapped && remainingLimit >= swapEffect.untapCost) {
       logDetail(`${def.name}: tapped, ${remainingLimit} limit remaining ≥ cost ${swapEffect.untapCost} — offering pay-hazard-limit-to-untap-card`);
-      actions.push({ action: untapAction, viable: true });
+      actions.push(viableAction(untapAction));
     } else if (card.status !== CardStatus.Tapped) {
       logDetail(`${def.name}: not tapped — pay-hazard-limit-to-untap-card not available`);
       actions.push({ action: untapAction, viable: false, reason: `${def.name} is not tapped` });
@@ -1867,7 +1849,7 @@ function discardForHazardLimitActions(
       cardInstanceId: card.instanceId,
       targetCompanyId,
     };
-    actions.push({ action, viable: true });
+    actions.push(viableAction(action));
   }
 
   return actions;
@@ -1917,15 +1899,12 @@ function summonsFromLongSleepActions(
         if (race !== Race.Dragon && race !== Race.Drake) continue;
         const hName = hDef?.name ?? (handCard.definitionId as string);
         logDetail(`${defName}: offering reserve-creature for "${hName}" (slot empty, free action)`);
-        actions.push({
-          action: {
-            type: 'reserve-creature' as const,
-            player: playerId,
-            cardInstanceId: handCard.instanceId,
-            sourceCardInstanceId: card.instanceId,
-          },
-          viable: true,
-        });
+        actions.push(viableAction({
+          type: 'reserve-creature',
+          player: playerId,
+          cardInstanceId: handCard.instanceId,
+          sourceCardInstanceId: card.instanceId,
+        }));
       }
     }
 
@@ -2009,30 +1988,24 @@ function summonsFromLongSleepActions(
 
         for (const keyedBy of keyings) {
           logDetail(`${defName}: play-reserved-creature "${creatureName}" keyable by ${keyedBy.method}: ${keyedBy.value}`);
-          actions.push({
-            action: {
-              type: 'play-reserved-creature' as const,
-              player: playerId,
-              sourceCardInstanceId: card.instanceId,
-              targetCompanyId,
-              keyedBy,
-            },
-            viable: true,
-          });
+          actions.push(viableAction({
+            type: 'play-reserved-creature',
+            player: playerId,
+            sourceCardInstanceId: card.instanceId,
+            targetCompanyId,
+            keyedBy,
+          }));
         }
         continue;
       }
 
       logDetail(`${defName}: play-reserved-creature "${creatureName}" — offering action`);
-      actions.push({
-        action: {
-          type: 'play-reserved-creature' as const,
-          player: playerId,
-          sourceCardInstanceId: card.instanceId,
-          targetCompanyId,
-        },
-        viable: true,
-      });
+      actions.push(viableAction({
+        type: 'play-reserved-creature',
+        player: playerId,
+        sourceCardInstanceId: card.instanceId,
+        targetCompanyId,
+      }));
     }
   }
 
@@ -2117,17 +2090,14 @@ function playCreatureFromDiscardActions(
 
       for (const keyedBy of keyings) {
         logDetail(`${defName}: discard creature "${creatureName}" keyable by ${keyedBy.method}: ${keyedBy.value}`);
-        actions.push({
-          action: {
-            type: 'play-creature-from-discard' as const,
-            player: playerId,
-            cardInstanceId: handCard.instanceId,
-            creatureInstanceId: discardCard.instanceId,
-            targetCompanyId,
-            keyedBy,
-          },
-          viable: true,
-        });
+        actions.push(viableAction({
+          type: 'play-creature-from-discard',
+          player: playerId,
+          cardInstanceId: handCard.instanceId,
+          creatureInstanceId: discardCard.instanceId,
+          targetCompanyId,
+          keyedBy,
+        }));
       }
     }
   }
@@ -2214,18 +2184,15 @@ function nazgulPermanentEventAttackActions(
 
         for (const keyedBy of keyings) {
           logDetail(`${defName}: "${nazgulName}" (owner ${owner.id as string}) keyable by ${keyedBy.method}: ${keyedBy.value}`);
-          actions.push({
-            action: {
-              type: 'attack-nazgul-permanent-event' as const,
-              player: playerId,
-              cardInstanceId: handCard.instanceId,
-              targetNazgulInstanceId: cip.instanceId,
-              targetNazgulOwnerId: owner.id,
-              targetCompanyId,
-              keyedBy,
-            },
-            viable: true,
-          });
+          actions.push(viableAction({
+            type: 'attack-nazgul-permanent-event',
+            player: playerId,
+            cardInstanceId: handCard.instanceId,
+            targetNazgulInstanceId: cip.instanceId,
+            targetNazgulOwnerId: owner.id,
+            targetCompanyId,
+            keyedBy,
+          }));
         }
       }
     }
@@ -2325,17 +2292,14 @@ function spawnReplayCreatureFromDiscardActions(
 
       for (const keyedBy of keyings) {
         logDetail(`${sourceName}: replay creature "${creatureName}" keyable by ${keyedBy.method}: ${keyedBy.value}`);
-        actions.push({
-          action: {
-            type: 'spawn-replay-creature' as const,
-            player: playerId,
-            sourceInstanceId: sourceCard.instanceId,
-            creatureInstanceId: discardCard.instanceId,
-            targetCompanyId,
-            keyedBy,
-          },
-          viable: true,
-        });
+        actions.push(viableAction({
+          type: 'spawn-replay-creature',
+          player: playerId,
+          sourceInstanceId: sourceCard.instanceId,
+          creatureInstanceId: discardCard.instanceId,
+          targetCompanyId,
+          keyedBy,
+        }));
       }
     }
   }
@@ -2405,10 +2369,7 @@ function tapDiscardAttachedHazardActions(
         continue;
       }
       for (const targetId of targets) {
-        actions.push({
-          action: { type: 'tap-ally-discard-hazard', player: playerId, allyInstanceId: ally.instanceId, targetInstanceId: targetId },
-          viable: true,
-        });
+        actions.push(viableAction({ type: 'tap-ally-discard-hazard', player: playerId, allyInstanceId: ally.instanceId, targetInstanceId: targetId }));
       }
     }
   }
@@ -2628,7 +2589,7 @@ function playHazardsActionsForCompany(
       return actions;
     }
     logDetail('Play-hazards: active company no longer has characters — only pass is available');
-    return [{ action: { type: 'pass', player: playerId }, viable: true }];
+    return [passAction(playerId)];
   }
   const targetCompanyId = targetCompanyRef.id;
   const liveLimit = currentHazardLimit(state, mhState, targetCompanyId);
@@ -2759,10 +2720,7 @@ function playHazardsActionsForCompany(
           for (const agent of player.agents) {
             if (agent.revealed || agent.inPlayAtTurnStart) continue;
             logDetail(`Hazard permanent-event "${def.name}": playable on face-down agent ${agent.id as string}`);
-            actions.push({
-              action: { ...action, altEventMode: 'permanent-event', targetAgentId: agent.id },
-              viable: true,
-            });
+            actions.push(viableAction({ ...action, altEventMode: 'permanent-event', targetAgentId: agent.id }));
           }
         }
         // Mode 2: short-event tutor. Viable when a matching agent is in the deck.
@@ -2845,23 +2803,17 @@ function playHazardsActionsForCompany(
           if (targetOk && multiTap) {
             const sets = multiTapTargetSets(state, resourcePlayer, targetCompany, multiTap);
             for (const [first, ...rest] of sets) {
-              actions.push({
-                action: {
-                  ...action,
-                  altEventMode: altEvent.mode,
-                  targetCharacterId: first,
-                  ...(rest.length > 0 ? { additionalTargetCharacterIds: rest } : {}),
-                },
-                viable: true,
-              });
+              actions.push(viableAction({
+                ...action,
+                altEventMode: altEvent.mode,
+                targetCharacterId: first,
+                ...(rest.length > 0 ? { additionalTargetCharacterIds: rest } : {}),
+              }));
             }
             logDetail(`Creature "${def.name}" short-event mode: ${sets.length} tap target set(s)`);
           } else if (targetOk) {
             logDetail(`Creature "${def.name}" also offered as a ${altEvent.mode} (creature-alt-event)`);
-            actions.push({
-              action: { ...action, altEventMode: altEvent.mode },
-              viable: true,
-            });
+            actions.push(viableAction({ ...action, altEventMode: altEvent.mode }));
           } else {
             logDetail(`Creature "${def.name}" ${altEvent.mode} mode not offered — target company condition/moving/when not met`);
           }
@@ -2904,16 +2856,13 @@ function playHazardsActionsForCompany(
         }
         for (const keying of keyings) {
           logDetail(`Creature "${def.name}" keyable by ${keying.method}: ${keying.value}`);
-          actions.push({
-            action: {
-              ...action,
-              // A `hazardLimitExempt` grant (Umagaur the Pale dm-112) applies
-              // regardless of which keying method actually matched — the
-              // printed text places no site/keying condition on the exemption.
-              keyedBy: keyingGrant.hazardLimitExempt ? { ...keying, hazardLimitExempt: true } : keying,
-            },
-            viable: true,
-          });
+          actions.push(viableAction({
+            ...action,
+            // A `hazardLimitExempt` grant (Umagaur the Pale dm-112) applies
+            // regardless of which keying method actually matched — the
+            // printed text places no site/keying condition on the exemption.
+            keyedBy: keyingGrant.hazardLimitExempt ? { ...keying, hazardLimitExempt: true } : keying,
+          }));
         }
         continue;
       }
@@ -2948,7 +2897,7 @@ function playHazardsActionsForCompany(
           continue;
         }
         logDetail(`Resource-as-hazard "${def.name}" playable — opponent ${defendingPlayer.alignment} meets end-of-game conditions`);
-        actions.push({ action, viable: true });
+        actions.push(viableAction(action));
         continue;
       }
 
@@ -3048,10 +2997,7 @@ function playHazardsActionsForCompany(
             if (!siteDef || !isSiteCard(siteDef)) continue;
             if (!swapNewSiteEff.requiresDestinationSitePathIncludes.some(rt => siteDef.sitePath.includes(rt))) continue;
             logDetail(`Hazard short-event "${def.name}": may replace destination with "${siteDef.name}" from own location deck`);
-            actions.push({
-              action: { ...action, replacementSiteInstanceId: siteCard.instanceId },
-              viable: true,
-            });
+            actions.push(viableAction({ ...action, replacementSiteInstanceId: siteCard.instanceId }));
             offeredAny = true;
           }
           if (!offeredAny) {
@@ -3168,15 +3114,12 @@ function playHazardsActionsForCompany(
             }
             for (const candidate of candidates) {
               logDetail(`Hazard short-event "${def.name}": option "${opt.id}" can act on ${cardName(state, candidate.definitionId)}`);
-              actions.push({
-                action: {
-                  ...action,
-                  optionId: opt.id,
-                  optionTargetInstanceId: candidate.instanceId,
-                  ...(opt.eventMode === 'permanent-event' ? { altEventMode: 'permanent-event' as const } : {}),
-                },
-                viable: true,
-              });
+              actions.push(viableAction({
+                ...action,
+                optionId: opt.id,
+                optionTargetInstanceId: candidate.instanceId,
+                ...(opt.eventMode === 'permanent-event' ? { altEventMode: 'permanent-event' as const } : {}),
+              }));
             }
           }
           continue;
@@ -3200,15 +3143,12 @@ function playHazardsActionsForCompany(
           for (const target of envTargets) {
             const targetDef = state.cardPool[target.definitionId as CardDefinitionId];
             logDetail(`Hazard short-event "${def.name}": can cancel environment ${targetDef?.name ?? target.definitionId}`);
-            actions.push({
-              action: {
-                type: 'play-short-event',
-                player: playerId,
-                cardInstanceId: cardInstId,
-                targetInstanceId: target.instanceId,
-              },
-              viable: true,
-            });
+            actions.push(viableAction({
+              type: 'play-short-event',
+              player: playerId,
+              cardInstanceId: cardInstId,
+              targetInstanceId: target.instanceId,
+            }));
           }
           continue;
         }
@@ -3251,15 +3191,12 @@ function playHazardsActionsForCompany(
           }
           for (const target of eligible) {
             logDetail(`Hazard short-event "${def.name}": can cancel ongoing effect of ${target.name}`);
-            actions.push({
-              action: {
-                type: 'play-short-event',
-                player: playerId,
-                cardInstanceId: cardInstId,
-                targetInstanceId: target.source,
-              },
-              viable: true,
-            });
+            actions.push(viableAction({
+              type: 'play-short-event',
+              player: playerId,
+              cardInstanceId: cardInstId,
+              targetInstanceId: target.source,
+            }));
           }
           continue;
         }
@@ -3322,10 +3259,7 @@ function playHazardsActionsForCompany(
           if (raceChoice) {
             if (raceChoice.fixedRace) {
               logDetail(`Hazard short-event "${def.name}": playable with fixed race "${raceChoice.fixedRace}"`);
-              actions.push({
-                action: { ...action, chosenCreatureRace: raceChoice.fixedRace },
-                viable: true,
-              });
+              actions.push(viableAction({ ...action, chosenCreatureRace: raceChoice.fixedRace }));
             } else {
               const excludedRaces = new Set(raceChoice.exclude);
               const eligibleRaces = Object.values(Race).filter(r => !excludedRaces.has(r));
@@ -3346,10 +3280,7 @@ function playHazardsActionsForCompany(
               const racesToOffer = eligibleRaces.filter(r => deckRaces.has(r));
               for (const race of racesToOffer.length > 0 ? racesToOffer : eligibleRaces) {
                 logDetail(`Hazard short-event "${def.name}": playable with creature race "${race}"`);
-                actions.push({
-                  action: { ...action, chosenCreatureRace: race },
-                  viable: true,
-                });
+                actions.push(viableAction({ ...action, chosenCreatureRace: race }));
               }
             }
             continue;
@@ -3368,7 +3299,7 @@ function playHazardsActionsForCompany(
             continue;
           }
           logDetail(`Hazard short-event "${def.name}": playable — will roll for a forced site swap`);
-          actions.push({ action, viable: true });
+          actions.push(viableAction(action));
           continue;
         }
 
@@ -3418,10 +3349,7 @@ function playHazardsActionsForCompany(
             });
             if (!matchingMode) continue;
             logDetail(`Hazard short-event "${def.name}": Mode A — may tap "${charDef.name}" (${charId})`);
-            actions.push({
-              action: { ...action, targetCharacterId: charId as import('../../index.js').CardInstanceId },
-              viable: true,
-            });
+            actions.push(viableAction({ ...action, targetCharacterId: charId as import('../../index.js').CardInstanceId }));
             offeredAny = true;
           }
           // Mode B — arrival-override modes. Offer a single untargeted action
@@ -3430,7 +3358,7 @@ function playHazardsActionsForCompany(
           if (targetCompany.destinationSite && applicableArrivalModeIndices(state, def).length > 0) {
             logDetail(`Hazard short-event "${def.name}": Mode B — arrival-override available`);
             for (const variant of arrivalModeVariants(state, def, action, targetCompany)) {
-              actions.push({ action: variant, viable: true });
+              actions.push(viableAction(variant));
             }
             offeredAny = true;
           }
@@ -3462,14 +3390,11 @@ function playHazardsActionsForCompany(
               const charHomesites = parseHomesiteNames(charDef.homesite);
               if (!charHomesites.includes(agentSiteName)) continue;
               logDetail(`Hazard short-event "${def.name}": agent "${agentDef.name}" (at ${agentSiteName}) may target "${charDef.name}"`);
-              actions.push({
-                action: {
-                  ...action,
-                  agentInstanceId: agent.character.instanceId,
-                  targetCharacterId: charId as import('../../index.js').CardInstanceId,
-                },
-                viable: true,
-              });
+              actions.push(viableAction({
+                ...action,
+                agentInstanceId: agent.character.instanceId,
+                targetCharacterId: charId as import('../../index.js').CardInstanceId,
+              }));
               offeredAny = true;
             }
           }
@@ -3504,14 +3429,11 @@ function playHazardsActionsForCompany(
               // tw-193) applies to this agent-tap-faction-influence route too.
               if (factionDef.noOpponentInfluence) continue;
               logDetail(`Hazard short-event "${def.name}": agent "${agentDef.name}" (at ${agentSiteName}) may influence faction "${factionDef.name}"`);
-              actions.push({
-                action: {
-                  ...action,
-                  agentInstanceId: agent.character.instanceId,
-                  targetFactionInstanceId: cip.instanceId,
-                },
-                viable: true,
-              });
+              actions.push(viableAction({
+                ...action,
+                agentInstanceId: agent.character.instanceId,
+                targetFactionInstanceId: cip.instanceId,
+              }));
               offeredAny = true;
             }
           }
@@ -3551,10 +3473,7 @@ function playHazardsActionsForCompany(
 
                   if (multiInfluenceGrantEffect.targetKinds.includes('character')) {
                     logDetail(`Hazard short-event "${def.name}": agent "${agentDef.name}" may influence character "${oppCharDef.name}"`);
-                    actions.push({
-                      action: { ...action, agentInstanceId: agent.character.instanceId, targetCharacterId: oppCharId },
-                      viable: true,
-                    });
+                    actions.push(viableAction({ ...action, agentInstanceId: agent.character.instanceId, targetCharacterId: oppCharId }));
                     offeredAny = true;
                   }
 
@@ -3563,10 +3482,7 @@ function playHazardsActionsForCompany(
                       const allyDef = defById(state, allyInst.definitionId);
                       if (!allyDef || !isAllyCard(allyDef)) continue;
                       logDetail(`Hazard short-event "${def.name}": agent "${agentDef.name}" may influence ally "${allyDef.name}"`);
-                      actions.push({
-                        action: { ...action, agentInstanceId: agent.character.instanceId, targetAllyId: allyInst.instanceId },
-                        viable: true,
-                      });
+                      actions.push(viableAction({ ...action, agentInstanceId: agent.character.instanceId, targetAllyId: allyInst.instanceId }));
                       offeredAny = true;
                     }
                   }
@@ -3580,10 +3496,7 @@ function playHazardsActionsForCompany(
                   if (!(factionDef.playableAt ?? []).some(e => 'site' in e && e.site === agentSiteName)) continue;
                   if (factionDef.noOpponentInfluence) continue;
                   logDetail(`Hazard short-event "${def.name}": agent "${agentDef.name}" (at ${agentSiteName}) may influence faction "${factionDef.name}"`);
-                  actions.push({
-                    action: { ...action, agentInstanceId: agent.character.instanceId, targetFactionInstanceId: cip.instanceId },
-                    viable: true,
-                  });
+                  actions.push(viableAction({ ...action, agentInstanceId: agent.character.instanceId, targetFactionInstanceId: cip.instanceId }));
                   offeredAny = true;
                 }
               }
@@ -3593,10 +3506,7 @@ function playHazardsActionsForCompany(
           if (influenceBoostEffect) {
             for (const { agent, agentDef } of agentsWithDefs(state, player)) {
               logDetail(`Hazard short-event "${def.name}": may bank an influence boost on agent "${agentDef.name}"`);
-              actions.push({
-                action: { ...action, agentInstanceId: agent.character.instanceId },
-                viable: true,
-              });
+              actions.push(viableAction({ ...action, agentInstanceId: agent.character.instanceId }));
               offeredAny = true;
             }
           }
@@ -3630,14 +3540,11 @@ function playHazardsActionsForCompany(
                 if (!charDef || !isCharacterCard(charDef)) continue;
                 if (isAvatarCharacter(charDef)) continue;
                 logDetail(`Hazard short-event "${def.name}": agent "${agentDef.name}" may influence character "${charDef.name}"`);
-                actions.push({
-                  action: {
-                    ...action,
-                    agentInstanceId: agent.character.instanceId,
-                    targetCharacterId: charId as CardInstanceId,
-                  },
-                  viable: true,
-                });
+                actions.push(viableAction({
+                  ...action,
+                  agentInstanceId: agent.character.instanceId,
+                  targetCharacterId: charId as CardInstanceId,
+                }));
                 offeredAny = true;
               }
             }
@@ -3648,14 +3555,11 @@ function playHazardsActionsForCompany(
                   const allyDef = defById(state, allyInst.definitionId);
                   if (!allyInst.statOverride && (!allyDef || !isAllyCard(allyDef))) continue;
                   logDetail(`Hazard short-event "${def.name}": agent "${agentDef.name}" may influence ally "${allyDef?.name ?? allyInst.instanceId as string}"`);
-                  actions.push({
-                    action: {
-                      ...action,
-                      agentInstanceId: agent.character.instanceId,
-                      targetAllyId: allyInst.instanceId,
-                    },
-                    viable: true,
-                  });
+                  actions.push(viableAction({
+                    ...action,
+                    agentInstanceId: agent.character.instanceId,
+                    targetAllyId: allyInst.instanceId,
+                  }));
                   offeredAny = true;
                 }
               }
@@ -3693,10 +3597,7 @@ function playHazardsActionsForCompany(
           for (const stored of storedPermanentEvents) {
             const storedDef = defById(state, stored.definitionId);
             logDetail(`Hazard short-event "${def.name}" playable on stored permanent-event ${storedDef?.name ?? (stored.definitionId as string)}`);
-            actions.push({
-              action: { ...action, targetStoredPermanentEventInstanceId: stored.instanceId },
-              viable: true,
-            });
+            actions.push(viableAction({ ...action, targetStoredPermanentEventInstanceId: stored.instanceId }));
           }
           continue;
         }
@@ -3711,10 +3612,7 @@ function playHazardsActionsForCompany(
             const cipDef = defById(state, cip.definitionId);
             if (cipDef && isFactionCard(cipDef)) {
               logDetail(`Hazard short-event "${def.name}" playable on faction ${cipDef.name} (${cip.instanceId as string})`);
-              actions.push({
-                action: { ...action, targetFactionInstanceId: cip.instanceId },
-                viable: true,
-              });
+              actions.push(viableAction({ ...action, targetFactionInstanceId: cip.instanceId }));
               hasFactionTarget = true;
             }
           }
@@ -3820,7 +3718,7 @@ function playHazardsActionsForCompany(
                 continue;
               }
               logDetail(`Hazard short-event "${def.name}": company option "${opt.id}" available`);
-              actions.push({ action: { ...action, optionId: opt.id }, viable: true });
+              actions.push(viableAction({ ...action, optionId: opt.id }));
               offeredAnyOption = true;
             }
             if (!offeredAnyOption) {
@@ -3846,14 +3744,11 @@ function playHazardsActionsForCompany(
             }
             for (const costCard of compDiscardCostCards) {
               logDetail(`Hazard short-event "${def.name}" playable on company (discard cost "${defById(state, costCard.definitionId)?.name ?? costCard.definitionId}")`);
-              actions.push({
-                action: { ...action, costDiscardInstanceId: costCard.instanceId },
-                viable: true,
-              });
+              actions.push(viableAction({ ...action, costDiscardInstanceId: costCard.instanceId }));
             }
           } else {
             logDetail(`Hazard short-event "${def.name}" playable on company`);
-            actions.push({ action, viable: true });
+            actions.push(viableAction(action));
           }
           continue;
         }
@@ -3886,7 +3781,7 @@ function playHazardsActionsForCompany(
               continue;
             }
             logDetail(`Hazard short-event "${def.name}": untargeted option "${opt.id}" available`);
-            actions.push({ action: { ...action, optionId: opt.id }, viable: true });
+            actions.push(viableAction({ ...action, optionId: opt.id }));
           }
           // CoE rule 7.2.1: a Corruption-keyword short-event counts as a
           // corruption card — only one per character per turn.
@@ -3993,26 +3888,17 @@ function playHazardsActionsForCompany(
                   continue;
                 }
                 logDetail(`Hazard short-event "${def.name}" playable on character ${charId as string}: option "${opt.id}"`);
-                actions.push({
-                  action: { ...action, targetCharacterId: charId, optionId: opt.id },
-                  viable: true,
-                });
+                actions.push(viableAction({ ...action, targetCharacterId: charId, optionId: opt.id }));
               }
               continue;
             }
             logDetail(`Hazard short-event "${def.name}" playable on character ${charId as string}`);
             if (discardCostEffect) {
               for (const costCard of discardCostCards) {
-                actions.push({
-                  action: { ...action, targetCharacterId: charId, costDiscardInstanceId: costCard.instanceId },
-                  viable: true,
-                });
+                actions.push(viableAction({ ...action, targetCharacterId: charId, costDiscardInstanceId: costCard.instanceId }));
               }
             } else {
-              actions.push({
-                action: { ...action, targetCharacterId: charId },
-                viable: true,
-              });
+              actions.push(viableAction({ ...action, targetCharacterId: charId }));
             }
           }
           // Gloom (tw-41): a `play-target: "character"` short event may also
@@ -4026,7 +3912,7 @@ function playHazardsActionsForCompany(
           if (targetCompany.destinationSite && applicableArrivalModeIndices(state, def).length > 0) {
             logDetail(`Hazard short-event "${def.name}": arrival-override mode available`);
             for (const variant of arrivalModeVariants(state, def, action, targetCompany)) {
-              actions.push({ action: variant, viable: true });
+              actions.push(viableAction(variant));
             }
           }
           continue;
@@ -4043,10 +3929,7 @@ function playHazardsActionsForCompany(
               const allyDef = defById(state, ally.definitionId);
               const allyName = allyDef?.name ?? (ally.definitionId as string);
               logDetail(`Hazard short-event "${def.name}" playable on ally "${allyName}" (${ally.instanceId as string})`);
-              actions.push({
-                action: { ...action, targetAllyId: ally.instanceId },
-                viable: true,
-              });
+              actions.push(viableAction({ ...action, targetAllyId: ally.instanceId }));
               hasAllyTarget = true;
             }
           }
@@ -4094,10 +3977,7 @@ function playHazardsActionsForCompany(
                 }
               }
               logDetail(`Hazard short-event "${def.name}" playable on site ${siteDefName}`);
-              actions.push({
-                action: { ...action, targetSiteDefinitionId: destSiteDefId },
-                viable: true,
-              });
+              actions.push(viableAction({ ...action, targetSiteDefinitionId: destSiteDefId }));
               continue;
             }
           }
@@ -4169,7 +4049,7 @@ function playHazardsActionsForCompany(
             continue;
           }
           logDetail(`Hazard short-event "${def.name}" is playable (moving to ${destSiteDef.name}, a ${destSiteDef.siteType})`);
-          actions.push({ action, viable: true });
+          actions.push(viableAction(action));
           continue;
         }
 
@@ -4188,7 +4068,7 @@ function playHazardsActionsForCompany(
             continue;
           }
           logDetail(`Hazard short-event "${def.name}" is playable (target site ${targetSiteDef.name}, a ${targetSiteDef.siteType})`);
-          actions.push({ action, viable: true });
+          actions.push(viableAction(action));
           continue;
         }
 
@@ -4211,10 +4091,7 @@ function playHazardsActionsForCompany(
           }
           for (const costCard of costCards) {
             logDetail(`Hazard short-event "${def.name}" playable (discard cost: ${cardName(state, costCard.definitionId)})`);
-            actions.push({
-              action: { ...action, costDiscardInstanceId: costCard.instanceId },
-              viable: true,
-            });
+            actions.push(viableAction({ ...action, costDiscardInstanceId: costCard.instanceId }));
           }
           continue;
         }
@@ -4250,7 +4127,7 @@ function playHazardsActionsForCompany(
           const destSiteDef = destSiteInst ? resolveDef(state, destSiteInst.instanceId) : undefined;
           if (destSiteDef && isSiteCard(destSiteDef) && getActiveAutoAttacks(state, destSiteDef, destSiteInst!.instanceId).length > 0) {
             logDetail(`Hazard short-event "${def.name}": from-hand modify-attack targets an automatic-attack — playable openly in M/H onto ${destSiteDef.name}'s automatic-attack (rule 9.3.2.3)`);
-            actions.push({ action, viable: true });
+            actions.push(viableAction(action));
             continue;
           }
           logDetail(`Hazard short-event "${def.name}": destination has no automatic-attack to target — not playable openly in M/H (play it on the attack or place it on-guard)`);
@@ -4275,7 +4152,7 @@ function playHazardsActionsForCompany(
 
         logDetail(`Hazard short-event "${def.name}" is playable`);
         for (const variant of arrivalModeVariants(state, def, action, targetCompany)) {
-          actions.push({ action: variant, viable: true });
+          actions.push(viableAction(variant));
         }
         continue;
       }
@@ -4427,10 +4304,7 @@ function playHazardsActionsForCompany(
         for (const candidate of nazgulCandidates) {
           const candidateDef = defById(state, candidate.definitionId);
           logDetail(`Hazard "${def.name}" playable — discards Nazgûl permanent-event ${candidateDef?.name ?? (candidate.definitionId as string)}`);
-          actions.push({
-            action: { ...action, targetNazgulInstanceId: candidate.instanceId },
-            viable: true,
-          });
+          actions.push(viableAction({ ...action, targetNazgulInstanceId: candidate.instanceId }));
         }
       } else if (isStoredItemTargeting) {
         const storedItems = resourcePlayer.killPile.filter(c => {
@@ -4449,10 +4323,7 @@ function playHazardsActionsForCompany(
             continue;
           }
           logDetail(`Hazard "${def.name}" playable on stored item ${storedDef?.name ?? (stored.definitionId as string)}`);
-          actions.push({
-            action: { ...action, targetStoredItemInstanceId: stored.instanceId },
-            viable: true,
-          });
+          actions.push(viableAction({ ...action, targetStoredItemInstanceId: stored.instanceId }));
         }
       } else if (isCharTargeting) {
         // maxCompanySize: card is only playable if the target company's
@@ -4599,10 +4470,7 @@ function playHazardsActionsForCompany(
             continue;
           }
           logDetail(`Hazard "${def.name}" playable on character ${charId as string}`);
-          actions.push({
-            action: { ...action, targetCharacterId: charId },
-            viable: true,
-          });
+          actions.push(viableAction({ ...action, targetCharacterId: charId }));
         }
       } else if (isSiteTargeting) {
         // `orPermanentEvent` (Known to an Ounce td-39: "…or on a Dragon at
@@ -4686,10 +4554,7 @@ function playHazardsActionsForCompany(
               }
             }
             logDetail(`Hazard event "${def.name}" playable on site ${siteDefName}`);
-            actions.push({
-              action: { ...action, targetSiteDefinitionId: destSiteDefId },
-              viable: true,
-            });
+            actions.push(viableAction({ ...action, targetSiteDefinitionId: destSiteDefId }));
           }
         }
       } else if (playTarget?.target === 'faction') {
@@ -4723,10 +4588,7 @@ function playHazardsActionsForCompany(
           }
           anyFactionTarget = true;
           logDetail(`Hazard event "${def.name}" playable on faction ${factionDef.name}`);
-          actions.push({
-            action: { ...action, targetFactionInstanceId: cip.instanceId },
-            viable: true,
-          });
+          actions.push(viableAction({ ...action, targetFactionInstanceId: cip.instanceId }));
         }
         if (!anyFactionTarget) {
           logDetail(`Hazard event "${def.name}": no valid faction target`);
@@ -4784,10 +4646,7 @@ function playHazardsActionsForCompany(
               }
             }
             logDetail(`Hazard event "${def.name}" playable on agent ${agent.id as string}`);
-            actions.push({
-              action: { ...action, targetAgentId: agent.id },
-              viable: true,
-            });
+            actions.push(viableAction({ ...action, targetAgentId: agent.id }));
           }
         }
       } else if (playTarget?.target === 'company') {
@@ -4815,7 +4674,7 @@ function playHazardsActionsForCompany(
           actions.push({ action, viable: false, reason: `${def.name} cannot be played on this company` });
         } else {
           logDetail(`Hazard "${def.name}" playable on company (siteType=${compSiteType ?? 'none'}, alignment=${resourcePlayer.alignment})`);
-          actions.push({ action, viable: true });
+          actions.push(viableAction(action));
         }
       } else {
         // play-discard-cost sourced from cards-in-play (Scimitars of Steel
@@ -4840,10 +4699,7 @@ function playHazardsActionsForCompany(
             for (const candidate of candidates) {
               const candidateName = defById(state, candidate.definitionId)?.name ?? (candidate.definitionId as string);
               logDetail(`Hazard event "${def.name}" playable — will discard "${candidateName}" as cost`);
-              actions.push({
-                action: { ...action, costDiscardInstanceId: candidate.instanceId },
-                viable: true,
-              });
+              actions.push(viableAction({ ...action, costDiscardInstanceId: candidate.instanceId }));
             }
           }
           continue;
@@ -4887,7 +4743,7 @@ function playHazardsActionsForCompany(
         }
 
         logDetail(`Hazard event "${def.name}" is playable`);
-        actions.push({ action, viable: true });
+        actions.push(viableAction(action));
       }
     }
 
@@ -4905,7 +4761,7 @@ function playHazardsActionsForCompany(
           actions.push({ action: ogAction, viable: false, reason: `Hazard limit reached (${liveLimit})` });
         } else {
           logDetail(`On-guard: card ${handCard.instanceId} eligible for placement`);
-          actions.push({ action: ogAction, viable: true });
+          actions.push(viableAction(ogAction));
         }
       }
     }
@@ -5037,7 +4893,7 @@ function playHazardsActionsForCompany(
   }
 
   // Pass is always available if not already passed
-  actions.push({ action: { type: 'pass', player: playerId }, viable: true });
+  actions.push(passAction(playerId));
 
   const agentActionTypes = new Set(['play-hazard', 'play-short-event', 'place-on-guard', 'play-agent-hazard', 'agent-move', 'agent-move-back', 'agent-return-home', 'agent-heal', 'agent-untap', 'agent-turn-face-down', 'agent-key-creatures']);
   const viableCount = actions.filter(a => a.viable && agentActionTypes.has(a.action.type)).length;
@@ -5167,7 +5023,7 @@ function tapAltPermanentEventActions(
       continue;
     }
 
-    actions.push({ action: { type: 'tap-alt-permanent-event', player: playerId, cardInstanceId: card.instanceId }, viable: true });
+    actions.push(viableAction({ type: 'tap-alt-permanent-event', player: playerId, cardInstanceId: card.instanceId }));
   }
   return actions;
 }
@@ -5186,10 +5042,7 @@ function tapAltPerTargetActions(
   if (targets.length === 0) {
     return [{ action: { type: 'tap-alt-permanent-event', player: playerId, cardInstanceId }, viable: false, reason: noTargetReason }];
   }
-  return targets.map(([charId]) => ({
-    action: { type: 'tap-alt-permanent-event', player: playerId, cardInstanceId, targetCharacterId: charId as CardInstanceId },
-    viable: true,
-  }));
+  return targets.map(([charId]) => (viableAction({ type: 'tap-alt-permanent-event', player: playerId, cardInstanceId, targetCharacterId: charId as CardInstanceId })));
 }
 
 /**
@@ -5216,7 +5069,7 @@ function returnAltPermanentEventActions(
       actions.push({ action, viable: false, reason: 'Hazard limit reached' });
       continue;
     }
-    actions.push({ action, viable: true });
+    actions.push(viableAction(action));
   }
   return actions;
 }
@@ -5250,7 +5103,7 @@ function attackFromAltPermanentEventActions(
       continue;
     }
     logDetail(`Creature-permanent-event "${def.name}" may attack from its permanent-event state against company ${activeCompanyId as string}`);
-    actions.push({ action, viable: true });
+    actions.push(viableAction(action));
   }
   return actions;
 }
@@ -5276,15 +5129,9 @@ function sideboardWithNazgulActions(
   for (const nazgul of nazguls) {
     const def = defById(state, nazgul.definitionId)!;
     logDetail(`Rule 5.24: "${def.name}" may be tapped and discarded to access sideboard`);
-    actions.push({
-      action: { type: 'sideboard-with-nazgul', player: playerId, cardInstanceId: nazgul.instanceId, destination: 'discard' },
-      viable: true,
-    });
+    actions.push(viableAction({ type: 'sideboard-with-nazgul', player: playerId, cardInstanceId: nazgul.instanceId, destination: 'discard' }));
     if (player.playDeck.length >= MIN_DECK_SIZE_FOR_NAZGUL_TO_DECK) {
-      actions.push({
-        action: { type: 'sideboard-with-nazgul', player: playerId, cardInstanceId: nazgul.instanceId, destination: 'deck' },
-        viable: true,
-      });
+      actions.push(viableAction({ type: 'sideboard-with-nazgul', player: playerId, cardInstanceId: nazgul.instanceId, destination: 'deck' }));
     }
   }
   return actions;
@@ -5333,7 +5180,7 @@ function resetHandActions(
   // sideboard exchanges and the pass that completes the reshuffle.
   if (player.deckExhaustPending) {
     logDetail(`Reset-hand: player ${player.name} exhausted their play deck — offering sideboard exchange`);
-    return deckExhaustExchangeActions(state, player, playerId).map(action => ({ action, viable: true }));
+    return deckExhaustExchangeActions(state, player, playerId).map(action => (viableAction(action)));
   }
 
   if (player.hand.length <= handSize) {
@@ -5345,7 +5192,7 @@ function resetHandActions(
     );
     if (everyoneAtHandSize && state.activePlayer === playerId) {
       logDetail(`Reset-hand: all players at hand size — active player may pass to advance`);
-      return [{ action: { type: 'pass', player: playerId }, viable: true }];
+      return [passAction(playerId)];
     }
     logDetail(`Reset-hand: player ${player.name} at hand size (${player.hand.length}/${handSize}) — no actions`);
     return [];
@@ -5354,10 +5201,7 @@ function resetHandActions(
   const excess = player.hand.length - handSize;
   logDetail(`Reset-hand: player ${player.name} must discard ${excess} card(s) (${player.hand.length}/${handSize})`);
 
-  return player.hand.map(handCard => ({
-    action: { type: 'discard-card' as const, player: playerId, cardInstanceId: handCard.instanceId },
-    viable: true,
-  }));
+  return player.hand.map(handCard => (viableAction({ type: 'discard-card', player: playerId, cardInstanceId: handCard.instanceId })));
 }
 
 /**
@@ -6353,25 +6197,16 @@ function tapAgentAtSiteActions(
         if (seenHome.has(siteDef.name)) continue;
         seenHome.add(siteDef.name);
         logDetail(`Hazard event "${def.name}": can tap face-down agent ${agentDef.name} via home site "${siteDef.name}"`);
-        actions.push({
-          action: { ...action, agentInstanceId: agent.character.instanceId, homeSiteInstanceId: siteInst.instanceId },
-          viable: true,
-        });
+        actions.push(viableAction({ ...action, agentInstanceId: agent.character.instanceId, homeSiteInstanceId: siteInst.instanceId }));
         offeredAny = true;
       }
       if (!offeredAny) {
         logDetail(`Hazard event "${def.name}": can tap face-down agent ${agentDef.name} (no home site — will discard at EOT)`);
-        actions.push({
-          action: { ...action, agentInstanceId: agent.character.instanceId },
-          viable: true,
-        });
+        actions.push(viableAction({ ...action, agentInstanceId: agent.character.instanceId }));
       }
     } else {
       logDetail(`Hazard event "${def.name}": can tap face-up agent ${agentDef.name}`);
-      actions.push({
-        action: { ...action, agentInstanceId: agent.character.instanceId },
-        viable: true,
-      });
+      actions.push(viableAction({ ...action, agentInstanceId: agent.character.instanceId }));
     }
   }
 
@@ -6392,7 +6227,7 @@ function tapAgentAtSiteActions(
       continue;
     }
     for (const prisonSiteInstanceId of options) {
-      expanded.push({ action: { ...a, prisonSiteInstanceId }, viable: true });
+      expanded.push(viableAction({ ...a, prisonSiteInstanceId }));
     }
   }
   return expanded;
@@ -6449,10 +6284,7 @@ function discardAgentAtSiteActions(
 
     foundAgent = true;
     logDetail(`Hazard event "${def.name}": can discard agent ${agentDef.name} at "${destSiteName}" — forces company to return to its site of origin`);
-    actions.push({
-      action: { ...action, agentInstanceId: agent.character.instanceId },
-      viable: true,
-    });
+    actions.push(viableAction({ ...action, agentInstanceId: agent.character.instanceId }));
   }
 
   if (!foundAgent) {
@@ -6554,7 +6386,7 @@ function alternativePermanentEventTargetActions(
         }
       }
       logDetail(`Hazard "${def.name}" playable on ${owner.id as string}'s permanent-event ${targetDef.name}`);
-      out.push({ action: targetAction, viable: true });
+      out.push(viableAction(targetAction));
     }
   }
   return out;

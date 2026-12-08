@@ -78,7 +78,7 @@ import type { GameLogRecord } from '../ai/h2/game-log.js';
 import { hashState } from '../ai/h2/scenario-store.js';
 import { isRegressive } from '../ai/regress.js';
 import { cliPreamble, numberFlag, stringFlag } from './common.js';
-import { runChildren } from './jobs.js';
+import { runChildren, mergeShards, sumChildCounts } from './jobs.js';
 
 /** Flag reference, printed by `--help`. */
 const USAGE = `export-human — behavioral-cloning data from recorded human games
@@ -555,23 +555,8 @@ async function runParent(files: readonly { gameId: string; file: string }[]): Pr
     ...(playerFilter !== undefined ? ['--players', [...playerFilter].join(',')] : []),
   ]));
 
-  const out = fs.createWriteStream(outFile, { encoding: 'utf-8' });
-  out.write(JSON.stringify(headerRecord(files)) + '\n');
-  for (const shardPath of shardPaths) {
-    await new Promise<void>((resolve, reject) => {
-      const source = fs.createReadStream(shardPath);
-      source.on('error', reject);
-      source.on('end', resolve);
-      source.pipe(out, { end: false });
-    });
-    fs.unlinkSync(shardPath);
-  }
-  await new Promise<void>((resolve, reject) => out.end((err?: Error | null) => (err ? reject(err) : resolve())));
-
-  const total = outputs.reduce((sum, output) => {
-    const match = /Wrote (\d+) decisions/.exec(output);
-    return sum + (match ? Number(match[1]) : 0);
-  }, 0);
+  await mergeShards(outFile, headerRecord(files), shardPaths);
+  const total = sumChildCounts(outputs, /Wrote (\d+) decisions/);
   for (const output of outputs) {
     for (const line of output.split('\n')) if (line.startsWith('  ')) console.log(line);
   }
