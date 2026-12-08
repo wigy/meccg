@@ -287,6 +287,22 @@ export function renderPassButton(view: PlayerView, onAction: (action: GameAction
       return;
     }
 
+    // Riddling Talk (td-148), after a successful riddling roll: the player
+    // names any hazard card, blind, hoping it is in the opponent's hand
+    // (`riddling-guess`, one action per distinct hazard name — hundreds of
+    // them). One button per name would flood the panel, so render a text
+    // input backed by a <datalist> of the offered names plus a "Name card"
+    // button that sends the action whose name matches the typed text. Bug
+    // report ba0a081645567005 (game mxdv118k-mn4v96, seq 233): neither this
+    // step nor the preceding `riddling-attempt` roll had any UI.
+    const riddlingGuessEvals = view.legalActions.filter(ea => ea.viable && ea.action.type === 'riddling-guess');
+    if (riddlingGuessEvals.length > 0) {
+      btn.classList.add('hidden');
+      waitingEl?.classList.add('hidden');
+      renderRiddlingGuessPicker(riddlingGuessEvals.map(ea => ea.action), inPhaseTier, onAction);
+      return;
+    }
+
     // Forced discard of one card of the victim's choice (`force-discard-card`
     // pending resolution): Echoes of the Song (wh-17) makes the opponent
     // discard a stage card, Rolled down to the Sea (wh-29) a ring. The
@@ -836,4 +852,60 @@ export function renderPassButton(view: PlayerView, onAction: (action: GameAction
       inPhaseTier?.appendChild(skipBtn);
     }
   }
+}
+
+/**
+ * Render the Riddling Talk (td-148) name-a-card picker into `container`:
+ * a text input with a `<datalist>` of every offered name, and a "Name card"
+ * button. The button (or Enter in the input) sends the `riddling-guess`
+ * action whose `guessedCardName` matches the typed text case-insensitively;
+ * an unmatched entry only flags the input as invalid.
+ */
+function renderRiddlingGuessPicker(
+  actions: readonly GameAction[],
+  container: HTMLElement | null,
+  onAction: (action: GameAction) => void,
+): void {
+  if (!container) return;
+  const byName = new Map<string, GameAction>();
+  for (const action of actions) {
+    if (action.type !== 'riddling-guess') continue;
+    byName.set(action.guessedCardName.toLowerCase(), action);
+  }
+
+  const listId = 'riddling-guess-names';
+  const datalist = document.createElement('datalist');
+  datalist.id = listId;
+  for (const action of actions) {
+    if (action.type !== 'riddling-guess') continue;
+    const option = document.createElement('option');
+    option.value = action.guessedCardName;
+    datalist.appendChild(option);
+  }
+
+  const input = document.createElement('input');
+  input.className = 'riddling-guess-input';
+  input.setAttribute('list', listId);
+  input.placeholder = 'Name a hazard card…';
+
+  const submit = (): void => {
+    const match = byName.get(input.value.trim().toLowerCase());
+    if (!match) {
+      input.classList.add('invalid');
+      return;
+    }
+    input.classList.remove('invalid');
+    onAction(match);
+  };
+
+  input.onkeydown = (ev: KeyboardEvent) => { if (ev.key === 'Enter') submit(); };
+
+  const nameBtn = document.createElement('button');
+  nameBtn.className = 'enter-site-btn riddling-guess-btn';
+  nameBtn.textContent = 'Name card';
+  nameBtn.onclick = submit;
+
+  container.appendChild(datalist);
+  container.appendChild(input);
+  container.appendChild(nameBtn);
 }

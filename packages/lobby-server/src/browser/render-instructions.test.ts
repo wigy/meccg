@@ -27,6 +27,11 @@ class StubEl {
   tagName: string;
   textContent = '';
   onclick: (() => void) | null = null;
+  onkeydown: ((ev: { key: string }) => void) | null = null;
+  value = '';
+  id = '';
+  placeholder = '';
+  attributes: Record<string, string> = {};
   parentElement: StubEl | null = null;
   children: StubEl[] = [];
   classList = {
@@ -42,6 +47,7 @@ class StubEl {
   constructor(tagName: string) { this.tagName = tagName; allCreated.push(this); }
   set className(value: string) { this.classList.classes = new Set(value.split(/\s+/).filter(Boolean)); }
   get className(): string { return [...this.classList.classes].join(' '); }
+  setAttribute(name: string, value: string): void { this.attributes[name] = value; }
   appendChild(child: StubEl): StubEl { child.parentElement = this; this.children.push(child); return child; }
   remove(): void {
     allCreated = allCreated.filter(e => e !== this);
@@ -1405,5 +1411,70 @@ describe('renderPassButton — force-discard-card (Echoes of the Song)', () => {
     tierInPhasePass.children[1].onclick?.();
 
     expect(sent).toEqual(offered[1].action);
+  });
+});
+
+/**
+ * Regression test for bug report ba0a081645567005 (game mxdv118k-mn4v96, seq
+ * 233): Riddling Talk (td-148) played against a Tidings of Bold Spies dragon
+ * attack. The engine correctly offered a single `riddling-attempt` action
+ * ("need roll >= 2"), but {@link renderPassButton}'s whitelist of pass-like
+ * action types omitted `riddling-attempt`, so no Roll button appeared and the
+ * game was stuck. The follow-up `riddling-guess` (name a card) step had no UI
+ * either. `riddling-attempt` is now whitelisted with a "Roll" label, and
+ * `riddling-guess` renders a name picker.
+ */
+const riddlingAttempt: EvaluatedAction = {
+  action: {
+    type: 'riddling-attempt',
+    player: 'p1',
+    characterInstanceId: 'p1-197' as CardInstanceId,
+    need: 2,
+    explanation: 'Bilbo riddling vs dragon: threshold 8, bonus +7 → need roll >= 2',
+  },
+  viable: true,
+} as EvaluatedAction;
+
+const riddlingGuesses: EvaluatedAction[] = ['Cave-drake', 'Smaug'].map(name => ({
+  action: { type: 'riddling-guess', player: 'p1', guessedCardName: name, explanation: `Name "${name}"` },
+  viable: true,
+}) as EvaluatedAction);
+
+describe('renderPassButton — Riddling Talk (td-148)', () => {
+  test('shows a Roll button for a pending riddling-attempt resolution', () => {
+    renderPassButton(viewWith([riddlingAttempt]), () => { /* no-op */ });
+
+    expect(passBtn.classList.contains('hidden')).toBe(false);
+    expect(passBtn.textContent).toBe('Roll');
+    expect(waitingEl.classList.contains('hidden')).toBe(true);
+  });
+
+  test('clicking the button sends the riddling-attempt action', () => {
+    let sent: unknown = null;
+    renderPassButton(viewWith([riddlingAttempt]), action => { sent = action; });
+
+    passBtn.onclick?.();
+
+    expect(sent).toEqual(riddlingAttempt.action);
+  });
+
+  test('riddling-guess renders a name picker that sends the matching guess', () => {
+    let sent: unknown = null;
+    renderPassButton(viewWith(riddlingGuesses), action => { sent = action; });
+
+    expect(passBtn.classList.contains('hidden')).toBe(true);
+    expect(waitingEl.classList.contains('hidden')).toBe(true);
+    const [datalist, input, nameBtn] = tierInPhasePass.children;
+    expect(datalist.children.map(o => o.value)).toEqual(['Cave-drake', 'Smaug']);
+    expect(input.attributes['list']).toBe(datalist.id);
+
+    input.value = 'nobody';
+    nameBtn.onclick?.();
+    expect(sent).toBeNull();
+    expect(input.classList.contains('invalid')).toBe(true);
+
+    input.value = 'smaug';
+    nameBtn.onclick?.();
+    expect(sent).toEqual(riddlingGuesses[1].action);
   });
 });
