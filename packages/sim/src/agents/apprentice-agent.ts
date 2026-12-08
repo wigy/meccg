@@ -56,6 +56,7 @@ import {
   assertSelfTest,
   linear,
   relu,
+  safeTypeIndex,
 } from './nn-runtime.js';
 import type { TensorJson } from './nn-runtime.js';
 
@@ -250,7 +251,8 @@ export function apprenticeForward(
       for (let i = 0; i < refs.length; i++) refs[i] += v[i] / CAND_REF_COLS.length;
     }
     const cand = relu(apply(model.candLin, concat(
-      model.embType[candidate[CAND_TYPE_COL]],
+      // An action type added after training has no row: read it as unknown.
+      model.embType[safeTypeIndex(candidate[CAND_TYPE_COL], model.embType.length)],
       refs,
       CAND_NUMERIC_COLS.map(c => candidate[c]),
       priorWidth === 0 ? [] : prior[index] ?? new Array<number>(priorWidth).fill(0),

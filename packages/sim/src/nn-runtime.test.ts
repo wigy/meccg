@@ -5,7 +5,9 @@
  * exactly the integer literals the Python trainers hard-code (a serialization
  * contract with every weights file on disk), the argmax readout honours
  * viability and the extra filter, and the vocabulary guard refuses a pool
- * the weights were not trained on.
+ * the weights were not trained on. An action type newer than a model's
+ * type-embedding table maps to the reserved unknown row instead of reading
+ * past the table (which crashed the apprentice).
  */
 
 import { describe, test, expect } from 'vitest';
@@ -22,6 +24,7 @@ import {
   CAND_NUMERIC_COLS,
   argmaxViable,
   createVocabGuard,
+  safeTypeIndex,
 } from './agents/nn-runtime.js';
 
 describe('nn-runtime feature columns', () => {
@@ -62,5 +65,21 @@ describe('createVocabGuard', () => {
 
   test('refuses a pool with a different vocabulary', () => {
     expect(() => createVocabGuard('not-the-hash')(pool)).toThrow('card vocabulary mismatch');
+  });
+});
+
+describe('safeTypeIndex', () => {
+  test('keeps an index the table has a row for', () => {
+    expect(safeTypeIndex(0, 40)).toBe(0);
+    expect(safeTypeIndex(39, 40)).toBe(39);
+  });
+
+  test('sends an action type added after training to the unknown row', () => {
+    expect(safeTypeIndex(40, 40)).toBe(0);
+    expect(safeTypeIndex(1000, 40)).toBe(0);
+  });
+
+  test('sends a negative index to the unknown row', () => {
+    expect(safeTypeIndex(-1, 40)).toBe(0);
   });
 });
