@@ -1014,7 +1014,7 @@ function addDeclaredConstraint(
     logDetail(`add-constraint(${constraintKind}): unsupported scope "${scopeName}" — fizzle`);
     return { state, added: false };
   }
-  const kind = buildConstraintKind(state, effectForKind, constraintKind, opts.boundSiteDefId);
+  const kind = buildConstraintKind(state, effectForKind.apply, constraintKind, { explicitSiteDefId: opts.boundSiteDefId });
   if (!kind) {
     logDetail(`add-constraint: unsupported constraint kind "${constraintKind}" — fizzle`);
     return { state, added: false };
@@ -3707,7 +3707,7 @@ export function applyStageResourceSiteConstraints(
     if (onEvent.apply.type !== 'add-constraint') continue;
     const constraintKind = onEvent.apply.constraint;
     if (!constraintKind) continue;
-    const kind = buildConstraintKind(next, onEvent, constraintKind, siteDefId);
+    const kind = buildConstraintKind(next, onEvent.apply, constraintKind, { explicitSiteDefId: siteDefId });
     if (!kind) {
       logDetail(`Hidden Haven draft conversion: unsupported constraint "${constraintKind}" — skip`);
       continue;
