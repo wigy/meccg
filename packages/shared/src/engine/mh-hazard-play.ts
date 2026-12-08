@@ -52,7 +52,7 @@ import { resolveAdjacency, isUnderDeepsAdjacent, getUnderDeepsReachable, ringwra
 import { buildInPlayNames } from './recompute-derived.js';
 import { collectRegionNameKeyingGrants, computeCandidateRegionPaths, extraKeyedToFromRegionNameGrants } from './region-keying.js';
 import { resolveCreatureKeyingSiteType, resolveCreatureKeyingSiteInstanceId } from './effective.js';
-import { handleAgentMove, handleAgentMoveBack, handleAgentReturnHome, handleAgentHeal, handleAgentUntap, handleAgentTurnFaceDown, handleAgentKeyCreatures, handleAgentInfluenceAttempt, handleAgentTapAttack, handleAgentTapGrantCreatureKeying, handleTapAgentAtSite, handleAgentTapReturnCharacter, handleAgentTapFactionInfluence, handleAgentTapMultiInfluence, handleAgentInfluenceBoost, handleAgentTapOpponentInfluence, chargeHazardSlot, commitHazardEventPlay } from './mh-agents.js';
+import { handleAgentMove, handleAgentMoveBack, handleAgentReturnHome, handleAgentHeal, handleAgentUntap, handleAgentTurnFaceDown, handleAgentKeyCreatures, handleAgentInfluenceAttempt, handleAgentTapAttack, handleAgentTapGrantCreatureKeying, handleTapAgentAtSite, handleAgentTapReturnCharacter, handleAgentGrantedInfluence, handleAgentInfluenceBoost, chargeHazardSlot, commitHazardEventPlay } from './mh-agents.js';
 import { freshEndOfTurnPhaseState, freshSitePhaseState, freshCharacterInPlay } from './state-factories.js';
 
 /**
@@ -901,25 +901,19 @@ export function handlePlayHazardCard(
       return handleAgentTapReturnCharacter(state, action, mhState, hazardPlayer, hazardIndex, handCard, def, pilferEff);
     }
 
-    // Twisted Tales (dm-96): tap an untapped diplomat agent to make a rule-10.14
-    // influence attempt against an opponent faction playable at the agent's site.
-    const agentFactionInfluenceEff = def.effects?.find(
-      (e): e is AgentTapFactionInfluenceEffect => e.type === 'agent-tap-faction-influence',
-    );
-    if (agentFactionInfluenceEff && action.type === 'play-hazard' && action.agentInstanceId && action.targetFactionInstanceId) {
-      return handleAgentTapFactionInfluence(state, action, mhState, hazardPlayer, hazardIndex, handCard, def, agentFactionInfluenceEff);
-    }
-
-    // Good Sense Revolts (dm-61, mode A): tap an untapped agent (any) to make
-    // a rule-10.14 influence attempt against an ally, faction, or character.
-    const multiInfluenceGrantEff = def.effects?.find(
-      (e): e is AgentTapMultiInfluenceEffect => e.type === 'agent-tap-multi-influence',
+    // Agent-granted rule-10.14 influence attempts: Twisted Tales (dm-96),
+    // Good Sense Revolts (dm-61, mode A), Will not Come Down (dm-101) and Your
+    // Welcome Is Doubtful (dm-104) tap an untapped agent to influence an
+    // opponent's character, ally or faction.
+    const grantedInfluenceEff = def.effects?.find(
+      (e): e is AgentTapFactionInfluenceEffect | AgentTapMultiInfluenceEffect | AgentTapOpponentInfluenceEffect =>
+        e.type === 'agent-tap-faction-influence' || e.type === 'agent-tap-multi-influence' || e.type === 'agent-tap-opponent-influence',
     );
     if (
-      multiInfluenceGrantEff && action.type === 'play-hazard' && action.agentInstanceId
+      grantedInfluenceEff && action.type === 'play-hazard' && action.agentInstanceId
       && (action.targetCharacterId || action.targetAllyId || action.targetFactionInstanceId)
     ) {
-      return handleAgentTapMultiInfluence(state, action, mhState, hazardPlayer, hazardIndex, handCard, def, multiInfluenceGrantEff);
+      return handleAgentGrantedInfluence(state, action, mhState, hazardPlayer, hazardIndex, handCard, def, grantedInfluenceEff);
     }
 
     // Good Sense Revolts (dm-61, mode B): bank a one-shot influence
@@ -929,16 +923,6 @@ export function handlePlayHazardCard(
     );
     if (influenceBoostEff && action.type === 'play-hazard' && action.agentInstanceId) {
       return handleAgentInfluenceBoost(state, action, mhState, hazardPlayer, hazardIndex, handCard, def, influenceBoostEff);
-    }
-
-    // Your Welcome Is Doubtful (dm-104): tap an untapped agent to make a
-    // rule-10.14 influence attempt against an opponent character or ally.
-    const agentOpponentInfluenceEff = def.effects?.find(
-      (e): e is AgentTapOpponentInfluenceEffect => e.type === 'agent-tap-opponent-influence',
-    );
-    if (agentOpponentInfluenceEff && action.type === 'play-hazard' && action.agentInstanceId
-      && (action.targetCharacterId || action.targetAllyId)) {
-      return handleAgentTapOpponentInfluence(state, action, mhState, hazardPlayer, hazardIndex, handCard, def, agentOpponentInfluenceEff);
     }
 
     // Winds of Wrath (td-82): swap the moving company's destination site

@@ -22,7 +22,7 @@
  *     untapped agent) x (opponent character not an avatar, or opponent ally),
  *     independent of the active company (mirrors Pilfer Anything Unwatched).
  *     Gated off against a minion opponent (isMinionOrBalrog).
- *   - Reducer (mh-agents.ts handleAgentTapOpponentInfluence): taps AND
+ *   - Reducer (mh-agents.ts handleAgentGrantedInfluence): taps AND
  *     reveals the agent (declaring an influence attempt reveals it, rule
  *     10.14), discards the event, counts the hazard, and enqueues the
  *     standard `opponent-influence-defend` resolution carrying the rule-10.14

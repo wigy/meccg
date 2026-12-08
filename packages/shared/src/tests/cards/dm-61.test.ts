@@ -23,7 +23,7 @@
  *     playable at the agent's site) — no `agentFilter`, unlike dm-96. Mode B
  *     offers one `play-hazard` per own agent regardless of tap status. Both
  *     are gated off against a minion opponent (isMinionOrBalrog).
- *   - Reducer mode A (mh-agents.ts handleAgentTapMultiInfluence): taps AND
+ *   - Reducer mode A (mh-agents.ts handleAgentGrantedInfluence): taps AND
  *     reveals the agent, discards the event, counts the hazard, and enqueues
  *     the standard `opponent-influence-defend` resolution carrying the
  *     rule-10.14 bonuses (+2 DI at agent's home; target shares/is playable at
@@ -36,7 +36,7 @@
  *     `addConstraint`, without tapping or revealing it. Consumed by
  *     `foldAgentInfluenceBoost`, wired into both the native
  *     `agent-tap-influence` ability path (handleAgentInfluenceAttempt) and
- *     this card's own mode A (handleAgentTapMultiInfluence).
+ *     this card's own mode A (handleAgentGrantedInfluence).
  *
  * Fixtures: hazard player (PLAYER_2, Ringwraith) holds Good Sense Revolts and
  * a face-down untapped Gergeli (dm-12 — agent, DI 2, home sites Shrel-Kain /

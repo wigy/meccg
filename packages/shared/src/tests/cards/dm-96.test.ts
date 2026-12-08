@@ -20,7 +20,7 @@
  *     (untapped agent matching `agentFilter`, opponent in-play faction playable
  *     at that agent's current site). Gated off against a minion opponent
  *     (isMinionOrBalrog).
- *   - Reducer (mh-agents.ts handleAgentTapFactionInfluence): taps AND reveals
+ *   - Reducer (mh-agents.ts handleAgentGrantedInfluence): taps AND reveals
  *     the agent (declaring an influence attempt reveals it, rule 10.14),
  *     discards the event, counts the hazard, and enqueues the standard
  *     `opponent-influence-defend` resolution carrying the rule-10.14 bonuses

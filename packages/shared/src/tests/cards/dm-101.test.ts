@@ -24,7 +24,7 @@
  *     minion opponent (isMinionOrBalrog). This card carries no
  *     `agent-influence-boost` sibling effect, so no untargeted "boost only"
  *     action is ever offered.
- *   - Reducer (mh-agents.ts handleAgentTapMultiInfluence): taps AND reveals
+ *   - Reducer (mh-agents.ts handleAgentGrantedInfluence): taps AND reveals
  *     the agent, discards the event, counts the hazard, and enqueues the
  *     standard `opponent-influence-defend` resolution carrying the rule-10.14
  *     bonuses (+2 DI at agent's home; target shares/is playable at agent's

@@ -1441,6 +1441,70 @@ function forEachEligibleAgent<E extends { type: string }>(
   }
 }
 
+/** One opponent card an agent may target with a rule-10.14 influence attempt. */
+interface AgentInfluenceTargetOption {
+  readonly kind: 'character' | 'ally' | 'faction';
+  readonly instanceId: CardInstanceId;
+  readonly name: string;
+  /** Printed mind (character/ally) or influence value (faction), for explanations. */
+  readonly value: number;
+}
+
+/**
+ * Enumerate the opponent cards an agent may target with a rule-10.14
+ * influence attempt, restricted to `targetKinds`. Rule 10.14: "The agent must
+ * be at the company's new site for a target in a moving company OR at the
+ * company's current site for a target in a company that isn't moving OR at a
+ * site where the faction is playable if influencing a faction." So character
+ * targets (not avatars) and their allies come from the active `company` only
+ * when `agentAtCompanySite`; factions come from the opponent's cards in play
+ * that are playable at `factionSiteName` and may be influenced by an
+ * opponent (not Army of the Dead tw-193). Shared by the native
+ * `agent-tap-influence` ability and the Good Sense Revolts (dm-61) / Will not
+ * Come Down (dm-101) and Twisted Tales (dm-96) grants.
+ */
+function agentInfluenceTargets(
+  state: GameState,
+  resourcePlayer: PlayerState,
+  company: Company,
+  agentAtCompanySite: boolean,
+  factionSiteName: string | null,
+  targetKinds: readonly AgentInfluenceTargetOption['kind'][],
+): AgentInfluenceTargetOption[] {
+  const targets: AgentInfluenceTargetOption[] = [];
+  if (agentAtCompanySite) {
+    for (const oppCharId of company.characters) {
+      const oppChar = resourcePlayer.characters[oppCharId];
+      if (!oppChar) continue;
+      const oppCharDef = defById(state, oppChar.definitionId);
+      if (!oppCharDef || !isCharacterCard(oppCharDef)) continue;
+      if (isAvatarCharacter(oppCharDef)) continue;
+      if (targetKinds.includes('character')) {
+        targets.push({ kind: 'character', instanceId: oppCharId, name: oppCharDef.name, value: oppCharDef.mind ?? 0 });
+      }
+      if (!targetKinds.includes('ally')) continue;
+      for (const allyInst of oppChar.allies) {
+        const allyDef = defById(state, allyInst.definitionId);
+        if (!allyDef || !isAllyCard(allyDef)) continue;
+        targets.push({ kind: 'ally', instanceId: allyInst.instanceId, name: allyDef.name, value: allyDef.mind });
+      }
+    }
+  }
+  if (targetKinds.includes('faction') && factionSiteName !== null) {
+    for (const cip of resourcePlayer.cardsInPlay) {
+      const factionDef = defById(state, cip.definitionId);
+      if (!factionDef || !isFactionCard(factionDef)) continue;
+      if (!(factionDef.playableAt ?? []).some(e => 'site' in e && e.site === factionSiteName)) continue;
+      // "May not be influenced by an opponent" (Army of the Dead tw-193):
+      // rule-10.14 agent influence is a second route to the same CoE 8.3
+      // re-influence outcome, so it must honor the same suppression.
+      if (factionDef.noOpponentInfluence) continue;
+      targets.push({ kind: 'faction', instanceId: cip.instanceId, name: factionDef.name, value: factionDef.inPlayInfluenceNumber ?? factionDef.influenceNumber });
+    }
+  }
+  return targets;
+}
+
 function agentInfluenceActions(
   state: GameState,
   playerId: PlayerId,
@@ -1468,88 +1532,24 @@ function agentInfluenceActions(
     }
     // The target company's site this turn.
     const companySiteName = companyTargetSiteName(state, company, mhState.destinationSiteName);
-
     const isAgentAtCompanySite = agentSiteName !== null && companySiteName !== null && agentSiteName === companySiteName;
+    const factionSiteName = agentSiteName !== null && allSiteDefs.some(s => s.name === agentSiteName) ? agentSiteName : null;
 
     const opponentGI = GENERAL_INFLUENCE - resourcePlayer.generalInfluenceUsed;
-
-    // --- Character and ally targets (agent must be at company's site) ---
-    if (isAgentAtCompanySite) {
-      // Use the active company directly — for moving companies currentSite is the origin,
-      // but we already verified the agent is at the destination via isAgentAtCompanySite.
-      for (const oppCharId of company.characters) {
-        const oppChar = resourcePlayer.characters[oppCharId];
-        if (!oppChar) continue;
-        const oppCharDef = defById(state, oppChar.definitionId);
-        if (!oppCharDef || !isCharacterCard(oppCharDef)) continue;
-        if (isAvatarCharacter(oppCharDef)) continue;
-
-        // Character targets
-        if (tapInfluenceEff.targetKinds.includes('character')) {
-          const influencerDI = agentDef.directInfluence ?? 0;
-          const explanation = `Agent ${agentDef.name} DI: ${influencerDI}, opponent GI: ${opponentGI}, target: ${oppCharDef.name} (mind: ${oppCharDef.mind ?? 0})`;
-          logDetail(`Agent influence: ${agentDef.name} → character ${oppCharDef.name} (${explanation})`);
-          actions.push(viableAction({
-            type: 'agent-influence-attempt',
-            player: playerId,
-            agentId: agent.id,
-            targetPlayer: resourcePlayer.id,
-            targetInstanceId: oppCharId,
-            targetKind: 'character',
-            explanation,
-          } as AgentInfluenceAttemptAction));
-        }
-
-        // Ally targets on this character
-        if (tapInfluenceEff.targetKinds.includes('ally')) {
-          for (const allyInst of oppChar.allies) {
-            const allyDef = defById(state, allyInst.definitionId);
-            if (!allyDef || !isAllyCard(allyDef)) continue;
-            const influencerDI = agentDef.directInfluence ?? 0;
-            const explanation = `Agent ${agentDef.name} DI: ${influencerDI}, opponent GI: ${opponentGI}, target ally: ${allyDef.name} (mind: ${allyDef.mind})`;
-            logDetail(`Agent influence: ${agentDef.name} → ally ${allyDef.name} (${explanation})`);
-            actions.push(viableAction({
-              type: 'agent-influence-attempt',
-              player: playerId,
-              agentId: agent.id,
-              targetPlayer: resourcePlayer.id,
-              targetInstanceId: allyInst.instanceId,
-              targetKind: 'ally',
-              explanation,
-            } as AgentInfluenceAttemptAction));
-          }
-        }
-      }
-    }
-
-    // --- Faction targets (agent must be at a site where faction is playable) ---
-    if (tapInfluenceEff.targetKinds.includes('faction') && agentSiteName !== null) {
-      const agentSiteDef = allSiteDefs.find(s => s.name === agentSiteName);
-      if (agentSiteDef) {
-        for (const factionInPlay of resourcePlayer.cardsInPlay) {
-          const factionDef = defById(state, factionInPlay.definitionId);
-          if (!factionDef || !isFactionCard(factionDef)) continue;
-          if (!factionDef.playableAt.some(entry => 'site' in entry && agentSiteDef.name === entry.site)) continue;
-          // "May not be influenced by an opponent" (Army of the Dead tw-193):
-          // rule-10.14 agent influence is a second route to the same CoE 8.3
-          // re-influence outcome, so it must honor the same suppression.
-          if (factionDef.noOpponentInfluence) continue;
-
-          const influencerDI = agentDef.directInfluence ?? 0;
-          const targetValue = factionDef.inPlayInfluenceNumber ?? factionDef.influenceNumber;
-          const explanation = `Agent ${agentDef.name} DI: ${influencerDI}, opponent GI: ${opponentGI}, faction: ${factionDef.name} (value: ${targetValue})`;
-          logDetail(`Agent influence: ${agentDef.name} → faction ${factionDef.name} at ${agentSiteName} (${explanation})`);
-          actions.push(viableAction({
-            type: 'agent-influence-attempt',
-            player: playerId,
-            agentId: agent.id,
-            targetPlayer: resourcePlayer.id,
-            targetInstanceId: factionInPlay.instanceId,
-            targetKind: 'faction',
-            explanation,
-          } as AgentInfluenceAttemptAction));
-        }
-      }
+    const influencerDI = agentDef.directInfluence ?? 0;
+    for (const target of agentInfluenceTargets(state, resourcePlayer, company, isAgentAtCompanySite, factionSiteName, tapInfluenceEff.targetKinds)) {
+      const targetLabel = target.kind === 'faction' ? 'faction' : target.kind === 'ally' ? 'target ally' : 'target';
+      const explanation = `Agent ${agentDef.name} DI: ${influencerDI}, opponent GI: ${opponentGI}, ${targetLabel}: ${target.name} (${target.kind === 'faction' ? 'value' : 'mind'}: ${target.value})`;
+      logDetail(`Agent influence: ${agentDef.name} → ${target.kind} ${target.name} (${explanation})`);
+      actions.push(viableAction({
+        type: 'agent-influence-attempt',
+        player: playerId,
+        agentId: agent.id,
+        targetPlayer: resourcePlayer.id,
+        targetInstanceId: target.instanceId,
+        targetKind: target.kind,
+        explanation,
+      } as AgentInfluenceAttemptAction));
     }
   });
 
@@ -3403,21 +3403,9 @@ function playHazardsActionsForCompany(
               continue;
             }
             const agentSiteName = agentCurrentSiteName(state, agent, agentDef);
-            if (agentSiteName === null) continue;
-
-            for (const cip of resourcePlayer.cardsInPlay) {
-              const factionDef = defById(state, cip.definitionId);
-              if (!factionDef || !isFactionCard(factionDef)) continue;
-              if (!(factionDef.playableAt ?? []).some(e => 'site' in e && e.site === agentSiteName)) continue;
-              // "May not be influenced by an opponent" (Army of the Dead
-              // tw-193) applies to this agent-tap-faction-influence route too.
-              if (factionDef.noOpponentInfluence) continue;
-              logDetail(`Hazard short-event "${def.name}": agent "${agentDef.name}" (at ${agentSiteName}) may influence faction "${factionDef.name}"`);
-              actions.push(viableAction({
-                ...action,
-                agentInstanceId: agent.character.instanceId,
-                targetFactionInstanceId: cip.instanceId,
-              }));
+            for (const target of agentInfluenceTargets(state, resourcePlayer, targetCompany, false, agentSiteName, ['faction'])) {
+              logDetail(`Hazard short-event "${def.name}": agent "${agentDef.name}" (at ${agentSiteName}) may influence faction "${target.name}"`);
+              actions.push(viableAction({ ...action, agentInstanceId: agent.character.instanceId, targetFactionInstanceId: target.instanceId }));
               offeredAny = true;
             }
           }
@@ -3442,47 +3430,15 @@ function playHazardsActionsForCompany(
           let offeredAny = false;
 
           if (multiInfluenceGrantEffect) {
+            const companySiteName = companyTargetSiteName(state, targetCompany, mhState.destinationSiteName);
             for (const { agent, agentDef } of agentsWithDefs(state, player, true)) {
               const agentSiteName = agentCurrentSiteName(state, agent, agentDef);
-              const companySiteName = companyTargetSiteName(state, targetCompany, mhState.destinationSiteName);
               const isAgentAtCompanySite = agentSiteName !== null && companySiteName !== null && agentSiteName === companySiteName;
-
-              if (isAgentAtCompanySite) {
-                for (const oppCharId of targetCompany.characters) {
-                  const oppChar = resourcePlayer.characters[oppCharId];
-                  if (!oppChar) continue;
-                  const oppCharDef = defById(state, oppChar.definitionId);
-                  if (!oppCharDef || !isCharacterCard(oppCharDef)) continue;
-                  if (isAvatarCharacter(oppCharDef)) continue;
-
-                  if (multiInfluenceGrantEffect.targetKinds.includes('character')) {
-                    logDetail(`Hazard short-event "${def.name}": agent "${agentDef.name}" may influence character "${oppCharDef.name}"`);
-                    actions.push(viableAction({ ...action, agentInstanceId: agent.character.instanceId, targetCharacterId: oppCharId }));
-                    offeredAny = true;
-                  }
-
-                  if (multiInfluenceGrantEffect.targetKinds.includes('ally')) {
-                    for (const allyInst of oppChar.allies) {
-                      const allyDef = defById(state, allyInst.definitionId);
-                      if (!allyDef || !isAllyCard(allyDef)) continue;
-                      logDetail(`Hazard short-event "${def.name}": agent "${agentDef.name}" may influence ally "${allyDef.name}"`);
-                      actions.push(viableAction({ ...action, agentInstanceId: agent.character.instanceId, targetAllyId: allyInst.instanceId }));
-                      offeredAny = true;
-                    }
-                  }
-                }
-              }
-
-              if (multiInfluenceGrantEffect.targetKinds.includes('faction') && agentSiteName !== null) {
-                for (const cip of resourcePlayer.cardsInPlay) {
-                  const factionDef = defById(state, cip.definitionId);
-                  if (!factionDef || !isFactionCard(factionDef)) continue;
-                  if (!(factionDef.playableAt ?? []).some(e => 'site' in e && e.site === agentSiteName)) continue;
-                  if (factionDef.noOpponentInfluence) continue;
-                  logDetail(`Hazard short-event "${def.name}": agent "${agentDef.name}" (at ${agentSiteName}) may influence faction "${factionDef.name}"`);
-                  actions.push(viableAction({ ...action, agentInstanceId: agent.character.instanceId, targetFactionInstanceId: cip.instanceId }));
-                  offeredAny = true;
-                }
+              for (const target of agentInfluenceTargets(state, resourcePlayer, targetCompany, isAgentAtCompanySite, agentSiteName, multiInfluenceGrantEffect.targetKinds)) {
+                logDetail(`Hazard short-event "${def.name}": agent "${agentDef.name}" (at ${agentSiteName}) may influence ${target.kind} "${target.name}"`);
+                const targetField = target.kind === 'character' ? 'targetCharacterId' : target.kind === 'ally' ? 'targetAllyId' : 'targetFactionInstanceId';
+                actions.push(viableAction({ ...action, agentInstanceId: agent.character.instanceId, [targetField]: target.instanceId }));
+                offeredAny = true;
               }
             }
           }

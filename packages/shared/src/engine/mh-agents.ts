@@ -3,8 +3,10 @@
  *
  * Agent actions during the movement/hazard phase: the per-action handlers
  * (move, move-back, return-home, heal, untap, turn-face-down, key-creatures,
- * influence-attempt, tap-attack, tap-agent-at-site) plus their private helpers
- * (resolveAgent, chargeAgentActionTail, updateAgent, countExtraAgentActions,
+ * influence-attempt and the hazard-granted influence attempts, tap-attack,
+ * tap-agent-at-site) plus their private helpers (computeAgentInfluenceAttempt,
+ * declareAgentInfluenceAttempt, revealAgentForInfluence,
+ * resolveAgent, chargeAgentActionTail, updateAgent, countExtraAgentActions,
  * computeAgentAttackProwess, revealAgentForAttack), and the hazard-slot helpers
  * chargeHazardSlot and commitHazardEventPlay, which `mh-hazard-play` also uses.
  * Extracted from
@@ -16,8 +18,8 @@
  * Pure relocation: the logic is unchanged from its previous home.
  */
 
-import type { GameState, MovementHazardPhaseState, Company, GameAction, CombatState, CharacterCard, AgentInPlay, SiteInPlay, CardDefinition, CardInstance, PlayHazardAction, GameEffect } from '../index.js';
-import type { TapAgentEffect, AgentTapInfluenceEffect, AgentTapAttackEffect, AgentTapReturnCharacterEffect, AgentTapFactionInfluenceEffect, AgentTapMultiInfluenceEffect, AgentInfluenceBoostEffect, AgentTapOpponentInfluenceEffect } from '../types/effects.js';
+import type { GameState, MovementHazardPhaseState, Company, GameAction, CombatState, CharacterCard, AgentInPlay, SiteInPlay, CardDefinition, CardInstance, PlayHazardAction, GameEffect, PlayableAtEntry } from '../index.js';
+import type { TapAgentEffect, AgentTapAttackEffect, AgentTapReturnCharacterEffect, AgentTapFactionInfluenceEffect, AgentTapMultiInfluenceEffect, AgentInfluenceBoostEffect, AgentTapOpponentInfluenceEffect } from '../types/effects.js';
 import type { CardInstanceId, CompanyId, Race } from '../types/common.js';
 import { hasPlayFlag } from '../effects/play-flags.js';
 import { getPlayerIndex } from '../state-utils.js';
@@ -412,200 +414,260 @@ function foldAgentInfluenceBoost(
   return { boost, consumedIds };
 }
 
-export function handleAgentInfluenceAttempt(
+/** One opponent card an agent may target with a rule-10.14 influence attempt. */
+export interface AgentInfluenceTarget {
+  readonly kind: 'character' | 'ally' | 'faction';
+  readonly instanceId: CardInstanceId;
+}
+
+/** The rule-10.14 numbers of one agent influence attempt, before the roll. */
+interface AgentInfluenceAttemptStats {
+  /** Agent's direct influence: printed, +2 at a home site, plus its own conditional DI. */
+  readonly influencerDI: number;
+  /** Target mind / faction value (0 when {@link targetAtAgentHome}). */
+  readonly targetMind: number;
+  /** Unused direct influence of the character controlling the target. */
+  readonly controllerDI: number;
+  /** Bonus added to the hazard player's roll (+2 when {@link targetAtAgentHome}). */
+  readonly rollBonus: number;
+  /**
+   * The target shares one of the agent's home sites: a character with the
+   * same home site, an ally or faction playable at one of them. Allies carry
+   * no printed home site, so their playable sites stand in for it — the
+   * wording of Good Sense Revolts (dm-61) and Your Welcome Is Doubtful
+   * (dm-104).
+   */
+  readonly targetAtAgentHome: boolean;
+  /** Display name of the target, for logs and dice labels. */
+  readonly targetName: string;
+}
+
+/**
+ * Compute the rule-10.14 attempt numbers for an agent influencing one of the
+ * opponent's cards — shared by the native `agent-tap-influence` ability
+ * (Golodhros dm-14) and every hazard that grants an agent an attempt
+ * (Twisted Tales dm-96, Good Sense Revolts dm-61, Will not Come Down dm-101,
+ * Your Welcome Is Doubtful dm-104):
+ *  - +2 direct influence while the agent is at one of its home sites, plus
+ *    the agent's own conditional DI against the target (Lobelia dm-28).
+ *  - A target at the agent's home (see
+ *    {@link AgentInfluenceAttemptStats.targetAtAgentHome}) counts as mind /
+ *    value 0 with +2 to the roll.
+ *  - A faction must be playable at the agent's site, and one that "may not be
+ *    influenced by an opponent" (Army of the Dead tw-193) is refused.
+ *
+ * Webs of Fear & Treachery (le-150) zeroes card-sourced influence
+ * modifications: the defending controller's unused DI drops to its normal
+ * value, while the rules-level home-site bonuses and the agent's own printed
+ * DI modifiers survive.
+ */
+function computeAgentInfluenceAttempt(
   state: GameState,
-  action: GameAction,
-  _mhState: MovementHazardPhaseState,
-): ReducerResult {
-  if (action.type !== 'agent-influence-attempt') return wrongActionType(state, action, 'agent-influence-attempt');
-
-  const hazardIndex = getPlayerIndex(state, action.player);
-  const hazardPlayer = state.players[hazardIndex];
-  const resourceIndex = 1 - hazardIndex;
-  const resourcePlayer = state.players[resourceIndex];
-
-  const agentIdx = hazardPlayer.agents.findIndex(a => a.id === action.agentId);
-  if (agentIdx === -1) return { state, error: 'Agent not found' };
-
-  const agent = hazardPlayer.agents[agentIdx];
-  const agentDef = defById(state, agent.character.definitionId);
-  if (!agentDef || !isCharacterCard(agentDef)) return { state, error: 'Agent definition not found' };
-
-  // Reveal agent, tap agent (not actedThisTurn — rule 10.14)
-  const tapInfluenceEff = (agentDef.effects ?? []).find(
-    (e): e is AgentTapInfluenceEffect => e.type === 'agent-tap-influence',
-  );
-  if (!tapInfluenceEff) return { state, error: 'Agent does not have agent-tap-influence effect' };
-  if (agent.character.status !== CardStatus.Untapped) return { state, error: 'Agent must be untapped' };
-
-  logDetail(`Agent influence attempt: ${agentDef.name} (agent-${agent.id as string}) → ${action.targetKind} ${action.targetInstanceId as string}`);
-
-  // Determine home site and whether agent is at home
+  resourcePlayer: GameState['players'][number],
+  agentDef: CharacterCard,
+  agentSiteName: string | null,
+  target: AgentInfluenceTarget,
+  label: string,
+): AgentInfluenceAttemptStats | { error: string } {
   const homesiteNames = parseHomesiteNames(agentDef.homesite ?? '');
-  const agentSiteName = agentCurrentSiteName(state, agent, agentDef);
   const isAtHome = agentSiteName !== null && homesiteNames.includes(agentSiteName);
-
-  // Rule 10.14 bonus: +2 DI if at home site
-  // Agents are in hazardPlayer.agents, not .characters, so availableDI won't find them.
-  // Read DI directly from the card definition.
   let influencerDI = agentDef.directInfluence ?? 0;
   if (isAtHome) {
     influencerDI += 2;
-    logDetail(`Agent influence: ${agentDef.name} is at home site ${agentSiteName} → +2 DI (total: ${influencerDI})`);
+    logDetail(`${label}: agent ${agentDef.name} is at home site ${agentSiteName} → +2 DI (total: ${influencerDI})`);
   }
-
-  // Resolve target mind / value and roll bonus
-  let targetMind = 0;
-  let controllerDI = 0;
-  let rollBonus = 0;
-
-  // Webs of Fear & Treachery (le-150): card-sourced modifications are worth
-  // zero. The rule 10.14 home-site bonuses are rules-level, not card text, and
-  // the agent's own printed DI modifications are "influence modifications given
-  // in a character's card text" — both survive. What le-150 does change here is
-  // the defending controller's unused DI, which drops to his *normal* value.
-  const nullifyMods = influenceModificationsNullified(state);
-  const controllerUnusedDI = (id: CardInstanceId): number => nullifyMods
+  const addConditionalDI = (ctx: Record<string, unknown>, against: string): void => {
+    const diBonus = agentConditionalDirectInfluence(agentDef, ctx);
+    if (!diBonus) return;
+    influencerDI += diBonus;
+    logDetail(`${label}: agent ${agentDef.name} +${diBonus} DI vs ${against} (total: ${influencerDI})`);
+  };
+  const controllerUnusedDI = (id: CardInstanceId): number => influenceModificationsNullified(state)
     ? normalUnusedDI(state, id, resourcePlayer, [], { reason: 'influence-check' })
     : availableDI(state, id, resourcePlayer);
+  const atHome = (playableAt: readonly PlayableAtEntry[] | undefined): boolean =>
+    (playableAt ?? []).some(e => 'site' in e && homesiteNames.includes(e.site));
 
-  if (action.targetKind === 'character') {
-    const targetChar = resourcePlayer.characters[action.targetInstanceId];
-    if (!targetChar) return { state, error: 'Target character not found' };
+  let targetMind: number;
+  let controllerDI = 0;
+  let targetAtAgentHome: boolean;
+  let targetName: string;
+
+  if (target.kind === 'character') {
+    const targetChar = resourcePlayer.characters[target.instanceId];
+    if (!targetChar) return { error: 'Target character not found' };
     const targetDef = defById(state, targetChar.definitionId);
-    if (!targetDef || !isCharacterCard(targetDef)) return { state, error: 'Target is not a character' };
-    // Conditional DI bonus vs this target's race (e.g. Lobelia +3 vs Hobbits).
-    const diBonus = agentConditionalDirectInfluence(agentDef, { reason: 'influence-check', target: { race: targetDef.race } });
-    if (diBonus) {
-      influencerDI += diBonus;
-      logDetail(`Agent influence: ${agentDef.name} +${diBonus} DI vs ${targetDef.race} ${targetDef.name} (total: ${influencerDI})`);
-    }
+    if (!targetDef || !isCharacterCard(targetDef)) return { error: 'Target is not a character' };
+    targetName = targetDef.name;
+    addConditionalDI({ reason: 'influence-check', target: { race: targetDef.race } }, `${targetDef.race} ${targetDef.name}`);
     // A `control-restriction` overrides the influence-to-control threshold.
     targetMind = controlCostOf(state, targetChar, targetDef.mind ?? null) ?? 0;
-
-    // Rule 10.14: shared home site → mind = 0, +2 roll
-    const targetHomesites = parseHomesiteNames((targetDef as { homesite?: string }).homesite ?? '');
-    const sharesHome = targetHomesites.some(h => homesiteNames.includes(h));
-    if (sharesHome) {
-      targetMind = 0;
-      rollBonus += 2;
-      logDetail(`Agent influence: ${targetDef.name} shares home site → mind = 0, +2 roll`);
-    }
-
-    if (targetChar.controlledBy !== 'general') {
-      controllerDI = controllerUnusedDI(targetChar.controlledBy);
-    }
-  } else if (action.targetKind === 'ally') {
-    let allyFound = false;
-    for (const [oppCharId, oppChar] of characterEntries(resourcePlayer)) {
-      const allyInst = oppChar.allies.find(a => a.instanceId === action.targetInstanceId);
-      if (allyInst) {
-        const allyDef = defById(state, allyInst.definitionId);
-        // A converted-creature ally (Ready to His Will) carries its mind on the
-        // instance override; otherwise the target must be a real ally card.
-        if (!allyInst.statOverride && (!allyDef || !isAllyCard(allyDef))) return { state, error: 'Target is not an ally' };
-        targetMind = allyEffectiveMind(state, allyInst, findCharacterCompany(resourcePlayer.companies, oppCharId));
-        controllerDI = controllerUnusedDI(oppCharId);
-
-        // Rule 10.14: shared home site → mind = 0, +2 roll. Allies carry no
-        // printed home site; an ally's home is where it is playable.
-        const allyPlayableAt = allyDef && isAllyCard(allyDef) ? allyDef.playableAt ?? [] : [];
-        const sharesHome = allyPlayableAt.some(e => 'site' in e && homesiteNames.includes(e.site));
-        if (sharesHome) {
-          targetMind = 0;
-          rollBonus += 2;
-          logDetail(`Agent influence: ally shares home site → mind = 0, +2 roll`);
-        }
-        allyFound = true;
-        break;
-      }
-    }
-    if (!allyFound) return { state, error: 'Target ally not found' };
-  } else if (action.targetKind === 'faction') {
-    const targetFaction = findById(resourcePlayer.cardsInPlay, action.targetInstanceId);
-    if (!targetFaction) return { state, error: 'Target faction not found' };
+    targetAtAgentHome = parseHomesiteNames(targetDef.homesite ?? '').some(h => homesiteNames.includes(h));
+    if (targetChar.controlledBy !== 'general') controllerDI = controllerUnusedDI(targetChar.controlledBy);
+  } else if (target.kind === 'ally') {
+    const owner = characterEntries(resourcePlayer).find(([, c]) => c.allies.some(a => a.instanceId === target.instanceId));
+    if (!owner) return { error: 'Target ally not found' };
+    const [oppCharId, oppChar] = owner;
+    const allyInst = oppChar.allies.find(a => a.instanceId === target.instanceId)!;
+    const allyDef = defById(state, allyInst.definitionId);
+    // A converted-creature ally (Ready to His Will) carries its mind on the
+    // instance override; otherwise the target must be a real ally card.
+    if (!allyInst.statOverride && (!allyDef || !isAllyCard(allyDef))) return { error: 'Target is not an ally' };
+    targetName = allyDef?.name ?? (allyInst.instanceId as string);
+    targetMind = allyEffectiveMind(state, allyInst, findCharacterCompany(resourcePlayer.companies, oppCharId));
+    controllerDI = controllerUnusedDI(oppCharId);
+    targetAtAgentHome = allyDef !== undefined && isAllyCard(allyDef) && atHome(allyDef.playableAt);
+  } else {
+    const targetFaction = findById(resourcePlayer.cardsInPlay, target.instanceId);
+    if (!targetFaction) return { error: 'Target faction not found' };
     const factionDef = defById(state, targetFaction.definitionId);
-    if (!factionDef || !isFactionCard(factionDef)) return { state, error: 'Target is not a faction' };
-    // Conditional DI bonus vs this faction's race (e.g. Lobelia +3 vs Hobbit factions).
-    const diBonus = agentConditionalDirectInfluence(agentDef, { reason: 'faction-influence-check', faction: { race: (factionDef as { race?: Race }).race } });
-    if (diBonus) {
-      influencerDI += diBonus;
-      logDetail(`Agent influence: ${agentDef.name} +${diBonus} DI vs faction ${factionDef.name} (total: ${influencerDI})`);
+    if (!factionDef || !isFactionCard(factionDef)) return { error: 'Target is not a faction' };
+    targetName = factionDef.name;
+    if (factionDef.noOpponentInfluence) return { error: `${factionDef.name} may not be influenced by an opponent` };
+    // Rule 10.14: the agent must be at a site where the faction is playable.
+    if (agentSiteName === null || !(factionDef.playableAt ?? []).some(e => 'site' in e && e.site === agentSiteName)) {
+      return { error: `${factionDef.name} is not playable at ${agentSiteName ?? 'the agent\'s site'}` };
     }
+    addConditionalDI({ reason: 'faction-influence-check', faction: { race: (factionDef as { race?: Race }).race } }, `faction ${factionDef.name}`);
     targetMind = factionDef.inPlayInfluenceNumber ?? factionDef.influenceNumber;
-
-    // Rule 10.14: faction playable at agent's home site → value = 0, +2 roll
-    if (agentSiteName !== null) {
-      const factionAtHome = (factionDef.playableAt ?? []).some(e =>
-        'site' in e && homesiteNames.includes(e.site),
-      );
-      if (factionAtHome) {
-        targetMind = 0;
-        rollBonus += 2;
-        logDetail(`Agent influence: faction playable at agent's home → value = 0, +2 roll`);
-      }
-    }
+    targetAtAgentHome = atHome(factionDef.playableAt);
   }
 
-  const opponentGI = effectiveGeneralInfluence(state, resourcePlayer.id) - resourcePlayer.generalInfluenceUsed;
-  const crossAlignmentPenalty = crossAlignmentInfluencePenalty(hazardPlayer.alignment, resourcePlayer.alignment);
+  if (targetAtAgentHome) {
+    targetMind = 0;
+    logDetail(`${label}: ${target.kind} ${targetName} is at ${agentDef.name}'s home site → mind/value = 0, +2 roll`);
+  }
+  return { influencerDI, targetMind, controllerDI, rollBonus: targetAtAgentHome ? 2 : 0, targetAtAgentHome, targetName };
+}
 
-  // A separately-played Good Sense Revolts (dm-61, mode B) may have banked a
-  // one-shot influence check-modifier on this agent.
+/** How a particular source declares an agent influence attempt. */
+interface AgentInfluenceDeclaration {
+  /** Log / dice-label prefix: the granting card's name, or "Agent influence". */
+  readonly label: string;
+  /** Source of the `opponent-influence-defend` resolution. */
+  readonly source: CardInstanceId;
+  /** Applied to the state before the reveal (a granting hazard's own discard + hazard count). */
+  readonly commit?: (state: GameState) => GameState;
+  /** The granting card's own modifier to the attempt, given whether the target is at the agent's home. */
+  readonly cardBonus?: (targetAtAgentHome: boolean) => number;
+  /** The attempt succeeds without a roll when the target is at the agent's home (Twisted Tales dm-96). */
+  readonly autoSuccessAtHomeSite?: boolean;
+  /** "Unused general influence modification does not apply" (Will not Come Down dm-101). */
+  readonly ignoreGeneralInfluenceModification?: boolean;
+  /** A successful attempt returns the target to hand instead of discarding it (dm-101). */
+  readonly returnToHandInsteadOfDiscard?: boolean;
+}
+
+/**
+ * Declare a rule-10.14 influence attempt by one of the hazard player's agents
+ * against one of the opponent's cards — the single path behind the native
+ * `agent-tap-influence` ability and every hazard granting such an attempt.
+ *
+ * Computes the attempt via {@link computeAgentInfluenceAttempt}, applies the
+ * granting card's `commit`, taps and reveals the agent (full rule-9.04 reveal,
+ * {@link revealAgentForInfluence}; not an agent action, so `remainingActions`
+ * is untouched), folds and consumes any boost banked on the agent by Good
+ * Sense Revolts mode B ({@link foldAgentInfluenceBoost}), rolls unless the
+ * attempt is automatic, and enqueues the standard `opponent-influence-defend`
+ * resolution. Agents never reveal an identical card (`revealedCard: null`).
+ */
+function declareAgentInfluenceAttempt(
+  state: GameState,
+  hazardIndex: number,
+  agent: AgentInPlay,
+  agentDef: CharacterCard,
+  target: AgentInfluenceTarget,
+  decl: AgentInfluenceDeclaration,
+): ReducerResult {
+  const hazardPlayer = state.players[hazardIndex];
+  const resourcePlayer = state.players[1 - hazardIndex];
+  const agentSiteName = agentCurrentSiteName(state, agent, agentDef);
+  const stats = computeAgentInfluenceAttempt(state, resourcePlayer, agentDef, agentSiteName, target, decl.label);
+  if ('error' in stats) return { state, error: stats.error };
+
+  const autoSuccess = stats.targetAtAgentHome && decl.autoSuccessAtHomeSite === true;
   const { boost: bankedBoost, consumedIds } = foldAgentInfluenceBoost(state, agent.character.instanceId, {
     reason: 'opponent-influence-check',
-    target: { kind: action.targetKind },
+    target: { kind: target.kind },
   });
+  const boostModifier = (decl.cardBonus?.(stats.targetAtAgentHome) ?? 0) + bankedBoost;
 
-  // Reveal and tap the agent (not actedThisTurn — this is NOT an agent action).
-  // A face-down agent's reveal runs the full rule 9.04 bookkeeping via
-  // revealAgentForAttack, exactly like the sibling tap-attack path: a traveled
-  // agent keeps only its top stack site (prior sites return to the site deck),
-  // an at-home agent binds its home site card from the site deck, and a reveal
-  // with no site card available is flagged discardAtEndOfTurn. The influence
-  // action carries no home-site choice, so bind the site the offer located the
-  // agent at (agentSiteName).
-  const revealed = revealAgentForInfluence(state, hazardIndex, agent, agentSiteName);
+  const revealed = revealAgentForInfluence(decl.commit ? decl.commit(state) : state, hazardIndex, agent, agentSiteName);
   if ('error' in revealed) return { state, error: revealed.error };
-  let newState = revealed;
-
-  // Roll attacker 2d6 and apply roll bonus
-  const { roll, rng, cheatRollTotal } = roll2d6(newState);
-  const attackerRoll = roll.die1 + roll.die2 + rollBonus;
-
-  const rollEffect = diceRollEffect(hazardPlayer.name, roll, `Agent influence: ${agentDef.name}${rollBonus > 0 ? ` (+${rollBonus} bonus)` : ''}`);
-
-  logDetail(`Agent influence: ${agentDef.name} rolls ${roll.die1}+${roll.die2}${rollBonus > 0 ? `+${rollBonus}` : ''}=${attackerRoll} vs target ${targetMind} (DI: ${influencerDI}, GI: ${opponentGI})`);
-
-  newState = {
-    ...newState, rng, cheatRollTotal,
-    activeConstraints: newState.activeConstraints.filter(c => !consumedIds.includes(c.id as string)),
+  let newState: GameState = {
+    ...revealed,
+    activeConstraints: revealed.activeConstraints.filter(c => !consumedIds.includes(c.id as string)),
   };
 
-  const stateAfterAttempt = enqueueResolution(newState, {
-    source: agent.character.instanceId,
+  // An automatically successful attempt needs no attacker roll.
+  let attackerRoll = 0;
+  const effects: GameEffect[] = [];
+  if (!autoSuccess) {
+    const { roll, rng, cheatRollTotal } = roll2d6(newState);
+    attackerRoll = roll.die1 + roll.die2 + stats.rollBonus;
+    effects.push(diceRollEffect(hazardPlayer.name, roll, `${decl.label}: ${agentDef.name} influences ${stats.targetName}${stats.rollBonus > 0 ? ` (+${stats.rollBonus} bonus)` : ''}`));
+    newState = { ...newState, rng, cheatRollTotal };
+  }
+
+  const opponentGI = effectiveGeneralInfluence(state, resourcePlayer.id, decl.ignoreGeneralInfluenceModification) - resourcePlayer.generalInfluenceUsed;
+  const crossAlignmentPenalty = crossAlignmentInfluencePenalty(hazardPlayer.alignment, resourcePlayer.alignment);
+
+  logDetail(`${decl.label}: ${agentDef.name} (at ${agentSiteName ?? '?'}) influences ${target.kind} ${stats.targetName} — roll ${attackerRoll}, DI ${stats.influencerDI}, GI ${opponentGI}, value ${stats.targetMind}, boost ${formatSignedNumber(boostModifier)}${autoSuccess ? ', AUTOMATIC SUCCESS' : ''}`);
+
+  newState = enqueueResolution(newState, {
+    source: decl.source,
     actor: resourcePlayer.id,
     scope: { kind: 'phase-step', phase: Phase.MovementHazard, step: 'play-hazards' },
     kind: {
       type: 'opponent-influence-defend',
       attempt: {
         influencerId: agent.character.instanceId,
-        targetInstanceId: action.targetInstanceId,
-        targetKind: action.targetKind,
-        targetPlayer: action.targetPlayer,
+        targetInstanceId: target.instanceId,
+        targetKind: target.kind,
+        targetPlayer: resourcePlayer.id,
         attackerRoll,
-        influencerDI,
+        influencerDI: stats.influencerDI,
         opponentGI,
-        targetMind,
-        controllerDI,
+        targetMind: stats.targetMind,
+        controllerDI: stats.controllerDI,
         crossAlignmentPenalty,
-        boostModifier: bankedBoost,
+        boostModifier,
+        ...(autoSuccess ? { autoSuccess: true } : {}),
         revealedCard: null,
+        ...(decl.returnToHandInsteadOfDiscard ? { returnToHandInsteadOfDiscard: true } : {}),
       },
     },
   });
 
-  return { state: stateAfterAttempt, effects: [rollEffect] };
+  return { state: newState, effects };
+}
+
+/**
+ * Handle `agent-influence-attempt`: an agent with the native
+ * `agent-tap-influence` ability (Golodhros dm-14) taps to influence an
+ * opponent's character, ally or faction (rule 10.14). Not an agent action
+ * and not a hazard play — see {@link declareAgentInfluenceAttempt}.
+ */
+export function handleAgentInfluenceAttempt(
+  state: GameState,
+  action: GameAction,
+  _mhState: MovementHazardPhaseState,
+): ReducerResult {
+  if (action.type !== 'agent-influence-attempt') return wrongActionType(state, action, 'agent-influence-attempt');
+  const r = resolveAgent(state, action.player, action.agentId);
+  if ('error' in r) return { state, error: r.error };
+  const { hazardIndex, agent } = r;
+  const agentDef = defById(state, agent.character.definitionId);
+  if (!agentDef || !isCharacterCard(agentDef)) return { state, error: 'Agent definition not found' };
+  const tapInfluenceEff = findCardEffect(agentDef, 'agent-tap-influence');
+  if (!tapInfluenceEff) return { state, error: 'Agent does not have agent-tap-influence effect' };
+  if (!tapInfluenceEff.targetKinds.includes(action.targetKind)) return { state, error: `${agentDef.name} may not influence a ${action.targetKind}` };
+  if (agent.character.status !== CardStatus.Untapped) return { state, error: 'Agent must be untapped' };
+
+  logDetail(`Agent influence attempt: ${agentDef.name} (agent-${agent.id as string}) → ${action.targetKind} ${action.targetInstanceId as string}`);
+  return declareAgentInfluenceAttempt(state, hazardIndex, agent, agentDef,
+    { kind: action.targetKind, instanceId: action.targetInstanceId },
+    { label: 'Agent influence', source: agent.character.instanceId });
 }
 
 /**
@@ -992,181 +1054,59 @@ export function handleAgentTapReturnCharacter(
 }
 
 /**
- * Handle a Twisted Tales (dm-96) hazard short-event: the hazard player taps one
- * of their own untapped agents matching the card's `agentFilter` (a diplomat)
- * and has it make a rule-10.14 influence attempt against one of the opponent's
- * in-play factions that is playable at the agent's current site.
- *
- * Resolution (card text + rule 10.14):
- *  - Tap **and reveal** the agent (declaring an influence attempt reveals it),
- *    discard the short event, count it against the hazard limit. The attempt is
- *    not an agent action, so `remainingActions` is untouched.
- *  - Rule-10.14 bonuses apply: +2 direct influence while the agent stands at one
- *    of its home sites, and — for a faction playable at one of those home sites
- *    — the faction's value counts as 0 with a further +2 to the roll.
- *  - The card's own `attemptBonus` (+6) rides along as the attempt's
- *    `boostModifier`.
- *  - With `autoSuccessAtHomeSite` and a faction playable at a home site, the
- *    attempt is flagged `autoSuccess`: no attacker or defender roll is made and
- *    the resolution seizes (discards) the faction, though the defender still
- *    gets the cancel-influence window.
- *
- * Bypasses the chain (mirrors `handleAgentTapReturnCharacter`); the outcome runs
- * through the standard `opponent-influence-defend` pending resolution.
+ * Shared opening of the hazard short-events that grant one of the hazard
+ * player's own agents an influence attempt: locate the untapped agent named
+ * by the play, check it against the card's `agentFilter`, and read the
+ * target off the play (character, ally or faction) — which must be one of
+ * the card's `targetKinds`.
  */
-export function handleAgentTapFactionInfluence(
+function grantedInfluenceAttempt(
   state: GameState,
   action: PlayHazardAction,
-  mhState: MovementHazardPhaseState,
   hazardPlayer: GameState['players'][number],
-  hazardIndex: number,
-  handCard: GameState['players'][number]['hand'][number],
   def: CardDefinition,
-  effect: AgentTapFactionInfluenceEffect,
-): ReducerResult {
+  targetKinds: readonly AgentInfluenceTarget['kind'][],
+  agentFilter: AgentTapFactionInfluenceEffect['agentFilter'],
+): { agent: AgentInPlay; agentDef: CharacterCard; target: AgentInfluenceTarget } | { error: string } {
   const agentInstanceId = action.agentInstanceId!;
-  const targetFactionInstanceId = action.targetFactionInstanceId!;
-
-  const agentIdx = hazardPlayer.agents.findIndex(a => a.character.instanceId === agentInstanceId);
-  if (agentIdx === -1) return { state, error: `Agent ${agentInstanceId as string} not found` };
-  const agent = hazardPlayer.agents[agentIdx];
-  if (agent.character.status !== CardStatus.Untapped) return { state, error: 'Agent must be untapped' };
+  const agent = hazardPlayer.agents.find(a => a.character.instanceId === agentInstanceId);
+  if (!agent) return { error: `Agent ${agentInstanceId as string} not found` };
+  if (agent.character.status !== CardStatus.Untapped) return { error: 'Agent must be untapped' };
   const agentDef = defById(state, agent.character.definitionId);
-  if (!agentDef || !isCharacterCard(agentDef)) return { state, error: 'Agent definition not found' };
-  if (!agentMatchesFilter(agentDef, effect.agentFilter)) {
-    return { state, error: `${agentDef.name} does not match ${def.name}'s agent restriction` };
+  if (!agentDef || !isCharacterCard(agentDef)) return { error: 'Agent definition not found' };
+  if (!agentMatchesFilter(agentDef, agentFilter)) {
+    return { error: `${agentDef.name} does not match ${def.name}'s agent restriction` };
   }
-
-  // The target faction belongs to the hazard player's opponent (resource player).
-  const resourceIndex = 1 - hazardIndex;
-  const resourcePlayer = state.players[resourceIndex];
-  const targetFaction = findById(resourcePlayer.cardsInPlay, targetFactionInstanceId);
-  if (!targetFaction) return { state, error: 'Target faction not found' };
-  const factionDef = defById(state, targetFaction.definitionId);
-  if (!factionDef || !isFactionCard(factionDef)) return { state, error: 'Target is not a faction' };
-
-  const homesiteNames = parseHomesiteNames(agentDef.homesite ?? '');
-  const agentSiteName = agentCurrentSiteName(state, agent, agentDef);
-  if (agentSiteName === null) return { state, error: 'Agent site could not be resolved' };
-
-  const playableAt = factionDef.playableAt ?? [];
-  if (!playableAt.some(e => 'site' in e && e.site === agentSiteName)) {
-    return { state, error: `${factionDef.name} is not playable at ${agentSiteName}` };
-  }
-
-  // Rule 10.14: +2 direct influence while the agent is at one of its home sites,
-  // plus any conditional DI the agent's own card text grants against this faction.
-  const isAtHome = homesiteNames.includes(agentSiteName);
-  let influencerDI = agentDef.directInfluence ?? 0;
-  if (isAtHome) {
-    influencerDI += 2;
-    logDetail(`${def.name}: agent ${agentDef.name} is at home site ${agentSiteName} → +2 DI (total: ${influencerDI})`);
-  }
-  const diBonus = agentConditionalDirectInfluence(agentDef, {
-    reason: 'faction-influence-check',
-    faction: { race: (factionDef as { race?: Race }).race },
-  });
-  if (diBonus) {
-    influencerDI += diBonus;
-    logDetail(`${def.name}: agent ${agentDef.name} +${diBonus} DI vs faction ${factionDef.name} (total: ${influencerDI})`);
-  }
-
-  // Rule 10.14: a faction playable at one of the agent's home sites counts as
-  // value 0 with +2 to the roll — and, for this card, succeeds automatically.
-  let targetMind = factionDef.inPlayInfluenceNumber ?? factionDef.influenceNumber;
-  let rollBonus = 0;
-  const factionAtAgentHome = playableAt.some(e => 'site' in e && homesiteNames.includes(e.site));
-  if (factionAtAgentHome) {
-    targetMind = 0;
-    rollBonus += 2;
-    logDetail(`${def.name}: ${factionDef.name} is playable at the agent's home site → value 0, +2 roll`);
-  }
-  const autoSuccess = factionAtAgentHome && effect.autoSuccessAtHomeSite === true;
-
-  // A Good Sense Revolts (dm-61, mode B) may have banked a one-shot boost on
-  // this agent: "modify an influence attempt by an agent by +4".
-  const { boost: bankedBoost, consumedIds } = foldAgentInfluenceBoost(state, agent.character.instanceId, {
-    reason: 'opponent-influence-check',
-    target: { kind: 'faction' },
-  });
-  const boostModifier = effect.attemptBonus + bankedBoost;
-
-  // Tap and reveal the agent, discard the short event, count the hazard.
-  const revealed = revealAgentForInfluence(commitHazardEventPlay(state, mhState, hazardIndex, handCard, def), hazardIndex, agent, agentSiteName);
-  if ('error' in revealed) return { state, error: revealed.error };
-  let newState = revealed;
-  newState = {
-    ...newState,
-    activeConstraints: newState.activeConstraints.filter(c => !consumedIds.includes(c.id as string)),
-  };
-
-  // An automatically successful attempt needs no attacker roll.
-  let attackerRoll = 0;
-  const effects: GameEffect[] = [];
-  if (!autoSuccess) {
-    const { roll, rng, cheatRollTotal } = roll2d6(newState);
-    attackerRoll = roll.die1 + roll.die2 + rollBonus;
-    effects.push(diceRollEffect(hazardPlayer.name, roll, `${def.name}: ${agentDef.name} influences ${factionDef.name}${rollBonus > 0 ? ` (+${rollBonus} bonus)` : ''}`));
-    newState = { ...newState, rng, cheatRollTotal };
-  }
-
-  const opponentGI = effectiveGeneralInfluence(newState, resourcePlayer.id) - resourcePlayer.generalInfluenceUsed;
-  const crossAlignmentPenalty = crossAlignmentInfluencePenalty(hazardPlayer.alignment, resourcePlayer.alignment);
-
-  logDetail(`${def.name}: ${agentDef.name} (at ${agentSiteName}) influences ${factionDef.name} — roll ${attackerRoll}, DI ${influencerDI}, GI ${opponentGI}, value ${targetMind}, boost +${boostModifier}${autoSuccess ? ', AUTOMATIC SUCCESS' : ''}`);
-
-  newState = enqueueResolution(newState, {
-    source: handCard.instanceId,
-    actor: resourcePlayer.id,
-    scope: { kind: 'phase-step', phase: Phase.MovementHazard, step: 'play-hazards' },
-    kind: {
-      type: 'opponent-influence-defend',
-      attempt: {
-        influencerId: agent.character.instanceId,
-        targetInstanceId: targetFactionInstanceId,
-        targetKind: 'faction',
-        targetPlayer: resourcePlayer.id,
-        attackerRoll,
-        influencerDI,
-        opponentGI,
-        targetMind,
-        controllerDI: 0,
-        crossAlignmentPenalty,
-        boostModifier,
-        ...(autoSuccess ? { autoSuccess: true } : {}),
-        revealedCard: null,
-      },
-    },
-  });
-
-  return { state: newState, effects };
+  const target: AgentInfluenceTarget | undefined =
+    action.targetCharacterId ? { kind: 'character', instanceId: action.targetCharacterId }
+      : action.targetAllyId ? { kind: 'ally', instanceId: action.targetAllyId }
+        : action.targetFactionInstanceId ? { kind: 'faction', instanceId: action.targetFactionInstanceId }
+          : undefined;
+  if (!target || !targetKinds.includes(target.kind)) return { error: `No valid ${def.name} influence target specified` };
+  return { agent, agentDef, target };
 }
 
 /**
- * Handle a Good Sense Revolts (dm-61, mode A) hazard short-event: the hazard
- * player taps one of their own untapped agents (no `agentFilter` — any agent
- * qualifies) and has it make a rule-10.14 influence attempt against an
- * opponent's ally, faction, or character — the multi-target counterpart of
- * Twisted Tales' faction-only {@link handleAgentTapFactionInfluence}.
+ * Handle the hazard short-events that tap one of the hazard player's own
+ * untapped agents to make a rule-10.14 influence attempt (see
+ * {@link declareAgentInfluenceAttempt}): the short event is discarded and
+ * counts against the hazard limit, and the card's own modifiers ride along
+ * as the attempt's `boostModifier`. Bypasses the chain; the outcome runs
+ * through the standard `opponent-influence-defend` pending resolution.
  *
- * Resolution (card text + rule 10.14):
- *  - Tap **and reveal** the agent, discard the short event, count it against
- *    the hazard limit. Not an agent action.
- *  - Rule-10.14 bonuses apply: +2 direct influence while the agent stands at
- *    one of its home sites; a target that shares (character/ally) or is
- *    playable at (faction) one of those home sites counts as value/mind 0
- *    with a further +2 to the roll.
- *  - The card's own bonus is tiered on that same home-site condition:
- *    `attemptBonus` (+4) normally, `attemptBonusAtHomeSite` (+8) when it
- *    applies.
- *  - A separately-played copy of this same card played as mode B may have
- *    banked a one-shot influence check-modifier on this agent — folded in via
- *    {@link foldAgentInfluenceBoost}.
- *
- * Bypasses the chain (mirrors `handleAgentTapFactionInfluence`); the outcome
- * runs through the standard `opponent-influence-defend` pending resolution.
+ *  - `agent-tap-faction-influence` — Twisted Tales (dm-96): a diplomat agent
+ *    vs a faction playable at its site, +6; automatically successful when the
+ *    faction is playable at the agent's home site.
+ *  - `agent-tap-multi-influence` — Good Sense Revolts (dm-61, mode A) and
+ *    Will not Come Down (dm-101): any agent vs an ally, faction or character;
+ *    `attemptBonus`, or `attemptBonusAtHomeSite` when the target is at the
+ *    agent's home; optionally ignoring the general-influence modification
+ *    and returning the target to hand instead of discarding it.
+ *  - `agent-tap-opponent-influence` — Your Welcome Is Doubtful (dm-104): vs
+ *    a character or ally, +6 (+10 for a diplomat agent), +7 more when the
+ *    target is at the agent's home.
  */
-export function handleAgentTapMultiInfluence(
+export function handleAgentGrantedInfluence(
   state: GameState,
   action: PlayHazardAction,
   mhState: MovementHazardPhaseState,
@@ -1174,181 +1114,36 @@ export function handleAgentTapMultiInfluence(
   hazardIndex: number,
   handCard: GameState['players'][number]['hand'][number],
   def: CardDefinition,
-  effect: AgentTapMultiInfluenceEffect,
+  effect: AgentTapFactionInfluenceEffect | AgentTapMultiInfluenceEffect | AgentTapOpponentInfluenceEffect,
 ): ReducerResult {
-  const agentInstanceId = action.agentInstanceId!;
+  const granted = grantedInfluenceAttempt(state, action, hazardPlayer, def,
+    effect.type === 'agent-tap-faction-influence' ? ['faction'] : effect.targetKinds,
+    effect.type === 'agent-tap-multi-influence' ? undefined : effect.agentFilter);
+  if ('error' in granted) return { state, error: granted.error };
+  const { agent, agentDef, target } = granted;
 
-  const agentIdx = hazardPlayer.agents.findIndex(a => a.character.instanceId === agentInstanceId);
-  if (agentIdx === -1) return { state, error: `Agent ${agentInstanceId as string} not found` };
-  const agent = hazardPlayer.agents[agentIdx];
-  if (agent.character.status !== CardStatus.Untapped) return { state, error: 'Agent must be untapped' };
-  const agentDef = defById(state, agent.character.definitionId);
-  if (!agentDef || !isCharacterCard(agentDef)) return { state, error: 'Agent definition not found' };
-
-  const resourceIndex = 1 - hazardIndex;
-  const resourcePlayer = state.players[resourceIndex];
-
-  const homesiteNames = parseHomesiteNames(agentDef.homesite ?? '');
-  const agentSiteName = agentCurrentSiteName(state, agent, agentDef);
-  const isAtHome = agentSiteName !== null && homesiteNames.includes(agentSiteName);
-
-  let influencerDI = agentDef.directInfluence ?? 0;
-  if (isAtHome) {
-    influencerDI += 2;
-    logDetail(`${def.name}: agent ${agentDef.name} is at home site ${agentSiteName} → +2 DI (total: ${influencerDI})`);
-  }
-
-  let targetKind: 'character' | 'ally' | 'faction';
-  let targetInstanceId: CardInstanceId;
-  let targetMind = 0;
-  let controllerDI = 0;
-  let rollBonus = 0;
-  let atHomeBonusTarget = false;
-
-  const controllerUnusedDI = (id: CardInstanceId): number => influenceModificationsNullified(state)
-    ? normalUnusedDI(state, id, resourcePlayer, [], { reason: 'influence-check' })
-    : availableDI(state, id, resourcePlayer);
-
-  if (action.targetCharacterId) {
-    targetKind = 'character';
-    targetInstanceId = action.targetCharacterId;
-    const targetChar = resourcePlayer.characters[targetInstanceId];
-    if (!targetChar) return { state, error: 'Target character not found' };
-    const targetDef = defById(state, targetChar.definitionId);
-    if (!targetDef || !isCharacterCard(targetDef)) return { state, error: 'Target is not a character' };
-
-    const diBonus = agentConditionalDirectInfluence(agentDef, { reason: 'influence-check', target: { race: targetDef.race } });
-    if (diBonus) {
-      influencerDI += diBonus;
-      logDetail(`${def.name}: agent ${agentDef.name} +${diBonus} DI vs ${targetDef.race} ${targetDef.name} (total: ${influencerDI})`);
+  const isDiplomat = (agentDef.skills ?? []).includes(Skill.Diplomat);
+  const cardBonus = (atHome: boolean): number => {
+    switch (effect.type) {
+      case 'agent-tap-faction-influence':
+        return effect.attemptBonus;
+      case 'agent-tap-multi-influence':
+        return atHome && effect.attemptBonusAtHomeSite !== undefined ? effect.attemptBonusAtHomeSite : effect.attemptBonus;
+      case 'agent-tap-opponent-influence':
+        return (isDiplomat && effect.diplomatAttemptBonus !== undefined ? effect.diplomatAttemptBonus : effect.attemptBonus)
+          + (atHome ? effect.homeSiteBonus ?? 0 : 0);
     }
-    targetMind = controlCostOf(state, targetChar, targetDef.mind ?? null) ?? 0;
-
-    const targetHomesites = parseHomesiteNames((targetDef as { homesite?: string }).homesite ?? '');
-    if (targetHomesites.some(h => homesiteNames.includes(h))) {
-      targetMind = 0;
-      rollBonus += 2;
-      atHomeBonusTarget = true;
-      logDetail(`${def.name}: ${targetDef.name} shares home site → mind = 0, +2 roll`);
-    }
-    if (targetChar.controlledBy !== 'general') {
-      controllerDI = controllerUnusedDI(targetChar.controlledBy);
-    }
-  } else if (action.targetAllyId) {
-    targetKind = 'ally';
-    targetInstanceId = action.targetAllyId;
-    let allyFound = false;
-    for (const [oppCharId, oppChar] of characterEntries(resourcePlayer)) {
-      const allyInst = oppChar.allies.find(a => a.instanceId === targetInstanceId);
-      if (!allyInst) continue;
-      const allyDef = defById(state, allyInst.definitionId);
-      if (!allyInst.statOverride && (!allyDef || !isAllyCard(allyDef))) return { state, error: 'Target is not an ally' };
-      targetMind = allyEffectiveMind(state, allyInst, findCharacterCompany(resourcePlayer.companies, oppCharId));
-      controllerDI = controllerUnusedDI(oppCharId);
-
-      // "+8 if ally ... is playable at agent's home site".
-      const allyPlayableAt = allyDef && isAllyCard(allyDef) ? allyDef.playableAt ?? [] : [];
-      if (allyPlayableAt.some(e => 'site' in e && homesiteNames.includes(e.site))) {
-        targetMind = 0;
-        rollBonus += 2;
-        atHomeBonusTarget = true;
-        logDetail(`${def.name}: ally shares home site → mind = 0, +2 roll`);
-      }
-      allyFound = true;
-      break;
-    }
-    if (!allyFound) return { state, error: 'Target ally not found' };
-  } else if (action.targetFactionInstanceId) {
-    targetKind = 'faction';
-    targetInstanceId = action.targetFactionInstanceId;
-    const targetFaction = findById(resourcePlayer.cardsInPlay, targetInstanceId);
-    if (!targetFaction) return { state, error: 'Target faction not found' };
-    const factionDef = defById(state, targetFaction.definitionId);
-    if (!factionDef || !isFactionCard(factionDef)) return { state, error: 'Target is not a faction' };
-    if (factionDef.noOpponentInfluence) return { state, error: `${factionDef.name} may not be influenced by an opponent` };
-
-    const diBonus = agentConditionalDirectInfluence(agentDef, {
-      reason: 'faction-influence-check',
-      faction: { race: (factionDef as { race?: Race }).race },
-    });
-    if (diBonus) {
-      influencerDI += diBonus;
-      logDetail(`${def.name}: agent ${agentDef.name} +${diBonus} DI vs faction ${factionDef.name} (total: ${influencerDI})`);
-    }
-    targetMind = factionDef.inPlayInfluenceNumber ?? factionDef.influenceNumber;
-
-    if (agentSiteName !== null) {
-      const factionAtHome = (factionDef.playableAt ?? []).some(e => 'site' in e && homesiteNames.includes(e.site));
-      if (factionAtHome) {
-        targetMind = 0;
-        rollBonus += 2;
-        atHomeBonusTarget = true;
-        logDetail(`${def.name}: ${factionDef.name} is playable at the agent's home site → value = 0, +2 roll`);
-      }
-    }
-  } else {
-    return { state, error: 'No target specified' };
-  }
-
-  // dm-61's own bonus: +8 instead of +4 when the target shares/is playable at
-  // the agent's home site — the same condition rule 10.14 already zeroes the
-  // target's value for.
-  const cardBonus = atHomeBonusTarget && effect.attemptBonusAtHomeSite !== undefined
-    ? effect.attemptBonusAtHomeSite
-    : effect.attemptBonus;
-
-  // A separately-played copy of this same card (mode B) may have banked a
-  // one-shot influence check-modifier on this agent.
-  const { boost: bankedBoost, consumedIds } = foldAgentInfluenceBoost(state, agent.character.instanceId, {
-    reason: 'opponent-influence-check',
-    target: { kind: targetKind },
-  });
-  const boostModifier = cardBonus + bankedBoost;
-
-  // Tap and reveal the agent, discard the short event, count the hazard.
-  const revealed = revealAgentForInfluence(commitHazardEventPlay(state, mhState, hazardIndex, handCard, def), hazardIndex, agent, agentSiteName);
-  if ('error' in revealed) return { state, error: revealed.error };
-  let newState = revealed;
-  newState = {
-    ...newState,
-    activeConstraints: newState.activeConstraints.filter(c => !consumedIds.includes(c.id as string)),
   };
 
-  const { roll, rng, cheatRollTotal } = roll2d6(newState);
-  const attackerRoll = roll.die1 + roll.die2 + rollBonus;
-  const rollEffect = diceRollEffect(hazardPlayer.name, roll, `${def.name}: ${agentDef.name} influences ${targetKind}${rollBonus > 0 ? ` (+${rollBonus} bonus)` : ''}`);
-  newState = { ...newState, rng, cheatRollTotal };
-
-  const opponentGI = effectiveGeneralInfluence(newState, resourcePlayer.id, effect.ignoreGeneralInfluenceModification) - resourcePlayer.generalInfluenceUsed;
-  const crossAlignmentPenalty = crossAlignmentInfluencePenalty(hazardPlayer.alignment, resourcePlayer.alignment);
-
-  logDetail(`${def.name}: ${agentDef.name} influences ${targetKind} ${targetInstanceId as string} — roll ${attackerRoll}, DI ${influencerDI}, GI ${opponentGI}, value ${targetMind}, boost +${boostModifier}`);
-
-  newState = enqueueResolution(newState, {
+  return declareAgentInfluenceAttempt(state, hazardIndex, agent, agentDef, target, {
+    label: def.name,
     source: handCard.instanceId,
-    actor: resourcePlayer.id,
-    scope: { kind: 'phase-step', phase: Phase.MovementHazard, step: 'play-hazards' },
-    kind: {
-      type: 'opponent-influence-defend',
-      attempt: {
-        influencerId: agent.character.instanceId,
-        targetInstanceId,
-        targetKind,
-        targetPlayer: resourcePlayer.id,
-        attackerRoll,
-        influencerDI,
-        opponentGI,
-        targetMind,
-        controllerDI,
-        crossAlignmentPenalty,
-        boostModifier,
-        revealedCard: null,
-        ...(effect.returnToHandInsteadOfDiscard ? { returnToHandInsteadOfDiscard: true } : {}),
-      },
-    },
+    commit: s => commitHazardEventPlay(s, mhState, hazardIndex, handCard, def),
+    cardBonus,
+    autoSuccessAtHomeSite: effect.type === 'agent-tap-faction-influence' && effect.autoSuccessAtHomeSite === true,
+    ignoreGeneralInfluenceModification: effect.type === 'agent-tap-multi-influence' && effect.ignoreGeneralInfluenceModification === true,
+    returnToHandInsteadOfDiscard: effect.type === 'agent-tap-multi-influence' && effect.returnToHandInsteadOfDiscard === true,
   });
-
-  return { state: newState, effects: [rollEffect] };
 }
 
 /**
@@ -1395,184 +1190,6 @@ export function handleAgentInfluenceBoost(
   });
 
   return { state: newState };
-}
-
-/**
- * Handle Your Welcome Is Doubtful (dm-104): a hazard short-event that taps
- * one of the hazard player's own untapped agents (matching the card's
- * `agentFilter`, if any) and has it make a rule-10.14 influence attempt
- * against an opponent's in-play **character or ally** — the sibling of
- * {@link handleAgentTapFactionInfluence} for non-faction targets.
- *
- * Resolution (card text + rule 10.14):
- *  - Tap **and reveal** the agent, discard the short event, count it against
- *    the hazard limit. Not an agent action — `remainingActions` untouched.
- *  - Rule-10.14 bonuses apply: +2 direct influence while the agent stands at
- *    one of its home sites, plus the agent's own conditional DI modifiers
- *    against the target's race; the target's mind counts as 0 with a further
- *    +2 to the roll when a character shares a home site with the agent, or
- *    an ally is playable at one of the agent's home sites.
- *  - The card's own `attemptBonus` (+6, or `diplomatAttemptBonus` +10 if the
- *    agent has the diplomat skill) plus `homeSiteBonus` (+7) under that same
- *    shared-home-site condition ride along as the attempt's `boostModifier`.
- *
- * Bypasses the chain (mirrors `handleAgentTapFactionInfluence`); the outcome
- * runs through the standard `opponent-influence-defend` pending resolution.
- */
-export function handleAgentTapOpponentInfluence(
-  state: GameState,
-  action: PlayHazardAction,
-  mhState: MovementHazardPhaseState,
-  hazardPlayer: GameState['players'][number],
-  hazardIndex: number,
-  handCard: GameState['players'][number]['hand'][number],
-  def: CardDefinition,
-  effect: AgentTapOpponentInfluenceEffect,
-): ReducerResult {
-  const agentInstanceId = action.agentInstanceId!;
-
-  const agentIdx = hazardPlayer.agents.findIndex(a => a.character.instanceId === agentInstanceId);
-  if (agentIdx === -1) return { state, error: `Agent ${agentInstanceId as string} not found` };
-  const agent = hazardPlayer.agents[agentIdx];
-  if (agent.character.status !== CardStatus.Untapped) return { state, error: 'Agent must be untapped' };
-  const agentDef = defById(state, agent.character.definitionId);
-  if (!agentDef || !isCharacterCard(agentDef)) return { state, error: 'Agent definition not found' };
-  if (!agentMatchesFilter(agentDef, effect.agentFilter)) {
-    return { state, error: `${agentDef.name} does not match ${def.name}'s agent restriction` };
-  }
-
-  const resourceIndex = 1 - hazardIndex;
-  const resourcePlayer = state.players[resourceIndex];
-  const homesiteNames = parseHomesiteNames(agentDef.homesite ?? '');
-  const agentSiteName = agentCurrentSiteName(state, agent, agentDef);
-  const isAtHome = agentSiteName !== null && homesiteNames.includes(agentSiteName);
-
-  let influencerDI = agentDef.directInfluence ?? 0;
-  if (isAtHome) {
-    influencerDI += 2;
-    logDetail(`${def.name}: agent ${agentDef.name} is at home site ${agentSiteName} → +2 DI (total: ${influencerDI})`);
-  }
-
-  const nullifyMods = influenceModificationsNullified(state);
-  const controllerUnusedDI = (id: CardInstanceId): number => nullifyMods
-    ? normalUnusedDI(state, id, resourcePlayer, [], { reason: 'influence-check' })
-    : availableDI(state, id, resourcePlayer);
-
-  let targetKind: 'character' | 'ally';
-  let targetInstanceId: CardInstanceId;
-  let targetMind = 0;
-  let controllerDI = 0;
-  let sharesHome = false;
-
-  if (action.targetCharacterId) {
-    targetKind = 'character';
-    targetInstanceId = action.targetCharacterId;
-    const targetChar = resourcePlayer.characters[action.targetCharacterId];
-    if (!targetChar) return { state, error: 'Target character not found' };
-    const targetDef = defById(state, targetChar.definitionId);
-    if (!targetDef || !isCharacterCard(targetDef)) return { state, error: 'Target is not a character' };
-
-    const diBonus = agentConditionalDirectInfluence(agentDef, { reason: 'influence-check', target: { race: targetDef.race } });
-    if (diBonus) {
-      influencerDI += diBonus;
-      logDetail(`${def.name}: agent ${agentDef.name} +${diBonus} DI vs ${targetDef.race} ${targetDef.name} (total: ${influencerDI})`);
-    }
-
-    targetMind = controlCostOf(state, targetChar, targetDef.mind ?? null) ?? 0;
-    const targetHomesites = parseHomesiteNames((targetDef as { homesite?: string }).homesite ?? '');
-    sharesHome = targetHomesites.some(h => homesiteNames.includes(h));
-    if (sharesHome) {
-      targetMind = 0;
-      logDetail(`${def.name}: ${targetDef.name} shares a home site with ${agentDef.name} → mind = 0, +2 roll`);
-    }
-    if (targetChar.controlledBy !== 'general') {
-      controllerDI = controllerUnusedDI(targetChar.controlledBy);
-    }
-  } else if (action.targetAllyId) {
-    targetKind = 'ally';
-    targetInstanceId = action.targetAllyId;
-    let allyFound = false;
-    for (const [oppCharId, oppChar] of characterEntries(resourcePlayer)) {
-      const allyInst = oppChar.allies.find(a => a.instanceId === action.targetAllyId);
-      if (allyInst) {
-        const allyDef = defById(state, allyInst.definitionId);
-        if (!allyInst.statOverride && (!allyDef || !isAllyCard(allyDef))) return { state, error: 'Target is not an ally' };
-        targetMind = allyEffectiveMind(state, allyInst, findCharacterCompany(resourcePlayer.companies, oppCharId));
-        controllerDI = controllerUnusedDI(oppCharId);
-
-        const playableAt = allyDef && isAllyCard(allyDef) ? allyDef.playableAt ?? [] : [];
-        sharesHome = playableAt.some(e => 'site' in e && homesiteNames.includes(e.site));
-        if (sharesHome) {
-          targetMind = 0;
-          logDetail(`${def.name}: ally is playable at ${agentDef.name}'s home site → mind = 0, +2 roll`);
-        }
-        allyFound = true;
-        break;
-      }
-    }
-    if (!allyFound) return { state, error: 'Target ally not found' };
-  } else {
-    return { state, error: 'No influence target specified' };
-  }
-
-  const rollBonus = sharesHome ? 2 : 0;
-  const isDiplomat = (agentDef.skills ?? []).includes(Skill.Diplomat);
-  let boostModifier = isDiplomat && effect.diplomatAttemptBonus !== undefined ? effect.diplomatAttemptBonus : effect.attemptBonus;
-  if (sharesHome && effect.homeSiteBonus) boostModifier += effect.homeSiteBonus;
-
-  // A Good Sense Revolts (dm-61, mode B) may have banked a one-shot boost on
-  // this agent: "modify an influence attempt by an agent by +4".
-  const { boost: bankedBoost, consumedIds } = foldAgentInfluenceBoost(state, agent.character.instanceId, {
-    reason: 'opponent-influence-check',
-    target: { kind: targetKind },
-  });
-  boostModifier += bankedBoost;
-
-  // Tap and reveal the agent, discard the short event, count the hazard.
-  const revealed = revealAgentForInfluence(commitHazardEventPlay(state, mhState, hazardIndex, handCard, def), hazardIndex, agent, agentSiteName);
-  if ('error' in revealed) return { state, error: revealed.error };
-  let newState = revealed;
-  newState = {
-    ...newState,
-    activeConstraints: newState.activeConstraints.filter(c => !consumedIds.includes(c.id as string)),
-  };
-
-  const { roll, rng, cheatRollTotal } = roll2d6(newState);
-  const attackerRoll = roll.die1 + roll.die2 + rollBonus;
-  const effects: GameEffect[] = [
-    diceRollEffect(hazardPlayer.name, roll, `${def.name}: ${agentDef.name} influences ${targetKind}${rollBonus > 0 ? ` (+${rollBonus} bonus)` : ''}`),
-  ];
-  newState = { ...newState, rng, cheatRollTotal };
-
-  const opponentGI = effectiveGeneralInfluence(newState, resourcePlayer.id) - resourcePlayer.generalInfluenceUsed;
-  const crossAlignmentPenalty = crossAlignmentInfluencePenalty(hazardPlayer.alignment, resourcePlayer.alignment);
-
-  logDetail(`${def.name}: ${agentDef.name} influences ${targetKind} ${targetInstanceId as string} — roll ${attackerRoll}, DI ${influencerDI}, GI ${opponentGI}, value ${targetMind}, boost +${boostModifier}`);
-
-  newState = enqueueResolution(newState, {
-    source: handCard.instanceId,
-    actor: resourcePlayer.id,
-    scope: { kind: 'phase-step', phase: Phase.MovementHazard, step: 'play-hazards' },
-    kind: {
-      type: 'opponent-influence-defend',
-      attempt: {
-        influencerId: agent.character.instanceId,
-        targetInstanceId,
-        targetKind,
-        targetPlayer: resourcePlayer.id,
-        attackerRoll,
-        influencerDI,
-        opponentGI,
-        targetMind,
-        controllerDI,
-        crossAlignmentPenalty,
-        boostModifier,
-        revealedCard: null,
-      },
-    },
-  });
-
-  return { state: newState, effects };
 }
 
 export function handleTapAgentAtSite(
