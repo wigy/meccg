@@ -1677,7 +1677,7 @@ function applyDiceCheckBranch(
     const siteName = defById(state, siteInstance.definitionId)?.name ?? '?';
     // No Strangers at this Time (as-51): a bound `site-lock` reads "this site
     // … never untaps for you" — an absolute lock that even a passed
-    // roll-untap-site roll (Fireworks dm-130) must not override.
+    // untap-target roll (Fireworks dm-130) must not override.
     if (siteNeverUntapsForOwner(state, siteInstance.definitionId, owner.id)) {
       logDetail(`untap-site: ${siteName} carries a site-lock (never untaps for ${owner.id as string}) — roll passed but site stays tapped`);
       return { state };

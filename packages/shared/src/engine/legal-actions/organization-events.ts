@@ -667,7 +667,7 @@ export function playPermanentEventActions(state: GameState, playerId: PlayerId):
       // Fireworks (dm-130): "Ritual. Playable on an untapped sage at a
       // tapped Border-hold [{B}] or Free-hold [{F}]." It is the sole card
       // combining a site play-target + character play-target with a
-      // `roll-untap-site` effect. Its site-tapping siblings (Rescue
+      // rolled `untap-target` effect. Its site-tapping siblings (Rescue
       // Prisoners tw-315, Andúril tw-192, Reforging tw-314, …) all print
       // "during the site phase" on their card text and are correctly
       // deferred to the site phase's play-resources step (legal-actions/
@@ -680,8 +680,7 @@ export function playPermanentEventActions(state: GameState, playerId: PlayerId):
       // `isCompanyAtSite`): once a moving company's new site is revealed it
       // is not at any site — neither its stale origin nor its destination —
       // for the rest of the movement/hazard phase.
-      const rollUntapSiteEffect = findCardEffect(def, 'roll-untap-site');
-      if (!orgPhaseSiteTiming && rollUntapSiteEffect) {
+      if (!orgPhaseSiteTiming && findCardEffect(def, 'untap-target')?.roll) {
         const charPlayTarget = def.effects?.find(
           (e): e is PlayTargetEffect => e.type === 'play-target' && e.target === 'character',
         );

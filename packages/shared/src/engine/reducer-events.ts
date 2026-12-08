@@ -922,41 +922,31 @@ export function handlePlayResourceShortEvent(state: GameState, action: GameActio
     });
   }
 
-  // A short event that untaps a chosen site (Look More Closely Later
-  // td-128: "Tap a sage to untap a site at which Information is playable")
-  // rides the chain of effects for the same CoE 9.4/9.5 reason as the
-  // region-transform mode above. The sage's tap cost was already paid;
-  // `resolveEntry` untaps the chosen site and enqueues the sage's follow-up
-  // corruption check once both players pass priority.
-  if (action.targetSiteInstanceId && hasCardEffect(def, 'site-untap')) {
-    return declareOnChain(`site ${action.targetSiteInstanceId as string} untaps on chain resolution`, {
-      siteUntapInstanceId: action.targetSiteInstanceId,
+  // A short event that untaps a chosen site or item (Look More Closely
+  // Later td-128: "Tap a sage to untap a site at which Information is
+  // playable"; Wielded Twice td-167: "Tap a sage to untap an item in his
+  // company") rides the chain of effects for the same CoE 9.4/9.5 reason as
+  // the region-transform mode above. The sage's tap cost was already paid;
+  // `resolveEntry` untaps the chosen target and enqueues the sage's
+  // follow-up corruption check once both players pass priority.
+  const untapTarget = findCardEffect(def, 'untap-target');
+  const untapTargetId = untapTarget?.target === 'site' ? action.targetSiteInstanceId : action.targetItemInstanceId;
+  if (untapTarget && !untapTarget.roll && untapTargetId) {
+    return declareOnChain(`${untapTarget.target} ${untapTargetId as string} untaps on chain resolution`, {
+      untapTargetInstanceId: untapTargetId,
       ...costTap,
     });
   }
 
   // A short event that rolls to bring an ally into play under the tapped
   // character (Here, There, or Yonder td-123) rides the chain of effects for
-  // the same CoE 9.4/9.5 reason as the site-untap mode above. The
+  // the same CoE 9.4/9.5 reason as the untap-target mode above. The
   // character's tap cost was already paid; `resolveEntry` makes the roll and
   // enqueues the ally-placement offer once both players pass priority.
   if (action.targetScoutInstanceId && hasCardEffect(def, 'roll-play-ally')) {
     return declareOnChain('ally roll resolves on chain resolution', {
       rollPlayAlly: true,
       costTapCharacterId: action.targetScoutInstanceId,
-    });
-  }
-
-  // A short event that untaps a chosen item in the tapping sage's own
-  // company (Wielded Twice td-167: "Tap a sage to untap an item in his
-  // company") rides the chain of effects for the same CoE 9.4/9.5 reason as
-  // the site-untap mode above. The sage's tap cost was already paid;
-  // `resolveEntry` untaps the chosen item and enqueues the sage's follow-up
-  // corruption check once both players pass priority.
-  if (action.targetItemInstanceId && hasCardEffect(def, 'item-untap')) {
-    return declareOnChain(`item ${action.targetItemInstanceId as string} untaps on chain resolution`, {
-      itemUntapInstanceId: action.targetItemInstanceId,
-      ...costTap,
     });
   }
 
