@@ -1019,7 +1019,7 @@ export function prepareArrangeDeckTop(
 }
 
 /**
- * Prepare the reveal-choose-to-hand sub-flow UI (Eyes of Mandos, dm-126):
+ * Prepare the reveal-choose (hand) sub-flow UI (Eyes of Mandos, dm-126):
  * highlights the player's own play deck pile and wires up the pile browser so
  * clicking one of the revealed top-of-deck cards sends the corresponding
  * `choose-revealed-card` action. The pick is mandatory (no pass) and resolves
@@ -1061,7 +1061,7 @@ export function prepareRearrangeDefenderDeck(
   }
 }
 
-/** Whether a pile sub-flow (fetch-from-pile, reveal-remove-from-discard, arrange-deck-top, rearrange-defender-deck, reveal-choose-to-hand) is active (pile highlights should persist). */
+/** Whether a pile sub-flow (fetch-from-pile, reveal-remove-from-discard, arrange-deck-top, rearrange-defender-deck, reveal-choose (hand)) is active (pile highlights should persist). */
 let pileSubFlowActive = false;
 
 /** Close the pile browser and clear selection state. */

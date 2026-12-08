@@ -569,7 +569,7 @@ export interface RearrangeDefenderDeckCardAction {
 
 /**
  * Choose one of the cards revealed from the top of the play deck to put into
- * hand (Eyes of Mandos, dm-126). Resolves a `reveal-choose-to-hand` pending
+ * hand (Eyes of Mandos, dm-126). Resolves a `reveal-choose` pending
  * resolution: the chosen card moves to the player's hand and the remaining
  * play deck is shuffled.
  */
@@ -584,7 +584,7 @@ export interface ChooseRevealedCardAction {
 /**
  * Choose one of the revealed eligible items to place off to the side under
  * the host card (Great Secrets Buried There, dm-63). Resolves a
- * `great-secrets-choose-item` pending resolution: the chosen item is set
+ * `reveal-choose` pending resolution: the chosen item is set
  * aside under the host and the remaining revealed cards are shuffled back
  * into the deck. The choice is mandatory (no pass).
  */
@@ -598,7 +598,7 @@ export interface ChooseSetAsideItemAction {
 
 /**
  * Choose one of the opponent's revealed discard-pile cards to remove from the
- * game (Aware of their Ways, dm-46). Resolves a `reveal-remove-from-discard`
+ * game (Aware of their Ways, dm-46). Resolves a `reveal-choose`
  * pending resolution: the chosen non-unique card moves from the opponent's
  * discard pile to their out-of-play pile. Declining is a `pass`.
  */
@@ -613,7 +613,7 @@ export interface RemoveRevealedCardAction {
 /**
  * Choose one of the cards revealed from the top of the opponent's play deck and
  * show it to the opponent (Desire All for Thy Belly, ba-16). Resolves a
- * `desire-belly-choose-card` pending resolution; the choice is mandatory.
+ * `reveal-choose` pending resolution; the choice is mandatory.
  */
 export interface DesireChooseShownCardAction {
   readonly type: 'desire-choose-shown-card';
