@@ -14,6 +14,7 @@ import {
   Race,
 } from './common.js';
 import type { ViewCard, RegionType, PlayerId } from './common.js';
+import type { Condition } from './effects.js';
 
 // ---- Card Instances (runtime, in-game) ----
 
@@ -677,29 +678,17 @@ export interface Company {
   readonly facedHazardNames?: readonly string[];
   /**
    * Special movement granted by a card effect (e.g. Gwaihir, Paths of the Dead).
-   * When set, the company uses special movement rules during planning and M/H phase:
-   * - `'gwaihir'`: Can move to any non-Shadow-land/Dark-domain/Under-deeps site
-   *   (region-type exclusion — tw-251's printed {s}/{d} symbols).
-   *   Only site-keyed hazard creatures may be played. No region path is traversed.
-   * - `'eagle-mounts'`: Can move to any site that is not itself a Shadow-hold/
-   *   Dark-hold/Under-deeps (site-type exclusion — tw-220's printed {S}/{D}
-   *   symbols, distinct from Gwaihir's region-type exclusion — e.g. Moria is a
-   *   Shadow-hold sitting in a wilderness region: reachable via Gwaihir, not
-   *   via Eagle-mounts). Only site-keyed hazard creatures may be played. No
-   *   region path is traversed.
-   * - `'paths-of-the-dead'`: Can move directly to the Vale of Erech site (CoE IE
-   *   2018 erratum, tw-302). No region path is traversed.
-   * - `'named-region-crossing'`: Can move directly between sites in a named
-   *   list of regions, bypassing region adjacency, driven entirely by data on
-   *   the granting card — see {@link crossingRegions},
-   *   {@link crossingSitePath}, {@link crossingHazardLimitDelta},
-   *   {@link crossingHazardLimitFloor}. Used by Belegaer (td-100, coastal
-   *   `[{c} {c} {c}]` path), Forod (td-117) and its siblings (Harad td-121,
-   *   Rhûn td-147, wilderness `[{w} {w} {w}]` path).
+   * When set, the company moves without region cards: no region path is
+   * traversed (only site-keyed hazard creatures may be played) unless
+   * {@link crossingSitePath} supplies one. The value is a label naming the
+   * granting card's movement mode (read by e.g. Army of the Dead tw-193's
+   * `company.specialMovement` play condition); where the company may go is
+   * driven entirely by data copied from the granting card —
+   * {@link specialMovementDestinationFilter} and {@link crossingRegions}.
    */
   readonly specialMovement?: 'gwaihir' | 'eagle-mounts' | 'paths-of-the-dead' | 'named-region-crossing' | undefined;
   /**
-   * For `specialMovement: 'named-region-crossing'` only: the shared origin/
+   * The shared origin/
    * destination region list the granting card printed (e.g. Forod td-117's
    * Lindon/Forochel/Angmar/Gundabad/Grey Mountain Narrows/Withered
    * Heath/Iron Hills). A company at a site in any one of these may move
@@ -707,6 +696,16 @@ export interface Company {
    * bypassing region adjacency.
    */
   readonly crossingRegions?: readonly string[] | undefined;
+  /**
+   * A condition every special-movement destination must satisfy, copied from
+   * the granting card's `destinationFilter`. Evaluated against
+   * `{ site, origin }`, each a `{ name, siteType, region, regionType,
+   * keywords }` view of the destination / origin site — e.g. Gwaihir
+   * (tw-251) excludes Shadow-land/Dark-domain regions and, per MEAS §6(b),
+   * Under-deeps destinations and origins; Paths of the Dead (tw-302) admits
+   * only `site.name` "Vale of Erech".
+   */
+  readonly specialMovementDestinationFilter?: Condition | undefined;
   /**
    * For `specialMovement: 'named-region-crossing'` only: the region types the
    * crossing is treated as for hazard-creature keying and other region-type

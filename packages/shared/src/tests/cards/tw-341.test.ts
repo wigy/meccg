@@ -205,6 +205,14 @@ describe('The Arkenstone (tw-341)', () => {
     expect(grants.length).toBe(0);
   });
 
+  test('untap-company-dwarf is NOT offered for a wounded Dwarf (untapping is not healing)', () => {
+    const state = buildCompanyState({ defId: GIMLI, status: CardStatus.Inverted });
+    const grants = viableActions(state, PLAYER_1, 'activate-granted-action')
+      .map(ea => ea.action as ActivateGrantedAction)
+      .filter(a => a.actionId === 'untap-company-dwarf');
+    expect(grants.length).toBe(0);
+  });
+
   test('untap-company-dwarf is NOT offered for a tapped non-dwarf company-mate (Legolas)', () => {
     const state = buildCompanyState({ defId: LEGOLAS, status: CardStatus.Tapped });
     const grants = viableActions(state, PLAYER_1, 'activate-granted-action')

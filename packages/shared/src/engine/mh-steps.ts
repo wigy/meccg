@@ -434,7 +434,7 @@ export function handleRevealNewSite(
       }
     }
   } else if (action.movementType === 'special') {
-    if (company.specialMovement === 'named-region-crossing' && company.crossingSitePath) {
+    if (company.crossingSitePath) {
       // Belegaer (td-100) "[{c} {c} {c}]", Forod (td-117) and siblings
       // "[{w} {w} {w}]": the crossing's region-type path is data on the
       // granting card, used for hazard keying and region-type-counting effects
@@ -1273,7 +1273,7 @@ export function snapshotHazardLimit(
   // Named-region crossing (Belegaer td-100, Forod td-117, Harad td-121, Rhûn
   // td-147): "the hazard limit is decreased by two to a minimum of two" — the
   // delta/floor are data on the granting card.
-  if (company.specialMovement === 'named-region-crossing' && company.crossingHazardLimitDelta !== undefined) {
+  if (company.specialMovement && company.crossingHazardLimitDelta !== undefined) {
     const prev = limit;
     const floor = company.crossingHazardLimitFloor ?? 0;
     limit = Math.max(floor, limit + company.crossingHazardLimitDelta);

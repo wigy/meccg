@@ -628,7 +628,7 @@ function revealNewSiteActions(
   const actions: GameAction[] = [];
 
   // --- Special movement (e.g. Gwaihir, Eagle-mounts, Paths of the Dead, named-region-crossing) ---
-  if (company.specialMovement === 'gwaihir' || company.specialMovement === 'eagle-mounts' || company.specialMovement === 'paths-of-the-dead' || company.specialMovement === 'named-region-crossing') {
+  if (company.specialMovement) {
     logDetail(`Special movement (${company.specialMovement}): ${originDef.name} → ${destDef.name}`);
     actions.push({ type: 'declare-path', player: playerId, movementType: MovementType.Special });
     return actions;

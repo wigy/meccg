@@ -8,7 +8,7 @@
 
 import type { GameState, PlayerState, PlayerId, CardInstanceId, CardInstance, CardInPlay, CardDefinitionId, CompanyId, GameAction, Company, CombatState, ChainEntry, CharacterInPlay, ItemInPlay, AllyInPlay, CardDefinition, FactionCard, SiteCard, TwoDiceSix, DieRoll, GameEffect, DiceRollEffect, PlayableAtEntry, StrikeAssignment, OnGuardCard } from '../index.js';
 import type { AttackSource } from '../types/state-combat.js';
-import type { CardEffect, CreatureAltEventEffect, OnEventEffect, Condition, FetchToDeckEffect, EventMaintenanceEffect, DuplicationLimitEffect, PlayConditionEffect, PlayTargetEffect, OpponentInfluenceOverrideEffect, FactionSiegeEffect, FwSiteAlignmentRestrictionEffect, TapTakeItemEffect, ForceCheckAllInPlayFields } from '../types/effects.js';
+import type { CardEffect, CreatureAltEventEffect, OnEventEffect, Condition, FetchToDeckEffect, EventMaintenanceEffect, DuplicationLimitEffect, PlayConditionEffect, PlayTargetEffect, OpponentInfluenceOverrideEffect, FactionSiegeEffect, FwSiteAlignmentRestrictionEffect, TapTakeItemEffect, SetCompanySpecialMovementAction, ForceCheckAllInPlayFields } from '../types/effects.js';
 import { buildMovementMap, regionDistanceInclusive } from '../movement-map.js';
 import type { ResolutionScope, ResolutionId, ActiveConstraint, SiteFlag } from '../types/pending.js';
 import { GENERAL_INFLUENCE } from '../constants.js';
@@ -3933,6 +3933,28 @@ export function characterIds(
   player: { readonly characters: Readonly<Record<string, CharacterInPlay>> },
 ): CardInstanceId[] {
   return Object.keys(player.characters) as CardInstanceId[];
+}
+
+/**
+ * The company fields a `set-company-special-movement` apply writes: the mode
+ * label plus the granting card's movement data (destination filter, named
+ * crossing regions, site path, hazard-limit adjustment). Shared by the
+ * grant-action (Gwaihir tw-251) and on-event (Eagle-mounts tw-220, Paths of
+ * the Dead tw-302, Belegaer td-100) routes so both copy the same data.
+ * Called without an apply it yields every field cleared, for the end-of-turn
+ * reset.
+ */
+export function specialMovementCompanyFields(
+  apply?: SetCompanySpecialMovementAction,
+): Pick<Company, 'specialMovement' | 'specialMovementDestinationFilter' | 'crossingRegions' | 'crossingSitePath' | 'crossingHazardLimitDelta' | 'crossingHazardLimitFloor'> {
+  return {
+    specialMovement: apply?.specialMovement,
+    specialMovementDestinationFilter: apply?.destinationFilter,
+    crossingRegions: apply?.crossingRegions,
+    crossingSitePath: apply?.crossingSitePath,
+    crossingHazardLimitDelta: apply?.crossingHazardLimitDelta,
+    crossingHazardLimitFloor: apply?.crossingHazardLimitFloor,
+  };
 }
 
 /**

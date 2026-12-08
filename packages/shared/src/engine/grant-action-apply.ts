@@ -26,7 +26,7 @@ import { CardStatus, cardStatusFromName } from '../types/common.js';
 import { Phase } from '../types/state-phases.js';
 import { logDetail } from './legal-actions/log.js';
 import { resolveInstanceId, ownerOf } from '../types/state.js';
-import { gateDeckSearchFetch, characterHasCannotUntapConstraint, roll2d6, diceRollEffect, clonePlayers, companyAttemptSupportBonus, drawCardsExhausting, toCardInstance, removeAttachment, companyKeywordDiscardCandidates, updatePlayer, updateCharacter, findCharacterCompany, getCardEffects, defById, discardCardsInPlayWhere, collectGlobalCheckModifier, globalCheckExtraRollSource, roll2d6KeepBetter, influenceModificationsNullified, playedAfterFactionMpPin, factionContainerHost, collectFactionInfluenceRestriction, buildFactionCheckContext, extendHealingToCompany, isCardNameEffectCanceled } from './reducer-utils.js';
+import { gateDeckSearchFetch, characterHasCannotUntapConstraint, roll2d6, diceRollEffect, clonePlayers, companyAttemptSupportBonus, drawCardsExhausting, toCardInstance, removeAttachment, companyKeywordDiscardCandidates, updatePlayer, updateCharacter, findCharacterCompany, specialMovementCompanyFields, getCardEffects, defById, discardCardsInPlayWhere, collectGlobalCheckModifier, globalCheckExtraRollSource, roll2d6KeepBetter, influenceModificationsNullified, playedAfterFactionMpPin, factionContainerHost, collectFactionInfluenceRestriction, buildFactionCheckContext, extendHealingToCompany, isCardNameEffectCanceled } from './reducer-utils.js';
 import { isFactionCard } from '../types/cards.js';
 import { enqueueCorruptionCheck, enqueueResolution, addConstraint, removeConstraint } from './pending.js';
 import { revealInstances } from './visibility.js';
@@ -184,6 +184,14 @@ function runGrantApply(
       return { error: `set-character-status apply missing status on ${ctx.sourceName}` };
     }
     const statusEnum = cardStatusFromName(apply.status);
+    // "Untapping effects are not healing effects" (CRF, CoE 2002): every
+    // bearer-untap card (Waybread td-165's two-character mode, Jewel of
+    // Beleriand as-70 "untaps if tapped", Cram, Gandalf) only untaps a tapped
+    // bearer — a wounded bearer stays wounded.
+    if (statusEnum === CardStatus.Untapped && char.status === CardStatus.Inverted) {
+      logDetail(`Grant-action ${ctx.action.actionId}: ${ctx.charName} is wounded — untapping is not healing, no effect`);
+      return { updatedChar: char, effects: [], stateOps: [] };
+    }
     // bearer-cannot-untap (e.g. Reforging tw-314, stored/unstored hoard items):
     // a granted-action untap (Jewel of Beleriand as-70's tap-roll-untap-bearer)
     // must respect the same lock the organization-phase untap sweep honours —
@@ -352,18 +360,10 @@ function runGrantApply(
       return { error: `${ctx.charName} is not in any company` };
     }
     logDetail(`Grant-action ${ctx.action.actionId}: company ${company.id as string} → specialMovement=${apply.specialMovement}`);
-    const crossingFields = apply.specialMovement === 'named-region-crossing'
-      ? {
-          crossingRegions: apply.crossingRegions,
-          crossingSitePath: apply.crossingSitePath,
-          crossingHazardLimitDelta: apply.crossingHazardLimitDelta,
-          crossingHazardLimitFloor: apply.crossingHazardLimitFloor,
-        }
-      : {};
     newPlayers[ctx.playerIndex] = {
       ...bearerPlayer,
       companies: bearerPlayer.companies.map(c =>
-        c.id === company.id ? { ...c, specialMovement: apply.specialMovement, ...crossingFields } : c,
+        c.id === company.id ? { ...c, ...specialMovementCompanyFields(apply) } : c,
       ),
     };
     return { updatedChar: char, effects: [], stateOps: [] };
