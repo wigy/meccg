@@ -2782,7 +2782,7 @@ function applyShortEventOnEntersPlay(
     // total matches a printed discard number ("according to its card", CoE
     // 3.I.3/3.I.4). Members excluded from the check (untapped, no mind, or
     // prowess not lower than the bearer's) are untapped immediately since
-    // their outcome never depended on a roll.
+    // their outcome never depended on a roll (untap locks still apply).
     if (onEvent.apply.type === 'whip-discipline') {
       const bearerId = action.type === 'play-short-event' ? action.targetCharacterId : undefined;
       const bearer = bearerId ? state.players[playerIndex].characters[bearerId] : undefined;
@@ -2805,10 +2805,12 @@ function applyShortEventOnEntersPlay(
           && char.effectiveStats.prowess < bearerProwess;
         if (eligible) {
           toCheck.push(charId);
-        } else if (char.status !== CardStatus.Inverted) {
-          // Not disciplined this round (excluded, or already untapped) —
-          // unwounded, so untap immediately; its fate never depended on a roll.
-          state = updatePlayer(state, playerIndex, p => updateCharacter(p, charId, c => ({ ...c, status: CardStatus.Untapped })));
+        } else if (char.status === CardStatus.Tapped) {
+          // Not disciplined this round (excluded) — unwounded, so untap
+          // immediately; its fate never depended on a roll. Routed through the
+          // shared helper so untap locks (Endless Whispers dm-54, Strangling
+          // Coils ba-76, Fireworks dm-130) keep the character tapped.
+          state = applyCharacterStatusChange(state, charId, CardStatus.Untapped, { label: `"${def.name}"` });
         }
       }
       logDetail(`"${def.name}" played on ${bearerDef.name} (prowess ${bearerProwess}) — disciplining ${toCheck.length} follower(s)`);

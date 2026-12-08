@@ -30,6 +30,7 @@
  * | 2 | on a moving company                                | IMPLEMENTED | play-target company filter company.moving        |
  * | 3 | When the company's new site is revealed            | IMPLEMENTED | fireUntapOnSiteReveal at declare-path            |
  * | 4 | may untap N characters, N = regions less than four | IMPLEMENTED | untap-company-characters (remaining = 4 - path)  |
+ * | 5 | untap locks still apply (Fireworks dm-130)         | IMPLEMENTED | applyCharacterStatusChange (skip-next-untap)     |
  *
  * Playable: YES
  * Certified: 2026-11-09
@@ -42,10 +43,11 @@ import {
   companyIdAt, findHandCardId, findCharInstanceId, expectCharStatus, RESOURCE_PLAYER,
   PLAYER_1, PLAYER_2,
 } from '../test-helpers.js';
-import { Alignment, CardStatus, ARAGORN, LEGOLAS, GIMLI, FRODO, LORIEN, RIVENDELL } from '../../index.js';
+import { Alignment, CardStatus, ARAGORN, BILBO, LEGOLAS, GIMLI, FRODO, LORIEN, RIVENDELL } from '../../index.js';
 import type { CardDefinitionId, GameState, PlayShortEventAction } from '../../index.js';
 
 const WASHED_AND_REFRESHED = 'td-164' as CardDefinitionId;
+const FIREWORKS = 'dm-130' as CardDefinitionId; // skip-next-untap on its sage
 const ETTENMOORS = 'tw-395' as CardDefinitionId;  // site path [w] — 1 region
 const BREE = 'tw-378' as CardDefinitionId;        // site path [w w] — 2 regions
 const BAG_END = 'tw-372' as CardDefinitionId;     // site path [w w f] — 3 regions
@@ -214,5 +216,65 @@ describe('Washed and Refreshed (td-164)', () => {
     expectCharStatus(state, RESOURCE_PLAYER, ARAGORN, CardStatus.Inverted);
     expectCharStatus(state, RESOURCE_PLAYER, LEGOLAS, CardStatus.Untapped);
     expectCharStatus(state, RESOURCE_PLAYER, GIMLI, CardStatus.Tapped);
+  });
+
+  test('a Fireworks sage stays tapped: the untap is replaced by discarding Fireworks', () => {
+    // Fireworks (dm-130): "The next time the sage would otherwise become
+    // untapped, he stays tapped instead and this card is discarded." The
+    // Washed and Refreshed untap is such an untap — it must not bypass the
+    // skip-next-untap lock.
+    const org = buildTestState({
+      activePlayer: PLAYER_1, phase: Phase.Organization, recompute: true,
+      players: [
+        {
+          id: PLAYER_1, alignment: Alignment.Wizard,
+          companies: [{
+            site: RIVENDELL, destinationSite: ETTENMOORS,
+            characters: [
+              { defId: BILBO, status: CardStatus.Tapped, items: [FIREWORKS] },
+              { defId: LEGOLAS, status: CardStatus.Tapped },
+            ],
+          }],
+          hand: [WASHED_AND_REFRESHED], siteDeck: [], playDeck: [],
+        },
+        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [] }], hand: [], siteDeck: [], playDeck: [] },
+      ],
+    });
+    const bilboId = findCharInstanceId(org, RESOURCE_PLAYER, BILBO);
+    const fireworksId = org.players[RESOURCE_PLAYER].characters[bilboId].items[0].instanceId;
+    const withLock: GameState = {
+      ...org,
+      activeConstraints: [...org.activeConstraints, {
+        id: 'fireworks-lock' as unknown as GameState['activeConstraints'][number]['id'],
+        source: fireworksId,
+        sourceDefinitionId: FIREWORKS,
+        scope: { kind: 'until-cleared' },
+        target: { kind: 'character', characterId: bilboId },
+        kind: { type: 'skip-next-untap', cardInstanceId: fireworksId },
+      }],
+    };
+    const played = dispatch(withLock, {
+      type: 'play-short-event', player: PLAYER_1,
+      cardInstanceId: findHandCardId(withLock, RESOURCE_PLAYER, WASHED_AND_REFRESHED),
+      targetCompanyId: companyIdAt(withLock, RESOURCE_PLAYER),
+    });
+    const atReveal: GameState = { ...played, phaseState: makeMHState({ step: 'reveal-new-site', activeCompanyIndex: 0 }) };
+    const declare = viableFor(atReveal, PLAYER_1).map(a => a.action)
+      .find(a => a.type === 'declare-path' && a.movementType === 'starter');
+    let state = dispatch(atReveal, declare!);
+
+    state = dispatch(state, { type: 'restore-character-by-effect', player: PLAYER_1, characterInstanceId: bilboId });
+    expectCharStatus(state, RESOURCE_PLAYER, BILBO, CardStatus.Tapped);
+    expect(state.activeConstraints.some(c => c.kind.type === 'skip-next-untap')).toBe(false);
+    expect(state.players[RESOURCE_PLAYER].characters[bilboId].items).toHaveLength(0);
+    expect(state.players[RESOURCE_PLAYER].discardPile.map(c => c.instanceId)).toContain(fireworksId);
+
+    // The allowance (3) is not exhausted: Legolas can still be untapped.
+    expect(state.pendingResolutions).toHaveLength(1);
+    state = dispatch(state, {
+      type: 'restore-character-by-effect', player: PLAYER_1,
+      characterInstanceId: findCharInstanceId(state, RESOURCE_PLAYER, LEGOLAS),
+    });
+    expectCharStatus(state, RESOURCE_PLAYER, LEGOLAS, CardStatus.Untapped);
   });
 });

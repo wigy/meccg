@@ -4490,19 +4490,14 @@ export function applyUntapCompanyCharactersResolution(
   const remaining = kind.remaining - 1;
   logDetail(`untap-company-characters: untapping ${charName} (${remaining} untap(s) left)`);
 
-  let next = updatePlayer(state, playerIdx, p => ({
-    ...p,
-    characters: {
-      ...p.characters,
-      [characterInstanceId as string]: { ...char, status: CardStatus.Untapped },
-    },
-  }));
+  // Shared status rules: a one-shot skip-next-untap (Fireworks dm-130) keeps
+  // the character tapped and discards its source card instead.
+  let next = applyCharacterStatusChange(state, characterInstanceId, CardStatus.Untapped, { label: 'untap-company-characters' });
 
-  const anyLeft = company.characters.some(id => {
-    if (id === characterInstanceId) return false;
-    const ch = player.characters[id];
-    return ch?.status === CardStatus.Tapped && !characterHasCannotUntapConstraint(state, id);
-  });
+  // Checked on the post-untap state: a character whose skip-next-untap was
+  // just consumed is still tapped and may now be untapped normally.
+  const anyLeft = company.characters.some(id =>
+    next.players[playerIdx].characters[id]?.status === CardStatus.Tapped && !characterHasCannotUntapConstraint(next, id));
   if (remaining <= 0 || !anyLeft) {
     logDetail(`untap-company-characters: done (${remaining <= 0 ? 'no untaps left' : 'no tapped character left'})`);
     return { state: dequeueResolution(next, top.id) };

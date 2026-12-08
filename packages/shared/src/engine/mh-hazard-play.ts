@@ -41,7 +41,8 @@ import { currentHazardLimit, chargeHazardLimit, chargeHazardSlot } from './hazar
 import { buildConstraintKind, parseConstraintScope } from './constraint-kind.js';
 import { resolveInstanceId, ownerOf } from '../types/state.js';
 import type { ReducerResult } from './reducer-utils.js';
-import { discardEventCard, activeCompany, activeCompanyAt, autoMergeNonHavenCompanies, companiesAwaitingForcedJoinChoice, companyHasRingwraith, cardKeepsBoundSitePermanent, companyMovesUnderDeeps, isNazgulPermanentEvent, cleanupEmptyCompanies, clonePlayers, companyById, companySiteDef, defById, deriveFacedRaces, matchesFollowsAttackKeyedTo, findById, getCardEffects, getOnEventEffects, hasSiteFlag, isDarkhavenSiteDef, isHavenForPlayer, characterHasCannotUntapConstraint, isSelfDiscardMove, matchesDefinition, moveSideboardCard, startDeckExhaust, playerById, playerHasExtraUnderDeepsMH, regionTypeCounts, regionTypesMatch, removeById, siteNeverUntapsForOwner, toCardInstance, updateAttachment, updateCharacter, updatePlayer, wrongActionType, hazardPlayer as hazardPlayerOf, hasCardEffect, findCardEffect, discardCardsInPlayWhere , inPlayEffects } from './reducer-utils.js';
+import { applyCharacterStatusChange } from './character-status.js';
+import { discardEventCard, activeCompany, activeCompanyAt, autoMergeNonHavenCompanies, companiesAwaitingForcedJoinChoice, companyHasRingwraith, cardKeepsBoundSitePermanent, companyMovesUnderDeeps, isNazgulPermanentEvent, cleanupEmptyCompanies, clonePlayers, companyById, companySiteDef, defById, deriveFacedRaces, matchesFollowsAttackKeyedTo, findById, getCardEffects, getOnEventEffects, hasSiteFlag, isDarkhavenSiteDef, isHavenForPlayer, isSelfDiscardMove, matchesDefinition, moveSideboardCard, startDeckExhaust, playerById, playerHasExtraUnderDeepsMH, regionTypeCounts, regionTypesMatch, removeById, siteNeverUntapsForOwner, toCardInstance, updateAttachment, updateCharacter, updatePlayer, wrongActionType, hazardPlayer as hazardPlayerOf, hasCardEffect, findCardEffect, discardCardsInPlayWhere , inPlayEffects } from './reducer-utils.js';
 import { buildCompanyCompositionContext } from './company-composition.js';
 import { handlePlayShortEvent, handlePlayResourceShortEvent, handlePlayPermanentEvent } from './reducer-events.js';
 import { handlePlayCharacter, handleManifestationSwap, handleDiscardToRecruit } from './reducer-organization.js';
@@ -2223,9 +2224,11 @@ export function endCompanyMH(state: GameState, mhState: MovementHazardPhaseState
  * the constraint's `requiresDestinationSiteType` (Havens resolved through
  * {@link isHavenForPlayer}). On a match every tapped or wounded character
  * becomes untapped and the constraint is consumed; otherwise it stays inert
- * until swept at end of turn. A `bearer-cannot-untap` lock (Reforging tw-314
- * etc.) still binds — such a character stays tapped, and a wounded one heals
- * only as far as tapped.
+ * until swept at end of turn. Each character goes through
+ * {@link applyCharacterStatusChange}, so untap locks still bind: a
+ * `bearer-cannot-untap` lock (Reforging tw-314 etc.) or a one-shot
+ * `skip-next-untap` (Fireworks dm-130) keeps the character tapped, and a
+ * wounded one heals only as far as tapped.
  */
 export function fireEndOfMHHealAndUntap(
   state: GameState,
@@ -2257,17 +2260,10 @@ export function fireEndOfMHHealAndUntap(
       continue;
     }
     logDetail(`end-of-mh-heal-and-untap: company ${company.id as string} moved to ${siteDef.name} — healing and untapping its characters`);
-    result = updatePlayer(result, activeIndex, p => {
-      const characters = { ...p.characters };
-      for (const charId of company.characters) {
-        const ch = characters[charId];
-        if (!ch || ch.status === CardStatus.Untapped) continue;
-        const locked = characterHasCannotUntapConstraint(result, charId);
-        const next = locked ? CardStatus.Tapped : CardStatus.Untapped;
-        if (next !== ch.status) characters[charId] = { ...ch, status: next };
-      }
-      return { ...p, characters };
-    });
+    for (const charId of company.characters) {
+      if (result.players[activeIndex].characters[charId]?.status === CardStatus.Untapped) continue;
+      result = applyCharacterStatusChange(result, charId, CardStatus.Untapped, { label: 'end-of-mh-heal-and-untap', heal: true });
+    }
     result = removeConstraint(result, c.id);
   }
   return result;

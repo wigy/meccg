@@ -48,6 +48,7 @@
  * | 11| Already-untapped follower is left alone, unchecked                      | IMPLEMENTED |
  * | 12| Follower without a mind (Ringwraith) is untapped, unchecked             | IMPLEMENTED |
  * | 13| Playing the card discards it to the controller's discard pile           | IMPLEMENTED |
+ * | 14| Untap-locked follower (Seize Prisoners lock) stays tapped               | IMPLEMENTED |
  *
  * Playable: YES
  *
@@ -61,6 +62,7 @@
  *   LAGDUF (le-18)           - orc, prowess 5, body 8, mind 3 (already-untapped follower)
  *   DWAR (le-52)             - ringwraith, prowess 9, mind null (no-mind follower)
  *   VARIAG_CAMP (le-411)     - minion border-hold (site of origin)
+ *   SEIZE_PRISONERS (le-227) - borne card behind a `bearer-cannot-untap` lock (untap-lock fixture)
  */
 
 import { describe, test, expect, beforeEach } from 'vitest';
@@ -84,6 +86,7 @@ const ASTERNAK = 'le-1' as CardDefinitionId;       // man, prowess 5, body 7
 const LAGDUF = 'le-18' as CardDefinitionId;        // orc, prowess 5
 const DWAR = 'le-52' as CardDefinitionId;          // ringwraith, prowess 9, mind null
 const VARIAG_CAMP = 'le-411' as CardDefinitionId;
+const SEIZE_PRISONERS = 'le-227' as CardDefinitionId; // bearer cannot untap until stored
 
 /** Org-phase state for the ringwraith player with a bearer (+ Whip) plus optional followers. */
 function whipState(opts: {
@@ -184,6 +187,44 @@ describe("Where There's a Whip (le-254)", () => {
     expectCharStatus(after, RESOURCE_PLAYER, DWAR, CardStatus.Untapped);
     // The bearer himself was already untapped (a precondition of playing the card).
     expectCharStatus(after, RESOURCE_PLAYER, LIEUT_ANGMAR, CardStatus.Untapped);
+  });
+
+  test('an untap-locked follower stays tapped, whether excluded or passing his check', () => {
+    // Regression: the excluded-member untap bypassed applyCharacterStatusChange
+    // and ignored `bearer-cannot-untap`. Lieutenant of Morgul (prowess 8, not
+    // < bearer's 8) is excluded and would be untapped at once; Lagduf
+    // (prowess 5) is checked and would untap on a pass. Each bears Seize
+    // Prisoners, whose lock says he cannot untap until the card is stored.
+    let state = whipState({ followers: [LIEUT_MORGUL, LAGDUF] });
+    for (const follower of [LIEUT_MORGUL, LAGDUF]) {
+      state = setCharStatus(state, RESOURCE_PLAYER, follower, CardStatus.Tapped);
+      state = attachItemToChar(state, RESOURCE_PLAYER, follower, SEIZE_PRISONERS);
+      const char = getCharacter(state, RESOURCE_PLAYER, follower);
+      const lockSource = char.items.find(i => i.definitionId === SEIZE_PRISONERS)!.instanceId;
+      state = {
+        ...state,
+        activeConstraints: [...state.activeConstraints, {
+          id: `lock-${follower as string}` as unknown as GameState['activeConstraints'][number]['id'],
+          source: lockSource,
+          sourceDefinitionId: SEIZE_PRISONERS,
+          scope: { kind: 'until-cleared' },
+          target: { kind: 'character', characterId: char.instanceId },
+          kind: { type: 'bearer-cannot-untap', cardInstanceId: lockSource },
+        }],
+      };
+    }
+
+    const bearerId = getCharacter(state, RESOURCE_PLAYER, LIEUT_ANGMAR).instanceId;
+    let s = dispatch(state, whipActionsForTarget(state, bearerId)[0]);
+    expectCharStatus(s, RESOURCE_PLAYER, LIEUT_MORGUL, CardStatus.Tapped);
+
+    // Lagduf passes his body check (roll 2 - 2 = 0 <= body 8) but stays tapped.
+    s = { ...s, cheatRollTotal: 2 };
+    const rollActions = computeLegalActions(s, PLAYER_1).filter(a => a.viable && a.action.type === 'resolve-dice-check');
+    expect(rollActions).toHaveLength(1);
+    s = dispatch(s, rollActions[0].action as ResolveDiceCheckAction);
+    expectCharStatus(s, RESOURCE_PLAYER, LAGDUF, CardStatus.Tapped);
+    expectCharStatus(s, RESOURCE_PLAYER, LIEUT_MORGUL, CardStatus.Tapped);
   });
 
   test('playing the card discards it to the controller’s discard pile', () => {
