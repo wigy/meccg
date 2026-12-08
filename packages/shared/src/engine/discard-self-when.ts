@@ -2,84 +2,82 @@
  * @module discard-self-when
  *
  * Post-action housekeeping for the `discard-self-when` card effect: an in-play
- * card that must be discarded the moment a player-state condition holds. The
- * condition is evaluated against the card controller's player-state context (the
- * same `player.avatar` / `player.stagePoints` / `player.factionCount` context
- * used by the `play-condition` `requires: "player-state"` gate), so an effect
- * can express "stays in play only while …".
+ * card that leaves play the moment a player-state condition holds — to its
+ * controller's discard pile by default, or to their **hand** with
+ * `to: "hand"`. The condition is evaluated against the card controller's
+ * player-state context (the same `player.avatar` / `player.stagePoints` /
+ * `player.factionCount` context used by the `play-condition`
+ * `requires: "player-state"` gate), so an effect can express "stays in play
+ * only while …".
  *
  * Used by Prophet of Doom (wh-106): "Discard if you have fewer than 5 factions
- * in play." — a `discard-self-when` whose condition is
- * `{ "player.factionCount": { "$lt": 5 } }`.
+ * in play." — `{ "player.factionCount": { "$lt": 5 } }` — and by Last Child of
+ * Ungoliant (le-153): "Return her to your hand if Shelob is played." —
+ * `to: "hand"`, `{ "inPlayAnywhere": "Shelob" }`.
  *
  * Distinct from the play-condition (which gates *entry* to play); this gates
  * *remaining* in play and runs as a `postReduce` sweep after every action.
  *
- * A card carrying this effect may also live as an **item** attached to a
- * character rather than bare in `cardsInPlay` — a resource permanent-event
- * played `play-target: "character"` attaches via the `in-play-on-character`
- * move destination, which files it under `CharacterInPlay.items`
- * (`inPlayOnCharacterSlot`, `chain-reducer.ts`). `sweepDiscardSelfWhenItems`
- * covers that case: The White Wizard (wh-36), attached to a Wizard who has
- * Sacrifice of Form, discards itself the moment the opposing player's avatar
- * is Saruman — `{ "opponent.avatarName": "Saruman" }`.
+ * The sweep covers bare cards in `cardsInPlay`, **items** attached to a
+ * character (The White Wizard wh-36, a permanent-event played
+ * `play-target: "character"` and filed under `CharacterInPlay.items`) and
+ * **allies** attached to a character (Last Child of Ungoliant). Discards are
+ * swept before returns, so a hand-return condition sees cards discarded by
+ * their own `discard-self-when` in the same step as already gone.
  */
-import type { GameState } from '../index.js';
+import type { GameState, CardInstance, PlayerState } from '../index.js';
 import { Phase } from '../types/state-phases.js';
 import { matchesCondition } from '../effects/index.js';
 import { logDetail } from './legal-actions/log.js';
-import { defById, discardCardsInPlayWhere, removeAttachment, toCardInstance, updatePlayer, findCardEffect } from './reducer-utils.js';
+import { defById, toCardInstance, findCardEffect } from './reducer-utils.js';
 import { buildPlayerStateContext } from './legal-actions/organization.js';
 
+/** Where a `discard-self-when` card goes when its condition holds. */
+type SelfWhenDestination = 'discard' | 'hand';
+
 /**
- * Discards any in-play card carrying a `discard-self-when` effect whose
- * condition currently holds against its controller's player-state context —
- * both bare cards in `cardsInPlay` and items attached to a character.
- * Skipped during setup (starting-stage cards must never be swept before the
- * game proper begins).
+ * Moves any in-play card carrying a `discard-self-when` effect whose condition
+ * currently holds against its controller's player-state context out of play —
+ * discard-pile cards first, then hand returns. Skipped during setup
+ * (starting-stage cards must never be swept before the game proper begins).
  */
 export function sweepDiscardSelfWhen(state: GameState): GameState {
   if (state.phaseState.phase === Phase.Setup) return state;
-
-  const afterCardsInPlay = discardCardsInPlayWhere(
-    state,
-    (card, player) => {
-      const def = defById(state, card.definitionId);
-      const effect = findCardEffect(def, 'discard-self-when');
-      if (!effect) return false;
-      const ctx = buildPlayerStateContext(state, player, player.id);
-      return matchesCondition(effect.condition, ctx);
-    },
-    card => {
-      const def = defById(state, card.definitionId);
-      logDetail(`discard-self-when: discarding "${def?.name ?? (card.definitionId as string)}" — condition holds`);
-    },
-  ).state;
-
-  return sweepDiscardSelfWhenItems(afterCardsInPlay);
+  return sweepSelfWhenTo(sweepSelfWhenTo(state, 'discard'), 'hand');
 }
 
-/** The `cardsAttachedToCharacter`-adjacent sweep of {@link sweepDiscardSelfWhen} for character-borne items. */
-function sweepDiscardSelfWhenItems(state: GameState): GameState {
-  let working = state;
-  for (let pi = 0; pi < working.players.length; pi++) {
-    const player = working.players[pi];
-    for (const ch of Object.values(player.characters)) {
-      for (const item of [...ch.items]) {
-        const def = defById(working, item.definitionId);
-        const effect = findCardEffect(def, 'discard-self-when');
-        if (!effect) continue;
-        const ctx = buildPlayerStateContext(working, player, player.id);
-        if (!matchesCondition(effect.condition, ctx)) continue;
-        logDetail(`discard-self-when: discarding item "${def?.name ?? (item.definitionId as string)}" from ${ch.instanceId as string} — condition holds`);
-        const removed = removeAttachment(working.players[pi], 'items', item.instanceId);
-        if (!removed) continue;
-        working = updatePlayer(working, pi, () => ({
-          ...removed.player,
-          discardPile: [...removed.player.discardPile, toCardInstance(item)],
-        }));
+/** One pass of {@link sweepDiscardSelfWhen} for the effects bound for `to`. */
+function sweepSelfWhenTo(state: GameState, to: SelfWhenDestination): GameState {
+  let changed = false;
+  const players = state.players.map((player): PlayerState => {
+    const ctx = buildPlayerStateContext(state, player, player.id);
+    const removed: CardInstance[] = [];
+    const stays = (card: CardInstance): boolean => {
+      const def = defById(state, card.definitionId);
+      const effect = findCardEffect(def, 'discard-self-when');
+      if (!effect || (effect.to ?? 'discard') !== to || !matchesCondition(effect.condition, ctx)) return true;
+      logDetail(`discard-self-when: moving "${def?.name ?? (card.definitionId as string)}" to ${player.name}'s ${to} — condition holds`);
+      removed.push(toCardInstance(card));
+      return false;
+    };
+
+    const cardsInPlay = player.cardsInPlay.filter(stays);
+    const characters = { ...player.characters };
+    for (const charId of Object.keys(characters) as (keyof typeof characters)[]) {
+      const char = characters[charId];
+      const items = char.items.filter(stays);
+      const allies = char.allies.filter(stays);
+      if (items.length !== char.items.length || allies.length !== char.allies.length) {
+        characters[charId] = { ...char, items, allies };
       }
     }
-  }
-  return working;
+
+    if (removed.length === 0) return player;
+    changed = true;
+    return to === 'hand'
+      ? { ...player, cardsInPlay, characters, hand: [...player.hand, ...removed] }
+      : { ...player, cardsInPlay, characters, discardPile: [...player.discardPile, ...removed] };
+  }) as unknown as GameState['players'];
+
+  return changed ? { ...state, players } : state;
 }

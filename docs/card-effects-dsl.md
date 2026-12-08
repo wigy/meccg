@@ -18313,8 +18313,9 @@ Used by Prophet of Doom (wh-106).
 
 ### 62. `discard-self-when`
 
-Discards the carrying in-play card the moment a player-state condition holds.
-Evaluated as `postReduce` housekeeping (`sweepDiscardSelfWhen` in
+Discards the carrying in-play card the moment a player-state condition holds
+(or, with `to: "hand"`, returns it to its controller's hand). Evaluated as
+`postReduce` housekeeping (`sweepDiscardSelfWhen` in
 `discard-self-when.ts`) against the card controller's player-state context — the
 same context used by `play-condition` `requires: "player-state"`
 (`player.avatar`, `player.stagePoints`, `player.factionCount`, …). Distinct from
@@ -18322,7 +18323,11 @@ the play-condition, which gates *entry* to play; this gates *staying* in play.
 
 | Field | Required | Description |
 |-------|----------|-------------|
-| `condition` | yes | DSL condition (against the player-state context) that forces the discard. |
+| `condition` | yes | DSL condition (against the player-state context) that forces the card out of play. |
+| `to` | no | `"discard"` (default) or `"hand"` — where the card goes. |
+
+The sweep reaches cards in `cardsInPlay` and items and allies attached to a
+character. Discard-bound cards are swept before hand-bound ones.
 
 ```json
 { "type": "discard-self-when",
@@ -18363,26 +18368,12 @@ hypothetical `charactersInPlayAnywhere` that already includes the character
 being played, and a sister that would yield stops blocking. So the in-play White
 Rider never bars playing Gandalf — the post-action sweep discards it instead.
 
-### 62a. `return-self-to-hand-when`
-
-The return-to-hand sibling of `discard-self-when` (§62): same player-state
-context, same `postReduce` sweep slot (`sweepReturnSelfToHandWhen` in
-`return-self-when.ts`), but the card goes back to its controller's **hand**
-instead of the discard pile. They are separate effects rather than one with a
-destination flag, because a card carrying both would be ambiguous about where
-it ends up.
-
-| Field | Required | Description |
-|-------|----------|-------------|
-| `condition` | yes | DSL condition (against the player-state context) that forces the return. |
-
-Unlike the discard sweep, this one also reaches a card held as an **ally
-attached to a character**, which is where the manifestation cards that need it
-live. Last Child of Ungoliant (le-153), "Return her to your hand if Shelob is
-played":
+With `to: "hand"` the card goes back to its controller's **hand** instead.
+Last Child of Ungoliant (le-153), an ally, "Return her to your hand if Shelob
+is played":
 
 ```json
-{ "type": "return-self-to-hand-when",
+{ "type": "discard-self-when", "to": "hand",
   "condition": { "inPlayAnywhere": "Shelob" } }
 ```
 

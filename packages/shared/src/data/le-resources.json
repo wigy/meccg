@@ -1163,7 +1163,8 @@
         }
       },
       {
-        "type": "return-self-to-hand-when",
+        "type": "discard-self-when",
+        "to": "hand",
         "condition": {
           "inPlayAnywhere": "Shelob"
         }
