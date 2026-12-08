@@ -31,7 +31,7 @@
 
 import { appState, ADMIN_TAB_KEY, type ScreenId } from './app-state.js';
 import { apiGet, apiSend } from './api.js';
-import { escapeHtml, formatDateTime, formatDuration, orDash } from './html-utils.js';
+import { escapeHtml, formatDateTime, formatDuration, formatWinReason, orDash } from './html-utils.js';
 import { renderMarkdown } from './markdown.js';
 import { openModal, showConfirm } from './dialog.js';
 import type { CreditHistoryEntry, MailMessage, PlayerGame, PlayerProfile, PlayerSummary, UnhandledRequest } from '@meccg/shared';
@@ -101,15 +101,6 @@ function renderHistory(history: readonly CreditHistoryEntry[]): string {
       </thead>
       <tbody>${rows}</tbody>
     </table>`;
-}
-
-/** How the game was decided, in words. Mirrors the scoreboard's wording. */
-function formatWinReason(game: PlayerGame): string {
-  if (game.result === 'draw') return 'Draw';
-  if (game.winReason === 'one-ring') return 'The One Ring';
-  if (game.winReason === 'marshalling-points') return 'Marshalling points';
-  if (game.winReason === 'concession') return 'Conceded';
-  return orDash(game.winReason);
 }
 
 /** Render the account's completed games, newest first. */
