@@ -138,9 +138,6 @@ export function buildConstraintKind(
     // `company-cannot-move` has its planned-movement side effect applied by
     // the reducer-events call site.
     case 'no-creature-hazards-on-company':
-    case 'only-creatures-keyed-to-site':
-    case 'only-creatures-keyed-to-site-at-ruins-lairs':
-    case 'only-creatures-keyed-to-site-if-safe-path':
     case 'deny-scout-resources':
     case 'auto-attack-duplicate':
     case 'company-cannot-move':
@@ -157,6 +154,19 @@ export function buildConstraintKind(
       // resolves.
       const required = apply.requiresDestinationSiteType as SiteType | undefined;
       return { type: constraintKind, ...(required ? { requiresDestinationSiteType: required } : {}) };
+    }
+    case 'only-creatures-keyed-to-site': {
+      // Secret Passage (ungated), Down Down to Goblin-town (destination gate),
+      // Elf-path (path gates): gates are evaluated when hazard plays are
+      // computed, since the card is played before the move resolves.
+      const required = apply.requiresDestinationSiteType as SiteType | undefined;
+      const { maxPathRegions, excludePathRegionTypes } = apply;
+      return {
+        type: 'only-creatures-keyed-to-site',
+        ...(required ? { requiresDestinationSiteType: required } : {}),
+        ...(maxPathRegions !== undefined ? { maxPathRegions } : {}),
+        ...(excludePathRegionTypes ? { excludePathRegionTypes } : {}),
+      };
     }
     case 'untap-on-site-reveal':
       // Washed and Refreshed (td-164): `value` carries the region threshold

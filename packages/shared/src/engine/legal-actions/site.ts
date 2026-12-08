@@ -36,7 +36,7 @@ import { manifestationSwapActions } from './manifestation-swap.js';
 import { discardToRecruitActions } from './discard-to-recruit.js';
 import { wizardSpecificName } from '../fallen-wizard-specific.js';
 import { isUnderDeepsSurfaceSite, isDeepMinesSite, isUnderDeepsAdjacent, storeItemActions } from './organization-companies.js';
-import { companyStoresAsDarkhaven } from '../pending.js';
+import { companyStoresAsDarkhaven, matchingCheckModifiers } from '../pending.js';
 import { buildInPlayNames } from '../recompute-derived.js';
 import { crossAlignmentInfluencePenalty } from '../../alignment-rules.js';
 import { getActiveAutoAttacks, manifestationOfEntityInPlay, manifestationInCardsInPlay, manifestIdOf } from '../manifestations.js';
@@ -2921,11 +2921,7 @@ export function playResourcesActions(
           // One-shot check-modifier constraints for influence (e.g. Muster).
           // Nullified ones are still listed as "will be consumed" by the roll,
           // but change the need by nothing.
-          for (const constraint of nullifyMods ? [] : state.activeConstraints) {
-            if (constraint.kind.type !== 'check-modifier') continue;
-            if (constraint.kind.check !== 'influence') continue;
-            if (constraint.target.kind !== 'character') continue;
-            if (constraint.target.characterId !== ch.instanceId) continue;
+          for (const constraint of nullifyMods ? [] : matchingCheckModifiers(state, 'influence', { characterId: ch.instanceId })) {
             const boostSourceName = defById(state, constraint.sourceDefinitionId)?.name;
             if (boostSourceName && blockedBoosts.has(boostSourceName)) continue; // suppressed
             if (constraint.kind.prowessSubstitution) {
@@ -2944,11 +2940,7 @@ export function playResourcesActions(
           // "+2 to all influence attempts this turn by any of your characters").
           // Applies to every influence check by any character of the targeted
           // player; not consumed.
-          for (const constraint of nullifyMods ? [] : state.activeConstraints) {
-            if (constraint.kind.type !== 'check-modifier') continue;
-            if (constraint.kind.check !== 'influence') continue;
-            if (constraint.target.kind !== 'player') continue;
-            if (constraint.target.playerId !== playerId) continue;
+          for (const constraint of nullifyMods ? [] : matchingCheckModifiers(state, 'influence', { playerId })) {
             infModifier += constraint.kind.value;
             infParts.push(`player-wide bonus ${formatSignedNumber(constraint.kind.value)}`);
           }
@@ -2984,11 +2976,7 @@ export function playResourcesActions(
           infModifier += allyDI;
           infParts.push(`DI ${allyDI}`);
 
-          for (const constraint of nullifyMods ? [] : state.activeConstraints) {
-            if (constraint.kind.type !== 'check-modifier') continue;
-            if (constraint.kind.check !== 'influence') continue;
-            if (constraint.target.kind !== 'player') continue;
-            if (constraint.target.playerId !== playerId) continue;
+          for (const constraint of nullifyMods ? [] : matchingCheckModifiers(state, 'influence', { playerId })) {
             infModifier += constraint.kind.value;
             infParts.push(`player-wide bonus ${formatSignedNumber(constraint.kind.value)}`);
           }

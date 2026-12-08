@@ -1816,40 +1816,30 @@ export interface ActiveConstraint {
       }
     | {
         /**
-         * Secret Passage (tw-325): while active, the opponent may only play
-         * hazard creatures that are keyed to the target company's destination
-         * site (by site-type or site-name). Creatures keyable only via region
-         * terrain in the path are dropped. Suppressed while The Way is Shut
-         * (dm-98) is in play (see `cancel-card-effects`).
+         * While active, the opponent may only play hazard creatures against
+         * the target company that are keyed to its destination site (by
+         * site-type or site-name); creatures keyable only via region terrain
+         * in the path are dropped. The optional gates switch the restriction
+         * off (the constraint imposes nothing) unless every set gate holds:
+         *
+         * - Secret Passage (tw-325): no gate.
+         * - Down Down to Goblin-town (le-181): `requiresDestinationSiteType`
+         *   Ruins & Lairs — "If the company moves to a Ruins & Lairs [{R}]".
+         * - Elf-path (td-111): `maxPathRegions: 2` +
+         *   `excludePathRegionTypes: [dark, shadow]` — "If his company's site
+         *   path only has one or two regions with no Dark-domains [{d}] and
+         *   no Shadow-lands [{s}]".
+         *
+         * Suppressed while The Way is Shut (dm-98) is in play when its source
+         * is named there (see `cancel-card-effects`).
          */
         readonly type: 'only-creatures-keyed-to-site';
-      }
-    | {
-        /**
-         * Down Down to Goblin-town (le-181): like `only-creatures-keyed-to-site`,
-         * but the restriction applies **only if** the target company moves to a
-         * Ruins & Lairs [{R}] site. While active and the company's destination is
-         * a Ruins & Lairs, the opponent may only play hazard creatures keyed to
-         * that site (by site-type or site-name); region-keyed creatures ("by type
-         * or name") are dropped. When the company moves anywhere else the
-         * constraint imposes nothing. Kept distinct from
-         * `only-creatures-keyed-to-site` because that (ungated) kind blocks
-         * region-keyed creatures at any destination (Secret Passage tw-325).
-         */
-        readonly type: 'only-creatures-keyed-to-site-at-ruins-lairs';
-      }
-    | {
-        /**
-         * Elf-path (td-111): like `only-creatures-keyed-to-site-at-ruins-lairs`,
-         * but the restriction applies **only if** the target company's resolved
-         * site path is exactly one or two regions and contains no Dark-domain
-         * [{d}] or Shadow-land [{s}] regions. While active and the path is
-         * safe, the opponent may only play hazard creatures keyed to the
-         * company's new site (by site-type or site-name); region-keyed
-         * creatures are dropped. When the path is longer or crosses a
-         * Dark-domain/Shadow-land, the constraint imposes nothing.
-         */
-        readonly type: 'only-creatures-keyed-to-site-if-safe-path';
+        /** Gate: the company's destination site must have this type. */
+        readonly requiresDestinationSiteType?: import('./common.js').SiteType;
+        /** Gate: the resolved site path must have 1..N regions. */
+        readonly maxPathRegions?: number;
+        /** Gate: the resolved site path must contain none of these region types. */
+        readonly excludePathRegionTypes?: readonly import('./common.js').RegionType[];
       }
     | {
         /**

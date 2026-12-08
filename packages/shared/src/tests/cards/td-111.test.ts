@@ -9,7 +9,8 @@
  *   2. play-target character, DSL filter { target.race: elf, target.status:
  *      untapped }, cost { tap: character }
  *   3. on-event self-enters-play → add-constraint
- *      only-creatures-keyed-to-site-if-safe-path, scope:turn (target company
+ *      only-creatures-keyed-to-site { maxPathRegions: 2,
+ *      excludePathRegionTypes: [dark, shadow] }, scope:turn (target company
  *      resolved from the tapped Elf, per `reducer-events.ts`'s
  *      targetScoutInstanceId/targetCharacterId company lookup)
  *
@@ -33,7 +34,7 @@
  * |---|---------------------------------------------------------|-------------|------------------------------------------------------------------|
  * | 1 | Playable only at the end of the organization phase       | IMPLEMENTED | play-window phase:organization                                   |
  * | 2 | Tap an Elf                                               | IMPLEMENTED | play-target character filter {target.race:elf}, cost {tap:character} |
- * | 3 | If his company's site path is 1-2 regions, no Dark/Shadow | IMPLEMENTED | only-creatures-keyed-to-site-if-safe-path gate (resolvedSitePath) |
+ * | 3 | If his company's site path is 1-2 regions, no Dark/Shadow | IMPLEMENTED | only-creatures-keyed-to-site path gates (resolvedSitePath)       |
  * | 4 | ...opponent may only play creatures keyed to new site    | IMPLEMENTED | isCreatureKeyedToDestinationSite allow-list                      |
  * | 5 | (inert when path is longer or crosses Dark/Shadow)       | IMPLEMENTED | gate returns base unchanged                                      |
  * | 6 | "his company" — the tapped Elf's own company             | IMPLEMENTED | company resolved from targetScoutInstanceId/targetCharacterId    |
@@ -135,7 +136,7 @@ describe('Elf-path (td-111)', () => {
     expect(next.players[RESOURCE_PLAYER].characters[legolasId].status).toBe(CardStatus.Tapped);
     expect(next.activeConstraints).toHaveLength(1);
     const constraint = next.activeConstraints[0];
-    expect(constraint.kind.type).toBe('only-creatures-keyed-to-site-if-safe-path');
+    expect(constraint.kind).toEqual({ type: 'only-creatures-keyed-to-site', maxPathRegions: 2, excludePathRegionTypes: [RegionType.Dark, RegionType.Shadow] });
     expect(constraint.scope.kind).toBe('turn');
     expect(constraint.target).toEqual({ kind: 'company', companyId });
   });
@@ -161,7 +162,7 @@ describe('Elf-path (td-111)', () => {
       sourceDefinitionId: ELF_PATH,
       scope: { kind: 'turn' },
       target: { kind: 'company', companyId },
-      kind: { type: 'only-creatures-keyed-to-site-if-safe-path' },
+      kind: { type: 'only-creatures-keyed-to-site', maxPathRegions: 2, excludePathRegionTypes: [RegionType.Dark, RegionType.Shadow] },
     });
     const after = viableActions(constrained, PLAYER_2, 'play-hazard')
       .map(ea => ea.action as PlayHazardAction)
@@ -194,7 +195,7 @@ describe('Elf-path (td-111)', () => {
       sourceDefinitionId: ELF_PATH,
       scope: { kind: 'turn' },
       target: { kind: 'company', companyId },
-      kind: { type: 'only-creatures-keyed-to-site-if-safe-path' },
+      kind: { type: 'only-creatures-keyed-to-site', maxPathRegions: 2, excludePathRegionTypes: [RegionType.Dark, RegionType.Shadow] },
     });
     const after = viableActions(constrained, PLAYER_2, 'play-hazard')
       .map(ea => ea.action as PlayHazardAction)
@@ -213,7 +214,7 @@ describe('Elf-path (td-111)', () => {
       sourceDefinitionId: ELF_PATH,
       scope: { kind: 'turn' },
       target: { kind: 'company', companyId },
-      kind: { type: 'only-creatures-keyed-to-site-if-safe-path' },
+      kind: { type: 'only-creatures-keyed-to-site', maxPathRegions: 2, excludePathRegionTypes: [RegionType.Dark, RegionType.Shadow] },
     });
     const after = viableActions(constrained, PLAYER_2, 'play-hazard')
       .map(ea => ea.action as PlayHazardAction)
@@ -232,7 +233,7 @@ describe('Elf-path (td-111)', () => {
       sourceDefinitionId: ELF_PATH,
       scope: { kind: 'turn' },
       target: { kind: 'company', companyId },
-      kind: { type: 'only-creatures-keyed-to-site-if-safe-path' },
+      kind: { type: 'only-creatures-keyed-to-site', maxPathRegions: 2, excludePathRegionTypes: [RegionType.Dark, RegionType.Shadow] },
     });
     const after = viableActions(constrained, PLAYER_2, 'play-hazard')
       .map(ea => ea.action as PlayHazardAction)
@@ -248,7 +249,7 @@ describe('Elf-path (td-111)', () => {
       sourceDefinitionId: ELF_PATH,
       scope: { kind: 'turn' },
       target: { kind: 'company', companyId },
-      kind: { type: 'only-creatures-keyed-to-site-if-safe-path' },
+      kind: { type: 'only-creatures-keyed-to-site', maxPathRegions: 2, excludePathRegionTypes: [RegionType.Dark, RegionType.Shadow] },
     });
     expect(constrained.activeConstraints).toHaveLength(1);
 
