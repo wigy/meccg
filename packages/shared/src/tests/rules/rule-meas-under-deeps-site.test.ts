@@ -16,8 +16,9 @@
  */
 
 import { describe, test, expect, beforeEach } from 'vitest';
-import type { CardDefinitionId, CardInstanceId, ActiveConstraint, PlayTargetEffect, GameState, PlayerState, Company } from '../../index.js';
-import { computeLegalActions } from '../../index.js';
+import type { CardDefinitionId, CardInstanceId, ActiveConstraint, PlayTargetEffect, GameState, PlayerState, Company, SetCompanySpecialMovementAction } from '../../index.js';
+import { computeLegalActions, GWAIHIR } from '../../index.js';
+import { findCardEffect, specialMovementCompanyFields } from '../../engine/reducer-utils.js';
 import { resolveInstanceId } from '../../types/state.js';
 import { getEffectiveSiteType } from '../../engine/effective.js';
 import {
@@ -33,9 +34,13 @@ const DWARVEN_LIGHT_STONE = 'dm-168' as CardDefinitionId; // special subtype; pl
 const DEEP_MINES = 'wh-55' as CardDefinitionId; // Fallen-wizard Ruins & Lairs, Under-deeps analog (no printed keyword)
 const SARUMAN_FW = 'wh-9' as CardDefinitionId; // Fallen-wizard avatar (company character)
 
-/** Set a company's specialMovement (no CompanySetup field exposes it). */
+/**
+ * Grant a company Gwaihir's special movement exactly as tw-251's card data
+ * does (no CompanySetup field exposes it).
+ */
 function withGwaihir(state: GameState): GameState {
-  const company: Company = { ...state.players[0].companies[0], specialMovement: 'gwaihir' };
+  const apply = findCardEffect(pool[GWAIHIR as string], 'grant-action')!.apply as SetCompanySpecialMovementAction;
+  const company: Company = { ...state.players[0].companies[0], ...specialMovementCompanyFields(apply) };
   const p0: PlayerState = { ...state.players[0], companies: [company] };
   return { ...state, players: [p0, state.players[1]] as [PlayerState, PlayerState] };
 }

@@ -22,7 +22,7 @@ import { ownerOf, resolveInstanceId } from '../types/state.js';
 import { resolveDef, getEffectiveSkills, buildBearerContext, collectCharacterEffects } from './effects/index.js';
 import { revealInstances } from './visibility.js';
 import type { ReducerResult } from './reducer-utils.js';
-import { discardEventCard, makeCombatState, clearPlannedMovement, companyById, deckSearchCancellerFor, companySiteName, companySiteRegion, companySubphaseScope, defById, diceRollEffect, discardOrRecyclePlayedEvent, factionPlayableSiteRegions, findAttachment, findById, findCharacterCompany, findDuplicationLimitEffect, gateDeckSearchFetch, getCardEffects, getOnEventEffects, influenceRegionPenalty, isCovertCompany, matchesDefinition, playedAfterFactionMpPin, factionContainerHost, collectFactionInfluenceRestriction, influenceModificationsNullified, removeAttachment, removeById, roll2d6, rollDiceForPlayer, toCardInstance, updateCharacter, updatePlayer, wrongActionType, applyTapSiteOnPlayFlag, attackSourceCreatureInstanceId, findCardEffect, hasCardEffect } from './reducer-utils.js';
+import { discardEventCard, makeCombatState, clearPlannedMovement, companyById, deckSearchCancellerFor, companySiteName, companySiteRegion, companySubphaseScope, defById, diceRollEffect, discardOrRecyclePlayedEvent, factionPlayableSiteRegions, findAttachment, findById, findCharacterCompany, specialMovementCompanyFields, findDuplicationLimitEffect, gateDeckSearchFetch, getCardEffects, getOnEventEffects, influenceRegionPenalty, isCovertCompany, matchesDefinition, playedAfterFactionMpPin, factionContainerHost, collectFactionInfluenceRestriction, influenceModificationsNullified, removeAttachment, removeById, roll2d6, rollDiceForPlayer, toCardInstance, updateCharacter, updatePlayer, wrongActionType, applyTapSiteOnPlayFlag, attackSourceCreatureInstanceId, findCardEffect, hasCardEffect } from './reducer-utils.js';
 import { flagCouncilCall } from './reducer-end-of-turn.js';
 import { addRemovalProtection } from './removal-protection.js';
 import { addConstraint, dequeueResolution, enqueueCorruptionCheck, enqueueResolution, sweepExpired } from './pending.js';
@@ -3053,17 +3053,10 @@ function applyShortEventOnEntersPlay(
         continue;
       }
       logDetail(`"${def.name}" played — company ${company.id as string} → specialMovement=${specialMovement}`);
-      const crossingFields = specialMovement === 'named-region-crossing'
-        ? {
-            crossingRegions: onEvent.apply.crossingRegions,
-            crossingSitePath: onEvent.apply.crossingSitePath,
-            crossingHazardLimitDelta: onEvent.apply.crossingHazardLimitDelta,
-            crossingHazardLimitFloor: onEvent.apply.crossingHazardLimitFloor,
-          }
-        : {};
+      const fields = specialMovementCompanyFields(onEvent.apply);
       state = updatePlayer(state, playerIndex, p => ({
         ...p,
-        companies: p.companies.map(c => (c.id === company.id ? { ...c, specialMovement, ...crossingFields } : c)),
+        companies: p.companies.map(c => (c.id === company.id ? { ...c, ...fields } : c)),
       }));
       continue;
     }
