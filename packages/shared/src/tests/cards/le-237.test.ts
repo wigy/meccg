@@ -39,7 +39,7 @@
 import { describe, test, expect, beforeEach } from 'vitest';
 import {
   buildTestState, resetMint,
-  buildSitePhaseState,
+  buildSitePhaseState, makeMHState,
   PLAYER_1, PLAYER_2,
   Phase, Alignment, CardStatus,
   viableActions,
@@ -52,7 +52,7 @@ import {
   setupAutoAttackStep,
   RESOURCE_PLAYER, HAZARD_PLAYER,
 } from '../test-helpers.js';
-import type { CardDefinitionId, CardInPlay } from '../../index.js';
+import type { CardDefinitionId, CardInPlay, CardInstanceId, CombatState } from '../../index.js';
 import { reduce } from '../../engine/reducer.js';
 import { resolveAttackBody } from '../../engine/effects/index.js';
 import { buildInPlayNames } from '../../engine/recompute-derived.js';
@@ -552,5 +552,80 @@ describe('Swarm of Bats (le-237)', () => {
 
     const actions = viableActions(withExisting, PLAYER_1, 'play-permanent-event');
     expect(actions).toHaveLength(0);
+  });
+
+  test('discarded when a character is eliminated in an attack that ends in a trophy offer', () => {
+    // Gorbag (Orc) defeated his strike, Asternak is about to fail his body
+    // check and be eliminated. Fury of the Iron Crown (tw-492) forced the
+    // creature into the kill pile, so Gorbag may take it as a trophy — the
+    // combat pauses in the trophy-offer phase. Asternak already left the
+    // company, so Swarm of Bats must be gone before the defender chooses.
+    const base = buildTestState({
+      phase: Phase.MovementHazard,
+      activePlayer: PLAYER_1,
+      recompute: true,
+      players: [
+        {
+          id: PLAYER_1,
+          alignment: Alignment.Ringwraith,
+          companies: [{ site: MORIA_MINION, characters: [GORBAG, ORC_CAPTAIN, ASTERNAK] }],
+          hand: [],
+          siteDeck: [DOL_GULDUR],
+        },
+        { id: PLAYER_2, companies: [{ site: BARAD_DUR, characters: [WULUAG] }], hand: [], siteDeck: [MOUNT_GUNDABAD] },
+      ],
+    });
+    const withSwarm = addSwarmToP1Company(base);
+    const swarmId = withSwarm.players[RESOURCE_PLAYER].cardsInPlay[0].instanceId;
+    const creatureId = 'trophy-creature-1' as CardInstanceId;
+    const creature: CardInPlay = { instanceId: creatureId, definitionId: 'tw-072' as CardDefinitionId, status: CardStatus.Untapped };
+    const gorbagId = findCharInstanceId(withSwarm, RESOURCE_PLAYER, GORBAG);
+    const asternakId = findCharInstanceId(withSwarm, RESOURCE_PLAYER, ASTERNAK);
+    const combat: CombatState = {
+      attackSource: { type: 'creature', instanceId: creatureId },
+      companyId: companyIdAt(withSwarm, RESOURCE_PLAYER),
+      defendingPlayerId: PLAYER_1,
+      attackingPlayerId: PLAYER_2,
+      strikesTotal: 2,
+      strikeProwess: 30,
+      creatureBody: null,
+      creatureRace: Race.Orc,
+      strikeAssignments: [
+        { characterId: gorbagId, excessStrikes: 0, resolved: true, result: 'success' },
+        { characterId: asternakId, excessStrikes: 0, resolved: true, result: 'wounded', wasAlreadyWounded: false },
+      ],
+      currentStrikeIndex: 1,
+      phase: 'body-check',
+      assignmentPhase: 'done',
+      bodyCheckTarget: 'character',
+      detainment: false,
+      forcedCreatureKillOnResolution: {},
+    };
+    const ready = {
+      ...withSwarm,
+      players: withSwarm.players.map((p, i) =>
+        i === HAZARD_PLAYER ? { ...p, cardsInPlay: [...p.cardsInPlay, creature] } : p,
+      ) as unknown as typeof withSwarm.players,
+      phaseState: makeMHState(),
+      combat,
+      cheatRollTotal: 12,
+    };
+
+    const after = dispatch(ready, viableActions(ready, PLAYER_2, 'body-check-roll')[0].action);
+
+    // Asternak was eliminated and left the company…
+    expect(after.players[RESOURCE_PLAYER].companies[0].characters).not.toContain(asternakId);
+    // …the combat pauses for Gorbag's trophy choice…
+    expect(after.combat?.phase).toBe('trophy-offer');
+    expect(after.combat?.trophyEligibleCharacters).toEqual([gorbagId]);
+    // …and Swarm of Bats is already discarded, since a character left.
+    expect(after.players[RESOURCE_PLAYER].cardsInPlay.some(c => c.instanceId === swarmId)).toBe(false);
+    expect(after.players[RESOURCE_PLAYER].discardPile.some(c => c.instanceId === swarmId)).toBe(true);
+
+    // Taking the trophy finishes the combat without resurrecting the event.
+    const taken = dispatch(after, viableActions(after, PLAYER_1, 'take-trophy')[0].action);
+    expect(taken.combat).toBeNull();
+    expect(taken.players[RESOURCE_PLAYER].characters[gorbagId].trophies?.map(c => c.instanceId)).toEqual([creatureId]);
+    expect(taken.players[RESOURCE_PLAYER].cardsInPlay.some(c => c.instanceId === swarmId)).toBe(false);
   });
 });

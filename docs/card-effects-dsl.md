@@ -20642,7 +20642,7 @@ check — reached only when trophy-offer didn't already claim the creature
 (hero-side storage items and minion-side Orc/Troll trophy-takers never
 overlap in practice). If eligible items exist, combat transitions to a new
 `'creature-storage-offer'` phase (mirroring `'trophy-offer'`) carrying
-`creatureStorageEligibleItems`; `creatureStorageOfferActions`
+`creatureStorageEligibleItems`; `creatureOfferActions`
 (`legal-actions/combat.ts`) offers one `store-creature-in-item` action per
 eligible item plus a `pass` to decline (added to the top-level reducer's
 combat-phase `pass` allowlist in `reducer.ts` alongside `'trophy-offer'`).
@@ -20650,8 +20650,8 @@ combat-phase `pass` allowlist in `reducer.ts` alongside `'trophy-offer'`).
 the kill pile and attaches it as `ItemInPlay.storedCreature` — like
 `handleTakeTrophy`, rule 8.22's alignment-based kill-pile/out-of-play routing
 never applies, since the creature isn't left in the kill pile.
-`finalizeCombatFromCreatureStorageOffer` handles a decline exactly like
-`finalizeCombatFromTrophyOffer`.
+`declineCombatOffer` handles a decline of either offer (trophy or
+storage) the same way.
 
 While `storedCreature` is set, `recompute-derived.ts`'s per-item MP loop adds
 the effect's `marshallingPoints` to the owner's `misc` category (additive,
