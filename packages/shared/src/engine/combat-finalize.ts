@@ -38,9 +38,9 @@ import { matchesCondition, matchesContext } from '../effects/condition-matcher.j
 import { logDetail } from './legal-actions/log.js';
 import { resolveInstanceId } from '../types/state.js';
 import { enqueueDiscardSubstituteOffer } from './discard-substitute.js';
-import { applyBearerWoundedDiscards, attackSourceCreatureInstanceId, makeCombatState, resolveAttackerChoosesDefenders, cardName, cleanupEmptyCompanies, clonePlayers, companyById, companySubphaseScope, defById, findById, getCardEffects, getOnEventEffects, isSelfDiscardMove, matchesDefinition, partitionLeavingAllies, raceForCardTextFilter, playerHasKillMpExemption, removeById, ringwraithReclaimMark, sweepDepartureEvents, toCardInstance, updateCharacter, updatePlayer, findCardEffect } from './reducer-utils.js';
+import { removeCharacterFromPlay, applyBearerWoundedDiscards, attackSourceCreatureInstanceId, makeCombatState, resolveAttackerChoosesDefenders, cardName, cleanupEmptyCompanies, clonePlayers, companyById, companySubphaseScope, defById, findById, getCardEffects, getOnEventEffects, isSelfDiscardMove, matchesDefinition, raceForCardTextFilter, playerHasKillMpExemption, removeById, sweepDepartureEvents, toCardInstance, updateCharacter, updatePlayer, findCardEffect } from './reducer-utils.js';
 import { normalAttackOverride } from './normal-attack-override.js';
-import { partitionLeavingTrophies, creatureKillMpMatchesAlignment } from './trophy-dispersal.js';
+import { creatureKillMpMatchesAlignment } from './trophy-dispersal.js';
 import { resolveAttackProwess, resolveAttackStrikes, resolveAttackBody, normalizeCreatureRace, resolveDef, enemyRaceContext } from './effects/index.js';
 import { isDetainmentAttack } from './detainment.js';
 import { buildInPlayNames } from './recompute-derived.js';
@@ -2080,60 +2080,10 @@ function discardWoundedCharacters(
     const elimHost = findEliminateInsteadOfDiscardHost(stateOut, charDef);
 
     logDetail(`${sourceName}: ${elimHost ? 'eliminating' : 'discarding'} wounded character ${charId as string}`);
-    const cloned = clonePlayers(stateOut);
-    const newPlayerData = { ...cloned[defIdx] };
-
-    newPlayerData.companies = newPlayerData.companies.map(c => ({
-      ...c,
-      characters: c.characters.filter(ch => ch !== charId),
-    }));
-    const removedCharCard = { instanceId: charId, definitionId: charDefId! };
-    if (elimHost) {
-      newPlayerData.outOfPlayPile = [...newPlayerData.outOfPlayPile, removedCharCard];
-    } else {
-      newPlayerData.discardPile = [...newPlayerData.discardPile, removedCharCard];
-    }
-    {
-      const { toHand, toDiscard } = partitionLeavingAllies(stateOut, charData.allies);
-      if (toHand.length > 0) logDetail(`${sourceName}: ${toHand.length} ally(ies) return to hand from discarded character`);
-      newPlayerData.hand = [...newPlayerData.hand, ...toHand];
-      newPlayerData.discardPile = [...newPlayerData.discardPile, ...toDiscard];
-    }
-    for (const item of charData.items) {
-      logDetail(`${sourceName}: discarding item ${item.instanceId as string} from discarded character`);
-      newPlayerData.discardPile = [...newPlayerData.discardPile, toCardInstance(item)];
-    }
-    for (const hazard of charData.hazards) {
-      logDetail(`${sourceName}: discarding hazard ${hazard.instanceId as string} from discarded character`);
-      cloned[1 - defIdx] = { ...cloned[1 - defIdx], discardPile: [...cloned[1 - defIdx].discardPile, toCardInstance(hazard)] };
-    }
-    // CoE 3.IV.4: the leaving character's trophies go to the marshalling-point
-    // pile (worth MP) or out of play (worthless) — never silently dropped.
-    {
-      const { toKillPile, toOutOfPlay } = partitionLeavingTrophies(stateOut, charData, `${sourceName} wounded discard`);
-      newPlayerData.killPile = [...newPlayerData.killPile, ...toKillPile];
-      newPlayerData.outOfPlayPile = [...newPlayerData.outOfPlayPile, ...toOutOfPlay];
-    }
-    const { [charId]: _removed, ...remainingChars } = newPlayerData.characters;
-    // Revert followers to general influence with the mind subtraction
-    // deferred to the player's next organization phase (CoE rule 3.13 —
-    // combat never happens during the controller's organization phase).
-    const updatedChars = { ...remainingChars };
-    for (const followerId of charData.followers) {
-      const follower = updatedChars[followerId];
-      if (follower) updatedChars[followerId] = { ...follower, controlledBy: 'general', influenceUnsubtracted: true, ...ringwraithReclaimMark(stateOut, follower) };
-    }
-    // If the discarded character was itself a follower, drop it from its
-    // leader's followers list so nothing stale references it (same pruning
-    // as the sibling body-check and rule-3.22 discard paths).
-    if (charData.controlledBy !== 'general') {
-      const leader = updatedChars[charData.controlledBy];
-      if (leader) updatedChars[charData.controlledBy] = { ...leader, followers: leader.followers.filter(f => f !== charId) };
-    }
-    newPlayerData.characters = updatedChars;
-
-    cloned[defIdx] = newPlayerData;
-    stateOut = { ...stateOut, players: cloned };
+    stateOut = removeCharacterFromPlay(stateOut, defIdx, charId, {
+      destination: elimHost ? 'out-of-play' : 'discard',
+      logPrefix: `${sourceName} wounded discard`,
+    });
     if (elimHost) stateOut = consumeEliminateInsteadOfDiscardHost(stateOut, elimHost);
   }
 

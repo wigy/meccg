@@ -35,14 +35,11 @@
  * **not** discarded — they revert to general influence like any freed follower.
  */
 
-import type { GameState, CardInstanceId, PlayerState, CardInstance, CharacterInPlay } from '../index.js';
-import { ownerOf } from '../types/state.js';
+import type { GameState, CardInstanceId, PlayerState } from '../index.js';
 import { addConstraint, removeConstraint } from './pending.js';
-import { toCardInstance, defById, cleanupEmptyCompanies, hasCardEffect, sweepDepartureEvents } from './reducer-utils.js';
+import { removeCharacterFromPlay, defById, cleanupEmptyCompanies, hasCardEffect, sweepDepartureEvents } from './reducer-utils.js';
 import { isCharacterCard } from '../types/cards.js';
 import { logDetail } from './legal-actions/log.js';
-import { partitionLeavingTrophies } from './trophy-dispersal.js';
-import { freeOrDiscardFollowers } from './follower-dispersal.js';
 
 /**
  * Return the instance id of a Press-gang (`press-gang-capture` effect) in play
@@ -109,12 +106,13 @@ export function returnPressedCharacter(state: GameState, characterId: CardInstan
  *
  * Reads the character from `state.players[ownerIndex].characters[characterId]`:
  * 1. Returns any character already held by this host to its owner's hand.
- * 2. Discards all items/allies on the character to its owner's discard pile and
- *    all attached hazards to their owners' discard piles ("discard all cards on
- *    him").
+ * 2. "Discard all cards on him" via {@link removeCharacterFromPlay}
+ *    (`off-to-side`): items and allies to its owner's discard pile (an ally
+ *    that returns to hand when its controller leaves play goes there), hazards
+ *    to their owners' discard piles, trophies per CoE 3.IV.4.
  * 3. Reverts the character's followers to general influence (CRF: not
  *    discarded), with the mind subtraction deferred to the follower's player's
- *    next organization phase per CoE 2.II.2.2.3 ({@link freeOrDiscardFollowers}).
+ *    next organization phase per CoE 2.II.2.2.3.
  * 4. Removes the character from every company and strips its possessions, but
  *    keeps the bare card in its owner's `characters` map (off to the side).
  * 5. Adds a `character-pressed` constraint tying it to the host.
@@ -146,66 +144,12 @@ export function capturePressGang(
   const charDef = defById(s, charDefId);
   const isLeader = !!(charDef && isCharacterCard(charDef) && (charDef.keywords ?? []).includes('leader'));
 
-  // (2) Route the character's possessions to the appropriate discard piles.
-  const ownerAdds: CardInstance[] = [...char.items.map(toCardInstance), ...char.allies.map(toCardInstance)];
-  // A pressed character leaves active play, so its trophies are discarded per
-  // CoE 3.IV.4 — worth MP → the holder's marshalling-point pile, otherwise
-  // removed from play. Keeping them on the stripped record would leave the
-  // creature CardInstance to vanish when the character later returns to hand.
-  const { toKillPile: pgTrophyKill, toOutOfPlay: pgTrophyOop } =
-    partitionLeavingTrophies(s, char, 'press-gang capture');
-  const hazardAddsByOwner = new Map<string, CardInstance[]>();
-  for (const hazard of char.hazards) {
-    const hazOwner = ownerOf(hazard.instanceId) as string;
-    const list = hazardAddsByOwner.get(hazOwner) ?? [];
-    list.push(toCardInstance(hazard));
-    hazardAddsByOwner.set(hazOwner, list);
-  }
-  logDetail(`Press-gang: capturing ${characterId as string} — discarding ${char.items.length} item(s), ${char.allies.length} ally/allies, ${char.hazards.length} hazard(s); ${char.followers.length} follower(s) revert to GI`);
-
-  const players = s.players.map((p): PlayerState => {
-    let characters = p.characters;
-    let companies = p.companies;
-    let discardPile = p.discardPile;
-    let killPile = p.killPile;
-    let outOfPlayPile = p.outOfPlayPile;
-
-    if (p.characters[characterId]) {
-      // Owner of the pressed character: strip it to a bare off-to-the-side card,
-      // free its followers to general influence, and drop it from its company.
-      // A pressed follower also leaves its leader's direct influence: reset its
-      // own `controlledBy` (mirroring the prisoner path in combat-hazard-play)
-      // so it never names a leader whose `followers` list no longer holds it.
-      const stripped: CharacterInPlay = { ...char, items: [], allies: [], hazards: [], followers: [], trophies: [], controlledBy: 'general' };
-      const next: Record<CardInstanceId, CharacterInPlay> = { ...p.characters, [characterId as string]: stripped };
-      freeOrDiscardFollowers(s, next, char, 'Press-gang capture');
-      // The pressed character is off to the side in no company — if it was itself
-      // a follower, drop it from its leader's follower list so nothing stale
-      // references it as a company member.
-      for (const [cid, cdata] of Object.entries(next)) {
-        if (cid === (characterId as string)) continue;
-        if (cdata.followers.includes(characterId)) {
-          next[cid as CardInstanceId] = { ...cdata, followers: cdata.followers.filter(id => id !== characterId) };
-        }
-      }
-      characters = next;
-      companies = p.companies.map(c => ({ ...c, characters: c.characters.filter(id => id !== characterId) }));
-      discardPile = [...p.discardPile, ...ownerAdds];
-      killPile = [...p.killPile, ...pgTrophyKill];
-      outOfPlayPile = [...p.outOfPlayPile, ...pgTrophyOop];
-    }
-
-    const hazAdds = hazardAddsByOwner.get(p.id as string);
-    if (hazAdds && hazAdds.length > 0) {
-      discardPile = [...discardPile, ...hazAdds];
-    }
-
-    if (characters === p.characters && companies === p.companies && discardPile === p.discardPile
-        && killPile === p.killPile && outOfPlayPile === p.outOfPlayPile) return p;
-    return { ...p, characters, companies, discardPile, killPile, outOfPlayPile };
-  }) as [PlayerState, PlayerState];
-
-  s = { ...s, players };
+  // (2)-(4) "Discard all cards on him": strip the character to a bare
+  // off-to-the-side record in no company, freeing its followers, discarding
+  // its possessions and relocating its trophies (a pressed character leaves
+  // active play, CoE 3.IV.4). A pressed follower also leaves its leader's
+  // direct influence, so its own `controlledBy` is reset to general.
+  s = removeCharacterFromPlay(s, ownerIndex, characterId, { destination: 'off-to-side', logPrefix: 'Press-gang capture' });
 
   // (5) Mark the character as pressed (negative MP, 0 GI, no untap).
   s = addConstraint(s, {

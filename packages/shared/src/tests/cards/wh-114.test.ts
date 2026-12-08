@@ -30,17 +30,18 @@ import {
   buildFallenWizardInfluenceState, buildTestState,
   attachAllyToChar, findCharInstanceId, findHandCardId, companyIdAt,
   viableActions, viableActionsForHandCard, dispatch, resolveChain,
-  setCharStatus, makeCancelWindowCombat, makeBodyCheckCombat, actionAs,
+  setCharStatus, makeCancelWindowCombat, makeBodyCheckCombat, actionAs, enqueueCorruptionCheck,
   MORIA, MINAS_TIRITH, ISENGARD, LEGOLAS,
 } from '../test-helpers.js';
 import { recomputeDerived } from '../../engine/recompute-derived.js';
 import type {
-  CardDefinitionId, CardInstanceId, InfluenceAttemptAction, CancelStrikeAction,
+  CardDefinitionId, CardInstanceId, InfluenceAttemptAction, CancelStrikeAction, FreeCouncilPhaseState,
 } from '../../index.js';
 
 const BLACK_BIRD = 'wh-114' as CardDefinitionId;
 const RADAGAST_FW = 'wh-8' as CardDefinitionId; // Fallen-wizard Radagast (DI 5, body 9)
 const MEN_OF_ANORIEN = 'tw-277' as CardDefinitionId; // hero faction, influence # 8, at Minas Tirith
+const LEAST_OF_GOLD_RINGS = 'le-315' as CardDefinitionId; // minion item, CP 4
 
 /** Instance id of the (single) Black Bird ally borne by Radagast. */
 function blackBirdOn(state: ReturnType<typeof buildTestState>): CardInstanceId {
@@ -251,6 +252,58 @@ describe("Radagast's Black Bird (wh-114)", () => {
     // Radagast eliminated…
     expect(after.players[RESOURCE_PLAYER].outOfPlayPile.some(c => c.instanceId === radagastId)).toBe(true);
     // …and the Black Bird returned to hand, not discarded.
+    expect(after.players[RESOURCE_PLAYER].hand.some(c => c.instanceId === birdId)).toBe(true);
+    expect(after.players[RESOURCE_PLAYER].discardPile.some(c => c.instanceId === birdId)).toBe(false);
+  });
+
+  test('returns to hand (not discard) when its controlling character fails a corruption check', () => {
+    const base = buildFallenWizardOrgPhaseState({
+      characters: [RADAGAST_FW], site: ISENGARD, hand: [],
+    });
+    const withBird = attachAllyToChar(base, RESOURCE_PLAYER, RADAGAST_FW, BLACK_BIRD);
+    const birdId = blackBirdOn(withBird);
+    const radagastId = findCharInstanceId(withBird, RESOURCE_PLAYER, RADAGAST_FW);
+    // A -10 check modifier makes any roll fail; a Wizard avatar failing is eliminated.
+    const ready = { ...enqueueCorruptionCheck(withBird, PLAYER_1, radagastId, -10), cheatRollTotal: 7 };
+
+    const [check] = viableActions(ready, PLAYER_1, 'corruption-check');
+    const after = dispatch(ready, check.action);
+
+    expect(after.players[RESOURCE_PLAYER].characters[radagastId]).toBeUndefined();
+    expect(after.players[RESOURCE_PLAYER].hand.some(c => c.instanceId === birdId)).toBe(true);
+    expect(after.players[RESOURCE_PLAYER].discardPile.some(c => c.instanceId === birdId)).toBe(false);
+  });
+
+  test('returns to hand (not discard) when its controlling character fails the Free Council corruption check', () => {
+    const base = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.FreeCouncil,
+      recompute: true,
+      players: [
+        { id: PLAYER_1, alignment: Alignment.FallenWizard, companies: [{ site: ISENGARD, characters: [{ defId: RADAGAST_FW, items: [LEAST_OF_GOLD_RINGS] }] }], hand: [], siteDeck: [MINAS_TIRITH] },
+        { id: PLAYER_2, alignment: Alignment.Wizard, companies: [{ site: MINAS_TIRITH, characters: [LEGOLAS] }], hand: [], siteDeck: [MORIA] },
+      ],
+    });
+    const withBird = attachAllyToChar(base, RESOURCE_PLAYER, RADAGAST_FW, BLACK_BIRD);
+    const birdId = blackBirdOn(withBird);
+    const radagastId = findCharInstanceId(withBird, RESOURCE_PLAYER, RADAGAST_FW);
+    const fcState: FreeCouncilPhaseState = {
+      phase: Phase.FreeCouncil,
+      tiebreaker: false,
+      step: 'corruption-checks',
+      currentPlayer: PLAYER_1,
+      checkedCharacters: [],
+      firstPlayerDone: false,
+      pendingCheck: {
+        characterId: radagastId, corruptionPoints: 4, corruptionModifier: 0,
+        possessions: [], need: 5, explanation: 'CP 4, modifier 0', supportCount: 0,
+      },
+    };
+
+    // Roll 2 against CP 4 — a hard failure: Radagast is eliminated.
+    const after = dispatch({ ...withBird, cheatRollTotal: 2, phaseState: fcState }, { type: 'pass', player: PLAYER_1 });
+
+    expect(after.players[RESOURCE_PLAYER].characters[radagastId]).toBeUndefined();
     expect(after.players[RESOURCE_PLAYER].hand.some(c => c.instanceId === birdId)).toBe(true);
     expect(after.players[RESOURCE_PLAYER].discardPile.some(c => c.instanceId === birdId)).toBe(false);
   });

@@ -25,7 +25,7 @@ import type { PlayerState } from '../types/state-player.js';
 import type { AllyInPlay, CardInstance, CharacterInPlay } from '../types/state-cards.js';
 import { formatSignedNumber } from '../format-helpers.js';
 import { getPlayerIndex } from '../state-utils.js';
-import { isCharacterCard, isItemCard, isSiteCard } from '../types/cards.js';
+import { isCharacterCard, isSiteCard } from '../types/cards.js';
 import { Alignment, CardStatus, Race } from '../types/common.js';
 import type { ModifyAttackEffect, StrikeModifierEffect, CombatTapCompanyBoostEffect, TargetCharacterStatModifierEffect } from '../types/effects.js';
 import { matchesCondition } from '../effects/condition-matcher.js';
@@ -37,7 +37,7 @@ import { findAllyInCompany, findItemInCompany, buildPlayedModifyAttackContext } 
 import { allyEffectiveBody } from './ally-stats.js';
 import { resolveInstanceId } from '../types/state.js';
 import type { ReducerResult } from './reducer-utils.js';
-import { discardEventCard, applyCompanyMemberWoundedConstraints, attackSourceCreatureInstanceId, cardName, cleanupEmptyCompanies, clonePlayers, companyById, companyShadowMagicUsers, companySubphaseScope, countNazgulPermanentEventsInPlay, defById, diceRollEffect, discardOrRecyclePlayedEvent, findAttachment, findById, findCharacterCompany, getCardEffects, getOnEventEffects, partitionLeavingAllies, removeAttachment, removeById, resolveCreatureBodyForCheck, ringwraithReclaimMark, roll2d6, rollDiceForPlayer, toCardInstance, updateAttachment, updateCharacter, updatePlayer, wrongActionType, findCardEffect, hasCardEffect , inPlayEffects } from './reducer-utils.js';
+import { removeCharacterFromPlay, discardEventCard, applyCompanyMemberWoundedConstraints, attackSourceCreatureInstanceId, cardName, cleanupEmptyCompanies, clonePlayers, companyById, companyShadowMagicUsers, companySubphaseScope, countNazgulPermanentEventsInPlay, defById, diceRollEffect, discardOrRecyclePlayedEvent, findAttachment, findById, findCharacterCompany, getCardEffects, getOnEventEffects, removeAttachment, removeById, resolveCreatureBodyForCheck, roll2d6, rollDiceForPlayer, toCardInstance, updateAttachment, updateCharacter, updatePlayer, wrongActionType, findCardEffect, hasCardEffect, inPlayEffects } from './reducer-utils.js';
 import { evaluateExpr } from './effects/expression-eval.js';
 import { resolveEnemyBody, resolveDef } from './effects/index.js';
 import { buildInPlayNames } from './recompute-derived.js';
@@ -46,11 +46,10 @@ import { initiateOrPushChain } from './chain-reducer.js';
 import { applyCost } from './cost-evaluator.js';
 import { getAttackSourceCard, findTakePrisonerHazard, applyTakePrisoner, applyTakePrisonerAtSite, applyTakePrisonerAtAgentHome } from './combat-hazard-play.js';
 import { applyRule8_22AfterTrophyDecision, recordHazardEncountered, completeCombat, creatureKillMpMatchesAlignment } from './combat-finalize.js';
-import { partitionLeavingTrophies } from './trophy-dispersal.js';
 import { findCapturingPressGang, capturePressGang } from './press-gang.js';
 import { captureCharacterInLieuOfBodyCheck, noBetterUseAlreadyUsed } from './no-better-use.js';
 import { findEliminateInsteadOfDiscardHost, consumeEliminateInsteadOfDiscardHost } from './eliminate-instead-of-discard.js';
-import { pruneLeaderFollowers, nextStrikePhase, advanceStrikeOrFinalize, eliminateCombatantFromStrike } from './combat-strike.js';
+import { nextStrikePhase, advanceStrikeOrFinalize, eliminateCombatantFromStrike, salvageLeavingCharacterItems } from './combat-strike.js';
 import { resolveChainStrikeModifier } from './combat-cancel.js';
 
 /**
@@ -778,10 +777,9 @@ function removedCombatantAssignments(combat: CombatState, combatantId: CardInsta
 
 /**
  * Discard a character defeated by a body check: mark its strike eliminated
- * (auto-resolving its other unresolved strikes, CoE 3.i.5), remove it from
- * its company, move it plus its allies/items to the defender's discard and
- * its hazards to the hazard player's discard, revert its followers to general
- * influence, and advance to the next strike (or finalize). Shared by the
+ * (auto-resolving its other unresolved strikes, CoE 3.i.5), take it out of
+ * play ({@link removeCharacterFromPlay}), offer its items for salvage
+ * (CoE 3.I.2), and advance to the next strike (or finalize). Shared by the
  * `discardBodyCheck` (roll matches) and `character-body-check-equals-body`
  * (roll equals body) paths.
  */
@@ -791,7 +789,6 @@ function discardCharacterAfterBodyCheck(
   combat: CombatState,
   strike: StrikeAssignment,
   charData: CharacterInPlay,
-  defPlayer: PlayerState,
   defPlayerIndex: number,
   company: Company | undefined,
   effects: GameEffect[],
@@ -817,108 +814,17 @@ function discardCharacterAfterBodyCheck(
   // instead eliminated and the player rolling the body check receives kill
   // points."), mirroring the attacking-character side in handleBodyCheckRoll.
   const elimHost = findEliminateInsteadOfDiscardHost(stateWithRoll, defById(state, charData.definitionId));
-
-  const newPlayers = clonePlayers(stateWithRoll);
-  const newPlayerData = { ...defPlayer };
-  if (company) {
-    newPlayerData.companies = newPlayerData.companies.map(c =>
-      c.id === combat.companyId
-        ? { ...c, characters: c.characters.filter(ch => ch !== strike.characterId) }
-        : c,
-    );
-  }
-  const discardedCharDefId = resolveInstanceId(state, strike.characterId);
-  const removedCharCard = { instanceId: strike.characterId, definitionId: discardedCharDefId! };
   if (elimHost && combat.isCvCC) {
-    logDetail(`${cardName(state, discardedCharDefId!)} eliminated instead of discarded in CvCC — kill points to the attacking player`);
-    newPlayers[1 - defPlayerIndex] = { ...newPlayers[1 - defPlayerIndex], killPile: [...newPlayers[1 - defPlayerIndex].killPile, removedCharCard] };
-  } else if (elimHost) {
-    newPlayerData.outOfPlayPile = [...newPlayerData.outOfPlayPile, removedCharCard];
-  } else {
-    newPlayerData.discardPile = [...newPlayerData.discardPile, removedCharCard];
+    logDetail(`${cardName(state, charData.definitionId)} eliminated instead of discarded in CvCC — kill points to the attacking player`);
   }
-  // An ally that returns to hand when its controller leaves play (Radagast's
-  // Black Bird wh-114) is preserved to the owner's hand; the rest are discarded.
-  {
-    const { toHand, toDiscard } = partitionLeavingAllies(state, charData.allies);
-    if (toHand.length > 0) logDetail(`${toHand.length} ally(ies) return to hand from discarded character`);
-    newPlayerData.hand = [...newPlayerData.hand, ...toHand];
-    newPlayerData.discardPile = [...newPlayerData.discardPile, ...toDiscard];
-  }
-  let hazardDiscard = [...newPlayers[1 - defPlayerIndex].discardPile];
-  for (const hazard of charData.hazards) {
-    logDetail(`Discarding hazard ${hazard.instanceId as string} from discarded character`);
-    hazardDiscard = [...hazardDiscard, toCardInstance(hazard)];
-  }
-  newPlayers[1 - defPlayerIndex] = { ...newPlayers[1 - defPlayerIndex], discardPile: hazardDiscard };
-  // Relocate trophies per CoE 3.IV.4 — worth MP → the holder's marshalling-
-  // point pile, otherwise removed from play — or the creature CardInstance
-  // would vanish with the deleted character.
-  {
-    const { toKillPile, toOutOfPlay } = partitionLeavingTrophies(state, charData, 'discarded character');
-    newPlayerData.killPile = [...newPlayerData.killPile, ...toKillPile];
-    newPlayerData.outOfPlayPile = [...newPlayerData.outOfPlayPile, ...toOutOfPlay];
-  }
-  const { [strike.characterId]: _removed, ...remainingChars } = newPlayerData.characters;
-  const updatedChars = { ...remainingChars };
-  for (const followerId of charData.followers) {
-    const follower = updatedChars[followerId];
-    // Combat never happens during the controlling player's organization
-    // phase, so the follower's mind subtraction from general influence is
-    // deferred to that player's next organization phase (CoE rule 3.13).
-    if (follower) updatedChars[followerId] = { ...follower, controlledBy: 'general', influenceUnsubtracted: true, ...ringwraithReclaimMark(stateWithRoll, follower) };
-  }
-  newPlayerData.characters = pruneLeaderFollowers(updatedChars, strike.characterId, charData.controlledBy);
-
-  // Per CoE rule 3.I.2: a failed body check still triggers item salvage even
-  // when 3.I.3 (Orc/Troll) redirects the character to the discard pile
-  // instead of eliminating it — 3.I.3 only changes the character's own
-  // destination, not the item-transfer step. For each unwounded character in
-  // the same company, an item the discarded character controlled may be
-  // transferred (one per recipient); non-item permanent events attached to
-  // the character (e.g. Align Palantír tw-190) are not salvageable and go
-  // straight to the discard pile.
-  const salvageItems = charData.items.filter(item => isItemCard(defById(state, item.definitionId)));
-  const nonItemPermanentEvents = charData.items.filter(item => !isItemCard(defById(state, item.definitionId)));
-  for (const item of nonItemPermanentEvents) {
-    const itemDef = defById(state, item.definitionId);
-    logDetail(`Discarding non-item permanent event "${itemDef?.name ?? item.instanceId as string}" from discarded character (not salvageable, CoE 3.I.2)`);
-  }
-  if (nonItemPermanentEvents.length > 0) {
-    newPlayerData.discardPile = [...newPlayerData.discardPile, ...nonItemPermanentEvents.map(toCardInstance)];
-  }
-  const unwoundedRecipients: CardInstanceId[] = company
-    ? company.characters
-      .filter(ch => ch !== strike.characterId)
-      .filter(ch => {
-        const cd = newPlayerData.characters[ch];
-        return cd && cd.status !== CardStatus.Inverted;
-      })
-    : [];
-
-  if (salvageItems.length > 0 && unwoundedRecipients.length > 0) {
-    logDetail(`Entering item-salvage phase: ${salvageItems.length} item(s) available, ${unwoundedRecipients.length} unwounded recipient(s)`);
-    newPlayers[defPlayerIndex] = newPlayerData;
-    let afterRemoval: GameState = { ...stateWithRoll, players: newPlayers };
-    if (elimHost) afterRemoval = consumeEliminateInsteadOfDiscardHost(afterRemoval, elimHost);
-    const combatWithSalvage: CombatState = {
-      ...combatWithDiscard,
-      phase: 'item-salvage',
-      salvageItems,
-      salvageRecipients: unwoundedRecipients,
-    };
-    return { state: { ...afterRemoval, combat: combatWithSalvage }, effects };
-  }
-
-  // No items or no recipients — discard all items immediately
-  for (const item of salvageItems) {
-    logDetail(`Discarding item ${item.instanceId as string} (no salvage possible)`);
-    newPlayerData.discardPile = [...newPlayerData.discardPile, toCardInstance(item)];
-  }
-  newPlayers[defPlayerIndex] = newPlayerData;
-  let afterRemoval: GameState = { ...stateWithRoll, players: newPlayers };
+  const destination = !elimHost ? 'discard' : combat.isCvCC ? 'kill' : 'out-of-play';
+  // Items stay with the caller: a failed body check still triggers item
+  // salvage (CoE 3.I.2) even when 3.I.3 (Orc/Troll) redirects the character to
+  // the discard pile instead of eliminating it — 3.I.3 only changes the
+  // character's own destination, not the item-transfer step.
+  let afterRemoval = removeCharacterFromPlay(stateWithRoll, defPlayerIndex, strike.characterId, { destination, items: 'keep', logPrefix: 'Body check discard' });
   if (elimHost) afterRemoval = consumeEliminateInsteadOfDiscardHost(afterRemoval, elimHost);
-  return advanceStrikeOrFinalize(afterRemoval, combatWithDiscard, effects);
+  return salvageLeavingCharacterItems(afterRemoval, combatWithDiscard, defPlayerIndex, company, charData, effects);
 }
 
 /** Drop zero-valued terms from a roll breakdown term list. */
@@ -1226,50 +1132,19 @@ function characterBodyCheckOutcome(
  * Take a body-checked character out of play without the item-salvage offer:
  * a CvCC attacking character that is eliminated (`'kill'`: its card goes to
  * the opposing player's kill pile, CoE 3.v) or discarded (`'discard'`), or a
- * Ringwraith returned to its player's hand (`'hand'`, MELE §8.R1). Every card
- * it controlled is dispersed so none disappears: allies to its player's hand
- * (Radagast's Black Bird wh-114) or discard, items and other attached
- * non-hazard cards to the discard pile, hazards to the opposing player's
- * discard, trophies per CoE 3.IV.4; followers revert to general influence
- * with the mind subtraction deferred to the next organization phase (CoE 3.13).
+ * Ringwraith returned to its player's hand (`'hand'`, MELE §8.R1). Everything
+ * it controlled is dispersed by {@link removeCharacterFromPlay}; a returned
+ * Ringwraith is also recorded for reveal restrictions until re-played.
  */
 function removeBodyCheckedCharacter(
   state: GameState,
   subject: BodyCheckSubject,
-  charData: CharacterInPlay,
   destination: 'kill' | 'discard' | 'hand',
 ): GameState {
-  const ownIdx = subject.playerIndex;
-  const oppIdx = 1 - ownIdx;
-  const players = clonePlayers(state);
-  const own = players[ownIdx];
-  const card = toCardInstance(charData);
-  logDetail(`${subject.name} leaves play → ${destination === 'kill' ? "opponent's kill pile" : destination === 'discard' ? 'discard pile' : 'hand'}`);
-  const { toHand, toDiscard } = partitionLeavingAllies(state, charData.allies);
-  const { toKillPile, toOutOfPlay } = partitionLeavingTrophies(state, charData, 'removed character');
-  const { [subject.charId]: _removed, ...rest } = own.characters;
-  const remaining: Record<string, CharacterInPlay> = { ...rest };
-  for (const followerId of charData.followers) {
-    const follower = remaining[followerId];
-    if (follower) remaining[followerId] = { ...follower, controlledBy: 'general', influenceUnsubtracted: true, ...ringwraithReclaimMark(state, follower) };
-  }
-  players[ownIdx] = {
-    ...own,
-    characters: pruneLeaderFollowers(remaining, subject.charId, charData.controlledBy),
-    companies: own.companies.map(c => c.id === subject.company?.id ? { ...c, characters: c.characters.filter(id => id !== subject.charId) } : c),
-    hand: [...own.hand, ...toHand, ...(destination === 'hand' ? [card] : [])],
-    discardPile: [...own.discardPile, ...toDiscard, ...charData.items.map(toCardInstance), ...(destination === 'discard' ? [card] : [])],
-    killPile: [...own.killPile, ...toKillPile],
-    outOfPlayPile: [...own.outOfPlayPile, ...toOutOfPlay],
-    // Recorded for reveal restrictions until the Ringwraith is re-played.
-    ...(destination === 'hand' ? { ringwraithReturnedToHand: charData.definitionId } : {}),
-  };
-  players[oppIdx] = {
-    ...players[oppIdx],
-    killPile: [...players[oppIdx].killPile, ...(destination === 'kill' ? [card] : [])],
-    discardPile: [...players[oppIdx].discardPile, ...charData.hazards.map(toCardInstance)],
-  };
-  return { ...state, players };
+  const removed = removeCharacterFromPlay(state, subject.playerIndex, subject.charId, { destination, logPrefix: subject.name });
+  if (destination !== 'hand' || !subject.charData) return removed;
+  const ringwraithReturnedToHand = subject.charData.definitionId;
+  return updatePlayer(removed, subject.playerIndex, p => ({ ...p, ringwraithReturnedToHand }));
 }
 
 export function handleBodyCheckRoll(state: GameState, action: GameAction, combat: CombatState): ReducerResult {
@@ -1423,7 +1298,7 @@ export function handleBodyCheckRoll(state: GameState, action: GameAction, combat
     // the body check receives the kill points (CRF 22 ruling, CoE 2025).
     const elimHost = outcome === 'discarded' ? findEliminateInsteadOfDiscardHost(stateWithRoll, defById(state, charData.definitionId)) : null;
     const destination = outcome === 'returned-to-hand' ? 'hand' : outcome === 'discarded' && !elimHost ? 'discard' : 'kill';
-    let removed = removeBodyCheckedCharacter(stateWithRoll, subject, charData, destination);
+    let removed = removeBodyCheckedCharacter(stateWithRoll, subject, destination);
     if (elimHost) removed = consumeEliminateInsteadOfDiscardHost(removed, elimHost);
     return advanceStrikeOrFinalize(removed, {
       ...resolvedCombat,
@@ -1445,11 +1320,11 @@ export function handleBodyCheckRoll(state: GameState, action: GameAction, combat
         : outcome === 'protected' ? { ...a, resolved: true, result: 'wounded' as const } : { ...a, resolved: true }));
   }
   if (outcome === 'discarded') {
-    return discardCharacterAfterBodyCheck(stateWithRoll, state, combat, strike, charData, stateWithRoll.players[subject.playerIndex], subject.playerIndex, subject.company, effects);
+    return discardCharacterAfterBodyCheck(stateWithRoll, state, combat, strike, charData, subject.playerIndex, subject.company, effects);
   }
   // MELE §8.R1: the Ringwraith returns to its player's hand.
   return advanceStrikeOrFinalize(
-    removeBodyCheckedCharacter(stateWithRoll, subject, charData, 'hand'),
+    removeBodyCheckedCharacter(stateWithRoll, subject, 'hand'),
     { ...combat, strikeAssignments: removedCombatantAssignments(combat, strike.characterId, 'Ringwraith returned to hand') },
     effects,
   );

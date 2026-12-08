@@ -16,7 +16,19 @@ import { isCharacterCard } from '../types/cards.js';
 import { matchesCondition } from '../effects/condition-matcher.js';
 import { logDetail } from './legal-actions/log.js';
 import { characterHasCannotUntapConstraint, defById, extendHealingToCompany, updateCharacter, updatePlayer } from './reducer-utils.js';
-import { interceptSkipNextUntap } from './skip-next-untap.js';
+import { hasSkipNextUntap, interceptSkipNextUntap } from './skip-next-untap.js';
+
+/**
+ * Whether an untap of this character would be stopped by a lock: a
+ * `bearer-cannot-untap` / `bearer-never-untaps` lock
+ * ({@link characterHasCannotUntapConstraint}) or a one-shot
+ * `skip-next-untap` constraint ({@link hasSkipNextUntap}). Exactly the locks
+ * {@link applyCharacterStatusChange} honours, so legal-action emitters can
+ * withhold untap targets the apply would leave tapped.
+ */
+export function isUntapLocked(state: GameState, charId: CardInstanceId): boolean {
+  return characterHasCannotUntapConstraint(state, charId) || hasSkipNextUntap(state, charId);
+}
 
 /** Options for {@link applyCharacterStatusChange}. */
 export interface CharacterStatusChangeOptions {
