@@ -70,7 +70,8 @@ const LOBELIA = 'dm-28' as CardDefinitionId;              // agent, DI 1, home B
 const GOLODHROS = 'dm-14' as CardDefinitionId;            // agent w/ native agent-tap-influence, DI 4
 const BARD_BOWMAN = 'tw-124' as CardDefinitionId;         // hero character, mind 2, home Lake-town (shares w/ Gergeli)
 const ELLADAN = 'tw-143' as CardDefinitionId;             // hero character, mind 4, home Rivendell (no overlap)
-const NOBLE_HOUND = 'dm-179' as CardDefinitionId;         // hero ally, mind 1
+const NOBLE_HOUND = 'dm-179' as CardDefinitionId;         // hero ally, mind 1, playable at any Border-hold
+const ROAC_THE_RAVEN = 'tw-320' as CardDefinitionId;      // hero ally, mind 1, playable in Northern Rhovanion
 const BILL_THE_PONY = 'tw-198' as CardDefinitionId;       // hero ally, mind 1, playable at Bree / Bag End
 const MEN_OF_DORWINION = 'tw-278' as CardDefinitionId;    // hero faction @ Shrel-Kain
 const MEN_OF_ANORIEN = 'tw-277' as CardDefinitionId;      // hero faction @ Minas Tirith, influence 8
@@ -267,16 +268,46 @@ describe('Good Sense Revolts (dm-61)', () => {
 
   // ─── Ally target ────────────────────────────────────────────────────────
 
-  test('ally target: +4 bonus, full mind (allies carry no printed home site)', () => {
+  test('ally target not playable at the agent home: +4 bonus, full mind', () => {
+    // Gergeli's homes are Shrel-Kain / Lake-town / Easterling Camp; Bill the
+    // Pony is playable only at Bree or Bag End.
     let state = baseState({ agentSite: AS_LORIEN });
-    state = attachAllyToChar(state, RESOURCE_PLAYER, BARD_BOWMAN, NOBLE_HOUND);
+    state = attachAllyToChar(state, RESOURCE_PLAYER, BARD_BOWMAN, BILL_THE_PONY);
     const plays = viableActions(state, PLAYER_2, 'play-hazard').map(p => p.action as PlayHazardAction);
     const action = plays.find(a => a.targetAllyId)!;
     const attempt = queuedAttempt(dispatch(state, action))!;
     expect(attempt).toBeDefined();
     expect(attempt.boostModifier).toBe(4);
-    expect(attempt.targetMind).toBe(1); // Noble Hound's mind, not zeroed
+    expect(attempt.targetMind).toBe(1); // Bill the Pony's mind, not zeroed
     expect(attempt.targetKind).toBe('ally');
+  });
+
+  test('ally playable in the region of an agent home site counts as playable there: +8, mind zeroed', () => {
+    // Roäc the Raven is "playable at any site in Northern Rhovanion"; Gergeli's
+    // home Lake-town lies in Northern Rhovanion.
+    let state = baseState({ agentSite: AS_LORIEN });
+    state = attachAllyToChar(state, RESOURCE_PLAYER, BARD_BOWMAN, ROAC_THE_RAVEN);
+    const plays = viableActions(state, PLAYER_2, 'play-hazard').map(p => p.action as PlayHazardAction);
+    const action = plays.find(a => a.targetAllyId)!;
+    expect(action).toBeDefined();
+    const attempt = queuedAttempt(dispatch(state, action))!;
+    expect(attempt).toBeDefined();
+    expect(attempt.boostModifier).toBe(8);
+    expect(attempt.targetMind).toBe(0);
+  });
+
+  test('ally playable at a site type of an agent home site counts as playable there: +8, mind zeroed', () => {
+    // Noble Hound is "playable at any tapped or untapped Border-hold"; all of
+    // Gergeli's homes (Shrel-Kain, Lake-town, Easterling Camp) are Border-holds.
+    let state = baseState({ agentSite: AS_LORIEN });
+    state = attachAllyToChar(state, RESOURCE_PLAYER, BARD_BOWMAN, NOBLE_HOUND);
+    const plays = viableActions(state, PLAYER_2, 'play-hazard').map(p => p.action as PlayHazardAction);
+    const action = plays.find(a => a.targetAllyId)!;
+    expect(action).toBeDefined();
+    const attempt = queuedAttempt(dispatch(state, action))!;
+    expect(attempt).toBeDefined();
+    expect(attempt.boostModifier).toBe(8);
+    expect(attempt.targetMind).toBe(0);
   });
 
   test('ally target playable at the agent home site: +8 bonus, mind zeroed, +2 roll', () => {

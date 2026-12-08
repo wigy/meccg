@@ -72,6 +72,7 @@ const GERGELI = 'dm-12' as CardDefinitionId;             // agent, DI 2, homes S
 const BARD_BOWMAN = 'tw-124' as CardDefinitionId;        // hero character, mind 2, home Lake-town (shares w/ Gergeli)
 const ELLADAN = 'tw-143' as CardDefinitionId;            // hero character, mind 4, home Rivendell (no overlap)
 const NOBLE_HOUND = 'dm-179' as CardDefinitionId;        // hero ally, mind 1
+const BILL_THE_PONY = 'tw-198' as CardDefinitionId;      // hero ally, mind 1, playable only at Bree / Bag End
 const DAGGER_OF_WESTERNESSE = 'tw-206' as CardDefinitionId; // hero item, attached to Elladan
 const MEN_OF_DORWINION = 'tw-278' as CardDefinitionId;   // hero faction @ Shrel-Kain
 const MEN_OF_ANORIEN = 'tw-277' as CardDefinitionId;     // hero faction @ Minas Tirith, influence 8
@@ -247,15 +248,18 @@ describe('Will not Come Down (dm-101)', () => {
     expect(attempt.attackerRoll).toBe(9); // 7 + 2 (rule-10.14 roll bonus)
   });
 
-  test('ally target: no boost, full mind (allies carry no printed home site)', () => {
+  test('ally target not playable at the agent home: no boost, full mind', () => {
+    // Bill the Pony is playable only at Bree / Bag End — none of Gergeli's
+    // homes (Noble Hound would not do: it is playable at any Border-hold,
+    // which all of Gergeli's homes are).
     let state = baseState({ agentSite: AS_LORIEN });
-    state = attachAllyToChar(state, RESOURCE_PLAYER, BARD_BOWMAN, NOBLE_HOUND);
+    state = attachAllyToChar(state, RESOURCE_PLAYER, BARD_BOWMAN, BILL_THE_PONY);
     const plays = viableActions(state, PLAYER_2, 'play-hazard').map(p => p.action as PlayHazardAction);
     const action = plays.find(a => a.targetAllyId)!;
     const attempt = queuedAttempt(dispatch(state, action))!;
     expect(attempt).toBeDefined();
     expect(attempt.boostModifier ?? 0).toBe(0);
-    expect(attempt.targetMind).toBe(1); // Noble Hound's mind, not zeroed
+    expect(attempt.targetMind).toBe(1); // Bill the Pony's mind, not zeroed
     expect(attempt.targetKind).toBe('ally');
   });
 
