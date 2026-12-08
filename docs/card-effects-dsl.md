@@ -2004,8 +2004,8 @@ target character. The target is read from `action.targetCharacterId`.
 Swept at turn-end by the existing `scope: { kind: 'turn' }` sweep.
 
 Also emittable from a **grant-action** (a tap/discard-triggered activated
-ability, not just `on-event: self-enters-play`): `grant-action-apply.ts`'s
-`buildPayloadConstraintKind` builds the same constraint kind with
+ability, not just `on-event: self-enters-play`): `constraint-kind.ts`'s
+`buildConstraintKind` builds the same constraint kind with
 `characterId` taken from the activating character (`ctx.action.characterId`)
 when the grant-action's `apply` is `{ "type": "add-constraint", "constraint":
 "character-stat-modifier", "stat": ..., "value": ..., "scope": "turn",
@@ -3223,7 +3223,7 @@ Actions:
   is left untouched so it can still apply to a later qualifying
   automatic-attack at the same site visit (it does not consume on a
   non-match). `excludeRaces` and `value` are read off the `add-constraint`
-  apply clause by `buildPayloadConstraintKind` (`grant-action-apply.ts`).
+  apply clause by `buildConstraintKind` (`constraint-kind.ts`).
   Used by *Liquid Fire* (wh-52): "Discard to cause all strikes from all
   attacks of a non-Dragon, non-Nazgûl, non-Balrog creature keyed to a site to
   fail (resulting body checks for the creature are modified by -2)."
@@ -10887,7 +10887,7 @@ cannot use it since the source card is gone the instant the ability
 resolves. `{ "type": "add-constraint", "constraint": "control-cost-override",
 "scope": "turn", "target": "bearer" }` installs a turn-scoped `ActiveConstraint`
 instead, carrying `{ characterId, cost }` — `cost` is not read from JSON but
-resolved by `buildPayloadConstraintKind` at activation time as the bearer's
+resolved by `buildConstraintKind` at activation time as the bearer's
 own printed `mind`. `control-cost.ts`'s `getControlRestrictions` treats a
 matching `control-cost-override` constraint exactly like an attached
 `control-restriction` with that `cost` and no `sources`, so it stacks with

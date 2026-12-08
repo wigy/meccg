@@ -952,7 +952,7 @@ function handleRevealOnGuardAttacks(
           const scopeName = onEvent.apply.scope;
           if (!constraintKind || !scopeName) continue;
           const scope = parseConstraintScope(scopeName, company.id);
-          const kind = buildConstraintKind(state, onEvent, constraintKind);
+          const kind = buildConstraintKind(state, onEvent.apply, constraintKind);
           if (!scope || !kind) continue;
 
           logDetail(`"${def.name}" revealed on-guard → applying ${constraintKind} to company ${company.id as string}`);

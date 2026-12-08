@@ -45,8 +45,7 @@ import { manifestationSwapActions } from './manifestation-swap.js';
 import { discardToRecruitActions } from './discard-to-recruit.js';
 import { emitGrantedActionConstraintActions } from './granted-action-constraints.js';
 import { countExtraAgentActions } from '../mh-agents.js';
-import { extraMHMoveDestinations, extraMHUnderDeepsDestinations, gangwaysExtraDestinations, isHazardLimitRaceGrantAvailable } from '../mh-hazard-play.js';
-import { buildCompanyCompositionContext } from '../company-composition.js';
+import { extraMHMoveDestinations, extraMHUnderDeepsDestinations, findAllyTapExtraMHPhaseSources, findCharacterTapExtraMHPhaseSources, gangwaysExtraDestinations, isHazardLimitRaceGrantAvailable } from '../mh-hazard-play.js';
 import { currentHazardLimit } from '../hazard-limit.js';
 import { collectRegionNameKeyingGrants, computeCandidateRegionPaths, extraKeyedToFromRegionNameGrants } from '../region-keying.js';
 import { asViable as viable, viableAction, passAction } from './evaluated.js';
@@ -370,8 +369,8 @@ function extraMHMoveOfferActions(
  * Generate actions for the `ally-tap-mh-offer` step (`ally-tap-extra-mh-phase`
  * — Shadowfax tw-326): the active player either taps the qualifying untapped
  * ally to advance to the shared `extra-mh-move-offer` step, or passes to
- * finish the company. Re-derives the same match `advanceAfterCompanyMH` used
- * to enter this step, so the offered ally is always the one that qualified.
+ * finish the company. Offers one action per source returned by the shared
+ * `findAllyTapExtraMHPhaseSources`, the same finder the handler resolves against.
  */
 function allyTapExtraMHOfferActions(
   state: GameState,
@@ -383,19 +382,9 @@ function allyTapExtraMHOfferActions(
   const company = player.companies[mhState.activeCompanyIndex];
   const actions: GameAction[] = [];
   if (company) {
-    for (const charId of company.characters) {
-      const char = player.characters[charId];
-      if (!char) continue;
-      for (const ally of char.allies) {
-        if (ally.status !== CardStatus.Untapped) continue;
-        const def = defById(state, ally.definitionId);
-        const effect = def && findCardEffect(def, 'ally-tap-extra-mh-phase');
-        if (!effect) continue;
-        const ctx = buildCompanyCompositionContext(state, player, company, effect.counts ?? []);
-        if (!matchesCondition(effect.condition, ctx)) continue;
-        actions.push({ type: 'ally-tap-extra-mh-phase', player: playerId, companyId: company.id, allyInstanceId: ally.instanceId });
-        logDetail(`Ally-tap extra M/H phase: offering to tap ${def && 'name' in def ? (def as { name: string }).name : (ally.definitionId as string)}`);
-      }
+    for (const source of findAllyTapExtraMHPhaseSources(state, player, company)) {
+      actions.push({ type: 'ally-tap-extra-mh-phase', player: playerId, companyId: company.id, allyInstanceId: source.allyInstanceId });
+      logDetail(`Ally-tap extra M/H phase: offering to tap ${source.allyName}`);
     }
   }
   // Always allow passing to finish the company.
@@ -407,9 +396,9 @@ function allyTapExtraMHOfferActions(
  * Generate actions for the `character-tap-mh-offer` step
  * (`character-tap-extra-mh-phase` — Carambor le-5): the active player either
  * taps the qualifying untapped bearer character to advance to the shared
- * `extra-mh-move-offer` step, or passes to finish the company. Re-derives the
- * same match `advanceAfterCompanyMH` used to enter this step, so the offered
- * character is always the one that qualified.
+ * `extra-mh-move-offer` step, or passes to finish the company. Offers one
+ * action per source returned by the shared `findCharacterTapExtraMHPhaseSources`,
+ * the same finder the handler resolves against.
  */
 function characterTapExtraMHOfferActions(
   state: GameState,
@@ -421,14 +410,9 @@ function characterTapExtraMHOfferActions(
   const company = player.companies[mhState.activeCompanyIndex];
   const actions: GameAction[] = [];
   if (company) {
-    for (const charId of company.characters) {
-      const char = player.characters[charId];
-      if (!char || char.status !== CardStatus.Untapped) continue;
-      const def = defById(state, char.definitionId);
-      const effect = def && findCardEffect(def, 'character-tap-extra-mh-phase');
-      if (!effect) continue;
-      actions.push({ type: 'character-tap-extra-mh-phase', player: playerId, companyId: company.id, characterInstanceId: char.instanceId });
-      logDetail(`Character-tap extra M/H phase: offering to tap ${def && 'name' in def ? (def as { name: string }).name : (char.definitionId as string)}`);
+    for (const source of findCharacterTapExtraMHPhaseSources(state, player, company)) {
+      actions.push({ type: 'character-tap-extra-mh-phase', player: playerId, companyId: company.id, characterInstanceId: source.characterInstanceId });
+      logDetail(`Character-tap extra M/H phase: offering to tap ${source.characterName}`);
     }
   }
   // Always allow passing to finish the company.

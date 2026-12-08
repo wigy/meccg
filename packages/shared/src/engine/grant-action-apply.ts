@@ -36,6 +36,7 @@ import { applyMove as applyMoveLocal } from './reducer-move.js';
 import { applyCost } from './cost-evaluator.js';
 import { noBetterUseHeldCharacter, removeCharacterPressedConstraint } from './no-better-use.js';
 import { hasSkipNextUntap, interceptSkipNextUntap } from './skip-next-untap.js';
+import { buildConstraintKind, parseConstraintScope } from './constraint-kind.js';
 
 /**
  * Context for executing a grant-action apply: everything the inner
@@ -374,33 +375,21 @@ function runGrantApply(
     if (!constraintKind) {
       return { error: `add-constraint missing constraint kind on ${ctx.sourceName}` };
     }
-    // Most constraint kinds added via grant-action carry no payload
-    // (see {@link constraintKindWithoutPayload}). A small set of
-    // payload-carrying kinds — currently only `company-stat-modifier`
-    // used by discard-to-boost items (Orc-draughts et al.) — read their
-    // fields off the apply clause.
-    let kind = buildPayloadConstraintKind(constraintKind, apply, { state, characterId: ctx.action.characterId })
-      ?? constraintKindWithoutPayload(constraintKind);
-    // Site-bound constraint kinds resolve their `siteDefinitionId` from the
-    // bearer's company's current site (e.g. Blasting Fire wh-51, discarded
-    // during the site phase to act on the site the company is facing).
-    if (!kind && (constraintKind === 'skip-automatic-attacks' || constraintKind === 'influence-at-site-modifier')) {
-      const bearerCompany = findCharacterCompany(newPlayers[ctx.playerIndex].companies, ctx.action.characterId);
-      const siteDefId = bearerCompany?.currentSite?.definitionId;
-      if (!siteDefId) {
+    // Site-bound kinds resolve their `siteDefinitionId` from the bearer's
+    // company's current site (e.g. Blasting Fire wh-51, discarded during the
+    // site phase to act on the site the company is facing).
+    let explicitSiteDefId: import('../types/common.js').CardDefinitionId | undefined;
+    if (constraintKind === 'skip-automatic-attacks' || constraintKind === 'influence-at-site-modifier') {
+      explicitSiteDefId = findCharacterCompany(newPlayers[ctx.playerIndex].companies, ctx.action.characterId)?.currentSite?.definitionId;
+      if (!explicitSiteDefId) {
         return { error: `add-constraint: ${constraintKind} requires the bearer's company to be at a site (${ctx.sourceName})` };
       }
-      if (constraintKind === 'skip-automatic-attacks') {
-        kind = { type: 'site-flag', flag: 'skip-automatic-attacks', siteDefinitionId: siteDefId };
-      } else {
-        const value = typeof apply.value === 'number' ? apply.value : 0;
-        kind = { type: 'influence-at-site-modifier', siteDefinitionId: siteDefId, value };
-      }
     }
+    const kind = buildConstraintKind(state, apply, constraintKind, { explicitSiteDefId, characterId: ctx.action.characterId });
     if (!kind) {
       return { error: `add-constraint: unsupported constraint kind "${constraintKind}" from grant-action (${ctx.sourceName})` };
     }
-    const scope = parseConstraintScope(apply.scope, newPlayers[ctx.playerIndex], ctx.action.characterId, ctx.action.player, state.turnNumber);
+    const scope = grantConstraintScope(apply.scope, newPlayers[ctx.playerIndex], ctx.action.characterId, ctx.action.player, state.turnNumber);
     if (!scope) {
       return { error: `add-constraint: unknown or unresolved scope "${apply.scope ?? ''}" on ${ctx.sourceName}` };
     }
@@ -1383,170 +1372,19 @@ function runGrantApply(
 }
 
 /**
- * Build an ActiveConstraint.kind for constraint names that carry no
- * payload. Returns null for kinds that need additional fields (those go
- * through the on-event path which knows how to read them from state).
+ * Resolve a grant-action's DSL scope via {@link parseConstraintScope}: the
+ * company-bound scopes use the activating character's company and the
+ * `next-*-phase` scopes are stamped with the activating player and turn.
  */
-function constraintKindWithoutPayload(
-  name: string,
-): import('../types/pending.js').ActiveConstraint['kind'] | null {
-  switch (name) {
-    case 'cancel-return-and-site-tap':
-      return { type: 'cancel-return-and-site-tap' };
-    case 'cancel-character-discard':
-      return { type: 'cancel-character-discard' };
-    case 'deny-scout-resources':
-      return { type: 'deny-scout-resources' };
-    case 'no-creature-hazards-on-company':
-      return { type: 'no-creature-hazards-on-company' };
-    case 'auto-attack-duplicate':
-      return { type: 'auto-attack-duplicate' };
-    case 'can-use-palantir':
-      return { type: 'can-use-palantir' };
-    case 'skip-untap-and-heal':
-      return { type: 'skip-untap-and-heal' };
-    default:
-      return null;
-  }
-}
-
-/**
- * Build an ActiveConstraint.kind for constraint names whose payload is
- * read directly off the grant-action `apply` clause. Returns null for
- * kinds not handled here (fall back to {@link constraintKindWithoutPayload}).
- */
-function buildPayloadConstraintKind(
-  name: string,
-  apply: import('../types/effects.js').TriggeredAction,
-  ctx?: { readonly state: GameState; readonly characterId: CardInstanceId },
-): import('../types/pending.js').ActiveConstraint['kind'] | null {
-  // These payload kinds are only built for add-constraint applies; narrowing
-  // here makes the Legacy payload fields (stat/value/siteType/subtype/check)
-  // available without a cast.
-  if (apply.type !== 'add-constraint') return null;
-  if (name === 'character-stat-modifier') {
-    // Necklace of Silver and Pearls (td-141): "+3 direct influence and +5
-    // mind to bearer until the end of the turn" — a single named character
-    // gets a turn-scoped bonus, mirroring the `on-event: self-enters-play`
-    // path (§6a) but sourced from a discard-triggered grant-action instead.
-    if (apply.stat !== 'prowess' && apply.stat !== 'body' && apply.stat !== 'direct-influence' && apply.stat !== 'mind') return null;
-    if (typeof apply.value !== 'number') return null;
-    if (!ctx) return null;
-    return {
-      type: 'character-stat-modifier',
-      stat: apply.stat,
-      value: apply.value,
-      characterId: ctx.characterId,
-      ...(typeof apply.max === 'number' ? { max: apply.max } : {}),
-    };
-  }
-  if (name === 'control-cost-override') {
-    // Necklace of Silver and Pearls (td-141): "The bearer's additional mind
-    // does not use any controlling influence" — freezes the influence-to-
-    // control cost at the bearer's own printed mind, so the card's own +5
-    // mind bonus (added alongside this in the same `sequence`) never
-    // inflates it. No JSON value is read: the cost is always the bearer's
-    // base mind, resolved here at activation time.
-    if (!ctx) return null;
-    const charDef = resolveDef(ctx.state, ctx.characterId) as { mind?: number | null } | undefined;
-    if (typeof charDef?.mind !== 'number') return null;
-    return { type: 'control-cost-override', characterId: ctx.characterId, cost: charDef.mind };
-  }
-  if (name === 'company-stat-modifier') {
-    if (apply.stat !== 'prowess' && apply.stat !== 'body') return null;
-    if (typeof apply.value !== 'number') return null;
-    return {
-      type: 'company-stat-modifier',
-      stat: apply.stat,
-      value: apply.value,
-      ...(typeof apply.max === 'number' ? { max: apply.max } : {}),
-    };
-  }
-  if (name === 'hand-size-modifier') {
-    if (typeof apply.value !== 'number') return null;
-    return { type: 'hand-size-modifier', value: apply.value };
-  }
-  if (name === 'site-resource-unlocked') {
-    if (typeof apply.subtype !== 'string') return null;
-    // Either a fixed site type (Records Unread as-130: Information at any
-    // Shadow-hold) or a compound site condition (A Panoply of Wings wh-37:
-    // Information at any non-Haven/non-Shadow-hold/non-Dark-hold Wilderness site).
-    if (typeof apply.siteType === 'string') {
-      return { type: 'site-resource-unlocked', siteType: apply.siteType, subtype: apply.subtype };
-    }
-    if (apply.siteCondition) {
-      return { type: 'site-resource-unlocked', siteCondition: apply.siteCondition, subtype: apply.subtype };
-    }
-    return null;
-  }
-  if (name === 'defeat-attack-strikes') {
-    // Liquid Fire (wh-52): discard to make all strikes of the next
-    // qualifying automatic-attack the bearer's company faces automatically
-    // fail, with `value` (negative) penalizing the resulting creature body
-    // checks. `excludeRaces` lists the races this does not apply to
-    // (Dragon, Ringwraith/Nazgûl, Balrog); reducer-site.ts leaves the
-    // constraint in place for such an attack so it can still apply to a
-    // later qualifying one at the same site visit.
-    if (typeof apply.value !== 'number') return null;
-    return {
-      type: 'defeat-attack-strikes',
-      bodyCheckModifier: apply.value,
-      excludeRaces: apply.excludeRaces ?? [],
-    };
-  }
-  if (name === 'check-modifier') {
-    // A one-shot roll modifier the engine collects when the targeted
-    // character makes a matching check. Consumed the first time the targeted
-    // character makes a check of the matching kind — e.g. When You Know More
-    // (dm-163) taps a sage to add +2 to one influence attempt by a company-
-    // mate, and When I Know Anything (td-166) adds +3 to one corruption check
-    // by a character in the sage's company.
-    if (typeof apply.check !== 'string') return null;
-    if (typeof apply.value !== 'number') return null;
-    return {
-      type: 'check-modifier',
-      check: apply.check,
-      value: apply.value,
-      ...(apply.autoPass ? { autoPass: true } : {}),
-      ...(apply.lasting ? { lasting: true } : {}),
-      ...(apply.constraintWhen ? { when: apply.constraintWhen } : {}),
-    };
-  }
-  return null;
-}
-
-/** Map a DSL scope string to a ConstraintScope. */
-function parseConstraintScope(
+function grantConstraintScope(
   scopeName: string | undefined,
   player: import('../types/state.js').PlayerState,
   characterId: CardInstanceId,
   playerId: import('../types/common.js').PlayerId,
   turnNumber: number,
 ): import('../types/pending.js').ConstraintScope | null {
-  switch (scopeName) {
-    case 'turn':
-      return { kind: 'turn' };
-    case 'until-cleared':
-      return { kind: 'until-cleared' };
-    case 'next-organization-phase':
-      // Stamped with the current turn so the organization phase this was
-      // activated in does not immediately sweep it (Shifter of Hues wh-115).
-      return { kind: 'next-organization-phase', playerId, afterTurn: turnNumber };
-    case 'next-untap-phase':
-      // Stamped with the current turn — mirrors next-organization-phase.
-      // Book of Mazarbul (tw-201) is tapped during the organization phase to
-      // raise hand size "until your next untap phase", which must survive
-      // the rest of this turn plus the opponent's whole next turn.
-      return { kind: 'next-untap-phase', playerId, afterTurn: turnNumber };
-    case 'company-site-phase':
-    case 'company-mh-phase': {
-      const company = findCharacterCompany(player.companies, characterId);
-      if (!company) return null;
-      return { kind: scopeName, companyId: company.id };
-    }
-    default:
-      return null;
-  }
+  const companyId = findCharacterCompany(player.companies, characterId)?.id ?? null;
+  return parseConstraintScope(scopeName, companyId, { playerId, turnNumber });
 }
 
 /** Resolve a DSL target selector to a ConstraintTarget. */
@@ -1866,20 +1704,18 @@ function handleInPlayCardGrantAction(
   }
 
   const constraintKind = apply.constraint ?? '';
-  let kind = buildPayloadConstraintKind(constraintKind, apply) ?? constraintKindWithoutPayload(constraintKind);
   // War-forges (wh-83): the source card is itself bound to a site
   // (`attachedToSite`, from its own `play-target: "site"` play) rather than to
   // a bearer character, so its `war-forges-item-unlocked` site-flag resolves
   // the bound site from there instead of from a bearer's company.
-  if (!kind && constraintKind === 'war-forges-item-unlocked') {
-    const siteDefId = source.attachedToSite;
-    if (!siteDefId) {
-      return { state, error: `in-play grant-action: ${constraintKind} requires ${sourceName} to be attached to a site` };
-    }
-    kind = { type: 'site-flag', flag: 'war-forges-item-unlocked', siteDefinitionId: siteDefId };
+  if (constraintKind === 'war-forges-item-unlocked' && !source.attachedToSite) {
+    return { state, error: `in-play grant-action: ${constraintKind} requires ${sourceName} to be attached to a site` };
   }
+  const kind = buildConstraintKind(state, apply, constraintKind, {
+    ...(constraintKind === 'war-forges-item-unlocked' ? { explicitSiteDefId: source.attachedToSite } : {}),
+  });
   if (!kind) return { state, error: `in-play grant-action: unsupported constraint kind "${constraintKind}" on ${sourceName}` };
-  const scope = parseConstraintScope(apply.scope, newPlayers[playerIndex], action.characterId, action.player, state.turnNumber);
+  const scope = grantConstraintScope(apply.scope, newPlayers[playerIndex], action.characterId, action.player, state.turnNumber);
   if (!scope) return { state, error: `in-play grant-action: unknown scope "${apply.scope ?? ''}" on ${sourceName}` };
   const target = resolveConstraintTarget(apply.target, newPlayers[playerIndex], action.characterId, action.player, action);
   if (!target) return { state, error: `in-play grant-action: cannot resolve target "${apply.target ?? ''}" on ${sourceName}` };
