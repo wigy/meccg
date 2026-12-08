@@ -440,6 +440,23 @@ export function activeCompany(state: GameState): Company | undefined {
 }
 
 /**
+ * Variant of {@link activeCompany} for call sites that also need the active
+ * player's index (e.g. to {@link updatePlayer} it afterwards), or that hold a
+ * phase-state snapshot rather than reading `state.phaseState`. Looks up
+ * `state.players[activeIdx].companies[activeCompanyIndex]` with no phase
+ * check. `company` is typed like that plain array index, so callers that may
+ * run after the company dissolved mid-phase must still guard against
+ * `undefined` at runtime.
+ */
+export function activeCompanyAt(
+  state: GameState,
+  activeCompanyIndex: number,
+): { playerIndex: 0 | 1; company: Company } {
+  const playerIndex = getPlayerIndex(state, state.activePlayer!);
+  return { playerIndex, company: state.players[playerIndex].companies[activeCompanyIndex] };
+}
+
+/**
  * Look up the hazard player — the non-active player in a two-player game.
  * Centralizes the ubiquitous `state.players.find(p => p.id !== state.activePlayer)!`
  * lookup used wherever a hazard/opponent reference is needed (auto-attacks,
@@ -6553,157 +6570,98 @@ export function sweepProhibitedCompanyEvents(state: GameState): GameState {
 }
 
 /**
- * Fires the `company-membership-changes` event against every company-targeted
- * permanent event (cardsInPlay with a matching `companyId`) that carries an
- * `on-event: company-membership-changes` + self-discard `move` effect. Used by
- * Fellowship, which must be discarded whenever any character or ally joins or
- * leaves the company it was played on.
+ * The company-roster `on-event` names a company-bound permanent event can
+ * self-discard on:
  *
- * An optional `when` on the effect is evaluated against `{ company: {
- * hasWizard } }` (the company's *post-change* composition) so a card can
- * narrow "any membership change" down to a specific one — e.g. Palm to Palm
- * (dm-153) discards only when the change results in a Wizard being present
- * (`when: { "company.hasWizard": true }`), not on every join/leave. A card
- * with no `when` fires unconditionally, exactly as Fellowship's does.
- *
- * Call after any action that changes a company's character or ally roster,
- * passing every affected company ID.
+ * - `company-membership-changes` — any character or ally joins or leaves the
+ *   company (Fellowship tw-240). Its optional `when` is evaluated against
+ *   `{ company: { hasWizard } }` (the *post-change* composition), so Palm to
+ *   Palm (dm-153) discards only when the change leaves a Wizard present.
+ * - `character-leaves-company` — a *character* departs (split-off, move,
+ *   discard, elimination, return to hand, influenced away); joins and merges
+ *   into the company do not count. Swarm of Bats (le-237).
+ * - `character-splits-off-company` — CoE rule 2.II.3.6/2.II.3.6.1 "splits off
+ *   into another company" (`split-company` / `move-to-company` source). A
+ *   company-bound event normally stays with the original company through a
+ *   split, so this only matters for card text overriding that (Palm to Palm).
+ * - `leader-leaves-company` — a leader leaves (Orders from Lugbúrz as-94).
  */
-export function sweepCompanyMembershipChangedEvents(
+export type CompanyRosterEvent =
+  | 'company-membership-changes'
+  | 'character-leaves-company'
+  | 'character-splits-off-company'
+  | 'leader-leaves-company';
+
+/**
+ * Fires `eventName` against every company-targeted permanent event
+ * (cardsInPlay whose `companyId` is in `companyIds`) carrying an
+ * `on-event: <eventName>` + self-discard `move` apply, discarding it. When
+ * `whenCtx` is given, an effect's optional `when` is matched against the
+ * context it builds for the card's company; without it, `when` is ignored.
+ */
+export function sweepCompanyBoundSelfDiscard(
   state: GameState,
-  affectedCompanyIds: readonly CompanyId[],
+  eventName: CompanyRosterEvent,
+  companyIds: readonly CompanyId[],
+  whenCtx?: (player: PlayerState, company: Company) => Record<string, unknown>,
 ): GameState {
-  if (affectedCompanyIds.length === 0) return state;
-  const affected = new Set(affectedCompanyIds.map(id => id as string));
+  if (companyIds.length === 0) return state;
+  const affected = new Set(companyIds.map(id => id as string));
   return discardCardsInPlayWhere(
     state,
     (card, player) => {
       if (!affected.has(card.companyId as string)) return false;
       const def = defById(state, card.definitionId);
-      const effect = getOnEventEffects(def, 'company-membership-changes').find(
-        e => isSelfDiscardMove(e.apply),
-      );
+      const effect = getOnEventEffects(def, eventName).find(e => isSelfDiscardMove(e.apply));
       if (!effect) return false;
-      if (!effect.when) return true;
+      if (!effect.when || !whenCtx) return true;
       const company = player.companies.find(c => c.id === card.companyId);
-      if (!company) return false;
-      const ctx = { company: { hasWizard: companyHasWizard(state, player, company) } };
-      return matchesCondition(effect.when, ctx);
+      return !!company && matchesCondition(effect.when, whenCtx(player, company));
     },
     card => {
       const def = state.cardPool[card.definitionId];
-      logDetail(`company-membership-changes: discarding "${def?.name}" (company ${card.companyId as string})`);
+      logDetail(`${eventName}: discarding "${def?.name}" (company ${card.companyId as string})`);
     },
   ).state;
 }
 
 /**
- * Fires the `leader-leaves-company` event against every company-targeted
- * permanent event (cardsInPlay with a matching `companyId`) that carries an
- * `on-event: leader-leaves-company` + self-discard `move` apply. Used by
- * *Orders from Lugbúrz* (as-94), which must be discarded whenever a leader
- * leaves the company it was played on.
- *
- * Call after any action that removes a leader character from a company,
- * passing every affected company ID.
+ * Fires `company-membership-changes` (with its `{ company.hasWizard }` `when`
+ * context) on `companyIds`. Call after any join or leave that has no further
+ * departure events — otherwise use {@link sweepDepartureEvents}.
  */
-export function sweepLeaderLeavesCompanyEvents(
+export function sweepCompanyMembershipChangedEvents(
   state: GameState,
-  affectedCompanyIds: readonly CompanyId[],
+  companyIds: readonly CompanyId[],
 ): GameState {
-  if (affectedCompanyIds.length === 0) return state;
-  const affected = new Set(affectedCompanyIds.map(id => id as string));
-  return discardCardsInPlayWhere(
+  return sweepCompanyBoundSelfDiscard(
     state,
-    card => {
-      if (!affected.has(card.companyId as string)) return false;
-      const def = defById(state, card.definitionId);
-      return getOnEventEffects(def, 'leader-leaves-company').some(
-        e => isSelfDiscardMove(e.apply),
-      );
-    },
-    card => {
-      const def = state.cardPool[card.definitionId];
-      logDetail(`leader-leaves-company: discarding "${def?.name}" (company ${card.companyId as string})`);
-    },
-  ).state;
+    'company-membership-changes',
+    companyIds,
+    (player, company) => ({ company: { hasWizard: companyHasWizard(state, player, company) } }),
+  );
 }
 
 /**
- * Fires the `character-leaves-company` event against every company-targeted
- * permanent event (cardsInPlay with a matching `companyId`) that carries an
- * `on-event: character-leaves-company` + self-discard `move` apply. Unlike
- * {@link sweepCompanyMembershipChangedEvents} (any join *or* leave), this
- * fires only when a character departs the bound company — split-off, move to
- * another company, discard, elimination, return to hand, or being influenced
- * away. A character (or ally) *joining* the company, including another
- * company merging into it, does not fire it. Used by *Swarm of Bats*
- * (le-237): "Discard this card if a character leaves the company for any
- * reason."
+ * Runs the company-roster self-discard sweeps (see {@link CompanyRosterEvent})
+ * after characters/allies left `companyIds`, in rule order:
+ * `company-membership-changes` (also on `joinedCompanyIds`), then
+ * `character-splits-off-company` if `splitOff`, `character-leaves-company`
+ * unless `characterLeft` is false (only an ally left), and
+ * `leader-leaves-company` if `leaderLeft`.
  *
- * Call after any action that removes a character from a company, passing the
- * IDs of the companies the character left.
+ * Call after any action that changes a company's character or ally roster.
  */
-export function sweepCharacterLeavesCompanyEvents(
+export function sweepDepartureEvents(
   state: GameState,
-  sourceCompanyIds: readonly CompanyId[],
+  companyIds: readonly CompanyId[],
+  opts: { splitOff?: boolean; characterLeft?: boolean; leaderLeft?: boolean; joinedCompanyIds?: readonly CompanyId[] } = {},
 ): GameState {
-  if (sourceCompanyIds.length === 0) return state;
-  const affected = new Set(sourceCompanyIds.map(id => id as string));
-  return discardCardsInPlayWhere(
-    state,
-    card => {
-      if (!affected.has(card.companyId as string)) return false;
-      const def = defById(state, card.definitionId);
-      return getOnEventEffects(def, 'character-leaves-company').some(
-        e => isSelfDiscardMove(e.apply),
-      );
-    },
-    card => {
-      const def = state.cardPool[card.definitionId];
-      logDetail(`character-leaves-company: discarding "${def?.name}" (company ${card.companyId as string})`);
-    },
-  ).state;
-}
-
-/**
- * Fires the `character-splits-off-company` event against every
- * company-targeted permanent event (cardsInPlay with a matching `companyId`)
- * that carries an `on-event: character-splits-off-company` + self-discard
- * `move` effect. Unlike {@link sweepCompanyMembershipChangedEvents} (any join
- * or leave, for any reason), this fires only for CoE rule 2.II.3.6/2.II.3.6.1's
- * "splits off into another company" — a character (and its followers) moving
- * from the bound company to a distinct company, i.e. `split-company` (the
- * source company that stays behind) and `move-to-company` (the source
- * company the character moves out of). A company-bound event normally stays
- * with the "original" company entity through a split (rule 2.II.3.6.1), so
- * this only matters for a card whose text overrides that default — Palm to
- * Palm (dm-153): "Discard ... [when] any character in the company splits off
- * into another company."
- *
- * Call from `handleSplitCompany`/`handleMoveToCompany` with the source
- * company's ID (the company the character is leaving).
- */
-export function sweepCharacterSplitsOffCompanyEvents(
-  state: GameState,
-  sourceCompanyIds: readonly CompanyId[],
-): GameState {
-  if (sourceCompanyIds.length === 0) return state;
-  const affected = new Set(sourceCompanyIds.map(id => id as string));
-  return discardCardsInPlayWhere(
-    state,
-    card => {
-      if (!affected.has(card.companyId as string)) return false;
-      const def = defById(state, card.definitionId);
-      return getOnEventEffects(def, 'character-splits-off-company').some(
-        e => isSelfDiscardMove(e.apply),
-      );
-    },
-    card => {
-      const def = state.cardPool[card.definitionId];
-      logDetail(`character-splits-off-company: discarding "${def?.name}" (company ${card.companyId as string})`);
-    },
-  ).state;
+  let result = sweepCompanyMembershipChangedEvents(state, [...companyIds, ...(opts.joinedCompanyIds ?? [])]);
+  if (opts.splitOff) result = sweepCompanyBoundSelfDiscard(result, 'character-splits-off-company', companyIds);
+  if (opts.characterLeft !== false) result = sweepCompanyBoundSelfDiscard(result, 'character-leaves-company', companyIds);
+  if (opts.leaderLeft) result = sweepCompanyBoundSelfDiscard(result, 'leader-leaves-company', companyIds);
+  return result;
 }
 
 /**
@@ -8271,8 +8229,7 @@ function purgeCompany(
   ) as unknown as readonly [PlayerState, PlayerState];
 
   const result: GameState = { ...state, players: updatedPlayers };
-  const swept = sweepCompanyMembershipChangedEvents(result, [companyId]);
-  return followerSet.size > 0 ? sweepCharacterLeavesCompanyEvents(swept, [companyId]) : swept;
+  return sweepDepartureEvents(result, [companyId], { characterLeft: followerSet.size > 0 });
 }
 
 /**

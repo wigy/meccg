@@ -29,6 +29,7 @@ import { isResourceEventCard } from '../../types/cards.js';
 import { canCallEndgameNow } from '../../state-utils.js';
 import { grantedActionActivations } from './organization.js';
 import { recruitViaEventActions } from './recruit-via-event.js';
+import { viableAction, passAction } from './evaluated.js';
 
 /** Maximum hazard cards that can be fetched to discard per untap. */
 const MAX_HAZARD_SIDEBOARD_TO_DISCARD = 5;
@@ -88,23 +89,17 @@ export function untapActions(state: GameState, playerId: PlayerId): EvaluatedAct
         logDetail('Untap: hazard player may access sideboard (resource avatar in play)');
 
         // Start-to-discard always available
-        actions.push({
-          action: { type: 'start-hazard-sideboard-to-discard', player: playerId },
-          viable: true,
-        });
+        actions.push(viableAction({ type: 'start-hazard-sideboard-to-discard', player: playerId }));
 
         // Start-to-deck requires ≥5 cards in play deck
         if (player.playDeck.length >= MIN_DECK_SIZE_FOR_HAZARD_TO_DECK) {
-          actions.push({
-            action: { type: 'start-hazard-sideboard-to-deck', player: playerId },
-            viable: true,
-          });
+          actions.push(viableAction({ type: 'start-hazard-sideboard-to-deck', player: playerId }));
         }
       }
     }
 
     // Hazard player can always pass (decline sideboard access)
-    actions.push({ action: { type: 'pass', player: playerId }, viable: true });
+    actions.push(passAction(playerId));
 
     logDetail(`Untap phase: ${actions.length} action(s) for hazard player ${playerId as string}`);
     return actions;
@@ -120,7 +115,7 @@ export function untapActions(state: GameState, playerId: PlayerId): EvaluatedAct
 
   // If not yet untapped, offer the untap action
   if (!untapState.untapped) {
-    actions.push({ action: { type: 'untap', player: playerId }, viable: true });
+    actions.push(viableAction({ type: 'untap', player: playerId }));
     logDetail(`Untap phase: untap action available for player ${playerId as string}`);
   } else {
     // Already untapped — waiting for hazard player to pass
@@ -191,10 +186,7 @@ function resourceCallCouncilActions(state: GameState, player: PlayerState): Eval
       continue;
     }
     logDetail(`Untap phase: resource short-event "${def.name}" playable — caller meets end-of-game conditions`);
-    actions.push({
-      action: { type: 'play-short-event', player: player.id, cardInstanceId: handCard.instanceId },
-      viable: true,
-    });
+    actions.push(viableAction({ type: 'play-short-event', player: player.id, cardInstanceId: handCard.instanceId }));
   }
   return actions;
 }

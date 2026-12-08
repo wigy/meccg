@@ -52,7 +52,7 @@ import { isBalrogAvatarDef } from '../../state-utils.js';
 import { effectiveItemCorruptionPoints } from '../../item-corruption.js';
 import { afterAttackPlayTargets, afterAttackCharacterPlayTarget } from '../post-attack-play.js';
 import { findDiscardSubstitutes, substituteCovers } from '../discard-substitute.js';
-import { asViable as viable } from './evaluated.js';
+import { asViable as viable, viableAction, passAction } from './evaluated.js';
 import { influenceOverflowAmount, influenceOverflowStep } from '../influence-overflow.js';
 import { grantedAction } from './granted-action-emit.js';
 import { sitePlayTargetContext, buildInPlayNames } from '../recompute-derived.js';
@@ -96,7 +96,7 @@ export function transferReturnedItemActions(
 
   const actions: EvaluatedAction[] = [];
   // Always allow declining ("may be transferred").
-  actions.push({ action: { type: 'transfer-returned-item', player: actor }, viable: true });
+  actions.push(viableAction({ type: 'transfer-returned-item', player: actor }));
 
   const company = owner.companies.find(c => c.id === kind.companyId);
   if (!company) return actions;
@@ -114,10 +114,7 @@ export function transferReturnedItemActions(
         continue;
       }
       logDetail(`transfer-returned-item: offering ${itemName} → ${mateId as string}`);
-      actions.push({
-        action: { type: 'transfer-returned-item', player: actor, itemInstanceId: itemId, targetCharacterId: mateId },
-        viable: true,
-      });
+      actions.push(viableAction({ type: 'transfer-returned-item', player: actor, itemInstanceId: itemId, targetCharacterId: mateId }));
     }
   }
   return actions;
@@ -212,7 +209,7 @@ export function onGuardWindowActions(
 ): EvaluatedAction[] {
   if (top.kind.type !== 'on-guard-window') return [];
   if (top.kind.stage === 'awaiting-pass') {
-    return [{ action: { type: 'pass', player: actor }, viable: true }];
+    return [passAction(actor)];
   }
 
   // reveal-window stage: produce reveal-on-guard actions for the
@@ -220,11 +217,11 @@ export function onGuardWindowActions(
   // are revealable in this window. Mirrors the legacy
   // `onGuardRevealAtResourceActions`.
   if (state.activePlayer === null) {
-    return [{ action: { type: 'pass', player: actor }, viable: true }];
+    return [passAction(actor)];
   }
   const activePlayerObj = activePlayerState(state);
   if (!activePlayerObj) {
-    return [{ action: { type: 'pass', player: actor }, viable: true }];
+    return [passAction(actor)];
   }
   const phaseState = state.phaseState as { activeCompanyIndex?: number };
   const activeCompanyIndex = phaseState.activeCompanyIndex ?? 0;
@@ -329,15 +326,12 @@ export function onGuardWindowActions(
         // a Ringwraith, or a character already carrying a copy.
         for (const charId of company.characters) {
           if (!onGuardCharTargetEligible(state, def, playTarget, activePlayerObj, company, charId)) continue;
-          actions.push({
-            action: {
-              type: 'reveal-on-guard',
-              player: actor,
-              cardInstanceId: ogCard.instanceId,
-              targetCharacterId: charId,
-            },
-            viable: true,
-          });
+          actions.push(viableAction({
+            type: 'reveal-on-guard',
+            player: actor,
+            cardInstanceId: ogCard.instanceId,
+            targetCharacterId: charId,
+          }));
         }
       } else if (playTarget?.target === 'site') {
         // Rumor of Wealth (td-58): "any card may be placed on-guard"
@@ -348,31 +342,25 @@ export function onGuardWindowActions(
         const currentSiteDef = company.currentSite ? defById(state, company.currentSite.definitionId) : undefined;
         if (!currentSiteDef || !isSiteCard(currentSiteDef) || !playTarget.filter
           || matchesContext(playTarget.filter, sitePlayTargetContext(state, currentSiteDef))) {
-          actions.push({
-            action: {
-              type: 'reveal-on-guard',
-              player: actor,
-              cardInstanceId: ogCard.instanceId,
-            },
-            viable: true,
-          });
+          actions.push(viableAction({
+            type: 'reveal-on-guard',
+            player: actor,
+            cardInstanceId: ogCard.instanceId,
+          }));
         } else {
           logDetail(`On-guard window: "${def.name}" site play-target does not match company's current site — not revealable`);
         }
       } else {
-        actions.push({
-          action: {
-            type: 'reveal-on-guard',
-            player: actor,
-            cardInstanceId: ogCard.instanceId,
-          },
-          viable: true,
-        });
+        actions.push(viableAction({
+          type: 'reveal-on-guard',
+          player: actor,
+          cardInstanceId: ogCard.instanceId,
+        }));
       }
     }
   }
 
-  actions.push({ action: { type: 'pass', player: actor }, viable: true });
+  actions.push(passAction(actor));
   return actions;
 }
 
@@ -414,10 +402,7 @@ export function opponentInfluenceDefendActions(
 
   const explanation = `${influencerName} influences ${targetName}: ${parts.join(', ')}`;
 
-  const actions: EvaluatedAction[] = [{
-    action: { type: 'opponent-influence-defend', player: actor, explanation },
-    viable: true,
-  }];
+  const actions: EvaluatedAction[] = [viableAction({ type: 'opponent-influence-defend', player: actor, explanation })];
 
   actions.push(...cancelInfluenceActions(state, actor, attempt));
 
@@ -483,15 +468,12 @@ function cancelInfluenceActions(
             generated.add(pairKey);
 
             logDetail(`Cancel-influence: ${charDef.name} can play ${def.name} (targetKind=${attempt.targetKind})`);
-            actions.push({
-              action: {
-                type: 'cancel-influence',
-                player: actor,
-                cardInstanceId: handCard.instanceId,
-                characterId: charId,
-              },
-              viable: true,
-            });
+            actions.push(viableAction({
+              type: 'cancel-influence',
+              player: actor,
+              cardInstanceId: handCard.instanceId,
+              characterId: charId,
+            }));
           }
         }
       }
@@ -712,7 +694,7 @@ export function factionInfluenceRollActions(
   const { factionInstanceId, factionDefinitionId, influencingCharacterId } = top.kind;
   const action = computeFactionInfluenceRollAction(state, playerId, factionInstanceId, factionDefinitionId, influencingCharacterId);
   if (!action) return [];
-  return [{ action, viable: true }];
+  return [viableAction(action)];
 }
 
 /**
@@ -781,14 +763,11 @@ export function diceCheckActions(
 
   logDetail(`Pending dice-check "${kind.label}": need 2d6 ${cmp} ${need} (threshold ${kind.threshold}, modifiers${modText || ' 0'})`);
 
-  return [{
-    action: {
-      type: 'resolve-dice-check' as const,
-      player: playerId,
-      explanation: `${kind.label}: roll${modText} must be ${cmp} ${kind.threshold} (need roll ${cmp} ${need})`,
-    },
-    viable: true,
-  }];
+  return [viableAction({
+    type: 'resolve-dice-check',
+    player: playerId,
+    explanation: `${kind.label}: roll${modText} must be ${cmp} ${kind.threshold} (need roll ${cmp} ${need})`,
+  })];
 }
 
 /**
@@ -816,17 +795,14 @@ export function flateryAttemptRollActions(
     // the chain is in 'resolving' mode and offers no actions of its own
     // (same failure mode as the faction-influence-roll emitter above).
     logDetail(`Pending flattery-attempt vs "${creatureRace}": character no longer in play — the attempt fails automatically`);
-    return [{
-      action: {
-        type: 'flattery-attempt' as const,
-        player: playerId,
-        characterInstanceId,
-        // No 2d6 total can reach this: the attempt cannot be made at all.
-        need: 13,
-        explanation: `Flattery vs ${creatureRace}: the attempting character is no longer in play — the attempt fails`,
-      },
-      viable: true,
-    }];
+    return [viableAction({
+      type: 'flattery-attempt',
+      player: playerId,
+      characterInstanceId,
+      // No 2d6 total can reach this: the attempt cannot be made at all.
+      need: 13,
+      explanation: `Flattery vs ${creatureRace}: the attempting character is no longer in play — the attempt fails`,
+    })];
   }
 
   const charDef = defById(state, charInPlay.definitionId);
@@ -846,16 +822,13 @@ export function flateryAttemptRollActions(
 
   logDetail(`Pending flattery-attempt by ${charName} vs "${creatureRace}": ${parts.join(', ')}`);
 
-  return [{
-    action: {
-      type: 'flattery-attempt' as const,
-      player: playerId,
-      characterInstanceId,
-      need,
-      explanation: `${charName} flattery vs ${creatureRace}: ${parts.join(', ')}`,
-    },
-    viable: true,
-  }];
+  return [viableAction({
+    type: 'flattery-attempt',
+    player: playerId,
+    characterInstanceId,
+    need,
+    explanation: `${charName} flattery vs ${creatureRace}: ${parts.join(', ')}`,
+  })];
 }
 
 /**
@@ -881,17 +854,14 @@ export function riddlingAttemptRollActions(
     // no actions, which would deadlock the resolving chain (see the
     // flattery-attempt emitter above).
     logDetail(`Pending riddling-attempt vs "${creatureRace}": character no longer in play — the attempt fails automatically`);
-    return [{
-      action: {
-        type: 'riddling-attempt' as const,
-        player: playerId,
-        characterInstanceId,
-        // No 2d6 total can reach this: the attempt cannot be made at all.
-        need: 13,
-        explanation: `Riddling vs ${creatureRace}: the attempting character is no longer in play — the attempt fails`,
-      },
-      viable: true,
-    }];
+    return [viableAction({
+      type: 'riddling-attempt',
+      player: playerId,
+      characterInstanceId,
+      // No 2d6 total can reach this: the attempt cannot be made at all.
+      need: 13,
+      explanation: `Riddling vs ${creatureRace}: the attempting character is no longer in play — the attempt fails`,
+    })];
   }
 
   const charDef = defById(state, charInPlay.definitionId);
@@ -924,16 +894,13 @@ export function riddlingAttemptRollActions(
   // each card's own `when` condition (Wit: `pending.riddlingAttemptTargetsMe`).
   const reactivePlays = reactiveCorruptionCheckPlays(state, playerId, charInPlay);
 
-  return [{
-    action: {
-      type: 'riddling-attempt' as const,
-      player: playerId,
-      characterInstanceId,
-      need,
-      explanation: `${charName} riddling vs ${creatureRace}: threshold ${threshold}, bonus +${totalBonus} → need roll >= ${need}`,
-    },
-    viable: true,
-  }, ...reactivePlays];
+  return [viableAction({
+    type: 'riddling-attempt',
+    player: playerId,
+    characterInstanceId,
+    need,
+    explanation: `${charName} riddling vs ${creatureRace}: threshold ${threshold}, bonus +${totalBonus} → need roll >= ${need}`,
+  }), ...reactivePlays];
 }
 
 /**
@@ -959,17 +926,14 @@ export function burglaryAttemptRollActions(
     // no actions, which would deadlock the pending queue (see the
     // flattery-attempt emitter above).
     logDetail(`Pending burglary-attempt: character no longer in play — the attempt fails automatically`);
-    return [{
-      action: {
-        type: 'burglary-attempt' as const,
-        player: playerId,
-        characterInstanceId,
-        // No 2d6 total can reach this: the attempt cannot be made at all.
-        need: 13,
-        explanation: `Burglary: the attempting character is no longer in play — the attempt fails`,
-      },
-      viable: true,
-    }];
+    return [viableAction({
+      type: 'burglary-attempt',
+      player: playerId,
+      characterInstanceId,
+      // No 2d6 total can reach this: the attempt cannot be made at all.
+      need: 13,
+      explanation: `Burglary: the attempting character is no longer in play — the attempt fails`,
+    })];
   }
 
   const charDef = defById(state, charInPlay.definitionId);
@@ -990,16 +954,13 @@ export function burglaryAttemptRollActions(
   // window Wit uses for riddling rolls.
   const reactivePlays = reactiveCorruptionCheckPlays(state, playerId, charInPlay);
 
-  return [{
-    action: {
-      type: 'burglary-attempt' as const,
-      player: playerId,
-      characterInstanceId,
-      need,
-      explanation: `${charName} burglary: threshold ${threshold}, bonus +${bonus} → need roll >= ${need}`,
-    },
-    viable: true,
-  }, ...reactivePlays];
+  return [viableAction({
+    type: 'burglary-attempt',
+    player: playerId,
+    characterInstanceId,
+    need,
+    explanation: `${charName} burglary: threshold ${threshold}, bonus +${bonus} → need roll >= ${need}`,
+  }), ...reactivePlays];
 }
 
 /**
@@ -1042,15 +1003,12 @@ export function riddlingGuessActions(
     }
   }
 
-  return Array.from(names).sort().map(guessedCardName => ({
-    action: {
-      type: 'riddling-guess' as const,
-      player: playerId,
-      guessedCardName,
-      explanation: `Name "${guessedCardName}"`,
-    },
-    viable: true,
-  }));
+  return Array.from(names).sort().map(guessedCardName => (viableAction({
+    type: 'riddling-guess',
+    player: playerId,
+    guessedCardName,
+    explanation: `Name "${guessedCardName}"`,
+  })));
 }
 
 /**
@@ -1083,15 +1041,12 @@ export function swapNewSiteChoiceActions(
   const eligible = regionAdjacentSwapEligibleSites(state, hazardPlayer.siteDeck, destDef);
   return eligible.map(inst => {
     const siteDef = defById(state, inst.definitionId);
-    return {
-      action: {
-        type: 'swap-new-site-choice' as const,
-        player: playerId,
-        replacementSiteInstanceId: inst.instanceId,
-        explanation: `Replace "${destDef.name}" with "${siteDef?.name ?? '?'}"`,
-      },
-      viable: true,
-    };
+    return viableAction({
+      type: 'swap-new-site-choice',
+      player: playerId,
+      replacementSiteInstanceId: inst.instanceId,
+      explanation: `Replace "${destDef.name}" with "${siteDef?.name ?? '?'}"`,
+    });
   });
 }
 
@@ -1133,17 +1088,14 @@ export function goodwillAttemptRollActions(
         const itemDef = defById(state, item.definitionId);
         if (!itemDef || !isItemCard(itemDef) || itemDef.subtype !== itemSubtype) continue;
         logDetail(`Pending goodwill-attempt by ${charName}: offering to discard "${itemDef.name}" (${itemSubtype}) — ${explanation}`);
-        actions.push({
-          action: {
-            type: 'goodwill-attempt' as const,
-            player: playerId,
-            characterInstanceId,
-            itemInstanceId: item.instanceId,
-            need,
-            explanation: `${explanation} (discard ${itemDef.name})`,
-          },
-          viable: true,
-        });
+        actions.push(viableAction({
+          type: 'goodwill-attempt',
+          player: playerId,
+          characterInstanceId,
+          itemInstanceId: item.instanceId,
+          need,
+          explanation: `${explanation} (discard ${itemDef.name})`,
+        }));
       }
     }
     if (actions.length > 0) return actions;
@@ -1155,17 +1107,14 @@ export function goodwillAttemptRollActions(
   // Returning no actions would deadlock the pending queue outright (see the
   // flattery-attempt emitter above).
   logDetail(`Pending goodwill-attempt: no character/company/${itemSubtype} item available — the attempt fizzles`);
-  return [{
-    action: {
-      type: 'goodwill-attempt' as const,
-      player: playerId,
-      characterInstanceId,
-      // No 2d6 total can reach this: the attempt cannot be made at all.
-      need: 13,
-      explanation: `Goodwill attempt: no diplomat or ${itemSubtype} item available — the attempt fails`,
-    },
-    viable: true,
-  }];
+  return [viableAction({
+    type: 'goodwill-attempt',
+    player: playerId,
+    characterInstanceId,
+    // No 2d6 total can reach this: the attempt cannot be made at all.
+    need: 13,
+    explanation: `Goodwill attempt: no diplomat or ${itemSubtype} item available — the attempt fails`,
+  })];
 }
 
 /**
@@ -1192,16 +1141,13 @@ export function seizedByTerrorRollActions(
     // resolving chain (see the flattery-attempt emitter above).
     const goneHazardName = defById(state, hazardDefinitionId)?.name ?? '?';
     logDetail(`Pending seized-by-terror-roll (${goneHazardName}): target character no longer in play — no effect`);
-    return [{
-      action: {
-        type: 'seized-by-terror-roll' as const,
-        player: playerId,
-        targetCharacterId,
-        need: 0,
-        explanation: `${goneHazardName}: the target character is no longer in play — no effect`,
-      },
-      viable: true,
-    }];
+    return [viableAction({
+      type: 'seized-by-terror-roll',
+      player: playerId,
+      targetCharacterId,
+      need: 0,
+      explanation: `${goneHazardName}: the target character is no longer in play — no effect`,
+    })];
   }
 
   const charDef = defById(state, charInPlay.definitionId);
@@ -1213,16 +1159,13 @@ export function seizedByTerrorRollActions(
   const need = threshold - mind;
   logDetail(`Pending seized-by-terror-roll for ${charName} (${hazardName}): need 2d6 >= ${need} (threshold ${threshold}, mind ${mind})`);
 
-  return [{
-    action: {
-      type: 'seized-by-terror-roll' as const,
-      player: playerId,
-      targetCharacterId,
-      need,
-      explanation: `${charName} resists ${hazardName}: need roll >= ${need} (threshold ${threshold}, mind ${mind})`,
-    },
-    viable: true,
-  }];
+  return [viableAction({
+    type: 'seized-by-terror-roll',
+    player: playerId,
+    targetCharacterId,
+    need,
+    explanation: `${charName} resists ${hazardName}: need roll >= ${need} (threshold ${threshold}, mind ${mind})`,
+  })];
 }
 
 /**
@@ -1253,16 +1196,13 @@ export function companyTapRollActions(
     // still queued (see the flattery-attempt emitter above).
     const goneHazardName = defById(state, top.kind.hazardDefinitionId)?.name ?? '?';
     logDetail(`Pending company-tap-roll (${goneHazardName}): character no longer in play — skipping their roll`);
-    return [{
-      action: {
-        type: 'company-tap-roll' as const,
-        player: playerId,
-        targetCharacterId: next.characterId,
-        modifier: next.modifier,
-        explanation: `${goneHazardName}: the character is no longer in play — their roll is skipped`,
-      },
-      viable: true,
-    }];
+    return [viableAction({
+      type: 'company-tap-roll',
+      player: playerId,
+      targetCharacterId: next.characterId,
+      modifier: next.modifier,
+      explanation: `${goneHazardName}: the character is no longer in play — their roll is skipped`,
+    })];
   }
 
   const charDef = defById(state, charInPlay.definitionId);
@@ -1276,16 +1216,13 @@ export function companyTapRollActions(
   const modifierText = next.modifier !== 0 ? ` ${formatSignedNumber(next.modifier)}` : '';
   logDetail(`Pending company-tap-roll for ${charName} (${hazardName}): taps if 2d6${modifierText} > mind ${mind}`);
 
-  return [{
-    action: {
-      type: 'company-tap-roll' as const,
-      player: playerId,
-      targetCharacterId: next.characterId,
-      modifier: next.modifier,
-      explanation: `${charName} vs ${hazardName}: taps if roll${modifierText} > mind ${mind}`,
-    },
-    viable: true,
-  }];
+  return [viableAction({
+    type: 'company-tap-roll',
+    player: playerId,
+    targetCharacterId: next.characterId,
+    modifier: next.modifier,
+    explanation: `${charName} vs ${hazardName}: taps if roll${modifierText} > mind ${mind}`,
+  })];
 }
 
 /**
@@ -1312,7 +1249,7 @@ export function opposedRollActions(
     // pass so the stale resolution can be dismissed; returning no action at
     // all would deadlock the game on the unresolvable resolution.
     logDetail(`Pending opposed-roll: roller ${rolling as string} is no longer in play — offering pass to abandon the contest`);
-    return [{ action: { type: 'pass', player: playerId }, viable: true }];
+    return [passAction(playerId)];
   }
 
   const sourceName = defById(state, kind.sourceDefinitionId)?.name ?? '?';
@@ -1326,10 +1263,7 @@ export function opposedRollActions(
 
   logDetail(`Pending opposed-roll (${sourceName}): ${rollerName} rolls 2d6 + ${kind.addStat} ${stat}`);
 
-  return [{
-    action: { type: 'opposed-roll' as const, player: playerId, characterId: rolling, explanation },
-    viable: true,
-  }];
+  return [viableAction({ type: 'opposed-roll', player: playerId, characterId: rolling, explanation })];
 }
 
 /**
@@ -1402,32 +1336,26 @@ export function goldRingTestActions(
       const categories = table ? eligibleRingCategories(table.table, rollTotal) : [];
       const categoryNote = categories.length > 0 ? categories.join(', ') : 'nothing';
       logDetail(`  total ${rollTotal} → ${categoryNote}`);
-      return {
-        action: {
-          type: 'choose-gold-ring-test-roll' as const,
-          player: playerId,
-          goldRingInstanceId,
-          rollTotal,
-          explanation: `${ringName} tests as ${categoryNote} on a ${rollTotal}`,
-        },
-        viable: true,
-      };
+      return viableAction({
+        type: 'choose-gold-ring-test-roll',
+        player: playerId,
+        goldRingInstanceId,
+        rollTotal,
+        explanation: `${ringName} tests as ${categoryNote} on a ${rollTotal}`,
+      });
     });
   }
 
   const rollNote = rollCount > 1 ? ` (roll ${rolledTotals.length + 1} of ${rollCount})` : '';
   logDetail(`Pending gold-ring-test for ${ringName}: roll 2d6 ${formatSignedNumber(rollModifier)}${rollNote}`);
 
-  return [{
-    action: {
-      type: 'gold-ring-test-roll' as const,
-      player: playerId,
-      goldRingInstanceId,
-      rollModifier,
-      explanation: `Gold-ring auto-test for ${ringName}: 2d6 ${formatSignedNumber(rollModifier)}${rollNote}`,
-    },
-    viable: true,
-  }];
+  return [viableAction({
+    type: 'gold-ring-test-roll',
+    player: playerId,
+    goldRingInstanceId,
+    rollModifier,
+    explanation: `Gold-ring auto-test for ${ringName}: 2d6 ${formatSignedNumber(rollModifier)}${rollNote}`,
+  })];
 }
 
 /**
@@ -1461,15 +1389,12 @@ export function wizardSearchOnStoreActions(
   for (const defId of deckWizardDefIds) {
     const def = state.cardPool[defId as CardDefinitionId];
     logDetail(`Wizard-search: found ${def?.name ?? defId} in play deck`);
-    actions.push({
-      action: {
-        type: 'play-wizard-from-search' as const,
-        player: playerId,
-        wizardDefinitionId: defId as import('../../index.js').CardDefinitionId,
-        source: 'play-deck' as const,
-      },
-      viable: true,
-    });
+    actions.push(viableAction({
+      type: 'play-wizard-from-search',
+      player: playerId,
+      wizardDefinitionId: defId as import('../../index.js').CardDefinitionId,
+      source: 'play-deck' as const,
+    }));
   }
 
   // Gather wizard instances from the discard pile
@@ -1477,23 +1402,17 @@ export function wizardSearchOnStoreActions(
     const def = defById(state, card.definitionId);
     if (def && isCharacterCard(def) && isAvatarCharacter(def)) {
       logDetail(`Wizard-search: found ${def.name} in discard pile`);
-      actions.push({
-        action: {
-          type: 'play-wizard-from-search' as const,
-          player: playerId,
-          wizardDefinitionId: card.definitionId,
-          source: 'discard-pile' as const,
-        },
-        viable: true,
-      });
+      actions.push(viableAction({
+        type: 'play-wizard-from-search',
+        player: playerId,
+        wizardDefinitionId: card.definitionId,
+        source: 'discard-pile' as const,
+      }));
     }
   }
 
   // Always emit skip option
-  actions.push({
-    action: { type: 'skip-wizard-search' as const, player: playerId },
-    viable: true,
-  });
+  actions.push(viableAction({ type: 'skip-wizard-search', player: playerId }));
 
   return actions;
 }
@@ -1730,19 +1649,16 @@ function corruptionCheckEntryActions(
   if (totalModifier !== 0) parts.push(`modifier ${formatSignedNumber(totalModifier)}`);
   logDetail(`Pending corruption check for ${charName} (${reason}: CP ${cp}, modifier ${formatSignedNumber(totalModifier)}, ${possessions.length} possession(s))`);
 
-  const rollAction: EvaluatedAction = {
-    action: {
-      type: 'corruption-check',
-      player: playerId,
-      characterId,
-      corruptionPoints: cp,
-      corruptionModifier: totalModifier,
-      possessions,
-      need: ccNeed,
-      explanation: `${reason}: need roll > ${cp - totalModifier} (${parts.join(', ')})`,
-    },
-    viable: true,
-  };
+  const rollAction: EvaluatedAction = viableAction({
+    type: 'corruption-check',
+    player: playerId,
+    characterId,
+    corruptionPoints: cp,
+    corruptionModifier: totalModifier,
+    possessions,
+    need: ccNeed,
+    explanation: `${reason}: need roll > ${cp - totalModifier} (${parts.join(', ')})`,
+  });
 
   // Scan the actor's hand for reactive short-event plays whose DSL
   // declares itself relevant to this corruption check. Halfling Strength's
@@ -1785,15 +1701,12 @@ function corruptionCheckEntryActions(
         const supporter = player.characters[cid];
         if (!supporter || supporter.status !== CardStatus.Untapped) continue;
         logDetail(`Support available: ${defNamesOf(state, [supporter])[0] ?? (cid as string)} can tap for +1 to ${charName}'s corruption check`);
-        supportActions.push({
-          action: {
-            type: 'support-corruption-check',
-            player: playerId,
-            supportingCharacterId: cid,
-            targetCharacterId: characterId,
-          },
-          viable: true,
-        });
+        supportActions.push(viableAction({
+          type: 'support-corruption-check',
+          player: playerId,
+          supportingCharacterId: cid,
+          targetCharacterId: characterId,
+        }));
       }
     }
   }
@@ -1808,15 +1721,12 @@ function corruptionCheckEntryActions(
     const boostEffect = findCardEffect(itemDef, 'corruption-check-boost');
     if (!boostEffect) continue;
     logDetail(`Support available: ${itemDef?.name ?? (item.definitionId as string)} can tap for a bonus to ${charName}'s corruption check`);
-    supportActions.push({
-      action: {
-        type: 'support-corruption-check',
-        player: playerId,
-        supportingItemInstanceId: item.instanceId,
-        targetCharacterId: characterId,
-      },
-      viable: true,
-    });
+    supportActions.push(viableAction({
+      type: 'support-corruption-check',
+      player: playerId,
+      supportingItemInstanceId: item.instanceId,
+      targetCharacterId: characterId,
+    }));
   }
 
   return [rollAction, ...reactivePlays, ...modifierGrants, ...autoPassGrants, ...supportActions];
@@ -1942,34 +1852,28 @@ export function reactiveCorruptionCheckPlays(
             if (mateId === item.holderId) continue;
             if (!player.characters[mateId]) continue;
             logDetail(`Reactive corruption-check play available: ${shortDef.name} option "${opt.id}" transferring ${itemDef.name} from ${item.holderId as string} to ${mateId as string}`);
-            actions.push({
-              action: {
-                type: 'play-short-event',
-                player: playerId,
-                cardInstanceId: handCard.instanceId,
-                targetCharacterId: targetChar.instanceId,
-                optionId: opt.id,
-                transferItemInstanceId: item.instanceId,
-                transferToCharacterId: mateId,
-              },
-              viable: true,
-            });
+            actions.push(viableAction({
+              type: 'play-short-event',
+              player: playerId,
+              cardInstanceId: handCard.instanceId,
+              targetCharacterId: targetChar.instanceId,
+              optionId: opt.id,
+              transferItemInstanceId: item.instanceId,
+              transferToCharacterId: mateId,
+            }));
           }
         }
         continue;
       }
 
       logDetail(`Reactive corruption-check play available: ${shortDef.name} option "${opt.id}" on ${targetChar.instanceId as string}`);
-      actions.push({
-        action: {
-          type: 'play-short-event',
-          player: playerId,
-          cardInstanceId: handCard.instanceId,
-          targetCharacterId: targetChar.instanceId,
-          optionId: opt.id,
-        },
-        viable: true,
-      });
+      actions.push(viableAction({
+        type: 'play-short-event',
+        player: playerId,
+        cardInstanceId: handCard.instanceId,
+        targetCharacterId: targetChar.instanceId,
+        optionId: opt.id,
+      }));
     }
   }
 
@@ -2989,7 +2893,7 @@ export function selectCardBearerActions(
     // actions would deadlock the game outright: this resolution heads the
     // queue and nothing else can act until it is consumed.
     logDetail(`select-card-bearer: company ${companyId as string} no longer exists — only the decline (pass) is offered`);
-    return [{ action: { type: 'pass', player: actor }, viable: true }];
+    return [passAction(actor)];
   }
 
   const cardDefId = resolveInstanceId(state, cardInstanceId);
@@ -3029,15 +2933,12 @@ export function selectCardBearerActions(
       }
     }
     logDetail(`select-card-bearer: offering ${charId as string} as bearer for "${cardLabel}"`);
-    actions.push({
-      action: {
-        type: 'select-card-bearer',
-        player: actor,
-        cardInstanceId,
-        characterId: charId,
-      },
-      viable: true,
-    });
+    actions.push(viableAction({
+      type: 'select-card-bearer',
+      player: actor,
+      cardInstanceId,
+      characterId: charId,
+    }));
   }
 
   // Offer a pass so the player can decline and discard the card ("you may
@@ -3051,7 +2952,7 @@ export function selectCardBearerActions(
   if (keepMandatory && actions.length > 0) {
     logDetail(`select-card-bearer: "${cardLabel}" keep is mandatory — no decline offered (${actions.length} eligible bearer(s))`);
   } else {
-    actions.push({ action: { type: 'pass', player: actor }, viable: true });
+    actions.push(passAction(actor));
   }
 
   return actions;
@@ -3080,14 +2981,11 @@ export function discardOneCompanyItemActions(
 ): EvaluatedAction[] {
   if (top.kind.type !== 'discard-one-company-item') return [];
 
-  const actions: EvaluatedAction[] = eligibleCompanyDiscardItems(state, top.kind).map(instanceId => ({
-    action: {
-      type: 'discard-item-from-company' as const,
-      player: actor,
-      itemInstanceId: instanceId,
-    },
-    viable: true,
-  }));
+  const actions: EvaluatedAction[] = eligibleCompanyDiscardItems(state, top.kind).map(instanceId => (viableAction({
+    type: 'discard-item-from-company',
+    player: actor,
+    itemInstanceId: instanceId,
+  })));
 
   if (actions.length === 0) {
     // The forced discard is unsatisfiable: the company is gone (every member
@@ -3099,7 +2997,7 @@ export function discardOneCompanyItemActions(
     // nothing else can act until it is consumed — so offer a pass instead.
     // The reducer accepts that pass only while no eligible item exists.
     logDetail('discard-one-company-item: no eligible item in the company — only pass is offered');
-    actions.push({ action: { type: 'pass', player: actor }, viable: true });
+    actions.push(passAction(actor));
   }
 
   return actions;
@@ -3182,15 +3080,12 @@ export function itemOrWoundChoiceActions(
     type: 'discard-one-company-item',
     companyId,
     itemFilter,
-  }).map(itemInstanceId => ({
-    action: {
-      type: 'choose-item-or-wound' as const,
-      player: actor,
-      choice: 'discard-item' as const,
-      itemInstanceId,
-    },
-    viable: true,
-  }));
+  }).map(itemInstanceId => (viableAction({
+    type: 'choose-item-or-wound',
+    player: actor,
+    choice: 'discard-item' as const,
+    itemInstanceId,
+  })));
 
   const defPlayer = state.players.find(p => p.companies.some(co => co.id === companyId));
   const company = defPlayer ? companyById(defPlayer.companies, companyId) : undefined;
@@ -3199,21 +3094,18 @@ export function itemOrWoundChoiceActions(
       const ch = defPlayer.characters[charId];
       if (!ch || ch.status === CardStatus.Inverted) continue;
       logDetail(`item-or-wound-choice: offering to wound ${cardName(state, ch.definitionId)}`);
-      actions.push({
-        action: {
-          type: 'choose-item-or-wound' as const,
-          player: actor,
-          choice: 'wound-character' as const,
-          characterInstanceId: charId,
-        },
-        viable: true,
-      });
+      actions.push(viableAction({
+        type: 'choose-item-or-wound',
+        player: actor,
+        choice: 'wound-character' as const,
+        characterInstanceId: charId,
+      }));
     }
   }
 
   if (actions.length === 0) {
     logDetail('item-or-wound-choice: no eligible item or unwounded character — only pass is offered');
-    actions.push({ action: { type: 'pass', player: actor }, viable: true });
+    actions.push(passAction(actor));
   }
 
   return actions;
@@ -3252,16 +3144,13 @@ export function discardSubstituteOfferActions(
         const doomedDef = defById(state, item.definitionId);
         if (!substituteCovers(substitute, doomedDef)) continue;
         logDetail(`discard-substitute-offer: ${substitute.name} may be discarded instead of ${doomedDef?.name ?? (item.definitionId as string)}`);
-        actions.push({
-          action: { type: 'use-discard-substitute' as const, player: actor, itemInstanceId: item.instanceId },
-          viable: true,
-        });
+        actions.push(viableAction({ type: 'use-discard-substitute', player: actor, itemInstanceId: item.instanceId }));
       }
     }
   }
 
   // Declining is always available — the substitution is a "may".
-  actions.push({ action: { type: 'use-discard-substitute' as const, player: actor }, viable: true });
+  actions.push(viableAction({ type: 'use-discard-substitute', player: actor }));
   return actions;
 }
 
@@ -3292,14 +3181,11 @@ export function forceDiscardCardActions(
       const cardDef = defById(state, c.definitionId);
       const cardName = cardDef?.name ?? (c.instanceId as string);
       logDetail(`force-discard-card: offering hand card "${cardName}" (${c.instanceId as string}) — ${remaining} left to discard`);
-      actions.push({
-        action: {
-          type: 'force-discard-card' as const,
-          player: actor,
-          cardInstanceId: c.instanceId,
-        },
-        viable: true,
-      });
+      actions.push(viableAction({
+        type: 'force-discard-card',
+        player: actor,
+        cardInstanceId: c.instanceId,
+      }));
     }
     return actions;
   }
@@ -3309,14 +3195,11 @@ export function forceDiscardCardActions(
     const cardDef = defId ? defById(state, defId) : undefined;
     const cardName = cardDef?.name ?? (instanceId as string);
     logDetail(`force-discard-card: offering candidate "${cardName}" (${instanceId as string})`);
-    actions.push({
-      action: {
-        type: 'force-discard-card' as const,
-        player: actor,
-        cardInstanceId: instanceId,
-      },
-      viable: true,
-    });
+    actions.push(viableAction({
+      type: 'force-discard-card',
+      player: actor,
+      cardInstanceId: instanceId,
+    }));
   }
   return actions;
 }
@@ -3382,7 +3265,7 @@ export function removeCorruptionOfferActions(
   if (!owner || owner.id !== actor || !char) return [];
 
   const actions: EvaluatedAction[] = [
-    { action: { type: 'remove-corruption-offer', player: actor }, viable: true },
+    viableAction({ type: 'remove-corruption-offer', player: actor }),
   ];
 
   for (const hazard of char.hazards) {
@@ -3394,10 +3277,7 @@ export function removeCorruptionOfferActions(
     if (!isCorruption) continue;
     const name = hazardDef?.name ?? (hazard.instanceId as string);
     logDetail(`remove-corruption-offer: offering removal of "${name}" from ${characterId as string}`);
-    actions.push({
-      action: { type: 'remove-corruption-offer', player: actor, corruptionInstanceId: hazard.instanceId },
-      viable: true,
-    });
+    actions.push(viableAction({ type: 'remove-corruption-offer', player: actor, corruptionInstanceId: hazard.instanceId }));
   }
   return actions;
 }
@@ -3440,16 +3320,13 @@ export function eventMaintenanceActions(
   if (remainingToPay === stageCount) {
     const paymentType = stage === 'upkeep' ? 'discard-self' as const : 'decline' as const;
     logDetail(`event-maintenance (${stage}): offering ${paymentType} to ${actor as string}`);
-    actions.push({
-      action: {
-        type: 'pay-event-maintenance' as const,
-        player: actor,
-        paymentType,
-        cardInstanceId: sourceInstanceId,
-        sourceInstanceId,
-      },
-      viable: true,
-    });
+    actions.push(viableAction({
+      type: 'pay-event-maintenance',
+      player: actor,
+      paymentType,
+      cardInstanceId: sourceInstanceId,
+      sourceInstanceId,
+    }));
   }
 
   // Offer each matching hand card as a payment towards this stage.
@@ -3464,16 +3341,13 @@ export function eventMaintenanceActions(
           `event-maintenance (${stage}): offering hand card ${handCard.definitionId as string} as payment `
           + `(${remainingToPay} of ${stageCount} still due)`,
         );
-        actions.push({
-          action: {
-            type: 'pay-event-maintenance' as const,
-            player: actor,
-            paymentType: 'discard-from-hand' as const,
-            cardInstanceId: handCard.instanceId,
-            sourceInstanceId,
-          },
-          viable: true,
-        });
+        actions.push(viableAction({
+          type: 'pay-event-maintenance',
+          player: actor,
+          paymentType: 'discard-from-hand' as const,
+          cardInstanceId: handCard.instanceId,
+          sourceInstanceId,
+        }));
       }
     }
   }
@@ -3516,7 +3390,7 @@ export function ringPlayOfferActions(
   if (top.kind.type !== 'ring-play-offer') return [];
 
   const { eligibleCategories } = top.kind;
-  const actions: EvaluatedAction[] = [{ action: { type: 'pass', player: actor }, viable: true }];
+  const actions: EvaluatedAction[] = [passAction(actor)];
 
   const player = playerById(state, actor);
   if (!player) return actions;
@@ -3554,14 +3428,11 @@ export function ringPlayOfferActions(
       }
     }
     logDetail(`ring-play-offer: offering ${def.name} (${card.instanceId as string}) — category ${category}`);
-    actions.push({
-      action: {
-        type: 'play-ring-after-test' as const,
-        player: actor,
-        ringInstanceId: card.instanceId,
-      },
-      viable: true,
-    });
+    actions.push(viableAction({
+      type: 'play-ring-after-test',
+      player: actor,
+      ringInstanceId: card.instanceId,
+    }));
   }
 
   // ring-test-search: also offer cards from play deck and discard pile for
@@ -3598,15 +3469,12 @@ export function ringPlayOfferActions(
           }
         }
         logDetail(`ring-play-offer: offering ${def.name} (${card.instanceId as string}) from ${source} — category ${category} (ring-test-search)`);
-        actions.push({
-          action: {
-            type: 'play-ring-after-test' as const,
-            player: actor,
-            ringInstanceId: card.instanceId,
-            source,
-          },
-          viable: true,
-        });
+        actions.push(viableAction({
+          type: 'play-ring-after-test',
+          player: actor,
+          ringInstanceId: card.instanceId,
+          source,
+        }));
       }
     }
   }
@@ -3642,15 +3510,12 @@ export function ringPlayOfferActions(
       }
     }
     logDetail(`ring-play-offer: offering ${def.name} (${card.instanceId as string}) from set-aside cache — category ${category}`);
-    actions.push({
-      action: {
-        type: 'play-ring-after-test' as const,
-        player: actor,
-        ringInstanceId: card.instanceId,
-        source: 'set-aside' as const,
-      },
-      viable: true,
-    });
+    actions.push(viableAction({
+      type: 'play-ring-after-test',
+      player: actor,
+      ringInstanceId: card.instanceId,
+      source: 'set-aside' as const,
+    }));
   }
 
   return actions;
@@ -3670,7 +3535,7 @@ export function dragonAmbushOfferActions(
   if (top.kind.type !== 'dragon-ambush-offer') return [];
 
   const { creatureFilter } = top.kind;
-  const actions: EvaluatedAction[] = [{ action: { type: 'pass', player: actor }, viable: true }];
+  const actions: EvaluatedAction[] = [passAction(actor)];
 
   const player = playerById(state, actor);
   if (!player) return actions;
@@ -3680,14 +3545,11 @@ export function dragonAmbushOfferActions(
     if (!def || def.cardType !== 'hazard-creature') continue;
     if (creatureFilter && !matchesCondition(creatureFilter, def as unknown as Record<string, unknown>)) continue;
     logDetail(`dragon-ambush-offer: offering ${def.name} (${card.instanceId as string})`);
-    actions.push({
-      action: {
-        type: 'play-dragon-ambush-creature',
-        player: actor,
-        cardInstanceId: card.instanceId,
-      },
-      viable: true,
-    });
+    actions.push(viableAction({
+      type: 'play-dragon-ambush-creature',
+      player: actor,
+      cardInstanceId: card.instanceId,
+    }));
   }
 
   return actions;
@@ -3707,7 +3569,7 @@ export function itemPlacementOfferActions(
   if (top.kind.type !== 'item-placement-offer') return [];
   const { filter, companyId } = top.kind;
 
-  const actions: EvaluatedAction[] = [{ action: { type: 'pass', player: actor }, viable: true }];
+  const actions: EvaluatedAction[] = [passAction(actor)];
 
   const player = playerById(state, actor);
   if (!player) return actions;
@@ -3730,10 +3592,7 @@ export function itemPlacementOfferActions(
     for (const itemInstId of itemIds) {
       for (const ch of recipients) {
         logDetail(`item-placement-offer: offering ${nameOf(itemInstId)} onto ${ch.instanceId as string} (taps)`);
-        actions.push({
-          action: { type: 'play-item-placement-offer' as const, player: actor, cardInstanceId: itemInstId, characterId: ch.instanceId },
-          viable: true,
-        });
+        actions.push(viableAction({ type: 'play-item-placement-offer', player: actor, cardInstanceId: itemInstId, characterId: ch.instanceId }));
       }
     }
     return actions;
@@ -3741,10 +3600,7 @@ export function itemPlacementOfferActions(
 
   for (const itemInstId of itemIds) {
     logDetail(`item-placement-offer: offering ${nameOf(itemInstId)} onto ${top.kind.characterInstanceId as string}`);
-    actions.push({
-      action: { type: 'play-item-placement-offer' as const, player: actor, cardInstanceId: itemInstId },
-      viable: true,
-    });
+    actions.push(viableAction({ type: 'play-item-placement-offer', player: actor, cardInstanceId: itemInstId }));
   }
 
   return actions;
@@ -3764,7 +3620,7 @@ export function namedCardPlayOfferActions(
   if (top.kind.type !== 'named-card-play-offer') return [];
   const { cardName: offerCardName, companyId } = top.kind;
 
-  const actions: EvaluatedAction[] = [{ action: { type: 'pass', player: actor }, viable: true }];
+  const actions: EvaluatedAction[] = [passAction(actor)];
 
   const player = playerById(state, actor);
   if (!player) return actions;
@@ -3789,15 +3645,12 @@ export function namedCardPlayOfferActions(
       const charData = player.characters[charId];
       if (!charData) continue;
       logDetail(`named-card-play-offer: offering ${offerCardName} onto ${defById(state, charData.definitionId)?.name ?? (charId as string)}`);
-      actions.push({
-        action: {
-          type: 'play-named-card-offer' as const,
-          player: actor,
-          cardInstanceId: card.instanceId,
-          targetCharacterId: charId,
-        },
-        viable: true,
-      });
+      actions.push(viableAction({
+        type: 'play-named-card-offer',
+        player: actor,
+        cardInstanceId: card.instanceId,
+        targetCharacterId: charId,
+      }));
     }
   }
 
@@ -3882,20 +3735,17 @@ export function tapOneCharacterActions(
     const ch = ownerPlayer?.characters[charId];
     const charName = (ch ? defById(state, ch.definitionId)?.name : undefined) ?? (charId as string);
     logDetail(`tap-one-character: offering ${charName} to tap`);
-    actions.push({
-      action: {
-        type: 'tap-character-by-effect' as const,
-        player: actor,
-        characterInstanceId: charId,
-      },
-      viable: true,
-    });
+    actions.push(viableAction({
+      type: 'tap-character-by-effect',
+      player: actor,
+      characterInstanceId: charId,
+    }));
   }
 
   // pass is only legal when no eligible untapped character exists — the tap
   // is mandatory ("must tap one untapped character if available")
   if (actions.length === 0) {
-    actions.push({ action: { type: 'pass' as const, player: actor }, viable: true });
+    actions.push(passAction(actor));
   }
 
   return actions;
@@ -3980,18 +3830,15 @@ export function havenRestoreCharacterActions(
     }
     const verb = ch.status === CardStatus.Tapped ? 'untap' : 'heal';
     logDetail(`haven-restore-character: offering to ${verb} ${charName}`);
-    actions.push({
-      action: {
-        type: 'restore-character-by-effect' as const,
-        player: actor,
-        characterInstanceId: ch.instanceId,
-      },
-      viable: true,
-    });
+    actions.push(viableAction({
+      type: 'restore-character-by-effect',
+      player: actor,
+      characterInstanceId: ch.instanceId,
+    }));
   }
 
   // "may choose" — pass is always available.
-  actions.push({ action: { type: 'pass' as const, player: actor }, viable: true });
+  actions.push(passAction(actor));
 
   return actions;
 }
@@ -4025,18 +3872,15 @@ export function untapCompanyCharactersActions(
       continue;
     }
     logDetail(`untap-company-characters: offering to untap ${charName} (${remaining} untap(s) left)`);
-    actions.push({
-      action: {
-        type: 'restore-character-by-effect' as const,
-        player: actor,
-        characterInstanceId: ch.instanceId,
-      },
-      viable: true,
-    });
+    actions.push(viableAction({
+      type: 'restore-character-by-effect',
+      player: actor,
+      characterInstanceId: ch.instanceId,
+    }));
   }
 
   // "may untap" — pass is always available.
-  actions.push({ action: { type: 'pass' as const, player: actor }, viable: true });
+  actions.push(passAction(actor));
   return actions;
 }
 
@@ -4063,14 +3907,11 @@ export function leftBehindRejoinActions(
   if (company && origin && company.currentSite && origin.currentSite
     && company.currentSite.instanceId === origin.currentSite.instanceId) {
     logDetail(`left-behind-rejoin: offering to rejoin ${companyId as string} into ${originCompanyId as string}`);
-    actions.push({
-      action: { type: 'left-behind-rejoin' as const, player: actor, companyId },
-      viable: true,
-    });
+    actions.push(viableAction({ type: 'left-behind-rejoin', player: actor, companyId }));
   }
 
   // "may rejoin" — pass is always available (keeps the company separate).
-  actions.push({ action: { type: 'pass' as const, player: actor }, viable: true });
+  actions.push(passAction(actor));
 
   return actions;
 }
@@ -4092,12 +3933,9 @@ export function handDiscardRecycleOfferActions(
   const ownerPlayer = state.players.find(p => p.id === actor);
   const actions: EvaluatedAction[] = [];
   if (ownerPlayer && ownerPlayer.discardPile.some(c => c.instanceId === instanceId)) {
-    actions.push({
-      action: { type: 'recycle-hand-discard' as const, player: actor, cardInstanceId: instanceId },
-      viable: true,
-    });
+    actions.push(viableAction({ type: 'recycle-hand-discard', player: actor, cardInstanceId: instanceId }));
   }
-  actions.push({ action: { type: 'pass' as const, player: actor }, viable: true });
+  actions.push(passAction(actor));
 
   return actions;
 }
@@ -4126,14 +3964,11 @@ export function arrangeDeckTopActions(
     if (chosen.has(c.instanceId)) continue;
     const name = cardName(state, c.definitionId);
     logDetail(`arrange-deck-top: offering to place "${name}" next (position ${orderedInstanceIds.length + 1}/${count})`);
-    actions.push({
-      action: {
-        type: 'arrange-deck-top-card' as const,
-        player: actor,
-        cardInstanceId: c.instanceId,
-      },
-      viable: true,
-    });
+    actions.push(viableAction({
+      type: 'arrange-deck-top-card',
+      player: actor,
+      cardInstanceId: c.instanceId,
+    }));
   }
   return actions;
 }
@@ -4161,15 +3996,12 @@ export function rearrangeDefenderDeckActions(
     const name = card ? cardName(state, card.definitionId) : (instanceId as string);
     for (const destination of ['top', 'bottom'] as const) {
       logDetail(`rearrange-defender-deck: offering to place "${name}" on the ${destination}`);
-      actions.push({
-        action: {
-          type: 'rearrange-defender-deck-card' as const,
-          player: actor,
-          cardInstanceId: instanceId,
-          destination,
-        },
-        viable: true,
-      });
+      actions.push(viableAction({
+        type: 'rearrange-defender-deck-card',
+        player: actor,
+        cardInstanceId: instanceId,
+        destination,
+      }));
     }
   }
   return actions;
@@ -4199,14 +4031,11 @@ export function revealChooseToHandActions(
     const card = player.playDeck.find(c => c.instanceId === id)!;
     const name = cardName(state, card.definitionId);
     logDetail(`reveal-choose-to-hand: offering to take "${name}" into hand`);
-    actions.push({
-      action: {
-        type: 'choose-revealed-card' as const,
-        player: actor,
-        cardInstanceId: id,
-      },
-      viable: true,
-    });
+    actions.push(viableAction({
+      type: 'choose-revealed-card',
+      player: actor,
+      cardInstanceId: id,
+    }));
   }
   return actions;
 }
@@ -4236,17 +4065,14 @@ export function revealRemoveFromDiscardActions(
     const card = opponent.discardPile.find(c => c.instanceId === id)!;
     const name = cardName(state, card.definitionId);
     logDetail(`reveal-remove-from-discard: offering to remove "${name}" from play`);
-    actions.push({
-      action: {
-        type: 'remove-revealed-card' as const,
-        player: actor,
-        cardInstanceId: id,
-      },
-      viable: true,
-    });
+    actions.push(viableAction({
+      type: 'remove-revealed-card',
+      player: actor,
+      cardInstanceId: id,
+    }));
   }
   // "You may" — declining is always allowed.
-  actions.push({ action: { type: 'pass' as const, player: actor }, viable: true });
+  actions.push(passAction(actor));
   return actions;
 }
 
@@ -4280,10 +4106,7 @@ export function revealHazardsChoiceActions(
       if (revealedIds.includes(handCard.instanceId)) continue;
       const def = defById(state, handCard.definitionId);
       if (!def || (def.cardType !== 'hazard-creature' && def.cardType !== 'hazard-event')) continue;
-      actions.push({
-        action: { type: 'reveal-hazard-for-snake', player: actor, cardInstanceId: handCard.instanceId },
-        viable: true,
-      });
+      actions.push(viableAction({ type: 'reveal-hazard-for-snake', player: actor, cardInstanceId: handCard.instanceId }));
     }
 
     if (revealedIds.length === 0 && !top.kind.noAgentAlternative) {
@@ -4291,20 +4114,17 @@ export function revealHazardsChoiceActions(
         const ra = ea.action as RevealAgentAction;
         const agent = player.agents.find(a => a.id === ra.agentId);
         if (!agent || agent.character.status !== CardStatus.Untapped) continue;
-        actions.push({
-          action: {
-            type: 'tap-reveal-agent-for-snake',
-            player: actor,
-            agentId: ra.agentId,
-            ...(ra.homeSiteInstanceId ? { homeSiteInstanceId: ra.homeSiteInstanceId } : {}),
-          },
-          viable: true,
-        });
+        actions.push(viableAction({
+          type: 'tap-reveal-agent-for-snake',
+          player: actor,
+          agentId: ra.agentId,
+          ...(ra.homeSiteInstanceId ? { homeSiteInstanceId: ra.homeSiteInstanceId } : {}),
+        }));
       }
     }
   }
 
-  actions.push({ action: { type: 'pass', player: actor }, viable: true });
+  actions.push(passAction(actor));
   return actions;
 }
 
@@ -4330,10 +4150,7 @@ export function returnToHandMindThresholdActions(
   const actions: EvaluatedAction[] = [];
 
   for (const characterInstanceId of candidateInstanceIds) {
-    actions.push({
-      action: { type: 'select-return-to-hand-character', player: actor, characterInstanceId },
-      viable: true,
-    });
+    actions.push(viableAction({ type: 'select-return-to-hand-character', player: actor, characterInstanceId }));
   }
 
   const selectedMind = player
@@ -4345,7 +4162,7 @@ export function returnToHandMindThresholdActions(
     }, 0)
     : 0;
   if (selectedMind >= threshold) {
-    actions.push({ action: { type: 'pass', player: actor }, viable: true });
+    actions.push(passAction(actor));
   }
 
   return actions;
@@ -4381,7 +4198,7 @@ export function playOrDiscardFetchedItemActions(
     actions.push(...playActions);
   }
 
-  actions.push({ action: { type: 'discard-card', player: actor, cardInstanceId }, viable: true });
+  actions.push(viableAction({ type: 'discard-card', player: actor, cardInstanceId }));
   return actions;
 }
 
@@ -4407,10 +4224,7 @@ export function desireBellyChooseCardActions(
     if (!inDeck.has(id as string)) continue;
     const card = opponent.playDeck.find(c => c.instanceId === id)!;
     logDetail(`Desire All for Thy Belly: offering to show "${cardName(state, card.definitionId)}"`);
-    actions.push({
-      action: { type: 'desire-choose-shown-card' as const, player: actor, cardInstanceId: id },
-      viable: true,
-    });
+    actions.push(viableAction({ type: 'desire-choose-shown-card', player: actor, cardInstanceId: id }));
   }
   return actions;
 }
@@ -4429,14 +4243,8 @@ export function desireBellyChoosePenaltyActions(
   if (top.kind.type !== 'desire-belly-choose-penalty') return [];
   void state;
   return [
-    {
-      action: { type: 'desire-choose-penalty' as const, player: actor, penalty: 'remove-from-game' as const },
-      viable: true,
-    },
-    {
-      action: { type: 'desire-choose-penalty' as const, player: actor, penalty: 'reduce-hand-size' as const },
-      viable: true,
-    },
+    viableAction({ type: 'desire-choose-penalty', player: actor, penalty: 'remove-from-game' as const }),
+    viableAction({ type: 'desire-choose-penalty', player: actor, penalty: 'reduce-hand-size' as const }),
   ];
 }
 
@@ -4463,10 +4271,7 @@ export function revealDeckChooseAttackerActions(
     const definitionId = inDeck.get(id as string);
     if (!definitionId) continue;
     logDetail(`Long Dark Reach: offering to attack with "${cardName(state, definitionId)}"`);
-    actions.push({
-      action: { type: 'choose-long-dark-reach-attacker' as const, player: actor, cardInstanceId: id, definitionId },
-      viable: true,
-    });
+    actions.push(viableAction({ type: 'choose-long-dark-reach-attacker', player: actor, cardInstanceId: id, definitionId }));
   }
   return actions;
 }
@@ -4493,10 +4298,7 @@ export function greatSecretsChooseItemActions(
     if (!inDeck.has(id as string)) continue;
     const card = deckOwner.playDeck.find(c => c.instanceId === id)!;
     logDetail(`Great Secrets Buried There: offering to set aside "${cardName(state, card.definitionId)}"`);
-    actions.push({
-      action: { type: 'choose-set-aside-item' as const, player: actor, cardInstanceId: id },
-      viable: true,
-    });
+    actions.push(viableAction({ type: 'choose-set-aside-item', player: actor, cardInstanceId: id }));
   }
   return actions;
 }
@@ -4520,27 +4322,18 @@ export function tapOrRollChoiceActions(
   const character = state.players[ownerIndex].characters[characterInstanceId];
 
   const actions: EvaluatedAction[] = [
-    {
-      action: { type: 'choose-tap-or-roll' as const, player: actor, choice: 'tap-character' as const },
-      viable: true,
-    },
+    viableAction({ type: 'choose-tap-or-roll', player: actor, choice: 'tap-character' as const }),
   ];
   for (const ally of character.allies) {
     if (ally.status !== CardStatus.Untapped) continue;
-    actions.push({
-      action: {
-        type: 'choose-tap-or-roll' as const,
-        player: actor,
-        choice: 'tap-ally' as const,
-        allyInstanceId: ally.instanceId,
-      },
-      viable: true,
-    });
+    actions.push(viableAction({
+      type: 'choose-tap-or-roll',
+      player: actor,
+      choice: 'tap-ally' as const,
+      allyInstanceId: ally.instanceId,
+    }));
   }
-  actions.push({
-    action: { type: 'choose-tap-or-roll' as const, player: actor, choice: 'roll' as const },
-    viable: true,
-  });
+  actions.push(viableAction({ type: 'choose-tap-or-roll', player: actor, choice: 'roll' as const }));
   return actions;
 }
 
@@ -4566,20 +4359,17 @@ export function agentPlayManifestationActions(
       for (const charId of company.characters) {
         const ch = actorPlayer.characters[charId];
         if (!ch || ch.status !== CardStatus.Untapped) continue;
-        actions.push({
-          action: {
-            type: 'play-agent-manifestation' as const,
-            player: actor,
-            agentId,
-            characterId: ch.instanceId,
-            manifestationCardInstanceId: gollum.instanceId,
-          },
-          viable: true,
-        });
+        actions.push(viableAction({
+          type: 'play-agent-manifestation',
+          player: actor,
+          agentId,
+          characterId: ch.instanceId,
+          manifestationCardInstanceId: gollum.instanceId,
+        }));
       }
     }
   }
-  actions.push({ action: { type: 'pass' as const, player: actor }, viable: true });
+  actions.push(passAction(actor));
   return actions;
 }
 
@@ -4613,15 +4403,15 @@ export function choosePeekDeckActions(
   }
   if (deckChoice !== 'opponent' && !ownDeckCanceller && player.playDeck.length > 0) {
     logDetail(`choose-peek-deck: offering ${actor as string}'s own play deck (${player.playDeck.length} card(s))`);
-    actions.push({ action: { type: 'choose-peek-deck' as const, player: actor, deckOwner: 'self' }, viable: true });
+    actions.push(viableAction({ type: 'choose-peek-deck', player: actor, deckOwner: 'self' }));
   }
   if (deckChoice !== 'self' && opponent.playDeck.length > 0) {
     logDetail(`choose-peek-deck: offering ${opponent.id as string}'s play deck (${opponent.playDeck.length} card(s))`);
-    actions.push({ action: { type: 'choose-peek-deck' as const, player: actor, deckOwner: 'opponent' }, viable: true });
+    actions.push(viableAction({ type: 'choose-peek-deck', player: actor, deckOwner: 'opponent' }));
   }
   // The look is optional ("You may …"), and passing is also the escape hatch
   // if both decks emptied between the play and the choice.
-  actions.push({ action: { type: 'pass' as const, player: actor }, viable: true });
+  actions.push(passAction(actor));
   return actions;
 }
 
@@ -4644,16 +4434,16 @@ export function greatHuntSourceActions(
   // Only offer piles that actually have cards to reveal.
   if (opponent.playDeck.length > 0) {
     logDetail(`great-hunt-source: offering to reveal ${opponentId as string}'s play deck`);
-    actions.push({ action: { type: 'choose-great-hunt-source' as const, player: actor, source: 'deck' }, viable: true });
+    actions.push(viableAction({ type: 'choose-great-hunt-source', player: actor, source: 'deck' }));
   }
   if (opponent.discardPile.length > 0) {
     logDetail(`great-hunt-source: offering to reveal ${opponentId as string}'s discard pile`);
-    actions.push({ action: { type: 'choose-great-hunt-source' as const, player: actor, source: 'discard' }, viable: true });
+    actions.push(viableAction({ type: 'choose-great-hunt-source', player: actor, source: 'discard' }));
   }
   // If both piles are empty there is nothing to reveal — allow a pass so the
   // resolution can clear.
   if (actions.length === 0) {
-    actions.push({ action: { type: 'pass' as const, player: actor }, viable: true });
+    actions.push(passAction(actor));
   }
   return actions;
 }
@@ -4673,8 +4463,8 @@ export function greatHuntDiscardAttackActions(
   const defId = resolveInstanceId(state, creatureInstanceId);
   logDetail(`great-hunt-discard-attack: offering to attack with ${defId ? cardName(state, defId, '?') : '?'}`);
   return [
-    { action: { type: 'great-hunt-attack-with-creature' as const, player: actor, creatureInstanceId }, viable: true },
-    { action: { type: 'pass' as const, player: actor }, viable: true },
+    viableAction({ type: 'great-hunt-attack-with-creature', player: actor, creatureInstanceId }),
+    passAction(actor),
   ];
 }
 
@@ -4697,14 +4487,11 @@ export function huntTargetChoiceActions(
   const candidates = findHuntCandidates(state, opponentId);
   if (candidates.length === 0) {
     logDetail(`hunt-target-choice: no hazard creature ${opponentId as string} has revealed and still holds — mandatory pass`);
-    return [{ action: { type: 'pass' as const, player: actor }, viable: true }];
+    return [passAction(actor)];
   }
   return candidates.map(c => {
     logDetail(`hunt-target-choice: offering ${cardName(state, c.definitionId, '?')} (${c.source} — ${opponentId as string})`);
-    return {
-      action: { type: 'choose-hunt-target' as const, player: actor, creatureInstanceId: c.instanceId, definitionId: c.definitionId },
-      viable: true,
-    };
+    return viableAction({ type: 'choose-hunt-target', player: actor, creatureInstanceId: c.instanceId, definitionId: c.definitionId });
   });
 }
 
@@ -4739,34 +4526,28 @@ export function postAttackPlayOfferActions(
       if (afterAttackCharacterPlayTarget(def)) {
         for (const charId of afterAttackPlayTargets(state, player, company, def)) {
           logDetail(`post-attack-play-offer: ${def.name ?? handCard.definitionId as string} playable on ${cardName(state, player.characters[charId].definitionId, '?')}`);
-          actions.push({
-            action: {
-              type: 'play-permanent-event' as const,
-              player: actor,
-              cardInstanceId,
-              targetCharacterId: charId,
-            },
-            viable: true,
-          });
+          actions.push(viableAction({
+            type: 'play-permanent-event',
+            player: actor,
+            cardInstanceId,
+            targetCharacterId: charId,
+          }));
         }
       } else {
         // No character play-target (e.g. Mount Slain as-50): the card resolves
         // against a programmatically-found target, not a chosen bearer.
         logDetail(`post-attack-play-offer: ${def.name ?? handCard.definitionId as string} playable (no bearer required)`);
-        actions.push({
-          action: {
-            type: 'play-permanent-event' as const,
-            player: actor,
-            cardInstanceId,
-          },
-          viable: true,
-        });
+        actions.push(viableAction({
+          type: 'play-permanent-event',
+          player: actor,
+          cardInstanceId,
+        }));
       }
     }
   }
 
   // "Playable on …" — the window is optional and always declinable.
-  actions.push({ action: { type: 'pass' as const, player: actor }, viable: true });
+  actions.push(passAction(actor));
   return actions;
 }
 
@@ -4817,10 +4598,7 @@ export function influenceRevealPlayOfferActions(
       const remainingGI = generalInfluenceControlLimit(state, actor) - player.generalInfluenceUsed;
       if (remainingGI >= mind) {
         logDetail(`influence-reveal-play-offer: ${name} playable under general influence (${remainingGI} left ≥ mind ${mind})`);
-        actions.push({
-          action: { type: 'play-revealed-card' as const, player: actor, cardInstanceId: revealedInstanceId, controlledBy: 'general' as const },
-          viable: true,
-        });
+        actions.push(viableAction({ type: 'play-revealed-card', player: actor, cardInstanceId: revealedInstanceId, controlledBy: 'general' as const }));
       }
       for (const controllerId of company?.characters ?? []) {
         const controller = player.characters[controllerId];
@@ -4828,24 +4606,18 @@ export function influenceRevealPlayOfferActions(
         const di = availableDI(state, controllerId, player, def);
         if (di < mind) continue;
         logDetail(`influence-reveal-play-offer: ${name} playable under ${cardName(state, controller.definitionId, '?')}'s direct influence (${di} ≥ mind ${mind})`);
-        actions.push({
-          action: { type: 'play-revealed-card' as const, player: actor, cardInstanceId: revealedInstanceId, controlledBy: controllerId },
-          viable: true,
-        });
+        actions.push(viableAction({ type: 'play-revealed-card', player: actor, cardInstanceId: revealedInstanceId, controlledBy: controllerId }));
       }
       if (actions.length === 0) {
         logDetail(`influence-reveal-play-offer: ${name} (mind ${mind}) cannot be controlled by any available influence — play not offered`);
       }
     } else {
       logDetail(`influence-reveal-play-offer: ${name} playable with ${cardName(state, influencer.definitionId, '?')}`);
-      actions.push({
-        action: { type: 'play-revealed-card' as const, player: actor, cardInstanceId: revealedInstanceId },
-        viable: true,
-      });
+      actions.push(viableAction({ type: 'play-revealed-card', player: actor, cardInstanceId: revealedInstanceId }));
     }
   }
 
   // "May immediately play" — always declinable, which leaves the card in hand.
-  actions.push({ action: { type: 'pass' as const, player: actor }, viable: true });
+  actions.push(passAction(actor));
   return actions;
 }
