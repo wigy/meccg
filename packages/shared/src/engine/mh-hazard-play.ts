@@ -2707,21 +2707,27 @@ function extraMHPhaseConstraint(
 }
 
 /**
- * Find an untapped ally in `company`'s roster carrying an
+ * Find every untapped ally in `company`'s roster carrying an
  * `ally-tap-extra-mh-phase` effect (Shadowfax tw-326) whose company-composition
- * condition currently holds, or null.
+ * condition currently holds, in roster order.
  *
  * The ally attaches to one of the company's characters (`CharacterInPlay.allies`,
  * not a company-level list), but the condition is evaluated over the whole
  * company's roster the same way `discard-self-when-company` does
  * ({@link buildCompanyCompositionContext}) — the bearer does not have to be the
  * "one character" the effect counts.
+ *
+ * Shared by the step-entry check in `advanceAfterCompanyMH`, the
+ * `ally-tap-mh-offer` legal-action generator (one action per source) and
+ * {@link handleAllyTapExtraMHOffer} (which resolves the source the action
+ * names), so the offered and the accepted sources can never drift apart.
  */
-function findAllyTapExtraMHPhase(
+export function findAllyTapExtraMHPhaseSources(
   state: GameState,
   player: PlayerState,
   company: Company,
-): { readonly allyInstanceId: CardInstanceId; readonly allyName: string } | null {
+): readonly { readonly allyInstanceId: CardInstanceId; readonly allyName: string }[] {
+  const sources: { readonly allyInstanceId: CardInstanceId; readonly allyName: string }[] = [];
   for (const charId of company.characters) {
     const char = player.characters[charId];
     if (!char) continue;
@@ -2732,32 +2738,37 @@ function findAllyTapExtraMHPhase(
       if (!effect) continue;
       const ctx = buildCompanyCompositionContext(state, player, company, effect.counts ?? []);
       if (!matchesCondition(effect.condition, ctx)) continue;
-      return { allyInstanceId: ally.instanceId, allyName: def && 'name' in def ? (def as { name: string }).name : (ally.definitionId as string) };
+      sources.push({ allyInstanceId: ally.instanceId, allyName: def && 'name' in def ? (def as { name: string }).name : (ally.definitionId as string) });
     }
   }
-  return null;
+  return sources;
 }
 
 /**
- * Find an untapped character in `company`'s roster carrying a
- * `character-tap-extra-mh-phase` effect (Carambor le-5), or null. Unlike
- * {@link findAllyTapExtraMHPhase}, there is no company-composition condition
- * to evaluate — the bearer's own untapped status is the only gate.
+ * Find every untapped character in `company`'s roster carrying a
+ * `character-tap-extra-mh-phase` effect (Carambor le-5), in roster order.
+ * Unlike {@link findAllyTapExtraMHPhaseSources}, there is no
+ * company-composition condition to evaluate — the bearer's own untapped
+ * status is the only gate. Shared by the step-entry checks, the
+ * `character-tap-mh-offer` legal-action generator and
+ * {@link handleCharacterTapExtraMHOffer} (which resolves the source the
+ * action names).
  */
-function findCharacterTapExtraMHPhase(
+export function findCharacterTapExtraMHPhaseSources(
   state: GameState,
   player: PlayerState,
   company: Company,
-): { readonly characterInstanceId: CardInstanceId; readonly characterName: string; readonly effect: CharacterTapExtraMHPhaseEffect } | null {
+): readonly { readonly characterInstanceId: CardInstanceId; readonly characterName: string; readonly effect: CharacterTapExtraMHPhaseEffect }[] {
+  const sources: { readonly characterInstanceId: CardInstanceId; readonly characterName: string; readonly effect: CharacterTapExtraMHPhaseEffect }[] = [];
   for (const charId of company.characters) {
     const char = player.characters[charId];
     if (!char || char.status !== CardStatus.Untapped) continue;
     const def = defById(state, char.definitionId);
     const effect = def && findCardEffect(def, 'character-tap-extra-mh-phase');
     if (!effect) continue;
-    return { characterInstanceId: char.instanceId, characterName: def && 'name' in def ? (def as { name: string }).name : (char.definitionId as string), effect };
+    sources.push({ characterInstanceId: char.instanceId, characterName: def && 'name' in def ? (def as { name: string }).name : (char.definitionId as string), effect });
   }
-  return null;
+  return sources;
 }
 
 /**
@@ -2792,8 +2803,8 @@ function characterTapOfferReachable(state: GameState, mhState: MovementHazardPha
   if (!company) return false;
   if (company.leftBehindExtraPhasePending || company.forcedSoloExtraPhasePending || company.extraMHPhasePending) return false;
   if (extraMHPhaseConstraint(state, company)) return false;
-  if (findAllyTapExtraMHPhase(state, player, company)) return false;
-  return findCharacterTapExtraMHPhase(state, player, company) !== null;
+  if (findAllyTapExtraMHPhaseSources(state, player, company).length > 0) return false;
+  return findCharacterTapExtraMHPhaseSources(state, player, company).length > 0;
 }
 
 function dropPendingSitePhaseConstraints(state: GameState, companyId: CompanyId): GameState {
@@ -2884,7 +2895,7 @@ export function advanceAfterCompanyMH(state: GameState, mhState: MovementHazardP
   // ally-tap-extra-mh-phase (Shadowfax tw-326): offer, don't force — the active
   // player may tap the qualifying untapped ally to send the company through the
   // shared extra-move offer step, or decline and finalize normally.
-  const allyTapMatch = findAllyTapExtraMHPhase(state, state.players[activeIndex], currentCompany);
+  const allyTapMatch = findAllyTapExtraMHPhaseSources(state, state.players[activeIndex], currentCompany)[0];
   if (allyTapMatch) {
     logDetail(`Ally-tap extra M/H phase: ${allyTapMatch.allyName} is untapped and company ${currentCompany.id as string}'s composition qualifies → ally-tap-mh-offer`);
     return {
@@ -2916,7 +2927,7 @@ export function advanceAfterCompanyMH(state: GameState, mhState: MovementHazardP
     logDetail(`Character-tap extra M/H phase: declined before the hand reset — not offering again`);
     mhState = { ...mhState, characterTapExtraMH: undefined };
   }
-  const characterTapMatch = characterTapDeclined ? null : findCharacterTapExtraMHPhase(state, state.players[activeIndex], currentCompany);
+  const characterTapMatch = characterTapDeclined ? undefined : findCharacterTapExtraMHPhaseSources(state, state.players[activeIndex], currentCompany)[0];
   if (characterTapMatch) {
     logDetail(`Character-tap extra M/H phase: ${characterTapMatch.characterName} is untapped in company ${currentCompany.id as string} → character-tap-mh-offer`);
     return {
@@ -3556,8 +3567,8 @@ export function handleAllyTapExtraMHOffer(
     return { state, error: 'Ally-tap extra M/H phase must target the company that just finished its M/H phase' };
   }
   const company = player.companies[companyIdx];
-  const match = findAllyTapExtraMHPhase(state, player, company);
-  if (!match || match.allyInstanceId !== action.allyInstanceId) {
+  const match = findAllyTapExtraMHPhaseSources(state, player, company).find(m => m.allyInstanceId === action.allyInstanceId);
+  if (!match) {
     return { state, error: 'Chosen ally is not a legal ally-tap-extra-mh-phase source' };
   }
 
@@ -3615,8 +3626,8 @@ export function handleCharacterTapExtraMHOffer(
     return { state, error: 'Character-tap extra M/H phase must target the company that just finished its M/H phase' };
   }
   const company = player.companies[companyIdx];
-  const match = findCharacterTapExtraMHPhase(state, player, company);
-  if (!match || match.characterInstanceId !== action.characterInstanceId) {
+  const match = findCharacterTapExtraMHPhaseSources(state, player, company).find(m => m.characterInstanceId === action.characterInstanceId);
+  if (!match) {
     return { state, error: 'Chosen character is not a legal character-tap-extra-mh-phase source' };
   }
 

@@ -20,7 +20,7 @@
  * | 3 | Other company shapes do not qualify (no offer)                | IMPLEMENTED | condition fails → straight to `finalizeCompanyMH`      |
  * | 4 | Tapping Shadowfax grants an extra movement/hazard phase       | IMPLEMENTED | routes to the shared `extra-mh-move-offer` step         |
  * | 5 | Declining leaves the company untapped and finishes normally   | IMPLEMENTED | `pass` at `ally-tap-mh-offer` → `finalizeCompanyMH`     |
- * | 6 | An already-tapped Shadowfax offers nothing                    | IMPLEMENTED | tap-cost check in `findAllyTapExtraMHPhase`             |
+ * | 6 | An already-tapped Shadowfax offers nothing                    | IMPLEMENTED | tap-cost check in `findAllyTapExtraMHPhaseSources`             |
  *
  * Playable: YES
  */
@@ -143,6 +143,35 @@ describe('Shadowfax (tw-326)', () => {
       .map(ea => ea.action as ExtraMHMoveAction);
     expect(extraMoves.some(a => a.destinationSite === moriaInst.instanceId)).toBe(true);
     expect(viableActions(tapped, PLAYER_1, 'pass').length).toBe(1);
+  });
+
+  test('with two qualifying allies, tapping the second one taps exactly that ally', () => {
+    // A second qualifying ally-tap-extra-mh-phase source on the Hobbit. Two
+    // Shadowfax copies are not deck-legal (unique), but the engine must still
+    // resolve exactly the ally the action names: legal actions offer every
+    // qualifying ally, so the handler must accept each one.
+    const base = stateWithCompany([GANDALF, FRODO]);
+    const frodoId = base.players[0].companies[0].characters[1];
+    const offered = passToAdvance(attachAllyToChar(base, RESOURCE_PLAYER, FRODO, SHADOWFAX));
+    expect((offered.phaseState as MovementHazardPhaseState).step).toBe('ally-tap-mh-offer');
+
+    const gandalfId = offered.players[0].companies[0].characters[0];
+    const firstAllyId = offered.players[0].characters[gandalfId].allies[0].instanceId;
+    const secondAllyId = offered.players[0].characters[frodoId].allies[0].instanceId;
+    const offeredIds = viableActions(offered, PLAYER_1, 'ally-tap-extra-mh-phase')
+      .map(ea => (ea.action as AllyTapExtraMHPhaseAction).allyInstanceId);
+    expect(offeredIds).toEqual([firstAllyId, secondAllyId]);
+
+    const tapped = dispatch(offered, {
+      type: 'ally-tap-extra-mh-phase',
+      player: PLAYER_1,
+      companyId: offered.players[0].companies[0].id,
+      allyInstanceId: secondAllyId,
+    });
+
+    expect((tapped.phaseState as MovementHazardPhaseState).step).toBe('extra-mh-move-offer');
+    expect(tapped.players[0].characters[frodoId].allies[0].status).toBe(CardStatus.Tapped);
+    expect(tapped.players[0].characters[gandalfId].allies[0].status).toBe(CardStatus.Untapped);
   });
 
   test('accepting the extra move re-enters a fresh movement/hazard phase at the new destination', () => {
