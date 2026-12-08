@@ -29,7 +29,7 @@
 | as-3 | Mîonid | — | 2 | ☑ |
 | as-4 | Perchen | — | 3 | ☑ |
 | as-5 | Tûma | — | 12 | ☑ |
-| as-6 | Wûluag | — | 13 | ☑ |
+| as-6 | Wûluag | — | 14 | ☑ |
 | as-7 | Alatar the Hunter | — | 19 | ☑ |
 | as-8 | Durin’s Folk | — | 6 | ☑ |
 | as-9 | Dwarven Travelers | — | 15 | ☑ |
@@ -97,7 +97,7 @@
 | as-85-the-great-eye | The Great Eye | — | 13 | ☑ |
 | as-88 | Hold Rebuilt and Repaired | — | 12 | ☑ |
 | as-90 | Join With That Power | — | 12 | ☑ |
-| as-94 | Orders from Lugbúrz | — | 15 | ☑ |
+| as-94 | Orders from Lugbúrz | — | 18 | ☑ |
 | as-96 | Padding Feet | — | 17 | ☑ |
 | as-98 | Riven Gate | — | 6 | ☑ |
 | as-101 | Tokens to Show | — | 8 | ☑ |
@@ -174,12 +174,12 @@
 | ba-13 | Shelob’s Brood | — | 7 | ☑ |
 | ba-14 | Black Vapour | — | 10 | ☑ |
 | ba-15 | Darkness Made by Malice | — | 12 | ☑ |
-| ba-16 | Desire All for Thy Belly | — | 8 | ☑ |
+| ba-16 | Desire All for Thy Belly | — | 9 | ☑ |
 | ba-17 | Diminish and Depart | — | 9 | ☑ |
 | ba-18 | Fled into Darkness | — | 9 | ☑ |
 | ba-19 | Glance of Arien | — | 8 | ☑ |
 | ba-21 | Monstrosity of Diverse Shape | — | 14 | ☑ |
-| ba-22 | Press-gang | — | 10 | ☑ |
+| ba-22 | Press-gang | — | 11 | ☑ |
 | ba-23 | The Reek | — | 8 | ☑ |
 | ba-24 | Spawn of Ungoliant | — | 10 | ☑ |
 | ba-25 | The Sun Shone Fiercely | — | 8 | ☑ |
@@ -197,7 +197,7 @@
 | ba-37 | Going Ever Under Dark | — | 17 | ☑ |
 | ba-38 | Great Army of the North | — | 10 | ☑ |
 | ba-40 | Long Grievous Siege | — | 14 | ☑ |
-| ba-41 | No Better Use | — | 10 | ☑ |
+| ba-41 | No Better Use | — | 11 | ☑ |
 | ba-42 | Prone to Violence | — | 8 | ☑ |
 | ba-43-sauron | Sauron | — | 14 | ☑ |
 | ba-45 | Evil Things Lingering | — | 7 | ☑ |
@@ -223,7 +223,7 @@
 | ba-65 | Lord and Usurper | — | 12 | ☑ |
 | ba-66 | Maker’s Map | — | 9 | ☑ |
 | ba-67 | Memories of Old Torture | — | 6 | ☑ |
-| ba-68 | Mine or No One’s | — | 10 | ☑ |
+| ba-68 | Mine or No One’s | — | 12 | ☑ |
 | ba-69 | Obey Him or Die | — | 13 | ☑ |
 | ba-70 | Orders from the Great Demon | — | 9 | ☑ |
 | ba-71 | Out He Sprang | — | 8 | ☑ |
@@ -231,9 +231,9 @@
 | ba-73 | Roam the Waste | — | 10 | ☑ |
 | ba-74 | Roots of the Earth | — | 16 | ☑ |
 | ba-75 | Scourge of Fire | — | 10 | ☑ |
-| ba-76 | Strangling Coils | — | 16 | ☑ |
+| ba-76 | Strangling Coils | — | 18 | ☑ |
 | ba-77 | Tempest of Fire | — | 22 | ☑ |
-| ba-78 | Terror Heralds Doom | — | 8 | ☑ |
+| ba-78 | Terror Heralds Doom | — | 10 | ☑ |
 | ba-79 | Vanguard of Might | — | 12 | ☑ |
 | ba-80 | A Few Recruits | — | 10 | ☑ |
 | ba-81 | Stabbing Tongue of Fire | — | 13 | ☑ |
@@ -272,7 +272,7 @@
 | dm-11 | Fori the Beardless | — | 5 | ☑ |
 | dm-12 | Gergeli | — | 4 | ☑ |
 | dm-13 | Gisulf | — | 4 | ☑ |
-| dm-14 | Golodhros | — | 10 | ☑ |
+| dm-14 | Golodhros | — | 11 | ☑ |
 | dm-15 | The Grimburgoth | — | 7 | ☑ |
 | dm-16 | Herion | — | 4 | ☑ |
 | dm-17 | Ivic | — | 4 | ☑ |
@@ -285,7 +285,7 @@
 | dm-25 | Taladhan | — | 11 | ☑ |
 | dm-26 | Woffung | — | 3 | ☑ |
 | dm-27 | Wormtongue | — | 4 | ☑ |
-| dm-28 | Lobelia Sackville-Baggins | — | 5 | ☑ |
+| dm-28 | Lobelia Sackville-Baggins | — | 6 | ☑ |
 | dm-29 | My Precious | — | 7 | ☑ |
 | dm-30 | The Gem-deeps | — | 15 | ☑ |
 | dm-31 | Haudh-in-Gwanûr | — | 8 | ☑ |
@@ -313,11 +313,11 @@
 | dm-54 | Endless Whispers | — | 15 | ☑ |
 | dm-55 | Exhalation of Decay | — | 8 | ☑ |
 | dm-56 | Eyes of the Shadow | — | 10 | ☑ |
-| dm-57 | Faces of the Dead | — | 8 | ☑ |
+| dm-57 | Faces of the Dead | — | 9 | ☑ |
 | dm-58 | Flies and Spiders | — | 7 | ☑ |
 | dm-59 | Foes Shall Fall | — | 13 | ☑ |
 | dm-60 | Gnaw with Words | — | 9 | ☑ |
-| dm-61 | Good Sense Revolts | — | 14 | ☑ |
+| dm-61 | Good Sense Revolts | — | 20 | ☑ |
 | dm-62 | Great Need or Purpose | — | 5 | ☑ |
 | dm-63 | Great Secrets Buried There | — | 10 | ☑ |
 | dm-64 | Helms of Iron | — | 16 | ☑ |
@@ -348,14 +348,14 @@
 | dm-91 | Sudden Fury | — | 8 | ☑ |
 | dm-92 | To Get You Away | — | 10 | ☑ |
 | dm-95 | Troll-purse | — | 10 | ☑ |
-| dm-96 | Twisted Tales | — | 16 | ☑ |
+| dm-96 | Twisted Tales | — | 19 | ☑ |
 | dm-97 | Two or Three Tribes Present | — | 6 | ☑ |
 | dm-98 | The Way is Shut | — | 8 | ☑ |
 | dm-99 | Waylaid, Wounded, and Orc-dragged | — | 12 | ☑ |
 | dm-100 | Which Might Be Lies | — | 6 | ☑ |
 | dm-101 | Will not Come Down | — | 15 | ☑ |
 | dm-102 | Wound of Long Burden | — | 8 | ☑ |
-| dm-104 | Your Welcome Is Doubtful | — | 13 | ☑ |
+| dm-104 | Your Welcome Is Doubtful | — | 19 | ☑ |
 | dm-105 | Bûthrakaur the Green | — | 15 | ☑ |
 | dm-106 | Chill Douser | — | 6 | ☑ |
 | dm-107 | Durin's Bane | — | 11 | ☑ |
@@ -384,12 +384,12 @@
 | dm-132 | Forewarned Is Forearmed | — | 18 | ☑ |
 | dm-134 | Hall of Fire | — | 15 | ☑ |
 | dm-135 | Healing of Nimrodel | — | 9 | ☑ |
-| dm-136 | Herb-lore | — | 15 | ☑ |
+| dm-136 | Herb-lore | — | 16 | ☑ |
 | dm-137 | Here Is a Snake! | — | 15 | ☑ |
 | dm-139 | Hobbit-lore | — | 13 | ☑ |
 | dm-140 | Horns, Horns, Horns | — | 4 | ☑ |
 | dm-141 | Hour of Need | — | 13 | ☑ |
-| dm-142 | Hundreds of Butterflies | — | 13 | ☑ |
+| dm-142 | Hundreds of Butterflies | — | 14 | ☑ |
 | dm-143 | The Hunt | — | 19 | ☑ |
 | dm-145 | Into Dark Tunnels | — | 9 | ☑ |
 | dm-146 | Into the Smoking Cone | — | 16 | ☑ |
@@ -427,7 +427,7 @@
 | le-1 | Asternak | — | 2 | ☑ |
 | le-2 | Belegorn | — | 3 | ☑ |
 | le-3 | Bróin | — | 7 | ☑ |
-| le-5 | Carambor | — | 14 | ☑ |
+| le-5 | Carambor | — | 15 | ☑ |
 | le-6 | Ciryaher | — | 3 | ☑ |
 | le-7 | Dôgrib | — | 1 | ☑ |
 | le-8 | Dorelas | — | 2 | ☑ |
@@ -589,14 +589,14 @@
 | le-178 | Crooked Promptings | — | 9 | ☑ |
 | le-179 | Deeper Shadow | — | 17 | ☑ |
 | le-180 | Diversion | — | 9 | ☑ |
-| le-181 | Down Down to Goblin-town | — | 7 | ☑ |
+| le-181 | Down Down to Goblin-town | — | 8 | ☑ |
 | le-183 | Fell Rider | — | 18 | ☑ |
 | le-184 | Focus Palantír | — | 10 | ☑ |
 | le-185 | Forced March | — | 11 | ☑ |
 | le-188 | Gifts as Given of Old | — | 9 | ☑ |
 | le-190 | Heralded Lord | — | 10 | ☑ |
 | le-192 | Hide in Dark Places | — | 8 | ☑ |
-| le-193 | Hoarmûrath Unleashed | — | 10 | ☑ |
+| le-193 | Hoarmûrath Unleashed | — | 11 | ☑ |
 | le-195 | I’ll Be At Your Heels | — | 15 | ☑ |
 | le-196 | I’ll Report You | — | 18 | ☑ |
 | le-197 | In the Name of Mordor | — | 10 | ☑ |
@@ -615,7 +615,7 @@
 | le-217 | Orc Stealth | — | 5 | ☑ |
 | le-219 | Poisonous Despair | — | 9 | ☑ |
 | le-220 | Ready to His Will | — | 11 | ☑ |
-| le-223 | The Ring Leaves Its Mark | — | 13 | ☑ |
+| le-223 | The Ring Leaves Its Mark | — | 14 | ☑ |
 | le-224 | Rumor of the One | — | 8 | ☑ |
 | le-225 | Ruse | — | 11 | ☑ |
 | le-226 | Secrets of Their Forging | — | 21 | ☑ |
@@ -628,7 +628,7 @@
 | le-233 | Spying out the Land | — | 8 | ☑ |
 | le-235 | Sudden Call | — | 12 | ☑ |
 | le-236 | Swag | — | 5 | ☑ |
-| le-237 | Swarm of Bats | — | 16 | ☑ |
+| le-237 | Swarm of Bats | — | 17 | ☑ |
 | le-238 | Swift Strokes | — | 7 | ☑ |
 | le-239 | Test of Fire | — | 13 | ☑ |
 | le-240 | That Ain’t No Secret | — | 15 | ☑ |
@@ -856,7 +856,7 @@
 | td-95 | A Short Rest | — | 6 | ☑ |
 | td-96 | Adamant Helmet | — | 10 | ☑ |
 | td-97 | Alert the Folk | — | 11 | ☑ |
-| td-98 | And Forth He Hastened | — | 8 | ☑ |
+| td-98 | And Forth He Hastened | — | 9 | ☑ |
 | td-99 | Arrows Shorn of Ebony | — | 13 | ☑ |
 | td-100 | Belegaer  | — | 7 | ☑ |
 | td-101 | Bounty of the Hoard | — | 14 | ☑ |
@@ -873,8 +873,8 @@
 | td-113 | Emerald of the Mariner | — | 7 | ☑ |
 | td-114 | Enruned Shield | — | 11 | ☑ |
 | td-115 | Fast Asleep | — | 7 | ☑ |
-| td-116 | Flatter a Foe | — | 23 | ☑ |
-| td-117 | Forod | — | 7 | ☑ |
+| td-116 | Flatter a Foe | — | 24 | ☑ |
+| td-117 | Forod | — | 10 | ☑ |
 | td-118 | Gift of Comprehension | — | 6 | ☑ |
 | td-119 | Gold Belt of Lórien  | — | 5 | ☑ |
 | td-120 | Habergeon of Silver | — | 7 | ☑ |
@@ -885,10 +885,10 @@
 | td-125 | Houses of Healing | — | 10 | ☑ |
 | td-126 | King under the Mountain | — | 13 | ☑ |
 | td-127 | Legendary Hoard | — | 13 | ☑ |
-| td-128 | Look More Closely Later | — | 18 | ☑ |
+| td-128 | Look More Closely Later | — | 19 | ☑ |
 | td-129 | Lore of the Ages | — | 11 | ☑ |
 | td-130 | Magical Harp | — | 14 | ☑ |
-| td-131 | Many Foes He Fought | — | 10 | ☑ |
+| td-131 | Many Foes He Fought | — | 11 | ☑ |
 | td-132 | Many Turns and Doublings | — | 13 | ☑ |
 | td-133 | Map to Mithril | — | 16 | ☑ |
 | td-134 | Marvels Told | — | 30 | ☑ |
@@ -902,7 +902,7 @@
 | td-143 | Not at Home | — | 12 | ☑ |
 | td-144 | Pledge of Conduct | — | 10 | ☑ |
 | td-146 | Returned Exiles | — | 12 | ☑ |
-| td-148 | Riddling Talk | — | 16 | ☑ |
+| td-148 | Riddling Talk | — | 17 | ☑ |
 | td-149 | Sated Beast | — | 15 | ☑ |
 | td-150 | Scabbard of Chalcedony | — | 7 | ☑ |
 | td-152 | Skin-changer | — | 10 | ☑ |
@@ -1169,7 +1169,7 @@
 | tw-237 | Fair Travels in Wilderness | — | 11 | ☑ |
 | tw-238 | Far-sight | — | 10 | ☑ |
 | tw-239 | Favor of the Valar | — | 7 | ☑ |
-| tw-240 | Fellowship | — | 17 | ☑ |
+| tw-240 | Fellowship | — | 18 | ☑ |
 | tw-241 | Fog | — | 12 | ☑ |
 | tw-242 | Ford | — | 6 | ☑ |
 | tw-243 | Gates of Morning | — | 11 | ☑ |
@@ -1216,8 +1216,8 @@
 | tw-285 | Moon | — | 10 | ☑ |
 | tw-288 | Muster | — | 11 | ☑ |
 | tw-289 | Narsil | — | 6 | ☑ |
-| tw-290 | Narya | — | 7 | ☑ |
-| tw-291 | Nenya | — | 9 | ☑ |
+| tw-290 | Narya | — | 8 | ☑ |
+| tw-291 | Nenya | — | 10 | ☑ |
 | tw-292 | New Friendship | — | 13 | ☑ |
 | tw-293 | Old Friendship | — | 10 | ☑ |
 | tw-295 | Orcrist | — | 5 | ☑ |
@@ -1243,13 +1243,13 @@
 | tw-316 | Return of the King | — | 9 | ☑ |
 | tw-317 | Riders of Rohan | — | 4 | ☑ |
 | tw-319 | Risky Blow | — | 8 | ☑ |
-| tw-320 | Roäc the Raven | — | 7 | ☑ |
+| tw-320 | Roäc the Raven | — | 8 | ☑ |
 | tw-321 | Sacrifice of Form | — | 21 | ☑ |
 | tw-322 | Sapling of the White Tree | — | 8 | ☑ |
 | tw-323 | Scroll of Isildur | — | 5 | ☑ |
 | tw-324 | Secret Entrance | — | 8 | ☑ |
 | tw-325 | Secret Passage | — | 4 | ☑ |
-| tw-326 | Shadowfax | — | 8 | ☑ |
+| tw-326 | Shadowfax | — | 9 | ☑ |
 | tw-327 | Shield of Iron-bound Ash | — | 7 | ☑ |
 | tw-328 | Skinbark | — | 5 | ☑ |
 | tw-329 | Southrons | — | 6 | ☑ |
@@ -1263,7 +1263,7 @@
 | tw-338 | Test of Form | — | 16 | ☑ |
 | tw-339 | Test of Form | — | 16 | ☑ |
 | tw-340 | Test of Lore | — | 10 | ☑ |
-| tw-341 | The Arkenstone | — | 13 | ☑ |
+| tw-341 | The Arkenstone | — | 14 | ☑ |
 | tw-342 | The Cock Crows | — | 10 | ☑ |
 | tw-343 | The Evenstar | — | 14 | ☑ |
 | tw-344 | The Great Eagles | — | 5 | ☑ |
@@ -1335,7 +1335,7 @@
 | tw-411 | Minas Morgul | — | 7 | ☑ |
 | tw-412 | Minas Tirith | — | 4 | ☑ |
 | tw-413 | Moria | — | 8 | ☑ |
-| tw-414 | Mount Doom | — | 7 | ☑ |
+| tw-414 | Mount Doom | — | 8 | ☑ |
 | tw-415 | Mount Gram | — | 6 | ☑ |
 | tw-416 | Mount Gundabad | — | 8 | ☑ |
 | tw-417 | Old Forest | — | 7 | ☑ |
@@ -1467,7 +1467,7 @@
 | wh-111 | Glove of Radagast | — | 14 | ☑ |
 | wh-112 | Master of Shapes | — | 14 | ☑ |
 | wh-113 | Pocketed Robes | — | 14 | ☑ |
-| wh-114 | Radagast’s Black Bird | — | 11 | ☑ |
+| wh-114 | Radagast’s Black Bird | — | 13 | ☑ |
 | wh-115 | Shifter of Hues | — | 24 | ☑ |
 | wh-117 | The Forge-master | — | 9 | ☑ |
 | wh-118 | Many-coloured Robes | — | 14 | ☑ |

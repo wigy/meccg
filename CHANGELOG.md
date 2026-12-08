@@ -1,5 +1,49 @@
 # Changelog
 
+## 0.260.0 — 2026-12-08
+
+Untap Locks Hold Firm
+
+### Game Engine
+
+- Every character status change now goes through one shared rule (`applyCharacterStatusChange`): untapping is not healing, and bearer-cannot-untap and skip-next-untap locks are honoured by company-wide grants (Strangling Coils, Herb-lore), short events (Hundreds of Butterflies, The Sun Unveiled, Narya), play options (And Forth He Hastened, Halfling Strength, Above the Abyss, Angband Revisited), The Ring Leaves Its Mark and untap-companion-at-site grants (Wûluag, Bûrat, Tûma) (#3689, #3691)
+- Grant-action untaps (The Arkenstone, Healing Herbs, Waybread) no longer offer untap-locked targets that would stay tapped (#3691)
+- Strangling Coils no longer heals wounded company members (#3689)
+- All character-leaves-play paths unified into `removeCharacterFromPlay`: Radagast's Black Bird returns to hand when its bearer fails a corruption or Free Council check, and a follower captured by No Better Use is released under general influence (#3690)
+- Sideboarding with a Nazgûl checks the hazard limit and gives the resource player a chance to respond (#3688)
+- Mine or No One's (ba-68) can no longer be stacked on The Balrog outside the organization/site windows; Hoarmurath Unleashed (le-193) is no longer offered as a no-effect short event outside combat (#3683, #3692)
+- Pallando the Soul-keeper: a defending minion eliminated in CvCC gives the roller kill points (#3682)
+- Body-check need numbers match the resolver, including item, global, bearer-combat and opposing-weapon modifiers; one side-agnostic CvCC body check serves attacker and defender (#3678, #3680)
+- Flatter a Foe applies DI bonuses against the attacking race (#3677)
+- Company departure events are swept before combat pauses for a trophy/storage offer; company-others modifiers read only items in use (#3672, #3674)
+- Successful riddling rolls are reported and seized-by-terror rolls are labelled by card name (#3668)
+
+### Card DSL
+
+- `heal-target-character` replaced with `set-character-status` plus `when`; Well-preserved (as-108) now untaps a wounded character (#3689)
+- New `reveal-opponent-discard-top` marker replaces Pallando's id check in projection (#3684)
+- Four reveal-and-choose pending kinds unified into one `reveal-choose` (#3670)
+- Ally/character tap extra-M/H-phase effects merged into `tap-self-extra-mh-phase` (#3669)
+- Dead `roll-check` grant-action apply type removed (#3685)
+
+### Web Client
+
+- Table-driven no-default choice buttons in the instruction renderer (#3686)
+
+### Lobby Server
+
+- One malformed mail file no longer empties the whole inbox or sent list; mail, my-games and ratings share the JSON store (#3687)
+- Scoreboard and admin pages share one win-reason formatter (#3679)
+- Declarative pattern-route tables and a single AI opponent table and game-launch skeleton (#3673, #3675)
+
+### AI / Simulator
+
+- Shared neural-net runtime (`nn-runtime.ts`); apprentice no longer crashes on unknown action types (#3671)
+
+### Refactoring
+
+- Engine: shared hazard-limit charging, resource short-event enumerator and gates, keyed-creature emitter for non-hand creature plays, end-of-turn helpers, combat-finalize disposals and resolver company walkers (#3672, #3674, #3676, #3681, #3683, #3688, #3692)
+
 ## 0.259.0 — 2026-12-08
 
 Agent Influence Plays by the Rules
