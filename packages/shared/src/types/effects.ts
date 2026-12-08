@@ -2817,13 +2817,14 @@ export interface RollThenApplyAction extends TriggeredActionBase {
  * if his company is at a tapped site."
  *
  * The grant-action's `targets` descriptor (scope `"own-hand-factions"`)
- * supplies the chosen faction on `action.targetCardId`. Resolution mirrors
- * the ally branch of {@link resolveInfluenceAttemptRoll} (Radagast's Black
- * Bird wh-114) — the source ally's printed `directInfluence` (0 if unprinted)
- * plus player-wide `check-modifier` constraints and the game-wide influence
- * check-modifier — but omits every *site*-tied modifier (region-based
- * faction-influence-restriction, site-bound influence modifiers), since the
- * card text detaches the check from any real site. No on-guard/chain window
+ * supplies the chosen faction on `action.targetCardId`. The modifier comes
+ * from `factionInfluenceModifier` with the source ally as influencer (as for
+ * Radagast's Black Bird wh-114) and no site — the source ally's printed
+ * `directInfluence` (0 if unprinted), player-wide `check-modifier`
+ * constraints, the game-wide influence check-modifier and any
+ * faction-influence-restriction matched by the faction's own playable regions
+ * (Sentinels of Númenor dm-158) — but no modifier bound to the company's
+ * site, since the card text detaches the check from any real site. No on-guard/chain window
  * is opened: CoE 2.V.6 only opens on-guard for a resource "that would tap
  * the site if successfully played", and this one never does. Resolves
  * synchronously — no chain — moving the faction card straight from hand into

@@ -4608,6 +4608,18 @@ function handleOpponentInfluenceAttempt(
     logDetail(`Opponent influence boost ${formatSignedNumber(nullifyMods ? 0 : constraint.kind.value)} from ${constraint.sourceDefinitionId as string} (consumed)`);
   }
 
+  // Player-scoped influence check-modifiers (Terror Heralds Doom ba-78: "+2 to
+  // all influence attempts this turn by any of your characters"). The glossary
+  // defines an influence attempt as influencing a faction *or* an opponent's
+  // card, so they apply here exactly as on the faction path — never consumed,
+  // zeroed by a le-150 nullification like any card-sourced modification.
+  if (!nullifyMods) {
+    for (const constraint of matchingCheckModifiers(state, 'influence', { playerId: player.id, ctx: oppInfluenceCtx })) {
+      boostModifier += constraint.kind.value;
+      logDetail(`Opponent influence: player-wide influence check-modifier ${formatSignedNumber(constraint.kind.value)} from ${constraint.sourceDefinitionId as string}`);
+    }
+  }
+
   // Fold in the influencer's **ongoing** influence `check-modifier` effects —
   // his own printed ones and those on the items / hazards he carries. An
   // influence attempt against an opponent's card is an influence check like any
