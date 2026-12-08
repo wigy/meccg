@@ -1739,104 +1739,65 @@ function agentDiscardReturnToOriginActions(
 }
 
 /**
- * Power Built by Waiting (as-34):
+ * In-play hazard-limit abilities of the hazard player's cardsInPlay cards,
+ * none of which count against the hazard limit:
  *
- * For each hazard-player cardsInPlay card carrying a `hazard-limit-swap`
- * effect:
+ * - `hazard-limit-swap` (Power Built by Waiting as-34): an untapped card
+ *   offers `tap-hazard-card-for-limit` (+`tapValue`); a tapped card offers
+ *   `pay-hazard-limit-to-untap-card` while the remaining limit covers
+ *   `untapCost`. The other action is listed non-viable with the reason.
+ * - `discard-for-hazard-limit` (Daelomin at Home td-11, METD §4): always
+ *   offers `discard-card-for-hazard-limit` (+`value`) — the boost is paid by
+ *   removing the card from play, so there is no status gate.
  *
- * - If the card is untapped, offer a `tap-hazard-card-for-limit` action
- *   (taps the card to raise the hazard limit by `tapValue`).
- * - If the card is tapped and the remaining hazard limit is ≥ `untapCost`,
- *   offer a `pay-hazard-limit-to-untap-card` action.
+ * Swap actions precede discard actions, as they always have.
  */
-function tapHazardCardForLimitActions(
+function inPlayHazardLimitAbilityActions(
   state: GameState,
   playerId: PlayerId,
   mhState: MovementHazardPhaseState,
   targetCompanyId: CompanyId,
   liveLimit: number,
 ): EvaluatedAction[] {
-  const actions: EvaluatedAction[] = [];
-  const player = playerById(state, playerId)!;
+  const swapActions: EvaluatedAction[] = [];
+  const discardActions: EvaluatedAction[] = [];
   const remainingLimit = liveLimit - mhState.hazardsPlayedThisCompany;
 
-  for (const card of player.cardsInPlay) {
+  for (const card of playerById(state, playerId)!.cardsInPlay) {
     const def = defById(state, card.definitionId);
     if (!def) continue;
+    const base = { player: playerId, cardInstanceId: card.instanceId, targetCompanyId };
+
     const swapEffect = findCardEffect(def, 'hazard-limit-swap');
-    if (!swapEffect) continue;
-
-    const tapAction: TapHazardCardForLimitAction = {
-      type: 'tap-hazard-card-for-limit',
-      player: playerId,
-      cardInstanceId: card.instanceId,
-      targetCompanyId,
-    };
-    if (card.status === CardStatus.Untapped) {
-      logDetail(`${def.name}: untapped — offering tap-hazard-card-for-limit (+${swapEffect.tapValue} hazard limit)`);
-      actions.push(viableAction(tapAction));
-    } else {
-      logDetail(`${def.name}: already tapped — tap-hazard-card-for-limit not available`);
-      actions.push({ action: tapAction, viable: false, reason: `${def.name} is already tapped` });
+    if (swapEffect) {
+      const tapAction: TapHazardCardForLimitAction = { type: 'tap-hazard-card-for-limit', ...base };
+      const untapAction: PayHazardLimitToUntapCardAction = { type: 'pay-hazard-limit-to-untap-card', ...base };
+      if (card.status === CardStatus.Untapped) {
+        logDetail(`${def.name}: untapped — offering tap-hazard-card-for-limit (+${swapEffect.tapValue} hazard limit)`);
+        swapActions.push(viableAction(tapAction), { action: untapAction, viable: false, reason: `${def.name} is not tapped` });
+      } else {
+        const affordable = card.status === CardStatus.Tapped && remainingLimit >= swapEffect.untapCost;
+        logDetail(`${def.name}: ${card.status}, ${remainingLimit} limit remaining vs untap cost ${swapEffect.untapCost} — pay-hazard-limit-to-untap-card ${affordable ? 'offered' : 'not viable'}`);
+        swapActions.push(
+          { action: tapAction, viable: false, reason: `${def.name} is already tapped` },
+          card.status !== CardStatus.Tapped
+            ? { action: untapAction, viable: false, reason: `${def.name} is not tapped` }
+            : affordable
+              ? viableAction(untapAction)
+              : { action: untapAction, viable: false, reason: `Insufficient hazard limit to untap ${def.name} (need ${swapEffect.untapCost})` },
+        );
+      }
     }
 
-    const untapAction: PayHazardLimitToUntapCardAction = {
-      type: 'pay-hazard-limit-to-untap-card',
-      player: playerId,
-      cardInstanceId: card.instanceId,
-      targetCompanyId,
-    };
-    if (card.status === CardStatus.Tapped && remainingLimit >= swapEffect.untapCost) {
-      logDetail(`${def.name}: tapped, ${remainingLimit} limit remaining ≥ cost ${swapEffect.untapCost} — offering pay-hazard-limit-to-untap-card`);
-      actions.push(viableAction(untapAction));
-    } else if (card.status !== CardStatus.Tapped) {
-      logDetail(`${def.name}: not tapped — pay-hazard-limit-to-untap-card not available`);
-      actions.push({ action: untapAction, viable: false, reason: `${def.name} is not tapped` });
-    } else {
-      logDetail(`${def.name}: tapped but only ${remainingLimit} limit remaining (need ${swapEffect.untapCost}) — pay-hazard-limit-to-untap-card not viable`);
-      actions.push({ action: untapAction, viable: false, reason: `Insufficient hazard limit to untap ${def.name} (need ${swapEffect.untapCost})` });
+    const discardEffect = findCardEffect(def, 'discard-for-hazard-limit');
+    if (discardEffect) {
+      logDetail(`${def.name}: offering discard-card-for-hazard-limit (+${discardEffect.value} hazard limit against company ${targetCompanyId as string})`);
+      const discardAction: DiscardCardForHazardLimitAction = { type: 'discard-card-for-hazard-limit', ...base };
+      discardActions.push(viableAction(discardAction));
     }
   }
 
-  return actions;
-}
-
-/**
- * Generate discard-card-for-hazard-limit actions for cardsInPlay permanent
- * events carrying a {@link DiscardForHazardLimitEffect} (the 9 Dragon "At
- * Home" events, METD §4).
- *
- * The hazard player may discard such a card from play during the opponent's
- * M/H phase — not counting against the hazard limit — to increase the hazard
- * limit against the current target company by the effect's `value`. Because
- * the boost is paid by removing the card from play (no tap/status gate), the
- * action is always viable while the card is in play.
- */
-function discardForHazardLimitActions(
-  state: GameState,
-  playerId: PlayerId,
-  targetCompanyId: CompanyId,
-): EvaluatedAction[] {
-  const actions: EvaluatedAction[] = [];
-  const player = playerById(state, playerId)!;
-
-  for (const card of player.cardsInPlay) {
-    const def = defById(state, card.definitionId);
-    if (!def) continue;
-    const effect = findCardEffect(def, 'discard-for-hazard-limit');
-    if (!effect) continue;
-
-    logDetail(`${def.name}: offering discard-card-for-hazard-limit (+${effect.value} hazard limit against company ${targetCompanyId as string})`);
-    const action: DiscardCardForHazardLimitAction = {
-      type: 'discard-card-for-hazard-limit',
-      player: playerId,
-      cardInstanceId: card.instanceId,
-      targetCompanyId,
-    };
-    actions.push(viableAction(action));
-  }
-
-  return actions;
+  return [...swapActions, ...discardActions];
 }
 
 /**
@@ -4733,14 +4694,9 @@ function playHazardsActionsForCompany(
     // hazard limit) to force the company back to its site of origin.
     actions.push(...agentDiscardReturnToOriginActions(state, playerId, mhState));
 
-    // --- Power Built by Waiting (as-34): tap cardsInPlay card for +hazard limit ---
-    // --- Power Built by Waiting (as-34): spend hazard limit to untap cardsInPlay card ---
-    actions.push(...tapHazardCardForLimitActions(state, playerId, mhState, targetCompanyId, liveLimit));
-
-    // --- Dragon "At Home" (METD §4): discard the permanent event from play to
-    //     increase the hazard limit against this company by two (not counting
-    //     against the hazard limit). ---
-    actions.push(...discardForHazardLimitActions(state, playerId, targetCompanyId));
+    // --- In-play hazard-limit abilities: Power Built by Waiting (as-34)
+    //     tap/untap, Dragon "At Home" (METD §4) discard. ---
+    actions.push(...inPlayHazardLimitAbilityActions(state, playerId, mhState, targetCompanyId, liveLimit));
 
     // --- Summons from Long Sleep (as-39): reserve a Dragon/Drake from hand (free) ---
     // --- Summons from Long Sleep (as-39): play a reserved creature (costs hazard limit) ---
@@ -5135,6 +5091,31 @@ function resetHandActions(
 }
 
 /**
+ * Build the context a creature `keyedTo` entry's `when` condition is evaluated
+ * against: names in play, the destination site's region / printed site type /
+ * site-path region counts, and the hazards already encountered this M/H
+ * sub-phase. Shared by {@link findCreatureKeyingMatches} and the Mount Doom
+ * `creatures-always-keyed-to-site` bypass so both gate keying entries
+ * identically (e.g. Huorn tw-45 keys to Ruins & Lairs / Shadow-holds only in
+ * Mirkwood regions).
+ */
+export function creatureKeyingWhenContext(
+  mhState: MovementHazardPhaseState,
+  destSiteCard: SiteCard | undefined,
+  inPlayNames: readonly string[],
+): Record<string, unknown> {
+  return {
+    inPlay: inPlayNames,
+    destinationSite: {
+      sitePath: regionTypeCounts(destSiteCard?.sitePath ?? []),
+      region: destSiteCard?.region,
+      siteType: destSiteCard?.siteType,
+    },
+    hazardsEncountered: mhState.hazardsEncountered,
+  };
+}
+
+/**
  * Find all keying matches for a creature against the current company's
  * travel path and destination site. Returns one entry per distinct match.
  *
@@ -5194,13 +5175,7 @@ export function findCreatureKeyingMatches(
             && (moverAlignment === undefined || c.alignment === moverAlignment),
         ) as SiteCard | undefined
       : undefined);
-  const destSitePath = destSiteCard?.sitePath ?? [];
-  const destSitePathCounts = regionTypeCounts(destSitePath);
-  const whenContext: Record<string, unknown> = {
-    inPlay: inPlayNames,
-    destinationSite: { sitePath: destSitePathCounts, region: destSiteCard?.region, siteType: destSiteCard?.siteType },
-    hazardsEncountered: mhState.hazardsEncountered,
-  };
+  const whenContext = creatureKeyingWhenContext(mhState, destSiteCard, inPlayNames);
   // Derive the keyable region paths — name-scoped overrides (Choking
   // Shadows, Deeper Shadow), class remaps (Fell Winter), name conversions
   // (Girdle of Radagast), keying boosts (Withered Lands) — via the shared

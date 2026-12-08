@@ -33,7 +33,7 @@ import { isCharacterCard, isResourceEventCard, isSiteCard, isAvatarCharacter, is
 import { requirePhaseState, companyContainsBalrogAvatar, canCallEndgameNow, isMinionOrBalrog } from '../../state-utils.js';
 import { CardStatus, cardStatusToName, Race, Skill, type RegionType } from '../../types/common.js';
 import { Phase } from '../../types/state-phases.js';
-import type { PlayTargetEffect, PlayOptionEffect, Condition, WithdrawAgentEffect, GrantActionEffect, RegionTransformEffect, SiteUntapEffect, ItemUntapEffect } from '../../types/effects.js';
+import type { PlayTargetEffect, PlayOptionEffect, Condition, WithdrawAgentEffect, GrantActionEffect, RegionTransformEffect, UntapTargetEffect } from '../../types/effects.js';
 import { matchesCondition } from '../../effects/condition-matcher.js';
 import { logDetail, logHeading } from './log.js';
 import { hasSiteTransformModes, siteTransformShortEventActions } from './site-transform.js';
@@ -3187,8 +3187,8 @@ export function collectRegionTransformTargets(
 }
 
 /**
- * Enumerates every tapped site a {@link SiteUntapEffect} (Look More Closely
- * Later, td-128) can currently untap: every company's (either player's)
+ * Enumerates every tapped site a site {@link UntapTargetEffect} (Look More
+ * Closely Later, td-128) can currently untap: every company's (either player's)
  * `currentSite` whose status is `Tapped` and whose card definition matches
  * `effect.filter` (evaluated via {@link buildSiteFilterContext}, the same
  * context every other site play-target matcher uses). A site instance is
@@ -3197,7 +3197,7 @@ export function collectRegionTransformTargets(
  */
 export function collectSiteUntapTargets(
   state: GameState,
-  effect: SiteUntapEffect,
+  effect: UntapTargetEffect,
 ): { siteInstanceId: CardInstanceId; siteName: string }[] {
   const out: { siteInstanceId: CardInstanceId; siteName: string }[] = [];
   const seen = new Set<CardInstanceId>();
@@ -3220,8 +3220,8 @@ export function collectSiteUntapTargets(
 }
 
 /**
- * Enumerates every currently-tapped item an {@link ItemUntapEffect} (Wielded
- * Twice, td-167) can untap for a given sage: every item borne by any
+ * Enumerates every currently-tapped item an item {@link UntapTargetEffect}
+ * (Wielded Twice, td-167) can untap for a given sage: every item borne by any
  * character in the sage's own company (found via {@link findCharacterCompany})
  * whose instance `status` is `Tapped` and whose card definition matches
  * `effect.filter` (evaluated via {@link matchesDefinition}), the same
@@ -3240,7 +3240,7 @@ export function collectItemUntapTargets(
   state: GameState,
   player: PlayerState,
   sageCharId: CardInstanceId,
-  effect: ItemUntapEffect,
+  effect: UntapTargetEffect,
 ): { itemInstanceId: CardInstanceId; itemName: string }[] {
   const out: { itemInstanceId: CardInstanceId; itemName: string }[] = [];
   const hostCharId = sageCharId in player.characters
@@ -3263,12 +3263,28 @@ export function collectItemUntapTargets(
   return out;
 }
 
+/**
+ * Effect types that only do something while an attack is being resolved
+ * (cancel/modify an attack or strike, boost the company against it, change
+ * how strikes are faced). A resource short-event whose effects are all of
+ * these types (plus neutral companions) has no immediate effect outside
+ * combat, so rule 5.1 keeps it out of the non-combat play emitters —
+ * `playResourceShortEventActions` here and `heroResourceShortEventActions`
+ * (`long-event.ts`). Its combat play is offered by `legal-actions/combat.ts`.
+ */
+export const COMBAT_ONLY_EFFECT_TYPES: ReadonlySet<string> = new Set([
+  'cancel-attack', 'cancel-chain-attack-cancel', 'cancel-strike', 'halve-strikes', 'strike-modifier',
+  'company-combat-boost', 'flattery-cancel-attack', 'goodwill-cancel-attack', 'riddling-attempt',
+  'join-combat-force-strike', 'force-opponent-discard', 'attack-roll-strikes-fail',
+  'protect-from-strike-assignment', 'multi-strike-option',
+]);
+
 /** The result of {@link collectShortEventTargetPools} for a playable card. */
 export interface ShortEventTargetPools {
   readonly discardTargetIds: CardInstanceId[] | null;
   readonly regionTransformTargets: { regionName: string; newRegionType: RegionType }[] | null;
   readonly siteUntapTargets: { siteInstanceId: CardInstanceId; siteName: string }[] | null;
-  readonly itemUntapEffect: ItemUntapEffect | undefined;
+  readonly itemUntapEffect: UntapTargetEffect | undefined;
 }
 
 /**
@@ -3341,18 +3357,19 @@ export function collectShortEventTargetPools(
     }
   }
 
-  // Site-untap (Look More Closely Later td-128).
-  const siteUntapEffect = findCardEffect(def, 'site-untap');
+  // Untap-target: a site (Look More Closely Later td-128) or an item in the
+  // sage's company (Wielded Twice td-167).
+  const untapEffect = findCardEffect(def, 'untap-target');
   let siteUntapTargets: { siteInstanceId: CardInstanceId; siteName: string }[] | null = null;
-  if (siteUntapEffect) {
-    siteUntapTargets = collectSiteUntapTargets(state, siteUntapEffect);
+  if (untapEffect?.target === 'site') {
+    siteUntapTargets = collectSiteUntapTargets(state, untapEffect);
     if (siteUntapTargets.length === 0) {
-      logDetail(`${def.name}: no tapped site currently matches the site-untap filter — not playable`);
+      logDetail(`${def.name}: no tapped site currently matches the untap-target filter — not playable`);
       return { blockedReason: `${def.name} has no eligible site to untap` };
     }
   }
 
-  const itemUntapEffect = findCardEffect(def, 'item-untap');
+  const itemUntapEffect = untapEffect?.target === 'item' ? untapEffect : undefined;
   return { discardTargetIds, regionTransformTargets, siteUntapTargets, itemUntapEffect };
 }
 
@@ -4126,7 +4143,6 @@ export function playResourceShortEventActions(
   if (!player) return [];
 
   const actions: EvaluatedAction[] = [];
-  const combatOnlyTypes = new Set(['cancel-attack', 'cancel-chain-attack-cancel', 'cancel-strike', 'halve-strikes', 'strike-modifier', 'company-combat-boost', 'flattery-cancel-attack', 'goodwill-cancel-attack', 'riddling-attempt', 'join-combat-force-strike', 'force-opponent-discard', 'attack-roll-strikes-fail', 'protect-from-strike-assignment']);
   const inPlayNames = buildInPlayNames(state);
 
   for (const handCard of player.hand) {
@@ -4432,7 +4448,7 @@ export function playResourceShortEventActions(
     // combat-only. deck-restriction is a deck-construction-only marker (e.g.
     // "excluded-from-deck") with no runtime effect, so it never confers
     // non-combat playability either.
-    const combatSupportTypes = new Set([...combatOnlyTypes, 'modify-attack', 'play-target', 'set-character-status', 'play-condition', 'deck-restriction']);
+    const combatSupportTypes = new Set([...COMBAT_ONLY_EFFECT_TYPES, 'modify-attack', 'play-target', 'set-character-status', 'play-condition', 'deck-restriction']);
     const hasEffects = def.effects && def.effects.length > 0;
     const hasCombatEffect = hasEffects && def.effects.some(
       e => e.type === 'cancel-attack' || e.type === 'modify-attack' || e.type === 'company-combat-boost',

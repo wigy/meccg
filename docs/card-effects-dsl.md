@@ -11796,7 +11796,7 @@ the constraint imposes nothing — unless every gate that is set holds:
 
 | Card | Gates |
 |------|-------|
-| *Secret Passage* tw-325 | none (any destination; a difference from le-181 enshrined by the dm-98 test) |
+| *Secret Passage* tw-325 | `requiresDestinationSiteType: "ruins-and-lairs"` |
 | *Down Down to Goblin-town* le-181 | `requiresDestinationSiteType: "ruins-and-lairs"` |
 | *Elf-path* td-111 | `maxPathRegions: 2`, `excludePathRegionTypes: ["dark", "shadow"]` |
 
@@ -11861,7 +11861,7 @@ Site→End-of-Turn transition (`reducer-site.ts` `endSitePhase`):
   crossing is treated as, in order (e.g. `["wilderness", "wilderness",
   "wilderness"]` for Forod's printed `[{w} {w} {w}]`). `mh-steps.ts`'s
   `declare-path` handler sets `resolvedSitePath` to it, so hazard-creature
-  keying, `hazard-limit-region-count` and `ahunt-attack` type-matching see the
+  keying, `perRegionType` hazard-limit modifiers and `ahunt-attack` type-matching see the
   crossing as if it traversed those regions. Without it no region path is
   traversed, so only site-keyed hazard creatures match.
 - `crossingHazardLimitDelta` / `crossingHazardLimitFloor` (`number`) — the flat
@@ -13531,8 +13531,8 @@ slots by incrementing `hazardsPlayedThisCompany`.
 Pair with `play-flag: "no-auto-untap"` to prevent the card from being
 automatically untapped during the controller's untap phase.
 
-Implementation: `legal-actions/movement-hazard.ts` `tapHazardCardForLimitActions`;
-`reducer-movement-hazard.ts` `handleTapHazardCardForLimit` /
+Implementation: `legal-actions/movement-hazard.ts` `inPlayHazardLimitAbilityActions`;
+`mh-hazard-play.ts` `handleTapHazardCardForLimit` /
 `handlePayHazardLimitToUntapCard`.
 
 Used by *Power Built by Waiting* (as-34):
@@ -13559,11 +13559,11 @@ the reducer discards the card (a routine discard that does **not** break the
 Dragon manifestation chain) and adds a `hazard-limit-modifier` constraint scoped
 to the target company's current M/H phase.
 
-Implementation: `legal-actions/movement-hazard.ts` `discardForHazardLimitActions`;
+Implementation: `legal-actions/movement-hazard.ts` `inPlayHazardLimitAbilityActions`;
 `mh-hazard-play.ts` `handleDiscardCardForHazardLimit`.
 
-Used by the 9 Dragon "At Home" permanent-events (METD §4), e.g. *Daelomin at
-Home* (td-11):
+Used by *Daelomin at Home* (td-11), the only Dragon "At Home" permanent-event
+(METD §4) currently carrying it:
 
 ```json
 { "type": "discard-for-hazard-limit", "value": 2 }
@@ -14943,13 +14943,22 @@ Free-domain [{f}]" — offered only while Gates of Morning is in play, and only
 until the end of the turn, alongside the card's mandatory "prowess of one Elf"
 character target.
 
-### 43d. `site-untap`
+### 43d. `untap-target`
 
-A resource short-event that lets the player untap one currently-tapped site
-in play, chosen at play time — the sibling of `region-transform` for a
-one-shot **site-state** change (nothing installed, just a status flip)
-rather than a permanent region retype. Paired with the same `play-target`
-character effect naming the sage who pays the ritual's tap cost.
+Untap one chosen tapped **site** or **item**. Three modes share the effect:
+
+| Field | Required | Description |
+|-------|----------|-------------|
+| `target` | yes | `"site"` or `"item"` — what is untapped. |
+| `filter` | no | Condition a candidate must match (site: site filter context; item: card definition). Only currently-`Tapped` candidates are offered. |
+| `corruptionCheck` | no | `{ modifier }` for the tapping sage's follow-up corruption check (short-event modes; modifier defaults to `0`). |
+| `roll` | no | `{ threshold, addMind?, bonus?: { race, value } }` — untap only when 2d6 (+ target character's mind when `addMind`, + `bonus.value` when the character's race is `bonus.race`) is strictly greater than `threshold`. |
+
+**Short-event site mode** — a resource short-event that lets the player untap
+one currently-tapped site in play, chosen at play time — the sibling of
+`region-transform` for a one-shot **site-state** change (nothing installed,
+just a status flip). Paired with a `play-target` character effect naming the
+sage who pays the ritual's tap cost.
 
 ```json
 {
@@ -14959,17 +14968,17 @@ character effect naming the sage who pays the ritual's tap cost.
   "cost": { "tap": "character" }
 },
 {
-  "type": "site-untap",
+  "type": "untap-target",
+  "target": "site",
   "filter": { "playableResources": { "$includes": "information" } },
   "corruptionCheck": { "modifier": 0 }
 }
 ```
 
-`filter` (optional) is evaluated with `buildSiteFilterContext` (`effective.ts`)
-— the same flat site-field context every other site play-target matcher uses
-(`site.ts`, `organization-events.ts`, `movement-hazard.ts`), so paths are
-bare field names (`playableResources`, `siteType`, `effectiveSiteType`, …),
-not `target.`-prefixed. `collectSiteUntapTargets`
+`filter` is evaluated with `buildSiteFilterContext` (`effective.ts`) — the
+same flat site-field context every other site play-target matcher uses, so
+paths are bare field names (`playableResources`, `siteType`,
+`effectiveSiteType`, …), not `target.`-prefixed. `collectSiteUntapTargets`
 (`legal-actions/organization.ts`, shared by both generic short-event
 dispatchers — `organization.ts`'s `playResourceShortEventActions` and
 `long-event.ts`'s `heroResourceShortEventActions`) scans every company of
@@ -14979,20 +14988,39 @@ dispatchers — `organization.ts`'s `playResourceShortEventActions` and
 `targetSiteInstanceId`; the card is not playable when nothing currently
 qualifies (CoE 9.1).
 
-Per CoE 9.4/9.5 the play rides the chain of effects exactly like
-`region-transform`: `handlePlayResourceShortEvent` (`reducer-events.ts`) pays
-the sage's tap cost immediately, then pushes the card onto the chain
-carrying `siteUntapInstanceId` (plus `costTapCharacterId`). On un-negated
-resolution `applyShortEventSiteUntap` (`short-event-discard.ts`) rewrites the
-target site instance's `currentSite.status` to `Untapped` (found by scanning
-every company of every player again, since either side's site may qualify)
-and enqueues the sage's follow-up corruption check (rule 7.4: skipped when
-the tap-cost payer is an ally). `corruptionCheck.modifier` defaults to `0`
-when omitted.
-
 Used by: *Look More Closely Later* (td-128) — "Sage only. Ritual. Tap a sage
 to untap a site at which Information is playable. Sage makes a corruption
 check."
+
+**Short-event item mode** — untap one currently-tapped item borne by a
+character in the tapping sage's **own company**. Instead of scanning every
+company on the map, `collectItemUntapTargets` resolves the tapping sage's
+own company — first mapping an **ally** sage (CoE 2.V.2.2) back to its host
+character via `findAttachment` — then scans every member's items for one
+whose instance `status` is `Tapped` and whose definition matches `filter`
+(via `matchesDefinition`, e.g. `{ "subtype": "major" }`). One
+`play-short-event` action is offered per (sage × qualifying item), carrying
+`targetItemInstanceId`.
+
+```json
+{ "type": "untap-target", "target": "item", "corruptionCheck": { "modifier": 0 } }
+```
+
+Used by: *Wielded Twice* (td-167) — "Sage only. Ritual. Tap a sage to untap
+an item in his company. Sage makes a corruption check."
+
+In both short-event modes the play rides the chain of effects (CoE 9.4/9.5)
+exactly like `region-transform`: `handlePlayResourceShortEvent`
+(`reducer-events.ts`) pays the sage's tap cost immediately, then pushes the
+card onto the chain carrying `untapTargetInstanceId` (plus
+`costTapCharacterId`). On un-negated resolution `applyShortEventUntapTarget`
+(`short-event-discard.ts`) flips the target to `Untapped` — a site by
+scanning every company of every player, an item via `updateAttachment` on
+the declaring player's own characters — and enqueues the sage's follow-up
+corruption check (rule 7.4: skipped when the tap-cost payer is an ally).
+
+**Permanent-event roll mode** (`roll` present) — see section 67 (Fireworks
+dm-130).
 
 ### 43e. `region-name-keying-grant`
 
@@ -15064,58 +15092,6 @@ different name list and is expected to reuse this primitive when certified.
 *Reaching Shadow* (dm-81) prints it too, but is certified instead via the
 `grant-creature-keying` `siteFilter.regionNames` branch (see that section) —
 both routes feed the same `attack.keyingRegionNames` context.
-
-### 43f. `item-untap`
-
-A resource short-event that lets the player untap one currently-tapped item
-borne by a character in the tapping sage's **own company**, chosen at play
-time — the company-scoped sibling of `site-untap` (43d): instead of scanning
-every company on the map for a matching site, this scans only the characters
-of the tapping sage's own company for a `Tapped` item.
-
-```json
-{
-  "type": "play-target",
-  "target": "character",
-  "filter": { "target.skills": { "$includes": "sage" } },
-  "cost": { "tap": "character" }
-},
-{
-  "type": "item-untap",
-  "corruptionCheck": { "modifier": 0 }
-}
-```
-
-`filter` (optional) is evaluated against the item's card definition via
-`matchesDefinition` — the same definition-level condition `play-target`'s
-`itemFilter` uses elsewhere (e.g. `{ "subtype": "major" }`). Wielded Twice
-imposes no restriction beyond "an item in his company", so it omits `filter`
-entirely. `collectItemUntapTargets` (`legal-actions/organization.ts`, shared
-by both generic short-event dispatchers — `organization.ts`'s
-`playResourceShortEventActions` and `long-event.ts`'s
-`heroResourceShortEventActions`) resolves the tapping sage's own company —
-first mapping an **ally** sage (CoE 2.V.2.2: an ally pays a skill-only tap
-cost like a character) back to its host character via `findAttachment`, since
-an ally's instance id never appears in any `company.characters` array — then
-scans every member's items for one whose instance `status` is `Tapped` and
-whose definition matches `filter`. One `play-short-event` action is offered
-per (sage × qualifying item), carrying `targetItemInstanceId` (the same field
-`itemFilter` uses); the card is not playable when nothing currently qualifies
-(CoE 9.1).
-
-Per CoE 9.4/9.5 the play rides the chain of effects exactly like
-`site-untap`: `handlePlayResourceShortEvent` (`reducer-events.ts`) pays the
-sage's tap cost immediately, then pushes the card onto the chain carrying
-`itemUntapInstanceId` (plus `costTapCharacterId`). On un-negated resolution
-`applyShortEventItemUntap` (`short-event-discard.ts`) rewrites the target
-item instance's status to `Untapped` via `updateAttachment` (scoped to the
-declaring player's own characters — unlike `site-untap`, the item can never
-belong to the opponent) and enqueues the sage's follow-up corruption check
-(rule 7.4: skipped when the tap-cost payer is an ally). `corruptionCheck.modifier`
-defaults to `0` when omitted.
-
-Used by: *Wielded Twice* (td-167) — "Sage only. Ritual. Tap a sage to untap
-an item in his company. Sage makes a corruption check."
 
 ### 43g. `roll-play-ally`
 
@@ -18702,7 +18678,7 @@ tap / enqueue rolls), `pending-reducers.ts` (`applyDiceCheckBranch` —
 `wound-or-eliminate`), and `legal-actions/combat.ts` (`siteStormAtSiteActions`,
 wired into the CvCC combat action windows). Used by *Crowned with Storm* (ba-54).
 
-### 67. `roll-untap-site` + `skip-next-untap-on-play`
+### 67. `untap-target` (roll mode) + `skip-next-untap-on-play`
 
 A pair of on-play effects on a resource permanent-event played on a character at
 a site during the site phase. Used by **Fireworks** (dm-130): "Ritual. Playable
@@ -18712,25 +18688,21 @@ greater than 12, the site untaps. The next time the sage would otherwise become
 untapped make him tapped instead and discard this card."
 
 ```json
-{ "type": "roll-untap-site", "threshold": 12, "wizardBonus": 10 },
+{ "type": "untap-target", "target": "site", "roll": { "threshold": 12, "addMind": true, "bonus": { "race": "wizard", "value": 10 } } },
 { "type": "skip-next-untap-on-play" }
 ```
 
-**`roll-untap-site`** — when the card enters play (`resolvePermanentEvent`,
+**`untap-target` with `roll`** — when the card enters play (`resolvePermanentEvent`,
 `chain-reducer.ts`) on the target character, a generic `dice-check` is enqueued:
-the card player rolls 2d6, adds the target character's **effective mind**
-(`effectiveStats.mind`, falling back to the printed mind — a Wizard's printed
-mind is `null` → `0`), plus `wizardBonus` when the character's race is `wizard`.
-If the modified total is strictly greater than `threshold`, the onPass verb
+the card player rolls 2d6, adds the target character's **effective mind** when
+`roll.addMind` is set (`effectiveStats.mind`, falling back to the printed mind —
+a Wizard's printed mind is `null` → `0`), plus `roll.bonus.value` when the
+character's race is `roll.bonus.race`. If the modified total is strictly
+greater than `roll.threshold`, the onPass verb
 `untap-site` untaps the site the character's company currently occupies (new
 branch in `applyDiceCheckBranch`, `pending-reducers.ts`, locating the company by
 the target character). The roll surfaces as its own explicit `resolve-dice-check`
 action.
-
-| Field | Required | Description |
-|-------|----------|-------------|
-| `threshold` | yes | The modified 2d6 total must be strictly greater than this to untap the site. |
-| `wizardBonus` | yes | Bonus added to the roll when the target character is a Wizard. |
 
 **`skip-next-untap-on-play`** — a marker installed on play that adds a one-shot
 `skip-next-untap` active constraint on the target character (the same constraint
@@ -18751,7 +18723,7 @@ Prisoners tw-315, Andúril tw-192, Reforging tw-314, …), whose card text print
 rule 2.1.1 it remains playable during any phase as long as the sage is still
 untapped and the site still tapped from an earlier site phase. This any-phase
 case is evaluated directly in `legal-actions/organization-events.ts`
-(`playPermanentEventActions`'s `roll-untap-site`-gated branch), mirroring how
+(`playPermanentEventActions`'s branch gated on an `untap-target` with `roll`), mirroring how
 The White Tree (tw-348) and Return of the King (tw-316) are handled there.
 
 ### 22. Radagast Shapeshifter primitives
@@ -19871,7 +19843,7 @@ is reduced by N."
   (`race`/`strikes`/`prowess`, taken from the same generic `race`/`strikes`/
   `prowess` `add-constraint` fields other kinds already use), and
   `hazardLimitReduction` (`value`/`floor`, from the generic `value`/`floor`
-  fields `hazard-limit-region-count` uses). Built in `reducer-events.ts`'s
+  fields `hazard-limit-modifier` uses). Built in `reducer-events.ts`'s
   `add-constraint` switch.
 - **Path-finding widening** — `companyRegionShortcutPairs`
   (`legal-actions/movement-hazard.ts`) finds an active `region-shortcut`
@@ -19899,8 +19871,8 @@ is reduced by N."
   (`legal-actions/movement-hazard.ts`), exactly like `order-effects`.
 - **"Alternatively" hazard-limit reduction** — if the shortcut was *not* used
   for this move, the constraint survives into `snapshotHazardLimit`
-  (`mh-steps.ts`), which applies `hazardLimitReduction` (floored, same
-  never-raise-to-floor semantics as `hazard-limit-region-count`) when the
+  (`mh-steps.ts`), which applies `hazardLimitReduction` (floored by the
+  shared `applyFlooredHazardLimitDelta`, never-raise-to-floor) when the
   company's resolved destination region (the last entry of its site path) is
   one of the constraint's named regions. Because firing the attack removes
   the constraint first, the two payoffs are mutually exclusive on a single
@@ -21347,3 +21319,41 @@ second copy on the same target ("Cannot be duplicated on a given Dragon").
   site of the same name).
 - `storable-at` `requiresInverted` / `requiresTapped` also apply to cards borne
   by a character.
+
+### 95. `add-constraint` `hazard-limit-modifier` (Fair Sailing, Anduin River)
+
+A company-bound hazard-limit adjustment. Besides the flat form (Many Turns and
+Doublings, Dragon "At Home" discards, Power Built by Waiting), it takes an
+optional floor and at most one path condition:
+
+| Field | Required | Description |
+|-------|----------|-------------|
+| `value` | yes | Hazard-limit delta (negative to decrease); per matching region with `regionType`. |
+| `floor` | no | A reduction never takes the limit below this, and never raises a limit already at or below it ("to a minimum of two"). |
+| `regionType` | no | Apply `value` once per region of this type in the company's resolved site path (stored as `perRegionType`). |
+| `regionNames` | no | Apply `value` once, only if the destination site's region is listed (stored as `whenDestinationRegionIn`). |
+
+```json
+{ "type": "add-constraint", "constraint": "hazard-limit-modifier", "scope": "turn",
+  "regionType": "coastal", "value": -1, "floor": 2 }
+```
+
+```json
+{ "type": "add-constraint", "constraint": "hazard-limit-modifier", "scope": "turn",
+  "regionNames": ["Rohan", "Dagorlad", "Anórien", "Ithilien", "Lebennin", "Harondor"],
+  "value": -2, "floor": 2 }
+```
+
+A constraint present when the site is revealed is folded into the snapshot by
+`snapshotHazardLimit` (`mh-steps.ts`; unfloored modifiers first, floored ones
+after so their floor governs); one added later is read live by
+`effectiveHazardLimit` (`hazard-limit.ts`). Both evaluate it through
+`hazardLimitModifierDelta` and `applyFlooredHazardLimitDelta`; a modifier whose
+path condition does not match contributes nothing.
+
+Used by Fair Sailing (tw-232) and the "Fair Travels in X" family
+(`regionType`, negative), the "Lost in X" hazard short-events (tw-51, tw-54,
+tw-55, le-118: `regionType`, positive, played mid-M/H), and the no-tap
+"alternatively" mode of Anduin River (tw-191) and Misty Mountains (tw-284)
+(`regionNames`; the ranger-tap mode is `region-adjacency-shortcut`, chosen by
+the action shape in `reducer-events.ts`).

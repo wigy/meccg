@@ -26,7 +26,7 @@ import { canCallEndgameNow } from '../../state-utils.js';
 import { logHeading, logDetail } from './log.js';
 import { notPlayable } from './action-builders.js';
 import { hasSiteTransformModes, siteTransformShortEventActions } from './site-transform.js';
-import { getPlayTargetEffect, getPlayOptionEffects, buildPlayOptionContext, playerStateGateMet, grantedActionActivations, collectDiscardInPlayTargets, collectShortEventTargetPools, collectItemUntapTargets, withdrawAgentTargetActions, eligibleSkillAllyTargetsForCharacter, companyHazardDiscardActions } from './organization.js';
+import { getPlayTargetEffect, getPlayOptionEffects, buildPlayOptionContext, playerStateGateMet, grantedActionActivations, collectDiscardInPlayTargets, collectShortEventTargetPools, collectItemUntapTargets, withdrawAgentTargetActions, eligibleSkillAllyTargetsForCharacter, companyHazardDiscardActions, COMBAT_ONLY_EFFECT_TYPES } from './organization.js';
 import { playPermanentEventActions } from './organization-events.js';
 import type { WithdrawAgentEffect } from '../../types/effects.js';
 import { findMoveEffectByShape } from '../reducer-move.js';
@@ -188,7 +188,6 @@ export function heroResourceShortEventActions(
   // carry `play-window: { crossTurn: true }` — playable during the opponent's
   // matching phase too. isOwnTurn distinguishes the two below.
   const isOwnTurn = state.activePlayer === playerId;
-  const combatOnlyTypes = new Set(['cancel-attack', 'cancel-chain-attack-cancel', 'cancel-strike', 'halve-strikes', 'strike-modifier', 'flattery-cancel-attack', 'goodwill-cancel-attack', 'riddling-attempt', 'join-combat-force-strike', 'force-opponent-discard', 'attack-roll-strikes-fail', 'protect-from-strike-assignment', 'multi-strike-option']);
   const inPlayNames = buildInPlayNames(state);
 
   for (const handCard of player.hand) {
@@ -355,9 +354,8 @@ export function heroResourceShortEventActions(
     const hasCompanyCombatBoost = effects.some(e => e.type === 'company-combat-boost');
     const hasCombatEffect = hasCancelAttack || hasModifyAttack || hasCompanyCombatBoost;
     const allCombatOnly = effects.length > 0 && effects.every(e => {
-      if (combatOnlyTypes.has(e.type)) return true;
+      if (COMBAT_ONLY_EFFECT_TYPES.has(e.type)) return true;
       if (e.type === 'modify-attack') return true;
-      if (e.type === 'company-combat-boost') return true;
       if (e.type === 'move' && e.when && !matchesCondition(e.when, { inPlay: inPlayNames })) return true;
       if (hasCancelAttack && (e.type === 'play-target' || (e.type === 'set-character-status' && e.status === 'inverted'))) return true;
       if (hasCombatEffect && e.type === 'duplication-limit') return true;
