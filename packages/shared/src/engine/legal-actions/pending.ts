@@ -58,7 +58,7 @@ import { asViable as viable, viableAction, passAction } from './evaluated.js';
 import { influenceOverflowAmount, influenceOverflowStep } from '../influence-overflow.js';
 import { grantedAction } from './granted-action-emit.js';
 import { sitePlayTargetContext, buildInPlayNames } from '../recompute-derived.js';
-import { revealAgentActions } from './movement-hazard.js';
+import { revealAgentActions, findCreatureKeyingMatches } from './movement-hazard.js';
 import type { RevealAgentAction } from '../../types/actions-movement-hazard.js';
 import { findHuntCandidates } from '../hunt.js';
 import { isSetAsideCard } from '../set-aside.js';
@@ -2355,7 +2355,7 @@ function applyOnlyCreaturesKeyedToSite(
   }
 
   return filterCreaturePlaysAgainstCompany(state, base, constraint, protectedCompany, label, def => {
-    if (isCreatureKeyedToDestinationSite(state, def)) {
+    if (isCreatureKeyedToDestinationSite(state, protectedCompany, def)) {
       return { allow: true, note: `"${def.name}" is site-keyed — allowed` };
     }
     return { allow: false, note: `dropping non-site-keyed creature "${def.name}" against company ${protectedCompany as string}` };
@@ -2484,23 +2484,28 @@ function destinationSiteRegionType(
 
 /**
  * Whether the given creature is keyed to the target company's destination site
- * by site-type or site-name. Reads the M/H phase state's `destinationSiteType`
- * / `destinationSiteName` — the same source the creature-keying matchers use —
- * so the whitelist agrees with normal keying. Used to decide which creatures
- * survive Secret Passage's `only-creatures-keyed-to-site` restriction.
+ * by site-type or site-name. Delegates to {@link findCreatureKeyingMatches} —
+ * the same matcher the normal creature-play offer uses — so the whitelist
+ * honours every keying rule that path does, notably a keying entry's `when`
+ * condition (Huorn tw-45 is keyed to Ruins & Lairs only in Mirkwood regions)
+ * and active site-type overrides. Used to decide which creatures survive the
+ * `only-creatures-keyed-to-site` restriction (Secret Passage tw-325, Down Down
+ * to Goblin-town le-181, Elf-path td-111).
  */
 function isCreatureKeyedToDestinationSite(
   state: GameState,
+  companyId: CompanyId,
   def: import('../../types/cards-hazards.js').CreatureCard,
 ): boolean {
   const ps = state.phaseState;
   if (ps.phase !== Phase.MovementHazard) return false;
-  const destType = ps.destinationSiteType;
-  const destName = ps.destinationSiteName;
-  return def.keyedTo.some(k =>
-    (k.siteTypes && destType !== null && k.siteTypes.includes(destType))
-    || (k.siteNames && destName !== null && k.siteNames.includes(destName)),
-  );
+  for (const player of state.players) {
+    const company = companyById(player.companies, companyId);
+    if (!company) continue;
+    return findCreatureKeyingMatches(def, ps, state, company)
+      .some(m => m.method === 'site-type' || m.method === 'site-name');
+  }
+  return false;
 }
 
 /**

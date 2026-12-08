@@ -59,6 +59,9 @@ const LAGDUF = 'le-18' as CardDefinitionId;   // warrior, orc
 // Region-only keyed creature ({w}{w}) — NOT keyed to any site.
 const HOBGOBLINS = 'le-77' as CardDefinitionId;
 // CAVE_DRAKE (tw-020) keys to Ruins & Lairs by site-type (also {w}{w}).
+// Huorn (tw-45) keys to {w}, and to Ruins & Lairs / Shadow-holds only when the
+// site is in a Mirkwood region (a `when` on its site-type keying entry).
+const HUORN = 'tw-45' as CardDefinitionId;
 // Minion sites.
 const DOL_GULDUR = 'le-367' as CardDefinitionId;   // haven (origin)
 const ETTENMOORS = 'le-373' as CardDefinitionId;   // ruins-and-lairs (destination)
@@ -183,6 +186,57 @@ describe('Down Down to Goblin-town (le-181)', () => {
     const afterIds = new Set(after.map(a => a.cardInstanceId));
     expect(afterIds.has(hobId)).toBe(false);
     expect(afterIds.has(drakeId)).toBe(true);
+  });
+
+  test('a creature keyed to R&L only under a `when` condition that fails is not treated as site-keyed', () => {
+    // Ettenmoors is a Ruins & Lairs in Rhudaur — not a Mirkwood region — so
+    // Huorn's R&L keying entry (gated on destinationSite.region in Mirkwood)
+    // does not apply; Huorn is keyable here only via the {w} terrain.
+    const base = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.Organization,
+      recompute: true,
+      players: [
+        {
+          id: PLAYER_1,
+          alignment: Alignment.Ringwraith,
+          companies: [{ site: DOL_GULDUR, characters: [LAGDUF], destinationSite: ETTENMOORS }],
+          hand: [DOWN_DOWN],
+          siteDeck: [MINAS_MORGUL],
+        },
+        {
+          id: PLAYER_2,
+          alignment: Alignment.Wizard,
+          companies: [{ site: DOL_GULDUR, characters: [LAGDUF] }],
+          hand: [HUORN],
+          siteDeck: [MINAS_MORGUL],
+        },
+      ],
+    });
+    const companyId = companyIdAt(base, RESOURCE_PLAYER);
+    const atRuins = { ...base, phaseState: mhAt(SiteType.RuinsAndLairs, 'Ettenmoors') };
+    const huornId = findHandCardId(atRuins, HAZARD_PLAYER, HUORN);
+
+    // Baseline: Huorn is playable via {w} terrain, but none of its offered
+    // keyings is the R&L site type (the `when` fails outside Mirkwood).
+    const before = viableActions(atRuins, PLAYER_2, 'play-hazard')
+      .map(ea => ea.action as PlayHazardAction)
+      .filter(a => a.targetCompanyId === companyId && a.cardInstanceId === huornId);
+    expect(before.length).toBeGreaterThan(0);
+    expect(before.some(a => a.keyedBy?.method === 'site-type')).toBe(false);
+
+    // With the constraint Huorn is region-keyed only, so it is dropped.
+    const constrained = addConstraint(atRuins, {
+      source: mint(),
+      sourceDefinitionId: DOWN_DOWN,
+      scope: { kind: 'turn' },
+      target: { kind: 'company', companyId },
+      kind: { type: 'only-creatures-keyed-to-site', requiresDestinationSiteType: SiteType.RuinsAndLairs },
+    });
+    const after = viableActions(constrained, PLAYER_2, 'play-hazard')
+      .map(ea => ea.action as PlayHazardAction)
+      .filter(a => a.targetCompanyId === companyId && a.cardInstanceId === huornId);
+    expect(after).toHaveLength(0);
   });
 
   test('moving to a non-Ruins & Lairs site: the card is inert and region-keyed creatures are still allowed', () => {
