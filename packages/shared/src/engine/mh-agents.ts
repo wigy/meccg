@@ -18,7 +18,7 @@
  * Pure relocation: the logic is unchanged from its previous home.
  */
 
-import type { GameState, MovementHazardPhaseState, Company, GameAction, CombatState, CharacterCard, AgentInPlay, SiteInPlay, CardDefinition, CardInstance, PlayHazardAction, GameEffect, PlayableAtEntry } from '../index.js';
+import type { GameState, MovementHazardPhaseState, Company, GameAction, CombatState, CharacterCard, AgentInPlay, SiteInPlay, CardDefinition, CardInstance, PlayHazardAction, GameEffect, SiteCard } from '../index.js';
 import type { TapAgentEffect, AgentTapAttackEffect, AgentTapReturnCharacterEffect, AgentTapFactionInfluenceEffect, AgentTapMultiInfluenceEffect, AgentInfluenceBoostEffect, AgentTapOpponentInfluenceEffect } from '../types/effects.js';
 import type { CardInstanceId, CompanyId, Race } from '../types/common.js';
 import { hasPlayFlag } from '../effects/play-flags.js';
@@ -30,7 +30,8 @@ import { logDetail } from './legal-actions/log.js';
 import { matchesCondition } from '../effects/condition-matcher.js';
 import type { ReducerResult } from './reducer-utils.js';
 import { controlCostOf } from './control-cost.js';
-import { activeCompany, agentAttackSiteBoost, makeCombatState, characterEntries, defById, findById, findCharacterCompany, getCardEffects, removeById, updatePlayer, wrongActionType, roll2d6, diceRollEffect, effectiveGeneralInfluence, parseHomesiteNames, influenceModificationsNullified, agentCurrentSiteName, agentMatchesFilter, findCardEffect } from './reducer-utils.js';
+import { activeCompany, agentAttackSiteBoost, makeCombatState, characterEntries, defById, findById, findCharacterCompany, getCardEffects, removeById, updatePlayer, wrongActionType, roll2d6, diceRollEffect, effectiveGeneralInfluence, parseHomesiteNames, influenceModificationsNullified, agentCurrentSiteName, agentMatchesFilter, findCardEffect, isCardPlayableAtSiteDef } from './reducer-utils.js';
+import { agentSiteAlignment } from '../movement-map.js';
 import { enqueueResolution, addConstraint, matchingCheckModifiers } from './pending.js';
 import { allyEffectiveMind } from './ally-stats.js';
 import { availableDI, normalUnusedDI } from './legal-actions/organization.js';
@@ -420,6 +421,47 @@ export interface AgentInfluenceTarget {
   readonly instanceId: CardInstanceId;
 }
 
+/**
+ * The site cards standing for sites an agent is at or calls home: those named
+ * by `siteNames` in the site alignment the agent's player moves with
+ * ({@link agentSiteAlignment} of the opponent of `resourcePlayer`), falling
+ * back to every version of the site when that alignment has none (e.g. a
+ * Balrog player's agent at a site with no Balrog printing).
+ */
+function agentSiteDefs(
+  state: GameState,
+  resourcePlayer: GameState['players'][number],
+  siteNames: readonly string[],
+): SiteCard[] {
+  const hazardPlayer = state.players.find(p => p.id !== resourcePlayer.id);
+  const siteAlignment = hazardPlayer ? agentSiteAlignment(hazardPlayer.alignment) : undefined;
+  const named = Object.values(state.cardPool).filter((d): d is SiteCard => isSiteCard(d) && siteNames.includes(d.name));
+  return siteNames.flatMap(name => {
+    const versions = named.filter(d => d.name === name);
+    const own = versions.filter(d => d.alignment === siteAlignment);
+    return own.length > 0 ? own : versions;
+  });
+}
+
+/**
+ * Whether `def` (an ally or faction of `resourcePlayer`) is playable at one of
+ * the sites named `siteNames` as an agent of the opponent sees them (see
+ * {@link agentSiteDefs}). Uses the engine's generic ally/faction playability
+ * check {@link isCardPlayableAtSiteDef}, so a card playable in a region or at
+ * a site type counts, not just one naming the site. Backs rule 10.14 (CoE
+ * 8.5): a faction target must be playable at the agent's site ("at any site
+ * where the faction could have been played", CRF), and a target playable at
+ * one of the agent's home sites is treated as at home.
+ */
+export function isPlayableAtAgentSite(
+  state: GameState,
+  resourcePlayer: GameState['players'][number],
+  def: CardDefinition,
+  siteNames: readonly string[],
+): boolean {
+  return agentSiteDefs(state, resourcePlayer, siteNames).some(s => isCardPlayableAtSiteDef(def, s, state));
+}
+
 /** The rule-10.14 numbers of one agent influence attempt, before the roll. */
 interface AgentInfluenceAttemptStats {
   /** Agent's direct influence: printed, +2 at a home site, plus its own conditional DI. */
@@ -485,8 +527,11 @@ function computeAgentInfluenceAttempt(
   const controllerUnusedDI = (id: CardInstanceId): number => influenceModificationsNullified(state)
     ? normalUnusedDI(state, id, resourcePlayer, [], { reason: 'influence-check' })
     : availableDI(state, id, resourcePlayer);
-  const atHome = (playableAt: readonly PlayableAtEntry[] | undefined): boolean =>
-    (playableAt ?? []).some(e => 'site' in e && homesiteNames.includes(e.site));
+  // "Playable at one of the agent's home sites" uses the same per-entry
+  // matching as playing the card there (named site, site type, region, `when`
+  // conditions — Roäc the Raven tw-320 is playable anywhere in Northern
+  // Rhovanion), against the home-site versions the agent's player moves with.
+  const atHome = (def: CardDefinition): boolean => isPlayableAtAgentSite(state, resourcePlayer, def, homesiteNames);
 
   let targetMind: number;
   let controllerDI = 0;
@@ -516,7 +561,7 @@ function computeAgentInfluenceAttempt(
     targetName = allyDef?.name ?? (allyInst.instanceId as string);
     targetMind = allyEffectiveMind(state, allyInst, findCharacterCompany(resourcePlayer.companies, oppCharId));
     controllerDI = controllerUnusedDI(oppCharId);
-    targetAtAgentHome = allyDef !== undefined && isAllyCard(allyDef) && atHome(allyDef.playableAt);
+    targetAtAgentHome = allyDef !== undefined && isAllyCard(allyDef) && atHome(allyDef);
   } else {
     const targetFaction = findById(resourcePlayer.cardsInPlay, target.instanceId);
     if (!targetFaction) return { error: 'Target faction not found' };
@@ -525,12 +570,12 @@ function computeAgentInfluenceAttempt(
     targetName = factionDef.name;
     if (factionDef.noOpponentInfluence) return { error: `${factionDef.name} may not be influenced by an opponent` };
     // Rule 10.14: the agent must be at a site where the faction is playable.
-    if (agentSiteName === null || !(factionDef.playableAt ?? []).some(e => 'site' in e && e.site === agentSiteName)) {
+    if (agentSiteName === null || !isPlayableAtAgentSite(state, resourcePlayer, factionDef, [agentSiteName])) {
       return { error: `${factionDef.name} is not playable at ${agentSiteName ?? 'the agent\'s site'}` };
     }
     addConditionalDI({ reason: 'faction-influence-check', faction: { race: (factionDef as { race?: Race }).race } }, `faction ${factionDef.name}`);
     targetMind = factionDef.inPlayInfluenceNumber ?? factionDef.influenceNumber;
-    targetAtAgentHome = atHome(factionDef.playableAt);
+    targetAtAgentHome = atHome(factionDef);
   }
 
   if (targetAtAgentHome) {

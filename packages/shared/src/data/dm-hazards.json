@@ -474,14 +474,6 @@
         "flag": "hazard-agent-only"
       },
       {
-        "type": "agent-tap-influence",
-        "targetKinds": [
-          "character",
-          "ally",
-          "faction"
-        ]
-      },
-      {
         "type": "stat-modifier",
         "stat": "direct-influence",
         "value": 3,

@@ -19321,12 +19321,12 @@ effect of its own.
 
 - **Legal actions** (short-event branch of `movementHazardActions`,
   `legal-actions/movement-hazard.ts`): one `play-hazard` action per (untapped
-  agent passing `agentFilter`, opponent character not an avatar, or opponent
-  ally attached to any of the opponent's characters), carrying
-  `agentInstanceId` plus `targetCharacterId` or `targetAllyId`. Independent of
-  the active company — like Pilfer Anything Unwatched (`agent-tap-return-
-  character`), an opponent-influence attempt is not restricted to the company
-  currently in its M/H sub-phase. Blocked when the opponent is a
+  agent passing `agentFilter`, character (not an avatar) or ally of the
+  active company), carrying `agentInstanceId` plus `targetCharacterId` or
+  `targetAllyId`. The card names no location, so the rule-10.14 default
+  applies (shared `agentInfluenceTargets`, as for Good Sense Revolts): the
+  agent must be at the company's new site (moving) or current site (not
+  moving). Blocked when the opponent is a
   minion/Balrog player (`isMinionOrBalrog`).
 - **Reducer** (`handleAgentGrantedInfluence`, `mh-agents.ts`, dispatched
   from `mh-hazard-play.ts`): taps **and reveals** the agent, discards the

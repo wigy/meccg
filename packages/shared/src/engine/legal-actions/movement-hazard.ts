@@ -44,7 +44,7 @@ import { recruitViaEventActions } from './recruit-via-event.js';
 import { manifestationSwapActions } from './manifestation-swap.js';
 import { discardToRecruitActions } from './discard-to-recruit.js';
 import { emitGrantedActionConstraintActions } from './granted-action-constraints.js';
-import { countExtraAgentActions } from '../mh-agents.js';
+import { countExtraAgentActions, isPlayableAtAgentSite } from '../mh-agents.js';
 import { extraMHMoveDestinations, extraMHUnderDeepsDestinations, findAllyTapExtraMHPhaseSources, findCharacterTapExtraMHPhaseSources, gangwaysExtraDestinations, isHazardLimitRaceGrantAvailable } from '../mh-hazard-play.js';
 import { currentHazardLimit } from '../hazard-limit.js';
 import { collectRegionNameKeyingGrants, computeCandidateRegionPaths, extraKeyedToFromRegionNameGrants } from '../region-keying.js';
@@ -1461,7 +1461,8 @@ interface AgentInfluenceTargetOption {
  * that are playable at `factionSiteName` and may be influenced by an
  * opponent (not Army of the Dead tw-193). Shared by the native
  * `agent-tap-influence` ability and the Good Sense Revolts (dm-61) / Will not
- * Come Down (dm-101) and Twisted Tales (dm-96) grants.
+ * Come Down (dm-101), Twisted Tales (dm-96) and Your Welcome Is Doubtful
+ * (dm-104) grants.
  */
 function agentInfluenceTargets(
   state: GameState,
@@ -1485,6 +1486,12 @@ function agentInfluenceTargets(
       if (!targetKinds.includes('ally')) continue;
       for (const allyInst of oppChar.allies) {
         const allyDef = defById(state, allyInst.definitionId);
+        // A converted-creature ally (Ready to His Will) carries its mind on
+        // the instance override; otherwise it must be a real ally card.
+        if (allyInst.statOverride) {
+          targets.push({ kind: 'ally', instanceId: allyInst.instanceId, name: allyDef?.name ?? (allyInst.instanceId as string), value: allyInst.statOverride.mind });
+          continue;
+        }
         if (!allyDef || !isAllyCard(allyDef)) continue;
         targets.push({ kind: 'ally', instanceId: allyInst.instanceId, name: allyDef.name, value: allyDef.mind });
       }
@@ -1494,7 +1501,9 @@ function agentInfluenceTargets(
     for (const cip of resourcePlayer.cardsInPlay) {
       const factionDef = defById(state, cip.definitionId);
       if (!factionDef || !isFactionCard(factionDef)) continue;
-      if (!(factionDef.playableAt ?? []).some(e => 'site' in e && e.site === factionSiteName)) continue;
+      // "At any site where the faction could have been played" (CRF): a
+      // region or site-type entry counts, not just one naming the site.
+      if (!isPlayableAtAgentSite(state, resourcePlayer, factionDef, [factionSiteName])) continue;
       // "May not be influenced by an opponent" (Army of the Dead tw-193):
       // rule-10.14 agent influence is a second route to the same CoE 8.3
       // re-influence outcome, so it must honor the same suppression.
@@ -3421,54 +3430,36 @@ function playHazardsActionsForCompany(
 
         // Your Welcome Is Doubtful (dm-104): played on one of the hazard
         // player's untapped agents (matching the card's `agentFilter`, if
-        // any), targeting any of the opponent's in-play characters or their
-        // allies. Independent of the active company, like Pilfer Anything
-        // Unwatched above — an opponent-influence attempt is not restricted
-        // to the company currently in its M/H sub-phase.
+        // any), targeting a character or ally of the active company. The card
+        // names no location, so the rule-10.14 default applies exactly as for
+        // Good Sense Revolts (dm-61): the agent must be at the company's new
+        // site (moving) or current site (not moving).
         const agentOpponentInfluenceEffect = findCardEffect(def, 'agent-tap-opponent-influence');
         if (agentOpponentInfluenceEffect) {
           if (rejectAgainstMinionPlayer(actions, resourcePlayer, def, action, 'short-event')) continue;
           let offeredAny = false;
+          const companySiteName = companyTargetSiteName(state, targetCompany, mhState.destinationSiteName);
           for (const { agent, agentDef } of agentsWithDefs(state, player, true)) {
             if (!agentMatchesFilter(agentDef, agentOpponentInfluenceEffect.agentFilter)) {
               logDetail(`Hazard short-event "${def.name}": agent "${agentDef.name}" does not match the card's agent restriction`);
               continue;
             }
-
-            if (agentOpponentInfluenceEffect.targetKinds.includes('character')) {
-              for (const [charId, charData] of Object.entries(resourcePlayer.characters)) {
-                const charDef = defById(state, charData.definitionId);
-                if (!charDef || !isCharacterCard(charDef)) continue;
-                if (isAvatarCharacter(charDef)) continue;
-                logDetail(`Hazard short-event "${def.name}": agent "${agentDef.name}" may influence character "${charDef.name}"`);
-                actions.push(viableAction({
-                  ...action,
-                  agentInstanceId: agent.character.instanceId,
-                  targetCharacterId: charId as CardInstanceId,
-                }));
-                offeredAny = true;
-              }
+            const agentSiteName = agentCurrentSiteName(state, agent, agentDef);
+            const isAgentAtCompanySite = agentSiteName !== null && companySiteName !== null && agentSiteName === companySiteName;
+            if (!isAgentAtCompanySite) {
+              logDetail(`Hazard short-event "${def.name}": agent "${agentDef.name}" (at ${agentSiteName}) is not at the company's site ${companySiteName} — no target`);
+              continue;
             }
-
-            if (agentOpponentInfluenceEffect.targetKinds.includes('ally')) {
-              for (const [, charData] of Object.entries(resourcePlayer.characters)) {
-                for (const allyInst of charData.allies) {
-                  const allyDef = defById(state, allyInst.definitionId);
-                  if (!allyInst.statOverride && (!allyDef || !isAllyCard(allyDef))) continue;
-                  logDetail(`Hazard short-event "${def.name}": agent "${agentDef.name}" may influence ally "${allyDef?.name ?? allyInst.instanceId as string}"`);
-                  actions.push(viableAction({
-                    ...action,
-                    agentInstanceId: agent.character.instanceId,
-                    targetAllyId: allyInst.instanceId,
-                  }));
-                  offeredAny = true;
-                }
-              }
+            for (const target of agentInfluenceTargets(state, resourcePlayer, targetCompany, true, null, agentOpponentInfluenceEffect.targetKinds)) {
+              logDetail(`Hazard short-event "${def.name}": agent "${agentDef.name}" (at ${agentSiteName}) may influence ${target.kind} "${target.name}"`);
+              const targetField = target.kind === 'character' ? 'targetCharacterId' : 'targetAllyId';
+              actions.push(viableAction({ ...action, agentInstanceId: agent.character.instanceId, [targetField]: target.instanceId }));
+              offeredAny = true;
             }
           }
           if (!offeredAny) {
-            logDetail(`Hazard short-event "${def.name}" not playable — no eligible untapped agent with an opponent character or ally to influence`);
-            actions.push({ action, viable: false, reason: 'No eligible untapped agent with an opponent character or ally to influence' });
+            logDetail(`Hazard short-event "${def.name}" not playable — no eligible untapped agent at the company's site with a character or ally to influence`);
+            actions.push({ action, viable: false, reason: 'No eligible untapped agent at the company\'s site with a character or ally to influence' });
           }
           continue;
         }
