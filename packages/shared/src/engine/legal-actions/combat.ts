@@ -30,7 +30,7 @@ import { resolveDef, enemyRaceContext, getEffectiveSkills } from '../effects/ind
 import { canPayCost } from '../cost-evaluator.js';
 import { heroResourceShortEventActions } from './long-event.js';
 import { buildPlayOptionContext, getPlayTargetEffect, grantedActionActivations, playerStateGateMet } from './organization.js';
-import { attackSourceCreatureInstanceId, isHazardCreatureOrEventDef, findCharacterCompany, playerById, getCardEffects, getOnEventEffects, companyById, defById, defNamesOf, itemKeywordsOf, isCovertCompany, findDuplicationLimitEffect, findPlayConditionEffect, inPlayNamesForPlayerDeep, isCardNameInPlayForPlayer, isCardNameInPlayOrCharacters, isCombatReactiveShortEvent, untappedAltPermanentEvents, countCopiesInPlay, companyShadowMagicUsers, resolveCreatureBodyForCheck, findCardEffect, hasCardEffect, characterHasRequiredRace, unpairedResourcePairingCards } from '../reducer-utils.js';
+import { attackSourceCreatureInstanceId, isHazardCreatureOrEventDef, findCharacterCompany, playerById, getCardEffects, getOnEventEffects, companyById, defById, defNamesOf, itemKeywordsOf, isCovertCompany, findDuplicationLimitEffect, findPlayConditionEffect, inPlayNamesForPlayerDeep, isCardNameInPlayForPlayer, isCardNameInPlayOrCharacters, isCombatReactiveShortEvent, untappedAltPermanentEvents, countCopiesInPlay, companyShadowMagicUsers, resolveCreatureBodyForCheck, findCardEffect, hasCardEffect, characterHasRequiredRace, unpairedResourcePairingCards, copiesOnCharacter } from '../reducer-utils.js';
 import { holdableAttackCreatureInstanceId } from '../held-creature.js';
 import { countConstraintsFromDefinition, constraintsOnCompany, multiStrikeAllowance } from '../pending.js';
 import { allyEffectiveBody } from '../ally-stats.js';
@@ -5235,10 +5235,7 @@ function combatHazardPermanentPlays(
               c => c.target.kind === 'character' && c.target.characterId === targetCharId
                 && c.kind.type === 'attack-card-played' && defById(state, c.sourceDefinitionId)?.name === def.name,
             ).length
-          : targetChar.hazards.filter(h => {
-              const hDef = defById(state, h.definitionId);
-              return hDef && hDef.name === def.name;
-            }).length;
+          : copiesOnCharacter(state, targetChar, def, 'hazards');
         if (copies >= charDupLimit.max) {
           logDetail(`Combat play-hazard "${def.name}" already on ${targetDef.name} (${copies}/${charDupLimit.max})`);
           continue;
