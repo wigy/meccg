@@ -22,7 +22,7 @@ import { ownerOf, resolveInstanceId } from '../types/state.js';
 import { resolveDef, getEffectiveSkills, buildBearerContext, collectCharacterEffects } from './effects/index.js';
 import { revealInstances } from './visibility.js';
 import type { ReducerResult } from './reducer-utils.js';
-import { discardEventCard, makeCombatState, clearPlannedMovement, companyById, deckSearchCancellerFor, companySiteName, companySiteRegion, companySubphaseScope, defById, diceRollEffect, discardOrRecyclePlayedEvent, factionPlayableSiteRegions, findAttachment, findById, findCharacterCompany, specialMovementCompanyFields, findDuplicationLimitEffect, gateDeckSearchFetch, getCardEffects, getOnEventEffects, influenceRegionPenalty, isCovertCompany, matchesDefinition, playedAfterFactionMpPin, factionContainerHost, collectFactionInfluenceRestriction, influenceModificationsNullified, removeAttachment, removeById, roll2d6, rollDiceForPlayer, toCardInstance, updateCharacter, updatePlayer, wrongActionType, applyTapSiteOnPlayFlag, attackSourceCreatureInstanceId, findCardEffect, hasCardEffect } from './reducer-utils.js';
+import { discardEventCard, makeCombatState, clearPlannedMovement, companyById, deckSearchCancellerFor, companySiteName, companySiteRegion, companySubphaseScope, defById, diceRollEffect, discardOrRecyclePlayedEvent, factionPlayableSiteRegions, findAttachment, findById, findCharacterCompany, specialMovementCompanyFields, findDuplicationLimitEffect, gateDeckSearchFetch, getCardEffects, getOnEventEffects, influenceRegionPenalty, isCovertCompany, matchesDefinition, playedAfterFactionMpPin, factionContainerHost, collectFactionInfluenceRestriction, influenceModificationsNullified, removeAttachment, removeById, roll2d6, rollDiceForPlayer, toCardInstance, updateCharacter, updatePlayer, wrongActionType, applyTapSiteOnPlayFlag, attackSourceCreatureInstanceId, findCardEffect, hasCardEffect, setCompaniesSiteStatus } from './reducer-utils.js';
 import { flagCouncilCall } from './reducer-end-of-turn.js';
 import { addRemovalProtection } from './removal-protection.js';
 import { addConstraint, dequeueResolution, enqueueCorruptionCheck, enqueueResolution, sweepExpired } from './pending.js';
@@ -483,9 +483,7 @@ function resolveFactionInfluenceRegionPenalty(
       logDetail(`${def.name}: tapping ${diplomatName}'s site and blocking minor-item plays there this turn`);
       nextState = updatePlayer(nextState, playerIndex, p => ({
         ...p,
-        companies: p.companies.map(c => (c.id === company.id
-          ? { ...c, currentSite: { ...siteInPlay, status: CardStatus.Tapped } }
-          : c)),
+        companies: setCompaniesSiteStatus(p.companies, siteInPlay.instanceId, CardStatus.Tapped),
       }));
       nextState = addConstraint(nextState, {
         source: handCard.instanceId,
@@ -3563,12 +3561,8 @@ function applyShortEventOnEntersPlay(
             && ((siteDef as unknown as { effects?: readonly { type: string; rule?: string }[] }).effects ?? [])
               .some(e => e.type === 'site-rule' && e.rule === 'never-taps');
           if (!neverTaps) {
-            const updatedCompanies = [...companies];
-            updatedCompanies[siteState.activeCompanyIndex] = {
-              ...company,
-              currentSite: { ...company.currentSite, status: CardStatus.Tapped },
-            };
-            state = updatePlayer(state, activePlayerIndex, p => ({ ...p, companies: updatedCompanies }));
+            const siteId = company.currentSite.instanceId;
+            state = updatePlayer(state, activePlayerIndex, p => ({ ...p, companies: setCompaniesSiteStatus(p.companies, siteId, CardStatus.Tapped) }));
           }
         }
       }

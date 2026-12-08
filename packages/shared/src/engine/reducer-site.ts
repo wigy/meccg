@@ -28,7 +28,7 @@ import { availableDI, conditionalDISpentOnFollowers, normalUnusedDI } from './le
 import { crossAlignmentInfluencePenalty } from '../alignment-rules.js';
 import type { ReducerResult } from './reducer-utils.js';
 import { controlCostOf } from './control-cost.js';
-import { activeCompany, activeCompanyAt, specialMovementCompanyFields, agentAttackSiteBoost, gateDeckSearchFetch, hasSiteFlag, markPrisonersRescued, makeCombatState, matchesDefinition, companySiteName, resolveAttackerChoosesDefenders, resolveDefenderFreeStrikeAssignment, canAttackAlignment, companyAttemptSupportBonus, companyHasBalrog, companyHasRingwraith, cvccAttackPermitted, siteDeniesCompanyAttack, cardName, characterEntries, cleanupEmptyCompanies, companyEffectiveSize, clonePlayers, collectGlobalCheckModifier, globalCheckExtraRollSource, roll2d6KeepBetter, influenceModificationsNullified, defById, diceRollEffect, drawCardsExhausting, effectiveGeneralInfluence, findById, findCharacterCompany, getCardEffects, getOnEventEffects, isSelfDiscardMove, getOpponentInfluenceOverride, generalInfluenceSubstitutionValue, companySiteRegion, factionPlayableSiteRegions, influenceRegionPenalty, hazardPlayer, isCovertCompany, leaderControlEligibility, parseHomesiteNames, playerById, companySiteDef, playedAfterFactionMpPin, factionContainerHost, unrevealedOnGuardDiscarded, agentAttackAllowedOnSkip, companySkipsSiteOnGuardCards, siteLockAntiMinion, findAttachment, updateAttachment, removeAttachment, removeById, rescuablePrisonersAtSite, roll2d6, sweepCompanyMembershipChangedEvents, sweepDepartureEvents, toCardInstance, tapCompanyCardsOnItemPlay, updatePlayer, wrongActionType, siteStartOfPhaseAttacks, buildFactionCheckContext, findCardEffect, inPlayEffects, hasCardEffect } from './reducer-utils.js';
+import { activeCompany, activeCompanyAt, specialMovementCompanyFields, agentAttackSiteBoost, gateDeckSearchFetch, hasSiteFlag, markPrisonersRescued, makeCombatState, matchesDefinition, companySiteName, resolveAttackerChoosesDefenders, resolveDefenderFreeStrikeAssignment, canAttackAlignment, companyAttemptSupportBonus, companyHasBalrog, companyHasRingwraith, cvccAttackPermitted, siteDeniesCompanyAttack, cardName, characterEntries, cleanupEmptyCompanies, companyEffectiveSize, clonePlayers, collectGlobalCheckModifier, globalCheckExtraRollSource, roll2d6KeepBetter, influenceModificationsNullified, defById, diceRollEffect, drawCardsExhausting, effectiveGeneralInfluence, findById, findCharacterCompany, getCardEffects, getOnEventEffects, isSelfDiscardMove, getOpponentInfluenceOverride, generalInfluenceSubstitutionValue, companySiteRegion, factionPlayableSiteRegions, influenceRegionPenalty, hazardPlayer, isCovertCompany, leaderControlEligibility, parseHomesiteNames, playerById, companySiteDef, playedAfterFactionMpPin, factionContainerHost, unrevealedOnGuardDiscarded, agentAttackAllowedOnSkip, companySkipsSiteOnGuardCards, siteLockAntiMinion, findAttachment, updateAttachment, removeAttachment, removeById, rescuablePrisonersAtSite, roll2d6, sweepCompanyMembershipChangedEvents, sweepDepartureEvents, toCardInstance, tapCompanyCardsOnItemPlay, updatePlayer, wrongActionType, siteStartOfPhaseAttacks, buildFactionCheckContext, findCardEffect, inPlayEffects, hasCardEffect, setCompaniesSiteStatus } from './reducer-utils.js';
 import { openBonusItemUnlocks, unlocksForItem } from './bonus-item-unlock.js';
 import { normalAttackOverride } from './normal-attack-override.js';
 import { handlePlayPermanentEvent, handlePlayResourceShortEvent, handlePlayShortEvent, dispatchShortEventByCardType } from './reducer-events.js';
@@ -1282,9 +1282,9 @@ function handleSiteAutomaticAttacks(
       hand: removeById(p.hand, handCard.instanceId),
       discardPile: [...p.discardPile, handCard],
       characters: { ...p.characters, [action.characterInstanceId as string]: { ...char, status: CardStatus.Tapped } },
-      companies: p.companies.map(c => (c.id === company.id && c.currentSite && !neverTaps
-        ? { ...c, currentSite: { ...c.currentSite, status: CardStatus.Tapped } }
-        : c)),
+      companies: company.currentSite && !neverTaps
+        ? setCompaniesSiteStatus(p.companies, company.currentSite.instanceId, CardStatus.Tapped)
+        : p.companies,
     }));
 
     return {
@@ -3079,9 +3079,9 @@ function handleSiteRescueTap(
   const tapped = updatePlayer(state, playerIndex, p => ({
     ...p,
     characters: { ...p.characters, [characterId as string]: { ...p.characters[characterId], status: CardStatus.Tapped } },
-    companies: p.companies.map(c => (c.id === company.id && c.currentSite && tapsSite
-      ? { ...c, currentSite: { ...c.currentSite, status: CardStatus.Tapped } }
-      : c)),
+    companies: company.currentSite && tapsSite
+      ? setCompaniesSiteStatus(p.companies, company.currentSite.instanceId, CardStatus.Tapped)
+      : p.companies,
   }));
 
   const freed = freePrisonersOfHost(tapped, action.hostInstanceId, company.id);
@@ -3389,11 +3389,9 @@ export function handleSitePlayHeroResource(
   }
 
   const leavesSiteUntapped = neverTaps || usingThoroughSearch || itemDoesNotTapSite || allyDoesNotTapSite || usingBonusUnlock || noTapOnPlay || usingFirstItemNoTap || usingFirstMinorItemNoTap || usingHoardFreeItem;
-  const newCompaniesActual = [...player.companies];
-  newCompaniesActual[siteState.activeCompanyIndex] = {
-    ...company,
-    currentSite: leavesSiteUntapped ? siteInPlay : { ...siteInPlay, status: CardStatus.Tapped },
-  };
+  const newCompaniesActual = leavesSiteUntapped
+    ? player.companies
+    : setCompaniesSiteStatus(player.companies, siteInPlay.instanceId, CardStatus.Tapped);
 
   let afterAttach: GameState = {
     ...updatePlayer(state, playerIndex, p => ({
@@ -4218,11 +4216,9 @@ export function resolveInfluenceAttemptRoll(
   }
   const succeeded = total >= influenceNumber;
   const skipSiteTap = neverTaps || willPlaceUnderControl || !succeeded;
-  const newCompanies = [...player.companies];
-  newCompanies[siteState.activeCompanyIndex] = {
-    ...company,
-    currentSite: siteInPlay && !skipSiteTap ? { ...siteInPlay, status: CardStatus.Tapped } : siteInPlay,
-  };
+  const newCompanies = siteInPlay && !skipSiteTap
+    ? setCompaniesSiteStatus(player.companies, siteInPlay.instanceId, CardStatus.Tapped)
+    : player.companies;
 
   newPlayers[playerIndex] = { ...player, ...newPlayers[playerIndex], companies: newCompanies, ...(roll ? { lastDiceRoll: roll } : {}) };
 

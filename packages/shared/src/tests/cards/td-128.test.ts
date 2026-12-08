@@ -204,6 +204,56 @@ describe('Look More Closely Later (td-128)', () => {
     expect(next.players[1].companies[0].currentSite!.status).toBe(CardStatus.Tapped);
   });
 
+  test('untapping a site shared by two companies untaps it for both companies', () => {
+    const state = buildTestState({
+      phase: Phase.LongEvent,
+      activePlayer: PLAYER_1,
+      players: [
+        { id: PLAYER_1, companies: [{ site: RIVENDELL, characters: [ELROND] }], hand: [LOOK_MORE_CLOSELY_LATER], siteDeck: [WEATHERTOP_HERO] },
+        {
+          id: PLAYER_2,
+          companies: [
+            { site: WEATHERTOP_HERO, characters: [ARAGORN] },
+            { site: WEATHERTOP_HERO, characters: [LEGOLAS] },
+          ],
+          hand: [],
+          siteDeck: [LORIEN],
+        },
+      ],
+    });
+    // Both of P2's companies stand on ONE tapped Weathertop card: the second
+    // company shares the first company's site instance (siteCardOwned=false).
+    const sharedSite = { ...state.players[1].companies[0].currentSite!, status: CardStatus.Tapped };
+    const shared = {
+      ...state,
+      players: [
+        state.players[0],
+        {
+          ...state.players[1],
+          companies: state.players[1].companies.map((c, i) =>
+            i === 0 ? { ...c, currentSite: sharedSite } : { ...c, currentSite: sharedSite, siteCardOwned: false },
+          ),
+        },
+      ] as unknown as typeof state.players,
+    };
+    const weathertopInstanceId = sharedSite.instanceId;
+    const cardId = handCardId(shared, RESOURCE_PLAYER);
+    const elrondId = Object.keys(shared.players[0].characters)[0] as unknown as CardInstanceId;
+
+    const next = resolveChain(dispatch(shared, {
+      type: 'play-short-event',
+      player: PLAYER_1,
+      cardInstanceId: cardId,
+      targetScoutInstanceId: elrondId,
+      targetSiteInstanceId: weathertopInstanceId,
+    }));
+
+    expect(next.players[1].companies[0].currentSite!.instanceId).toBe(weathertopInstanceId);
+    expect(next.players[1].companies[1].currentSite!.instanceId).toBe(weathertopInstanceId);
+    expect(next.players[1].companies[0].currentSite!.status).toBe(CardStatus.Untapped);
+    expect(next.players[1].companies[1].currentSite!.status).toBe(CardStatus.Untapped);
+  });
+
   test('sage makes an unmodified corruption check after resolution', () => {
     const state = buildTestState({
       phase: Phase.LongEvent,

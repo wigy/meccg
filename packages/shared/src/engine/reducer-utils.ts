@@ -492,6 +492,44 @@ export function updatePlayer(
 }
 
 /**
+ * Set the tapped/untapped status of one site card on every company standing
+ * on it.
+ *
+ * Several companies may share one physical site card (a split at a site, a
+ * sibling arriving where another company already is — the extra companies
+ * carry `siteCardOwned: false` and the SAME `currentSite.instanceId`). Each
+ * company holds its own copy of the `SiteInPlay` record, so tapping or
+ * untapping the card must update every copy, or the companies disagree about
+ * the state of one card.
+ */
+export function setCompaniesSiteStatus(
+  companies: readonly Company[],
+  siteInstanceId: CardInstanceId,
+  status: CardStatus,
+): Company[] {
+  return companies.map(c => (c.currentSite?.instanceId === siteInstanceId && c.currentSite.status !== status
+    ? { ...c, currentSite: { ...c.currentSite, status } }
+    : c));
+}
+
+/**
+ * {@link setCompaniesSiteStatus} across both players: set the status of the
+ * site card `siteInstanceId` on every company (of either player) standing on it.
+ */
+export function setSiteStatusEverywhere(
+  state: GameState,
+  siteInstanceId: CardInstanceId,
+  status: CardStatus,
+): GameState {
+  const players: [PlayerState, PlayerState] = [state.players[0], state.players[1]];
+  for (let i = 0; i < 2; i++) {
+    const companies = setCompaniesSiteStatus(players[i].companies, siteInstanceId, status);
+    if (companies.some((c, ci) => c !== players[i].companies[ci])) players[i] = { ...players[i], companies };
+  }
+  return { ...state, players };
+}
+
+/**
  * "Remove this card from the game": move the spent event `eventInstanceId` —
  * already sitting in `ownerId`'s discard pile from play time — to that
  * player's out-of-play pile, logging under `label`. No-op when the card is not
@@ -750,12 +788,7 @@ export function applyTapSiteOnPlayFlag(
     return state;
   }
   logDetail(`"${def?.name ?? '?'}" tap-site-on-play: tapping site ${siteInPlay.definitionId as string}`);
-  const newCompanies = [...state.players[playerIndex].companies];
-  newCompanies[activeCompanyIndex] = {
-    ...company,
-    currentSite: { ...siteInPlay, status: CardStatus.Tapped },
-  };
-  let newState = updatePlayer(state, playerIndex, p => ({ ...p, companies: newCompanies }));
+  let newState = setSiteStatusEverywhere(state, siteInPlay.instanceId, CardStatus.Tapped);
   if (newState.phaseState.phase === Phase.Site) {
     const siteState = newState.phaseState;
     if (!siteState.resourcePlayed) {

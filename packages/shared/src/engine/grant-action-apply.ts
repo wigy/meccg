@@ -26,7 +26,7 @@ import { CardStatus, cardStatusFromName } from '../types/common.js';
 import { Phase } from '../types/state-phases.js';
 import { logDetail } from './legal-actions/log.js';
 import { resolveInstanceId, ownerOf } from '../types/state.js';
-import { gateDeckSearchFetch, characterHasCannotUntapConstraint, roll2d6, diceRollEffect, clonePlayers, companyAttemptSupportBonus, drawCardsExhausting, toCardInstance, removeAttachment, companyKeywordDiscardCandidates, updatePlayer, updateCharacter, findCharacterCompany, specialMovementCompanyFields, getCardEffects, defById, discardCardsInPlayWhere, globalCheckExtraRollSource, roll2d6KeepBetter, playedAfterFactionMpPin, factionContainerHost, buildFactionCheckContext, extendHealingToCompany, isCardNameEffectCanceled } from './reducer-utils.js';
+import { gateDeckSearchFetch, characterHasCannotUntapConstraint, roll2d6, diceRollEffect, clonePlayers, companyAttemptSupportBonus, drawCardsExhausting, toCardInstance, removeAttachment, companyKeywordDiscardCandidates, updatePlayer, updateCharacter, findCharacterCompany, specialMovementCompanyFields, getCardEffects, defById, discardCardsInPlayWhere, globalCheckExtraRollSource, roll2d6KeepBetter, playedAfterFactionMpPin, factionContainerHost, buildFactionCheckContext, extendHealingToCompany, isCardNameEffectCanceled, setCompaniesSiteStatus } from './reducer-utils.js';
 import { isFactionCard } from '../types/cards.js';
 import { enqueueCorruptionCheck, enqueueResolution, addConstraint, removeConstraint } from './pending.js';
 import { revealInstances } from './visibility.js';
@@ -1041,11 +1041,7 @@ function runGrantApply(
     logDetail(`Grant-action ${ctx.action.actionId}: untapping site ${siteName}`);
     newPlayers[ctx.playerIndex] = {
       ...bearerPlayer,
-      companies: bearerPlayer.companies.map(c =>
-        c.id === company.id
-          ? { ...c, currentSite: { ...siteInstance, status: CardStatus.Untapped } }
-          : c,
-      ),
+      companies: setCompaniesSiteStatus(bearerPlayer.companies, siteInstance.instanceId, CardStatus.Untapped),
     };
     return { updatedChar: char, effects: [], stateOps: [] };
   }
