@@ -3385,6 +3385,100 @@ export function collectShortEventTargetPools(
 }
 
 /**
+ * Turns a resource short-event's {@link ShortEventTargetPools} into concrete
+ * `play-short-event` actions for one choice of tapped sage / play-target /
+ * gold ring. Shared by the organization/site emitter
+ * (`playResourceShortEventActions`) and the any-phase emitter
+ * (`heroResourceShortEventActions`) so both offer the same action shapes.
+ *
+ * At most one pool is crossed, in this priority: the sage's own items matching
+ * the play-target `itemFilter` (Use Palantír tw-355), the tapped items in the
+ * sage's company (Wielded Twice td-167), a discard-in-play target, a region to
+ * transform, a site to untap. With no pool a single plain action is emitted,
+ * carrying the play-target character and gold ring when given (Wizard's Test
+ * tw-365 / Test of Fire le-239). An empty item cross yields no action.
+ */
+export function shortEventPlayActions(
+  state: GameState,
+  player: PlayerState,
+  playerId: PlayerId,
+  cardInstanceId: CardInstanceId,
+  def: { name: string },
+  pools: ShortEventTargetPools,
+  itemFilter: PlayTargetEffect['itemFilter'],
+  choice: { tapTargetId?: CardInstanceId; playTargetId?: CardInstanceId; goldRingId?: CardInstanceId },
+): EvaluatedAction[] {
+  const { tapTargetId, playTargetId, goldRingId } = choice;
+  const base = {
+    type: 'play-short-event' as const,
+    player: playerId,
+    cardInstanceId,
+    ...(tapTargetId ? { targetScoutInstanceId: tapTargetId } : {}),
+  };
+  const sageChar = tapTargetId ? player.characters[tapTargetId] : undefined;
+  const label = `target ${String(tapTargetId)}`;
+  const out: EvaluatedAction[] = [];
+  if (itemFilter && sageChar) {
+    for (const itemId of itemsMatchingFilter(state, sageChar.items, itemFilter)) {
+      logDetail(`Resource short-event playable (${label}, item ${String(itemId)}): ${def.name}`);
+      out.push(viableAction({ ...base, targetItemInstanceId: itemId }));
+    }
+  } else if (pools.itemUntapEffect && tapTargetId) {
+    for (const { itemInstanceId, itemName } of collectItemUntapTargets(state, player, tapTargetId, pools.itemUntapEffect)) {
+      logDetail(`Resource short-event playable (${label}, untap item ${itemName}): ${def.name}`);
+      out.push(viableAction({ ...base, targetItemInstanceId: itemInstanceId }));
+    }
+  } else if (pools.discardTargetIds) {
+    for (const discardId of pools.discardTargetIds) {
+      logDetail(`Resource short-event playable (${label}, discard ${String(discardId)}): ${def.name}`);
+      out.push(viableAction({ ...base, discardTargetInstanceId: discardId }));
+    }
+  } else if (pools.regionTransformTargets) {
+    for (const { regionName, newRegionType } of pools.regionTransformTargets) {
+      logDetail(`Resource short-event playable (${label}, region ${regionName} → ${newRegionType}): ${def.name}`);
+      out.push(viableAction({ ...base, targetRegionName: regionName, newRegionType }));
+    }
+  } else if (pools.siteUntapTargets) {
+    for (const { siteInstanceId, siteName } of pools.siteUntapTargets) {
+      logDetail(`Resource short-event playable (${label}, untap site ${siteName}): ${def.name}`);
+      out.push(viableAction({ ...base, targetSiteInstanceId: siteInstanceId }));
+    }
+  } else {
+    logDetail(`Resource short-event playable${tapTargetId ? ` (${label})` : ''}${playTargetId ? ` (play-target ${String(playTargetId)})` : ''}${goldRingId ? ` (ring ${String(goldRingId)})` : ''}: ${def.name}`);
+    out.push(viableAction({
+      ...base,
+      ...(playTargetId ? { targetCharacterId: playTargetId } : {}),
+      ...(goldRingId ? { targetGoldRingInstanceId: goldRingId } : {}),
+    }));
+  }
+  if (out.length === 0) logDetail(`${def.name}: ${label} has no target to pair with — skipping`);
+  return out;
+}
+
+/**
+ * Instance IDs of the gold rings borne by any character in the company of
+ * `charId` — the ring choices of the "test a gold ring in his company" cards
+ * (Wizard's Test tw-365, Test of Fire le-239) and the ring-play offer.
+ */
+export function goldRingsInCompanyOf(
+  state: GameState,
+  player: PlayerState,
+  charId: CardInstanceId,
+): CardInstanceId[] {
+  const company = findCharacterCompany(player.companies, charId);
+  const rings: CardInstanceId[] = [];
+  for (const memberId of company?.characters ?? []) {
+    for (const item of player.characters[memberId]?.items ?? []) {
+      const itemDef = defById(state, item.definitionId);
+      if (itemDef && 'subtype' in itemDef && (itemDef as { subtype?: string }).subtype === 'gold-ring') {
+        rings.push(item.instanceId);
+      }
+    }
+  }
+  return rings;
+}
+
+/**
  * Returns all {@link PlayOptionEffect}s declared on the given card.
  */
 export function getPlayOptionEffects(def: ResourceEventCard): readonly PlayOptionEffect[] {
@@ -3924,14 +4018,36 @@ function buildTargetContext(
  * already-tapped characters are excluded — a tapped character cannot pay
  * the tap cost. Without this guard, cards like Marvels Told would be
  * offered with a tapped sage as the target.
+ *
+ * With `includeSkillAllies`, sage/scout allies satisfying a skill-only
+ * play-target are appended after the characters (CoE 2.V.2.2: allies count as
+ * characters for skill-only cards) — the any-phase emitter offers them, e.g.
+ * Marvels Told tapping a sage ally.
  */
-function eligiblePlayOptionTargets(
+export function eligiblePlayOptionTargets(
   state: GameState,
   player: PlayerState,
   playTarget: PlayTargetEffect,
+  includeSkillAllies = false,
 ): CardInstanceId[] {
   if (playTarget.target !== 'character') return [];
   const requiresUntapped = playTarget.cost?.tap === 'character';
+  // Enforce the optional company-size cap (e.g. Sneakin' / Stealth:
+  // "company size less than 3" → maxCompanySize 2). Both cards' text uses
+  // the CoE glossary term "size", which counts each Hobbit or Orc scout as
+  // half a character (rounded up) — the same rule that governs the hazard
+  // limit and the organizing max-of-seven (CoE 2.IV.iii / 3.24). This
+  // mirrors the end-of-org path so cards playable during the normal
+  // organization window respect the same size restriction.
+  const companyTooLarge = (charId: CardInstanceId, name: string): boolean => {
+    if (playTarget.maxCompanySize === undefined) return false;
+    const company = findCharacterCompany(player.companies, charId);
+    if (!company) return false;
+    const size = companyEffectiveSize(state, company);
+    if (size <= playTarget.maxCompanySize) return false;
+    logDetail(`Play-target rejects ${name} (${charId}): company size ${size} > max ${playTarget.maxCompanySize}`);
+    return true;
+  };
   const out: CardInstanceId[] = [];
   for (const [charId, char] of characterEntries(player)) {
     const charDef = defById(state, char.definitionId);
@@ -3944,24 +4060,14 @@ function eligiblePlayOptionTargets(
         && !matchesCondition(playTarget.filter, buildTargetContext(state, char, player))) {
       continue;
     }
-    // Enforce the optional company-size cap (e.g. Sneakin' / Stealth:
-    // "company size less than 3" → maxCompanySize 2). Both cards' text uses
-    // the CoE glossary term "size", which counts each Hobbit or Orc scout as
-    // half a character (rounded up) — the same rule that governs the hazard
-    // limit and the organizing max-of-seven (CoE 2.IV.iii / 3.24). This
-    // mirrors the end-of-org path so cards playable during the normal
-    // organization window respect the same size restriction.
-    if (playTarget.maxCompanySize !== undefined) {
-      const company = findCharacterCompany(player.companies, charId);
-      if (company) {
-        const size = companyEffectiveSize(state, company);
-        if (size > playTarget.maxCompanySize) {
-          logDetail(`Play-target rejects ${charDef.name} (${charId}): company size ${size} > max ${playTarget.maxCompanySize}`);
-          continue;
-        }
-      }
-    }
+    if (companyTooLarge(charId, charDef.name)) continue;
     out.push(charId);
+  }
+  if (includeSkillAllies) {
+    for (const [charId, char] of characterEntries(player)) {
+      if (companyTooLarge(charId, `allies of ${charId}`)) continue;
+      out.push(...eligibleSkillAllyTargetsForCharacter(state, player, char, playTarget, requiresUntapped));
+    }
   }
   return out;
 }
@@ -4019,9 +4125,14 @@ function eligibleMaladyTargets(
  * One action per (target, option) pair whose `when` (if any) matches the
  * target context. The chosen option is carried on the action via
  * `optionId` so the reducer can dispatch generically via the option's
- * `apply` clause.
+ * `apply` clause. With no options, one option-less action per eligible
+ * target is emitted instead (a plain character-targeted short event).
+ *
+ * Shared by the organization/site emitter and the any-phase emitter
+ * (`heroResourceShortEventActions`), so both honour the same target guards:
+ * tap cost, `maxCompanySize`, and the "active-check" duplication limit.
  */
-function playOptionActionsForCard(
+export function playOptionActionsForCard(
   state: GameState,
   player: PlayerState,
   playerId: PlayerId,
@@ -4060,6 +4171,17 @@ function playOptionActionsForCard(
       }
     }
 
+    if (options.length === 0) {
+      logDetail(`${def.name} playable on ${targetName} (no options)`);
+      actions.push(viableAction({
+        type: 'play-short-event',
+        player: playerId,
+        cardInstanceId,
+        targetCharacterId: targetId,
+        ...(hasTapCost ? { targetScoutInstanceId: targetId } : {}),
+      }));
+      continue;
+    }
     const ctx = buildTargetContext(state, char, player, currentPhase);
     for (const opt of options) {
       if (opt.when && !matchesCondition(opt.when, ctx)) {
@@ -4812,7 +4934,7 @@ export function playResourceShortEventActions(
       actions.push(notPlayable(playerId, handCard.instanceId, pools.blockedReason));
       continue;
     }
-    const { discardTargetIds, regionTransformTargets, siteUntapTargets, itemUntapEffect } = pools;
+    const { regionTransformTargets, itemUntapEffect } = pools;
 
     // duplication-limit: scope "turn" — cannot play if a copy was already
     // played this turn (tracked via active constraints sourced from this def).
@@ -4838,65 +4960,24 @@ export function playResourceShortEventActions(
     const hasGoldRingTest = def.effects?.some(e => selfEntersApplyType(e) === 'enqueue-gold-ring-test') ?? false;
     const crossesGoldRing = hasRingPlayOffer || hasGoldRingTest;
 
-    // Emit one play action per eligible target combination. When the card
-    // has a play-target with tap cost AND discard-in-play, emit the cross-
-    // product of (tap target × discard target). When the card has
-    // enqueue-ring-play-offer, also cross with gold rings in the sage's company.
-    // `playTargetId` names the play-target character when the card's target
-    // carries no tap cost (the tap-cost case travels as `targetScoutInstanceId`).
-    // The ring-test cards need it: Wizard's Test (tw-365) pairs the test with
-    // "Wizard makes a corruption check modified by -1", and the check is made by
-    // the play-target — the reducer reads it from `targetCharacterId`.
+    // Emit one play action per eligible target combination via the shared
+    // {@link shortEventPlayActions}. `playTargetId` names the play-target
+    // character when the card's target carries no tap cost (the tap-cost case
+    // travels as `targetScoutInstanceId`). The ring-test cards need it:
+    // Wizard's Test (tw-365) pairs the test with "Wizard makes a corruption
+    // check modified by -1", and the check is made by the play-target — the
+    // reducer reads it from `targetCharacterId`.
     const emitPlay = (
       tapTargetId: CardInstanceId | undefined,
       goldRingId?: CardInstanceId,
       playTargetId?: CardInstanceId,
-    ) => {
-      if (discardTargetIds) {
-        for (const discardId of discardTargetIds) {
-          logDetail(`Resource short-event playable (target ${String(tapTargetId)}, discard ${String(discardId)}): ${def.name}`);
-          actions.push(viableAction({
-            type: 'play-short-event',
-            player: playerId,
-            cardInstanceId: handCard.instanceId,
-            ...(tapTargetId ? { targetScoutInstanceId: tapTargetId } : {}),
-            discardTargetInstanceId: discardId,
-          }));
-        }
-      } else if (regionTransformTargets) {
-        for (const { regionName, newRegionType } of regionTransformTargets) {
-          logDetail(`Resource short-event playable (target ${String(tapTargetId)}, region ${regionName} → ${newRegionType}): ${def.name}`);
-          actions.push(viableAction({
-            type: 'play-short-event',
-            player: playerId,
-            cardInstanceId: handCard.instanceId,
-            ...(tapTargetId ? { targetScoutInstanceId: tapTargetId } : {}),
-            targetRegionName: regionName,
-            newRegionType,
-          }));
-        }
-      } else if (siteUntapTargets) {
-        for (const { siteInstanceId, siteName } of siteUntapTargets) {
-          logDetail(`Resource short-event playable (target ${String(tapTargetId)}, untap site ${siteName}): ${def.name}`);
-          actions.push(viableAction({
-            type: 'play-short-event',
-            player: playerId,
-            cardInstanceId: handCard.instanceId,
-            ...(tapTargetId ? { targetScoutInstanceId: tapTargetId } : {}),
-            targetSiteInstanceId: siteInstanceId,
-          }));
-        }
-      } else {
-        logDetail(`Resource short-event playable${tapTargetId ? ` (target ${String(tapTargetId)})` : ''}${playTargetId ? ` (target ${String(playTargetId)})` : ''}${goldRingId ? ` (ring ${String(goldRingId)})` : ''}: ${def.name}`);
-        actions.push(viableAction({
-          type: 'play-short-event',
-          player: playerId,
-          cardInstanceId: handCard.instanceId,
-          ...(tapTargetId ? { targetScoutInstanceId: tapTargetId } : {}),
-          ...(playTargetId ? { targetCharacterId: playTargetId } : {}),
-          ...(goldRingId ? { targetGoldRingInstanceId: goldRingId } : {}),
-        }));
-      }
+    ): number => {
+      const emitted = shortEventPlayActions(
+        state, player, playerId, handCard.instanceId, def, pools, playTarget?.itemFilter,
+        { tapTargetId, goldRingId, playTargetId },
+      );
+      actions.push(...emitted);
+      return emitted.length;
     };
 
     if (playTarget && playTarget.target === 'character' && playTarget.requiresControlledShadowMagicUserAtSite) {
@@ -4922,74 +5003,11 @@ export function playResourceShortEventActions(
       if (tapTargets.length === 0) {
         logDetail(`${def.name}: no eligible targets — not playable`);
         actions.push(notPlayable(playerId, handCard.instanceId, `No eligible ${playTarget.target} to target`));
-      } else if (playTarget.itemFilter) {
-        // Use Palantír (tw-355): "enable him to use one Palantír he bears" —
-        // cross each eligible sage with the item(s) on him matching
-        // itemFilter, emitting targetItemInstanceId so the player picks
-        // which one when he bears more than one.
-        let anyOffered = false;
-        for (const targetId of tapTargets) {
-          const targetChar = player.characters[targetId];
-          const itemIds = targetChar ? itemsMatchingFilter(state, targetChar.items, playTarget.itemFilter) : [];
-          for (const itemId of itemIds) {
-            logDetail(`Resource short-event playable (sage ${String(targetId)}, item ${String(itemId)}): ${def.name}`);
-            actions.push(viableAction({
-              type: 'play-short-event',
-              player: playerId,
-              cardInstanceId: handCard.instanceId,
-              targetScoutInstanceId: targetId,
-              targetItemInstanceId: itemId,
-            }));
-            anyOffered = true;
-          }
-        }
-        if (!anyOffered) {
-          logDetail(`${def.name}: no eligible (sage × item) pair — not playable`);
-          actions.push(notPlayable(playerId, handCard.instanceId, `${def.name} requires a sage bearing a matching item`));
-        }
-      } else if (itemUntapEffect) {
-        // Wielded Twice (td-167): cross each eligible sage with the
-        // currently-tapped item(s) in HIS company (any bearer, not just
-        // himself), emitting targetItemInstanceId so the player picks which
-        // one when more than one qualifies.
-        let anyOffered = false;
-        for (const targetId of tapTargets) {
-          const itemTargets = collectItemUntapTargets(state, player, targetId, itemUntapEffect);
-          for (const { itemInstanceId, itemName } of itemTargets) {
-            logDetail(`Resource short-event playable (sage ${String(targetId)}, untap item ${itemName}): ${def.name}`);
-            actions.push(viableAction({
-              type: 'play-short-event',
-              player: playerId,
-              cardInstanceId: handCard.instanceId,
-              targetScoutInstanceId: targetId,
-              targetItemInstanceId: itemInstanceId,
-            }));
-            anyOffered = true;
-          }
-        }
-        if (!anyOffered) {
-          logDetail(`${def.name}: no eligible (sage × tapped item) pair — not playable`);
-          actions.push(notPlayable(playerId, handCard.instanceId, `${def.name} requires a sage whose company has a tapped item`));
-        }
       } else if (crossesGoldRing) {
         // Cross sage targets with gold rings in each sage's company.
         let anyOffered = false;
         for (const targetId of tapTargets) {
-          const sageCompany = findCharacterCompany(player.companies, targetId);
-          const goldRings: CardInstanceId[] = [];
-          if (sageCompany) {
-            for (const charId of sageCompany.characters) {
-              const char = player.characters[charId];
-              if (!char) continue;
-              for (const item of char.items) {
-                const itemDef = defById(state, item.definitionId);
-                if (itemDef && 'subtype' in itemDef && (itemDef as { subtype?: string }).subtype === 'gold-ring') {
-                  goldRings.push(item.instanceId);
-                }
-              }
-            }
-          }
-          for (const ringId of goldRings) {
+          for (const ringId of goldRingsInCompanyOf(state, player, targetId)) {
             emitPlay(targetId, ringId);
             anyOffered = true;
           }
@@ -4999,7 +5017,18 @@ export function playResourceShortEventActions(
           actions.push(notPlayable(playerId, handCard.instanceId, `${def.name} requires a sage and a gold ring in the same company`));
         }
       } else {
-        for (const targetId of tapTargets) emitPlay(targetId);
+        // Use Palantír (tw-355) crosses each sage with the item(s) on him
+        // matching itemFilter; Wielded Twice (td-167) with the tapped items in
+        // his company. Either cross may come up empty for every sage. (An
+        // empty discard pool here means ba-36's sideboard mode below applies.)
+        let offered = 0;
+        for (const targetId of tapTargets) offered += emitPlay(targetId);
+        if (offered === 0 && (playTarget.itemFilter || itemUntapEffect)) {
+          logDetail(`${def.name}: no eligible (sage × item) pair — not playable`);
+          actions.push(notPlayable(playerId, handCard.instanceId, playTarget.itemFilter
+            ? `${def.name} requires a sage bearing a matching item`
+            : `${def.name} requires a sage whose company has a tapped item`));
+        }
       }
       // Alternative sideboard-fetch mode (ba-36 mode 2): one action per tap
       // target, carrying no discard target. The reducer routes it to the fetch
@@ -5034,19 +5063,10 @@ export function playResourceShortEventActions(
         // first as the play-target (whose corruption check tw-365 needs).
         const offeredRings = new Set<CardInstanceId>();
         for (const sageId of filterTargets) {
-          const sageCompany = findCharacterCompany(player.companies, sageId);
-          if (!sageCompany) continue;
-          for (const charId of sageCompany.characters) {
-            const char = player.characters[charId];
-            if (!char) continue;
-            for (const item of char.items) {
-              if (offeredRings.has(item.instanceId)) continue;
-              const itemDef = defById(state, item.definitionId);
-              if (itemDef && 'subtype' in itemDef && (itemDef as { subtype?: string }).subtype === 'gold-ring') {
-                emitPlay(undefined, item.instanceId, sageId);
-                offeredRings.add(item.instanceId);
-              }
-            }
+          for (const ringId of goldRingsInCompanyOf(state, player, sageId)) {
+            if (offeredRings.has(ringId)) continue;
+            emitPlay(undefined, ringId, sageId);
+            offeredRings.add(ringId);
           }
         }
         if (offeredRings.size === 0) {
