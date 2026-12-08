@@ -16,7 +16,7 @@
  * Pure relocation: the logic is unchanged from its previous home.
  */
 
-import type { GameState, MovementHazardPhaseState, Company, CreatureCard, GameAction, CharacterInPlay, AgentInPlay, SiteCard, CardDefinition, PlayerState } from '../index.js';
+import type { GameState, MovementHazardPhaseState, Company, CreatureCard, GameAction, AgentInPlay, SiteCard, CardDefinition, PlayerState } from '../index.js';
 import type { AgentInfluenceBoostEffect, AgentTapFactionInfluenceEffect, AgentTapMultiInfluenceEffect, AgentTapOpponentInfluenceEffect, AgentTapReturnCharacterEffect, CallCouncilEffect, CardEffect, CharacterTapExtraMHPhaseEffect, Condition, CreatureAltEventEffect, HazardLimitRaceGrantEffect, PlayDiscardCostEffect, RegionKeyingBoostEffect, SwapNewSiteEffect, TapAgentEffect } from '../types/effects.js';
 import type { CardInstance, ChainEntryPayload, PlayHazardAction } from '../index.js';
 import { revealInstances } from './visibility.js';
@@ -30,7 +30,6 @@ import { resetCompanyMHFields } from './mh-phase-state.js';
 import { getPlayerIndex, isMinionOrBalrog, companyContainsRingwraithAvatar } from '../state-utils.js';
 import { isCharacterCard, isSiteCard, isResourceEventCard } from '../types/cards.js';
 import { CardStatus, Skill, SiteType, Alignment, Race, RegionType } from '../types/common.js';
-import { ZERO_EFFECTIVE_STATS } from '../types/state-cards.js';
 import { Phase } from '../types/state-phases.js';
 import { resolveHandSize } from './effects/index.js';
 import { getEffectiveSkills } from './effects/resolver.js';
@@ -54,6 +53,7 @@ import { buildInPlayNames } from './recompute-derived.js';
 import { collectRegionNameKeyingGrants, computeCandidateRegionPaths, extraKeyedToFromRegionNameGrants } from './region-keying.js';
 import { resolveCreatureKeyingSiteType, resolveCreatureKeyingSiteInstanceId } from './effective.js';
 import { handleAgentMove, handleAgentMoveBack, handleAgentReturnHome, handleAgentHeal, handleAgentUntap, handleAgentTurnFaceDown, handleAgentKeyCreatures, handleAgentInfluenceAttempt, handleAgentTapAttack, handleAgentTapGrantCreatureKeying, handleTapAgentAtSite, handleAgentTapReturnCharacter, handleAgentTapFactionInfluence, handleAgentTapMultiInfluence, handleAgentInfluenceBoost, handleAgentTapOpponentInfluence, chargeHazardSlot, commitHazardEventPlay } from './mh-agents.js';
+import { freshEndOfTurnPhaseState, freshSitePhaseState, freshCharacterInPlay } from './state-factories.js';
 
 /**
  * Handle actions during the play-hazards step (CoE step 7).
@@ -375,17 +375,7 @@ export function handlePlayAgentHazard(
 
   logDetail(`Play agent hazard: "${agentDef.name}" (${agentHandCard.instanceId as string}) — placed face-down, site chosen at reveal (${mhState.hazardsPlayedThisCompany + 1} hazards played)`);
 
-  const agentChar: CharacterInPlay = {
-    instanceId: agentHandCard.instanceId,
-    definitionId: agentHandCard.definitionId,
-    status: CardStatus.Untapped,
-    items: [],
-    allies: [],
-    hazards: [],
-    followers: [],
-    controlledBy: 'general',
-    effectiveStats: ZERO_EFFECTIVE_STATS,
-  };
+  const agentChar = freshCharacterInPlay(agentHandCard);
 
   const agentInPlay: AgentInPlay = {
     id: nextAgentId(hazardPlayer),
@@ -3188,23 +3178,7 @@ export function finalizeCompanyMH(state: GameState, mhState: MovementHazardPhase
           arrivedFrom: awaitingJoinChoice.has(c.id as string) ? c.arrivedFrom : undefined,
         })),
       })),
-      phaseState: {
-        phase: Phase.Site,
-        step: 'select-company',
-        activeCompanyIndex: 0,
-        handledCompanyIds: [],
-        automaticAttacksResolved: 0,
-        siteEntered: false,
-        resourcePlayed: false,
-        minorItemAvailable: false,
-        hoardBountyAvailable: false,
-        thoroughSearchAvailable: false,
-        declaredAgentAttack: null,
-        awaitingOnGuardReveal: false,
-        pendingResourceAction: null,
-        opponentInteractionThisTurn: null,
-        pendingOpponentInfluence: null,
-      },
+      phaseState: freshSitePhaseState(),
     });
 
     // Rule 6.17: if the resource player has no companies, skip the site phase entirely
@@ -3213,7 +3187,7 @@ export function finalizeCompanyMH(state: GameState, mhState: MovementHazardPhase
       return {
         state: {
           ...cleanedState,
-          phaseState: { phase: Phase.EndOfTurn, step: 'discard' as const, discardDone: [false, false] as const, resetHandDone: [false, false] as const },
+          phaseState: freshEndOfTurnPhaseState(),
         },
       };
     }

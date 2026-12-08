@@ -25,6 +25,7 @@ import { handlePlayCharacter } from './reducer-organization.js';
 import { enqueueMaintenanceUpkeep } from './event-maintenance.js';
 import { countExtraAgentActions } from './mh-agents.js';
 import type { OnEventEffect, CardEffect, UntapMindRollEffect } from '../types/effects.js';
+import { freshUntapPhaseState } from './state-factories.js';
 
 
 /**
@@ -683,7 +684,7 @@ export function enterUntapPhase(state: GameState): GameState {
   const withPhase: GameState = {
     ...state,
     players,
-    phaseState: { phase: Phase.Untap, untapped: false, hazardSideboardDestination: null, hazardSideboardFetched: 0, hazardSideboardAccessed: false, resourcePlayerPassed: false, hazardPlayerPassed: false },
+    phaseState: freshUntapPhaseState(),
   };
   return enqueuePrisonerUntapBodyChecks(withPhase);
 }

@@ -48,6 +48,7 @@ import { fireStageCardPlayedTriggers } from './stage-card-played.js';
 import { removeItemFromSetAside } from './set-aside.js';
 import type { MoveEffect, SiteEntryAttackSpec, SiteEntryRollAttackEffect, SitePhaseRingAutoTestSiteRule } from '../types/effects.js';
 import type { PendingEffect, StrikeAssignment } from '../types/state-combat.js';
+import { freshEndOfTurnPhaseState, SITE_COMPANY_SLOT_RESET, siteSelectNextCompany } from './state-factories.js';
 
 
 /**
@@ -58,29 +59,6 @@ import type { PendingEffect, StrikeAssignment } from '../types/state-combat.js';
  * phase advances to the End-of-Turn phase.
  */
 type SiteHandler = (state: GameState, action: GameAction, siteState: SitePhaseState) => ReducerResult;
-
-/**
- * Company-scoped {@link SitePhaseState} flags that record what the *active
- * company* did during its own site phase. A single SitePhaseState spans every
- * company of the active player, so these must be cleared whenever the phase
- * moves on to another company — otherwise one company's play leaks into the
- * next (e.g. a unique faction played at Minas Tirith by one company opening
- * To Fealty Sworn, ba-33, for a Hobbit in a different company).
- */
-const COMPANY_SCOPED_SITE_FLAGS_RESET = {
-  firstItemNoTapAvailable: undefined,
-  hoardKeywordGranted: undefined,
-  technologyItemPlayed: undefined,
-  warForgesItemPlayed: undefined,
-  uniqueFactionPlayedAtSite: undefined,
-  prisonersRescuedThisSitePhase: undefined,
-  allyOrFactionPlayedAtSite: undefined,
-  factionPlayedAtSite: undefined,
-  stolenItemUnlocked: undefined,
-  stolenItemPlayed: undefined,
-  siteLockMinionAttackDone: undefined,
-  eddyTaxTapped: undefined,
-} as const satisfies Partial<SitePhaseState>;
 
 /**
  * Per-step dispatch for the Site phase. Pending wound corruption checks
@@ -167,7 +145,7 @@ export function handleSite(state: GameState, action: GameAction): ReducerResult 
   return {
     state: {
       ...withRingTests,
-      phaseState: { phase: Phase.EndOfTurn, step: 'discard' as const, discardDone: [false, false] as const, resetHandDone: [false, false] as const },
+      phaseState: freshEndOfTurnPhaseState(),
     },
   };
 }
@@ -360,37 +338,13 @@ function handleSiteSelectCompany(
     ...state,
     phaseState: {
       ...siteState,
-      ...COMPANY_SCOPED_SITE_FLAGS_RESET,
+      ...SITE_COMPANY_SLOT_RESET,
       step: 'enter-or-skip' as const,
       activeCompanyIndex: companyIndex,
-      automaticAttacksResolved: 0,
-      skippedSiteEntry: undefined,
-      siteEntered: false,
-      resourcePlayed: false,
-      minorItemAvailable: false,
-      hoardBountyAvailable: false,
-      thoroughSearchAvailable: false,
       // Framsburg (as-146): if the company's current site grants "first minor
       // item does not tap the site each turn", refresh the free-minor-item
       // allowance for this site phase.
       firstMinorItemNoTapAvailable: siteFirstMinorItemNoTap(state, company.currentSite),
-      // Farmer Maggot (as-48) may have abandoned the previous company's
-      // automatic-attack sequence — each company starts its slot facing its
-      // site's attacks normally.
-      autoAttacksSkipped: undefined,
-      // A prior company's burglary attempt (Burglary, td-103) never carries
-      // over — each company starts its slot facing its site's attacks normally.
-      soloAutoAttackCharacterId: undefined,
-      burglaryItemUnlock: undefined,
-      tappedSiteItemUnlock: undefined,
-      declaredAgentAttack: null,
-      awaitingOnGuardReveal: false,
-      pendingResourceAction: null,
-      // Every `site-entry-roll-attack` gate (Doubled Vigilance dm-51) fires
-      // once per *company* site phase, so the newly selected company starts
-      // with a clean slate.
-      siteEntryReturnStep: undefined,
-      siteEntryGatesFaced: undefined,
     },
   };
 
@@ -5984,32 +5938,7 @@ function finishDissolvedCompanySlot(state: GameState, siteState: SitePhaseState)
   if (unhandled.length === 0) {
     return endSitePhase(state);
   }
-  return {
-    state: {
-      ...state,
-      phaseState: {
-        ...siteState,
-        ...COMPANY_SCOPED_SITE_FLAGS_RESET,
-        step: 'select-company' as const,
-        automaticAttacksResolved: 0,
-        autoAttacksSkipped: undefined,
-        soloAutoAttackCharacterId: undefined,
-        burglaryItemUnlock: undefined,
-        tappedSiteItemUnlock: undefined,
-        skippedSiteEntry: undefined,
-        siteEntered: false,
-        resourcePlayed: false,
-        minorItemAvailable: false,
-        hoardBountyAvailable: false,
-        thoroughSearchAvailable: false,
-        declaredAgentAttack: null,
-        awaitingOnGuardReveal: false,
-        pendingResourceAction: null,
-        opponentInteractionThisTurn: null,
-        pendingOpponentInfluence: null,
-      },
-    },
-  };
+  return { state: { ...state, phaseState: siteSelectNextCompany(siteState) } };
 }
 
 /**
@@ -6037,7 +5966,7 @@ function endSitePhase(state: GameState): ReducerResult {
   return {
     state: cleanupEmptyCompanies({
       ...withSpecialMovementCleared,
-      phaseState: { phase: Phase.EndOfTurn, step: 'discard' as const, discardDone: [false, false] as const, resetHandDone: [false, false] as const },
+      phaseState: freshEndOfTurnPhaseState(),
     }),
   };
 }
@@ -6065,35 +5994,7 @@ function advanceSiteToNextCompany(
   }
 
   logDetail(`Site: company ${handledCompanyId} done → returning to select-company (${remainingCount} remaining)`);
-  return {
-    state: {
-      ...sweptState,
-      phaseState: {
-        ...siteState,
-        ...COMPANY_SCOPED_SITE_FLAGS_RESET,
-        step: 'select-company' as const,
-        handledCompanyIds: updatedHandled,
-        automaticAttacksResolved: 0,
-        autoAttacksSkipped: undefined,
-        soloAutoAttackCharacterId: undefined,
-        burglaryItemUnlock: undefined,
-        tappedSiteItemUnlock: undefined,
-        skippedSiteEntry: undefined,
-        siteEntered: false,
-        resourcePlayed: false,
-        minorItemAvailable: false,
-        hoardBountyAvailable: false,
-        thoroughSearchAvailable: false,
-        declaredAgentAttack: null,
-        awaitingOnGuardReveal: false,
-        pendingResourceAction: null,
-        opponentInteractionThisTurn: null,
-        pendingOpponentInfluence: null,
-        siteEntryReturnStep: undefined,
-        siteEntryGatesFaced: undefined,
-      },
-    },
-  };
+  return { state: { ...sweptState, phaseState: siteSelectNextCompany(siteState, updatedHandled) } };
 }
 
 /**
