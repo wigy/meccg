@@ -14,7 +14,7 @@
  *
  * Playing the card (only offered during the organization phase, only with an
  * untapped Pallando in play) taps Pallando, reveals the top up-to-8 cards of
- * the player's play deck to the opponent, and enqueues a `reveal-choose-to-hand`
+ * the player's play deck to the opponent, and enqueues a `reveal-choose`
  * pending resolution. The player then picks exactly one revealed card via a
  * `choose-revealed-card` action: it moves to their hand and the remaining play
  * deck is shuffled (folding the un-chosen revealed cards back in). The spent
@@ -26,7 +26,7 @@
  * | 1 | Playable only on Pallando during the org phase     | IMPLEMENTED | play-window + play-target filter target.name |
  * | 2 | Tap Pallando as the play cost                      | IMPLEMENTED | play-target cost { tap: character }           |
  * | 3 | Reveal top up-to-8 cards of the play deck          | IMPLEMENTED | reveal-choose-shuffle → revealInstances       |
- * | 4 | Choose one revealed card to put into hand         | IMPLEMENTED | reveal-choose-to-hand pending resolution      |
+ * | 4 | Choose one revealed card to put into hand         | IMPLEMENTED | reveal-choose pending resolution (hand)       |
  * | 5 | Shuffle the remaining revealed cards into the deck | IMPLEMENTED | choose-revealed-card apply shuffles the deck  |
  *
  * Playable: YES
@@ -160,8 +160,8 @@ describe('Eyes of Mandos (dm-126)', () => {
     for (const id of top8) expect(played.revealedInstances[id]).toBeDefined();
     expect(p1.playDeck).toHaveLength(10);
 
-    // A reveal-choose-to-hand resolution awaits PLAYER_1's mandatory pick.
-    const pending = played.pendingResolutions.find(r => r.kind.type === 'reveal-choose-to-hand');
+    // A reveal-choose resolution awaits PLAYER_1's mandatory pick.
+    const pending = played.pendingResolutions.find(r => r.kind.type === 'reveal-choose');
     expect(pending).toBeDefined();
     expect(pending!.actor).toBe(PLAYER_1);
     expect((pending!.kind as { revealedInstanceIds: readonly CardInstanceId[] }).revealedInstanceIds).toEqual(top8);
@@ -197,7 +197,7 @@ describe('Eyes of Mandos (dm-126)', () => {
     const deckIds = new Set(p1.playDeck.map(c => c.instanceId as string));
     for (const id of top8) if (id !== chosen) expect(deckIds.has(id as string)).toBe(true);
     for (const id of bottomTwo) expect(deckIds.has(id as string)).toBe(true);
-    expect(resolved.pendingResolutions.some(r => r.kind.type === 'reveal-choose-to-hand')).toBe(false);
+    expect(resolved.pendingResolutions.some(r => r.kind.type === 'reveal-choose')).toBe(false);
 
     assertEveryInstanceReachable(resolved);
   });
@@ -208,7 +208,7 @@ describe('Eyes of Mandos (dm-126)', () => {
     const allThree = state.players[RESOURCE_PLAYER].playDeck.map(c => c.instanceId);
 
     const played = dispatch(state, eyesPlayAction(state));
-    const pending = played.pendingResolutions.find(r => r.kind.type === 'reveal-choose-to-hand');
+    const pending = played.pendingResolutions.find(r => r.kind.type === 'reveal-choose');
     expect(pending).toBeDefined();
     // Only 3 cards are available, so only 3 are revealed (not a full 8).
     expect((pending!.kind as { revealedInstanceIds: readonly CardInstanceId[] }).revealedInstanceIds).toEqual(allThree);
@@ -234,7 +234,7 @@ describe('Eyes of Mandos (dm-126)', () => {
 
     expect(p1.characters[pallandoId].status).toBe(CardStatus.Tapped);
     expect(p1.discardPile.some(c => c.instanceId === cardId)).toBe(true);
-    expect(played.pendingResolutions.some(r => r.kind.type === 'reveal-choose-to-hand')).toBe(false);
+    expect(played.pendingResolutions.some(r => r.kind.type === 'reveal-choose')).toBe(false);
     assertEveryInstanceReachable(played);
   });
 });

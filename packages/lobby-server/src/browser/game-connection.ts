@@ -753,7 +753,7 @@ function renderBoard(msg: StateMessage): void {
   const CHOOSE_REVEALED_CARD_HINT = 'Click one of the revealed cards atop your play deck to add it to your hand';
   const choosingRevealedCard = msg.view.legalActions.some(ea => ea.viable && ea.action.type === 'choose-revealed-card');
   // Same lifecycle as the Hidden Haven / arrange-deck-top hints above — clear
-  // it once the reveal-choose-to-hand resolution finishes.
+  // it once the reveal-choose (hand) resolution finishes.
   if (!choosingRevealedCard && getTargetingInstruction() === CHOOSE_REVEALED_CARD_HINT) {
     setTargetingInstruction(null);
   }
