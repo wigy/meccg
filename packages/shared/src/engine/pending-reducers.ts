@@ -27,7 +27,7 @@ import type { CardInPlay } from '../types/state-cards.js';
 import type { ChainEntry } from '../types/state-combat.js';
 import type { ReducerResult } from './reducer-utils.js';
 import { splitCharacterOffCompany } from './company-split.js';
-import { dequeueResolution, enqueueResolution, replaceResolutionKind, removeConstraint, matchingCheckModifiers, consumeOneShotCheckModifiers, addConstraint, enqueueCorruptionCheck, scopesMatch } from './pending.js';
+import { dequeueResolution, enqueueResolution, replaceResolutionKind, removeConstraint, matchingCheckModifiers, consumeOneShotCheckModifiers, addConstraint, enqueueCorruptionCheck, scopesMatch, characterPossessions } from './pending.js';
 import { advanceMaintenanceChain, discardMaintainedEvent } from './event-maintenance.js';
 import { freeOrDiscardFollowers } from './follower-dispersal.js';
 import { partitionLeavingTrophies } from './trophy-dispersal.js';
@@ -124,22 +124,19 @@ function resolveChainEntryAndContinue(
  * is included in the discard via `action.possessions`.
  */
 /**
- * Remove a character that failed its corruption check, routing the character
- * card to the given destination pile and dispersing everything it held. The
- * discard and eliminate outcomes share this entire shape (CoE 7.1) — they
- * differ only in where the character card itself lands: the discard pile
- * (roll within 1 of CP) or the out-of-play pile (hard fail / Wizard avatar).
+ * Remove a character that failed its corruption check (CoE 7.1): the
+ * discard and eliminate outcomes differ only in where the character card
+ * itself lands — the discard pile (roll within 1 of CP) or the out-of-play
+ * pile (hard fail / Wizard avatar). Everything it held is dispersed by
+ * {@link removeCharacterFromPlay} — so an ally that returns to hand when its
+ * controller leaves play (Radagast's Black Bird wh-114) does so here too.
  *
- * Mutates `playersAfterRoll` in place (the caller's cloned players array) and
- * the caller-built `newCharacters` map (which may already have transfer-check
- * item removal applied):
- * - the character is deleted from `newCharacters` and every company,
- * - its followers are promoted to general influence,
- * - selected possessions are discarded — hazards among them to the hazard
- *   player's discard pile, the rest to the checking player's,
- * - hazards attached to the character are discarded to their owner's pile,
- *   skipping any that were already discarded as a possession (a corruption
- *   hazard appears in both lists and must land in the pile exactly once).
+ * Mutates `playersAfterRoll` in place (the caller's cloned players array),
+ * applying the caller-built `newCharacters` map first (which may already have
+ * a failed transfer's item pulled back off its new bearer). Possessions listed
+ * in `possessions` that the character no longer bears itself — that pulled
+ * transfer item, or The Precious's named item — are discarded to their
+ * owner's pile alongside it.
  */
 function removeFailedCorruptionCharacter(
   state: GameState,
@@ -151,83 +148,22 @@ function removeFailedCorruptionCharacter(
   possessions: readonly CardInstanceId[],
   destination: 'discard' | 'out-of-play',
 ): void {
-  delete newCharacters[characterId as string];
-
-  const newCompanies = playersAfterRoll[playerIndex].companies.map(c => ({
-    ...c,
-    characters: c.characters.filter(id => id !== characterId),
+  const players = clonePlayers({ ...state, players: playersAfterRoll as [PlayerState, PlayerState] });
+  players[playerIndex] = { ...players[playerIndex], characters: newCharacters };
+  const removed = clonePlayers(removeCharacterFromPlay({ ...state, players }, playerIndex, characterId, {
+    destination,
+    logPrefix: 'corruption-check removal',
   }));
-
-  // Followers lose their controller — revert to general influence with the
-  // mind subtraction deferred to the player's next organization phase (CoE
-  // 2.II.2.2.3): a corruption check resolves mid-turn, not during org, so the
-  // freed follower is not charged to general influence on the spot.
-  freeOrDiscardFollowers(state, newCharacters, char, 'corruption-check-removal');
-
-  // Separate hazards (owned by opponent) from non-hazard possessions
-  const hazardPlayerIndex = playerIndex === 0 ? 1 : 0;
-  const hazardPossessions: CardInstance[] = [];
-  const nonHazardPossessions: CardInstance[] = [];
+  const borne = new Set<string>(characterPossessions(char) as readonly string[]);
   for (const id of possessions) {
-    const hazOwner = ownerOf(id) as string;
-    const defId = resolveInstanceId(state, id)!;
-    if (hazOwner === (playersAfterRoll[hazardPlayerIndex].id as string)) {
-      logDetail(`Discarding hazard ${id as string} to hazard player`);
-      hazardPossessions.push({ instanceId: id, definitionId: defId });
-    } else {
-      nonHazardPossessions.push({ instanceId: id, definitionId: defId });
-    }
+    if (borne.has(id as string)) continue;
+    let ownerIdx = removed.findIndex(p => p.id === ownerOf(id));
+    if (ownerIdx === -1) ownerIdx = playerIndex;
+    logDetail(`corruption-check removal: discarding possession ${id as string} not borne by the character → ${removed[ownerIdx].name}'s discard pile`);
+    removed[ownerIdx] = { ...removed[ownerIdx], discardPile: [...removed[ownerIdx].discardPile, { instanceId: id, definitionId: resolveInstanceId(state, id)! }] };
   }
-  if (hazardPossessions.length > 0) {
-    playersAfterRoll[hazardPlayerIndex] = {
-      ...playersAfterRoll[hazardPlayerIndex],
-      discardPile: [...playersAfterRoll[hazardPlayerIndex].discardPile, ...hazardPossessions],
-    };
-  }
-
-  // Relocate trophies per CoE 3.IV.4 — worth MP → the holder's marshalling-
-  // point pile, otherwise removed from play — regardless of where the failed
-  // character card itself lands, or the creature CardInstance would vanish.
-  const { toKillPile: ccTrophyKill, toOutOfPlay: ccTrophyOop } =
-    partitionLeavingTrophies(state, char, 'corruption-check removal');
-
-  const characterCard: CardInstance = { instanceId: characterId, definitionId: char.definitionId };
-  playersAfterRoll[playerIndex] = destination === 'discard'
-    ? {
-        ...playersAfterRoll[playerIndex],
-        characters: newCharacters,
-        companies: newCompanies,
-        discardPile: [...playersAfterRoll[playerIndex].discardPile, characterCard, ...nonHazardPossessions],
-        killPile: [...playersAfterRoll[playerIndex].killPile, ...ccTrophyKill],
-        outOfPlayPile: [...playersAfterRoll[playerIndex].outOfPlayPile, ...ccTrophyOop],
-      }
-    : {
-        ...playersAfterRoll[playerIndex],
-        characters: newCharacters,
-        companies: newCompanies,
-        outOfPlayPile: [...playersAfterRoll[playerIndex].outOfPlayPile, characterCard, ...ccTrophyOop],
-        discardPile: [...playersAfterRoll[playerIndex].discardPile, ...nonHazardPossessions],
-        killPile: [...playersAfterRoll[playerIndex].killPile, ...ccTrophyKill],
-      };
-
-  // A corruption hazard attached to the character (e.g. Lure of the Senses
-  // tw-60) contributes corruption points, so it is listed in `possessions` *and*
-  // sits in `char.hazards`. It was already routed to its owner's discard pile
-  // above; discarding it again here would put the same instance in the pile
-  // twice, duplicating a card instance in the game state.
-  const alreadyDiscarded = new Set<string>(possessions as readonly string[]);
-  const pastTense = destination === 'discard' ? 'discarded' : 'eliminated';
-  for (const hazard of char.hazards) {
-    if (alreadyDiscarded.has(hazard.instanceId as string)) {
-      logDetail(`Hazard ${hazard.instanceId as string} already discarded as a possession — not discarding it twice`);
-      continue;
-    }
-    logDetail(`Discarding hazard ${hazard.instanceId as string} from ${pastTense} character`);
-    const hazOwner = ownerOf(hazard.instanceId);
-    let hazOwnerIdx = playersAfterRoll.findIndex(p => p.id === hazOwner);
-    if (hazOwnerIdx === -1) hazOwnerIdx = playerIndex === 0 ? 1 : 0;
-    playersAfterRoll[hazOwnerIdx] = { ...playersAfterRoll[hazOwnerIdx], discardPile: [...playersAfterRoll[hazOwnerIdx].discardPile, toCardInstance(hazard)] };
-  }
+  playersAfterRoll[0] = removed[0];
+  playersAfterRoll[1] = removed[1];
 }
 
 /**

@@ -30,7 +30,7 @@ import {
   buildFallenWizardInfluenceState, buildTestState,
   attachAllyToChar, findCharInstanceId, findHandCardId, companyIdAt,
   viableActions, viableActionsForHandCard, dispatch, resolveChain,
-  setCharStatus, makeCancelWindowCombat, makeBodyCheckCombat, actionAs,
+  setCharStatus, makeCancelWindowCombat, makeBodyCheckCombat, actionAs, enqueueCorruptionCheck,
   MORIA, MINAS_TIRITH, ISENGARD, LEGOLAS,
 } from '../test-helpers.js';
 import { recomputeDerived } from '../../engine/recompute-derived.js';
@@ -251,6 +251,24 @@ describe("Radagast's Black Bird (wh-114)", () => {
     // Radagast eliminated…
     expect(after.players[RESOURCE_PLAYER].outOfPlayPile.some(c => c.instanceId === radagastId)).toBe(true);
     // …and the Black Bird returned to hand, not discarded.
+    expect(after.players[RESOURCE_PLAYER].hand.some(c => c.instanceId === birdId)).toBe(true);
+    expect(after.players[RESOURCE_PLAYER].discardPile.some(c => c.instanceId === birdId)).toBe(false);
+  });
+
+  test('returns to hand (not discard) when its controlling character fails a corruption check', () => {
+    const base = buildFallenWizardOrgPhaseState({
+      characters: [RADAGAST_FW], site: ISENGARD, hand: [],
+    });
+    const withBird = attachAllyToChar(base, RESOURCE_PLAYER, RADAGAST_FW, BLACK_BIRD);
+    const birdId = blackBirdOn(withBird);
+    const radagastId = findCharInstanceId(withBird, RESOURCE_PLAYER, RADAGAST_FW);
+    // A -10 check modifier makes any roll fail; a Wizard avatar failing is eliminated.
+    const ready = { ...enqueueCorruptionCheck(withBird, PLAYER_1, radagastId, -10), cheatRollTotal: 7 };
+
+    const [check] = viableActions(ready, PLAYER_1, 'corruption-check');
+    const after = dispatch(ready, check.action);
+
+    expect(after.players[RESOURCE_PLAYER].characters[radagastId]).toBeUndefined();
     expect(after.players[RESOURCE_PLAYER].hand.some(c => c.instanceId === birdId)).toBe(true);
     expect(after.players[RESOURCE_PLAYER].discardPile.some(c => c.instanceId === birdId)).toBe(false);
   });
