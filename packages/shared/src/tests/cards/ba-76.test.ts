@@ -42,7 +42,7 @@ import {
   findCharInstanceId, findHandCardId, getCharacter,
   attachItemToChar, playPermanentEventAndResolve,
   grantedActionsFor, viablePlayCharacterActions, dispatch,
-  makeMHState, expectCharStatus, lockCharacterUntap,
+  makeMHState, expectCharStatus, lockCharacterUntap, setCharStatus,
 } from '../test-helpers.js';
 import { getItemGrantedSkills } from '../../engine/effects/index.js';
 import type { CardDefinitionId } from '../../index.js';
@@ -284,6 +284,14 @@ describe('Strangling Coils (ba-76)', () => {
       const [action] = grantedActionsFor(state, balrogId, 'untap-balrog-company', PLAYER_1);
       const after = dispatch(state, action);
       expectCharStatus(after, RESOURCE_PLAYER, CROOK_LEGGED_ORC, CardStatus.Tapped);
+    });
+
+    test('a wounded companion stays wounded — untapping is not healing', () => {
+      const state = setCharStatus(mhState({ orcTapped: true }), RESOURCE_PLAYER, CROOK_LEGGED_ORC, CardStatus.Inverted);
+      const balrogId = findCharInstanceId(state, RESOURCE_PLAYER, THE_BALROG);
+      const [action] = grantedActionsFor(state, balrogId, 'untap-balrog-company', PLAYER_1);
+      const after = dispatch(state, action);
+      expectCharStatus(after, RESOURCE_PLAYER, CROOK_LEGGED_ORC, CardStatus.Inverted);
     });
 
     test('may only be used once per turn', () => {
