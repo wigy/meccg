@@ -57,7 +57,7 @@ import {
   viableActions, findHandCardId, findCharInstanceId, expectInDiscardPile,
   MINAS_TIRITH, PLAYER_1, PLAYER_2, Phase, RESOURCE_PLAYER,
 } from '../test-helpers.js';
-import type { CardDefinitionId, CardInstanceId, GameState, PlayShortEventAction, InfluenceAttemptAction } from '../../index.js';
+import type { CardDefinitionId, CardInstanceId, GameState, PlayShortEventAction, InfluenceAttemptAction, FactionInfluenceRollAction } from '../../index.js';
 import { Alignment } from '../../index.js';
 import { computeLegalActions } from '../../engine/legal-actions/index.js';
 import { addConstraint } from '../../engine/pending.js';
@@ -193,6 +193,45 @@ describe('Terror Heralds Doom (ba-78)', () => {
     const boostedNeeds = needsFor(boosted);
     expect(boostedNeeds[capId as string]).toBe(7);
     expect(boostedNeeds[luitId as string]).toBe(7);
+  });
+
+  test('the +2 is shown on the pending faction-influence-roll and used by the roll', () => {
+    // Orc Captain (DI 0) vs Variags (inf# 9) with the +2: need 7 at declare
+    // time, at the pending roll, and in the actual roll (7 succeeds).
+    const base = buildSitePhaseState({
+      characters: [ORC_CAPTAIN],
+      site: VARIAG_CAMP,
+      hand: [VARIAGS],
+    });
+    const capId = findCharInstanceId(base, RESOURCE_PLAYER, ORC_CAPTAIN);
+    const variagsId = findHandCardId(base, RESOURCE_PLAYER, VARIAGS);
+    const boosted = addConstraint(base, {
+      source: 'thd-1' as CardInstanceId,
+      sourceDefinitionId: BA_78,
+      scope: { kind: 'turn' },
+      target: { kind: 'player', playerId: PLAYER_1 },
+      kind: { type: 'check-modifier', check: 'influence', value: 2 },
+    });
+
+    const attempt = viableActions(boosted, PLAYER_1, 'influence-attempt')
+      .map(ea => ea.action as InfluenceAttemptAction)
+      .find(a => a.influencingCharacterId === capId);
+    expect(attempt?.need).toBe(7);
+
+    let cur = dispatch(boosted, attempt!);
+    for (let i = 0; i < 10 && cur.chain !== null; i++) {
+      const pass = viableActions(cur, cur.chain.priority, 'pass-chain-priority');
+      if (pass.length === 0) break;
+      cur = dispatch(cur, pass[0].action);
+    }
+
+    const rollActions = viableActions(cur, PLAYER_1, 'faction-influence-roll');
+    expect(rollActions).toHaveLength(1);
+    expect((rollActions[0].action as FactionInfluenceRollAction).need).toBe(7);
+
+    // A raw 7 meets the displayed need, so the faction enters play.
+    const after = dispatch({ ...cur, cheatRollTotal: 7 }, rollActions[0].action);
+    expect(after.players[RESOURCE_PLAYER].cardsInPlay.map(c => c.instanceId)).toContain(variagsId);
   });
 
   // ─── Sideboard self-relocation ───────────────────────────────────────────────

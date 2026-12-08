@@ -60,7 +60,7 @@ import {
   MORIA, LORIEN, MINAS_TIRITH,
   PLAYER_1, PLAYER_2, RESOURCE_PLAYER, HAZARD_PLAYER, Phase, Alignment,
 } from '../test-helpers.js';
-import type { CardDefinitionId, CardInstanceId, GameState, OpponentInfluenceAttemptAction } from '../../index.js';
+import type { CardDefinitionId, CardInstanceId, GameState, OpponentInfluenceAttemptAction, InfluenceAttemptAction, FactionInfluenceRollAction } from '../../index.js';
 import { computeLegalActions } from '../../engine/legal-actions/index.js';
 
 const MINE_OR_NO_ONES = 'ba-68' as CardDefinitionId;
@@ -278,6 +278,42 @@ describe("Mine or No One's (ba-68)", () => {
     expectInDiscardPile(resolved, HAZARD_PLAYER, item);
     // The un-played revealed item returns to the attacker's hand (rule 8.4).
     expect(resolved.players[RESOURCE_PLAYER].hand.some(c => c.instanceId === revealedId)).toBe(true);
+  });
+
+  test('the +10 does NOT lower the need shown for a faction-influence attempt (opponent-influence only)', () => {
+    // Move Orcs of Moria (inf# 11) from the opponent's play into The Balrog's
+    // hand so he may attempt to bring it into play at Moria. The booster's
+    // `when` gates it to opponent-influence checks, so the declared need must
+    // match the roll the resolver makes: unchanged by the +10.
+    const withFaction: GameState = {
+      ...base,
+      players: base.players.map((p, i) =>
+        i === HAZARD_PLAYER ? { ...p, cardsInPlay: p.cardsInPlay.filter(c => c.definitionId !== ORCS_OF_MORIA) } : p,
+      ) as unknown as typeof base.players,
+    };
+    const unboosted = addCardToHand(withFaction, RESOURCE_PLAYER, ORCS_OF_MORIA);
+    const needBefore = (viableActions(unboosted, PLAYER_1, 'influence-attempt')[0]?.action as InfluenceAttemptAction | undefined)?.need;
+    expect(needBefore).toBeDefined();
+
+    const boosted = playBoost(unboosted);
+    const attempt = viableActions(boosted, PLAYER_1, 'influence-attempt')[0]?.action as InfluenceAttemptAction | undefined;
+    expect(attempt?.need).toBe(needBefore);
+
+    // The pending roll shows the same need, and the booster survives for a
+    // qualifying opponent-influence attempt.
+    let cur = dispatch(boosted, attempt!);
+    for (let i = 0; i < 10 && cur.chain !== null; i++) {
+      const pass = viableActions(cur, cur.chain.priority, 'pass-chain-priority');
+      if (pass.length === 0) break;
+      cur = dispatch(cur, pass[0].action);
+    }
+    const roll = viableActions(cur, PLAYER_1, 'faction-influence-roll');
+    expect(roll).toHaveLength(1);
+    expect((roll[0].action as FactionInfluenceRollAction).need).toBe(needBefore);
+    const after = dispatch(cur, roll[0].action);
+    expect(after.activeConstraints.some(
+      c => c.kind.type === 'check-modifier' && c.kind.check === 'influence',
+    )).toBe(true);
   });
 
   test('cannot be duplicated on a given attempt — no second boost offered once applied', () => {
