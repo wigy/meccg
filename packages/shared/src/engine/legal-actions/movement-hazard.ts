@@ -46,7 +46,6 @@ import { discardToRecruitActions } from './discard-to-recruit.js';
 import { emitGrantedActionConstraintActions } from './granted-action-constraints.js';
 import { countExtraAgentActions } from '../mh-agents.js';
 import { extraMHMoveDestinations, extraMHUnderDeepsDestinations, findAllyTapExtraMHPhaseSources, findCharacterTapExtraMHPhaseSources, gangwaysExtraDestinations, isHazardLimitRaceGrantAvailable } from '../mh-hazard-play.js';
-import { buildCompanyCompositionContext } from '../company-composition.js';
 import { currentHazardLimit } from '../hazard-limit.js';
 import { collectRegionNameKeyingGrants, computeCandidateRegionPaths, extraKeyedToFromRegionNameGrants } from '../region-keying.js';
 import { asViable as viable, viableAction, passAction } from './evaluated.js';
