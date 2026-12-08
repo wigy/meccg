@@ -662,8 +662,8 @@ export function removeAttachment(
  * `controller-leaves-play` (Radagast's Black Bird wh-114: "You may return … to
  * your hand … if its controlling character leaves active play") is preserved to
  * hand instead of discarded. Every "controlling character leaves active play"
- * site (combat elimination, body-check discard, dice-check eliminate, hazard
- * discard) routes its allies through this helper so the rule fires uniformly.
+ * path goes through {@link removeCharacterFromPlay}, which routes its allies
+ * through this helper so the rule fires uniformly.
  */
 export function partitionLeavingAllies(
   state: GameState,
