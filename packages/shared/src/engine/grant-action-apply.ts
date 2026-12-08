@@ -26,12 +26,13 @@ import { CardStatus, cardStatusFromName } from '../types/common.js';
 import { Phase } from '../types/state-phases.js';
 import { logDetail } from './legal-actions/log.js';
 import { resolveInstanceId, ownerOf } from '../types/state.js';
-import { gateDeckSearchFetch, characterHasCannotUntapConstraint, roll2d6, diceRollEffect, clonePlayers, companyAttemptSupportBonus, drawCardsExhausting, toCardInstance, removeAttachment, companyKeywordDiscardCandidates, updatePlayer, updateCharacter, findCharacterCompany, specialMovementCompanyFields, getCardEffects, defById, discardCardsInPlayWhere, collectGlobalCheckModifier, globalCheckExtraRollSource, roll2d6KeepBetter, influenceModificationsNullified, playedAfterFactionMpPin, factionContainerHost, collectFactionInfluenceRestriction, buildFactionCheckContext, extendHealingToCompany, isCardNameEffectCanceled } from './reducer-utils.js';
+import { gateDeckSearchFetch, characterHasCannotUntapConstraint, roll2d6, diceRollEffect, clonePlayers, companyAttemptSupportBonus, drawCardsExhausting, toCardInstance, removeAttachment, companyKeywordDiscardCandidates, updatePlayer, updateCharacter, findCharacterCompany, specialMovementCompanyFields, getCardEffects, defById, discardCardsInPlayWhere, globalCheckExtraRollSource, roll2d6KeepBetter, playedAfterFactionMpPin, factionContainerHost, buildFactionCheckContext, extendHealingToCompany, isCardNameEffectCanceled } from './reducer-utils.js';
 import { isFactionCard } from '../types/cards.js';
-import { enqueueCorruptionCheck, enqueueResolution, addConstraint, removeConstraint, matchingCheckModifiers } from './pending.js';
+import { enqueueCorruptionCheck, enqueueResolution, addConstraint, removeConstraint } from './pending.js';
 import { revealInstances } from './visibility.js';
 import { recomputeDerived } from './recompute-derived.js';
 import { collectCharacterEffects, resolveCheckModifier, resolveDef } from './effects/index.js';
+import { factionInfluenceModifier } from './faction-influence-modifier.js';
 import { applyMove as applyMoveLocal } from './reducer-move.js';
 import { applyCost } from './cost-evaluator.js';
 import { noBetterUseHeldCharacter, removeCharacterPressedConstraint } from './no-better-use.js';
@@ -966,37 +967,19 @@ function runGrantApply(
       return { error: `faction-influence-untethered: ${handCard.definitionId as string} is not a faction` };
     }
 
-    const nullifyMods = influenceModificationsNullified(state);
-
-    // Roäc's own printed direct influence (unprinted — treated as 0 per CoE
-    // rules glossary: "direct influence … or zero for characters without a
-    // listed value"), mirroring the ally branch of resolveInfluenceAttemptRoll
-    // (Radagast's Black Bird wh-114).
-    const sourceAllyDef = defById(state, ctx.sourceCardDefinitionId);
-    const allyDI = (sourceAllyDef && 'directInfluence' in sourceAllyDef
-      ? (sourceAllyDef as { directInfluence?: number }).directInfluence
-      : undefined) ?? 0;
-
-    let modifier = allyDI;
-    if (!nullifyMods) {
-      for (const constraint of matchingCheckModifiers(state, 'influence', { playerId: bearerPlayer.id })) {
-        modifier += constraint.kind.value;
-        logDetail(`Grant-action ${ctx.action.actionId}: influence player-wide constraint ${formatSignedNumber(constraint.kind.value)} from ${constraint.sourceDefinitionId as string}`);
-      }
-      const globalMod = collectGlobalCheckModifier(state, 'influence', buildFactionCheckContext(state, factionDef));
-      if (globalMod !== 0) {
-        modifier += globalMod;
-        logDetail(`Grant-action ${ctx.action.actionId}: game-wide influence check-modifier ${formatSignedNumber(globalMod)}`);
-      }
-      // Faction-influence-restriction matched by the faction's playable-site
-      // regions (Sentinels of Númenor dm-158) applies even away from the site.
-      const { modifier: restrictionMod } = collectFactionInfluenceRestriction(
-        state, undefined, bearerPlayer.alignment === 'ringwraith', factionDef);
-      if (restrictionMod !== 0) {
-        modifier += restrictionMod;
-        logDetail(`Grant-action ${ctx.action.actionId}: faction-influence-restriction ${formatSignedNumber(restrictionMod)}`);
-      }
+    // The same modifier as any other faction influence attempt by an ally
+    // influencer (Radagast's Black Bird wh-114): Roäc's printed DI (none, so
+    // 0), player-wide and game-wide influence modifiers, and the
+    // faction-influence-restriction matched by the faction's own playable
+    // regions (Sentinels of Númenor dm-158). No site is passed — the card
+    // detaches the check from the company's site, so site-bound modifiers
+    // never apply. `state` predates the cost, so Roäc is still attached.
+    const influence = factionInfluenceModifier(
+      state, state.players[ctx.playerIndex], factionDef, handCard.instanceId, ctx.action.sourceCardId, undefined);
+    if (!influence) {
+      return { error: `faction-influence-untethered: ${ctx.sourceName} is not in play` };
     }
+    const modifier = influence.modifier;
 
     // Tidings of Death (le-245): a game-wide `check-extra-roll` makes an
     // additional roll; the better total is kept.
