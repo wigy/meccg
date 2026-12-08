@@ -34,15 +34,15 @@ import type {
 import { matchesCondition, matchesContext } from '../../effects/condition-matcher.js';
 import { formatSignedNumber } from '../../format-helpers.js';
 import { isCharacterCard, isAllyCard, isFactionCard, isAvatarCharacter, isSiteCard, isResourceEventCard, isItemCard, printedMind } from '../../types/cards.js';
-import { CardStatus, Skill, SiteType, Race, cardStatusToName } from '../../types/common.js';
+import { CardStatus, SiteType, Race, cardStatusToName } from '../../types/common.js';
 import type { CardDefinitionId } from '../../types/common.js';
 import { Phase } from '../../types/state-phases.js';
 import type { PlayOptionEffect, PlayTargetEffect, CardEffect, RingTestTableEffect, RingCategory, Condition } from '../../types/effects.js';
 import { resolveInstanceId } from '../../types/state.js';
-import type { OpponentInfluenceAttempt } from '../../types/pending.js';
+import type { OpponentInfluenceAttempt, DiceCheckModifier } from '../../types/pending.js';
 import { characterPossessions, constraintFromCard, scopesMatch, matchingCheckModifiers, sumCheckModifiers } from '../pending.js';
 import type { CheckModifierScope, CheckModifierConstraint } from '../pending.js';
-import { resolveDef, collectCharacterEffects, resolveCheckModifier, getEffectiveSkills } from '../effects/index.js';
+import { resolveDef, collectCharacterEffects, resolveCheckModifier, getEffectiveSkills, buildBearerContext } from '../effects/index.js';
 
 import { factionInfluenceModifier } from '../faction-influence-modifier.js';
 import { buildPlayOptionContext, availableDI, modifyCorruptionCheckGrantActions, autoPassCorruptionCheckGrantActions } from './organization.js';
@@ -608,9 +608,43 @@ export function factionInfluenceRollPreview(state: GameState): EvaluatedAction |
 }
 
 /**
- * Compute the single `resolve-dice-check` action for a queued generic
- * `dice-check` resolution (P08). Sums the kind's modifiers for the UI
- * breakdown (same computation the resolver does) and emits one roll action.
+ * Sum a `dice-check`'s {@link DiceCheckModifier}s against the current state.
+ * Shared by the roll emitter ({@link diceCheckActions}) and the resolver
+ * (`applyDiceCheckResolution`), so the `need` shown can never drift from the
+ * roll actually made. A character term whose character has left play adds 0.
+ */
+export function diceCheckModifierTotal(state: GameState, modifiers: readonly DiceCheckModifier[]): number {
+  let mod = 0;
+  for (const m of modifiers) {
+    if (m.kind === 'constant') {
+      mod += m.value;
+    } else if (m.kind === 'unused-gi') {
+      // Rules 1.55/1.56 (CoE 1.12.R1 / 1.12.B1): a Ringwraith or Balrog player's
+      // unused general influence for this kind of check — Muster Disperses
+      // tw-67, Call of Home — includes their flat +5 that "cannot be used to
+      // control characters ... added on top of available general influence".
+      const p = playerById(state, m.player);
+      if (p) mod += effectiveGeneralInfluence(state, m.player) - p.generalInfluenceUsed + extraGeneralInfluence(p.alignment);
+    } else if (m.kind === 'check-modifier-constraints') {
+      mod += sumCheckModifiers(matchingCheckModifiers(state, m.check, { characterId: m.character }));
+    } else {
+      const owner = state.players.find(p => !!p.characters[m.character]);
+      if (!owner) continue;
+      const charDef = defById(state, owner.characters[m.character].definitionId);
+      if (m.kind === 'unused-di') mod += availableDI(state, m.character, owner);
+      else if (m.kind === 'character-mind') mod += printedMind(charDef);
+      else if (isCharacterCard(charDef) && matchesCondition(m.when, { bearer: buildBearerContext(charDef) })) mod += m.value;
+    }
+  }
+  return mod;
+}
+
+/**
+ * Compute the roll action for a queued generic `dice-check` resolution (P08):
+ * `resolve-dice-check`, or the kind's legacy `rollAction` (`flattery-attempt`
+ * / `seized-by-terror-roll` / `burglary-attempt`) carrying the 2d6 `need`.
+ * A `reactiveWindow` check also offers the reactive short-event plays on its
+ * target character (Fast Asleep td-115) — the corruption-check window.
  */
 export function diceCheckActions(
   state: GameState,
@@ -620,103 +654,64 @@ export function diceCheckActions(
   if (top.kind.type !== 'dice-check') return [];
   const kind = top.kind;
 
-  let mod = 0;
-  for (const m of kind.modifiers) {
-    if (m.kind === 'constant') {
-      mod += m.value;
-    } else {
-      // Must match the resolver (applyDiceCheckResolution): a Ringwraith or
-      // Balrog player's unused GI includes their flat +5 (CoE 1.12.R1/B1).
-      const p = playerById(state, m.player);
-      if (p) mod += effectiveGeneralInfluence(state, m.player) - p.generalInfluenceUsed + extraGeneralInfluence(p.alignment);
-    }
-  }
+  const mod = diceCheckModifierTotal(state, kind.modifiers);
   const cmp = kind.comparison === 'gt' ? '>' : '>=';
   const need = kind.threshold - mod;
   const modText = mod ? ` ${mod >= 0 ? '+' : ''}${mod}` : '';
 
   logDetail(`Pending dice-check "${kind.label}": need 2d6 ${cmp} ${need} (threshold ${kind.threshold}, modifiers${modText || ' 0'})`);
 
-  return [viableAction({
-    type: 'resolve-dice-check',
-    player: playerId,
-    explanation: `${kind.label}: roll${modText} must be ${cmp} ${kind.threshold} (need roll ${cmp} ${need})`,
-  })];
+  const explanation = `${kind.label}: roll${modText} must be ${cmp} ${kind.threshold} (need roll ${cmp} ${need})`;
+  if (!kind.rollAction) return [viableAction({ type: 'resolve-dice-check', player: playerId, explanation })];
+
+  const characterId = kind.targetCharacterId!;
+  // An absent target is still offered the roll action — the resolver fizzles
+  // it (no roll) and resumes the chain; no actions would deadlock the game.
+  const absent = kind.requireTargetPresent && !state.players.some(p => !!p.characters[characterId]);
+  const rollNeed = absent ? (kind.rollAction === 'seized-by-terror-roll' ? 0 : 13) : kind.comparison === 'gt' ? need + 1 : need;
+  const text = absent ? `${kind.label}: the character is no longer in play — no effect` : explanation;
+  const roll = viableAction(kind.rollAction === 'seized-by-terror-roll'
+    ? { type: 'seized-by-terror-roll', player: playerId, targetCharacterId: characterId, need: rollNeed, explanation: text }
+    : { type: kind.rollAction, player: playerId, characterInstanceId: characterId, need: rollNeed, explanation: text });
+  const charInPlay = kind.reactiveWindow && !absent ? playerById(state, playerId)?.characters[characterId] : undefined;
+  return [roll, ...(charInPlay ? reactiveCorruptionCheckPlays(state, playerId, charInPlay) : [])];
 }
 
-/** A queued flattery, riddling or burglary attempt — a 2d6 roll that must exceed `threshold`. */
-type AttemptKind = Extract<PendingResolution['kind'], { type: 'flattery-attempt' | 'riddling-attempt' | 'burglary-attempt' }>;
-
-const ATTEMPT_LABELS: Readonly<Record<AttemptKind['type'], string>> = {
-  'flattery-attempt': 'Flattery',
-  'riddling-attempt': 'Riddling',
-  'burglary-attempt': 'Burglary',
-};
+/** A queued riddling attempt — a 2d6 roll that must exceed `threshold`. */
+type AttemptKind = Extract<PendingResolution['kind'], { type: 'riddling-attempt' }>;
 
 /**
- * The bonus added to the 2d6 roll of a flattery, riddling or burglary
- * attempt by the (in-play) character `characterInstanceId`, with a
- * human-readable breakdown. Shared by the roll emitter
- * ({@link attemptRollActions}) and the resolvers in `pending-reducers.ts`, so
- * the `need` shown to the player can never drift from the roll actually made.
- *
- * - Flattery (Flatter a Foe td-116): the character's unused direct influence,
- *   plus `diplomatBonus` if he is a diplomat.
- * - Riddling (Riddling Talk td-148): `sageBonus` per Sage and `hobbitBonus`
- *   per Hobbit in his company.
- * - Burglary (Burglary td-103): `scoutBonus` if he is a Scout, `hobbitBonus`
- *   if he is a Hobbit.
- *
- * Riddling and burglary also add the one-shot `check-modifier` constraints
- * keyed to that check and targeting the character (Wit td-168, Fast Asleep
- * td-115), returned as `checkModifiers` so the resolver can consume them.
+ * The bonus added to the 2d6 roll of a riddling attempt (Riddling Talk
+ * td-148) by the character `characterInstanceId`, with a human-readable
+ * breakdown: `sageBonus` per Sage and `hobbitBonus` per Hobbit in his
+ * company, plus the one-shot `check-modifier` constraints keyed to
+ * `riddling` and targeting the character (Wit td-168), returned as
+ * `checkModifiers` so the resolver can consume them. Shared by the roll
+ * emitter ({@link attemptRollActions}) and the resolver in
+ * `pending-reducers.ts`, so the `need` shown can never drift from the roll.
  */
 export function attemptBonus(
   state: GameState,
   player: PlayerState,
   kind: AttemptKind,
 ): { bonus: number; breakdown: string; checkModifiers: readonly CheckModifierConstraint[] } {
-  const charInPlay = player.characters[kind.characterInstanceId];
-  const charDef = charInPlay ? defById(state, charInPlay.definitionId) : undefined;
-  const isChar = isCharacterCard(charDef);
-  if (kind.type === 'flattery-attempt') {
-    const isDiplomat = isChar && charDef.skills.includes(Skill.Diplomat);
-    const unusedDI = availableDI(state, kind.characterInstanceId, player);
-    return {
-      bonus: unusedDI + (isDiplomat ? kind.diplomatBonus : 0),
-      breakdown: `unused DI ${unusedDI}${isDiplomat ? `, +${kind.diplomatBonus} diplomat` : ''}`,
-      checkModifiers: [],
-    };
-  }
-  const checkModifiers = matchingCheckModifiers(state, kind.type === 'riddling-attempt' ? 'riddling' : 'burglary', { characterId: kind.characterInstanceId });
+  const checkModifiers = matchingCheckModifiers(state, 'riddling', { characterId: kind.characterInstanceId });
   const checkModifierBonus = sumCheckModifiers(checkModifiers);
-  if (kind.type === 'riddling-attempt') {
-    const { sages, hobbits, bonus } = riddlingCompanyBonus(state, player, kind.characterInstanceId, kind.sageBonus, kind.hobbitBonus);
-    return {
-      bonus: bonus + checkModifierBonus,
-      breakdown: `${sages} sage(s) x${kind.sageBonus} + ${hobbits} hobbit(s) x${kind.hobbitBonus} + check-modifier ${checkModifierBonus}`,
-      checkModifiers,
-    };
-  }
-  const isScout = isChar && charDef.skills.includes(Skill.Scout);
-  const isHobbit = isChar && charDef.race === Race.Hobbit;
+  const { sages, hobbits, bonus } = riddlingCompanyBonus(state, player, kind.characterInstanceId, kind.sageBonus, kind.hobbitBonus);
   return {
-    bonus: (isScout ? kind.scoutBonus : 0) + (isHobbit ? kind.hobbitBonus : 0) + checkModifierBonus,
-    breakdown: `${isScout ? `+${kind.scoutBonus} scout, ` : ''}${isHobbit ? `+${kind.hobbitBonus} hobbit, ` : ''}check-modifier ${checkModifierBonus}`,
+    bonus: bonus + checkModifierBonus,
+    breakdown: `${sages} sage(s) x${kind.sageBonus} + ${hobbits} hobbit(s) x${kind.hobbitBonus} + check-modifier ${checkModifierBonus}`,
     checkModifiers,
   };
 }
 
 /**
- * Compute the single roll action for a queued `flattery-attempt`,
- * `riddling-attempt` or `burglary-attempt` resolution: the player rolls 2d6
- * plus {@link attemptBonus} and succeeds if the total exceeds the threshold
- * (which, for flattery and riddling, varies by creature race).
- *
- * Riddling and burglary rolls also offer the reactive short-event plays
- * legal while the roll awaits resolution (Wit td-168: "Modify one riddling
- * roll by +3"; Fast Asleep td-115: "+3 to one burglary attempt"), gated by
- * each card's own `when` — the same window corruption checks use.
+ * Compute the single roll action for a queued `riddling-attempt`
+ * resolution: the player rolls 2d6 plus {@link attemptBonus} and succeeds if
+ * the total exceeds the (creature-race) threshold. Also offers the reactive
+ * short-event plays legal while the roll awaits resolution (Wit td-168:
+ * "Modify one riddling roll by +3"), gated by each card's own `when` — the
+ * same window corruption checks use.
  */
 export function attemptRollActions(
   state: GameState,
@@ -724,10 +719,10 @@ export function attemptRollActions(
   top: PendingResolution,
 ): EvaluatedAction[] {
   const kind = top.kind;
-  if (kind.type !== 'flattery-attempt' && kind.type !== 'riddling-attempt' && kind.type !== 'burglary-attempt') return [];
+  if (kind.type !== 'riddling-attempt') return [];
   const { characterInstanceId, threshold } = kind;
-  const label = ATTEMPT_LABELS[kind.type];
-  const vs = kind.type === 'burglary-attempt' ? '' : ` vs ${kind.creatureRace}`;
+  const label = 'Riddling';
+  const vs = ` vs ${kind.creatureRace}`;
 
   const player = playerById(state, playerId);
   if (!player) return [];
@@ -760,7 +755,7 @@ export function attemptRollActions(
 
   logDetail(`Pending ${kind.type} by ${charName}${vs}: threshold ${threshold}, ${breakdown} = +${bonus} → need roll >= ${need}`);
 
-  const reactivePlays = kind.type === 'flattery-attempt' ? [] : reactiveCorruptionCheckPlays(state, playerId, charInPlay);
+  const reactivePlays = reactiveCorruptionCheckPlays(state, playerId, charInPlay);
 
   return [viableAction({
     type: kind.type,
@@ -894,7 +889,7 @@ export function goodwillAttemptRollActions(
   // rank remains to discard as the cost. Offer a cost-less fizzle resolution
   // (no `itemInstanceId`) — the resolver drops the attempt and dequeues.
   // Returning no actions would deadlock the pending queue outright (see the
-  // flattery-attempt emitter above).
+  // riddling/burglary attempt emitter above).
   logDetail(`Pending goodwill-attempt: no character/company/${itemSubtype} item available — the attempt fizzles`);
   return [viableAction({
     type: 'goodwill-attempt',
@@ -903,57 +898,6 @@ export function goodwillAttemptRollActions(
     // No 2d6 total can reach this: the attempt cannot be made at all.
     need: 13,
     explanation: `Goodwill attempt: no diplomat or ${itemSubtype} item available — the attempt fails`,
-  })];
-}
-
-/**
- * Compute the single seized-by-terror-roll action that resolves a queued
- * `seized-by-terror-roll` resolution. The character's player rolls 2d6;
- * if roll + character mind < threshold (12), the character splits off into
- * a new company that returns to the original company's site of origin.
- */
-export function seizedByTerrorRollActions(
-  state: GameState,
-  playerId: PlayerId,
-  top: PendingResolution,
-): EvaluatedAction[] {
-  if (top.kind.type !== 'seized-by-terror-roll') return [];
-  const { targetCharacterId, hazardDefinitionId, threshold } = top.kind;
-
-  const player = playerById(state, playerId);
-  if (!player) return [];
-
-  const charInPlay = player.characters[targetCharacterId];
-  if (!charInPlay) {
-    // The target left play before the roll — nothing to seize. Offer a
-    // fizzle resolution instead of no actions, which would deadlock the
-    // resolving chain (see the flattery-attempt emitter above).
-    const goneHazardName = defById(state, hazardDefinitionId)?.name ?? '?';
-    logDetail(`Pending seized-by-terror-roll (${goneHazardName}): target character no longer in play — no effect`);
-    return [viableAction({
-      type: 'seized-by-terror-roll',
-      player: playerId,
-      targetCharacterId,
-      need: 0,
-      explanation: `${goneHazardName}: the target character is no longer in play — no effect`,
-    })];
-  }
-
-  const charDef = defById(state, charInPlay.definitionId);
-  const charName = isCharacterCard(charDef) ? charDef.name : '?';
-  const hazardDef = defById(state, hazardDefinitionId);
-  const hazardName = hazardDef?.name ?? '?';
-
-  const mind = printedMind(charDef);
-  const need = threshold - mind;
-  logDetail(`Pending seized-by-terror-roll for ${charName} (${hazardName}): need 2d6 >= ${need} (threshold ${threshold}, mind ${mind})`);
-
-  return [viableAction({
-    type: 'seized-by-terror-roll',
-    player: playerId,
-    targetCharacterId,
-    need,
-    explanation: `${charName} resists ${hazardName}: need roll >= ${need} (threshold ${threshold}, mind ${mind})`,
   })];
 }
 
@@ -982,7 +926,7 @@ export function companyTapRollActions(
     // The next roller left play (e.g. eliminated by an earlier resolution of
     // the same hazard chain). Offer a skip resolution instead of no actions,
     // which would deadlock the resolving chain with the rest of the list
-    // still queued (see the flattery-attempt emitter above).
+    // still queued (see the riddling/burglary attempt emitter above).
     const goneHazardName = defById(state, top.kind.hazardDefinitionId)?.name ?? '?';
     logDetail(`Pending company-tap-roll (${goneHazardName}): character no longer in play — skipping their roll`);
     return [viableAction({

@@ -5716,24 +5716,32 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
   }
 
   // Flattery-cancel-attack (e.g. Flatter a Foe): when the chain entry resolves
-  // un-negated, create a flattery-attempt pending resolution for the defending
-  // player to roll 2d6. The roll determines whether the attack is cancelled and
-  // the hazard limit reduced. Do NOT immediately cancel the attack here.
+  // un-negated, enqueue a flattery `dice-check` for the defending player:
+  // 2d6 + unused DI (+ diplomatBonus for a diplomat) > the race threshold
+  // cancels the attack and lowers the hazard limit. Do NOT cancel here.
   const flattery = matchRaceThresholdEffect<FlatteryCancelAttackEffect>(current, entry, 'flattery-cancel-attack');
   if (flattery) {
     const { effect, creatureRace, threshold, characterInstanceId, source, actor, scope } = flattery;
-    logDetail(`Flattery-cancel-attack: enqueuing flattery-attempt for character ${characterInstanceId as string} (race "${creatureRace}", threshold ${threshold})`);
+    const charName = defById(current, current.players.find(p => p.characters[characterInstanceId])?.characters[characterInstanceId]?.definitionId ?? ('' as CardDefinitionId))?.name ?? (characterInstanceId as string);
+    logDetail(`Flattery-cancel-attack: enqueuing flattery dice-check for ${charName} (race "${creatureRace}", threshold ${threshold})`);
     current = enqueueResolution(current, {
       source,
       actor,
       scope,
       kind: {
-        type: 'flattery-attempt',
-        characterInstanceId,
-        creatureRace,
+        type: 'dice-check',
+        label: `Flattery attempt: ${charName} vs ${creatureRace}`,
+        rollAction: 'flattery-attempt',
+        modifiers: [
+          { kind: 'unused-di', character: characterInstanceId },
+          { kind: 'if-character', character: characterInstanceId, when: { 'bearer.skills': { $includes: 'diplomat' } }, value: effect.diplomatBonus },
+        ],
         threshold,
-        diplomatBonus: effect.diplomatBonus,
-        hazardLimitReduction: effect.hazardLimitReduction,
+        comparison: 'gt',
+        onPass: { type: 'sequence', apps: [{ type: 'cancel-current-attack' }, { type: 'reduce-hazard-limit', amount: effect.hazardLimitReduction }] },
+        continuation: { kind: 'chain-entry', match: 'source' },
+        requireTargetPresent: true,
+        targetCharacterId: characterInstanceId,
       },
     });
     return { state: current, needsInput: true };
@@ -6759,18 +6767,26 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
     if (sbtEffect) {
       const resourcePlayerId = current.activePlayer!;
       const company = activeCompany(current) ?? null;
-      const originSiteInstanceId = company?.currentSite?.instanceId ?? null;
-      logDetail(`Enqueuing seized-by-terror-roll pending resolution for character ${entry.payload.targetCharacterId as string}`);
+      const originSiteInstanceId = company?.currentSite?.instanceId ?? ('' as CardInstanceId);
+      const targetCharacterId = entry.payload.targetCharacterId;
+      const charDefId = current.players.find(p => p.characters[targetCharacterId])?.characters[targetCharacterId]?.definitionId;
+      const charName = (charDefId ? defById(current, charDefId)?.name : undefined) ?? (targetCharacterId as string);
+      logDetail(`Enqueuing seized-by-terror dice-check (2d6 + mind >= ${sbtEffect.threshold}) for ${charName}`);
       current = enqueueResolution(current, {
         source: entry.card.instanceId,
         actor: resourcePlayerId,
         scope: { kind: 'phase-step', phase: Phase.MovementHazard, step: 'play-hazards' },
         kind: {
-          type: 'seized-by-terror-roll',
-          targetCharacterId: entry.payload.targetCharacterId,
-          hazardDefinitionId: entry.card.definitionId,
+          type: 'dice-check',
+          label: `Seized by Terror: ${charName}`,
+          rollAction: 'seized-by-terror-roll',
+          modifiers: [{ kind: 'character-mind', character: targetCharacterId }],
           threshold: sbtEffect.threshold,
-          originSiteInstanceId: originSiteInstanceId ?? ('' as import('../index.js').CardInstanceId),
+          comparison: 'gte',
+          onFail: { type: 'split-to-site-of-origin', originSiteInstanceId, sourceDefinitionId: entry.card.definitionId },
+          continuation: { kind: 'chain-entry', match: 'target-character' },
+          requireTargetPresent: true,
+          targetCharacterId,
         },
       });
       return { state: current, needsInput: true };

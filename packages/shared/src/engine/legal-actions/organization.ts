@@ -3460,7 +3460,7 @@ export function buildPlayOptionContext(
   // Same gate for the burglary-attempt window (Fast Asleep td-115: "+3 to
   // one burglary attempt").
   const burglaryAttemptTargetsMe = state.pendingResolutions.some(
-    r => r.kind.type === 'burglary-attempt' && r.kind.characterInstanceId === char.instanceId,
+    r => r.kind.type === 'dice-check' && r.kind.rollAction === 'burglary-attempt' && r.kind.targetCharacterId === char.instanceId,
   );
   const corruptionCheckTargetsMe = state.pendingResolutions.some(
     r => r.kind.type === 'corruption-check' && r.kind.characterId === char.instanceId,

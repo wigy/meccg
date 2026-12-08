@@ -313,9 +313,9 @@ describe('Flatter a Foe (td-116)', () => {
     const afterChain = resolveChain(afterDeclare);
 
     // Chain resolved, flattery-attempt pending resolution enqueued
-    const pending = afterChain.pendingResolutions.find(r => r.kind.type === 'flattery-attempt');
+    const pending = afterChain.pendingResolutions.find(r => r.kind.type === 'dice-check' && r.kind.rollAction === 'flattery-attempt');
     expect(pending).toBeDefined();
-    expect(pending!.kind.type).toBe('flattery-attempt');
+    expect(pending!.kind.type).toBe('dice-check');
 
     // The flattery-attempt action is now the only legal action
     const actions = computeLegalActions(afterChain, PLAYER_1).filter(
@@ -357,11 +357,11 @@ describe('Flatter a Foe (td-116)', () => {
       type: 'cancel-attack', player: PLAYER_1,
       cardInstanceId: flatCard, targetCharacterId: aragornId,
     }));
-    const pending = afterChain.pendingResolutions.find(r => r.kind.type === 'flattery-attempt');
+    const pending = afterChain.pendingResolutions.find(r => r.kind.type === 'dice-check' && r.kind.rollAction === 'flattery-attempt');
     expect(pending).toBeDefined();
     // Matched via the Man line, threshold 11.
-    expect(pending!.kind.type === 'flattery-attempt' && pending!.kind.threshold).toBe(11);
-    expect(pending!.kind.type === 'flattery-attempt' && pending!.kind.creatureRace).toBe(Race.Man);
+    expect(pending!.kind.type === 'dice-check' && pending!.kind.threshold).toBe(11);
+    expect(pending!.kind.type === 'dice-check' && pending!.kind.label).toContain(`vs ${Race.Man}`);
   });
 
   // ── Pending action computation ────────────────────────────────────────────
@@ -702,7 +702,7 @@ describe('Flatter a Foe (td-116)', () => {
     const s = resolveChain(dispatch(state, {
       type: 'cancel-attack', player: PLAYER_1, cardInstanceId: flatCard, targetCharacterId: aragornId,
     }));
-    expect(s.pendingResolutions.find(r => r.kind.type === 'flattery-attempt')).toBeDefined();
+    expect(s.pendingResolutions.find(r => r.kind.type === 'dice-check' && r.kind.rollAction === 'flattery-attempt')).toBeDefined();
 
     // Aragorn leaves play while the roll is pending.
     const gone = eliminateCharacter(s, RESOURCE_PLAYER, aragornId, s.players[RESOURCE_PLAYER].characters[aragornId]);
