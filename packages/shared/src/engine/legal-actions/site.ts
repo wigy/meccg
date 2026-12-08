@@ -41,7 +41,7 @@ import { buildInPlayNames } from '../recompute-derived.js';
 import { crossAlignmentInfluencePenalty } from '../../alignment-rules.js';
 import { getActiveAutoAttacks, manifestationOfEntityInPlay, manifestationInCardsInPlay, manifestIdOf } from '../manifestations.js';
 import { buildControllerInPlayNames, sitePlayTargetContext } from '../recompute-derived.js';
-import { asViable as viable } from './evaluated.js';
+import { asViable as viable, viableAction, passAction } from './evaluated.js';
 import { grantedAction } from './granted-action-emit.js';
 
 /**
@@ -176,7 +176,7 @@ export function siteActions(state: GameState, playerId: PlayerId): EvaluatedActi
     // player can close the site phase instead of deadlocking.
     if (isActive && base.length === 0) {
       logDetail('Site select-company: no companies left to select — offering pass to end the phase');
-      base.push({ action: { type: 'pass', player: playerId }, viable: true });
+      base.push(passAction(playerId));
     }
     // Rule 2.1.1: resource player may play resource short-events and
     // resource permanent-events during any phase of their turn, including
@@ -1295,10 +1295,7 @@ export function playResourcesActions(
         }
       }
       logDetail(`${def.name}: playable as a resource on yourself`);
-      actions.push({
-        action: { type: 'play-permanent-event', player: playerId, cardInstanceId },
-        viable: true,
-      });
+      actions.push(viableAction({ type: 'play-permanent-event', player: playerId, cardInstanceId }));
       continue;
     }
 
@@ -1453,10 +1450,7 @@ export function playResourcesActions(
             continue;
           }
           logDetail(`Permanent event ${eventDef.name}: playable on company ${company.id as string} at ${siteName}`);
-          actions.push({
-            action: { type: 'play-permanent-event', player: playerId, cardInstanceId, targetCompanyId: company.id },
-            viable: true,
-          });
+          actions.push(viableAction({ type: 'play-permanent-event', player: playerId, cardInstanceId, targetCompanyId: company.id }));
           continue;
         }
         evaluatedInstances.add(cardInstanceId as string);
@@ -1751,13 +1745,10 @@ export function playResourcesActions(
               }
               anyItemTarget = true;
               logDetail(`Permanent event ${eventDef.name}: playable at ${siteName} on item ${itemDef.name} (${item.instanceId as string})`);
-              actions.push({
-                action: {
-                  type: 'play-permanent-event', player: playerId, cardInstanceId,
-                  targetItemInstanceId: item.instanceId,
-                },
-                viable: true,
-              });
+              actions.push(viableAction({
+                type: 'play-permanent-event', player: playerId, cardInstanceId,
+                targetItemInstanceId: item.instanceId,
+              }));
             }
           }
           if (!anyItemTarget) {
@@ -1902,27 +1893,21 @@ export function playResourcesActions(
           // bearer assignment after the attack resolves.
           if (hasTriggerAttack && !hasDiscardCondition) {
             logDetail(`Permanent event ${eventDef.name}: playable at ${siteName} (bearer selected post-attack)`);
-            actions.push({
-              action: {
-                type: 'play-permanent-event', player: playerId, cardInstanceId,
-                ...(sitePlayTarget && siteDefId ? { targetSiteDefinitionId: siteDefId } : {}),
-              },
-              viable: true,
-            });
+            actions.push(viableAction({
+              type: 'play-permanent-event', player: playerId, cardInstanceId,
+              ...(sitePlayTarget && siteDefId ? { targetSiteDefinitionId: siteDefId } : {}),
+            }));
             continue;
           }
           // No discard condition: emit one action per eligible character (attachment target)
           if (!hasDiscardCondition) {
             for (const charId of eligibleCharIds) {
               logDetail(`Permanent event ${eventDef.name}: playable at ${siteName} (character target ${charId as string})`);
-              actions.push({
-                action: {
-                  type: 'play-permanent-event', player: playerId, cardInstanceId,
-                  targetCharacterId: charId,
-                  ...(sitePlayTarget && siteDefId ? { targetSiteDefinitionId: siteDefId } : {}),
-                },
-                viable: true,
-              });
+              actions.push(viableAction({
+                type: 'play-permanent-event', player: playerId, cardInstanceId,
+                targetCharacterId: charId,
+                ...(sitePlayTarget && siteDefId ? { targetSiteDefinitionId: siteDefId } : {}),
+              }));
             }
             continue;
           }
@@ -1968,26 +1953,20 @@ export function playResourcesActions(
           for (const dc of cardChoices) {
             for (const ic of itemChoices) {
               logDetail(`Permanent event ${eventDef.name}: playable${dc ? ` (discard ${dc.name} ${dc.instanceId as string} from ${dc.source})` : ''}${ic ? ` (discard item ${ic.name} ${ic.instanceId as string})` : ''}`);
-              actions.push({
-                action: {
-                  type: 'play-permanent-event', player: playerId, cardInstanceId,
-                  ...(sitePlayTarget && siteDefId ? { targetSiteDefinitionId: siteDefId } : {}),
-                  ...(dc ? { discardCardInstanceId: dc.instanceId } : {}),
-                  ...(ic ? { discardItemInstanceId: ic.instanceId } : {}),
-                },
-                viable: true,
-              });
+              actions.push(viableAction({
+                type: 'play-permanent-event', player: playerId, cardInstanceId,
+                ...(sitePlayTarget && siteDefId ? { targetSiteDefinitionId: siteDefId } : {}),
+                ...(dc ? { discardCardInstanceId: dc.instanceId } : {}),
+                ...(ic ? { discardItemInstanceId: ic.instanceId } : {}),
+              }));
             }
           }
         } else {
           logDetail(`Permanent event ${eventDef.name}: playable at ${siteName}`);
-          actions.push({
-            action: {
-              type: 'play-permanent-event', player: playerId, cardInstanceId,
-              ...(sitePlayTarget && siteDefId ? { targetSiteDefinitionId: siteDefId } : {}),
-            },
-            viable: true,
-          });
+          actions.push(viableAction({
+            type: 'play-permanent-event', player: playerId, cardInstanceId,
+            ...(sitePlayTarget && siteDefId ? { targetSiteDefinitionId: siteDefId } : {}),
+          }));
         }
         continue;
       }
@@ -2425,19 +2404,16 @@ export function playResourcesActions(
         for (const costCard of costCandidates) {
           const costDef = costCard ? defById(state, costCard.definitionId) : undefined;
           logDetail(`Item ${itemDef.name}: playable on ${charName}${isFromSetAside ? ' (from set-aside, as though in hand)' : ''}${costCard ? ` (removing ${costDef?.name ?? costCard.instanceId} from play — Ireful Flames)` : ''}`);
-          actions.push({
-            action: {
-              type: 'play-hero-resource',
-              player: playerId,
-              cardInstanceId,
-              companyId: company.id,
-              attachToCharacterId: ch.instanceId,
-              ...(isFromSetAside ? { fromSetAside: true } : {}),
-              ...(replaceCompanionId !== undefined ? { companionCharacterId: replaceCompanionId } : {}),
-              ...(costCard ? { costRemoveInstanceId: costCard.instanceId } : {}),
-            },
-            viable: true,
-          });
+          actions.push(viableAction({
+            type: 'play-hero-resource',
+            player: playerId,
+            cardInstanceId,
+            companyId: company.id,
+            attachToCharacterId: ch.instanceId,
+            ...(isFromSetAside ? { fromSetAside: true } : {}),
+            ...(replaceCompanionId !== undefined ? { companionCharacterId: replaceCompanionId } : {}),
+            ...(costCard ? { costRemoveInstanceId: costCard.instanceId } : {}),
+          }));
         }
       }
       continue;
@@ -2663,19 +2639,16 @@ export function playResourcesActions(
         const charDef = defById(state, ch.definitionId);
         const charName = charDef?.name ?? ch.instanceId;
         logDetail(`Ally ${allyDef.name}: playable under ${charName}`);
-        actions.push({
-          action: {
-            type: 'play-hero-resource',
-            player: playerId,
-            cardInstanceId,
-            companyId: company.id,
-            attachToCharacterId: ch.instanceId,
-            // wh-62: mark the play as consuming the Wizardhaven grant so the
-            // reducer records its once-per-site-phase lock.
-            ...(usesWizardhavenGrant ? { viaWizardhavenAllyGrant: wizGrant.sourceId } : {}),
-          },
-          viable: true,
-        });
+        actions.push(viableAction({
+          type: 'play-hero-resource',
+          player: playerId,
+          cardInstanceId,
+          companyId: company.id,
+          attachToCharacterId: ch.instanceId,
+          // wh-62: mark the play as consuming the Wizardhaven grant so the
+          // reducer records its once-per-site-phase lock.
+          ...(usesWizardhavenGrant ? { viaWizardhavenAllyGrant: wizGrant.sourceId } : {}),
+        }));
       }
       continue;
     }
@@ -3054,19 +3027,16 @@ export function playResourcesActions(
         const infNeed = autoInf ? 0 : factionDef.influenceNumber - infModifier;
 
         logDetail(`Faction ${factionDef.name}: influenceable by ${charName} (${autoInf ? 'automatic' : `need ${infNeed}`})`);
-        actions.push({
-          action: {
-            type: 'influence-attempt',
-            player: playerId,
-            factionInstanceId: cardInstanceId,
-            influencingCharacterId: ch.instanceId,
-            need: infNeed,
-            explanation: autoInf
-              ? `Automatic influence (${infParts.join(', ')})`
-              : `Need roll >= ${infNeed} (${infParts.join(', ')})`,
-          },
-          viable: true,
-        });
+        actions.push(viableAction({
+          type: 'influence-attempt',
+          player: playerId,
+          factionInstanceId: cardInstanceId,
+          influencingCharacterId: ch.instanceId,
+          need: infNeed,
+          explanation: autoInf
+            ? `Automatic influence (${infParts.join(', ')})`
+            : `Need roll >= ${infNeed} (${infParts.join(', ')})`,
+        }));
 
         // Palm to Palm (dm-153) `grant-attempt-support`: an untapped
         // company-mate (other than the influencer) may tap in support, one
@@ -3082,18 +3052,15 @@ export function playResourcesActions(
               const companionDef = defById(state, companion.definitionId);
               const supportedNeed = infNeed - supportBonus;
               logDetail(`Faction ${factionDef.name}: ${companionDef?.name ?? '?'} may tap in support of ${charName} (+${supportBonus}, need ${supportedNeed})`);
-              actions.push({
-                action: {
-                  type: 'influence-attempt',
-                  player: playerId,
-                  factionInstanceId: cardInstanceId,
-                  influencingCharacterId: ch.instanceId,
-                  need: supportedNeed,
-                  explanation: `Need roll >= ${supportedNeed} — ${companionDef?.name ?? '?'} taps in support (${infParts.join(', ')})`,
-                  supportCharacterId: companionId,
-                },
-                viable: true,
-              });
+              actions.push(viableAction({
+                type: 'influence-attempt',
+                player: playerId,
+                factionInstanceId: cardInstanceId,
+                influencingCharacterId: ch.instanceId,
+                need: supportedNeed,
+                explanation: `Need roll >= ${supportedNeed} — ${companionDef?.name ?? '?'} taps in support (${infParts.join(', ')})`,
+                supportCharacterId: companionId,
+              }));
             }
           }
         }
@@ -3117,18 +3084,15 @@ export function playResourcesActions(
               const itemName = itemDef?.name ?? (item.definitionId as string);
               const bonusNeed = infNeed - option.value;
               logDetail(`Faction ${factionDef.name}: ${charName} may discard ${option.discardItemSubtype} item "${itemName}" for ${formatSignedNumber(option.value)} (need ${bonusNeed})`);
-              actions.push({
-                action: {
-                  type: 'influence-attempt',
-                  player: playerId,
-                  factionInstanceId: cardInstanceId,
-                  influencingCharacterId: ch.instanceId,
-                  need: bonusNeed,
-                  explanation: `Need roll >= ${bonusNeed} — discard ${option.discardItemSubtype} item "${itemName}" for ${formatSignedNumber(option.value)} (${infParts.join(', ')})`,
-                  discardForBonus: { itemInstanceId: item.instanceId, value: option.value },
-                },
-                viable: true,
-              });
+              actions.push(viableAction({
+                type: 'influence-attempt',
+                player: playerId,
+                factionInstanceId: cardInstanceId,
+                influencingCharacterId: ch.instanceId,
+                need: bonusNeed,
+                explanation: `Need roll >= ${bonusNeed} — discard ${option.discardItemSubtype} item "${itemName}" for ${formatSignedNumber(option.value)} (${infParts.join(', ')})`,
+                discardForBonus: { itemInstanceId: item.instanceId, value: option.value },
+              }));
             }
           }
         }
@@ -3139,18 +3103,15 @@ export function playResourcesActions(
         // variant so the player decides ("you may").
         if (getLeaderControlEffect(factionDef) && charDef && isCharacterCard(charDef) && leaderControlEligibility(factionDef, charDef)) {
           logDetail(`Faction ${factionDef.name}: ${charName} may take it under leader control (site not tapped)`);
-          actions.push({
-            action: {
-              type: 'influence-attempt',
-              player: playerId,
-              factionInstanceId: cardInstanceId,
-              influencingCharacterId: ch.instanceId,
-              need: infNeed,
-              explanation: `Need roll >= ${infNeed} — place under ${charName}'s control, site not tapped (${infParts.join(', ')})`,
-              placeUnderLeaderControl: true,
-            },
-            viable: true,
-          });
+          actions.push(viableAction({
+            type: 'influence-attempt',
+            player: playerId,
+            factionInstanceId: cardInstanceId,
+            influencingCharacterId: ch.instanceId,
+            need: infNeed,
+            explanation: `Need roll >= ${infNeed} — place under ${charName}'s control, site not tapped (${infParts.join(', ')})`,
+            placeUnderLeaderControl: true,
+          }));
         }
       }
       continue;
@@ -3221,17 +3182,14 @@ export function playResourcesActions(
       for (const ch of untappedCharacters) {
         const charName = defById(state, ch.definitionId)?.name ?? ch.instanceId;
         logDetail(`Discard ally ${allyDef.name}: playable from discard under ${charName} (Glove of Radagast)`);
-        actions.push({
-          action: {
-            type: 'play-hero-resource',
-            player: playerId,
-            cardInstanceId: discardCard.instanceId,
-            companyId: company.id,
-            attachToCharacterId: ch.instanceId,
-            fromDiscard: true,
-          },
-          viable: true,
-        });
+        actions.push(viableAction({
+          type: 'play-hero-resource',
+          player: playerId,
+          cardInstanceId: discardCard.instanceId,
+          companyId: company.id,
+          attachToCharacterId: ch.instanceId,
+          fromDiscard: true,
+        }));
       }
     }
   }
@@ -3252,17 +3210,14 @@ export function playResourcesActions(
         for (const ch of untappedCharacters) {
           const charName = defById(state, ch.definitionId)?.name ?? ch.instanceId;
           logDetail(`${source} item ${pileItemDef.name}: playable at ${siteName} under ${charName} (${unlock.sourceName})`);
-          actions.push({
-            action: {
-              type: 'play-hero-resource',
-              player: playerId,
-              cardInstanceId: pileCard.instanceId,
-              companyId: company.id,
-              attachToCharacterId: ch.instanceId,
-              ...(source === 'sideboard' ? { fromSideboard: true } : { fromDiscard: true }),
-            },
-            viable: true,
-          });
+          actions.push(viableAction({
+            type: 'play-hero-resource',
+            player: playerId,
+            cardInstanceId: pileCard.instanceId,
+            companyId: company.id,
+            attachToCharacterId: ch.instanceId,
+            ...(source === 'sideboard' ? { fromSideboard: true } : { fromDiscard: true }),
+          }));
         }
       }
     }
@@ -3331,10 +3286,7 @@ export function playResourcesActions(
     for (const ch of untappedCharacters) {
       const charName = defById(state, ch.definitionId)?.name ?? ch.instanceId;
       logDetail(`Eddy in Fate's Tide: offering to tap ${charName} toward the site tax`);
-      actions.push({
-        action: { type: 'pay-site-tax', player: playerId, characterId: ch.instanceId },
-        viable: true,
-      });
+      actions.push(viableAction({ type: 'pay-site-tax', player: playerId, characterId: ch.instanceId }));
     }
   }
 
@@ -3343,7 +3295,7 @@ export function playResourcesActions(
   actions.push(...oppInfluence);
 
   // Pass to end this company's site phase
-  actions.push({ action: { type: 'pass', player: playerId }, viable: true });
+  actions.push(passAction(playerId));
 
   return actions;
 }
@@ -3657,18 +3609,15 @@ function opponentInfluenceActions(
 
         logDetail(`Opponent influence: ${charDef.name} can target ${oppCharDef.name} (${explanation})`);
         // Base action (no reveal)
-        actions.push({
-          action: {
-            type: 'opponent-influence-attempt',
-            player: playerId,
-            influencingCharacterId: ch.instanceId,
-            targetPlayer: opponent.id,
-            targetInstanceId: oppCharId,
-            targetKind: 'character',
-            explanation,
-          },
-          viable: true,
-        });
+        actions.push(viableAction({
+          type: 'opponent-influence-attempt',
+          player: playerId,
+          influencingCharacterId: ch.instanceId,
+          targetPlayer: opponent.id,
+          targetInstanceId: oppCharId,
+          targetKind: 'character',
+          explanation,
+        }));
 
         // Identical card reveal variant (rule 10.11): same name, any alignment
         const identicalInHand = player.hand.find(h => {
@@ -3678,19 +3627,16 @@ function opponentInfluenceActions(
         if (identicalInHand) {
           const revealExplanation = `${explanation} (reveal identical → mind treated as 0)`;
           logDetail(`Opponent influence: ${charDef.name} can reveal identical ${oppCharDef.name} from hand`);
-          actions.push({
-            action: {
-              type: 'opponent-influence-attempt',
-              player: playerId,
-              influencingCharacterId: ch.instanceId,
-              targetPlayer: opponent.id,
-              targetInstanceId: oppCharId,
-              targetKind: 'character',
-              revealedCardInstanceId: identicalInHand.instanceId,
-              explanation: revealExplanation,
-            },
-            viable: true,
-          });
+          actions.push(viableAction({
+            type: 'opponent-influence-attempt',
+            player: playerId,
+            influencingCharacterId: ch.instanceId,
+            targetPlayer: opponent.id,
+            targetInstanceId: oppCharId,
+            targetKind: 'character',
+            revealedCardInstanceId: identicalInHand.instanceId,
+            explanation: revealExplanation,
+          }));
         }
       }
 
@@ -3713,18 +3659,15 @@ function opponentInfluenceActions(
 
           logDetail(`Opponent influence: ${charDef.name} can target ally ${allyDef.name} (${explanation})`);
           // Base action (no reveal)
-          actions.push({
-            action: {
-              type: 'opponent-influence-attempt',
-              player: playerId,
-              influencingCharacterId: ch.instanceId,
-              targetPlayer: opponent.id,
-              targetInstanceId: allyInst.instanceId,
-              targetKind: 'ally',
-              explanation,
-            },
-            viable: true,
-          });
+          actions.push(viableAction({
+            type: 'opponent-influence-attempt',
+            player: playerId,
+            influencingCharacterId: ch.instanceId,
+            targetPlayer: opponent.id,
+            targetInstanceId: allyInst.instanceId,
+            targetKind: 'ally',
+            explanation,
+          }));
 
           // Identical card reveal variant
           const identicalAllyInHand = player.hand.find(h => {
@@ -3734,19 +3677,16 @@ function opponentInfluenceActions(
           if (identicalAllyInHand) {
             const revealExplanation = `${explanation} (reveal identical → mind treated as 0)`;
             logDetail(`Opponent influence: ${charDef.name} can reveal identical ${allyDef.name} from hand`);
-            actions.push({
-              action: {
-                type: 'opponent-influence-attempt',
-                player: playerId,
-                influencingCharacterId: ch.instanceId,
-                targetPlayer: opponent.id,
-                targetInstanceId: allyInst.instanceId,
-                targetKind: 'ally',
-                revealedCardInstanceId: identicalAllyInHand.instanceId,
-                explanation: revealExplanation,
-              },
-              viable: true,
-            });
+            actions.push(viableAction({
+              type: 'opponent-influence-attempt',
+              player: playerId,
+              influencingCharacterId: ch.instanceId,
+              targetPlayer: opponent.id,
+              targetInstanceId: allyInst.instanceId,
+              targetKind: 'ally',
+              revealedCardInstanceId: identicalAllyInHand.instanceId,
+              explanation: revealExplanation,
+            }));
           }
         }
       }
@@ -3783,19 +3723,16 @@ function opponentInfluenceActions(
           const influencerDI = unusedDIFor(player, ch.instanceId, { kind: 'item', name: itemDef.name });
           const explanation = `Influencer DI: ${influencerDI}, opponent GI: ${opponentGI}, target mind (controller): ${itemControllerMind}, controller DI: ${itemControllerDI}${crossAlignmentSuffix}${nullifySuffix} (reveal identical ${itemDef.name})`;
           logDetail(`Opponent influence: ${charDef.name} can target item ${itemDef.name} (${explanation})`);
-          actions.push({
-            action: {
-              type: 'opponent-influence-attempt',
-              player: playerId,
-              influencingCharacterId: ch.instanceId,
-              targetPlayer: opponent.id,
-              targetInstanceId: itemInst.instanceId,
-              targetKind: 'item',
-              revealedCardInstanceId: identicalItemInHand.instanceId,
-              explanation,
-            },
-            viable: true,
-          });
+          actions.push(viableAction({
+            type: 'opponent-influence-attempt',
+            player: playerId,
+            influencingCharacterId: ch.instanceId,
+            targetPlayer: opponent.id,
+            targetInstanceId: itemInst.instanceId,
+            targetKind: 'item',
+            revealedCardInstanceId: identicalItemInHand.instanceId,
+            explanation,
+          }));
         }
       }
     }
@@ -3840,18 +3777,15 @@ function opponentInfluenceActions(
       const explanation = `Influencer DI: ${influencerDI}, opponent GI: ${opponentGI}, faction in-play influence #: ${targetValue}${crossAlignmentSuffix}${nullifySuffix}`;
 
       logDetail(`Opponent influence: ${charDef.name} can re-influence faction ${factionDef.name} (${explanation})`);
-      actions.push({
-        action: {
-          type: 'opponent-influence-attempt',
-          player: playerId,
-          influencingCharacterId: ch.instanceId,
-          targetPlayer: opponent.id,
-          targetInstanceId: factionInPlay.instanceId,
-          targetKind: 'faction',
-          explanation,
-        },
-        viable: true,
-      });
+      actions.push(viableAction({
+        type: 'opponent-influence-attempt',
+        player: playerId,
+        influencingCharacterId: ch.instanceId,
+        targetPlayer: opponent.id,
+        targetInstanceId: factionInPlay.instanceId,
+        targetKind: 'faction',
+        explanation,
+      }));
 
       // CoE rule 8.2: identical card reveal is allowed for factions too.
       const identicalFactionInHand = player.hand.find(h => {
@@ -3861,19 +3795,16 @@ function opponentInfluenceActions(
       if (identicalFactionInHand) {
         const revealExplanation = `${explanation} (reveal identical → target treated as 0)`;
         logDetail(`Opponent influence: ${charDef.name} can reveal identical ${factionDef.name} from hand`);
-        actions.push({
-          action: {
-            type: 'opponent-influence-attempt',
-            player: playerId,
-            influencingCharacterId: ch.instanceId,
-            targetPlayer: opponent.id,
-            targetInstanceId: factionInPlay.instanceId,
-            targetKind: 'faction',
-            revealedCardInstanceId: identicalFactionInHand.instanceId,
-            explanation: revealExplanation,
-          },
-          viable: true,
-        });
+        actions.push(viableAction({
+          type: 'opponent-influence-attempt',
+          player: playerId,
+          influencingCharacterId: ch.instanceId,
+          targetPlayer: opponent.id,
+          targetInstanceId: factionInPlay.instanceId,
+          targetKind: 'faction',
+          revealedCardInstanceId: identicalFactionInHand.instanceId,
+          explanation: revealExplanation,
+        }));
       }
     }
   }

@@ -701,9 +701,10 @@ export interface Company {
    * the granting card's `destinationFilter`. Evaluated against
    * `{ site, origin }`, each a `{ name, siteType, region, regionType,
    * keywords }` view of the destination / origin site — e.g. Gwaihir
-   * (tw-251) excludes Shadow-land/Dark-domain regions and, per MEAS §6(b),
-   * Under-deeps destinations and origins; Paths of the Dead (tw-302) admits
-   * only `site.name` "Vale of Erech".
+   * (tw-251) excludes Shadow-land/Dark-domain regions; Paths of the Dead
+   * (tw-302) admits only `site.name` "Vale of Erech". Under-deeps sites at
+   * either end are excluded for every special movement by the engine, not by
+   * this filter.
    */
   readonly specialMovementDestinationFilter?: Condition | undefined;
   /**

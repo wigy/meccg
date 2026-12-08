@@ -22,7 +22,7 @@ import { resolveInstanceId, ownerOf } from '../types/state.js';
 import type { ReducerResult } from './reducer-utils.js';
 import { findCapturingPressGang, capturePressGang } from './press-gang.js';
 import { findEliminateInsteadOfDiscardHost, consumeEliminateInsteadOfDiscardHost } from './eliminate-instead-of-discard.js';
-import { discardEventCard, clearPlannedMovement, retargetMergedCompanyConstraints, cleanupEmptyCompanies, gateDeckSearchFetch, clonePlayers, companyHasImmobileCharacter, companyHasRingwraith, moveSideboardCard, nextCompanyId, handleFetchFromPile, sweepAutoDiscardHazards, sweepAutoDiscardResourceEvents, sweepCharacterLeavesCompanyEvents, sweepCharacterSplitsOffCompanyEvents, sweepCompanyMembershipChangedEvents, sweepLeaderLeavesCompanyEvents, removeAttachment, removeById, stagePointsOfCard, toCardInstance, updatePlayer, updateCharacter, wrongActionType, findCharacterCompany, findById, playerById, getCardEffects, getOnEventEffects, isSelfStoreMove, itemKeywordsOf, companyById, companySiteDef, defById, discardCardsInPlayWhere, selfSideboardToDeckMove, siteDeniesCompanyMove, siteForbidsStorage, siteMovementRolls, matchesDefinition, isUniqueCharacterInPlay, partitionLeavingAllies, findCardEffect, hasCardEffect, enqueueCorruptionChecksAllInPlay } from './reducer-utils.js';
+import { discardEventCard, clearPlannedMovement, retargetMergedCompanyConstraints, cleanupEmptyCompanies, gateDeckSearchFetch, clonePlayers, companyHasImmobileCharacter, companyHasRingwraith, moveSideboardCard, nextCompanyId, handleFetchFromPile, sweepAutoDiscardHazards, sweepAutoDiscardResourceEvents, sweepCompanyMembershipChangedEvents, sweepDepartureEvents, removeAttachment, removeById, stagePointsOfCard, toCardInstance, updatePlayer, updateCharacter, wrongActionType, findCharacterCompany, findById, playerById, getCardEffects, getOnEventEffects, isSelfStoreMove, itemKeywordsOf, companyById, companySiteDef, defById, discardCardsInPlayWhere, selfSideboardToDeckMove, siteDeniesCompanyMove, siteForbidsStorage, siteMovementRolls, matchesDefinition, isUniqueCharacterInPlay, partitionLeavingAllies, findCardEffect, hasCardEffect, enqueueCorruptionChecksAllInPlay } from './reducer-utils.js';
 import { partitionLeavingTrophies } from './trophy-dispersal.js';
 import { manifestationOfEntityInPlay } from './manifestations.js';
 import { handlePlayPermanentEvent, handlePlayShortEvent, handlePlayResourceShortEvent } from './reducer-events.js';
@@ -2369,20 +2369,13 @@ function handleSplitCompany(state: GameState, action: GameAction): ReducerResult
     [newCompany.id as string]: groupId,
   };
 
-  let result = sweepCompanyMembershipChangedEvents({
-    ...updatePlayer(state, playerIndex, p => ({ ...p, companies, cardsInPlay, siteDeck: newSiteDeck })),
-    reverseActions: [...state.reverseActions, reverseAction],
-    phaseState: { ...orgState, splitLineage },
-  }, [sourceCompany.id]);
-  result = sweepCharacterSplitsOffCompanyEvents(result, [sourceCompany.id]);
-  result = sweepCharacterLeavesCompanyEvents(result, [sourceCompany.id]);
-
-  if (splittingIsLeader) {
-    logDetail(`Split company: splitting character is a Leader — sweeping leader-leaves-company events on ${sourceCompany.id as string}`);
-    result = sweepLeaderLeavesCompanyEvents(result, [sourceCompany.id]);
-  }
-
-  return { state: result };
+  return {
+    state: sweepDepartureEvents({
+      ...updatePlayer(state, playerIndex, p => ({ ...p, companies, cardsInPlay, siteDeck: newSiteDeck })),
+      reverseActions: [...state.reverseActions, reverseAction],
+      phaseState: { ...orgState, splitLineage },
+    }, [sourceCompany.id], { splitOff: true, leaderLeft: splittingIsLeader }),
+  };
 }
 
 /**
@@ -2474,19 +2467,14 @@ function handleMoveToCompany(state: GameState, action: GameAction): ReducerResul
   const movingCharDef = defById(state, char.definitionId);
   const movingIsLeader = isLeaderCharacter(movingCharDef);
 
-  let moveResult = sweepCompanyMembershipChangedEvents(sweepAutoDiscardResourceEvents(sweepAutoDiscardHazards({
-    ...updatePlayer(state, playerIndex, p => ({ ...p, companies: filteredCompanies })),
-    reverseActions: [...state.reverseActions, reverseAction],
-  })), [action.sourceCompanyId, action.targetCompanyId]);
-  moveResult = sweepCharacterSplitsOffCompanyEvents(moveResult, [action.sourceCompanyId]);
-  moveResult = sweepCharacterLeavesCompanyEvents(moveResult, [action.sourceCompanyId]);
-
-  if (movingIsLeader) {
-    logDetail(`Move to company: moving character is a Leader — sweeping leader-leaves-company events on ${action.sourceCompanyId as string}`);
-    moveResult = sweepLeaderLeavesCompanyEvents(moveResult, [action.sourceCompanyId]);
-  }
-
-  return { state: moveResult };
+  return {
+    state: sweepDepartureEvents(sweepAutoDiscardResourceEvents(sweepAutoDiscardHazards({
+      ...updatePlayer(state, playerIndex, p => ({ ...p, companies: filteredCompanies })),
+      reverseActions: [...state.reverseActions, reverseAction],
+    })), [action.sourceCompanyId], {
+      joinedCompanyIds: [action.targetCompanyId], splitOff: true, leaderLeft: movingIsLeader,
+    }),
+  };
 }
 
 /**
@@ -2613,16 +2601,13 @@ function handleDiscardCharacter(state: GameState, action: GameAction): ReducerRe
   // instead of just vanishing along with the dissolved company.
   afterRemoval = cleanupEmptyCompanies(afterRemoval);
 
-  let result = sweepCharacterLeavesCompanyEvents(sweepCompanyMembershipChangedEvents(
-    sweepAutoDiscardResourceEvents(sweepAutoDiscardHazards(afterRemoval)),
-    [company.id],
-  ), [company.id]);
-  if (isLeaderCharacter(charDef)) {
-    logDetail(`Discard character: ${charDef.name} is a Leader — sweeping leader-leaves-company events on ${company.id as string}`);
-    result = sweepLeaderLeavesCompanyEvents(result, [company.id]);
-  }
-
-  return { state: result };
+  return {
+    state: sweepDepartureEvents(
+      sweepAutoDiscardResourceEvents(sweepAutoDiscardHazards(afterRemoval)),
+      [company.id],
+      { leaderLeft: isLeaderCharacter(charDef) },
+    ),
+  };
 }
 
 /**
@@ -2729,19 +2714,18 @@ function handleMergeCompanies(state: GameState, action: GameAction): ReducerResu
     return c && isLeaderCharacter(defById(state, c.definitionId));
   });
 
-  let mergeResult = sweepCompanyMembershipChangedEvents(sweepAutoDiscardResourceEvents(sweepAutoDiscardHazards(
-    retargetMergedCompanyConstraints({
-      ...updatePlayer(state, playerIndex, p => ({ ...p, companies, siteDeck, cardsInPlay })),
-      reverseActions: [...state.reverseActions, ...reverses],
-    }, [action.sourceCompanyId], action.targetCompanyId),
-  )), [action.sourceCompanyId, action.targetCompanyId]);
-
-  if (sourceHasLeader) {
-    logDetail(`Merge companies: source company had a Leader — sweeping leader-leaves-company events on ${action.sourceCompanyId as string}`);
-    mergeResult = sweepLeaderLeavesCompanyEvents(mergeResult, [action.sourceCompanyId]);
-  }
-
-  return { state: mergeResult };
+  // A merge is not a character leaving (Swarm of Bats stays), but a leader
+  // does leave the source company.
+  return {
+    state: sweepDepartureEvents(sweepAutoDiscardResourceEvents(sweepAutoDiscardHazards(
+      retargetMergedCompanyConstraints({
+        ...updatePlayer(state, playerIndex, p => ({ ...p, companies, siteDeck, cardsInPlay })),
+        reverseActions: [...state.reverseActions, ...reverses],
+      }, [action.sourceCompanyId], action.targetCompanyId),
+    )), [action.sourceCompanyId], {
+      joinedCompanyIds: [action.targetCompanyId], characterLeft: false, leaderLeft: sourceHasLeader,
+    }),
+  };
 }
 
 /**

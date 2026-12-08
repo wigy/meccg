@@ -16,6 +16,7 @@ import { isCharacterCard, isAvatarCharacter } from '../../types/cards.js';
 import { SetupStep } from '../../types/state-phases.js';
 import { logDetail } from './log.js';
 import { defById } from '../reducer-utils.js';
+import { passAction } from './evaluated.js';
 
 /** Maximum number of non-avatar characters allowed in the play deck. */
 const MAX_NON_AVATAR_IN_DECK = 10;
@@ -73,7 +74,7 @@ export function characterDeckDraftActions(state: GameState, playerId: PlayerId):
   }
 
   // Can always pass (done adding characters)
-  evaluated.push({ action: { type: 'pass', player: playerId }, viable: true });
+  evaluated.push(passAction(playerId));
 
   return evaluated;
 }
