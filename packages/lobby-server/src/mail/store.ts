@@ -12,7 +12,7 @@ import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import { PLAYERS_DIR } from '../config.js';
-import { writeJson } from '../json-store.js';
+import { readJson, readJsonDir, writeJson } from '../json-store.js';
 import { notifyPlayer } from '../lobby/lobby.js';
 import { toDirName } from '../players/store.js';
 import type { MailMessage, MailSender, MailStatus, MailTopic, OpenRequestInfo, UnhandledRequest } from '@meccg/shared';
@@ -22,13 +22,32 @@ function inboxDir(playerName: string): string {
   return path.join(PLAYERS_DIR, toDirName(playerName), 'mail', 'inbox');
 }
 
+/** A mail file as stored on disk: files written before `updatedAt` existed lack it. */
+type StoredMail = MailMessage & { updatedAt?: string };
+
+/** Normalize a stored mail record, defaulting a missing `updatedAt` to `timestamp`. */
+function normalizeMail(raw: StoredMail): MailMessage {
+  return raw.updatedAt ? raw : { ...raw, updatedAt: raw.timestamp };
+}
+
 /**
- * Read and parse a mail JSON file, normalizing `updatedAt` to `timestamp` if
- * absent (older files written before `updatedAt` was introduced).
+ * Read and parse a mail JSON file (see {@link normalizeMail}). Throws when the
+ * file is missing or malformed.
  */
 function loadMail(filePath: string): MailMessage {
-  const raw = JSON.parse(fs.readFileSync(filePath, 'utf-8')) as MailMessage & { updatedAt?: string };
-  return raw.updatedAt ? raw : { ...raw, updatedAt: raw.timestamp };
+  return normalizeMail(JSON.parse(fs.readFileSync(filePath, 'utf-8')) as StoredMail);
+}
+
+/**
+ * Every message in mail folder `dir`, newest first. Missing or malformed files
+ * (including records without a `timestamp`) are skipped rather than emptying
+ * the whole listing; a missing folder yields an empty list.
+ */
+function listMail(dir: string): MailMessage[] {
+  return readJsonDir<StoredMail | null>(dir)
+    .filter((raw): raw is StoredMail => typeof raw?.timestamp === 'string')
+    .map(normalizeMail)
+    .sort((a, b) => b.timestamp.localeCompare(a.timestamp));
 }
 
 /** Path to a player's deleted mail directory. */
@@ -132,26 +151,12 @@ export function writeSentCopy(playerName: string, message: MailMessage): void {
 
 /** List all messages in a player's sent folder, sorted by timestamp descending (newest first). */
 export function listSent(playerName: string): MailMessage[] {
-  const dir = sentDir(playerName);
-  try {
-    const files = fs.readdirSync(dir).filter(f => f.endsWith('.json'));
-    const messages = files.map(f => loadMail(path.join(dir, f)));
-    return messages.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
-  } catch {
-    return [];
-  }
+  return listMail(sentDir(playerName));
 }
 
 /** List all messages in a player's inbox, sorted by timestamp descending (newest first). */
 export function listInbox(playerName: string): MailMessage[] {
-  const dir = inboxDir(playerName);
-  try {
-    const files = fs.readdirSync(dir).filter(f => f.endsWith('.json'));
-    const messages = files.map(f => loadMail(path.join(dir, f)));
-    return messages.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
-  } catch {
-    return [];
-  }
+  return listMail(inboxDir(playerName));
 }
 
 /**
@@ -164,11 +169,8 @@ export function listInbox(playerName: string): MailMessage[] {
  * queue.
  */
 export function peekMessage(playerName: string, msgId: string): MailMessage | null {
-  try {
-    return loadMail(path.join(inboxDir(playerName), `${msgId}.json`));
-  } catch {
-    return null;
-  }
+  const raw = readJson<StoredMail>(path.join(inboxDir(playerName), `${msgId}.json`));
+  return raw ? normalizeMail(raw) : null;
 }
 
 /**
@@ -395,22 +397,7 @@ export function listOpenRequests(playerName: string): OpenRequestInfo[] {
  * The lobby pulses the Mail badge while any remain unread.
  */
 export function countUnreadAnnouncements(playerName: string): number {
-  const dir = inboxDir(playerName);
-  try {
-    const files = fs.readdirSync(dir).filter(f => f.endsWith('.json'));
-    let count = 0;
-    for (const f of files) {
-      try {
-        const msg = loadMail(path.join(dir, f));
-        if (msg.topic === 'announcement' && msg.status === 'new') count++;
-      } catch {
-        // Skip malformed files
-      }
-    }
-    return count;
-  } catch {
-    return 0;
-  }
+  return listInbox(playerName).filter(msg => msg.topic === 'announcement' && msg.status === 'new').length;
 }
 
 /** The `mail-notification` a player's client needs to refresh its Mail badge. */
@@ -427,21 +414,7 @@ export function mailNotification(playerName: string): { type: 'mail-notification
  * review-requests in 'waiting' state (the reviewer still has to approve/decline).
  */
 export function countUnread(playerName: string): number {
-  const dir = inboxDir(playerName);
-  try {
-    const files = fs.readdirSync(dir).filter(f => f.endsWith('.json'));
-    let count = 0;
-    for (const f of files) {
-      try {
-        const msg = loadMail(path.join(dir, f));
-        if (msg.status === 'new') count++;
-        else if (msg.topic === 'review-request' && msg.status === 'waiting') count++;
-      } catch {
-        // Skip malformed files
-      }
-    }
-    return count;
-  } catch {
-    return 0;
-  }
+  return listInbox(playerName)
+    .filter(msg => msg.status === 'new' || (msg.topic === 'review-request' && msg.status === 'waiting'))
+    .length;
 }

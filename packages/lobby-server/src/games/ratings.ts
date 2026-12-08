@@ -16,6 +16,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { PLAYERS_DIR } from '../config.js';
+import { readJson } from '../json-store.js';
 
 /** One rated game as stored in a player's rating history. */
 export interface StoredRatingHistoryEntry {
@@ -53,7 +54,7 @@ export interface PlayerRatingSummary {
  */
 export function loadRatings(): Map<string, PlayerRatingSummary> {
   const ratings = new Map<string, PlayerRatingSummary>();
-  for (const [, stored] of readRatingFiles()) {
+  for (const stored of readRatingFiles()) {
     if (!stored.name || typeof stored.rating !== 'number') continue;
     ratings.set(stored.name.toLowerCase(), {
       rating: stored.rating,
@@ -72,7 +73,7 @@ export function loadRatings(): Map<string, PlayerRatingSummary> {
 export function loadRatingHistory(playerName: string): Map<string, StoredRatingHistoryEntry> {
   const key = playerName.toLowerCase();
   const byGame = new Map<string, StoredRatingHistoryEntry>();
-  for (const [, stored] of readRatingFiles()) {
+  for (const stored of readRatingFiles()) {
     if (stored.name?.toLowerCase() !== key) continue;
     for (const entry of stored.history ?? []) {
       if (entry.gameId) byGame.set(entry.gameId, entry);
@@ -81,22 +82,18 @@ export function loadRatingHistory(playerName: string): Map<string, StoredRatingH
   return byGame;
 }
 
-/** Read every `rating.json` under the players directory, dir name and all. */
-function readRatingFiles(): [string, StoredRating][] {
+/**
+ * Read every `rating.json` under the players directory, skipping accounts
+ * with no rating file or a malformed one.
+ */
+function readRatingFiles(): StoredRating[] {
   let dirs: string[];
   try {
     dirs = fs.readdirSync(PLAYERS_DIR);
   } catch {
     return [];
   }
-  const files: [string, StoredRating][] = [];
-  for (const dir of dirs) {
-    try {
-      const raw = fs.readFileSync(path.join(PLAYERS_DIR, dir, 'rating.json'), 'utf-8');
-      files.push([dir, JSON.parse(raw) as StoredRating]);
-    } catch {
-      // No rating file for this account, or it is malformed.
-    }
-  }
-  return files;
+  return dirs
+    .map(dir => readJson<StoredRating>(path.join(PLAYERS_DIR, dir, 'rating.json')))
+    .filter((stored): stored is StoredRating => stored !== null);
 }

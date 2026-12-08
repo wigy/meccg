@@ -17,6 +17,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { readJson } from '../json-store.js';
 
 /** Where the game server writes save/autosave files. Mirrors `routes.ts`'s `SAVE_DIR`. */
 function saveDir(): string {
@@ -41,15 +42,6 @@ export interface MySavedGame {
   readonly opponent: string;
   /** ISO timestamp of the newer of the save/autosave pair's mtime. */
   readonly savedAt: string;
-}
-
-/** Read one save file, tolerating anything malformed as "not a game". */
-function readSave(filePath: string): SavedGameFile | null {
-  try {
-    return JSON.parse(fs.readFileSync(filePath, 'utf-8')) as SavedGameFile;
-  } catch {
-    return null;
-  }
 }
 
 /**
@@ -96,7 +88,8 @@ export function listMySavedGames(playerName: string): MySavedGame[] {
 
   const games: MySavedGame[] = [];
   for (const [opponentKey, { mtimeMs, filePath }] of newestPerOpponent) {
-    const save = readSave(filePath);
+    // Anything malformed reads as "not a game".
+    const save = readJson<SavedGameFile>(filePath);
     if (!save || save.tutorialCursor !== undefined) continue;
     const opponentDisplay = save.state?.players?.find(
       p => p.name?.toLowerCase() === opponentKey,
