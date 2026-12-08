@@ -28,7 +28,7 @@ import { availableDI, conditionalDISpentOnFollowers, normalUnusedDI } from './le
 import { crossAlignmentInfluencePenalty } from '../alignment-rules.js';
 import type { ReducerResult } from './reducer-utils.js';
 import { controlCostOf } from './control-cost.js';
-import { collectFactionCardEffects, agentAttackSiteBoost, gateDeckSearchFetch, hasSiteFlag, markPrisonersRescued, makeCombatState, matchesDefinition, companySiteName, resolveAttackerChoosesDefenders, resolveDefenderFreeStrikeAssignment, canAttackAlignment, companyAttemptSupportBonus, companyHasBalrog, companyHasRingwraith, cvccAttackPermitted, siteDeniesCompanyAttack, cardName, characterEntries, cleanupEmptyCompanies, companyEffectiveSize, clonePlayers, collectFactionInfluenceRestriction, collectPlayerInPlayInfluenceEffects, collectGlobalCheckModifier, globalCheckExtraRollSource, roll2d6KeepBetter, influenceModificationsNullified, characterHomeSiteRegions, defById, diceRollEffect, drawCardsExhausting, effectiveGeneralInfluence, findById, findCharacterCompany, getCardEffects, getOnEventEffects, isSelfDiscardMove, getOpponentInfluenceOverride, generalInfluenceSubstitutionValue, companySiteRegion, factionPlayableSiteRegions, influenceRegionPenalty, hazardPlayer, isCovertCompany, leaderControlEligibility, parseHomesiteNames, playerById, companySiteDef, playedAfterFactionMpPin, factionContainerHost, unrevealedOnGuardDiscarded, agentAttackAllowedOnSkip, companySkipsSiteOnGuardCards, siteLockAntiMinion, siteFactionInfluenceModifier, findAttachment, updateAttachment, removeAttachment, removeById, rescuablePrisonersAtSite, roll2d6, siteHasTechnologyItemUnlock, siteHasWarForgesItemUnlock, sweepCharacterLeavesCompanyEvents, sweepCompanyMembershipChangedEvents, sweepLeaderLeavesCompanyEvents, toCardInstance, tapCompanyCardsOnItemPlay, updatePlayer, wrongActionType, siteStartOfPhaseAttacks, buildFactionCheckContext, buildFactionControllerContext, defNamesOf, findCardEffect } from './reducer-utils.js';
+import { activeCompany, collectFactionCardEffects, agentAttackSiteBoost, gateDeckSearchFetch, hasSiteFlag, markPrisonersRescued, makeCombatState, matchesDefinition, companySiteName, resolveAttackerChoosesDefenders, resolveDefenderFreeStrikeAssignment, canAttackAlignment, companyAttemptSupportBonus, companyHasBalrog, companyHasRingwraith, cvccAttackPermitted, siteDeniesCompanyAttack, cardName, characterEntries, cleanupEmptyCompanies, companyEffectiveSize, clonePlayers, collectFactionInfluenceRestriction, collectPlayerInPlayInfluenceEffects, collectGlobalCheckModifier, globalCheckExtraRollSource, roll2d6KeepBetter, influenceModificationsNullified, characterHomeSiteRegions, defById, diceRollEffect, drawCardsExhausting, effectiveGeneralInfluence, findById, findCharacterCompany, getCardEffects, getOnEventEffects, isSelfDiscardMove, getOpponentInfluenceOverride, generalInfluenceSubstitutionValue, companySiteRegion, factionPlayableSiteRegions, influenceRegionPenalty, hazardPlayer, isCovertCompany, leaderControlEligibility, parseHomesiteNames, playerById, companySiteDef, playedAfterFactionMpPin, factionContainerHost, unrevealedOnGuardDiscarded, agentAttackAllowedOnSkip, companySkipsSiteOnGuardCards, siteLockAntiMinion, siteFactionInfluenceModifier, findAttachment, updateAttachment, removeAttachment, removeById, rescuablePrisonersAtSite, roll2d6, siteHasTechnologyItemUnlock, siteHasWarForgesItemUnlock, sweepCharacterLeavesCompanyEvents, sweepCompanyMembershipChangedEvents, sweepLeaderLeavesCompanyEvents, toCardInstance, tapCompanyCardsOnItemPlay, updatePlayer, wrongActionType, siteStartOfPhaseAttacks, buildFactionCheckContext, buildFactionControllerContext, defNamesOf, findCardEffect , inPlayEffects, hasCardEffect } from './reducer-utils.js';
 import { normalAttackOverride } from './normal-attack-override.js';
 import { handlePlayPermanentEvent, handlePlayResourceShortEvent, handlePlayShortEvent, dispatchShortEventByCardType } from './reducer-events.js';
 import { goldRingAutoTestModifier, goldRingAutoTestSiteName, handlePlayCharacter, handleManifestationSwap, handleDiscardToRecruit, handleStoreItem } from './reducer-organization.js';
@@ -71,7 +71,7 @@ const COMPANY_SCOPED_SITE_FLAGS_RESET = {
   hoardKeywordGranted: undefined,
   technologyItemPlayed: undefined,
   warForgesItemPlayed: undefined,
-  uniqueHeroFactionPlayedAtFreeHold: undefined,
+  uniqueFactionPlayedAtSite: undefined,
   prisonersRescuedThisSitePhase: undefined,
   allyOrFactionPlayedAtSite: undefined,
   factionPlayedAtSite: undefined,
@@ -486,8 +486,7 @@ function handleSiteSiegeAttacks(
   if (action.type !== 'pass') {
     return { state, error: `Expected 'pass' during siege-attacks step` };
   }
-  const activePlayerIndex = getPlayerIndex(state, state.activePlayer!);
-  const company = state.players[activePlayerIndex].companies[siteState.activeCompanyIndex];
+  const company = activeCompany(state);
 
   // The company may have been wiped out by an earlier siege attack.
   if (!company) {
@@ -715,13 +714,9 @@ function findUnfiredSiteEntryGate(
   if (!company?.currentSite) return null;
   const siteDefId = company.currentSite.definitionId;
   const faced = new Set((siteState.siteEntryGatesFaced ?? []).map(id => id as string));
-  for (const p of state.players) {
-    for (const card of p.cardsInPlay) {
-      if (card.attachedToSite !== siteDefId) continue;
-      if (faced.has(card.instanceId as string)) continue;
-      const effect = findCardEffect(defById(state, card.definitionId), 'site-entry-roll-attack');
-      if (effect) return { instanceId: card.instanceId, name: cardName(state, card.definitionId), effect };
-    }
+  for (const { card, def, effect } of inPlayEffects(state, 'site-entry-roll-attack')) {
+    if (card.attachedToSite !== siteDefId || faced.has(card.instanceId as string)) continue;
+    return { instanceId: card.instanceId, name: def.name, effect };
   }
   return null;
 }
@@ -1145,8 +1140,7 @@ function handleForewarnedSelectAttack(
   if (action.type !== 'select-forewarned-attack') {
     return { state, error: `Expected 'select-forewarned-attack' during forewarned-select-attack step, got '${action.type}'` };
   }
-  const activePlayerIndex = getPlayerIndex(state, state.activePlayer!);
-  const company = state.players[activePlayerIndex].companies[siteState.activeCompanyIndex];
+  const company = activeCompany(state);
   const siteDef = company?.currentSite
     ? defById(state, company.currentSite.definitionId)
     : undefined;
@@ -1875,18 +1869,14 @@ function findSiteItemTrap(
   siteDef: import('../types/cards.js').SiteCard,
 ): { hostInstanceId: CardInstanceId; effect: import('../types/effects.js').SiteItemTrapEffect } | null {
   const lairOf = (siteDef as { lairOf?: string }).lairOf;
-  for (const p of state.players) {
-    for (const card of p.cardsInPlay) {
-      const effect = findCardEffect(defById(state, card.definitionId), 'site-item-trap');
-      if (!effect) continue;
-      if (card.attachedToSite === siteDef.id) return { hostInstanceId: card.instanceId, effect };
-      if (card.attachedTo !== undefined && lairOf !== undefined) {
-        const target = state.players.flatMap(q => q.cardsInPlay).find(c => c.instanceId === card.attachedTo);
-        const targetDef = target ? defById(state, target.definitionId) : undefined;
-        if (targetDef && (targetDef as { manifestId?: string }).manifestId === lairOf
-          && getCardEffects(targetDef).some(e => e.type === 'dragon-at-home')) {
-          return { hostInstanceId: card.instanceId, effect };
-        }
+  for (const { card, effect } of inPlayEffects(state, 'site-item-trap')) {
+    if (card.attachedToSite === siteDef.id) return { hostInstanceId: card.instanceId, effect };
+    if (card.attachedTo !== undefined && lairOf !== undefined) {
+      const target = state.players.flatMap(q => q.cardsInPlay).find(c => c.instanceId === card.attachedTo);
+      const targetDef = target ? defById(state, target.definitionId) : undefined;
+      if (targetDef && (targetDef as { manifestId?: string }).manifestId === lairOf
+        && hasCardEffect(targetDef, 'dragon-at-home')) {
+        return { hostInstanceId: card.instanceId, effect };
       }
     }
   }
@@ -1956,8 +1946,7 @@ function handleSiteTrollPurseAttacks(
     return { state, error: `Expected 'pass' during troll-purse-attacks step` };
   }
   const reface = siteState.trollPurseReface;
-  const activePlayerIndex = getPlayerIndex(state, state.activePlayer!);
-  const company = state.players[activePlayerIndex].companies[siteState.activeCompanyIndex];
+  const company = activeCompany(state)!;
   const siteDef = companySiteDef(state, company);
   const autoAttacks = siteDef ? getActiveAutoAttacks(state, siteDef, company.currentSite?.instanceId) : [];
 
@@ -2007,8 +1996,7 @@ function handleSiteBellsRingingAttacks(
     return { state, error: `Expected 'pass' during bells-ringing-attacks step` };
   }
   const reface = siteState.bellsRingingReface;
-  const activePlayerIndex = getPlayerIndex(state, state.activePlayer!);
-  const company = state.players[activePlayerIndex].companies[siteState.activeCompanyIndex];
+  const company = activeCompany(state)!;
   const siteDef = companySiteDef(state, company);
   const autoAttacks = siteDef ? getActiveAutoAttacks(state, siteDef, company.currentSite?.instanceId) : [];
 
@@ -2148,8 +2136,7 @@ function handleSiteRescueAttacks(
     return { state, error: `Expected 'pass' during rescue-attacks step` };
   }
   const rescue = siteState.rescueInProgress;
-  const activePlayerIndex = getPlayerIndex(state, state.activePlayer!);
-  const company = state.players[activePlayerIndex].companies[siteState.activeCompanyIndex];
+  const company = activeCompany(state)!;
   const siteCardDef = companySiteDef(state, company);
   const host = rescue ? state.hazardHosts.find(h => h.hostCard.instanceId === rescue.hostInstanceId) : undefined;
   const rescueAttacks = host ? rescueAttacksForHost(state, host, siteCardDef) : [];
@@ -4578,20 +4565,6 @@ export function resolveInfluenceAttemptRoll(
     // the site untapped, so it does not open that window.
     const openMinorItemBonus = !siteState.resourcePlayed && !skipSiteTap;
 
-    // To Fealty Sworn (ba-33): record when the active company successfully plays
-    // a unique hero faction at a Free-hold that is not Bag End, so the
-    // `company-context` play-condition can open the window to attach it to a
-    // Hobbit in the company during this same site phase.
-    const siteDefForFaction = siteInPlay ? defById(state, siteInPlay.definitionId) : undefined;
-    const factionAtFreeHold = def.unique
-      && def.cardType === 'hero-resource-faction'
-      && !!siteDefForFaction && isSiteCard(siteDefForFaction)
-      && siteDefForFaction.siteType === 'free-hold'
-      && siteDefForFaction.name !== 'Bag End';
-    if (factionAtFreeHold) {
-      logDetail(`Site: ${def.name} is a unique hero faction played at Free-hold ${siteDefForFaction.name} — opening To Fealty Sworn window`);
-    }
-
     // Await the Advent of Allies (dm-117): a faction played (influenced) at the
     // company's site taps and requires that site — discard any attached event
     // that self-discards on such a play.
@@ -4603,7 +4576,9 @@ export function resolveInfluenceAttemptRoll(
         ...siteState,
         resourcePlayed: true,
         minorItemAvailable: openMinorItemBonus ? true : siteState.minorItemAvailable,
-        ...(factionAtFreeHold ? { uniqueHeroFactionPlayedAtFreeHold: true } : {}),
+        // To Fealty Sworn (ba-33): record the card type of a *unique* faction
+        // played here; the site type/name gate lives in the card's condition.
+        ...(def.unique ? { uniqueFactionPlayedAtSite: def.cardType } : {}),
         // Ent-draughts (tw-227): record that a faction was successfully
         // played at the current site this site phase.
         allyOrFactionPlayedAtSite: true,

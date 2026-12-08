@@ -16,18 +16,15 @@ import type {
   Company,
   OpponentCompanyView,
   DeclarePathAction,
-  ExtraMHMoveAction,
-  CharacterTapExtraMHPhaseAction,
   RegionType,
   ActivateGrantedAction,
   DeclareAgentAttackAction,
   HavenReturnAction,
-  SelectForewarnedAttackAction,
 } from '@meccg/shared';
 import { cardImageProxyPath, cardsAttachedToSite, isSiteCard, Phase, CardStatus, viableActions, describeAction } from '@meccg/shared';
 import { createCardImage, createCardImageOrBack, createRegionTypeIcon } from './render-utils.js';
 import { renderInPlayCardImage } from './company-block.js';
-import { getSelectedHazardForPlay, getSelectedHazardOnGuardAction, clearHazardPlaySelection, getSelectedShortEvent, clearShortEventSelection } from './render.js';
+import { hazardPlaySlot, shortEventSlot } from './render.js';
 import { getCachedInstanceLookup } from './company-view-state.js';
 import { showGrantedActionTooltip } from './company-modals.js';
 import { showTooltipMenu, type TooltipMenuItem } from './tooltip-menu.js';
@@ -146,16 +143,16 @@ function applyHazardOnGuardClick(
   company: Company | OpponentCompanyView,
   onAction?: (action: GameAction) => void,
 ): boolean {
-  const selectedHazard = getSelectedHazardForPlay();
+  const selectedHazard = hazardPlaySlot.get();
   if (!selectedHazard || !onAction) return false;
-  const ogAction = getSelectedHazardOnGuardAction();
+  const ogAction = hazardPlaySlot.onGuardAction();
   if (!ogAction) return false;
   if (!isActiveMovementCompany(view, company)) return false;
   img.classList.add('company-card--influence-target');
   img.style.cursor = 'pointer';
   img.addEventListener('click', (e) => {
     e.stopPropagation();
-    clearHazardPlaySelection();
+    hazardPlaySlot.clear();
     onAction(ogAction);
   });
   return true;
@@ -187,6 +184,50 @@ function showAgentAttackTooltip(
   });
 
   showTooltipMenu(anchor, items, { placement: 'auto' });
+}
+
+/**
+ * Append a `path-choice-list` of buttons to `area` — one per viable legal
+ * action of `type` — when `company` is the resource player's company at
+ * `activeCompanyIndex` (the company currently resolving its movement/hazard
+ * or site phase). Nothing is appended for any other company or when no such
+ * action is offered. Each button shows `label(action)`, may be decorated
+ * further by `extra` (e.g. region-type icons), and sends the action on click
+ * without letting the click reach the company block.
+ */
+function appendActiveCompanyChoiceList<K extends GameAction['type']>(
+  area: HTMLElement,
+  view: PlayerView,
+  company: Company | OpponentCompanyView,
+  activeCompanyIndex: number,
+  type: K,
+  onAction: (action: GameAction) => void,
+  label: (action: Extract<GameAction, { type: K }>) => string,
+  extra?: (action: Extract<GameAction, { type: K }>, btn: HTMLButtonElement) => void,
+): void {
+  const resourceCompanies = view.activePlayer === view.self.id ? view.self.companies : view.opponent.companies;
+  const activeCompany = resourceCompanies[activeCompanyIndex];
+  if (!activeCompany || company.id !== activeCompany.id) return;
+  const actions = viableActions(view.legalActions).filter(
+    (a): a is Extract<GameAction, { type: K }> => a.type === type,
+  );
+  if (actions.length === 0) return;
+  const list = document.createElement('div');
+  list.className = 'path-choice-list';
+  for (const action of actions) {
+    const btn = document.createElement('button');
+    btn.className = 'char-action-tooltip__btn';
+    const labelEl = document.createElement('div');
+    labelEl.textContent = label(action);
+    btn.appendChild(labelEl);
+    extra?.(action, btn);
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      onAction(action);
+    });
+    list.appendChild(btn);
+  }
+  area.appendChild(list);
 }
 
 export function renderSiteArea(
@@ -330,47 +371,21 @@ export function renderSiteArea(
 
   // Path choice list during reveal-new-site step — only for the active company
   if (options?.onAction && view.phaseState.phase === Phase.MovementHazard && view.phaseState.step === 'reveal-new-site') {
-    const isSelfTurn = view.activePlayer === view.self.id;
-    const resourceCompanies = isSelfTurn ? view.self.companies : view.opponent.companies;
-    const mhActiveCompany = resourceCompanies[view.phaseState.activeCompanyIndex];
-    const isActiveCompany = mhActiveCompany && company.id === mhActiveCompany.id;
-    const pathActions = isActiveCompany ? viableActions(view.legalActions).filter(
-      (a): a is DeclarePathAction => a.type === 'declare-path',
-    ) : [];
-    if (pathActions.length > 0) {
-      const originDef = company.currentSite ? resolveCardDef(company.currentSite.instanceId, view, cardPool) : undefined;
-      const destSiteId = 'destinationSite' in company ? company.destinationSite?.instanceId ?? null : null;
-      const destDef = destSiteId ? resolveCardDef(destSiteId, view, cardPool) : undefined;
-
-      const pathList = document.createElement('div');
-      pathList.className = 'path-choice-list';
-      for (const action of pathActions) {
-        const btn = document.createElement('button');
-        btn.className = 'char-action-tooltip__btn';
-
-        const label = document.createElement('div');
-        label.textContent = describeAction(action, cardPool);
-        btn.appendChild(label);
-
+    const originDef = company.currentSite ? resolveCardDef(company.currentSite.instanceId, view, cardPool) : undefined;
+    const destSiteId = 'destinationSite' in company ? company.destinationSite?.instanceId ?? null : null;
+    const destDef = destSiteId ? resolveCardDef(destSiteId, view, cardPool) : undefined;
+    appendActiveCompanyChoiceList(
+      area, view, company, view.phaseState.activeCompanyIndex, 'declare-path', options.onAction,
+      action => describeAction(action, cardPool),
+      (action, btn) => {
         const regionTypes = getPathRegionTypes(action, originDef, destDef, cardPool);
-        if (regionTypes.length > 0) {
-          const detail = document.createElement('div');
-          detail.className = 'path-choice-detail';
-          for (const rt of regionTypes) {
-            detail.appendChild(createRegionTypeIcon(rt, 32));
-          }
-          btn.appendChild(detail);
-        }
-
-        const onAction = options.onAction;
-        btn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          onAction(action);
-        });
-        pathList.appendChild(btn);
-      }
-      area.appendChild(pathList);
-    }
+        if (regionTypes.length === 0) return;
+        const detail = document.createElement('div');
+        detail.className = 'path-choice-detail';
+        for (const rt of regionTypes) detail.appendChild(createRegionTypeIcon(rt, 32));
+        btn.appendChild(detail);
+      },
+    );
   }
 
   // Extra-move choice list during the extra-mh-move-offer step
@@ -382,34 +397,10 @@ export function renderSiteArea(
   // visible, indistinguishable from declining the option. List the offered
   // destinations as clickable buttons, mirroring the declare-path list above.
   if (options?.onAction && view.phaseState.phase === Phase.MovementHazard && view.phaseState.step === 'extra-mh-move-offer') {
-    const isSelfTurn = view.activePlayer === view.self.id;
-    const resourceCompanies = isSelfTurn ? view.self.companies : view.opponent.companies;
-    const mhActiveCompany = resourceCompanies[view.phaseState.activeCompanyIndex];
-    const isActiveCompany = mhActiveCompany && company.id === mhActiveCompany.id;
-    const moveActions = isActiveCompany ? viableActions(view.legalActions).filter(
-      (a): a is ExtraMHMoveAction => a.type === 'extra-mh-move',
-    ) : [];
-    if (moveActions.length > 0) {
-      const moveList = document.createElement('div');
-      moveList.className = 'path-choice-list';
-      for (const action of moveActions) {
-        const destDef = resolveCardDef(action.destinationSite, view, cardPool);
-        const btn = document.createElement('button');
-        btn.className = 'char-action-tooltip__btn';
-
-        const label = document.createElement('div');
-        label.textContent = `Move to ${destDef?.name ?? action.destinationSite as string}`;
-        btn.appendChild(label);
-
-        const onAction = options.onAction;
-        btn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          onAction(action);
-        });
-        moveList.appendChild(btn);
-      }
-      area.appendChild(moveList);
-    }
+    appendActiveCompanyChoiceList(
+      area, view, company, view.phaseState.activeCompanyIndex, 'extra-mh-move', options.onAction,
+      action => `Move to ${resolveCardDef(action.destinationSite, view, cardPool)?.name ?? action.destinationSite as string}`,
+    );
   }
 
   // Character-tap choice during the character-tap-mh-offer step
@@ -420,34 +411,10 @@ export function renderSiteArea(
   // from declining the option. List the offered tap as a clickable button,
   // mirroring the extra-mh-move-offer choice list above.
   if (options?.onAction && view.phaseState.phase === Phase.MovementHazard && view.phaseState.step === 'character-tap-mh-offer') {
-    const isSelfTurn = view.activePlayer === view.self.id;
-    const resourceCompanies = isSelfTurn ? view.self.companies : view.opponent.companies;
-    const mhActiveCompany = resourceCompanies[view.phaseState.activeCompanyIndex];
-    const isActiveCompany = mhActiveCompany && company.id === mhActiveCompany.id;
-    const tapActions = isActiveCompany ? viableActions(view.legalActions).filter(
-      (a): a is CharacterTapExtraMHPhaseAction => a.type === 'character-tap-extra-mh-phase',
-    ) : [];
-    if (tapActions.length > 0) {
-      const tapList = document.createElement('div');
-      tapList.className = 'path-choice-list';
-      for (const action of tapActions) {
-        const charDef = resolveCardDef(action.characterInstanceId, view, cardPool);
-        const btn = document.createElement('button');
-        btn.className = 'char-action-tooltip__btn';
-
-        const label = document.createElement('div');
-        label.textContent = `Tap ${charDef?.name ?? action.characterInstanceId as string} for another movement/hazard phase`;
-        btn.appendChild(label);
-
-        const onAction = options.onAction;
-        btn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          onAction(action);
-        });
-        tapList.appendChild(btn);
-      }
-      area.appendChild(tapList);
-    }
+    appendActiveCompanyChoiceList(
+      area, view, company, view.phaseState.activeCompanyIndex, 'character-tap-extra-mh-phase', options.onAction,
+      action => `Tap ${resolveCardDef(action.characterInstanceId, view, cardPool)?.name ?? action.characterInstanceId as string} for another movement/hazard phase`,
+    );
   }
 
   // Forewarned Is Forearmed choice list during the forewarned-select-attack
@@ -459,33 +426,10 @@ export function renderSiteArea(
   // Moria with Balrog of Moria in play). List the offered attack indices as
   // clickable buttons, mirroring the extra-mh-move-offer choice list above.
   if (options?.onAction && view.phaseState.phase === Phase.Site && view.phaseState.step === 'forewarned-select-attack') {
-    const isSelfTurn = view.activePlayer === view.self.id;
-    const resourceCompanies = isSelfTurn ? view.self.companies : view.opponent.companies;
-    const siteActiveCompany = resourceCompanies[view.phaseState.activeCompanyIndex];
-    const isActiveCompany = siteActiveCompany && company.id === siteActiveCompany.id;
-    const attackActions = isActiveCompany ? viableActions(view.legalActions).filter(
-      (a): a is SelectForewarnedAttackAction => a.type === 'select-forewarned-attack',
-    ) : [];
-    if (attackActions.length > 0) {
-      const attackList = document.createElement('div');
-      attackList.className = 'path-choice-list';
-      for (const action of attackActions) {
-        const btn = document.createElement('button');
-        btn.className = 'char-action-tooltip__btn';
-
-        const label = document.createElement('div');
-        label.textContent = describeAction(action, cardPool);
-        btn.appendChild(label);
-
-        const onAction = options.onAction;
-        btn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          onAction(action);
-        });
-        attackList.appendChild(btn);
-      }
-      area.appendChild(attackList);
-    }
+    appendActiveCompanyChoiceList(
+      area, view, company, view.phaseState.activeCompanyIndex, 'select-forewarned-attack', options.onAction,
+      action => describeAction(action, cardPool),
+    );
   }
 
   // Movement path and destination (only for own companies with full Company type)
@@ -590,7 +534,7 @@ export function renderSiteArea(
     // on-guard card lights up as a click target while such a short event is
     // selected from hand — same mechanism as buildDiscardTargetClick in
     // company-block.ts, but on-guard cards live outside that helper's reach.
-    const selectedSE = options?.onAction ? getSelectedShortEvent() : undefined;
+    const selectedSE = options?.onAction ? shortEventSlot.get() : undefined;
     const discardTargetActions = selectedSE
       ? viableActions(view.legalActions).filter(
         (a): a is import('@meccg/shared').PlayShortEventAction => a.type === 'play-short-event'
@@ -633,7 +577,7 @@ export function renderSiteArea(
           const onAction = options.onAction;
           ogImg.addEventListener('click', (e) => {
             e.stopPropagation();
-            clearShortEventSelection();
+            shortEventSlot.clear();
             onAction(discardAction);
           });
         }

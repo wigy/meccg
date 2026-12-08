@@ -8,7 +8,8 @@
  *   - play-condition (company-context): playable when the Hobbit's company
  *       either contains "Return of the King" (attached to a company-mate) OR
  *       has, this site phase, played a unique hero faction at a Free-hold
- *       (not Bag End) — tracked via SitePhaseState.uniqueHeroFactionPlayedAtFreeHold
+ *       (not Bag End) — `company.uniqueFactionPlayedAtSite` (the card type
+ *       recorded on SitePhaseState) combined with `site.type` / `site.name`
  *   - grant-skill: warrior
  *   - stat-modifier: +2 prowess
  *   - stat-modifier: +5 direct-influence when influencing a character whose
@@ -52,7 +53,7 @@ const HOBBITS = 'tw-258' as CardDefinitionId;            // unique hero faction,
 /** Force the active company's site-phase "played a unique hero faction at a Free-hold" window open. */
 function openFreeHoldFactionWindow(state: GameState): GameState {
   const siteState = state.phaseState as SitePhaseState;
-  return { ...state, phaseState: { ...siteState, uniqueHeroFactionPlayedAtFreeHold: true } };
+  return { ...state, phaseState: { ...siteState, uniqueFactionPlayedAtSite: 'hero-resource-faction' } };
 }
 
 describe('To Fealty Sworn (ba-33)', () => {
@@ -139,24 +140,34 @@ describe('To Fealty Sworn (ba-33)', () => {
 
   // ── SitePhaseState flag is set when a unique hero faction resolves at a Free-hold ──
 
-  test('playing the Hobbits faction at a Free-hold (Bag End is excluded) — flag only opens at a non-Bag-End Free-hold', () => {
-    // Bag End: unique hero faction played here must NOT open the window.
+  test('playing the Hobbits faction records its card type on the site phase, at Bag End as at any other site', () => {
     const atBagEnd = buildSitePhaseState({ site: BAG_END, characters: [FRODO], hand: [HOBBITS] });
     const bagEndCard = atBagEnd.players[RESOURCE_PLAYER].hand.find(c => c.definitionId === HOBBITS)!;
     const afterBagEnd = resolveInfluenceAttemptRoll(
       { ...atBagEnd, cheatRollTotal: 12 },
       { card: bagEndCard, declaredBy: PLAYER_1, payload: { type: 'influence-attempt', influencingCharacterId: findCharInstanceId(atBagEnd, RESOURCE_PLAYER, FRODO) } },
     );
-    expect((afterBagEnd.state.phaseState as SitePhaseState).uniqueHeroFactionPlayedAtFreeHold).toBeFalsy();
+    expect((afterBagEnd.state.phaseState as SitePhaseState).uniqueFactionPlayedAtSite).toBe('hero-resource-faction');
 
-    // Minas Tirith (a Free-hold that is not Bag End): the window opens.
     const atMT = buildSitePhaseState({ site: MINAS_TIRITH, characters: [FRODO], hand: [HOBBITS] });
     const mtCard = atMT.players[RESOURCE_PLAYER].hand.find(c => c.definitionId === HOBBITS)!;
     const afterMT = resolveInfluenceAttemptRoll(
       { ...atMT, cheatRollTotal: 12 },
       { card: mtCard, declaredBy: PLAYER_1, payload: { type: 'influence-attempt', influencingCharacterId: findCharInstanceId(atMT, RESOURCE_PLAYER, FRODO) } },
     );
-    expect((afterMT.state.phaseState as SitePhaseState).uniqueHeroFactionPlayedAtFreeHold).toBe(true);
+    expect((afterMT.state.phaseState as SitePhaseState).uniqueFactionPlayedAtSite).toBe('hero-resource-faction');
+  });
+
+  test('NOT playable when the unique hero faction was played at Bag End (excluded Free-hold)', () => {
+    const base = buildSitePhaseState({ site: BAG_END, characters: [FRODO], hand: [TO_FEALTY_SWORN] });
+    const state = openFreeHoldFactionWindow(base);
+    expect(viableActions(state, PLAYER_1, 'play-permanent-event').length).toBe(0);
+  });
+
+  test('NOT playable when the unique hero faction was played at a site that is not a Free-hold', () => {
+    const base = buildSitePhaseState({ site: MORIA, characters: [FRODO], hand: [TO_FEALTY_SWORN] });
+    const state = openFreeHoldFactionWindow(base);
+    expect(viableActions(state, PLAYER_1, 'play-permanent-event').length).toBe(0);
   });
 
   // ── the faction window is scoped to the company that played the faction ──
@@ -203,7 +214,7 @@ describe('To Fealty Sworn (ba-33)', () => {
         opponentInteractionThisTurn: null,
         pendingOpponentInfluence: null,
         // Left over from the first company's successful faction play.
-        uniqueHeroFactionPlayedAtFreeHold: true,
+        uniqueFactionPlayedAtSite: 'hero-resource-faction',
         factionPlayedAtSite: true,
         allyOrFactionPlayedAtSite: true,
       },
@@ -211,7 +222,7 @@ describe('To Fealty Sworn (ba-33)', () => {
 
     const selected = dispatch(afterFirstCompany, { type: 'select-company', player: PLAYER_1, companyId: samCompany.id });
     const selectedSiteState = selected.phaseState as SitePhaseState;
-    expect(selectedSiteState.uniqueHeroFactionPlayedAtFreeHold).toBeFalsy();
+    expect(selectedSiteState.uniqueFactionPlayedAtSite).toBeUndefined();
     expect(selectedSiteState.factionPlayedAtSite).toBeFalsy();
     expect(selectedSiteState.allyOrFactionPlayedAtSite).toBeFalsy();
 

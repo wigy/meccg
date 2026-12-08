@@ -950,10 +950,8 @@ export function playPermanentEventActions(state: GameState, playerId: PlayerId):
       // "Playable on <character> while moving during his movement/hazard phase".
       const sitePathCondition = findPlayConditionEffect(def, 'site-path');
       // play-condition: company-context — a generic DSL condition on the target
-      // character's company (To Fealty Sworn ba-33). During the organization
-      // phase no faction has been played this site phase, so the
-      // `playedUniqueHeroFactionAtFreeHold` flag is always false here — only the
-      // "in the same company as <named card>" alternative can be satisfied.
+      // character's company (To Fealty Sworn ba-33). No site-phase flags are
+      // folded in here, so only site-independent alternatives can match.
       const companyContextCondition = findPlayConditionEffect(def, 'company-context');
       // The player's revealed avatar, so a `play-target` filter can express
       // "on your Ringwraith"/"on your Wizard" (While the Yellow Face Sleeps
@@ -977,7 +975,7 @@ export function playPermanentEventActions(state: GameState, playerId: PlayerId):
       let anyTarget = false;
       for (const company of targetModeAllowed ? player.companies : []) {
         if (companyContextCondition?.condition
-          && !matchesCompanyContextCondition(state, player, company, companyContextCondition.condition, false)) {
+          && !matchesCompanyContextCondition(state, player, company, companyContextCondition.condition)) {
           logDetail(`Permanent event ${def.name}: company ${company.id as string} does not satisfy company-context play-condition`);
           continue;
         }

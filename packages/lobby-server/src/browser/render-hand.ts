@@ -14,27 +14,19 @@ import { getCachedInstanceLookup, setCachedInstanceLookup, findNonViableReason }
 import {
   setTargetingInstruction,
   type RenderCacheSlot,
-  getSelectedItemDefId, setSelectedItemDefId,
-  itemDraftRenderCache,
-  getSelectedCharacterForPlay, setSelectedCharacterForPlay,
-  playCharacterRenderCache,
-  getSelectedFactionForInfluence, setSelectedFactionForInfluence,
-  factionInfluenceRenderCache,
-  getSelectedResourceForPlay, setSelectedResourceForPlay,
-  resourcePlayRenderCache,
-  getSelectedAllyForPlay, setSelectedAllyForPlay,
-  allyPlayRenderCache,
-  getSelectedHazardForPlay, setSelectedHazardForPlay,
-  hazardPlayRenderCache,
-  getSelectedInfluencerForOpponent, setSelectedInfluencerForOpponent,
-  getSelectedShortEvent, setSelectedShortEvent,
-  shortEventRenderCache,
-  getSelectedCancelAttack, setSelectedCancelAttack,
-  cancelAttackRenderCache,
-  getSelectedPermanentEventForPlay, setSelectedPermanentEventForPlay,
-  permanentEventPlayRenderCache,
-  getSelectedPermanentEventForLongEventTarget, setSelectedPermanentEventForLongEventTarget,
-  permanentEventLongEventTargetRenderCache,
+  type SelectionRenderCache,
+  type SelectionSlot,
+  itemDraftSlot,
+  characterPlaySlot,
+  factionInfluenceSlot,
+  resourcePlaySlot,
+  allyPlaySlot,
+  hazardPlaySlot,
+  opponentInfluenceSlot,
+  shortEventSlot,
+  cancelAttackSlot,
+  permanentEventPlaySlot,
+  longEventTargetSlot,
 } from './render-selection-state.js';
 import { findSelfIndex } from './render-debug-panels.js';
 import { actionsOfTypeFor, permanentEventCardTargetId } from './render-utils.js';
@@ -1214,7 +1206,7 @@ function getHandCards(view: PlayerView): HandCard[] {
 
 /** Re-render hand and drafted areas using cached state (for item draft selection flow). */
 function reRenderItemDraft(): void {
-  const cache = itemDraftRenderCache.get();
+  const cache = itemDraftSlot.cache.get();
   if (!cache) return;
   const { view, cardPool, onAction } = cache;
   renderHand(view, cardPool, onAction);
@@ -1223,25 +1215,48 @@ function reRenderItemDraft(): void {
 }
 
 /**
- * Re-render hand and company views from a two-step selection flow's cached
- * render state (no-op when the flow has no cached state).
- */
-/**
- * Re-render hand and company views after `allyPlayRenderCache`'s selection
+ * Re-render hand and company views after `allyPlaySlot`'s selection
  * changed from outside the hand-click flow (the discard-pile browser, for a
  * `grant-ally-play` `fromDiscard` grant such as Glove of Radagast wh-111).
  */
 export function reRenderAllyPlaySelection(): void {
-  reRenderFromCache(allyPlayRenderCache);
+  reRenderFromCache(allyPlaySlot);
 }
 
-function reRenderFromCache(slot: RenderCacheSlot): void {
-  const cache = slot.get();
+/**
+ * Re-render hand and company views from a two-step selection flow's cached
+ * render state (no-op when the flow has no cached state).
+ */
+function reRenderFromCache(slot: { readonly cache: RenderCacheSlot }): void {
+  const cache = slot.cache.get();
   if (!cache) return;
   const { view, cardPool, onAction } = cache;
   renderHand(view, cardPool, onAction);
   // Import is circular-safe since renderCompanyViews is called as a function reference
   void import('./company-view.js').then(m => m.renderCompanyViews(view, cardPool, onAction));
+}
+
+/**
+ * Keep a two-step selection flow consistent with the current legal actions.
+ * While the flow is `active` (it has a viable action) and the hand is
+ * interactive (`render` set), cache the render state and drop a selection that
+ * is no longer `stillViable`; once the flow is inactive, drop both.
+ */
+function syncSelection<T>(
+  slot: SelectionSlot<T>,
+  active: boolean,
+  stillViable: (id: T) => boolean,
+  render: SelectionRenderCache | null,
+): void {
+  if (render && active) {
+    slot.cache.set(render);
+    const selected = slot.get();
+    if (selected && !stillViable(selected)) slot.clear();
+  } else if (!active) {
+    if (slot.get()) slot.clear();
+    else slot.set(null);
+    slot.cache.set(null);
+  }
 }
 
 // ---- Main hand rendering ----
@@ -1300,263 +1315,69 @@ export function renderHand(
     return;
   }
 
-  // Cache render state for item draft re-rendering
   const viable = viableActions(view.legalActions);
-  if (onAction && view.phaseState.phase === 'setup'
-    && 'setupStep' in view.phaseState && view.phaseState.setupStep.step === 'item-draft') {
-    itemDraftRenderCache.set({ view, cardPool, onAction });
-    // Auto-clear selection if the selected item is no longer in legal actions
-    const selectedItemDefId = getSelectedItemDefId();
-    if (selectedItemDefId && !isItemDraftCard(selectedItemDefId, viable)) {
-      setSelectedItemDefId(null);
-      setTargetingInstruction(null);
-    }
-  } else {
-    // Not in item draft — clear any stale selection
-    if (getSelectedItemDefId()) setTargetingInstruction(null);
-    setSelectedItemDefId(null);
-    itemDraftRenderCache.set(null);
-  }
+  const render = onAction ? { view, cardPool, onAction } : null;
 
-  // Cache render state for play-character re-rendering
-  const hasPlayCharacters = viable.some(a => a.type === 'play-character');
-  if (onAction && hasPlayCharacters) {
-    playCharacterRenderCache.set({ view, cardPool, onAction });
-    // Auto-clear selection if the selected character is no longer viable
-    const selectedCharacterInstanceId = getSelectedCharacterForPlay();
-    if (selectedCharacterInstanceId) {
-      const stillViable = viable.some(
-        a => a.type === 'play-character' && a.characterInstanceId === selectedCharacterInstanceId,
-      );
-      if (!stillViable) {
-        setSelectedCharacterForPlay(null);
-        setTargetingInstruction(null);
-      }
-    }
-  } else if (!hasPlayCharacters) {
-    if (getSelectedCharacterForPlay()) setTargetingInstruction(null);
-    setSelectedCharacterForPlay(null);
-    playCharacterRenderCache.set(null);
-  }
+  // Item draft: an item stays selectable while it is still draftable
+  syncSelection(itemDraftSlot,
+    !!onAction && view.phaseState.phase === 'setup'
+      && 'setupStep' in view.phaseState && view.phaseState.setupStep.step === 'item-draft',
+    id => isItemDraftCard(id, viable), render);
 
-  // Cache render state for faction influence re-rendering
-  const hasInfluenceActions = viable.some(a => a.type === 'influence-attempt');
-  if (onAction && hasInfluenceActions) {
-    factionInfluenceRenderCache.set({ view, cardPool, onAction });
-    const selectedFactionInstanceId = getSelectedFactionForInfluence();
-    if (selectedFactionInstanceId) {
-      const stillViable = viable.some(
-        a => a.type === 'influence-attempt' && a.factionInstanceId === selectedFactionInstanceId,
-      );
-      if (!stillViable) {
-        setSelectedFactionForInfluence(null);
-        setTargetingInstruction(null);
-      }
-    }
-  } else if (!hasInfluenceActions) {
-    if (getSelectedFactionForInfluence()) setTargetingInstruction(null);
-    setSelectedFactionForInfluence(null);
-    factionInfluenceRenderCache.set(null);
-  }
+  syncSelection(characterPlaySlot, viable.some(a => a.type === 'play-character'),
+    id => viable.some(a => a.type === 'play-character' && a.characterInstanceId === id), render);
 
-  // Cache render state for ally play re-rendering
-  const hasAllyPlayActions = viable.some(
-    a => a.type === 'play-hero-resource' && isAllyAction(a, cardPool),
-  );
-  if (onAction && hasAllyPlayActions) {
-    allyPlayRenderCache.set({ view, cardPool, onAction });
-    const selectedAllyInstanceId = getSelectedAllyForPlay();
-    if (selectedAllyInstanceId) {
-      const stillViable = viable.some(
-        a => a.type === 'play-hero-resource'
-          && a.cardInstanceId === selectedAllyInstanceId
-          && isAllyAction(a, cardPool),
-      );
-      if (!stillViable) {
-        setSelectedAllyForPlay(null);
-        setTargetingInstruction(null);
-      }
-    }
-  } else if (!hasAllyPlayActions) {
-    if (getSelectedAllyForPlay()) setTargetingInstruction(null);
-    setSelectedAllyForPlay(null);
-    allyPlayRenderCache.set(null);
-  }
+  syncSelection(factionInfluenceSlot, viable.some(a => a.type === 'influence-attempt'),
+    id => viable.some(a => a.type === 'influence-attempt' && a.factionInstanceId === id), render);
 
-  // Cache render state for resource/item play re-rendering
-  const hasResourcePlayActions = viable.some(
-    a => (a.type === 'play-hero-resource' || a.type === 'play-minor-item') && !isAllyAction(a, cardPool),
-  );
-  if (onAction && hasResourcePlayActions) {
-    resourcePlayRenderCache.set({ view, cardPool, onAction });
-    const selectedResourceInstanceId = getSelectedResourceForPlay();
-    if (selectedResourceInstanceId) {
-      const stillViable = viable.some(
-        a => (a.type === 'play-hero-resource' || a.type === 'play-minor-item')
-          && a.cardInstanceId === selectedResourceInstanceId
-          && !isAllyAction(a, cardPool),
-      );
-      if (!stillViable) {
-        setSelectedResourceForPlay(null);
-        setTargetingInstruction(null);
-      }
-    }
-  } else if (!hasResourcePlayActions) {
-    if (getSelectedResourceForPlay()) setTargetingInstruction(null);
-    setSelectedResourceForPlay(null);
-    resourcePlayRenderCache.set(null);
-  }
+  const isAllyPlay = (a: GameAction): boolean => a.type === 'play-hero-resource' && isAllyAction(a, cardPool);
+  syncSelection(allyPlaySlot, viable.some(isAllyPlay),
+    id => viable.some(a => isAllyPlay(a) && 'cardInstanceId' in a && a.cardInstanceId === id), render);
 
-  // Cache render state for permanent-event character-targeting re-rendering
-  const hasCharTargetPermanentEventActions = viable.some(
-    a => a.type === 'play-permanent-event' && 'targetCharacterId' in a && a.targetCharacterId,
-  );
-  if (onAction && hasCharTargetPermanentEventActions) {
-    permanentEventPlayRenderCache.set({ view, cardPool, onAction });
-    const selectedPermEventId = getSelectedPermanentEventForPlay();
-    if (selectedPermEventId) {
-      const stillViable = viable.some(
-        a => a.type === 'play-permanent-event'
-          && a.cardInstanceId === selectedPermEventId
-          && 'targetCharacterId' in a && a.targetCharacterId,
-      );
-      if (!stillViable) {
-        setSelectedPermanentEventForPlay(null);
-        setTargetingInstruction(null);
-      }
-    }
-  } else if (!hasCharTargetPermanentEventActions) {
-    if (getSelectedPermanentEventForPlay()) setTargetingInstruction(null);
-    setSelectedPermanentEventForPlay(null);
-    permanentEventPlayRenderCache.set(null);
-  }
+  const isResourcePlay = (a: GameAction): boolean =>
+    (a.type === 'play-hero-resource' || a.type === 'play-minor-item') && !isAllyAction(a, cardPool);
+  syncSelection(resourcePlaySlot, viable.some(isResourcePlay),
+    id => viable.some(a => isResourcePlay(a) && 'cardInstanceId' in a && a.cardInstanceId === id), render);
 
-  // Cache render state for permanent-event long-event-targeting re-rendering
-  // (Echo of All Joy td-110): a card played "on" one of the player's own
-  // in-play resource long-events must let the player pick which one when more
-  // than one qualifies, instead of always attaching to the first (bug
-  // e1b9f49abb624834 — a second Echo silently attached to the same already-
-  // protected long-event, leaving a sibling copy undefended and discarded).
-  const hasLongEventTargetPermanentEventActions = viable.some(
-    a => permanentEventCardTargetId(a) !== undefined,
-  );
-  if (onAction && hasLongEventTargetPermanentEventActions) {
-    permanentEventLongEventTargetRenderCache.set({ view, cardPool, onAction });
-    const selectedLongEventTargetId = getSelectedPermanentEventForLongEventTarget();
-    if (selectedLongEventTargetId) {
-      const stillViable = viable.some(
-        a => a.type === 'play-permanent-event'
-          && a.cardInstanceId === selectedLongEventTargetId
-          && permanentEventCardTargetId(a) !== undefined,
-      );
-      if (!stillViable) {
-        setSelectedPermanentEventForLongEventTarget(null);
-        setTargetingInstruction(null);
-      }
-    }
-  } else if (!hasLongEventTargetPermanentEventActions) {
-    if (getSelectedPermanentEventForLongEventTarget()) setTargetingInstruction(null);
-    setSelectedPermanentEventForLongEventTarget(null);
-    permanentEventLongEventTargetRenderCache.set(null);
-  }
+  const isCharTargetPermanentEvent = (a: GameAction): boolean =>
+    a.type === 'play-permanent-event' && 'targetCharacterId' in a && !!a.targetCharacterId;
+  syncSelection(permanentEventPlaySlot, viable.some(isCharTargetPermanentEvent),
+    id => viable.some(a => isCharTargetPermanentEvent(a) && 'cardInstanceId' in a && a.cardInstanceId === id), render);
 
-  // Cache render state for hazard character-targeting re-rendering
-  const hasCharTargetHazardActions = viable.some(
-    a => a.type === 'play-hazard' && 'targetCharacterId' in a && a.targetCharacterId,
-  );
-  if (onAction && hasCharTargetHazardActions) {
-    hazardPlayRenderCache.set({ view, cardPool, onAction });
-    const selectedHazardInstanceId = getSelectedHazardForPlay();
-    if (selectedHazardInstanceId) {
-      const stillViable = viable.some(
-        a => a.type === 'play-hazard'
-          && a.cardInstanceId === selectedHazardInstanceId
-          && 'targetCharacterId' in a && a.targetCharacterId,
-      );
-      if (!stillViable) {
-        setSelectedHazardForPlay(null);
-        setTargetingInstruction(null);
-      }
-    }
-  } else if (!hasCharTargetHazardActions) {
-    if (getSelectedHazardForPlay()) setTargetingInstruction(null);
-    setSelectedHazardForPlay(null);
-    hazardPlayRenderCache.set(null);
-  }
+  // Permanent-event long-event targeting (Echo of All Joy td-110): a card
+  // played "on" one of the player's own in-play resource long-events must let
+  // the player pick which one when more than one qualifies, instead of always
+  // attaching to the first (bug e1b9f49abb624834 — a second Echo silently
+  // attached to the same already-protected long-event, leaving a sibling copy
+  // undefended and discarded).
+  syncSelection(longEventTargetSlot, viable.some(a => permanentEventCardTargetId(a) !== undefined),
+    id => viable.some(a => a.type === 'play-permanent-event' && a.cardInstanceId === id
+      && permanentEventCardTargetId(a) !== undefined), render);
 
-  // Cache render state for opponent influence re-rendering
-  const hasOppInfluenceActions = viable.some(a => a.type === 'opponent-influence-attempt');
-  if (onAction && hasOppInfluenceActions) {
-    const selectedInfluencerForOpponent = getSelectedInfluencerForOpponent();
-    if (selectedInfluencerForOpponent) {
-      const stillViable = viable.some(
-        a => a.type === 'opponent-influence-attempt' && a.influencingCharacterId === selectedInfluencerForOpponent,
-      );
-      if (!stillViable) {
-        setSelectedInfluencerForOpponent(null);
-        setTargetingInstruction(null);
-      }
-    }
-  } else if (!hasOppInfluenceActions) {
-    if (getSelectedInfluencerForOpponent()) setTargetingInstruction(null);
-    setSelectedInfluencerForOpponent(null);
-  }
+  const isCharTargetHazard = (a: GameAction): boolean =>
+    a.type === 'play-hazard' && 'targetCharacterId' in a && !!a.targetCharacterId;
+  syncSelection(hazardPlaySlot, viable.some(isCharTargetHazard),
+    id => viable.some(a => isCharTargetHazard(a) && 'cardInstanceId' in a && a.cardInstanceId === id), render);
 
-  // Cache render state for short-event targeting (scout characters or discard-only targets)
-  const hasScoutShortEvents = viable.some(
-    a => a.type === 'play-short-event' && a.targetScoutInstanceId,
-  );
-  const hasDiscardOnlyShortEvents = viable.some(
-    a => a.type === 'play-short-event' && a.discardTargetInstanceId && !a.targetScoutInstanceId,
-  );
-  // Plain character-targeted short events (Gifts as Given of Old le-188) also
-  // use the select-then-click-a-character flow, so keep the cache alive.
-  const hasPlainCharShortEvents = viable.some(isPlainCharTargetShortEvent);
-  const hasShortEventTargeting = hasScoutShortEvents || hasDiscardOnlyShortEvents || hasPlainCharShortEvents;
-  if (onAction && hasShortEventTargeting) {
-    shortEventRenderCache.set({ view, cardPool, onAction });
-    const selectedSE = getSelectedShortEvent();
-    if (selectedSE) {
-      const stillViable = viable.some(
-        a => a.type === 'play-short-event' && a.cardInstanceId === selectedSE,
-      );
-      if (!stillViable) {
-        setSelectedShortEvent(null);
-        setTargetingInstruction(null);
-      }
-    }
-  } else if (!hasShortEventTargeting) {
-    if (getSelectedShortEvent()) setTargetingInstruction(null);
-    setSelectedShortEvent(null);
-    shortEventRenderCache.set(null);
-  }
+  syncSelection(opponentInfluenceSlot, viable.some(a => a.type === 'opponent-influence-attempt'),
+    id => viable.some(a => a.type === 'opponent-influence-attempt' && a.influencingCharacterId === id), render);
 
-  // Cache render state for cancel-attack character targeting: a scout to tap
-  // (e.g. Concealment → scout) or a named target character (e.g. Flatter a
-  // Foe's influence-check maker, Escape's character to wound). Activates
-  // whenever any legal action is a cancel-attack that names such a character,
-  // including the single-candidate case — so the player always sees the
-  // character highlighted before committing the action.
-  const hasCancelAttackWithScout = viable.some(
-    a => a.type === 'cancel-attack' && (a.scoutInstanceId || a.targetCharacterId),
-  );
-  if (onAction && hasCancelAttackWithScout) {
-    cancelAttackRenderCache.set({ view, cardPool, onAction });
-    const selectedCA = getSelectedCancelAttack();
-    if (selectedCA) {
-      const stillViable = viable.some(
-        a => a.type === 'cancel-attack' && a.cardInstanceId === selectedCA,
-      );
-      if (!stillViable) {
-        setSelectedCancelAttack(null);
-        setTargetingInstruction(null);
-      }
-    }
-  } else if (!hasCancelAttackWithScout) {
-    if (getSelectedCancelAttack()) setTargetingInstruction(null);
-    setSelectedCancelAttack(null);
-    cancelAttackRenderCache.set(null);
-  }
+  // Short-event targeting: scout characters, discard-only targets, or plain
+  // character-targeted short events (Gifts as Given of Old le-188).
+  syncSelection(shortEventSlot,
+    viable.some(a => a.type === 'play-short-event'
+      && (!!a.targetScoutInstanceId || !!a.discardTargetInstanceId || isPlainCharTargetShortEvent(a))),
+    id => viable.some(a => a.type === 'play-short-event' && a.cardInstanceId === id), render);
+
+  // Cancel-attack character targeting: a scout to tap (e.g. Concealment →
+  // scout) or a named target character (e.g. Flatter a Foe's influence-check
+  // maker, Escape's character to wound). Activates whenever any legal action
+  // is a cancel-attack that names such a character, including the
+  // single-candidate case — so the player always sees the character
+  // highlighted before committing the action.
+  syncSelection(cancelAttackSlot,
+    viable.some(a => a.type === 'cancel-attack' && !!(a.scoutInstanceId || a.targetCharacterId)),
+    id => viable.some(a => a.type === 'cancel-attack' && a.cardInstanceId === id), render);
 
   // The currently focused company's site, used to default site-targeting
   // permanent events (Double-dealing etc.) to the company the player has
@@ -1642,43 +1463,14 @@ export function renderHand(
     const nonViableReason = !action && !isItemDraft && !isPlayChar && !isShortEvent && !isHazard && !isAgentHazard && !isAlly && !isResource && !isPermanentEventWithCharTarget && !isPermanentEventWithLongEventTarget && !isPermanentEventWithFactionTarget && !isInfluence && !isCancelAttack && !isModifyAttack && !isStrikeEvent && !isRingAfterTest && !isPlacementOffer && !isDragonAmbushOffer && !isSiteAutoAttack && !isConvertCreatureToAlly && !isSacrificeOfForm && !isRevealedCardPlay && !isDeclareBurglary && !isItemCacheStore && !discardAction && !onGuardAction && !isStartingCompanyEvent && !reshuffleAction
       ? findNonViableReason(cardDefId, view.legalActions, cachedInstanceLookup)
       : undefined;
-    const selectedItemDefId = getSelectedItemDefId();
-    const isSelected = selectedItemDefId === cardDefId;
-
-    const selectedCharacterInstanceId = getSelectedCharacterForPlay();
-    const isCharSelected = selectedCharacterInstanceId !== null
-      && cardInstanceId !== null
-      && selectedCharacterInstanceId === cardInstanceId;
-
-    const selectedFactionInstanceId = getSelectedFactionForInfluence();
-    const isFactionSelected = selectedFactionInstanceId !== null
-      && cardInstanceId !== null
-      && selectedFactionInstanceId === cardInstanceId;
-
-    const selectedAllyInstanceId = getSelectedAllyForPlay();
-    const isAllySelected = selectedAllyInstanceId !== null
-      && cardInstanceId !== null
-      && selectedAllyInstanceId === cardInstanceId;
-
-    const selectedResourceInstanceId = getSelectedResourceForPlay();
-    const isResourceSelected = selectedResourceInstanceId !== null
-      && cardInstanceId !== null
-      && selectedResourceInstanceId === cardInstanceId;
-
-    const selectedPermEventId = getSelectedPermanentEventForPlay();
-    const isPermanentEventSelected = selectedPermEventId !== null
-      && cardInstanceId !== null
-      && selectedPermEventId === cardInstanceId;
-
-    const selectedLongEventTargetId = getSelectedPermanentEventForLongEventTarget();
-    const isLongEventTargetSelected = selectedLongEventTargetId !== null
-      && cardInstanceId !== null
-      && selectedLongEventTargetId === cardInstanceId;
-
-    const selectedHazardInstanceId = getSelectedHazardForPlay();
-    const isHazardSelected = selectedHazardInstanceId !== null
-      && cardInstanceId !== null
-      && selectedHazardInstanceId === cardInstanceId;
+    const isSelected = itemDraftSlot.isSelected(cardDefId);
+    const isCharSelected = characterPlaySlot.isSelected(cardInstanceId);
+    const isFactionSelected = factionInfluenceSlot.isSelected(cardInstanceId);
+    const isAllySelected = allyPlaySlot.isSelected(cardInstanceId);
+    const isResourceSelected = resourcePlaySlot.isSelected(cardInstanceId);
+    const isPermanentEventSelected = permanentEventPlaySlot.isSelected(cardInstanceId);
+    const isLongEventTargetSelected = longEventTargetSlot.isSelected(cardInstanceId);
+    const isHazardSelected = hazardPlaySlot.isSelected(cardInstanceId);
 
     const img = document.createElement('img');
     img.src = imgPath;
@@ -1695,9 +1487,9 @@ export function renderHand(
       img.dataset.defId = cardDefId as string;
       if (onAction) {
         img.addEventListener('click', () => {
-          setSelectedItemDefId(isSelected ? null : cardDefId);
+          itemDraftSlot.set(isSelected ? null : cardDefId);
           setTargetingInstruction(
-            getSelectedItemDefId() ? `Click a highlighted character to assign ${def.name}` : null,
+            itemDraftSlot.get() ? `Click a highlighted character to assign ${def.name}` : null,
           );
           reRenderItemDraft();
         });
@@ -1710,14 +1502,14 @@ export function renderHand(
       if (onAction && cardInstanceId) {
         const instId = cardInstanceId;
         img.addEventListener('click', () => {
-          setSelectedCharacterForPlay(isCharSelected ? null : instId);
+          characterPlaySlot.set(isCharSelected ? null : instId);
           setTargetingInstruction(
-            getSelectedCharacterForPlay() ? `Click a highlighted company to play ${def.name}` : null,
+            characterPlaySlot.get() ? `Click a highlighted company to play ${def.name}` : null,
           );
-          if (getSelectedCharacterForPlay()) {
+          if (characterPlaySlot.get()) {
             void import('./company-view.js').then(m => m.switchToAllCompanies());
           }
-          reRenderFromCache(playCharacterRenderCache);
+          reRenderFromCache(characterPlaySlot);
         });
       }
     } else if (isShortEvent) {
@@ -1757,17 +1549,16 @@ export function renderHand(
         // Cards with both discard AND scout targets (e.g. Marvels Told) still
         // use the disambiguation menu because the tap-target choice must also
         // be shown.
-        const selectedSE = getSelectedShortEvent();
-        const isSESelected = selectedSE === cardInstanceId;
+        const isSESelected = shortEventSlot.get() === cardInstanceId;
         img.className = isSESelected ? 'hand-card hand-card-selected' : 'hand-card hand-card-playable';
         if (onAction && cardInstanceId) {
           const instId = cardInstanceId;
           img.addEventListener('click', () => {
-            setSelectedShortEvent(isSESelected ? null : instId);
+            shortEventSlot.set(isSESelected ? null : instId);
             setTargetingInstruction(
-              getSelectedShortEvent() ? `Click a highlighted card to play ${def.name}` : null,
+              shortEventSlot.get() ? `Click a highlighted card to play ${def.name}` : null,
             );
-            reRenderFromCache(shortEventRenderCache);
+            reRenderFromCache(shortEventSlot);
           });
         }
       } else if (hasDiscardTargets) {
@@ -1788,32 +1579,30 @@ export function renderHand(
         // menu, so several same-named characters (non-unique Orc Captains)
         // can't be confused. Several play-options on one character show a
         // small menu on that character (company-block.ts).
-        const selectedSE = getSelectedShortEvent();
-        const isSESelected = selectedSE === cardInstanceId;
+        const isSESelected = shortEventSlot.get() === cardInstanceId;
         img.className = isSESelected ? 'hand-card hand-card-selected' : 'hand-card hand-card-playable';
         if (onAction && cardInstanceId) {
           const instId = cardInstanceId;
           img.addEventListener('click', () => {
-            setSelectedShortEvent(isSESelected ? null : instId);
+            shortEventSlot.set(isSESelected ? null : instId);
             setTargetingInstruction(
-              getSelectedShortEvent() ? `Click a highlighted character to play ${def.name}` : null,
+              shortEventSlot.get() ? `Click a highlighted character to play ${def.name}` : null,
             );
-            reRenderFromCache(shortEventRenderCache);
+            reRenderFromCache(shortEventSlot);
           });
         }
       } else if (hasScoutTargets && shortEventActions.length > 1) {
         // Two-step character targeting flow
-        const selectedSE = getSelectedShortEvent();
-        const isSESelected = selectedSE === cardInstanceId;
+        const isSESelected = shortEventSlot.get() === cardInstanceId;
         img.className = isSESelected ? 'hand-card hand-card-selected' : 'hand-card hand-card-playable';
         if (onAction && cardInstanceId) {
           const instId = cardInstanceId;
           img.addEventListener('click', () => {
-            setSelectedShortEvent(isSESelected ? null : instId);
+            shortEventSlot.set(isSESelected ? null : instId);
             setTargetingInstruction(
-              getSelectedShortEvent() ? `Click a highlighted character to play ${def.name}` : null,
+              shortEventSlot.get() ? `Click a highlighted character to play ${def.name}` : null,
             );
-            reRenderFromCache(shortEventRenderCache);
+            reRenderFromCache(shortEventSlot);
           });
         }
       } else {
@@ -1850,18 +1639,18 @@ export function renderHand(
           const instId = cardInstanceId;
           const dispatch = onAction;
           const enterTargeting = (): void => {
-            setSelectedHazardForPlay(instId, onGuardAction);
+            hazardPlaySlot.set(instId, onGuardAction);
             setTargetingInstruction(
               `Click a character to play ${def.name}, or a site to place it on-guard`,
             );
-            reRenderFromCache(hazardPlayRenderCache);
+            reRenderFromCache(hazardPlaySlot);
           };
           img.addEventListener('click', (e) => {
             // Clicking the already-selected card cancels the targeting mode.
             if (isHazardSelected) {
-              setSelectedHazardForPlay(null);
+              hazardPlaySlot.set(null);
               setTargetingInstruction(null);
-              reRenderFromCache(hazardPlayRenderCache);
+              reRenderFromCache(hazardPlaySlot);
               return;
             }
             // Both plays are legal, so neither may be assumed: offer them by name.
@@ -1914,11 +1703,11 @@ export function renderHand(
         if (onAction && cardInstanceId) {
           const instId = cardInstanceId;
           img.addEventListener('click', () => {
-            setSelectedAllyForPlay(isAllySelected ? null : instId);
+            allyPlaySlot.set(isAllySelected ? null : instId);
             setTargetingInstruction(
-              getSelectedAllyForPlay() ? `Click an untapped character to control ${def.name}` : null,
+              allyPlaySlot.get() ? `Click an untapped character to control ${def.name}` : null,
             );
-            reRenderFromCache(allyPlayRenderCache);
+            reRenderFromCache(allyPlaySlot);
           });
         }
       }
@@ -1936,11 +1725,11 @@ export function renderHand(
         if (onAction && cardInstanceId) {
           const instId = cardInstanceId;
           img.addEventListener('click', () => {
-            setSelectedResourceForPlay(isResourceSelected ? null : instId);
+            resourcePlaySlot.set(isResourceSelected ? null : instId);
             setTargetingInstruction(
-              getSelectedResourceForPlay() ? `Click an untapped character to bear ${def.name}` : null,
+              resourcePlaySlot.get() ? `Click an untapped character to bear ${def.name}` : null,
             );
-            reRenderFromCache(resourcePlayRenderCache);
+            reRenderFromCache(resourcePlaySlot);
           });
         }
       }
@@ -2075,11 +1864,11 @@ export function renderHand(
       if (onAction && cardInstanceId) {
         const instId = cardInstanceId;
         img.addEventListener('click', () => {
-          setSelectedFactionForInfluence(isFactionSelected ? null : instId);
+          factionInfluenceSlot.set(isFactionSelected ? null : instId);
           setTargetingInstruction(
-            getSelectedFactionForInfluence() ? `Click an untapped character to influence ${def.name}` : null,
+            factionInfluenceSlot.get() ? `Click an untapped character to influence ${def.name}` : null,
           );
-          reRenderFromCache(factionInfluenceRenderCache);
+          reRenderFromCache(factionInfluenceSlot);
         });
       }
     } else if (isCancelAttack) {
@@ -2102,8 +1891,7 @@ export function renderHand(
         // Foe's influence-check maker, Escape's character to wound), including the
         // single-candidate case, so the player always sees — and chooses — which
         // character the card is played on before committing.
-        const selectedCA = getSelectedCancelAttack();
-        const isCASelected = selectedCA === cardInstanceId;
+        const isCASelected = cancelAttackSlot.get() === cardInstanceId;
         img.className = isCASelected ? 'hand-card hand-card-selected' : 'hand-card hand-card-playable';
         if (onAction && cardInstanceId) {
           const instId = cardInstanceId;
@@ -2111,11 +1899,11 @@ export function renderHand(
             ? cancelAttackTargetNoun('effects' in def ? def.effects : undefined)
             : 'character';
           img.addEventListener('click', () => {
-            setSelectedCancelAttack(isCASelected ? null : instId);
+            cancelAttackSlot.set(isCASelected ? null : instId);
             setTargetingInstruction(
-              getSelectedCancelAttack() ? `Click a highlighted ${noun} to play ${def.name}` : null,
+              cancelAttackSlot.get() ? `Click a highlighted ${noun} to play ${def.name}` : null,
             );
-            reRenderFromCache(cancelAttackRenderCache);
+            reRenderFromCache(cancelAttackSlot);
           });
         }
       }
@@ -2135,11 +1923,11 @@ export function renderHand(
       if (onAction && cardInstanceId) {
         const instId = cardInstanceId;
         img.addEventListener('click', () => {
-          setSelectedPermanentEventForPlay(isPermanentEventSelected ? null : instId);
+          permanentEventPlaySlot.set(isPermanentEventSelected ? null : instId);
           setTargetingInstruction(
-            getSelectedPermanentEventForPlay() ? `Click a character to attach ${def.name}` : null,
+            permanentEventPlaySlot.get() ? `Click a character to attach ${def.name}` : null,
           );
-          reRenderFromCache(permanentEventPlayRenderCache);
+          reRenderFromCache(permanentEventPlaySlot);
         });
       }
     } else if (isPermanentEventWithLongEventTarget) {
@@ -2151,11 +1939,11 @@ export function renderHand(
       if (onAction && cardInstanceId) {
         const instId = cardInstanceId;
         img.addEventListener('click', () => {
-          setSelectedPermanentEventForLongEventTarget(isLongEventTargetSelected ? null : instId);
+          longEventTargetSlot.set(isLongEventTargetSelected ? null : instId);
           setTargetingInstruction(
-            getSelectedPermanentEventForLongEventTarget() ? `Click a highlighted card in play to attach ${def.name}` : null,
+            longEventTargetSlot.get() ? `Click a highlighted card in play to attach ${def.name}` : null,
           );
-          reRenderFromCache(permanentEventLongEventTargetRenderCache);
+          reRenderFromCache(longEventTargetSlot);
         });
       }
     } else if (isPermanentEventWithFactionTarget) {

@@ -20,7 +20,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import type { CardDefinition, GameAction, GameState, PlayerId, PlayerView } from '@meccg/shared';
+import type { CardDefinition, GameAction, GameState, PlayerId, PlayerView, ReplayFrameMeta, ReplayIndex, ReplaySeat } from '@meccg/shared';
 import { loadCardPool } from '@meccg/shared';
 import { projectReplayView } from '@meccg/game-server';
 
@@ -38,41 +38,6 @@ const GAME_ID_RE = /^[a-z0-9-]+$/;
 
 /** How many games' offset tables to keep resident. Each is a few hundred KB. */
 const INDEX_CACHE_LIMIT = 4;
-
-/** One recorded transition, without its (large) state snapshot. */
-export interface ReplayFrameMeta {
-  /** Position in the replay, 0-based. The scrubber addresses frames by this. */
-  readonly index: number;
-  /** The engine's own state sequence number for this snapshot. */
-  readonly seq: number;
-  /** ISO timestamp the game server wrote the line at. */
-  readonly ts: string | null;
-  readonly turn: number | null;
-  readonly phase: string | null;
-  readonly step: string | null;
-  readonly activePlayer: string | null;
-  /** Why the state changed — `new-game`, `action`, `restore`, … */
-  readonly reason: string | null;
-  /**
-   * The action that produced this state, verbatim. Null for the opening
-   * frame and for any pre-action-logging game. Sent with the index rather
-   * than per frame so the client can label the whole timeline up front.
-   */
-  readonly action: GameAction | null;
-}
-
-/** A seat in the recorded game. */
-export interface ReplaySeat {
-  readonly id: string;
-  readonly name: string;
-}
-
-/** Everything the client needs to drive a replay except the frames themselves. */
-export interface ReplayIndex {
-  readonly gameId: string;
-  readonly seats: readonly ReplaySeat[];
-  readonly frames: readonly ReplayFrameMeta[];
-}
 
 /** A cached offset table. Byte ranges point into the log file on disk. */
 interface CachedIndex {

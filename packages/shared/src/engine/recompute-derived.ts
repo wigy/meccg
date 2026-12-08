@@ -50,7 +50,7 @@ import { matchesContext } from '../effects/condition-matcher.js';
 import { collectItemModifiersFromDefs, itemModifierDeltas } from '../item-corruption.js';
 import type { InPlayItemModifier } from '../item-corruption.js';
 import type { CollectedEffect, ResolverContext } from './effects/index.js';
-import { playerById, findCharacterCompany, getLeaderControlEffect, getCardEffects, matchesDefinition, stagePointsOfCard, isStageCardDef, siteOccupancyStagePointsOfCard, findPlayerAvatar, permanentEventSiteResourceSubtypes, defById, playerHasKillMpExemption, hasEliminatedAvatar, collectEnvironmentOverride, isHavenForPlayer, characterBearsAttachedEffect, agentHomeSiteFactionLockState, companyAllyRingwraithMode, hasCardEffect, findCardEffect } from './reducer-utils.js';
+import { playerById, findCharacterCompany, getLeaderControlEffect, getCardEffects, matchesDefinition, stagePointsOfCard, isStageCardDef, siteOccupancyStagePointsOfCard, findPlayerAvatar, permanentEventSiteResourceSubtypes, defById, playerHasKillMpExemption, hasEliminatedAvatar, collectEnvironmentOverride, isHavenForPlayer, characterBearsAttachedEffect, agentHomeSiteFactionLockState, companyAllyRingwraithMode, hasCardEffect, findCardEffect, inPlayEffects } from './reducer-utils.js';
 import type { Condition, RestoredItemStatsEffect } from '../types/effects.js';
 import { companyExemptsCharacterFromInfluence } from './company-composition.js';
 import { pickActiveItemsForCharacter } from './item-slots.js';
@@ -548,17 +548,10 @@ export function collectRegionMovementReduction(state: GameState): { reduction: n
   const inPlay = buildInPlayNames(state);
   let reduction = 0;
   let floor = 0;
-  for (const player of state.players) {
-    for (const card of player.cardsInPlay) {
-      const def = state.cardPool[card.definitionId];
-      if (!def) continue;
-      for (const eff of getCardEffects(def)) {
-        if (eff.type !== 'region-movement-limit') continue;
-        if (eff.when && !matchesContext(eff.when, { inPlay })) continue;
-        reduction += eff.reduce;
-        floor = Math.max(floor, eff.min);
-      }
-    }
+  for (const { effect: eff } of inPlayEffects(state, 'region-movement-limit')) {
+    if (eff.when && !matchesContext(eff.when, { inPlay })) continue;
+    reduction += eff.reduce;
+    floor = Math.max(floor, eff.min);
   }
   return { reduction, floor };
 }

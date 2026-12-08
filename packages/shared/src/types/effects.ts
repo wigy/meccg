@@ -3964,14 +3964,14 @@ export interface SiteEntryAttackAction extends TriggeredActionBase {
   readonly attack: SiteEntryAttackSpec;
 }
 
-/** `set-company-special-movement` — flag a special-movement mode (Gwaihir flight, Eagle-mounts flight, Paths of the Dead, Belegaer sea-crossing, or a generic named-region crossing) on the target company. */
+/** `set-company-special-movement` — flag a special-movement mode (Gwaihir flight, Eagle-mounts flight, Paths of the Dead, or a named-region crossing such as Belegaer's sea-crossing) on the target company. */
 export interface SetCompanySpecialMovementAction extends TriggeredActionBase {
   readonly type: 'set-company-special-movement';
   /** The special-movement mode. */
-  readonly specialMovement?: 'gwaihir' | 'eagle-mounts' | 'paths-of-the-dead' | 'belegaer' | 'named-region-crossing';
+  readonly specialMovement?: 'gwaihir' | 'eagle-mounts' | 'paths-of-the-dead' | 'named-region-crossing';
   /**
    * For `specialMovement: 'named-region-crossing'` only: the card-specific
-   * data generalizing the Belegaer (td-100) mechanic — see
+   * crossing data — see
    * {@link Company.crossingRegions} et al. for what each field means. Forod
    * (td-117): `crossingRegions` the 7 printed regions, `crossingSitePath`
    * `['wilderness', 'wilderness', 'wilderness']`, `crossingHazardLimitDelta`
@@ -8626,18 +8626,17 @@ export interface PlayConditionEffect extends EffectBase {
    * For `requires: 'company-context'`: a generic DSL condition evaluated
    * against the **play-target character's company** (for a character-targeting
    * permanent event), exposing `{ site: { name, type, isOwnWizardhaven },
-   * company: { characterNames, itemNames, allyNames,
-   * playedUniqueHeroFactionAtFreeHold } }`. `itemNames` aggregates every item /
+   * company: { characterNames, itemNames, allyNames, playedFactionHere,
+   * uniqueFactionPlayedAtSite } }`. `itemNames` aggregates every item /
    * attached permanent event borne by any character in the company, so a card
    * can gate on "in the same company as <named card>" (the named card being
    * attached to a company-mate). `site.isOwnWizardhaven` is `true` when the
    * company's current site is one of the player's own Wizardhavens (a
    * Fallen-wizard haven, or a Hidden-Haven-converted site), the meaning of "at
    * one of your Wizardhavens [{H}]" — distinct from a generic haven that merely
-   * shares `type: "haven"`. `playedUniqueHeroFactionAtFreeHold` is `true` only
-   * during the site phase and only for the active company once it has, this site
-   * phase, successfully played a unique hero faction at a Free-hold that is not
-   * Bag End. Unlike `active-company` (evaluated against the site-phase active
+   * shares `type: "haven"`. `uniqueFactionPlayedAtSite` is the card type of a
+   * unique faction the active company played at its site this site phase (site
+   * phase only; combine with `site.type`/`site.name` for site gates). Unlike `active-company` (evaluated against the site-phase active
    * company for short-events), this condition is evaluated per target company in
    * the character-target permanent-event play paths (organization + site phases).
    * Used by To Fealty Sworn (ba-33): "Playable on a Hobbit: in the same company
