@@ -22,6 +22,8 @@ import type {
   CompanyId,
   GameEffect,
   CharacterInPlay,
+  CardDefinition,
+  PlayerId,
 } from '../index.js';
 import type { CardInPlay } from '../types/state-cards.js';
 import type { ChainEntry } from '../types/state-combat.js';
@@ -816,17 +818,10 @@ export function applyCorruptionCheckResolution(
 
     // A Malady Without Healing (le-159): a hero target eliminated by this
     // corruption check credits the caster the hero's kill marshalling points.
-    const awardKillMpTo = top.kind.awardKillMpTo;
-    if (awardKillMpTo && charDef && isCharacterCard(charDef) && charDef.cardType === 'hero-character') {
-      const casterIdx = playersAfterRoll.findIndex(p => p.id === awardKillMpTo);
-      if (casterIdx >= 0) {
-        const killMp = charDef.marshallingPoints ?? 0;
-        playersAfterRoll[casterIdx] = {
-          ...playersAfterRoll[casterIdx],
-          bonusKillMarshallingPoints: (playersAfterRoll[casterIdx].bonusKillMarshallingPoints ?? 0) + killMp,
-        };
-        logDetail(`le-159: hero ${charName} eliminated by corruption check — awarding ${killMp} kill MP to ${awardKillMpTo as string}`);
-      }
+    if (top.kind.awardKillMpTo) {
+      const awarded = awardHeroEliminationKillMp({ ...state, players: playersAfterRoll }, charDef, top.kind.awardKillMpTo, 'corruption check');
+      playersAfterRoll[0] = awarded.players[0];
+      playersAfterRoll[1] = awarded.players[1];
     }
   }
 
@@ -1419,19 +1414,7 @@ function applyDiceCheckBranch(
     // A Malady Without Healing (le-159): a hero eliminated by the standalone
     // body check credits the caster the hero's kill marshalling points.
     if (branch.awardKillMpTo) {
-      const elimDef = defById(state, charInPlay.definitionId);
-      const awardTo = branch.awardKillMpTo;
-      if (elimDef && isCharacterCard(elimDef) && elimDef.cardType === 'hero-character') {
-        const casterIdx = afterElim.players.findIndex(p => p.id === awardTo);
-        if (casterIdx >= 0) {
-          const killMp = elimDef.marshallingPoints ?? 0;
-          afterElim = updatePlayer(afterElim, casterIdx, p => ({
-            ...p,
-            bonusKillMarshallingPoints: (p.bonusKillMarshallingPoints ?? 0) + killMp,
-          }));
-          logDetail(`le-159: hero ${elimDef.name} eliminated by body check — awarding ${killMp} kill MP to ${awardTo as string}`);
-        }
-      }
+      afterElim = awardHeroEliminationKillMp(afterElim, defById(state, charInPlay.definitionId), branch.awardKillMpTo, 'body check');
     }
     return { state: afterElim };
   }
@@ -2381,6 +2364,29 @@ function discardCharacter(
   if (elimHost) result = consumeEliminateInsteadOfDiscardHost(result, elimHost);
   result = cleanupEmptyCompanies(result);
   return sweepDepartureEvents(result, affectedCompanies, { leaderLeft: removedIsLeader });
+}
+
+/**
+ * A Malady Without Healing (le-159): when its hero target is eliminated —
+ * by the corruption check or by the standalone body check that follows a
+ * passed one — the caster `awardTo` receives the hero's marshalling points as
+ * kill marshalling points. A no-op for a non-hero (or unknown) character.
+ */
+function awardHeroEliminationKillMp(
+  state: GameState,
+  charDef: CardDefinition | undefined,
+  awardTo: PlayerId,
+  cause: string,
+): GameState {
+  if (!charDef || !isCharacterCard(charDef) || charDef.cardType !== 'hero-character') return state;
+  const casterIdx = state.players.findIndex(p => p.id === awardTo);
+  if (casterIdx < 0) return state;
+  const killMp = charDef.marshallingPoints ?? 0;
+  logDetail(`le-159: hero ${charDef.name} eliminated by ${cause} — awarding ${killMp} kill MP to ${awardTo as string}`);
+  return updatePlayer(state, casterIdx, p => ({
+    ...p,
+    bonusKillMarshallingPoints: (p.bonusKillMarshallingPoints ?? 0) + killMp,
+  }));
 }
 
 /**
