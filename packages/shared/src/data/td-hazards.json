@@ -675,6 +675,15 @@
           "prowess": 18,
           "body": 7
         }
+      },
+      {
+        "type": "hazard-limit-environment",
+        "value": 1,
+        "when": {
+          "company.regionTypes": {
+            "$includes": "coastal"
+          }
+        }
       }
     ],
     "text": "Unique. Unless Eärcaraxë Ahunt is in play, Isle of the Ulond has an additional automatic-attack: Dragon — 2 strikes at 18/7 (attacker chooses defending characters). In addition, the hazard limit against any moving company with a Coastal Sea [{c}] region in its site path is increased by one.",

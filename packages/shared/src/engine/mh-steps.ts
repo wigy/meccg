@@ -1020,13 +1020,17 @@ export function handleUnderDeepsRoll(state: GameState, action: GameAction, mhSta
  *   environment can name the regions it covers ("all companies moving in
  *   Southern Mirkwood, Western Mirkwood, Woodland Realm, and/or Heart of
  *   Mirkwood", Radagast the Tamer as-18). Empty for a stationary company.
+ * - `company.regionTypes` — the region *types* of that same path (the M/H
+ *   phase's `resolvedSitePath`), so an environment can key off a region type
+ *   ("any moving company with a Coastal Sea in its site path", Eärcaraxë at
+ *   Home td-22). Empty for a stationary company.
  * - `company.atOrMovingToUnderDeeps` — the company is at an Under-deeps site
  *   or moving to one ({@link companyAtOrMovingToUnderDeeps}; Drums dm-52).
  *
  * The company belongs to the active (moving) player, so its characters are
  * resolved from `state.players[activeIndex].characters`.
  *
- * `pathNames` must be supplied by the caller because the hazard-limit snapshot
+ * `pathNames` and `pathRegionTypes` must be supplied by the caller because the hazard-limit snapshot
  * runs *before* the freshly-resolved M/H state reaches `state.phaseState`.
  */
 export function buildCompanyHazardContext(
@@ -1034,6 +1038,7 @@ export function buildCompanyHazardContext(
   company: Company,
   activeIndex: number,
   pathNames: readonly string[] = [],
+  pathRegionTypes: readonly RegionType[] = [],
 ): {
     company: {
       size: number;
@@ -1042,6 +1047,7 @@ export function buildCompanyHazardContext(
       alignment: Alignment;
       covert: boolean;
       regionNames: readonly string[];
+      regionTypes: readonly RegionType[];
       atOrMovingToUnderDeeps: boolean;
     };
   } {
@@ -1068,6 +1074,7 @@ export function buildCompanyHazardContext(
       alignment: player.alignment,
       covert: isCovertCompany(company, player, state),
       regionNames: pathNames,
+      regionTypes: pathRegionTypes,
       atOrMovingToUnderDeeps: companyAtOrMovingToUnderDeeps(state, company),
     },
   };
@@ -1234,7 +1241,7 @@ export function snapshotHazardLimit(
   // reduces the limit below the floor — and never raises a limit already at
   // or below it ("decreased by one (to a minimum of two)").
   {
-    const envContext = buildCompanyHazardContext(state, company, activeIndex, regionNames);
+    const envContext = buildCompanyHazardContext(state, company, activeIndex, regionNames, regionTypesForCount);
     for (const { def, effect: eff } of inPlayEffects(state, 'hazard-limit-environment')) {
       if ((eff.appliesTo ?? 'moving') === 'moving' && !company.destinationSite) {
         logDetail(`Hazard limit: ${def.name} applies to moving companies only — company is stationary, skipping`);

@@ -17046,6 +17046,12 @@ The `when` condition is evaluated against a per-company context exposing:
   this phase (the M/H state's `resolvedSitePathNames`; empty for a stationary
   company), for rules that name the regions they cover. Match with `$includes`
   (or a bare string, which the matcher also treats as array membership).
+- `company.regionTypes` — the region *types* of that same path (the M/H
+  state's `resolvedSitePath`, e.g. `"coastal"`, `"wilderness"`; empty for a
+  stationary company). Used by Eärcaraxë at Home (td-22): "the hazard limit
+  against any moving company with a Coastal Sea region in its site path is
+  increased by one" — `value: 1`, `when: { "company.regionTypes":
+  { "$includes": "coastal" } }`.
 - `company.atOrMovingToUnderDeeps` — the company is at an Under-deeps site or
   moving to one (a moving company is judged by its destination only). Used by
   Drums (dm-52), `value: 1, appliesTo: "all"`, `when: {
