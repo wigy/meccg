@@ -13532,8 +13532,8 @@ slots by incrementing `hazardsPlayedThisCompany`.
 Pair with `play-flag: "no-auto-untap"` to prevent the card from being
 automatically untapped during the controller's untap phase.
 
-Implementation: `legal-actions/movement-hazard.ts` `tapHazardCardForLimitActions`;
-`reducer-movement-hazard.ts` `handleTapHazardCardForLimit` /
+Implementation: `legal-actions/movement-hazard.ts` `inPlayHazardLimitAbilityActions`;
+`mh-hazard-play.ts` `handleTapHazardCardForLimit` /
 `handlePayHazardLimitToUntapCard`.
 
 Used by *Power Built by Waiting* (as-34):
@@ -13560,7 +13560,7 @@ the reducer discards the card (a routine discard that does **not** break the
 Dragon manifestation chain) and adds a `hazard-limit-modifier` constraint scoped
 to the target company's current M/H phase.
 
-Implementation: `legal-actions/movement-hazard.ts` `discardForHazardLimitActions`;
+Implementation: `legal-actions/movement-hazard.ts` `inPlayHazardLimitAbilityActions`;
 `mh-hazard-play.ts` `handleDiscardCardForHazardLimit`.
 
 Used by *Daelomin at Home* (td-11), the only Dragon "At Home" permanent-event

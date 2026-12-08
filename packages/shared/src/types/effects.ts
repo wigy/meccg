@@ -13270,7 +13270,8 @@ export interface HazardLimitSwapEffect extends EffectBase {
  * no way to recover it. The added hazard limit is scoped to the target
  * company's current movement/hazard phase.
  *
- * Used by the 9 Dragon "At Home" permanent-events (METD §4), whose second
+ * Used by Daelomin at Home (td-11) — so far the only one of the nine Dragon
+ * "At Home" permanent-events (METD §4) to carry it — whose second
  * sentence reads "you may discard this card from play during opponent's
  * movement/hazard phase (not counting against the hazard limit) to increase
  * the hazard limit against one company by two."
