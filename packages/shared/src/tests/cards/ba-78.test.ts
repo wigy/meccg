@@ -18,8 +18,10 @@
  *   2. Main effect — a player-scoped, turn-scoped, non-consumed influence
  *      `check-modifier` (+2) added on play (`on-event self-enters-play` →
  *      `add-constraint check-modifier influence +2 scope turn target player`).
- *      It boosts every faction influence attempt by any of the player's
- *      characters this turn.
+ *      It boosts every influence attempt by any of the player's characters
+ *      this turn — faction influence and, since the glossary defines an
+ *      influence attempt as influencing a faction *or* an opponent's card,
+ *      opponent-influence attempts too.
  *   3. Sideboard self-relocation — a `move` (`select: self`, `from: sideboard`,
  *      `to: deck`, `shuffleAfter`) surfaced during the organization phase as a
  *      dedicated `card-sideboard-to-deck` action; taps nothing.
@@ -35,6 +37,7 @@
  * | 3 | NOT playable during the site phase (play-window: organization)        | IMPLEMENTED |
  * | 4 | Playing it adds a player-scoped +2 influence constraint; card discard | IMPLEMENTED |
  * | 5 | The +2 reduces the influence-attempt need for any of your characters  | IMPLEMENTED |
+ * | 5b| The +2 also applies to an opponent-influence attempt (not consumed)  | IMPLEMENTED |
  * | 6 | Sideboard copy offers card-sideboard-to-deck in the org phase         | IMPLEMENTED |
  * | 7 | Dispatching it moves the card sideboard → play deck                   | IMPLEMENTED |
  * | 8 | No card-sideboard-to-deck offered when no such card is in sideboard   | IMPLEMENTED |
@@ -49,15 +52,17 @@
  *   LUITPRAND (le-23)     - minion man, DI 0
  *   VARIAG_CAMP (le-411)  - minion border-hold (Khand)
  *   VARIAGS (le-292)      - minion faction, influence# 9, playable at Variag Camp
+ *   WAR_WOLF (le-157)     - minion ally (opponent-influence target)
  */
 
 import { describe, test, expect, beforeEach } from 'vitest';
 import {
   buildTestState, buildSitePhaseState, resetMint, dispatch,
   viableActions, findHandCardId, findCharInstanceId, expectInDiscardPile,
-  MINAS_TIRITH, PLAYER_1, PLAYER_2, Phase, RESOURCE_PLAYER,
+  attachAllyToChar, dispatchResult, makeSitePhase,
+  MINAS_TIRITH, MORIA, LORIEN, PLAYER_1, PLAYER_2, Phase, RESOURCE_PLAYER, HAZARD_PLAYER,
 } from '../test-helpers.js';
-import type { CardDefinitionId, CardInstanceId, GameState, PlayShortEventAction, InfluenceAttemptAction, FactionInfluenceRollAction } from '../../index.js';
+import type { CardDefinitionId, CardInstanceId, GameState, PlayShortEventAction, InfluenceAttemptAction, FactionInfluenceRollAction, OpponentInfluenceAttemptAction } from '../../index.js';
 import { Alignment } from '../../index.js';
 import { computeLegalActions } from '../../engine/legal-actions/index.js';
 import { addConstraint } from '../../engine/pending.js';
@@ -69,6 +74,7 @@ const ORC_CAPTAIN = 'le-31' as CardDefinitionId;
 const LUITPRAND = 'le-23' as CardDefinitionId;
 const VARIAG_CAMP = 'le-411' as CardDefinitionId;
 const VARIAGS = 'le-292' as CardDefinitionId;
+const WAR_WOLF = 'le-157' as CardDefinitionId;
 
 /** The ba-78 play-short-event action, if the card is offered as viable. */
 function terrorPlayAction(state: ReturnType<typeof buildTestState>): PlayShortEventAction | undefined {
@@ -232,6 +238,55 @@ describe('Terror Heralds Doom (ba-78)', () => {
     // A raw 7 meets the displayed need, so the faction enters play.
     const after = dispatch({ ...cur, cheatRollTotal: 7 }, rollActions[0].action);
     expect(after.players[RESOURCE_PLAYER].cardsInPlay.map(c => c.instanceId)).toContain(variagsId);
+  });
+
+  test('the +2 also applies to an opponent-influence attempt, and is not consumed by it', () => {
+    // "+2 to all influence attempts … by any of your characters": influencing
+    // an opponent's card is an influence attempt (glossary), so The Balrog's
+    // attempt on the opponent's War-wolf carries the +2.
+    const built = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.Site,
+      recompute: true,
+      players: [
+        { id: PLAYER_1, alignment: Alignment.Balrog,
+          companies: [{ site: MORIA, characters: [THE_BALROG] }], hand: [], siteDeck: [MINAS_TIRITH] },
+        { id: PLAYER_2, alignment: Alignment.Ringwraith,
+          companies: [{ site: MORIA, characters: [LUITPRAND] }], hand: [], siteDeck: [LORIEN] },
+      ],
+    });
+    const withAlly = attachAllyToChar(built, HAZARD_PLAYER, LUITPRAND, WAR_WOLF);
+    const luitId = findCharInstanceId(withAlly, HAZARD_PLAYER, LUITPRAND);
+    const wolfId = withAlly.players[HAZARD_PLAYER].characters[luitId].allies[0].instanceId;
+    const base: GameState = { ...withAlly, turnNumber: 3, phaseState: makeSitePhase() };
+
+    // Control: no Terror Heralds Doom → no boost.
+    const plainAttempt = viableActions(base, PLAYER_1, 'opponent-influence-attempt')
+      .map(ea => ea.action as OpponentInfluenceAttemptAction)
+      .find(a => a.targetKind === 'ally' && a.targetInstanceId === wolfId);
+    const plain = dispatchResult(base, plainAttempt!);
+    expect(plain.error).toBeUndefined();
+    const plainPending = plain.state.pendingResolutions.find(r => r.kind.type === 'opponent-influence-defend');
+    if (plainPending?.kind.type !== 'opponent-influence-defend') throw new Error('no pending opponent-influence-defend');
+    expect(plainPending.kind.attempt.boostModifier).toBe(0);
+
+    const boosted = addConstraint(base, {
+      source: 'thd-1' as CardInstanceId,
+      sourceDefinitionId: BA_78,
+      scope: { kind: 'turn' },
+      target: { kind: 'player', playerId: PLAYER_1 },
+      kind: { type: 'check-modifier', check: 'influence', value: 2 },
+    });
+    const boostedAttempt = viableActions(boosted, PLAYER_1, 'opponent-influence-attempt')
+      .map(ea => ea.action as OpponentInfluenceAttemptAction)
+      .find(a => a.targetKind === 'ally' && a.targetInstanceId === wolfId);
+    const result = dispatchResult(boosted, boostedAttempt!);
+    expect(result.error).toBeUndefined();
+    const pending = result.state.pendingResolutions.find(r => r.kind.type === 'opponent-influence-defend');
+    if (pending?.kind.type !== 'opponent-influence-defend') throw new Error('no pending opponent-influence-defend');
+    expect(pending.kind.attempt.boostModifier).toBe(2);
+    // "this turn": the player-wide bonus stays for the player's other attempts.
+    expect(result.state.activeConstraints.some(c => c.sourceDefinitionId === BA_78)).toBe(true);
   });
 
   // ─── Sideboard self-relocation ───────────────────────────────────────────────
