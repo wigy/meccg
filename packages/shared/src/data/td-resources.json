@@ -1267,7 +1267,8 @@
         }
       },
       {
-        "type": "site-untap",
+        "type": "untap-target",
+        "target": "site",
         "filter": {
           "playableResources": {
             "$includes": "information"
@@ -2325,7 +2326,8 @@
         }
       },
       {
-        "type": "item-untap",
+        "type": "untap-target",
+        "target": "item",
         "corruptionCheck": {
           "modifier": 0
         }

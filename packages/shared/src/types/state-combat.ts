@@ -1400,19 +1400,13 @@ export type ChainEntryPayload =
         readonly attackIndex: number;
       };
       /**
-       * For a {@link SiteUntapEffect} card (Look More Closely Later, td-128),
-       * the site instance chosen at declaration time to untap on resolution.
-       * Resolved by the chain resolver — not at play time — so the opponent
-       * gets the response window every action is owed (CoE 9.4/9.5).
+       * For an {@link UntapTargetEffect} short-event (Look More Closely Later
+       * td-128, Wielded Twice td-167), the site or item instance chosen at
+       * declaration time to untap on resolution. Resolved by the chain
+       * resolver — not at play time — so the opponent gets the response
+       * window every action is owed (CoE 9.4/9.5).
        */
-      readonly siteUntapInstanceId?: CardInstanceId;
-      /**
-       * For an {@link ItemUntapEffect} card (Wielded Twice, td-167), the item
-       * instance chosen at declaration time to untap on resolution. Resolved
-       * by the chain resolver — not at play time — so the opponent gets the
-       * response window every action is owed (CoE 9.4/9.5).
-       */
-      readonly itemUntapInstanceId?: CardInstanceId;
+      readonly untapTargetInstanceId?: CardInstanceId;
       /**
        * For a {@link RollPlayAllyEffect} card (Here, There, or Yonder,
        * td-123): the roll and the follow-up ally-placement offer are made on

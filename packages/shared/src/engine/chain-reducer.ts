@@ -58,7 +58,7 @@ import { revealInstances } from './visibility.js';
 import { findRevealAndAttackEffect, kickoffGreatHunt } from './great-hunt.js';
 import { endAhuntAttackIfSourceLeftPlay } from './combat-cancel.js';
 import { findLongDarkReachCandidates, fizzleLongDarkReach } from './long-dark-reach.js';
-import { applyShortEventDiscardAllInPlay, applyShortEventDiscardInPlay, applyShortEventRegionTransform, applyShortEventSiteUntap, applyShortEventItemUntap } from './short-event-discard.js';
+import { applyShortEventDiscardAllInPlay, applyShortEventDiscardInPlay, applyShortEventRegionTransform, applyShortEventUntapTarget } from './short-event-discard.js';
 import { fireStageCardPlayedTriggers } from './stage-card-played.js';
 import { shuffle } from '../rng.js';
 
@@ -3121,25 +3121,27 @@ function resolvePermanentEvent(
     }
   }
 
-  // roll-untap-site (Fireworks dm-130): "Make a roll and add the mind of the
-  // sage (+10 if a Wizard) — if the result is greater than 12, the site untaps."
-  // Enqueue a generic dice-check whose onPass `untap-site` verb untaps the
-  // target character's company's current site. The roll surfaces as its own
-  // `resolve-dice-check` action.
+  // untap-target with a roll (Fireworks dm-130): "Make a roll and add the mind
+  // of the sage (+10 if a Wizard) — if the result is greater than 12, the site
+  // untaps." Enqueue a generic dice-check whose onPass `untap-site` verb
+  // untaps the target character's company's current site. The roll surfaces
+  // as its own `resolve-dice-check` action.
   if (targetCharId) {
-    const rollUntapEffect = findCardEffect(def, 'roll-untap-site');
-    if (rollUntapEffect) {
+    const untapEffect = findCardEffect(def, 'untap-target');
+    const roll = untapEffect?.target === 'site' ? untapEffect.roll : undefined;
+    if (roll) {
       let bearerPi = -1;
       for (let pi = 0; pi < 2; pi++) {
         if (newState.players[pi].characters[targetCharId]) { bearerPi = pi; break; }
       }
       const bearer = bearerPi >= 0 ? newState.players[bearerPi].characters[targetCharId] : undefined;
       const bearerDef = bearer ? defById(newState, bearer.definitionId) : undefined;
-      const effectiveMind = bearer?.effectiveStats.mind ?? printedMind(bearerDef);
+      const mind = roll.addMind ? bearer?.effectiveStats.mind ?? printedMind(bearerDef) : 0;
       const bearerRace = raceForCardTextFilter(bearerDef);
-      const isWizard = Array.isArray(bearerRace) ? bearerRace.includes(Race.Wizard) : bearerRace === Race.Wizard;
-      const rollBonus = effectiveMind + (isWizard ? rollUntapEffect.wizardBonus : 0);
-      logDetail(`"${def?.name ?? '?'}" roll-untap-site: enqueuing dice-check (roll + mind ${effectiveMind}${isWizard ? ` + wizard ${rollUntapEffect.wizardBonus}` : ''} = +${rollBonus} > ${rollUntapEffect.threshold}) on ${targetCharId as string}`);
+      const raceBonus = roll.bonus && (Array.isArray(bearerRace) ? bearerRace.includes(roll.bonus.race) : bearerRace === roll.bonus.race)
+        ? roll.bonus.value : 0;
+      const rollBonus = mind + raceBonus;
+      logDetail(`"${def?.name ?? '?'}" untap-target roll: enqueuing dice-check (roll + mind ${mind}${raceBonus ? ` + ${roll.bonus!.race} ${raceBonus}` : ''} = +${rollBonus} > ${roll.threshold}) on ${targetCharId as string}`);
       newState = enqueueResolution(newState, {
         source: card.instanceId,
         actor: entry.declaredBy,
@@ -3149,7 +3151,7 @@ function resolvePermanentEvent(
           label: `${def?.name ?? 'Fireworks'} — roll to untap site`,
           roller: entry.declaredBy,
           modifiers: [{ kind: 'constant', value: rollBonus }],
-          threshold: rollUntapEffect.threshold,
+          threshold: roll.threshold,
           comparison: 'gt',
           onPass: { type: 'untap-site' },
           continuation: { kind: 'dequeue-only' },
@@ -4800,7 +4802,7 @@ function discardSpentChainCard(state: GameState, entry: ChainEntry, cardName: st
 
 /**
  * Settle one resource short-event "mode" carried on an un-negated chain entry
- * (discard-in-play, region-transform, site-untap, ...) once its `apply*`
+ * (discard-in-play, region-transform, untap-target, ...) once its `apply*`
  * function has run: keep the mode's resulting state unless it reported an
  * error (which is only logged, leaving `state` as it was), then discard the
  * spent card either way. Effects the mode returns on success are appended to
@@ -5333,19 +5335,20 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
     }
   }
 
-  // A resource short-event that untaps a chosen site (Look More Closely
-  // Later td-128) rides the chain from the player's hand for the same CoE
-  // 9.4/9.5 reason as the region-transform mode above. Now that the entry
-  // resolved un-negated, untap the chosen site plus its follow-up corruption
-  // check, and dispose of the spent event card.
-  if (isLiveShortEvent(entry) && entry.payload.siteUntapInstanceId) {
+  // A resource short-event that untaps a chosen site or item (Look More
+  // Closely Later td-128, Wielded Twice td-167) rides the chain from the
+  // player's hand for the same CoE 9.4/9.5 reason as the region-transform
+  // mode above. Now that the entry resolved un-negated, untap the chosen
+  // target plus its follow-up corruption check, and dispose of the spent
+  // event card.
+  if (isLiveShortEvent(entry) && entry.payload.untapTargetInstanceId) {
     const def = defById(current, entry.card.definitionId);
-    if (def) current = settleSpentShortEventMode(current, entry, def, 'site-untap', resolveEffects, applyShortEventSiteUntap(
+    if (def) current = settleSpentShortEventMode(current, entry, def, 'untap-target', resolveEffects, applyShortEventUntapTarget(
       current,
       def,
       entry.card.instanceId,
       entry.declaredBy,
-      entry.payload.siteUntapInstanceId,
+      entry.payload.untapTargetInstanceId,
       entry.payload.costTapCharacterId,
     ));
   }
@@ -5360,23 +5363,6 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
       def,
       entry.card.instanceId,
       entry.declaredBy,
-      entry.payload.costTapCharacterId,
-    ));
-  }
-
-  // A resource short-event that untaps a chosen item in the tapping sage's
-  // own company (Wielded Twice td-167) rides the chain from the player's
-  // hand for the same CoE 9.4/9.5 reason as the site-untap mode above. Now
-  // that the entry resolved un-negated, untap the chosen item plus its
-  // follow-up corruption check, and dispose of the spent event card.
-  if (isLiveShortEvent(entry) && entry.payload.itemUntapInstanceId) {
-    const def = defById(current, entry.card.definitionId);
-    if (def) current = settleSpentShortEventMode(current, entry, def, 'item-untap', resolveEffects, applyShortEventItemUntap(
-      current,
-      def,
-      entry.card.instanceId,
-      entry.declaredBy,
-      entry.payload.itemUntapInstanceId,
       entry.payload.costTapCharacterId,
     ));
   }
