@@ -26,7 +26,7 @@ import { logDetail } from './legal-actions/log.js';
 import { addConstraint, enqueueCorruptionCheck } from './pending.js';
 import { applyMove, dropConstraintsSourcedBy, findMoveEffectByShape } from './reducer-move.js';
 import type { ReducerResult } from './reducer-utils.js';
-import { defById, findAttachment, getCardEffects, matchesDefinition, toCardInstance, updateAttachment, updateCharacter, updatePlayer, findCardEffect } from './reducer-utils.js';
+import { discardEventCard, defById, findAttachment, getCardEffects, matchesDefinition, toCardInstance, updateAttachment, updateCharacter, updatePlayer, findCardEffect } from './reducer-utils.js';
 import { buildInPlayNames } from './recompute-derived.js';
 import { recordAttackChanges } from './attack-log.js';
 import type { AttackChangeSource } from './attack-log.js';
@@ -521,13 +521,8 @@ export function applyTapDiscardInPlay(state: GameState, action: GameAction): Red
   }
 
   let newState = updatePlayer(state, playerIndex, p => updateCharacter(p, action.characterId, c => ({ ...c, status: CardStatus.Tapped })));
-  const targetInstance = toCardInstance(target);
   const cardName = targetDef.name ?? (target.definitionId as string);
-  newState = updatePlayer(newState, opponentIndex, p => ({
-    ...p,
-    cardsInPlay: p.cardsInPlay.filter(c => c.instanceId !== action.targetInstanceId),
-    discardPile: [...p.discardPile, targetInstance],
-  }));
+  newState = discardEventCard(newState, action.targetInstanceId, opponentIndex);
   newState = dropConstraintsSourcedBy(newState, [target.instanceId]);
   // See recomputeLiveAttackAfterDiscard: the discarded card may have been
   // supplying an `all-attacks` bonus to a live pre-assignment attack.

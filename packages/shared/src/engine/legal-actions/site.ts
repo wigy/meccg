@@ -22,7 +22,7 @@ import { Phase } from '../../types/state-phases.js';
 import { resolveInstanceId, ownerOf } from '../../types/state.js';
 import { isSetAsideCard } from '../set-aside.js';
 import { companyAllyInstances, sameSiteOpponentHeroRaces as sameSiteOpponentHeroRaces_ } from '../site-entry-progress.js';
-import { itemPlaySitePlayerContext, collectFactionCardEffects, raceForCardTextFilter, hasSiteFlag, hasSiteFlagForPlayer, isSiteProtectedForPlayer, isWizardhavenConversionFor, canAttackAlignment, companyAttemptSupportBonus, cvccAttackPermitted, siteDeniesCompanyAttack, matchesDefinition, siteRuleAllowsCreatureByRace, siteRegionTypeOf, playerById, defById, getCardEffects, getLeaderControlEffect, leaderControlEligibility, collectFactionInfluenceRestriction, collectPlayerInPlayInfluenceEffects, collectGlobalCheckModifier, countCopiesInPlay, countCopiesDeclaredInChain, countPlayerHeldCopies, countAttachedInCompany, countPermanentEventCopiesAtSite, countPermanentEventCopiesDeclaredInChainAtSite, countItemAttachedCopies, defNamesOf, isCardNameInPlayOrCharacters, isCardNameInPlayForPlayer, isCovertCompany, companyBlocksJoins, companyHasNoAllyRestriction, findDuplicationLimitEffect, countCompanyBoundCopies, countCompanyBoundCopiesDeclaredInChain, findAllyPlayGrant, allyPlayGrantAllowsAlly, findPlayerAllyPlayGrant, grantedActionUsedThisTurn, isHavenForPlayer, findPlayConditionEffect, findPlayConditionEffects, namedDiscardCandidates, companyKeywordDiscardCandidates, keywordDiscardCandidates, companyItemDiscardCandidates, siteHasTechnologyItemUnlock, siteHasWarForgesItemUnlock, siteEddyLock, siteFactionInfluenceModifier, effectiveGeneralInfluence, rescuablePrisonersAtSite, selectCompanyActions, parseHomesiteNames, matchesCompanyContextCondition, getOpponentInfluenceOverride, siteFactionLockedByAgentHomeSite, influenceModificationsNullified, activePlayerDeckSize, siteMatchesEntry, siteHasDragonAtHomeVictory, characterHomeSiteRegions, buildFactionCheckContext, buildFactionControllerContext, regionTypeCounts, agentAttackIsMandatory, companySkipsSiteOnGuardCards, onGuardEventDuplicationBlocked, hasCardEffect, findCardEffect } from '../reducer-utils.js';
+import { activeCompany, itemPlaySitePlayerContext, collectFactionCardEffects, raceForCardTextFilter, hasSiteFlag, hasSiteFlagForPlayer, isSiteProtectedForPlayer, isWizardhavenConversionFor, canAttackAlignment, companyAttemptSupportBonus, cvccAttackPermitted, siteDeniesCompanyAttack, matchesDefinition, siteRuleAllowsCreatureByRace, siteRegionTypeOf, playerById, defById, getCardEffects, getLeaderControlEffect, leaderControlEligibility, collectFactionInfluenceRestriction, collectPlayerInPlayInfluenceEffects, collectGlobalCheckModifier, countCopiesInPlay, countCopiesDeclaredInChain, countPlayerHeldCopies, countAttachedInCompany, countPermanentEventCopiesAtSite, countPermanentEventCopiesDeclaredInChainAtSite, countItemAttachedCopies, defNamesOf, isCardNameInPlayOrCharacters, isCardNameInPlayForPlayer, isCovertCompany, companyBlocksJoins, companyHasNoAllyRestriction, findDuplicationLimitEffect, countCompanyBoundCopies, countCompanyBoundCopiesDeclaredInChain, findAllyPlayGrant, allyPlayGrantAllowsAlly, findPlayerAllyPlayGrant, grantedActionUsedThisTurn, isHavenForPlayer, findPlayConditionEffect, findPlayConditionEffects, namedDiscardCandidates, companyKeywordDiscardCandidates, keywordDiscardCandidates, companyItemDiscardCandidates, siteHasTechnologyItemUnlock, siteHasWarForgesItemUnlock, siteEddyLock, siteFactionInfluenceModifier, effectiveGeneralInfluence, rescuablePrisonersAtSite, selectCompanyActions, parseHomesiteNames, matchesCompanyContextCondition, getOpponentInfluenceOverride, siteFactionLockedByAgentHomeSite, influenceModificationsNullified, activePlayerDeckSize, siteMatchesEntry, siteHasDragonAtHomeVictory, characterHomeSiteRegions, buildFactionCheckContext, buildFactionControllerContext, regionTypeCounts, agentAttackIsMandatory, companySkipsSiteOnGuardCards, onGuardEventDuplicationBlocked, hasCardEffect, findCardEffect } from '../reducer-utils.js';
 import { collectCharacterEffects, collectCompanyAllyEffects, checkConditionalEffects, resolveCheckModifier, resolveAutoInfluenceFaction, resolveStatModifiers, normalizeCreatureRace, getEffectiveSkills, resolveDef } from '../effects/index.js';
 import type { ResolverContext } from '../effects/index.js';
 import { logDetail, logHeading } from './log.js';
@@ -245,7 +245,7 @@ export function siteActions(state: GameState, playerId: PlayerId): EvaluatedActi
   }
 
   if (siteState.step === 'forewarned-select-attack') {
-    return viable(forewarnedSelectAttackActions(state, playerId, siteState));
+    return viable(forewarnedSelectAttackActions(state, playerId));
   }
 
   if (siteState.step === 'play-site-auto-attack') {
@@ -591,15 +591,13 @@ function revealOnGuardAttacksActions(
 function forewarnedSelectAttackActions(
   state: GameState,
   playerId: PlayerId,
-  siteState: SitePhaseState,
 ): GameAction[] {
   const isActive = state.activePlayer === playerId;
   if (isActive) {
     logDetail(`Forewarned-select-attack: resource player waits for hazard player's selection`);
     return [];
   }
-  const activeIndex = getPlayerIndex(state, state.activePlayer!);
-  const company = state.players[activeIndex].companies[siteState.activeCompanyIndex];
+  const company = activeCompany(state);
   if (!company?.currentSite) return [];
   const siteDef = defById(state, company.currentSite.definitionId);
   if (!siteDef || !isSiteCard(siteDef)) return [];
@@ -844,9 +842,7 @@ function declareAgentAttackActions(
     return [];
   }
 
-  const siteState = requirePhaseState(state, Phase.Site);
-  const activePlayerIndex = getPlayerIndex(state, state.activePlayer!);
-  const company = state.players[activePlayerIndex].companies[siteState.activeCompanyIndex];
+  const company = activeCompany(state);
   const currentSiteDef = company?.currentSite
     ? defById(state, company.currentSite.definitionId)
     : undefined;
@@ -1708,15 +1704,11 @@ export function playResourcesActions(
         // When a discard-named-card condition is also present, the character
         // filter is a gate only; action generation is deferred to the discard block.
         // play-condition: company-context — a generic DSL condition on the
-        // active company (To Fealty Sworn ba-33). During the site phase the
-        // `playedUniqueHeroFactionAtFreeHold` flag reflects whether this company
-        // has already played a unique hero faction at a Free-hold (not Bag End)
-        // this site phase, satisfying the "during the same site phase …"
-        // alternative; the "in the same company as <named card>" alternative is
-        // checked against the company's aggregate item names.
+        // active company (To Fealty Sworn ba-33), with this site phase's
+        // `uniqueFactionPlayedAtSite` folded into the `company` context.
         const companyContextCond = findPlayConditionEffect(eventDef, 'company-context');
         if (companyContextCond?.condition
-          && !matchesCompanyContextCondition(state, player, company, companyContextCond.condition, siteState.uniqueHeroFactionPlayedAtFreeHold ?? false)) {
+          && !matchesCompanyContextCondition(state, player, company, companyContextCond.condition, { uniqueFactionPlayedAtSite: siteState.uniqueFactionPlayedAtSite })) {
           logDetail(`Permanent event ${eventDef.name}: company-context play-condition not satisfied at ${siteName}`);
           actions.push(notPlayable(playerId, cardInstanceId, `${eventDef.name}: play condition not met`));
           continue;

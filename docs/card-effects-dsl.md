@@ -2816,17 +2816,20 @@ the bearer taps AND the item is discarded, not one or the other.
 ```json
 { "type": "grant-action", "action": "heal-company-character",
   "cost": { "tap": "bearer", "discard": "self" },
+  "targets": { "scope": "company-wounded-characters" },
   "apply": { "type": "set-character-status", "target": "target-character", "status": "untapped" } }
 ```
 
 **`heal-company-character`** (le-310 precedent) targets a wounded (Inverted)
-character in the bearer's company; **`untap-company-character`** (tw-255)
-targets a Tapped, non-wounded company member instead — both implemented in
-`legal-actions/organization.ts`'s item grant-action scan, emitting one
-activation per matching candidate on `targetCardId`, and sharing the same
-`set-character-status` apply. A bearer able to pay a `tap: "bearer"` cost is
-by definition Untapped at legal-action-generation time, so it can never
-qualify as its own `untap-company-character` target.
+character in the bearer's company (`targets: { "scope":
+"company-wounded-characters" }`); **`untap-company-character`** (tw-255)
+targets a Tapped, non-wounded company member instead (`targets: { "scope":
+"company-characters", "status": "tapped" }`) — both enumerated by the
+generic per-target `targets` path (see **Per-target activations** below),
+emitting one activation per matching candidate on `targetCardId`, and
+sharing the same `set-character-status` apply. A bearer able to pay a
+`tap: "bearer"` cost is by definition Untapped at legal-action-generation
+time, so it can never qualify as its own `untap-company-character` target.
 
 **Phase-window flags.** By default a grant-action is emitted only in
 its natural phase (organization for item-tap abilities, end-of-turn
@@ -3237,11 +3240,14 @@ Actions:
   permanent enchantment) during the active player's site phase to add
   `+value` to one influence attempt by **another** untapped character in
   his company, after which the bearer makes a corruption check. The
-  legal-action generator (`legal-actions/organization.ts`, items loop)
-  emits one activation per eligible company-mate, carrying the chosen
-  character on `targetCardId`; the bearer is excluded (paying the tap
-  cost would leave it unable to make the boosted attempt) and tapped
-  mates are skipped. The `apply` is a generic `sequence` of an
+  card's `targets: { "scope": "company-characters", "excludeBearer": true,
+  "status": "untapped" }` emits one activation per eligible company-mate,
+  carrying the chosen character on `targetCardId`; the bearer is excluded
+  (paying the tap cost would leave it unable to make the boosted attempt)
+  and tapped mates are skipped. Dark Numbers (dm-123,
+  `discard-boost-influence`) is the discard-cost sibling: `targets: {
+  "scope": "company-characters", "status": "untapped" }` keeps the bearer
+  as a legal target. The `apply` is a generic `sequence` of an
   `add-constraint` (`constraint: "check-modifier"`, `check: "influence"`,
   `target: "action-target-character"`, `scope: "turn"`) and an
   `enqueue-corruption-check` (on the bearer). The one-shot influence
@@ -3252,6 +3258,7 @@ Actions:
   ```json
   { "type": "grant-action", "action": "boost-company-influence",
     "activeSitePhase": true, "cost": { "tap": "bearer" },
+    "targets": { "scope": "company-characters", "excludeBearer": true, "status": "untapped" },
     "apply": { "type": "sequence", "apps": [
       { "type": "add-constraint", "constraint": "check-modifier",
         "check": "influence", "value": 2, "scope": "turn",
@@ -3294,10 +3301,10 @@ Actions:
   bearer makes a corruption check of their own. Unlike
   `modify-corruption-check`, this is not restricted to a
   `corruptionCheckWindow` — the ability is offered any time the item can pay
-  its cost (site-scoped targeting is a dedicated legal-action branch,
-  `effect.action === 'auto-pass-corruption-check'` in
-  `legal-actions/organization.ts`, mirroring `force-discard-dwarf-at-site`'s
-  same-site enumeration), and the granted shield persists (`scope:
+  its cost (site-scoped targeting is `targets: { "scope":
+  "characters-at-site", "excludeBearer": true, "status": "any" }`, the same
+  same-site enumeration as The Arkenstone le-418's
+  `force-discard-dwarf-at-site`), and the granted shield persists (`scope:
   "until-cleared"`) until the target's next corruption check consumes it,
   however later that occurs. The `apply` is a `sequence`: an `add-constraint`
   of a one-shot `check-modifier` carrying `"autoPass": true` (instead of a
@@ -3316,6 +3323,7 @@ Actions:
   ```json
   { "type": "grant-action", "action": "auto-pass-corruption-check",
     "cost": { "tap": "self" }, "anyPhase": true,
+    "targets": { "scope": "characters-at-site", "excludeBearer": true, "status": "any" },
     "apply": { "type": "sequence", "apps": [
       { "type": "add-constraint", "constraint": "check-modifier",
         "check": "corruption", "value": 0, "autoPass": true,
@@ -3393,8 +3401,17 @@ one activation per matching card, each carrying the candidate's
     Ring of Lore (tw-272): "he may tap to use a Palantír" — "he" is the
     ring's own bearer, so only a Palantír *he* bears qualifies.
   - `"company-characters"` — characters in the bearer's own company
-    (including the bearer). Already-untapped candidates are skipped
-    (untapping one is pointless).
+    (including the bearer). By default already-untapped candidates are
+    skipped (untapping one is pointless), admitting tapped and wounded ones.
+  - `"company-wounded-characters"` — wounded (Inverted) characters in the
+    bearer's own company, including the bearer. Heal targets (Athelas
+    tw-195, Healing Herbs tw-255, Foul-smelling Paste le-310, Warm Now Be
+    Heart and Limb td-163).
+  - `"characters-at-site"` — characters of either player whose company is
+    at a site with the same **name** as the bearer's (names, not definition
+    ids, so hero and minion printings of one location match), including the
+    bearer. `definitionIds` optionally restricts candidates to the listed
+    card ids. By default only tapped candidates (legal untap targets).
   - `"own-hazard-corruption-cards"` — every `hazard-corruption` card attached
     to any of the activating player's own characters (all companies). `filter`
     for this scope is matched against the **bearer character's** definition
@@ -3402,10 +3419,23 @@ one activation per matching card, each carrying the candidate's
 - `filter` — optional DSL `Condition` matched against each candidate's
   card definition (or, for `"own-hazard-corruption-cards"`, the candidate's
   bearer character's definition); candidates that fail the filter are skipped.
-- `excludeBearer` — for scope `"company-characters"`, drops the bearer from
-  the enumerated candidates, leaving only company-mates. Used when the
-  `apply` already untaps the bearer directly via `target: "bearer"` and the
-  per-target loop should only offer the *other* company member.
+- `excludeBearer` — for the character scopes (`"company-characters"`,
+  `"company-wounded-characters"`, `"characters-at-site"`), drops the bearer
+  from the enumerated candidates. Used when the `apply` already untaps the
+  bearer directly via `target: "bearer"` and the per-target loop should only
+  offer the *other* company member, or when the bearer cannot benefit.
+- `status` — for the character scopes, overrides the scope's default
+  status requirement:
+  - `"tapped"` — a legal untap target: tapped (not wounded) and not locked by
+    a `bearer-cannot-untap` constraint (Healing Herbs tw-255's
+    `untap-company-character`).
+  - `"wounded"` — wounded (Inverted) only.
+  - `"untapped"` — untapped only, e.g. a character about to make an influence
+    attempt (When You Know More dm-163, Dark Numbers dm-123).
+  - `"any"` — every status (The Arkenstone le-418: `{ "scope":
+    "characters-at-site", "filter": { "race": "dwarf" }, "status": "any" }`
+    forces the discard of a Dwarf at the bearer's site, the bearer included;
+    Ancient Black Axe as-122).
 
 Example (Waybread td-165 — discard to untap the bearer, or the bearer **and**
 one other company-mate; the same `discard: "self"` cost across all three
@@ -9340,18 +9370,19 @@ Implemented in `reducer-utils.ts` (`companyItemDiscardCandidates`),
   DSL `condition` evaluated against the **play-target character's company**
   (per target company in the organization + site phase char-target play paths),
   exposing `{ site: { name, type, isOwnWizardhaven }, company: { characterNames,
-  itemNames, allyNames, playedUniqueHeroFactionAtFreeHold } }`. `itemNames`
+  itemNames, allyNames, playedFactionHere, uniqueFactionPlayedAtSite } }`. `itemNames`
   aggregates every item / attached permanent event borne by any character in the
   company, so a card can gate on "in the same company as `<named card>`" (the
   named card being attached to a company-mate). `site.isOwnWizardhaven` is `true`
   when the company's current site is one of the **player's own Wizardhavens** (a
   Fallen-wizard haven, or a Hidden-Haven-converted site) — the meaning of "at one
   of your Wizardhavens [{H}]", distinct from a generic METW Haven / MELE Darkhaven
-  that merely shares `type: "haven"`. `playedUniqueHeroFactionAtFreeHold` is
-  `true` only during the site phase and only once the active company has, this
-  site phase, successfully played a unique hero faction at a Free-hold that is
-  not Bag End (tracked on `SitePhaseState.uniqueHeroFactionPlayedAtFreeHold`,
-  set in `resolveInfluenceAttemptRoll`). Distinct from `active-company` (which is
+  that merely shares `type: "haven"`. `uniqueFactionPlayedAtSite` is the card
+  type (`hero-resource-faction` / `minion-resource-faction`) of a unique faction
+  the active company successfully played at its current site this site phase
+  (`SitePhaseState.uniqueFactionPlayedAtSite`, set in
+  `resolveInfluenceAttemptRoll`; site phase only) — the card supplies any site
+  gate itself via `site.type` / `site.name`. Distinct from `active-company` (which is
   for short-events against the site-phase active company); evaluated by
   `matchesCompanyContextCondition` in `legal-actions/organization-events.ts` and
   `legal-actions/site.ts`. Used by To Fealty Sworn (ba-33): "Playable on a
@@ -9365,7 +9396,11 @@ Implemented in `reducer-utils.ts` (`companyItemDiscardCandidates`),
 { "type": "play-condition", "requires": "company-context",
   "condition": { "$or": [
     { "company.itemNames": { "$includes": "Return of the King" } },
-    { "company.playedUniqueHeroFactionAtFreeHold": true }
+    { "$and": [
+      { "company.uniqueFactionPlayedAtSite": "hero-resource-faction" },
+      { "site.type": "free-hold" },
+      { "site.name": { "$ne": "Bag End" } }
+    ] }
   ] } }
 ```
 
@@ -11868,45 +11903,7 @@ handling as `'gwaihir'`.
   "target": "target-company" }
 ```
 
-A third `specialMovement` value, `"belegaer"`, backs *Belegaer* (td-100): "moving
-without region cards" between a fixed list of coastal regions (Lindon, Elven
-Shores, Eriadoran Coast, Andrast Coast, Bay of Belfalas, Mouths of the Anduin,
-Enedhwaith, Old Pûkel-land, Andrast, Anfalas, Belfalas, Lebennin, Harondor).
-Unlike `'gwaihir'`/`'paths-of-the-dead'`, this variant does not fall through to
-"no path traversed":
-
-- The card's own `play-target` filter gates the origin via `company.siteRegion`
-  (the region name of the target character's company's current site, exposed
-  by `buildPlayOptionContext` in `legal-actions/organization.ts` alongside
-  `company.siteName`/`company.siteType`), checked with `$in` against the
-  region list.
-- `organization-companies.ts` `planMovementActions` hardcodes the same region
-  list (`BELEGAER_REGIONS`) to filter destination candidates once
-  `company.specialMovement === 'belegaer'` — any site in the player's site deck
-  whose `region` is on the list (other than the current site) is offered,
-  regardless of region adjacency.
-- `legal-actions/movement-hazard.ts` offers `declare-path` with
-  `MovementType.Special` for `'belegaer'` exactly as for the other two modes.
-- `mh-steps.ts`'s `declare-path` handler special-cases `'belegaer'`: instead of
-  leaving `resolvedSitePath` empty, it sets it to three `RegionType.Coastal`
-  entries ("The site path is [{c} {c} {c}]"), so downstream region-type
-  consumers (hazard-creature keying, `hazard-limit-region-count`,
-  `ahunt-attack` type-matching) see the sea crossing as if it traversed three
-  coastal-sea regions.
-- `snapshotHazardLimit` (`mh-steps.ts`) applies a flat `-2` floored at `2` when
-  `company.specialMovement === 'belegaer'` ("the hazard limit is decreased by
-  two to a minimum of two"), applied after every other modifier alongside the
-  Going Ever Under Dark (ba-37) movement-restriction reduction.
-
-```json
-{ "type": "play-target", "target": "character",
-  "filter": { "company.siteRegion": { "$in": ["Lindon", "Elven Shores", "…"] } } }
-{ "type": "on-event", "event": "self-enters-play",
-  "apply": { "type": "set-company-special-movement", "specialMovement": "belegaer" },
-  "target": "target-company" }
-```
-
-A fourth `specialMovement` value, `"eagle-mounts"`, backs *Eagle-mounts*
+A third `specialMovement` value, `"eagle-mounts"`, backs *Eagle-mounts*
 (tw-220): "Company may move to any site that is not a Shadow-hold [{S}],
 Dark-hold [{D}], or Under-deeps." This is a **SITE-type** exclusion, distinct
 from `'gwaihir'`'s **REGION-type** exclusion (Shadow-land [{s}] / Dark-domain
@@ -11934,41 +11931,43 @@ site-keyed hazard creatures match) exactly like `'gwaihir'`/`'paths-of-the-dead'
   "target": "target-company" }
 ```
 
-A fifth `specialMovement` value, `"named-region-crossing"`, is the **generic,
-data-driven form of `"belegaer"`** — it backs Forod (td-117) and its
-region-list siblings Harad (td-121) and Rhûn (td-147), each "moving without
-region cards" between its own printed region list with its own site-path
-region types and hazard-limit delta. Rather than adding a new hardcoded
-literal (and a new `organization-companies.ts`/`mh-steps.ts` branch, and a new
-region-constant like `BELEGAER_REGIONS`) per card, the `set-company-special-
+A fourth `specialMovement` value, `"named-region-crossing"`, backs Belegaer
+(td-100), Forod (td-117) and its region-list siblings Harad (td-121) and Rhûn
+(td-147), each "moving without region cards" between its own printed region
+list with its own site-path region types and hazard-limit delta. Rather than a
+hardcoded literal and region constant per card, the `set-company-special-
 movement` apply itself carries the card-specific data, which is copied onto
 the company alongside `specialMovement` (`reducer-events.ts`
 `applyShortEventOnEntersPlay`, and `grant-action-apply.ts` for the grant-action
 route):
 
 - `crossingRegions` (`readonly string[]`) — the shared origin/destination
-  region list. Same role as `BELEGAER_REGIONS`, but per-card: `organization-
-  companies.ts` `planMovementActions`'s `'named-region-crossing'` branch reads
+  region list. `organization-companies.ts` `planMovementActions`'s `'named-region-crossing'` branch reads
   `company.crossingRegions` instead of a hardcoded constant to filter
   destination candidates once `company.specialMovement ===
   'named-region-crossing'`.
 - `crossingSitePath` (`readonly RegionType[]`) — the region-type path the
   crossing is treated as, in order (e.g. `["wilderness", "wilderness",
-  "wilderness"]` for Forod's printed `[{w} {w} {w}]`). `mh-steps.ts`'s
-  `declare-path` handler sets `resolvedSitePath` to `company.crossingSitePath`
-  instead of Belegaer's hardcoded three `RegionType.Coastal` entries.
+  "wilderness"]` for Forod's printed `[{w} {w} {w}]`, `["coastal", "coastal",
+  "coastal"]` for Belegaer's `[{c} {c} {c}]`). `mh-steps.ts`'s `declare-path`
+  handler sets `resolvedSitePath` to `company.crossingSitePath`, so
+  hazard-creature keying, `hazard-limit-region-count` and `ahunt-attack`
+  type-matching see the crossing as if it traversed those regions.
 - `crossingHazardLimitDelta` / `crossingHazardLimitFloor` (`number`) — the flat
-  hazard-limit adjustment and its floor (e.g. `-2` floored at `2`, identical to
-  Belegaer's). `snapshotHazardLimit` (`mh-steps.ts`) applies
-  `Math.max(floor, limit + delta)` when `company.specialMovement ===
-  'named-region-crossing'`, in the same position as the `'belegaer'` check.
+  hazard-limit adjustment and its floor (e.g. `-2` floored at `2`).
+  `snapshotHazardLimit` (`mh-steps.ts`) applies `Math.max(floor, limit +
+  delta)` when `company.specialMovement === 'named-region-crossing'`, after
+  every other modifier alongside the Going Ever Under Dark (ba-37)
+  movement-restriction reduction.
 
-The card's own `play-target` filter gates the origin exactly like Belegaer's,
-via `company.siteRegion` `$in` its own region list.
+The card's own `play-target` filter gates the origin via `company.siteRegion`
+(the region name of the target character's company's current site, exposed by
+`buildPlayOptionContext` in `legal-actions/organization.ts`) `$in` its own
+region list.
 `legal-actions/movement-hazard.ts` offers `declare-path` with
-`MovementType.Special` for `'named-region-crossing'` alongside the other four
+`MovementType.Special` for `'named-region-crossing'` alongside the other three
 modes. Cleared (along with `specialMovement`) at the Site→End-of-Turn
-transition (`reducer-site.ts` `endSitePhase`), same lifetime as `'belegaer'`.
+transition (`reducer-site.ts` `endSitePhase`).
 
 ```json
 { "type": "play-window", "phase": "organization" },
@@ -18344,8 +18343,9 @@ Used by Prophet of Doom (wh-106).
 
 ### 62. `discard-self-when`
 
-Discards the carrying in-play card the moment a player-state condition holds.
-Evaluated as `postReduce` housekeeping (`sweepDiscardSelfWhen` in
+Discards the carrying in-play card the moment a player-state condition holds
+(or, with `to: "hand"`, returns it to its controller's hand). Evaluated as
+`postReduce` housekeeping (`sweepDiscardSelfWhen` in
 `discard-self-when.ts`) against the card controller's player-state context — the
 same context used by `play-condition` `requires: "player-state"`
 (`player.avatar`, `player.stagePoints`, `player.factionCount`, …). Distinct from
@@ -18353,7 +18353,11 @@ the play-condition, which gates *entry* to play; this gates *staying* in play.
 
 | Field | Required | Description |
 |-------|----------|-------------|
-| `condition` | yes | DSL condition (against the player-state context) that forces the discard. |
+| `condition` | yes | DSL condition (against the player-state context) that forces the card out of play. |
+| `to` | no | `"discard"` (default) or `"hand"` — where the card goes. |
+
+The sweep reaches cards in `cardsInPlay` and items and allies attached to a
+character. Discard-bound cards are swept before hand-bound ones.
 
 ```json
 { "type": "discard-self-when",
@@ -18394,26 +18398,12 @@ hypothetical `charactersInPlayAnywhere` that already includes the character
 being played, and a sister that would yield stops blocking. So the in-play White
 Rider never bars playing Gandalf — the post-action sweep discards it instead.
 
-### 62a. `return-self-to-hand-when`
-
-The return-to-hand sibling of `discard-self-when` (§62): same player-state
-context, same `postReduce` sweep slot (`sweepReturnSelfToHandWhen` in
-`return-self-when.ts`), but the card goes back to its controller's **hand**
-instead of the discard pile. They are separate effects rather than one with a
-destination flag, because a card carrying both would be ambiguous about where
-it ends up.
-
-| Field | Required | Description |
-|-------|----------|-------------|
-| `condition` | yes | DSL condition (against the player-state context) that forces the return. |
-
-Unlike the discard sweep, this one also reaches a card held as an **ally
-attached to a character**, which is where the manifestation cards that need it
-live. Last Child of Ungoliant (le-153), "Return her to your hand if Shelob is
-played":
+With `to: "hand"` the card goes back to its controller's **hand** instead.
+Last Child of Ungoliant (le-153), an ally, "Return her to your hand if Shelob
+is played":
 
 ```json
-{ "type": "return-self-to-hand-when",
+{ "type": "discard-self-when", "to": "hand",
   "condition": { "inPlayAnywhere": "Shelob" } }
 ```
 

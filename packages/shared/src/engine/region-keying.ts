@@ -16,10 +16,11 @@
 
 import type { GameState } from '../types/state.js';
 import type { RegionType } from '../types/common.js';
-import type { CardEffect, RegionKeyingBoost, RegionNameKeyingGrant, RegionTypeRemap } from '../types/effects.js';
+import type { RegionKeyingBoost, RegionNameKeyingGrant, RegionTypeRemap } from '../types/effects.js';
 import type { CreatureKeyRestriction } from '../types/cards-hazards.js';
 import { matchesCondition } from '../effects/condition-matcher.js';
 import { getEffectiveRegionType } from './effective.js';
+import { inPlayEffects } from './reducer-utils.js';
 
 export type { RegionKeyingBoost, RegionTypeRemap };
 
@@ -141,18 +142,9 @@ export function collectRegionTypeRemaps(
 ): RegionTypeRemap[] {
   const remaps: RegionTypeRemap[] = [];
   const whenCtx = { inPlay: inPlayNames };
-  for (const player of state.players) {
-    for (const card of player.cardsInPlay) {
-      const def = state.cardPool[card.definitionId] as
-        { effects?: readonly CardEffect[] } | undefined;
-      const effects = def?.effects;
-      if (!effects) continue;
-      for (const e of effects) {
-        if (e.type !== 'region-type-remap') continue;
-        if (e.when && !matchesCondition(e.when, whenCtx)) continue;
-        remaps.push(...e.remap);
-      }
-    }
+  for (const { effect: e } of inPlayEffects(state, 'region-type-remap')) {
+    if (e.when && !matchesCondition(e.when, whenCtx)) continue;
+    remaps.push(...e.remap);
   }
   return remaps;
 }
@@ -224,21 +216,11 @@ function anchoredRegionSet(
  */
 export function collectRegionTypeConversions(state: GameState): RegionTypeConversion[] {
   const out: RegionTypeConversion[] = [];
-  for (const player of state.players) {
-    for (const card of player.cardsInPlay) {
-      if (card.pendingTriggerAttack) continue;
-      const siteDefId = card.attachedToSite;
-      if (!siteDefId) continue;
-      const def = state.cardPool[card.definitionId] as
-        { effects?: readonly CardEffect[] } | undefined;
-      const effects = def?.effects;
-      if (!effects) continue;
-      for (const e of effects) {
-        if (e.type !== 'region-type-conversion') continue;
-        const regions = anchoredRegionSet(state, siteDefId as string, e.includeAdjacent ?? false);
-        if (regions.size > 0) out.push({ regions, to: e.to });
-      }
-    }
+  for (const { card, effect: e } of inPlayEffects(state, 'region-type-conversion')) {
+    const siteDefId = card.attachedToSite;
+    if (card.pendingTriggerAttack || !siteDefId) continue;
+    const regions = anchoredRegionSet(state, siteDefId as string, e.includeAdjacent ?? false);
+    if (regions.size > 0) out.push({ regions, to: e.to });
   }
   return out;
 }
@@ -276,15 +258,7 @@ export function applyRegionTypeConversions(
  */
 export function collectRegionNameKeyingGrants(state: GameState): RegionNameKeyingGrant[] {
   const grants: RegionNameKeyingGrant[] = [];
-  for (const player of state.players) {
-    for (const card of player.cardsInPlay) {
-      const def = state.cardPool[card.definitionId] as { effects?: readonly CardEffect[] } | undefined;
-      for (const e of def?.effects ?? []) {
-        if (e.type !== 'region-name-keying-grant') continue;
-        grants.push(...e.grants);
-      }
-    }
-  }
+  for (const { effect } of inPlayEffects(state, 'region-name-keying-grant')) grants.push(...effect.grants);
   return grants;
 }
 

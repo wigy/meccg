@@ -38,7 +38,6 @@ import { sweepNoBetterUseCaptures } from './no-better-use.js';
 import { sweepFallenWizardSpecific } from './fallen-wizard-specific.js';
 import { sweepGreatHuntDiscards } from './great-hunt.js';
 import { sweepDiscardSelfWhen } from './discard-self-when.js';
-import { sweepReturnSelfToHandWhen } from './return-self-when.js';
 import { sweepDiscardSelfWhenCompany } from './company-composition.js';
 import { sweepKeywordReplaced } from './keyword-replaced.js';
 import { sweepSacrificeOfForm, sweepSacrificeOfFormReturn } from './sacrifice-of-form.js';
@@ -72,7 +71,7 @@ function postReduce(state: GameState, prevState?: GameState): GameState {
   // cascade so a cascade-swept at-home is caught too.
   const afterCascade = applyManifestationCascade(afterLeaves);
   const afterHoardInversion = prevState ? invertHoardedDragons(prevState, afterCascade) : afterCascade;
-  const swept = sweepAllyBoundItems(sweepTapAtSiteItems(sweepKeywordReplaced(sweepProhibitedCompanyEvents(sweepDiscardSelfWhenCompany(sweepReturnSelfToHandWhen(sweepDiscardSelfWhen(sweepGreatHuntDiscards(sweepFallenWizardSpecific(sweepNoBetterUseCaptures(sweepPressGang(sweepSetAside(discardOrphanedLongEventAttachedEvents(discardOrphanedFactionAttachedEvents(discardOrphanedPermanentEventAttachedTraps(discardOrphanedStoredAttachedEvents(discardOrphanedItemAttachedEvents(discardOrphanedConvertedAllyEvents(discardOrphanedAgentAttachedEvents(discardOrphanedSiteAttachedEvents(discardOrphanedControlledFactions(discardOrphanedHoards(afterHoardInversion))))))))))))))))))))));
+  const swept = sweepAllyBoundItems(sweepTapAtSiteItems(sweepKeywordReplaced(sweepProhibitedCompanyEvents(sweepDiscardSelfWhenCompany(sweepDiscardSelfWhen(sweepGreatHuntDiscards(sweepFallenWizardSpecific(sweepNoBetterUseCaptures(sweepPressGang(sweepSetAside(discardOrphanedLongEventAttachedEvents(discardOrphanedFactionAttachedEvents(discardOrphanedPermanentEventAttachedTraps(discardOrphanedStoredAttachedEvents(discardOrphanedItemAttachedEvents(discardOrphanedConvertedAllyEvents(discardOrphanedAgentAttachedEvents(discardOrphanedSiteAttachedEvents(discardOrphanedControlledFactions(discardOrphanedHoards(afterHoardInversion)))))))))))))))))))));
   // The Will of Sauron (tw-100): when the card retaining hazard long-events left
   // play this step, every hazard long-event goes with it. Runs *after* the
   // single-state sweeps so a retainer discarded by its own `discard-self-when`

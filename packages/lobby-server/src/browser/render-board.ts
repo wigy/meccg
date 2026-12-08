@@ -9,9 +9,9 @@
 
 import type { PlayerView, CardDefinition, CardDefinitionId, CardInstanceId, GameAction, CharacterInPlay, SiteInPlay, ViewCard, Alignment } from '@meccg/shared';
 import { cardImageProxyPath, viableActions, isCharacterCard, resolveThrallCharacterPairings } from '@meccg/shared';
-import { createCardImage, createCardImageFromDefId, createFaceDownCard, appendItemCards } from './render-utils.js';
+import { createCardImage, createCardImageFromDefId, createFaceDownCard, appendItemCards, appendSituationBanner } from './render-utils.js';
 import { getCachedInstanceLookup } from './render-text-format.js';
-import { getSelectedItemDefId, setSelectedItemDefId, setTargetingInstruction } from './render-selection-state.js';
+import { itemDraftSlot, setTargetingInstruction } from './render-selection-state.js';
 import { findSelfIndex } from './render-debug-panels.js';
 
 /** Render a row of card images from definition IDs. */
@@ -284,7 +284,7 @@ function renderItemDraftTargets(
   onAction?: (action: GameAction) => void,
 ): void {
   const cachedInstanceLookup = getCachedInstanceLookup();
-  const selectedItemDefId = getSelectedItemDefId();
+  const selectedItemDefId = itemDraftSlot.get();
   for (const charInstId of charInstanceIds) {
     const defId = cachedInstanceLookup(charInstId as CardInstanceId);
     if (!defId) continue;
@@ -312,7 +312,7 @@ function renderItemDraftTargets(
     if (targetAction && onAction) {
       img.style.cursor = 'pointer';
       img.addEventListener('click', () => {
-        setSelectedItemDefId(null);
+        itemDraftSlot.set(null);
         setTargetingInstruction(null);
         onAction(targetAction);
       });
@@ -394,21 +394,7 @@ function renderSetupBanner(view: PlayerView): void {
   const board = document.getElementById('visual-board');
   if (!board) return;
 
-  const row = document.createElement('div');
-  row.id = 'setup-banner';
-  row.className = 'situation-banner-row';
-
-  const banner = document.createElement('div');
-  banner.className = 'situation-banner';
-  banner.textContent = prompt.title;
-
-  const detail = document.createElement('div');
-  detail.className = 'situation-banner-detail';
-  detail.textContent = prompt.detail;
-  banner.appendChild(detail);
-
-  row.appendChild(banner);
-  board.prepend(row);
+  appendSituationBanner(board, prompt.title, prompt.detail, { prepend: true, id: 'setup-banner' });
 }
 
 /** Render characters on the visual board during setup phases. */

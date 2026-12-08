@@ -15,8 +15,7 @@
 
 import type { GameState } from '../types/state.js';
 import type { AllyInPlay, Company } from '../types/state-cards.js';
-import type { CompanyModifierEffect } from '../types/effects.js';
-import { defById, getCardEffects } from './reducer-utils.js';
+import { defById, inPlayEffects } from './reducer-utils.js';
 import { isAllyCard } from '../types/cards.js';
 
 /**
@@ -61,17 +60,10 @@ export function allyEffectiveMind(state: GameState, ally: AllyInPlay, company?: 
   })();
   if (!company) return base;
   let bonus = 0;
-  for (const player of state.players) {
-    for (const card of player.cardsInPlay) {
-      if (card.companyId !== company.id) continue;
-      const def = defById(state, card.definitionId);
-      if (!def) continue;
-      for (const effect of getCardEffects(def) as CompanyModifierEffect[]) {
-        if (effect.type !== 'company-modifier') continue;
-        if (effect.stat !== 'mind' || effect.appliesTo !== 'allies') continue;
-        bonus += effect.value;
-      }
-    }
+  for (const { card, effect } of inPlayEffects(state, 'company-modifier')) {
+    if (card.companyId !== company.id) continue;
+    if (effect.stat !== 'mind' || effect.appliesTo !== 'allies') continue;
+    bonus += effect.value;
   }
   return base + bonus;
 }
