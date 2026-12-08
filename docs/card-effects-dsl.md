@@ -11779,11 +11779,46 @@ Secret Entrance" — while it is in play, Secret Entrance's
   "cardNames": ["Secret Passage", "Secret Entrance"] }
 ```
 
-The `only-creatures-keyed-to-site` constraint (added by *Secret Passage* tw-325
-via `on-event: self-enters-play` → `add-constraint`) restricts the opponent to
-playing only hazard creatures keyed to the target company's destination site (by
-site-type or site-name); creatures keyable only via region terrain are dropped
-(`legal-actions/pending.ts` `applyOnlyCreaturesKeyedToSite`).
+The `only-creatures-keyed-to-site` constraint (added via `on-event:
+self-enters-play` → `add-constraint`) restricts the opponent to playing only
+hazard creatures keyed to the target company's destination site (by site-type
+or site-name); creatures keyable only via region terrain are dropped
+(`legal-actions/pending.ts` `applyOnlyCreaturesKeyedToSite`). Optional gates on
+the apply (copied onto the constraint) turn the restriction off entirely —
+the constraint imposes nothing — unless every gate that is set holds:
+
+- `requiresDestinationSiteType` — the company's destination site
+  (`phaseState.destinationSiteType`) has this type.
+- `maxPathRegions` — the company's resolved site path
+  (`phaseState.resolvedSitePath`) has between one and this many regions.
+- `excludePathRegionTypes` — the resolved site path contains none of these
+  region types.
+
+| Card | Gates |
+|------|-------|
+| *Secret Passage* tw-325 | none (any destination; a difference from le-181 enshrined by the dm-98 test) |
+| *Down Down to Goblin-town* le-181 | `requiresDestinationSiteType: "ruins-and-lairs"` |
+| *Elf-path* td-111 | `maxPathRegions: 2`, `excludePathRegionTypes: ["dark", "shadow"]` |
+
+le-181's `play-target` is a `company` filtered by `{ "company.moving": true }`
+("on a moving company") — the org-phase company filter context exposes
+`company.moving` (the company has a declared destination or special movement
+this org phase) alongside `company.atHaven`. Elf-path's cost is `{ "tap":
+"character" }` on a `play-target` filtered to `{ "target.race": "elf",
+"company.moving": true }` — the tapped Elf's own company ("his company") is
+the target, not a separately declared company.
+
+```json
+{ "type": "play-target", "target": "character",
+  "filter": { "target.race": "elf", "company.moving": true },
+  "cost": { "tap": "character" } },
+{ "type": "on-event", "event": "self-enters-play",
+  "apply": { "type": "add-constraint",
+    "constraint": "only-creatures-keyed-to-site",
+    "maxPathRegions": 2, "excludePathRegionTypes": ["dark", "shadow"],
+    "scope": "turn" },
+  "target": "target-company" }
+```
 
 The `no-creatures-keyed-to-region-type` constraint (added by *Ford* tw-242 via
 `on-event: self-enters-play` → `add-constraint` with `regionType: "wilderness"`)
@@ -11795,42 +11830,6 @@ by region name, or to another region type in the path is unaffected
 ```json
 { "type": "add-constraint", "constraint": "no-creatures-keyed-to-region-type",
   "regionType": "wilderness", "scope": "turn" }
-```
-
-The `only-creatures-keyed-to-site-at-ruins-lairs` constraint (added by *Down
-Down to Goblin-town* le-181, the minion twin of Secret Passage, via the same
-`on-event: self-enters-play` → `add-constraint` shape) is the **R&L-gated**
-variant: the same drop of region-keyed creatures applies, but **only when** the
-protected company's destination is a Ruins & Lairs [{R}]. When the company moves
-anywhere else the constraint imposes nothing (`applyOnlyCreaturesKeyedToSiteAtRuinsLairs`).
-It is kept distinct from `only-creatures-keyed-to-site` because that (ungated)
-kind blocks region-keyed creatures at any destination (a difference enshrined by
-the dm-98 test). le-181's `play-target` is a `company` filtered by
-`{ "company.moving": true }` ("on a moving company") — the org-phase company
-filter context exposes `company.moving` (the company has a declared destination
-or special movement this org phase) alongside `company.atHaven`.
-
-The `only-creatures-keyed-to-site-if-safe-path` constraint (added by *Elf-path*
-td-111 via `on-event: self-enters-play` → `add-constraint`, target
-`target-company` resolved from the tapped Elf's company) is the **safe-path-gated**
-variant: the same drop of non-site-keyed creatures applies, but **only when**
-the protected company's resolved site path (`phaseState.resolvedSitePath`) is
-exactly one or two regions and contains no Dark-domain [{d}] or Shadow-land
-[{s}] regions (`reducer-utils.ts` `regionTypeCounts`). When the path is longer
-or crosses either region type, the constraint imposes nothing
-(`applyOnlyCreaturesKeyedToSiteIfSafePath`). Elf-path's cost is `{ "tap":
-"character" }` on a `play-target` filtered to `{ "target.race": "elf",
-"company.moving": true }` — the tapped Elf's own company ("his company") is
-the target, not a separately declared company.
-
-```json
-{ "type": "play-target", "target": "character",
-  "filter": { "target.race": "elf", "company.moving": true },
-  "cost": { "tap": "character" } },
-{ "type": "on-event", "event": "self-enters-play",
-  "apply": { "type": "add-constraint",
-    "constraint": "only-creatures-keyed-to-site-if-safe-path", "scope": "turn" },
-  "target": "target-company" }
 ```
 
 `set-company-special-movement` (§ "Actions" above) flags the target company
@@ -17022,6 +17021,12 @@ The `when` condition is evaluated against a per-company context exposing:
   this phase (the M/H state's `resolvedSitePathNames`; empty for a stationary
   company), for rules that name the regions they cover. Match with `$includes`
   (or a bare string, which the matcher also treats as array membership).
+- `company.regionTypes` — the region *types* of that same path (the M/H
+  state's `resolvedSitePath`, e.g. `"coastal"`, `"wilderness"`; empty for a
+  stationary company). Used by Eärcaraxë at Home (td-22): "the hazard limit
+  against any moving company with a Coastal Sea region in its site path is
+  increased by one" — `value: 1`, `when: { "company.regionTypes":
+  { "$includes": "coastal" } }`.
 - `company.atOrMovingToUnderDeeps` — the company is at an Under-deeps site or
   moving to one (a moving company is judged by its destination only). Used by
   Drums (dm-52), `value: 1, appliesTo: "all"`, `when: {

@@ -28,7 +28,7 @@ import { logDetail } from './legal-actions/log.js';
 import { resolveInstanceId, ownerOf } from '../types/state.js';
 import { gateDeckSearchFetch, characterHasCannotUntapConstraint, roll2d6, diceRollEffect, clonePlayers, companyAttemptSupportBonus, drawCardsExhausting, toCardInstance, removeAttachment, companyKeywordDiscardCandidates, updatePlayer, updateCharacter, findCharacterCompany, specialMovementCompanyFields, getCardEffects, defById, discardCardsInPlayWhere, collectGlobalCheckModifier, globalCheckExtraRollSource, roll2d6KeepBetter, influenceModificationsNullified, playedAfterFactionMpPin, factionContainerHost, collectFactionInfluenceRestriction, buildFactionCheckContext, extendHealingToCompany, isCardNameEffectCanceled } from './reducer-utils.js';
 import { isFactionCard } from '../types/cards.js';
-import { enqueueCorruptionCheck, enqueueResolution, addConstraint, removeConstraint } from './pending.js';
+import { enqueueCorruptionCheck, enqueueResolution, addConstraint, removeConstraint, matchingCheckModifiers } from './pending.js';
 import { revealInstances } from './visibility.js';
 import { recomputeDerived } from './recompute-derived.js';
 import { collectCharacterEffects, resolveCheckModifier, resolveDef } from './effects/index.js';
@@ -979,11 +979,7 @@ function runGrantApply(
 
     let modifier = allyDI;
     if (!nullifyMods) {
-      for (const constraint of state.activeConstraints) {
-        if (constraint.kind.type !== 'check-modifier') continue;
-        if (constraint.kind.check !== 'influence') continue;
-        if (constraint.target.kind !== 'player') continue;
-        if (constraint.target.playerId !== bearerPlayer.id) continue;
+      for (const constraint of matchingCheckModifiers(state, 'influence', { playerId: bearerPlayer.id })) {
         modifier += constraint.kind.value;
         logDetail(`Grant-action ${ctx.action.actionId}: influence player-wide constraint ${formatSignedNumber(constraint.kind.value)} from ${constraint.sourceDefinitionId as string}`);
       }

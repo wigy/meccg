@@ -27,7 +27,7 @@ import type { CardInPlay } from '../types/state-cards.js';
 import type { ChainEntry } from '../types/state-combat.js';
 import type { ReducerResult } from './reducer-utils.js';
 import { splitCharacterOffCompany } from './company-split.js';
-import { dequeueResolution, enqueueResolution, replaceResolutionKind, removeConstraint, addConstraint, enqueueCorruptionCheck, scopesMatch } from './pending.js';
+import { dequeueResolution, enqueueResolution, replaceResolutionKind, removeConstraint, matchingCheckModifiers, consumeOneShotCheckModifiers, addConstraint, enqueueCorruptionCheck, scopesMatch } from './pending.js';
 import { advanceMaintenanceChain, discardMaintainedEvent } from './event-maintenance.js';
 import { freeOrDiscardFollowers } from './follower-dispersal.js';
 import { partitionLeavingTrophies } from './trophy-dispersal.js';
@@ -35,13 +35,13 @@ import { shuffle } from '../rng.js';
 import { formatSignedNumber } from '../format-helpers.js';
 import { getPlayerIndex } from '../state-utils.js';
 import { isCharacterCard, isFactionCard, isItemCard, isAllyCard, isSiteCard, printedMind } from '../types/cards.js';
-import { CardStatus, Race, Skill } from '../types/common.js';
+import { CardStatus, Race } from '../types/common.js';
 import { Phase } from '../types/state-phases.js';
 import { resolveInstanceId, ownerOf } from '../types/state.js';
 import { resolveDef, getEffectiveSkills, collectCharacterEffects, resolveCheckModifier } from './effects/index.js';
 import { hasPlayFlag } from '../effects/index.js';
 import { extraGeneralInfluence } from '../alignment-rules.js';
-import { discardEventCard, makeCombatState, retargetMergedCompanyConstraints, activePlayerState, characterHasCannotUntapConstraint, markPrisonersRescued, cardName, clearPlannedMovement, companyById, deckSearchCancellerFor, classifyCorruptionOutcome, cleanupEmptyCompanies, clonePlayers, defById, discardOrRecyclePlayedEvent, effectiveGeneralInfluence, findById, findCharacterCompany, findEventMaintenanceEffect, riddlingCompanyBonus, gateDeckSearchFetch, getCardEffects, getOnEventEffects, matchesDefinition, nextCompanyId, partitionLeavingAllies, regionAdjacentSwapEligibleSites, removeById, removePrisonerFromHost, rollDiceForPlayer, siteNeverUntapsForOwner, sweepDepartureEvents, toCardInstance, tapCompanyCardsOnItemPlay, updateCharacter, updatePlayer, wrongActionType, findCardEffect, characterHasRequiredRace } from './reducer-utils.js';
+import { discardEventCard, makeCombatState, retargetMergedCompanyConstraints, activePlayerState, characterHasCannotUntapConstraint, markPrisonersRescued, cardName, clearPlannedMovement, companyById, deckSearchCancellerFor, classifyCorruptionOutcome, cleanupEmptyCompanies, clonePlayers, defById, discardOrRecyclePlayedEvent, effectiveGeneralInfluence, findById, findCharacterCompany, findEventMaintenanceEffect, gateDeckSearchFetch, getCardEffects, getOnEventEffects, matchesDefinition, nextCompanyId, partitionLeavingAllies, regionAdjacentSwapEligibleSites, removeById, removePrisonerFromHost, rollDiceForPlayer, siteNeverUntapsForOwner, sweepDepartureEvents, toCardInstance, tapCompanyCardsOnItemPlay, updateCharacter, updatePlayer, wrongActionType, findCardEffect, characterHasRequiredRace } from './reducer-utils.js';
 import { applyCost } from './cost-evaluator.js';
 import { findCapturingPressGang, capturePressGang } from './press-gang.js';
 import { influenceOverflowAmount, influenceOverflowStep } from './influence-overflow.js';
@@ -64,7 +64,7 @@ import {
 import { autoResolve, initiateChain } from './chain-reducer.js';
 import { recomputeDerived } from './recompute-derived.js';
 import { availableDI } from './legal-actions/organization.js';
-import { burglaryCheckModifierBonus, eligibleRingCategories, opposedRollStat, eligibleCompanyDiscardItems, itemOrWoundChoiceActions, discardCompanyCharacterCandidates, tapOneCharacterCandidates } from './legal-actions/pending.js';
+import { attemptBonus, corruptionCheckModifierScope, eligibleRingCategories, opposedRollStat, eligibleCompanyDiscardItems, itemOrWoundChoiceActions, discardCompanyCharacterCandidates, tapOneCharacterCandidates } from './legal-actions/pending.js';
 import type { RingTestTableEffect, RingTestSearchEffect, TriggeredAction } from '../types/effects.js';
 import { applyMove, type MoveContext } from './reducer-move.js';
 import { autoStoreCharacterCards } from './auto-store.js';
@@ -510,46 +510,24 @@ export function applyCorruptionCheckResolution(
   const modStr = modifier !== 0 ? ` ${formatSignedNumber(modifier)}` : '';
   logDetail(`Corruption check for ${charName} (${reason}): rolled ${roll.die1} + ${roll.die2}${modStr} = ${total} vs CP ${cp}`);
 
-  // Consume one-shot check-modifier constraints for this character. Any
-  // constraint kind `check-modifier` with `check === 'corruption'` targeting
-  // this character (or, for a player-scoped constraint, this character's
-  // controller — Nenya tw-291) contributed to the modifier above and is now
-  // cleared. A constraint carrying `autoPass: true` (Ancient Black Axe as-122;
-  // Nenya) instead forces the check to succeed unconditionally, regardless of
-  // the roll. A player-scoped constraint's `when` (if present) is re-checked
-  // here against the checking character's current site, since it narrows
-  // which character's check the constraint actually consumes on.
+  // Consume the one-shot check-modifier constraints for this check: those
+  // targeting this character or, player-scoped, his controller (Nenya
+  // tw-291, whose `when` narrows by the checking character's current site).
+  // They contributed to the modifier above and are now cleared. A constraint
+  // carrying `autoPass: true` (Ancient Black Axe as-122; Nenya) instead
+  // forces the check to succeed unconditionally, regardless of the roll.
   //
   // A `lasting` constraint (Shifter of Hues wh-115) still applies but is never
   // consumed — it stands until its scope sweeps it. Company-targeted
-  // constraints were never consumed here either (they are matched by company,
-  // not by character, in the modifier computation).
-  const playersAfterRoll = clonePlayers(rolledState);
-  let postRollState: GameState = { ...rolledState, players: playersAfterRoll };
-  let autoPass = false;
-  // Player-scoped check-modifier constraints (Nenya tw-291) apply to any
-  // character of the player, gated by the checking character's current site
-  // type via `kind.when`. Computed once, lazily, since most checks have none.
+  // constraints are never consumed here either (they persist for their scope).
   const checkCompany = findCharacterCompany(player.companies, characterId);
-  const checkSiteDef = checkCompany?.currentSite ? defById(state, checkCompany.currentSite.definitionId) : undefined;
-  const checkSiteCtx = { target: { siteType: (checkSiteDef as { siteType?: string } | undefined)?.siteType } } as Record<string, unknown>;
-  for (const constraint of state.activeConstraints) {
-    if (constraint.kind.type !== 'check-modifier' || constraint.kind.check !== 'corruption') continue;
-    const isOwnCharacterConstraint = constraint.target.kind === 'character' && constraint.target.characterId === characterId;
-    const isPlayerConstraint = constraint.target.kind === 'player' && constraint.target.playerId === player.id;
-    if (!isOwnCharacterConstraint && !isPlayerConstraint) continue;
-    if (isPlayerConstraint && constraint.kind.when && !matchesCondition(constraint.kind.when, checkSiteCtx)) {
-      logDetail(`Player-scoped check-modifier constraint ${constraint.id} does not apply to ${charName} (site condition not met)`);
-      continue;
-    }
-    if (constraint.kind.autoPass) autoPass = true;
-    if (constraint.kind.lasting) {
-      logDetail(`Lasting check-modifier constraint ${constraint.id} (corruption ${formatSignedNumber(constraint.kind.value)}) applied, not consumed`);
-      continue;
-    }
-    logDetail(`Consuming one-shot check-modifier constraint ${constraint.id} (corruption ${formatSignedNumber(constraint.kind.value)}${constraint.kind.autoPass ? ', auto-pass' : ''})`);
-    postRollState = removeConstraint(postRollState, constraint.id);
-  }
+  const consumed = matchingCheckModifiers(state, 'corruption', {
+    ...corruptionCheckModifierScope(state, player, characterId),
+    companyId: undefined,
+  });
+  const autoPass = consumed.some(c => c.kind.autoPass);
+  const playersAfterRoll = clonePlayers(rolledState);
+  let postRollState = consumeOneShotCheckModifiers({ ...rolledState, players: playersAfterRoll }, consumed);
 
   // Classify against the controlling player's alignment (CoE 7.1 / 7.1.F1): a
   // minion character or the Fallen-wizard avatar *taps and succeeds* on a roll
@@ -2089,7 +2067,7 @@ export function applyFlateryAttemptResolution(
   const g = guardResolution(state, action, top, 'flattery-attempt', 'flattery-attempt');
   if (!g.ok) return g.result;
   const { actorIndex, player, kind } = g;
-  const { characterInstanceId, creatureRace, threshold, diplomatBonus, hazardLimitReduction } = kind;
+  const { characterInstanceId, creatureRace, threshold, hazardLimitReduction } = kind;
 
   const charInPlay = player.characters[characterInstanceId];
   if (!charInPlay) {
@@ -2102,15 +2080,13 @@ export function applyFlateryAttemptResolution(
 
   const charDef = defById(state, charInPlay.definitionId);
   const charName = isCharacterCard(charDef) ? charDef.name : String(characterInstanceId);
-  const isDiplomat = isCharacterCard(charDef) && charDef.skills.includes(Skill.Diplomat);
-  const bonus = isDiplomat ? diplomatBonus : 0;
-  const unusedDI = availableDI(state, characterInstanceId, player);
+  const { bonus, breakdown } = attemptBonus(state, player, kind);
 
   const { roll, rollEffect, state: rolledState } = rollDiceForPlayer(state, actorIndex, `Flattery attempt: ${charName} vs ${creatureRace}`);
-  const total = roll.die1 + roll.die2 + unusedDI + bonus;
+  const total = roll.die1 + roll.die2 + bonus;
   const success = total > threshold;
 
-  logDetail(`Flattery attempt by ${charName} vs "${creatureRace}": rolled ${roll.die1}+${roll.die2} + DI ${unusedDI}${isDiplomat ? ` + diplomat ${bonus}` : ''} = ${total} vs threshold ${threshold} → ${success ? 'SUCCESS' : 'FAILURE'}`);
+  logDetail(`Flattery attempt by ${charName} vs "${creatureRace}": rolled ${roll.die1}+${roll.die2} + ${breakdown} = ${total} vs threshold ${threshold} → ${success ? 'SUCCESS' : 'FAILURE'}`);
 
   let postRoll = dequeueResolution(rolledState, top.id);
 
@@ -2168,7 +2144,7 @@ export function applyBurglaryAttemptResolution(
   const g = guardResolution(state, action, top, 'burglary-attempt', 'burglary-attempt');
   if (!g.ok) return g.result;
   const { actorIndex, player, kind } = g;
-  const { characterInstanceId, threshold, scoutBonus, hobbitBonus } = kind;
+  const { characterInstanceId, threshold } = kind;
 
   const charInPlay = player.characters[characterInstanceId];
   if (!charInPlay) {
@@ -2180,29 +2156,16 @@ export function applyBurglaryAttemptResolution(
   }
   const charDef = defById(state, charInPlay.definitionId);
   const charName = isCharacterCard(charDef) ? charDef.name : String(characterInstanceId);
-  const isScout = isCharacterCard(charDef) && charDef.skills.includes(Skill.Scout);
-  const isHobbit = isCharacterCard(charDef) && charDef.race === Race.Hobbit;
-  const checkModifierBonus = burglaryCheckModifierBonus(state, characterInstanceId);
-  const bonus = (isScout ? scoutBonus : 0) + (isHobbit ? hobbitBonus : 0) + checkModifierBonus;
+  const { bonus, breakdown, checkModifiers } = attemptBonus(state, player, kind);
 
   const { roll, rollEffect, state: rolledState } = rollDiceForPlayer(state, actorIndex, `Burglary attempt: ${charName}`);
   const total = roll.die1 + roll.die2 + bonus;
   const success = total > threshold;
 
-  logDetail(`Burglary attempt by ${charName}: rolled ${roll.die1}+${roll.die2}${isScout ? ` +${scoutBonus} scout` : ''}${isHobbit ? ` +${hobbitBonus} hobbit` : ''} + check-modifier ${checkModifierBonus} = ${total} vs threshold ${threshold} → ${success ? 'SUCCESS' : 'FAILURE'}`);
-
-  let postRoll = dequeueResolution(rolledState, top.id);
+  logDetail(`Burglary attempt by ${charName}: rolled ${roll.die1}+${roll.die2}, ${breakdown} = ${total} vs threshold ${threshold} → ${success ? 'SUCCESS' : 'FAILURE'}`);
 
   // Consume the one-shot burglary check-modifier constraints summed above.
-  for (const constraint of state.activeConstraints) {
-    if (constraint.kind.type === 'check-modifier'
-        && constraint.kind.check === 'burglary'
-        && constraint.target.kind === 'character'
-        && constraint.target.characterId === characterInstanceId) {
-      logDetail(`Consuming one-shot check-modifier constraint ${constraint.id} (burglary ${formatSignedNumber(constraint.kind.value)})`);
-      postRoll = removeConstraint(postRoll, constraint.id);
-    }
-  }
+  const postRoll = consumeOneShotCheckModifiers(dequeueResolution(rolledState, top.id), checkModifiers);
 
   if (postRoll.phaseState.phase !== Phase.Site) {
     logDetail('Burglary attempt resolved outside the site phase — no-op beyond the roll');
@@ -2254,7 +2217,7 @@ export function applyRiddlingAttemptResolution(
   const g = guardResolution(state, action, top, 'riddling-attempt', 'riddling-attempt');
   if (!g.ok) return g.result;
   const { actorIndex, player, kind } = g;
-  const { characterInstanceId, creatureRace, threshold, sageBonus, hobbitBonus, hazardLimitReduction } = kind;
+  const { characterInstanceId, creatureRace, threshold, hazardLimitReduction } = kind;
 
   const charInPlay = player.characters[characterInstanceId];
   if (!charInPlay) {
@@ -2267,39 +2230,18 @@ export function applyRiddlingAttemptResolution(
   const charDef = defById(state, charInPlay.definitionId);
   const charName = isCharacterCard(charDef) ? charDef.name : String(characterInstanceId);
 
-  const { sages, hobbits, bonus } = riddlingCompanyBonus(state, player, characterInstanceId, sageBonus, hobbitBonus);
-
-  // One-shot `check-modifier` constraints keyed to `riddling` and targeting
-  // this character (Wit td-168: "Modify one riddling roll by +3") — summed
-  // into the roll and consumed below, mirroring the corruption-check path.
-  let checkModifierBonus = 0;
-  for (const constraint of state.activeConstraints) {
-    if (constraint.kind.type === 'check-modifier'
-        && constraint.kind.check === 'riddling'
-        && constraint.target.kind === 'character'
-        && constraint.target.characterId === characterInstanceId) {
-      checkModifierBonus += constraint.kind.value;
-    }
-  }
+  // The company bonus plus one-shot `check-modifier` constraints keyed to
+  // `riddling` on this character (Wit td-168: "Modify one riddling roll by
+  // +3") — summed into the roll and consumed below.
+  const { bonus, breakdown, checkModifiers } = attemptBonus(state, player, kind);
 
   const { roll, rollEffect, state: rolledState } = rollDiceForPlayer(state, actorIndex, `Riddling attempt: ${charName} vs ${creatureRace}`);
-  const total = roll.die1 + roll.die2 + bonus + checkModifierBonus;
+  const total = roll.die1 + roll.die2 + bonus;
   const success = total > threshold;
 
-  logDetail(`Riddling attempt by ${charName} vs "${creatureRace}": rolled ${roll.die1}+${roll.die2} + ${sages} sage(s) x${sageBonus} + ${hobbits} hobbit(s) x${hobbitBonus} + check-modifier ${checkModifierBonus} = ${total} vs threshold ${threshold} → ${success ? 'SUCCESS' : 'FAILURE'}`);
+  logDetail(`Riddling attempt by ${charName} vs "${creatureRace}": rolled ${roll.die1}+${roll.die2} + ${breakdown} = ${total} vs threshold ${threshold} → ${success ? 'SUCCESS' : 'FAILURE'}`);
 
-  let postRoll = dequeueResolution(rolledState, top.id);
-
-  // Consume the one-shot check-modifier constraints that contributed above.
-  for (const constraint of state.activeConstraints) {
-    if (constraint.kind.type === 'check-modifier'
-        && constraint.kind.check === 'riddling'
-        && constraint.target.kind === 'character'
-        && constraint.target.characterId === characterInstanceId) {
-      logDetail(`Consuming one-shot check-modifier constraint ${constraint.id} (riddling ${formatSignedNumber(constraint.kind.value)})`);
-      postRoll = removeConstraint(postRoll, constraint.id);
-    }
-  }
+  let postRoll = consumeOneShotCheckModifiers(dequeueResolution(rolledState, top.id), checkModifiers);
 
   if (success) {
     logDetail(`Riddling attempt succeeded: player may now name a card to guess`);

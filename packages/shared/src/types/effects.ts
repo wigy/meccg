@@ -3099,8 +3099,23 @@ export interface AddConstraintAction extends TriggeredActionBase {
    * somewhere other than a Border-hold. Omit for an unconditional grant.
    * Also gates an `end-of-mh-heal-and-untap` constraint (Healing of Nimrodel
    * dm-135: "If the company moves to another Haven") the same way.
+   * Also gates an `only-creatures-keyed-to-site` constraint (Down Down to
+   * Goblin-town le-181: "If the company moves to a Ruins & Lairs"), checked
+   * whenever hazard plays are computed.
    */
   readonly requiresDestinationSiteType?: string;
+  /**
+   * For an `only-creatures-keyed-to-site` constraint: the restriction only
+   * applies while the target company's resolved site path has between one and
+   * this many regions (Elf-path td-111: "only has one or two regions" → 2).
+   */
+  readonly maxPathRegions?: number;
+  /**
+   * For an `only-creatures-keyed-to-site` constraint: the restriction only
+   * applies while the target company's resolved site path contains none of
+   * these region types (Elf-path td-111: `["dark", "shadow"]`).
+   */
+  readonly excludePathRegionTypes?: readonly RegionType[];
   /**
    * For a `haven-return-option` constraint (Ancient Stair dm-115): only offer
    * the end-of-turn return option when the target company's site at end of
