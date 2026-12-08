@@ -58,7 +58,7 @@ import { asViable as viable, viableAction, passAction } from './evaluated.js';
 import { influenceOverflowAmount, influenceOverflowStep } from '../influence-overflow.js';
 import { grantedAction } from './granted-action-emit.js';
 import { sitePlayTargetContext, buildInPlayNames } from '../recompute-derived.js';
-import { revealAgentActions, findCreatureKeyingMatches } from './movement-hazard.js';
+import { revealAgentActions, findCreatureKeyingMatches, creatureKeyingWhenContext } from './movement-hazard.js';
 import type { RevealAgentAction } from '../../types/actions-movement-hazard.js';
 import { findHuntCandidates } from '../hunt.js';
 import { isSetAsideCard } from '../set-aside.js';
@@ -2532,7 +2532,8 @@ function constraintSuppressedByCancelEffect(
 /**
  * Check whether the target company's destination site carries the
  * `creatures-always-keyed-to-site` rule and the given creature is
- * keyed to the site's original type or name. Used to bypass the
+ * keyed to the site's original type or name (honouring the keying entry's
+ * `when` condition via {@link creatureKeyingWhenContext}). Used to bypass the
  * `no-creature-hazards-on-company` constraint at Mount Doom.
  */
 function isCreatureSiteKeyedBypassed(
@@ -2550,9 +2551,19 @@ function isCreatureSiteKeyedBypassed(
     if (!(siteDef.effects ?? []).some(e => e.type === 'site-rule' && e.rule === 'creatures-always-keyed-to-site')) return false;
     const siteType = siteDef.siteType;
     const siteName = siteDef.name;
+    // The creature's own keying `when` gates still apply (Huorn tw-45 is
+    // keyed to Shadow-holds only in Mirkwood) — evaluated against the same
+    // context the normal keying matcher uses. Other cards' site-type
+    // overrides deliberately do not: the site rule keys "regardless of any
+    // other cards played", so the printed type/name is matched.
+    const ps = state.phaseState;
+    const whenCtx = ps.phase === Phase.MovementHazard
+      ? creatureKeyingWhenContext(ps, siteDef, buildInPlayNames(state))
+      : undefined;
     return def.keyedTo.some(k =>
-      (k.siteTypes && k.siteTypes.includes(siteType))
-      || (k.siteNames && k.siteNames.includes(siteName)),
+      (!k.when || (whenCtx !== undefined && matchesCondition(k.when, whenCtx)))
+      && ((k.siteTypes && k.siteTypes.includes(siteType))
+        || (k.siteNames && k.siteNames.includes(siteName))),
     );
   }
   return false;
