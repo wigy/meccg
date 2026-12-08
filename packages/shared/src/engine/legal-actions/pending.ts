@@ -40,7 +40,8 @@ import { Phase } from '../../types/state-phases.js';
 import type { PlayOptionEffect, PlayTargetEffect, CardEffect, RingTestTableEffect, RingCategory, Condition } from '../../types/effects.js';
 import { resolveInstanceId } from '../../types/state.js';
 import type { OpponentInfluenceAttempt } from '../../types/pending.js';
-import { characterPossessions, constraintFromCard, scopesMatch } from '../pending.js';
+import { characterPossessions, constraintFromCard, scopesMatch, matchingCheckModifiers, sumCheckModifiers } from '../pending.js';
+import type { CheckModifierScope, CheckModifierConstraint } from '../pending.js';
 import { buildBearerContext, resolveDef, collectCharacterEffects, collectCompanyAllyEffects, checkConditionalEffects, resolveCheckModifier, resolveStatModifiers, resolveAutoInfluenceFaction, getEffectiveSkills } from '../effects/index.js';
 import type { ResolverContext } from '../effects/index.js';
 import { buildPlayOptionContext, availableDI, conditionalDISpentOnFollowers, normalUnusedDI, modifyCorruptionCheckGrantActions, autoPassCorruptionCheckGrantActions } from './organization.js';
@@ -610,11 +611,7 @@ export function computeFactionInfluenceRollAction(
     if (autoInfluence) parts.push('automatic');
 
     // One-shot check-modifier constraints for influence (e.g. Muster): must match the pending roll
-    for (const constraint of nullifyMods ? [] : state.activeConstraints) {
-      if (constraint.kind.type !== 'check-modifier') continue;
-      if (constraint.kind.check !== 'influence') continue;
-      if (constraint.target.kind !== 'character') continue;
-      if (constraint.target.characterId !== influencingCharacterId) continue;
+    for (const constraint of nullifyMods ? [] : matchingCheckModifiers(state, 'influence', { characterId: influencingCharacterId })) {
       if (constraint.kind.prowessSubstitution) {
         // Threats (le-244): unused DI is replaced by min(prowess, max).
         const effectiveProwess = charInPlay.effectiveStats.prowess;
@@ -633,11 +630,7 @@ export function computeFactionInfluenceRollAction(
     modifier += allyDI;
     parts.push(`DI ${allyDI}`);
 
-    for (const constraint of nullifyMods ? [] : state.activeConstraints) {
-      if (constraint.kind.type !== 'check-modifier') continue;
-      if (constraint.kind.check !== 'influence') continue;
-      if (constraint.target.kind !== 'player') continue;
-      if (constraint.target.playerId !== playerId) continue;
+    for (const constraint of nullifyMods ? [] : matchingCheckModifiers(state, 'influence', { playerId })) {
       modifier += constraint.kind.value;
       parts.push(`player-wide ${formatSignedNumber(constraint.kind.value)}`);
     }
@@ -766,19 +759,90 @@ export function diceCheckActions(
   })];
 }
 
+/** A queued flattery, riddling or burglary attempt — a 2d6 roll that must exceed `threshold`. */
+type AttemptKind = Extract<PendingResolution['kind'], { type: 'flattery-attempt' | 'riddling-attempt' | 'burglary-attempt' }>;
+
+const ATTEMPT_LABELS: Readonly<Record<AttemptKind['type'], string>> = {
+  'flattery-attempt': 'Flattery',
+  'riddling-attempt': 'Riddling',
+  'burglary-attempt': 'Burglary',
+};
+
 /**
- * Compute the single flattery-attempt action for a queued `flattery-attempt`
- * resolution. The defending player rolls 2d6; total = roll + unused DI
- * (+ diplomatBonus if the character has the diplomat skill). Success if
- * total > threshold (the roll threshold varies by creature race).
+ * The bonus added to the 2d6 roll of a flattery, riddling or burglary
+ * attempt by the (in-play) character `characterInstanceId`, with a
+ * human-readable breakdown. Shared by the roll emitter
+ * ({@link attemptRollActions}) and the resolvers in `pending-reducers.ts`, so
+ * the `need` shown to the player can never drift from the roll actually made.
+ *
+ * - Flattery (Flatter a Foe td-116): the character's unused direct influence,
+ *   plus `diplomatBonus` if he is a diplomat.
+ * - Riddling (Riddling Talk td-148): `sageBonus` per Sage and `hobbitBonus`
+ *   per Hobbit in his company.
+ * - Burglary (Burglary td-103): `scoutBonus` if he is a Scout, `hobbitBonus`
+ *   if he is a Hobbit.
+ *
+ * Riddling and burglary also add the one-shot `check-modifier` constraints
+ * keyed to that check and targeting the character (Wit td-168, Fast Asleep
+ * td-115), returned as `checkModifiers` so the resolver can consume them.
  */
-export function flateryAttemptRollActions(
+export function attemptBonus(
+  state: GameState,
+  player: PlayerState,
+  kind: AttemptKind,
+): { bonus: number; breakdown: string; checkModifiers: readonly CheckModifierConstraint[] } {
+  const charInPlay = player.characters[kind.characterInstanceId];
+  const charDef = charInPlay ? defById(state, charInPlay.definitionId) : undefined;
+  const isChar = isCharacterCard(charDef);
+  if (kind.type === 'flattery-attempt') {
+    const isDiplomat = isChar && charDef.skills.includes(Skill.Diplomat);
+    const unusedDI = availableDI(state, kind.characterInstanceId, player);
+    return {
+      bonus: unusedDI + (isDiplomat ? kind.diplomatBonus : 0),
+      breakdown: `unused DI ${unusedDI}${isDiplomat ? `, +${kind.diplomatBonus} diplomat` : ''}`,
+      checkModifiers: [],
+    };
+  }
+  const checkModifiers = matchingCheckModifiers(state, kind.type === 'riddling-attempt' ? 'riddling' : 'burglary', { characterId: kind.characterInstanceId });
+  const checkModifierBonus = sumCheckModifiers(checkModifiers);
+  if (kind.type === 'riddling-attempt') {
+    const { sages, hobbits, bonus } = riddlingCompanyBonus(state, player, kind.characterInstanceId, kind.sageBonus, kind.hobbitBonus);
+    return {
+      bonus: bonus + checkModifierBonus,
+      breakdown: `${sages} sage(s) x${kind.sageBonus} + ${hobbits} hobbit(s) x${kind.hobbitBonus} + check-modifier ${checkModifierBonus}`,
+      checkModifiers,
+    };
+  }
+  const isScout = isChar && charDef.skills.includes(Skill.Scout);
+  const isHobbit = isChar && charDef.race === Race.Hobbit;
+  return {
+    bonus: (isScout ? kind.scoutBonus : 0) + (isHobbit ? kind.hobbitBonus : 0) + checkModifierBonus,
+    breakdown: `${isScout ? `+${kind.scoutBonus} scout, ` : ''}${isHobbit ? `+${kind.hobbitBonus} hobbit, ` : ''}check-modifier ${checkModifierBonus}`,
+    checkModifiers,
+  };
+}
+
+/**
+ * Compute the single roll action for a queued `flattery-attempt`,
+ * `riddling-attempt` or `burglary-attempt` resolution: the player rolls 2d6
+ * plus {@link attemptBonus} and succeeds if the total exceeds the threshold
+ * (which, for flattery and riddling, varies by creature race).
+ *
+ * Riddling and burglary rolls also offer the reactive short-event plays
+ * legal while the roll awaits resolution (Wit td-168: "Modify one riddling
+ * roll by +3"; Fast Asleep td-115: "+3 to one burglary attempt"), gated by
+ * each card's own `when` — the same window corruption checks use.
+ */
+export function attemptRollActions(
   state: GameState,
   playerId: PlayerId,
   top: PendingResolution,
 ): EvaluatedAction[] {
-  if (top.kind.type !== 'flattery-attempt') return [];
-  const { characterInstanceId, creatureRace, threshold, diplomatBonus } = top.kind;
+  const kind = top.kind;
+  if (kind.type !== 'flattery-attempt' && kind.type !== 'riddling-attempt' && kind.type !== 'burglary-attempt') return [];
+  const { characterInstanceId, threshold } = kind;
+  const label = ATTEMPT_LABELS[kind.type];
+  const vs = kind.type === 'burglary-attempt' ? '' : ` vs ${kind.creatureRace}`;
 
   const player = playerById(state, playerId);
   if (!player) return [];
@@ -786,196 +850,40 @@ export function flateryAttemptRollActions(
   const charInPlay = player.characters[characterInstanceId];
   if (!charInPlay) {
     // The character left play (e.g. eliminated by a chain response) before
-    // the roll. Offer the resolution anyway — the resolver fails the attempt
-    // and resumes the chain. Returning no actions would deadlock the game:
-    // the chain is in 'resolving' mode and offers no actions of its own
-    // (same failure mode as the faction-influence-roll emitter above).
-    logDetail(`Pending flattery-attempt vs "${creatureRace}": character no longer in play — the attempt fails automatically`);
+    // the roll. Offer the resolution anyway — the resolver fails the attempt.
+    // Returning no actions would deadlock the game: the chain is in
+    // 'resolving' mode (or the pending queue is blocked) and offers no
+    // actions of its own (same failure mode as the faction-influence-roll
+    // emitter above).
+    logDetail(`Pending ${kind.type}${vs}: character no longer in play — the attempt fails automatically`);
     return [viableAction({
-      type: 'flattery-attempt',
+      type: kind.type,
       player: playerId,
       characterInstanceId,
       // No 2d6 total can reach this: the attempt cannot be made at all.
       need: 13,
-      explanation: `Flattery vs ${creatureRace}: the attempting character is no longer in play — the attempt fails`,
+      explanation: `${label}${vs}: the attempting character is no longer in play — the attempt fails`,
     })];
   }
 
   const charDef = defById(state, charInPlay.definitionId);
   const charName = isCharacterCard(charDef) ? charDef.name : '?';
-  const isDiplomat = isCharacterCard(charDef) && charDef.skills.includes(Skill.Diplomat);
-  const bonus = isDiplomat ? diplomatBonus : 0;
-  const unusedDI = availableDI(state, characterInstanceId, player);
-  const totalModifier = unusedDI + bonus;
+  const { bonus, breakdown } = attemptBonus(state, player, kind);
 
-  // Success requires: roll + unusedDI + bonus > threshold, i.e. roll > threshold - totalModifier
-  // need = threshold - totalModifier + 1 (roll >= need means success)
-  const need = threshold - totalModifier + 1;
-
-  const parts: string[] = [`threshold ${threshold}`, `unused DI ${unusedDI}`];
-  if (isDiplomat) parts.push(`+${diplomatBonus} diplomat`);
-  parts.push(`→ need roll >= ${need}`);
-
-  logDetail(`Pending flattery-attempt by ${charName} vs "${creatureRace}": ${parts.join(', ')}`);
-
-  return [viableAction({
-    type: 'flattery-attempt',
-    player: playerId,
-    characterInstanceId,
-    need,
-    explanation: `${charName} flattery vs ${creatureRace}: ${parts.join(', ')}`,
-  })];
-}
-
-/**
- * Compute the single riddling-attempt action for a queued `riddling-attempt`
- * resolution. The defending player rolls 2d6; total = roll + sageBonus per
- * Sage in the company + hobbitBonus per Hobbit in the company. Success if
- * total > threshold (the roll threshold varies by creature race).
- */
-export function riddlingAttemptRollActions(
-  state: GameState,
-  playerId: PlayerId,
-  top: PendingResolution,
-): EvaluatedAction[] {
-  if (top.kind.type !== 'riddling-attempt') return [];
-  const { characterInstanceId, creatureRace, threshold, sageBonus, hobbitBonus } = top.kind;
-
-  const player = playerById(state, playerId);
-  if (!player) return [];
-
-  const charInPlay = player.characters[characterInstanceId];
-  if (!charInPlay) {
-    // Character gone before the roll — offer a failing resolution instead of
-    // no actions, which would deadlock the resolving chain (see the
-    // flattery-attempt emitter above).
-    logDetail(`Pending riddling-attempt vs "${creatureRace}": character no longer in play — the attempt fails automatically`);
-    return [viableAction({
-      type: 'riddling-attempt',
-      player: playerId,
-      characterInstanceId,
-      // No 2d6 total can reach this: the attempt cannot be made at all.
-      need: 13,
-      explanation: `Riddling vs ${creatureRace}: the attempting character is no longer in play — the attempt fails`,
-    })];
-  }
-
-  const charDef = defById(state, charInPlay.definitionId);
-  const charName = isCharacterCard(charDef) ? charDef.name : '?';
-
-  const { sages, hobbits, bonus } = riddlingCompanyBonus(state, player, characterInstanceId, sageBonus, hobbitBonus);
-
-  // One-shot `check-modifier` constraints keyed to `riddling` and targeting
-  // this character (Wit td-168: "Modify one riddling roll by +3") add to the
-  // bonus shown here; `applyRiddlingAttemptResolution` reads and consumes the
-  // same constraints when the roll actually resolves.
-  let checkModifierBonus = 0;
-  for (const constraint of state.activeConstraints) {
-    if (constraint.kind.type === 'check-modifier'
-        && constraint.kind.check === 'riddling'
-        && constraint.target.kind === 'character'
-        && constraint.target.characterId === characterInstanceId) {
-      checkModifierBonus += constraint.kind.value;
-    }
-  }
-  const totalBonus = bonus + checkModifierBonus;
-
-  // Success requires: roll + bonus > threshold, i.e. roll > threshold - bonus
-  const need = threshold - totalBonus + 1;
-
-  logDetail(`Pending riddling-attempt by ${charName} vs "${creatureRace}": threshold ${threshold}, ${sages} sage(s) x${sageBonus} + ${hobbits} hobbit(s) x${hobbitBonus} + check-modifier ${checkModifierBonus} = +${totalBonus} → need roll >= ${need}`);
-
-  // Reactive short-event plays (e.g. Wit) are legal while this roll is
-  // awaiting resolution — shared with the corruption-check window, gated by
-  // each card's own `when` condition (Wit: `pending.riddlingAttemptTargetsMe`).
-  const reactivePlays = reactiveCorruptionCheckPlays(state, playerId, charInPlay);
-
-  return [viableAction({
-    type: 'riddling-attempt',
-    player: playerId,
-    characterInstanceId,
-    need,
-    explanation: `${charName} riddling vs ${creatureRace}: threshold ${threshold}, bonus +${totalBonus} → need roll >= ${need}`,
-  }), ...reactivePlays];
-}
-
-/**
- * Compute the single burglary-attempt action for a queued `burglary-attempt`
- * resolution (Burglary, td-103). The player rolls 2d6; total = roll +
- * `scoutBonus` if the character has the Scout skill + `hobbitBonus` if he is
- * a Hobbit. Success if total > threshold.
- */
-export function burglaryAttemptRollActions(
-  state: GameState,
-  playerId: PlayerId,
-  top: PendingResolution,
-): EvaluatedAction[] {
-  if (top.kind.type !== 'burglary-attempt') return [];
-  const { characterInstanceId, threshold, scoutBonus, hobbitBonus } = top.kind;
-
-  const player = playerById(state, playerId);
-  if (!player) return [];
-
-  const charInPlay = player.characters[characterInstanceId];
-  if (!charInPlay) {
-    // Character gone before the roll — offer a failing resolution instead of
-    // no actions, which would deadlock the pending queue (see the
-    // flattery-attempt emitter above).
-    logDetail(`Pending burglary-attempt: character no longer in play — the attempt fails automatically`);
-    return [viableAction({
-      type: 'burglary-attempt',
-      player: playerId,
-      characterInstanceId,
-      // No 2d6 total can reach this: the attempt cannot be made at all.
-      need: 13,
-      explanation: `Burglary: the attempting character is no longer in play — the attempt fails`,
-    })];
-  }
-
-  const charDef = defById(state, charInPlay.definitionId);
-  const charName = isCharacterCard(charDef) ? charDef.name : '?';
-  const isScout = isCharacterCard(charDef) && charDef.skills.includes(Skill.Scout);
-  const isHobbit = isCharacterCard(charDef) && charDef.race === Race.Hobbit;
-  const checkModifierBonus = burglaryCheckModifierBonus(state, characterInstanceId);
-  const bonus = (isScout ? scoutBonus : 0) + (isHobbit ? hobbitBonus : 0) + checkModifierBonus;
-
-  // Success requires: roll + bonus > threshold, i.e. roll > threshold - bonus
+  // Success requires: roll + bonus > threshold, i.e. roll >= threshold - bonus + 1
   const need = threshold - bonus + 1;
 
-  logDetail(`Pending burglary-attempt by ${charName}: threshold ${threshold}${isScout ? `, +${scoutBonus} scout` : ''}${isHobbit ? `, +${hobbitBonus} hobbit` : ''}, check-modifier ${checkModifierBonus} → need roll >= ${need}`);
+  logDetail(`Pending ${kind.type} by ${charName}${vs}: threshold ${threshold}, ${breakdown} = +${bonus} → need roll >= ${need}`);
 
-  // Reactive short-event plays (Fast Asleep td-115: "+3 to one burglary
-  // attempt") are legal while this roll is awaiting resolution, gated by
-  // each card's own `when` (`pending.burglaryAttemptTargetsMe`) — the same
-  // window Wit uses for riddling rolls.
-  const reactivePlays = reactiveCorruptionCheckPlays(state, playerId, charInPlay);
+  const reactivePlays = kind.type === 'flattery-attempt' ? [] : reactiveCorruptionCheckPlays(state, playerId, charInPlay);
 
   return [viableAction({
-    type: 'burglary-attempt',
+    type: kind.type,
     player: playerId,
     characterInstanceId,
     need,
-    explanation: `${charName} burglary: threshold ${threshold}, bonus +${bonus} → need roll >= ${need}`,
+    explanation: `${charName} ${label.toLowerCase()}${vs}: threshold ${threshold}, bonus +${bonus} → need roll >= ${need}`,
   }), ...reactivePlays];
-}
-
-/**
- * Sum the one-shot `check-modifier` constraints keyed to `burglary` and
- * targeting the given character (Fast Asleep td-115: "+3 to one burglary
- * attempt"). Shared by the roll emitter and
- * `applyBurglaryAttemptResolution`, which consumes them.
- */
-export function burglaryCheckModifierBonus(state: GameState, characterInstanceId: CardInstanceId): number {
-  let total = 0;
-  for (const constraint of state.activeConstraints) {
-    if (constraint.kind.type === 'check-modifier'
-        && constraint.kind.check === 'burglary'
-        && constraint.target.kind === 'character'
-        && constraint.target.characterId === characterInstanceId) {
-      total += constraint.kind.value;
-    }
-  }
-  return total;
 }
 
 /**
@@ -1449,6 +1357,38 @@ export function corruptionCheckActions(
 }
 
 /**
+ * The {@link CheckModifierScope} of a corruption check by `characterId`:
+ * character-targeted constraints on him, company-targeted ones on his
+ * company and player-targeted ones on his controller. A constraint's `when`
+ * is evaluated against `{ target: { cardType, race, name, siteType } }` —
+ * the checking character and his company's current site type — so Ren the
+ * Ringwraith (le-56) can narrow a company-wide bonus to minions and Nenya
+ * (tw-291) a player-wide auto-pass to characters not in a Shadow- or
+ * Dark-hold. Company-targeted constraints are never consumed by the check;
+ * callers consuming one-shot modifiers drop `companyId` from the scope.
+ */
+export function corruptionCheckModifierScope(
+  state: GameState,
+  player: PlayerState,
+  characterId: CardInstanceId,
+): CheckModifierScope {
+  const char = player.characters[characterId];
+  const charDef = char ? defById(state, char.definitionId) : undefined;
+  const company = findCharacterCompany(player.companies, characterId);
+  const siteDef = company?.currentSite ? defById(state, company.currentSite.definitionId) : undefined;
+  const target = {
+    ...(isCharacterCard(charDef) ? { cardType: charDef.cardType, race: charDef.race, name: charDef.name } : {}),
+    siteType: (siteDef as { siteType?: string } | undefined)?.siteType,
+  };
+  return {
+    characterId,
+    companyId: isCharacterCard(charDef) ? company?.id : undefined,
+    playerId: player.id,
+    ctx: { target },
+  };
+}
+
+/**
  * The actions for ONE queued corruption-check entry: the roll action
  * carrying precomputed CP, modifier, possessions, and explanation — the
  * same shape the legacy per-phase short-circuits used to produce — plus
@@ -1497,72 +1437,15 @@ function corruptionCheckEntryActions(
   // The producing effect's own modifier (e.g. Barrow-wight's -2)
   let totalModifier = modifier;
 
-  // Add one-shot `check-modifier` constraints targeting this character and
-  // keyed to corruption checks (e.g. Halfling Strength +4).
-  for (const constraint of state.activeConstraints) {
-    if (constraint.kind.type !== 'check-modifier') continue;
-    if (constraint.kind.check !== 'corruption') continue;
-    if (constraint.target.kind !== 'character') continue;
-    if (constraint.target.characterId !== characterId) continue;
+  // Corruption `check-modifier` constraints on this check (see
+  // `corruptionCheckModifierScope`): one-shot ones on the character (Halfling
+  // Strength +4), company-wide ones (Ren the Ringwraith le-56, Shifter of
+  // Hues wh-115) and player-wide ones (Nenya tw-291). `autoPass` constraints
+  // contribute their 0 here — the unconditional-success override is applied
+  // after the roll, in the corruption-check resolver.
+  for (const constraint of matchingCheckModifiers(state, 'corruption', corruptionCheckModifierScope(state, player, characterId))) {
     totalModifier += constraint.kind.value;
-    logDetail(`One-shot check-modifier ${formatSignedNumber(constraint.kind.value)} from constraint ${constraint.id}`);
-  }
-
-  // Company-scoped corruption check-modifier constraints: applied to every
-  // matching corruption check by a character in the *targeted* company, and
-  // NOT consumed — they persist for the constraint's scope. The checked
-  // character's own company must match the constraint's companyId.
-  //
-  // The constraint's optional `when` narrows which of the company's characters
-  // benefit, evaluated against the checking character. Ren the Ringwraith
-  // (le-56) modifies checks "by minions in any one of your companies" and so
-  // carries a `minion-character` gate; Shifter of Hues (wh-115) aids "the
-  // characters in one company" wholesale and carries none.
-  const checkCompany = findCharacterCompany(player.companies, characterId);
-  if (checkCompany && isCharacterCard(charDef)) {
-    const targetCtx = {
-      target: {
-        cardType: charDef.cardType,
-        race: charDef.race,
-        name: charDef.name,
-      },
-    } as Record<string, unknown>;
-    for (const constraint of state.activeConstraints) {
-      if (constraint.kind.type !== 'check-modifier') continue;
-      if (constraint.kind.check !== 'corruption') continue;
-      if (constraint.target.kind !== 'company') continue;
-      if (constraint.target.companyId !== checkCompany.id) continue;
-      if (constraint.kind.when && !matchesCondition(constraint.kind.when, targetCtx)) {
-        logDetail(`Company-wide corruption check-modifier from constraint ${constraint.id} does not apply to ${charDef.name}`);
-        continue;
-      }
-      totalModifier += constraint.kind.value;
-      logDetail(`Company-wide corruption check-modifier ${formatSignedNumber(constraint.kind.value)} from constraint ${constraint.id}`);
-    }
-  }
-
-  // Player-scoped corruption check-modifier constraints (Nenya tw-291: "Any
-  // one corruption check made by a character not in a Shadow-hold [{S}] or
-  // Dark-hold [{D}] is automatically successful"): applies to any corruption
-  // check by a character of the targeted player. The `when` (constraintWhen)
-  // narrows by the checking character's current site type. `autoPass`
-  // constraints contribute 0 here — the unconditional-success override is
-  // applied after the roll, in the corruption-check resolver.
-  {
-    const siteDef = checkCompany?.currentSite ? defById(state, checkCompany.currentSite.definitionId) : undefined;
-    const siteCtx = { target: { siteType: (siteDef as { siteType?: string } | undefined)?.siteType } } as Record<string, unknown>;
-    for (const constraint of state.activeConstraints) {
-      if (constraint.kind.type !== 'check-modifier') continue;
-      if (constraint.kind.check !== 'corruption') continue;
-      if (constraint.target.kind !== 'player') continue;
-      if (constraint.target.playerId !== playerId) continue;
-      if (constraint.kind.when && !matchesCondition(constraint.kind.when, siteCtx)) {
-        logDetail(`Player-wide corruption check-modifier from constraint ${constraint.id} does not apply to ${charName} (site condition not met)`);
-        continue;
-      }
-      totalModifier += constraint.kind.value;
-      logDetail(`Player-wide corruption check-modifier ${formatSignedNumber(constraint.kind.value)}${constraint.kind.autoPass ? ' (auto-pass)' : ''} from constraint ${constraint.id}`);
-    }
+    logDetail(`${constraint.target.kind}-scoped corruption check-modifier ${formatSignedNumber(constraint.kind.value)}${constraint.kind.autoPass ? ' (auto-pass)' : ''} from constraint ${constraint.id}`);
   }
 
   // Build the source-card keyword list so item check-modifiers can gate
@@ -1749,7 +1632,7 @@ function corruptionCheckEntryActions(
  * lets each option's own `when` decide relevance. That lets it double as the
  * reactive-play window for `riddling-attempt` resolutions too (Wit td-168,
  * gated by `pending.riddlingAttemptTargetsMe`) — see
- * {@link riddlingAttemptRollActions}.
+ * {@link attemptRollActions}.
  *
  * Exported so the Free Council corruption-check window
  * ({@link module:legal-actions/free-council}) can offer the same reactive

@@ -21,8 +21,8 @@ import { Phase } from '../../types/state-phases.js';
 import { collectCharacterEffects, resolveCheckModifier } from '../effects/index.js';
 import { logDetail } from './log.js';
 import { grantedActionActivations, modifyCorruptionCheckGrantActions } from './organization.js';
-import { reactiveCorruptionCheckPlays } from './pending.js';
-import { characterPossessions } from '../pending.js';
+import { reactiveCorruptionCheckPlays, corruptionCheckModifierScope } from './pending.js';
+import { characterPossessions, matchingCheckModifiers, sumCheckModifiers } from '../pending.js';
 import { characterIds, findCharacterCompany, playerById, defById, isCorruptionCardDef, matchesDefinition, hasCardEffect, findCardEffect } from '../reducer-utils.js';
 import { asViable as viable } from './evaluated.js';
 import { isResourceEventCard } from '../../types/cards.js';
@@ -270,24 +270,10 @@ export function freeCouncilCheckCannotFail(
   const player = playerById(state, playerId);
   const char = player?.characters[characterId];
   if (!player || !char) return false;
-  let constraintModifier = 0;
-  for (const constraint of state.activeConstraints) {
-    if (constraint.kind.type !== 'check-modifier' || constraint.kind.check !== 'corruption') continue;
-    if (constraint.target.kind === 'character' && constraint.target.characterId === characterId) {
-      if (constraint.kind.autoPass) return true;
-      constraintModifier += constraint.kind.value;
-    }
-  }
-  const company = findCharacterCompany(player.companies, characterId);
-  const charDef = defById(state, char.definitionId);
-  if (company && isCharacterCard(charDef)) {
-    const targetCtx = { target: { cardType: charDef.cardType, race: charDef.race, name: charDef.name } } as Record<string, unknown>;
-    for (const constraint of state.activeConstraints) {
-      if (constraint.kind.type !== 'check-modifier' || constraint.kind.check !== 'corruption') continue;
-      if (constraint.target.kind !== 'company' || constraint.target.companyId !== company.id) continue;
-      if (constraint.kind.when && !matchesCondition(constraint.kind.when, targetCtx)) continue;
-      constraintModifier += constraint.kind.value;
-    }
-  }
-  return MIN_CORRUPTION_ROLL + baseModifier + constraintModifier > char.effectiveStats.corruptionPoints;
+  const modifiers = matchingCheckModifiers(state, 'corruption', {
+    ...corruptionCheckModifierScope(state, player, characterId),
+    playerId: undefined,
+  });
+  if (modifiers.some(c => c.target.kind === 'character' && c.kind.autoPass)) return true;
+  return MIN_CORRUPTION_ROLL + baseModifier + sumCheckModifiers(modifiers) > char.effectiveStats.corruptionPoints;
 }

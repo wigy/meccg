@@ -18,18 +18,16 @@ import { Phase } from '../types/state-phases.js';
 import { logHeading, logDetail } from './legal-actions/log.js';
 import { resolveInstanceId, ownerOf } from '../types/state.js';
 import { resolveDef } from './effects/index.js';
-import { isCharacterCard } from '../types/cards.js';
 import type { ReducerResult } from './reducer-utils.js';
 import { modifyCorruptionCheckGrantActions } from './legal-actions/organization.js';
-import { reactiveCorruptionCheckPlays } from './legal-actions/pending.js';
+import { reactiveCorruptionCheckPlays, corruptionCheckModifierScope } from './legal-actions/pending.js';
 import { freeCouncilCheckCannotFail } from './legal-actions/free-council.js';
 import { rollDiceForPlayer, classifyCorruptionOutcome, clonePlayers, cleanupEmptyCompanies, updatePlayer, updateCharacter, findCharacterCompany, playerById, defById, toCardInstance, hasEliminatedAvatar, findCardEffect } from './reducer-utils.js';
 import { handleGrantActionApply } from './grant-action-apply.js';
 import { freeOrDiscardFollowers } from './follower-dispersal.js';
-import { matchesCondition } from '../effects/condition-matcher.js';
 import { partitionLeavingTrophies } from './trophy-dispersal.js';
 import { dispatchShortEventByCardType } from './reducer-events.js';
-import { removeConstraint, addConstraint, characterPossessions } from './pending.js';
+import { addConstraint, characterPossessions, matchingCheckModifiers, sumCheckModifiers, consumeOneShotCheckModifiers } from './pending.js';
 
 
 /**
@@ -287,64 +285,27 @@ function resolveCorruptionCheck(
   const pending = fcState.pendingCheck!;
   const playerIndex = getPlayerIndex(state, fcState.currentPlayer);
 
-  // Fold in (and consume) any one-shot corruption check-modifier constraints
-  // targeting the checked character — e.g. the +3 a sage added via When I Know
-  // Anything (td-166). These are added during the support window after the
-  // check was declared, so they are read at resolution time rather than from
-  // the frozen `pending.corruptionModifier`.
-  let effectModifier = 0;
-  let autoPass = false;
-  for (const constraint of [...state.activeConstraints]) {
-    if (constraint.kind.type === 'check-modifier'
-        && constraint.kind.check === 'corruption'
-        && constraint.target.kind === 'character'
-        && constraint.target.characterId === pending.characterId) {
-      effectModifier += constraint.kind.value;
-      if (constraint.kind.autoPass) autoPass = true;
-      // A `lasting` modifier (Shifter of Hues wh-115) applies to every check
-      // in its scope and is never consumed.
-      if (constraint.kind.lasting) {
-        logDetail(`Free Council: lasting check-modifier ${formatSignedNumber(constraint.kind.value)} from constraint ${constraint.id as string} applied, not consumed`);
-        continue;
-      }
-      logDetail(`Free Council: consuming one-shot check-modifier ${formatSignedNumber(constraint.kind.value)} from constraint ${constraint.id as string}${constraint.kind.autoPass ? ' (auto-pass)' : ''}`);
-      state = removeConstraint(state, constraint.id);
-    }
+  // Fold in the corruption check-modifier constraints on this check. These
+  // may be added during the support window after the check was declared
+  // (e.g. the +3 a sage added via When I Know Anything td-166), so they are
+  // read at resolution time rather than from the frozen
+  // `pending.corruptionModifier`. Character-targeted ones are consumed unless
+  // `lasting` (Shifter of Hues wh-115); company-scoped ones (Ren the
+  // Ringwraith le-56, gated by their `when` against the checking character)
+  // persist for their scope. Mirror of the generic corruption-check path
+  // (legal-actions/pending.ts), except that player-scoped constraints are
+  // not matched here.
+  const fcModifiers = matchingCheckModifiers(state, 'corruption', {
+    ...corruptionCheckModifierScope(state, state.players[playerIndex], pending.characterId),
+    playerId: undefined,
+  });
+  const effectModifier = sumCheckModifiers(fcModifiers);
+  const consumable = fcModifiers.filter(c => c.target.kind !== 'company');
+  const autoPass = consumable.some(c => c.kind.autoPass);
+  for (const c of fcModifiers) {
+    if (c.target.kind === 'company') logDetail(`Free Council: company-wide corruption check-modifier ${formatSignedNumber(c.kind.value)} from constraint ${c.id as string}`);
   }
-
-  // Company-scoped corruption check-modifier constraints: applied to every
-  // matching corruption check by a character in the *targeted* company, and
-  // NOT consumed (they persist for their scope). The constraint's optional
-  // `when` narrows which of the company's characters benefit, evaluated
-  // against the checking character — Ren the Ringwraith (le-56) modifies
-  // checks "by minions" and carries a `minion-character` gate; Shifter of
-  // Hues (wh-115) aids "the characters in one company" wholesale and carries
-  // none. Mirror of the generic corruption-check path (legal-actions/pending.ts).
-  const fcCompany = findCharacterCompany(
-    state.players[playerIndex].companies, pending.characterId,
-  );
-  const fcCharDef = resolveDef(state, pending.characterId);
-  if (fcCompany && isCharacterCard(fcCharDef)) {
-    const fcTargetCtx = {
-      target: {
-        cardType: fcCharDef.cardType,
-        race: fcCharDef.race,
-        name: fcCharDef.name,
-      },
-    } as Record<string, unknown>;
-    for (const constraint of state.activeConstraints) {
-      if (constraint.kind.type !== 'check-modifier') continue;
-      if (constraint.kind.check !== 'corruption') continue;
-      if (constraint.target.kind !== 'company') continue;
-      if (constraint.target.companyId !== fcCompany.id) continue;
-      if (constraint.kind.when && !matchesCondition(constraint.kind.when, fcTargetCtx)) {
-        logDetail(`Free Council: company-wide corruption check-modifier from constraint ${constraint.id as string} does not apply to ${fcCharDef.name}`);
-        continue;
-      }
-      effectModifier += constraint.kind.value;
-      logDetail(`Free Council: company-wide corruption check-modifier ${formatSignedNumber(constraint.kind.value)} from constraint ${constraint.id as string}`);
-    }
-  }
+  state = consumeOneShotCheckModifiers(state, consumable);
 
   const player = state.players[playerIndex];
   const char = player.characters[pending.characterId];
