@@ -249,86 +249,53 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     });
 
-    // ---- Heuristic-AI ----
-    const playHeuristicAiBtn = document.getElementById('play-heuristic-ai-btn') as HTMLButtonElement;
-
-    /** Send the play-heuristic-ai message and disable the UI. */
-    function launchHeuristicAiGame(): void {
+    /**
+     * Launch a game against an AI seat: offer to continue or discard an
+     * existing save against `opponent` (named `label` in the prompt), then —
+     * if the lobby socket is open — send `message(deckId)` for the selected AI
+     * deck, show "Starting..." on `startingBtn` and disable the play buttons.
+     */
+    async function launchAiGame(
+      opponent: string,
+      label: string,
+      startingBtn: HTMLButtonElement,
+      message: (deckId: string) => Record<string, unknown>,
+    ): Promise<void> {
+      const r = await apiGet<{ hasSave: boolean }>(`/api/saves/check?opponent=${opponent}`);
+      if (r.ok && r.data?.hasSave) {
+        const cont = await showConfirm(
+          `A saved game exists against ${label}. Continue the saved game or start a new one?`,
+          { okLabel: 'Continue', cancelLabel: 'Start New' },
+        );
+        if (!cont) {
+          await apiSend('/api/saves/delete', 'POST', { opponent });
+        }
+      }
       if (appState.lobbyWs && appState.lobbyWs.readyState === WebSocket.OPEN) {
         const aiDeckSelect = document.getElementById('ai-deck-select') as HTMLSelectElement;
-        appState.lobbyWs.send(JSON.stringify({ type: 'play-heuristic-ai', deckId: aiDeckSelect.value }));
-        playHeuristicAiBtn.textContent = 'Starting...';
+        appState.lobbyWs.send(JSON.stringify(message(aiDeckSelect.value)));
+        startingBtn.textContent = 'Starting...';
         setLobbyPlayButtonsDisabled(true);
       }
     }
 
-    playHeuristicAiBtn.addEventListener('click', () => { void (async () => {
-      const r = await apiGet<{ hasSave: boolean }>('/api/saves/check?opponent=AI-Heuristic');
-      if (r.ok && r.data?.hasSave) {
-        const cont = await showConfirm(
-          'A saved game exists against Heuristic-AI. Continue the saved game or start a new one?',
-          { okLabel: 'Continue', cancelLabel: 'Start New' },
-        );
-        if (!cont) {
-          await apiSend('/api/saves/delete', 'POST', { opponent: 'AI-Heuristic' });
-        }
-      }
-      launchHeuristicAiGame();
-    })(); });
+    // ---- Heuristic-AI ----
+    const playHeuristicAiBtn = document.getElementById('play-heuristic-ai-btn') as HTMLButtonElement;
+    playHeuristicAiBtn.addEventListener('click', () => {
+      void launchAiGame('AI-Heuristic', 'Heuristic-AI', playHeuristicAiBtn, deckId => ({ type: 'play-heuristic-ai', deckId }));
+    });
 
     // ---- MC-AI (flat Monte-Carlo search) ----
     const playMcAiBtn = document.getElementById('play-mc-ai-btn') as HTMLButtonElement | null;
-
-    /** Send the play-mc-ai message and disable the UI. */
-    function launchMcAiGame(): void {
-      if (playMcAiBtn && appState.lobbyWs && appState.lobbyWs.readyState === WebSocket.OPEN) {
-        const aiDeckSelect = document.getElementById('ai-deck-select') as HTMLSelectElement;
-        appState.lobbyWs.send(JSON.stringify({ type: 'play-mc-ai', deckId: aiDeckSelect.value }));
-        playMcAiBtn.textContent = 'Starting...';
-        setLobbyPlayButtonsDisabled(true);
-      }
-    }
-
-    playMcAiBtn?.addEventListener('click', () => { void (async () => {
-      const r = await apiGet<{ hasSave: boolean }>('/api/saves/check?opponent=AI-MC');
-      if (r.ok && r.data?.hasSave) {
-        const cont = await showConfirm(
-          'A saved game exists against MC-AI. Continue the saved game or start a new one?',
-          { okLabel: 'Continue', cancelLabel: 'Start New' },
-        );
-        if (!cont) {
-          await apiSend('/api/saves/delete', 'POST', { opponent: 'AI-MC' });
-        }
-      }
-      launchMcAiGame();
-    })(); });
+    playMcAiBtn?.addEventListener('click', () => {
+      void launchAiGame('AI-MC', 'MC-AI', playMcAiBtn, deckId => ({ type: 'play-mc-ai', deckId }));
+    });
 
     // ---- Modular AI (Heuristics 2) ----
     const playModularAiBtn = document.getElementById('play-modular-ai-btn') as HTMLButtonElement | null;
-
-    /** Send the play-modular-ai message and disable the UI. */
-    function launchModularAiGame(): void {
-      if (playModularAiBtn && appState.lobbyWs && appState.lobbyWs.readyState === WebSocket.OPEN) {
-        const aiDeckSelect = document.getElementById('ai-deck-select') as HTMLSelectElement;
-        appState.lobbyWs.send(JSON.stringify({ type: 'play-modular-ai', deckId: aiDeckSelect.value }));
-        playModularAiBtn.textContent = 'Starting...';
-        setLobbyPlayButtonsDisabled(true);
-      }
-    }
-
-    playModularAiBtn?.addEventListener('click', () => { void (async () => {
-      const r = await apiGet<{ hasSave: boolean }>('/api/saves/check?opponent=AI-Modular');
-      if (r.ok && r.data?.hasSave) {
-        const cont = await showConfirm(
-          'A saved game exists against Modular AI. Continue the saved game or start a new one?',
-          { okLabel: 'Continue', cancelLabel: 'Start New' },
-        );
-        if (!cont) {
-          await apiSend('/api/saves/delete', 'POST', { opponent: 'AI-Modular' });
-        }
-      }
-      launchModularAiGame();
-    })(); });
+    playModularAiBtn?.addEventListener('click', () => {
+      void launchAiGame('AI-Modular', 'Modular AI', playModularAiBtn, deckId => ({ type: 'play-modular-ai', deckId }));
+    });
 
     // ---- Real-AI (trained model) ----
     const playRealAiBtn = document.getElementById('play-real-ai-btn') as HTMLButtonElement;
@@ -358,16 +325,6 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     void loadModelList();
 
-    /** Send the play-real-ai message and disable the UI. */
-    function launchRealAiGame(): void {
-      if (appState.lobbyWs && appState.lobbyWs.readyState === WebSocket.OPEN) {
-        const aiDeckSelect = document.getElementById('ai-deck-select') as HTMLSelectElement;
-        appState.lobbyWs.send(JSON.stringify({ type: 'play-real-ai', deckId: aiDeckSelect.value, model: aiModelSelect.value }));
-        playRealAiBtn.textContent = 'Starting...';
-        setLobbyPlayButtonsDisabled(true);
-      }
-    }
-
     // The model picker lives under the button and only appears once the player
     // has asked for a Real-AI game; the reveal replaces the old always-visible
     // select next to the deck pickers.
@@ -375,36 +332,13 @@ document.addEventListener('DOMContentLoaded', () => {
       realAiOptions.classList.toggle('hidden');
     });
 
-    startRealAiBtn.addEventListener('click', () => { void (async () => {
-      const r = await apiGet<{ hasSave: boolean }>('/api/saves/check?opponent=AI-Real');
-      if (r.ok && r.data?.hasSave) {
-        const cont = await showConfirm(
-          'A saved game exists against Real-AI. Continue the saved game or start a new one?',
-          { okLabel: 'Continue', cancelLabel: 'Start New' },
-        );
-        if (!cont) {
-          await apiSend('/api/saves/delete', 'POST', { opponent: 'AI-Real' });
-        }
-      }
-      launchRealAiGame();
-    })(); });
+    startRealAiBtn.addEventListener('click', () => {
+      void launchAiGame('AI-Real', 'Real-AI', playRealAiBtn,
+        deckId => ({ type: 'play-real-ai', deckId, model: aiModelSelect.value }));
+    });
 
     // ---- Pseudo-AI ----
     const playPseudoAiBtn = document.getElementById('play-pseudo-ai-btn') as HTMLButtonElement;
-
-    /** Send the play-pseudo-ai message and disable the UI. */
-    function launchPseudoAiGame(): void {
-      if (appState.lobbyWs && appState.lobbyWs.readyState === WebSocket.OPEN) {
-        const aiDeckSelect = document.getElementById('ai-deck-select') as HTMLSelectElement;
-        const deckId = aiDeckSelect.value;
-        // Capture the AI deck now, before the lobby screen is hidden
-        appState.pendingAiDeck = appState.cachedCatalog.find(d => d.id === deckId) ?? null;
-        appState.lobbyWs.send(JSON.stringify({ type: 'play-pseudo-ai', deckId }));
-        playPseudoAiBtn.textContent = 'Starting...';
-        setLobbyPlayButtonsDisabled(true);
-      }
-    }
-
     playPseudoAiBtn.addEventListener('click', () => { void (async () => {
       // Pseudo-AI has no spawned AI-client process to resolve 'random' or a
       // personal deck out of the human's sight — the browser itself builds
@@ -416,17 +350,11 @@ document.addEventListener('DOMContentLoaded', () => {
         await showAlert('Pseudo-AI needs a stock catalog deck for the AI Deck — Random and My Decks entries are not supported here, since you would see the AI\'s deck the moment you sat down to play it.');
         return;
       }
-      const r = await apiGet<{ hasSave: boolean }>('/api/saves/check?opponent=AI-Pseudo');
-      if (r.ok && r.data?.hasSave) {
-        const cont = await showConfirm(
-          'A saved game exists against Pseudo-AI. Continue the saved game or start a new one?',
-          { okLabel: 'Continue', cancelLabel: 'Start New' },
-        );
-        if (!cont) {
-          await apiSend('/api/saves/delete', 'POST', { opponent: 'AI-Pseudo' });
-        }
-      }
-      launchPseudoAiGame();
+      await launchAiGame('AI-Pseudo', 'Pseudo-AI', playPseudoAiBtn, deckId => {
+        // Capture the AI deck now, before the lobby screen is hidden
+        appState.pendingAiDeck = appState.cachedCatalog.find(d => d.id === deckId) ?? null;
+        return { type: 'play-pseudo-ai', deckId };
+      });
     })(); });
 
     // ---- Stop a lingering game ----
