@@ -36,7 +36,6 @@ import { formatSignedNumber } from '../format-helpers.js';
 import { getPlayerIndex } from '../state-utils.js';
 import { isCharacterCard, isFactionCard, isItemCard, isAllyCard, isSiteCard, printedMind } from '../types/cards.js';
 import { CardStatus, Race, Skill } from '../types/common.js';
-import { ZERO_EFFECTIVE_STATS } from '../types/state-cards.js';
 import { Phase } from '../types/state-phases.js';
 import { resolveInstanceId, ownerOf } from '../types/state.js';
 import { resolveDef, getEffectiveSkills, collectCharacterEffects, resolveCheckModifier } from './effects/index.js';
@@ -78,6 +77,7 @@ import { findHuntCandidates, buildHuntCombat } from './hunt.js';
 import { findLongDarkReachCandidates, buildLongDarkReachCombat } from './long-dark-reach.js';
 import { afterAttackPlayTargets, afterAttackCharacterPlayTarget } from './post-attack-play.js';
 import { handlePlayPermanentEvent } from './reducer-events.js';
+import { freshCharacterInPlay } from './state-factories.js';
 
 /**
  * Shared tail of the roll-resolution handlers: mark every unresolved chain
@@ -3933,17 +3933,7 @@ export function applyWizardSearchOnStoreResolution(
   }
 
   // Build the CharacterInPlay entry
-  const newChar: CharacterInPlay = {
-    instanceId: wizardInst.instanceId,
-    definitionId: wizardInst.definitionId,
-    status: CardStatus.Untapped,
-    items: [],
-    allies: [],
-    hazards: [],
-    followers: [],
-    controlledBy: 'general',
-    effectiveStats: ZERO_EFFECTIVE_STATS,
-  };
+  const newChar = freshCharacterInPlay(wizardInst);
 
   // Remove wizard from the source pile and add to characters + company
   const newCharacters = {
@@ -6278,17 +6268,7 @@ export function applyInfluenceRevealPlayOfferResolution(
     // (CoE 10.13, "i.e. a Hobbit may be played in this way") — the character
     // joins the influencer's company wherever that company happens to stand.
     logDetail(`influence-reveal-play (CoE 10.13): ${def.name} joins ${influencerName}'s company under ${controlledBy === 'general' ? 'general influence' : `${cardName(state, player.characters[controlledBy].definitionId, '?')}'s direct influence`} — home-site restrictions waived`);
-    const newChar: CharacterInPlay = {
-      instanceId: revealedInstanceId,
-      definitionId: handCard.definitionId,
-      status: CardStatus.Untapped,
-      items: [],
-      allies: [],
-      hazards: [],
-      followers: [],
-      controlledBy,
-      effectiveStats: ZERO_EFFECTIVE_STATS,
-    };
+    const newChar = freshCharacterInPlay({ instanceId: revealedInstanceId, definitionId: handCard.definitionId }, controlledBy);
     updated = updatePlayer(state, playerIdx, p => {
       const withFollower = controlledBy === 'general'
         ? p.characters
