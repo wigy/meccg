@@ -70,6 +70,7 @@ const BILL_FERNY = 'dm-3' as CardDefinitionId;   // agent, no diplomat, home Bre
 const GERGELI = 'dm-12' as CardDefinitionId;     // diplomat agent, DI 2, home Shrel-Kain / Lake-town / Easterling Camp
 const BILL_THE_PONY = 'tw-198' as CardDefinitionId; // ally, mind 1, playable at Bree / Bag End
 const MINAS_TIRITH_MINION = 'le-391' as CardDefinitionId;
+const MINION_BREE = 'le-356' as CardDefinitionId; // minion "Bree" — Bill Ferny's first home site
 const MINION_LORIEN = 'le-388' as CardDefinitionId;
 
 /** The queued influence attempt, or undefined when none was enqueued. */
@@ -204,6 +205,34 @@ describe('Your Welcome Is Doubtful (dm-104)', () => {
     expect(agent.revealed).toBe(true);
     expect(after.players[HAZARD_PLAYER].hand).toHaveLength(0);
     expect(after.players[HAZARD_PLAYER].discardPile.some(c => c.definitionId === YOUR_WELCOME)).toBe(true);
+  });
+
+  test('revealing a traveled face-down agent returns its earlier stack sites to the site deck (rule 9.04)', () => {
+    // Bill Ferny face-down after moving Bree → Minas Tirith: only the site he
+    // is at stays with him once revealed.
+    const base = baseState({ agentSite: MINAS_TIRITH_MINION });
+    const breeId = mint();
+    const baseAgent = base.players[HAZARD_PLAYER].agents[0];
+    const state: GameState = {
+      ...base,
+      players: [
+        base.players[RESOURCE_PLAYER],
+        {
+          ...base.players[HAZARD_PLAYER],
+          agents: [{
+            ...baseAgent,
+            revealed: false,
+            siteStack: [{ instanceId: breeId, definitionId: MINION_BREE, status: CardStatus.Untapped }, ...baseAgent.siteStack],
+          }],
+        },
+      ] as typeof base.players,
+    };
+    const legolasId = findCharInstanceId(state, RESOURCE_PLAYER, LEGOLAS);
+    const after = playAgainst(state, { targetCharacterId: legolasId });
+    const agent = after.players[HAZARD_PLAYER].agents[0];
+    expect(agent.revealed).toBe(true);
+    expect(agent.siteStack.map(s => s.definitionId)).toEqual([MINAS_TIRITH_MINION]);
+    expect(after.players[HAZARD_PLAYER].siteDeck.some(s => s.instanceId === breeId)).toBe(true);
   });
 
   test('the influence attempt is not an agent action and counts one hazard', () => {

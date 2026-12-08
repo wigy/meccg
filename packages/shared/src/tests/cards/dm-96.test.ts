@@ -67,6 +67,7 @@ const MEN_OF_DORWINION = 'tw-278' as CardDefinitionId; // hero faction @ Shrel-K
 const MEN_OF_ANORIEN = 'tw-277' as CardDefinitionId;   // hero faction @ Minas Tirith, influence 8
 const RANGERS_OF_THE_NORTH = 'tw-311' as CardDefinitionId; // hero faction @ Bree
 const MINAS_TIRITH_MINION = 'le-391' as CardDefinitionId;
+const SHREL_KAIN_MINION = 'le-403' as CardDefinitionId; // minion "Shrel-Kain" — Gergeli's first home site
 const MINION_LORIEN = 'le-388' as CardDefinitionId;
 
 /** The queued influence attempt, or undefined when none was enqueued. */
@@ -204,6 +205,34 @@ describe('Twisted Tales (dm-96)', () => {
     expect(agent.revealed).toBe(true);
     expect(after.players[HAZARD_PLAYER].hand).toHaveLength(0);
     expect(after.players[HAZARD_PLAYER].discardPile.some(c => c.definitionId === TWISTED_TALES)).toBe(true);
+  });
+
+  test('revealing a face-down agent at home binds its home site card from the site deck (rule 9.04)', () => {
+    // Gergeli is face-down with no site card, considered at his first home
+    // site Shrel-Kain; the reveal must declare that site (CoE 2.IV.vii.1).
+    const base = baseState();
+    const shrelKainId = mint();
+    const state: GameState = {
+      ...base,
+      players: [
+        base.players[RESOURCE_PLAYER],
+        { ...base.players[HAZARD_PLAYER], siteDeck: [{ instanceId: shrelKainId, definitionId: SHREL_KAIN_MINION }] },
+      ] as typeof base.players,
+    };
+    const after = play(state);
+    const agent = after.players[HAZARD_PLAYER].agents[0];
+    expect(agent.revealed).toBe(true);
+    expect(agent.siteStack.map(s => s.instanceId)).toEqual([shrelKainId]);
+    expect(after.players[HAZARD_PLAYER].siteDeck.some(s => s.instanceId === shrelKainId)).toBe(false);
+    expect(agent.discardAtEndOfTurn).toBeFalsy();
+  });
+
+  test('revealing a face-down agent with no home site card available dooms it at end of turn (rule 9.04)', () => {
+    const after = play(baseState());
+    const agent = after.players[HAZARD_PLAYER].agents[0];
+    expect(agent.revealed).toBe(true);
+    expect(agent.siteStack).toHaveLength(0);
+    expect(agent.discardAtEndOfTurn).toBe(true);
   });
 
   test('the influence attempt is not an agent action (remainingActions untouched) and counts one hazard', () => {

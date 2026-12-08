@@ -130,10 +130,6 @@ function updateAgent(
   }));
 }
 
-/** Declaring an influence attempt taps the agent and reveals it (rule 10.14). */
-function tapAndReveal(a: AgentInPlay): AgentInPlay {
-  return { ...a, revealed: true, character: { ...a.character, status: CardStatus.Tapped } };
-}
 
 /**
  * Handle `agent-move`: move agent to an adjacent site from its location deck.
@@ -569,17 +565,7 @@ export function handleAgentInfluenceAttempt(
   // with no site card available is flagged discardAtEndOfTurn. The influence
   // action carries no home-site choice, so bind the site the offer located the
   // agent at (agentSiteName).
-  const isFaceDown = !agent.revealed;
-  const homeSiteInstanceId = isFaceDown && agent.siteStack.length === 0 && agentSiteName !== null
-    ? hazardPlayer.siteDeck.find(s => {
-        const d = defById(state, s.definitionId);
-        return d && isSiteCard(d) && d.name === agentSiteName;
-      })?.instanceId
-    : undefined;
-  const revealed = revealAgentForAttack(
-    state, hazardIndex, hazardPlayer, agent, agent.character.instanceId,
-    isFaceDown, null, homeSiteInstanceId, false,
-  );
+  const revealed = revealAgentForInfluence(state, hazardIndex, agent, agentSiteName);
   if ('error' in revealed) return { state, error: revealed.error };
   let newState = revealed;
 
@@ -751,6 +737,36 @@ function revealAgentForAttack(
     ),
     siteDeck: [...p.siteDeck, ...priorStackSites],
   }));
+}
+
+/**
+ * Declaring an influence attempt taps the agent and reveals it (rule 10.14).
+ * A face-down agent's reveal runs the full rule 9.04 bookkeeping via
+ * {@link revealAgentForAttack}: a traveled agent keeps only its top stack
+ * site (prior sites return to the site deck), an at-home agent binds its home
+ * site card from the site deck ("its starting site must be declared",
+ * CoE 2.IV.vii.1), and a reveal with no site card available is flagged
+ * discardAtEndOfTurn. An influence attempt carries no home-site choice, so
+ * bind the site the agent was located at (`agentSiteName`).
+ */
+function revealAgentForInfluence(
+  state: GameState,
+  hazardIndex: number,
+  agent: AgentInPlay,
+  agentSiteName: string | null,
+): GameState | { error: string } {
+  const hazardPlayer = state.players[hazardIndex];
+  const isFaceDown = !agent.revealed;
+  const homeSiteInstanceId = isFaceDown && agent.siteStack.length === 0 && agentSiteName !== null
+    ? hazardPlayer.siteDeck.find(s => {
+        const d = defById(state, s.definitionId);
+        return d && isSiteCard(d) && d.name === agentSiteName;
+      })?.instanceId
+    : undefined;
+  return revealAgentForAttack(
+    state, hazardIndex, hazardPlayer, agent, agent.character.instanceId,
+    isFaceDown, null, homeSiteInstanceId, false,
+  );
 }
 
 export function handleAgentTapAttack(
@@ -1076,7 +1092,9 @@ export function handleAgentTapFactionInfluence(
   const boostModifier = effect.attemptBonus + bankedBoost;
 
   // Tap and reveal the agent, discard the short event, count the hazard.
-  let newState = updateAgent(commitHazardEventPlay(state, mhState, hazardIndex, handCard, def), hazardIndex, agentIdx, tapAndReveal);
+  const revealed = revealAgentForInfluence(commitHazardEventPlay(state, mhState, hazardIndex, handCard, def), hazardIndex, agent, agentSiteName);
+  if ('error' in revealed) return { state, error: revealed.error };
+  let newState = revealed;
   newState = {
     ...newState,
     activeConstraints: newState.activeConstraints.filter(c => !consumedIds.includes(c.id as string)),
@@ -1288,7 +1306,9 @@ export function handleAgentTapMultiInfluence(
   const boostModifier = cardBonus + bankedBoost;
 
   // Tap and reveal the agent, discard the short event, count the hazard.
-  let newState = updateAgent(commitHazardEventPlay(state, mhState, hazardIndex, handCard, def), hazardIndex, agentIdx, tapAndReveal);
+  const revealed = revealAgentForInfluence(commitHazardEventPlay(state, mhState, hazardIndex, handCard, def), hazardIndex, agent, agentSiteName);
+  if ('error' in revealed) return { state, error: revealed.error };
+  let newState = revealed;
   newState = {
     ...newState,
     activeConstraints: newState.activeConstraints.filter(c => !consumedIds.includes(c.id as string)),
@@ -1509,7 +1529,9 @@ export function handleAgentTapOpponentInfluence(
   boostModifier += bankedBoost;
 
   // Tap and reveal the agent, discard the short event, count the hazard.
-  let newState = updateAgent(commitHazardEventPlay(state, mhState, hazardIndex, handCard, def), hazardIndex, agentIdx, tapAndReveal);
+  const revealed = revealAgentForInfluence(commitHazardEventPlay(state, mhState, hazardIndex, handCard, def), hazardIndex, agent, agentSiteName);
+  if ('error' in revealed) return { state, error: revealed.error };
+  let newState = revealed;
   newState = {
     ...newState,
     activeConstraints: newState.activeConstraints.filter(c => !consumedIds.includes(c.id as string)),

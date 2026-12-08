@@ -74,6 +74,7 @@ const MEN_OF_DORWINION = 'tw-278' as CardDefinitionId;    // hero faction @ Shre
 const MEN_OF_ANORIEN = 'tw-277' as CardDefinitionId;      // hero faction @ Minas Tirith, influence 8
 const RANGERS_OF_THE_NORTH = 'tw-311' as CardDefinitionId; // hero faction @ Bree
 const MINAS_TIRITH_MINION = 'le-391' as CardDefinitionId;
+const SHREL_KAIN_MINION = 'le-403' as CardDefinitionId;   // minion "Shrel-Kain" — Gergeli's first home site
 const LORIEN = 'tw-408' as CardDefinitionId;              // hero haven "Lórien" — active company's site
 const AS_LORIEN = 'as-155' as CardDefinitionId;           // minion-aligned site also named "Lórien"
 const MINION_BREE = 'le-356' as CardDefinitionId;         // minion-aligned "Bree" — Lobelia's 2nd home site
@@ -209,6 +210,29 @@ describe('Good Sense Revolts (dm-61)', () => {
       .toBe((state.phaseState as MovementHazardPhaseState).hazardsPlayedThisCompany + 1);
     // Not an agent action.
     expect(agent.remainingActions).toBe(state.players[HAZARD_PLAYER].agents[0].remainingActions);
+  });
+
+  test('revealing a face-down agent at home binds its home site card from the site deck (rule 9.04)', () => {
+    // Gergeli is face-down with no site card, considered at his first home
+    // site Shrel-Kain; the reveal must declare that site (CoE 2.IV.vii.1).
+    const base = baseState({ faction: MEN_OF_DORWINION });
+    const shrelKainId = mint();
+    const state: GameState = {
+      ...base,
+      players: [
+        base.players[RESOURCE_PLAYER],
+        { ...base.players[HAZARD_PLAYER], siteDeck: [{ instanceId: shrelKainId, definitionId: SHREL_KAIN_MINION }] },
+      ] as typeof base.players,
+    };
+    const action = viableActions(state, PLAYER_2, 'play-hazard')
+      .map(p => p.action as PlayHazardAction)
+      .find(a => a.targetFactionInstanceId)!;
+    const after = dispatch(state, action);
+    const agent = after.players[HAZARD_PLAYER].agents[0];
+    expect(agent.revealed).toBe(true);
+    expect(agent.siteStack.map(s => s.instanceId)).toEqual([shrelKainId]);
+    expect(after.players[HAZARD_PLAYER].siteDeck.some(s => s.instanceId === shrelKainId)).toBe(false);
+    expect(agent.discardAtEndOfTurn).toBeFalsy();
   });
 
   // ─── "+4 ... +8 if ... playable at agent's home site" — character target ──
