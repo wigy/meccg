@@ -47,6 +47,7 @@ import { eliminateCharacter } from '../../engine/pending-reducers.js';
 import { sweepPressGang } from '../../engine/press-gang.js';
 
 const PRESS_GANG = 'ba-22' as CardDefinitionId;
+const FELLOWSHIP = 'tw-240' as CardDefinitionId; // company-bound: discarded when a character leaves
 
 // Hero characters (the victims — Press-gang's controller is their opponent).
 const ARAGORN = 'tw-120' as CardDefinitionId;  // hero, 3 character MP, leader-capable
@@ -236,6 +237,22 @@ describe('Press-gang (ba-22)', () => {
     expect(afterSecond.players[RESOURCE_PLAYER].hand.some(c => c.instanceId === aragornId)).toBe(true);
     // Only one negative contribution now (Legolas −2), Aragorn back in hand counts 0.
     expect(afterSecond.players[RESOURCE_PLAYER].marshallingPoints.character).toBe(-LEGOLAS_MP);
+  });
+
+  test('a captured character leaves its company, discarding Fellowship bound to it', () => {
+    // "Off to the side" is outside every company — the capture is a departure,
+    // so Fellowship (tw-240) on the company is discarded like on any other leave.
+    const base = buildOrgWithPressGang([ARAGORN, LEGOLAS]);
+    const companyId = base.players[RESOURCE_PLAYER].companies[0].id;
+    const state = addCardInPlay(base, RESOURCE_PLAYER, FELLOWSHIP, companyId);
+    const legolasId = findCharInstanceId(state, RESOURCE_PLAYER, LEGOLAS);
+
+    const after = dispatch(state, discardAction(state, legolasId));
+
+    expect(pressedConstraint(after, legolasId)).toBeDefined();
+    expect(after.players[RESOURCE_PLAYER].companies[0].characters).not.toContain(legolasId);
+    expect(after.players[RESOURCE_PLAYER].cardsInPlay.some(c => c.definitionId === FELLOWSHIP)).toBe(false);
+    expect(after.players[RESOURCE_PLAYER].discardPile.some(c => c.definitionId === FELLOWSHIP)).toBe(true);
   });
 
   // ─── 6. Host removal releases the held character to its owner's hand ──────────
