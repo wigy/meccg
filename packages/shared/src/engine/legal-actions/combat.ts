@@ -12,7 +12,7 @@
  * 4. body-check: attacking player rolls body check
  */
 
-import type { GameState, PlayerId, EvaluatedAction, CombatState, CardInstanceId, CardDefinitionId } from '../../index.js';
+import type { GameState, PlayerId, EvaluatedAction, CombatState, CardInstanceId, CardDefinitionId, RollTerm } from '../../index.js';
 import type { CancelAttackEffect, FlatteryCancelAttackEffect, RiddlingAttemptEffect, ModifyAttackEffect, OnEventEffect, PlayTargetEffect, CompanyCombatBoostEffect, CombatTapCompanyBoostEffect, ForceOpponentDiscardEffect, TargetCharacterStatModifierEffect } from '../../types/effects.js';
 import type { AllyInPlay, Company } from '../../types/state-cards.js';
 import type { PlayerState } from '../../types/state-player.js';
@@ -43,6 +43,7 @@ import { combatJoinCharacterActions } from './combat-join-character.js';
 import { isScoutResourceDeniedForCompany } from './pending.js';
 import { strikeProwessTerms } from '../strike-prowess.js';
 import { viableAction, passAction } from './evaluated.js';
+import { bodyCheckSubject, characterBodyCheckBasis, creatureBodyCheckTerms } from '../combat-actions.js';
 
 /**
  * Find all allies in a company by iterating over each character's allies array.
@@ -2074,94 +2075,34 @@ function bodyCheckActions(
     : combat.attackingPlayerId;
   if (playerId !== roller) return [];
 
+  // The quoted `need` comes from the very computation the resolver
+  // (`handleBodyCheckRoll`) applies, so display always equals resolution:
+  // the target's effective body plus every roll modifier (wounded, attack,
+  // items, in-play, bearer, opposing CvCC weapon, additional/forced checks).
+  const strike = combat.strikeAssignments[combat.currentStrikeIndex];
   let body: number;
   let targetLabel: string;
+  let terms: RollTerm[];
   if (combat.bodyCheckTarget === 'creature') {
-    // Effective body, not raw: matches the reducer's handleBodyCheckRoll,
-    // which reduces `combat.creatureBody` by the facing character's
-    // enemy-modifier effects (e.g. Wormsbane td-172's "-2 body vs Dragon/Drake")
-    // and other per-strike/constraint modifiers via resolveCreatureBodyForCheck
-    // — without this, the quoted `need` overstates the creature's body and
-    // misleads the player about whether the check will actually defeat it.
-    const strike = combat.strikeAssignments[combat.currentStrikeIndex];
     body = resolveCreatureBodyForCheck(state, combat, strike);
     targetLabel = 'creature';
-  } else if (combat.bodyCheckTarget === 'attacker-character') {
-    // CvCC: roll for the attacking character's body
-    const strike = combat.strikeAssignments[combat.currentStrikeIndex];
-    const atkPlayer = playerById(state, combat.attackingPlayerId);
-    const charData = atkPlayer?.characters[strike?.attackingCharacterId as CardInstanceId];
-    const charDef = charData ? defById(state, charData.definitionId) : undefined;
-    // Effective body, not printed: the reducer's handleBodyCheckRoll checks
-    // against `effectiveStats.body` (item body modifiers, character-stat-modifier
-    // constraints), so the quoted `need` must be computed from the same value.
-    body = charData?.effectiveStats.body ?? 9;
-    targetLabel = charDef?.name ?? 'attacker';
+    terms = creatureBodyCheckTerms(state, combat, strike);
   } else {
-    // The strike target may be a character or an ally (CoE rule 2.V.2.2) —
-    // allies are not in `defPlayer.characters`, they nest under their host
-    // character's `allies` array, so they need their own lookup with their
-    // own body value (allyEffectiveBody), matching resolveStrikeActions and
-    // the reducer's handleBodyCheckRoll. Without this, an ally target fell
-    // through to the generic `?? 9` default instead of its real body.
-    const strike = combat.strikeAssignments[combat.currentStrikeIndex];
-    const defPlayer = playerById(state, combat.defendingPlayerId);
-    const charData = defPlayer?.characters[strike?.characterId];
-    const company = defPlayer ? companyById(defPlayer.companies, combat.companyId) : undefined;
-    const allyMatch = !charData && defPlayer && company
-      ? findAllyInCompany(defPlayer, company.characters, strike?.characterId)
-      : undefined;
-    const charDef = charData ? defById(state, charData.definitionId) : undefined;
-    const allyDef = allyMatch ? defById(state, allyMatch.ally.definitionId) : undefined;
-    // Characters check against `effectiveStats.body` (item body modifiers,
-    // character-stat-modifier constraints) to match the reducer's
-    // handleBodyCheckRoll — the printed value would quote a wrong `need`
-    // whenever a body modifier applies.
-    body = allyMatch
-      ? allyEffectiveBody(state, allyMatch.ally) ?? 9
-      : charData?.effectiveStats.body ?? 9;
-    // Dodge body penalty
-    if (strike?.dodged && strike.dodgeBodyPenalty) {
-      body = body + strike.dodgeBodyPenalty;
+    const side = combat.bodyCheckTarget === 'attacker-character' ? 'attacker' : 'defender';
+    const subject = strike ? bodyCheckSubject(state, combat, strike, side) : 'No current strike';
+    if (typeof subject === 'string') {
+      logDetail(`Body check not offered: ${subject}`);
+      return [];
     }
-    // Modify-strike body penalty (e.g. Risky Blow's -1)
-    if (strike?.strikeBodyPenalty) {
-      body = body + strike.strikeBodyPenalty;
-    }
-    targetLabel = allyDef?.name ?? charDef?.name ?? 'character';
+    const basis = characterBodyCheckBasis(state, combat, strike, subject);
+    body = basis.body;
+    targetLabel = subject.name;
+    terms = basis.terms;
   }
-  // +1 to body check roll if the character was already wounded before this
-  // strike (CoE rule 3.I) — for a defending character via `wasAlreadyWounded`,
-  // for the CvCC attacking character via `attackerWasAlreadyWounded` (both
-  // recorded pre-strike, since the lost strike itself inverts the character).
-  const isWounded = (combat.bodyCheckTarget === 'character' &&
-    combat.strikeAssignments[combat.currentStrikeIndex]?.wasAlreadyWounded === true)
-    || (combat.bodyCheckTarget === 'attacker-character' &&
-      combat.strikeAssignments[combat.currentStrikeIndex]?.attackerWasAlreadyWounded === true);
-  const woundedBonus = isWounded ? 1 : 0;
-  // Attack-level body-check modifier (Traitor tw-105 +1, Cruel Caradhras td-9
-  // +1, ...). The resolver adds it to the roll, so it lowers the roll needed to
-  // eliminate the target by the same amount — the quoted `need` must match, or
-  // the player is told the target is safer than it is.
-  const attackBodyCheckModifier = combat.bodyCheckModifier ?? 0;
-  // Host of Bats (td-31): a queued `wound-additional-body-check` follow-up
-  // roll on this same strike (see `pendingAdditionalBodyChecks` in
-  // combat-actions.ts) — applies exactly like `attackBodyCheckModifier`.
-  const additionalCheckMod = combat.bodyCheckTarget === 'character' ? (combat.pendingAdditionalBodyChecks?.[0] ?? 0) : 0;
-  // Forced-defeat attacks (Sacrifice of Form tw-321 +3, Liquid Fire wh-52 -2):
-  // the reducer's handleBodyCheckRoll adds `forcedDefeatBodyCheckModifier` to
-  // every creature body check the attack produces, so the quoted `need` must
-  // reflect it too — otherwise the player is told the creature is safer (or
-  // more vulnerable) than it really is.
-  const forcedDefeatMod = combat.bodyCheckTarget === 'creature' ? (combat.forcedDefeatBodyCheckModifier ?? 0) : 0;
-  const bcNeed = body + 1 - woundedBonus - attackBodyCheckModifier - additionalCheckMod - forcedDefeatMod;
-  const bcParts = [`${targetLabel} body ${body}`];
-  if (woundedBonus) bcParts.push('+1 wounded');
-  if (attackBodyCheckModifier) bcParts.push(`${formatSignedNumber(attackBodyCheckModifier)} attack`);
-  if (additionalCheckMod) bcParts.push(`${formatSignedNumber(additionalCheckMod)} additional check`);
-  if (forcedDefeatMod) bcParts.push(`${formatSignedNumber(forcedDefeatMod)} forced defeat`);
+  const bcNeed = terms.reduce((need, t) => need - t.value, body + 1);
+  const bcParts = [`${targetLabel} body ${body}`, ...terms.map(t => `${formatSignedNumber(t.value)} ${t.label}`)];
 
-  logDetail(`${roller === combat.attackingPlayerId ? 'Attacker' : 'Defender'} rolls body check vs ${targetLabel} (body ${body}${isWounded ? ', wounded +1' : ''})`);
+  logDetail(`${roller === combat.attackingPlayerId ? 'Attacker' : 'Defender'} rolls body check vs ${targetLabel}: need ${bcNeed}+ (${bcParts.join(', ')})`);
   return [viableAction({
     type: 'body-check-roll',
     player: playerId,

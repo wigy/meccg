@@ -596,6 +596,58 @@ describe('Rule 8.38 — Company vs Company Combat', () => {
     expect(s.players[1].killPile.some(c => c.instanceId === denethorId)).toBe(true);
   });
 
+  test('CvCC: the quoted body-check need includes the opposing weapon, on both sides', () => {
+    // Regression: bodyCheckActions computed `need` from the checked
+    // character's body alone, while the resolver also lowers it by the
+    // opposing character's weapon (Ancient Black Axe as-122: "-1 to strike's
+    // body") — the player was quoted need 7+ for a check that eliminates on 6.
+
+    // Attacking side: Denethor II (body 6) loses to a defending axe-bearer.
+    let s = dispatch(buildCvCCState({
+      siteEntered: true,
+      p1Characters: [DENETHOR],
+      p2Characters: [{ defId: MAUHUR, items: [ANCIENT_BLACK_AXE] }],
+    }), { type: 'pass', player: PLAYER_1 });
+    s = dispatch(s, viableActions(s, PLAYER_1, 'declare-company-attack')[0].action);
+    s = dispatch(s, { type: 'pass', player: PLAYER_2 });
+    s = dispatch(s, viableActions(s, PLAYER_1, 'assign-strike')[0].action);
+    // Attacker 2 + 3 = 5 < Mauhúr's worst case 2 + 9 = 11 — the defender wins.
+    s = dispatch(s, { type: 'resolve-strike', player: PLAYER_1, tapToFight: true, need: 2, explanation: '' });
+    s = { ...s, cheatRollTotal: 2 };
+    s = dispatch(s, { type: 'resolve-strike', player: PLAYER_2, tapToFight: true, need: 2, explanation: '' });
+    expect(s.combat?.bodyCheckTarget).toBe('attacker-character');
+    const attackerCheck = viableActions(s, PLAYER_2, 'body-check-roll');
+    expect(attackerCheck).toHaveLength(1);
+    // Body 6 - 1 (axe) = 5 → need 6+.
+    expect((attackerCheck[0].action as { need: number }).need).toBe(6);
+
+    // Defending side: an attacking axe-bearer defeats Denethor II (body 6).
+    s = dispatch(buildCvCCState({
+      siteEntered: true,
+      p1Alignment: Alignment.Ringwraith,
+      p2Alignment: Alignment.Wizard,
+      p1Characters: [{ defId: MAUHUR, items: [ANCIENT_BLACK_AXE] }],
+      p2Characters: [DENETHOR],
+    }), { type: 'pass', player: PLAYER_1 });
+    s = dispatch(s, viableActions(s, PLAYER_1, 'declare-company-attack')[0].action);
+    s = dispatch(s, { type: 'pass', player: PLAYER_2 });
+    s = dispatch(s, viableActions(s, PLAYER_1, 'assign-strike')[0].action);
+    const defenderId = s.players[1].companies[0].characters[0];
+    // Attacker 12 + 9 = 21 > Denethor II's best case 12 + 3 = 15 — the attacker wins.
+    s = dispatch(s, { type: 'resolve-strike', player: PLAYER_1, tapToFight: true, need: 2, explanation: '' });
+    s = { ...s, cheatRollTotal: 12 };
+    s = dispatch(s, { type: 'resolve-strike', player: PLAYER_2, tapToFight: true, need: 2, explanation: '' });
+    expect(s.combat?.bodyCheckTarget).toBe('character');
+    const defenderCheck = viableActions(s, PLAYER_1, 'body-check-roll');
+    expect(defenderCheck).toHaveLength(1);
+    expect((defenderCheck[0].action as { need: number }).need).toBe(6);
+
+    // The quoted need is the resolution: a roll of 6 eliminates Denethor II.
+    s = { ...s, cheatRollTotal: 6 };
+    s = dispatch(s, defenderCheck[0].action);
+    expect(s.players[1].characters[defenderId]).toBeUndefined();
+  });
+
   test('CvCC: an attacker eliminated before assignment takes its strike with it', () => {
     // Regression (sim seed 116): a two-character company declared an attack
     // (2 strikes), then one attacker was eliminated by its own player's
