@@ -4307,8 +4307,7 @@ export function playResourceShortEventActions(
     // Forced March le-185, Bridge tw-202, Leg It Double Quick le-202) are
     // emitted by the movement/hazard-specific `extraMHPhaseResourceActions`,
     // which enforces the "movement/hazard phase, on a company moving to the
-    // qualifying site" window. Skip them in this generic short-event path
-    // (mirrors the same exclusion in `heroResourceShortEventActions`) so
+    // qualifying site" window. Skip them in this generic short-event path so
     // they aren't offered ungated during the organization or site phase.
     if ((def.effects ?? []).some(e => e.type === 'grant-extra-mh-phase')) continue;
     if (def.eventType !== 'short' && altReshuffle) {
@@ -4327,8 +4326,8 @@ export function playResourceShortEventActions(
     // catch-all loop (or by fillNotPlayable in legal-actions/index.ts).
     // This function only ever runs for the resource player's own turn, so a
     // `crossTurn` window (Sated Beast td-149) never restricts it here — the
-    // `phase` it carries gates only the opponent's-turn offering, handled
-    // separately by `heroResourceShortEventActions`.
+    // `phase` it carries gates only the opponent's-turn offering, which only
+    // the any-phase emitter (`heroResourceShortEventActions`) makes.
     if (playWindow && !playWindow.crossTurn && playWindow.phase !== currentPhase) continue;
     // When play-window declares a site-type restriction (e.g. Lucky Search
     // requires shadow-hold or dark-hold), enforce it against the active
@@ -4590,13 +4589,12 @@ export function playResourceShortEventActions(
       if (combatSupportTypes.has(e.type)) return true;
       if (e.type === 'duplication-limit' && (e as { scope?: string }).scope === 'attack') return true;
       // A turn/company/character-scoped duplication-limit is also a
-      // companion when the card's primary effect is combat-only (mirrors
-      // `heroResourceShortEventActions`'s any-scope handling).
+      // companion when the card's primary effect is combat-only.
       if (hasCombatEffect && e.type === 'duplication-limit') return true;
       if (e.type === 'move' && e.when && !matchesCondition(e.when, { inPlay: inPlayNames })) return true;
       // company-site-phase-do-nothing is a downside companion to a
       // cancel-attack effect (Fifteen Birds in Five Firtrees dm-129), not an
-      // independent non-combat mode — mirrors `heroResourceShortEventActions`.
+      // independent non-combat mode.
       if (hasCombatEffect && e.type === 'company-site-phase-do-nothing') return true;
       return false;
     });
@@ -4607,11 +4605,9 @@ export function playResourceShortEventActions(
 
     // Resource-side `call-council` (e.g. Sudden Call, le-235): the caller
     // must meet endgame conditions (CoE rule 10.2) and must not have already
-    // called. Mirrors the equivalent gate in `heroResourceShortEventActions`
-    // (long-event.ts) — this function is the organization/site-phase sibling
-    // of that one and must apply the same restriction, or a Ringwraith/Balrog
-    // player could end the game via Sudden Call without having exhausted
-    // their play deck or met the marshalling-point threshold.
+    // called. Without this gate a Ringwraith/Balrog player could end the
+    // game via Sudden Call without having exhausted their play deck or met
+    // the marshalling-point threshold.
     const resourceCallCouncil = def.effects?.find(
       (e): e is import('../../index.js').CallCouncilEffect => e.type === 'call-council' && e.lastTurnFor === 'opponent',
     );
