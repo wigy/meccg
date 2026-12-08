@@ -810,7 +810,12 @@ function discardCharacterAfterBodyCheck(
   // Pallando the Soul-keeper (as-17): a character that would be discarded from
   // play is instead *eliminated* — the character card goes to its owner's
   // out-of-play pile. Everything else about the removal is unchanged, so this
-  // only redirects the character card's destination.
+  // only redirects the character card's destination. In CvCC the player
+  // rolling the body check (the attacker) receives the kill points instead
+  // (CRF 22: "If a minion character would be discarded during CvCC due to a
+  // body check and Pallando the Soul-Keeper is in play, the character is
+  // instead eliminated and the player rolling the body check receives kill
+  // points."), mirroring the attacking-character side in handleBodyCheckRoll.
   const elimHost = findEliminateInsteadOfDiscardHost(stateWithRoll, defById(state, charData.definitionId));
 
   const newPlayers = clonePlayers(stateWithRoll);
@@ -824,7 +829,10 @@ function discardCharacterAfterBodyCheck(
   }
   const discardedCharDefId = resolveInstanceId(state, strike.characterId);
   const removedCharCard = { instanceId: strike.characterId, definitionId: discardedCharDefId! };
-  if (elimHost) {
+  if (elimHost && combat.isCvCC) {
+    logDetail(`${cardName(state, discardedCharDefId!)} eliminated instead of discarded in CvCC — kill points to the attacking player`);
+    newPlayers[1 - defPlayerIndex] = { ...newPlayers[1 - defPlayerIndex], killPile: [...newPlayers[1 - defPlayerIndex].killPile, removedCharCard] };
+  } else if (elimHost) {
     newPlayerData.outOfPlayPile = [...newPlayerData.outOfPlayPile, removedCharCard];
   } else {
     newPlayerData.discardPile = [...newPlayerData.discardPile, removedCharCard];

@@ -18,6 +18,9 @@
  *
  * The elimination is *not* a body-check kill, so no kill marshalling points
  * change hands: the effect only redirects a removal that was already happening.
+ * The one exception is a CvCC body check: per CRF 22 "the player rolling the
+ * body check receives kill points", so the combat code sends the character to
+ * that player's kill pile instead of its owner's out-of-play pile.
  *
  * With `discardSelf` the host card is discarded the instant the replacement
  * fires, which is what makes as-17 a one-shot — "the **next** … minion".
