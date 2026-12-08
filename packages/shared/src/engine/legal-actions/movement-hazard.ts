@@ -628,7 +628,16 @@ function revealNewSiteActions(
   const actions: GameAction[] = [];
 
   // --- Special movement (e.g. Gwaihir, Eagle-mounts, Paths of the Dead, named-region-crossing) ---
-  if (company.specialMovement) {
+  // No special movement starts or ends at an Under-deeps site (CoE glossary
+  // "Under-deeps", 2.IV.i.1). A destination planned before the company gained
+  // special movement can still be one, so such a move falls through to the
+  // normal (Under-deeps) movement rules below.
+  const specialTouchesUnderDeeps = (originDef.keywords?.includes('under-deeps') ?? false)
+    || (destDef.keywords?.includes('under-deeps') ?? false);
+  if (company.specialMovement && specialTouchesUnderDeeps) {
+    logDetail(`Special movement (${company.specialMovement}) cannot reach or leave an Under-deeps site (${originDef.name} → ${destDef.name}) — using normal movement rules`);
+  }
+  if (company.specialMovement && !specialTouchesUnderDeeps) {
     logDetail(`Special movement (${company.specialMovement}): ${originDef.name} → ${destDef.name}`);
     actions.push({ type: 'declare-path', player: playerId, movementType: MovementType.Special });
     return actions;
