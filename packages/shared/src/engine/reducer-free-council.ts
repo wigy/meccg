@@ -289,16 +289,14 @@ function resolveCorruptionCheck(
   // may be added during the support window after the check was declared
   // (e.g. the +3 a sage added via When I Know Anything td-166), so they are
   // read at resolution time rather than from the frozen
-  // `pending.corruptionModifier`. Character-targeted ones are consumed unless
-  // `lasting` (Shifter of Hues wh-115); company-scoped ones (Ren the
-  // Ringwraith le-56, gated by their `when` against the checking character)
-  // persist for their scope. Mirror of the generic corruption-check path
-  // (legal-actions/pending.ts), except that player-scoped constraints are
-  // not matched here.
-  const fcModifiers = matchingCheckModifiers(state, 'corruption', {
-    ...corruptionCheckModifierScope(state, state.players[playerIndex], pending.characterId),
-    playerId: undefined,
-  });
+  // `pending.corruptionModifier`. Character- and player-targeted ones (Nenya
+  // tw-291's "any one corruption check … is automatically successful", gated
+  // by the checking character's site) are consumed unless `lasting` (Shifter
+  // of Hues wh-115); company-scoped ones (Ren the Ringwraith le-56, gated by
+  // their `when` against the checking character) persist for their scope.
+  // Mirror of the generic corruption-check path (legal-actions/pending.ts).
+  const fcModifiers = matchingCheckModifiers(state, 'corruption',
+    corruptionCheckModifierScope(state, state.players[playerIndex], pending.characterId));
   const effectModifier = sumCheckModifiers(fcModifiers);
   const consumable = fcModifiers.filter(c => c.target.kind !== 'company');
   const autoPass = consumable.some(c => c.kind.autoPass);

@@ -252,8 +252,8 @@ const MIN_CORRUPTION_ROLL = 2;
  * True when a Free Council corruption check for `characterId` cannot fail
  * whatever the dice show: even the minimum roll of 2, plus `baseModifier`
  * and every active corruption check-modifier constraint that will apply at
- * resolution (one-shot and lasting character-targeted ones, company-wide
- * ones gated by their `when`), beats the character's corruption point
+ * resolution (one-shot and lasting character-targeted ones, company- and
+ * player-wide ones gated by their `when`), beats the character's corruption point
  * total (CoE 7.1). A constraint granting an automatic success also counts.
  *
  * Such a check has no decision in it — no support tap, reactive play or
@@ -270,10 +270,7 @@ export function freeCouncilCheckCannotFail(
   const player = playerById(state, playerId);
   const char = player?.characters[characterId];
   if (!player || !char) return false;
-  const modifiers = matchingCheckModifiers(state, 'corruption', {
-    ...corruptionCheckModifierScope(state, player, characterId),
-    playerId: undefined,
-  });
-  if (modifiers.some(c => c.target.kind === 'character' && c.kind.autoPass)) return true;
+  const modifiers = matchingCheckModifiers(state, 'corruption', corruptionCheckModifierScope(state, player, characterId));
+  if (modifiers.some(c => c.target.kind !== 'company' && c.kind.autoPass)) return true;
   return MIN_CORRUPTION_ROLL + baseModifier + sumCheckModifiers(modifiers) > char.effectiveStats.corruptionPoints;
 }
