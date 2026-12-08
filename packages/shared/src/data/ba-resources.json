@@ -2070,7 +2070,7 @@
         "apply": {
           "type": "sequence",
           "apps": [
-            { "type": "set-character-status", "target": "company", "status": "untapped" },
+            { "type": "set-character-status", "target": "company", "status": "untapped", "when": { "target.status": "tapped" } },
             { "type": "set-character-status", "target": "bearer", "status": "tapped" }
           ]
         }

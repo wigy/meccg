@@ -22,11 +22,11 @@ import type { ReducerResult } from './reducer-utils.js';
 import { formatSignedNumber } from '../format-helpers.js';
 import { shuffle } from '../rng.js';
 import { getPlayerIndex } from '../state-utils.js';
-import { CardStatus, cardStatusFromName } from '../types/common.js';
+import { CardStatus } from '../types/common.js';
 import { Phase } from '../types/state-phases.js';
 import { logDetail } from './legal-actions/log.js';
 import { resolveInstanceId, ownerOf } from '../types/state.js';
-import { gateDeckSearchFetch, characterHasCannotUntapConstraint, roll2d6, diceRollEffect, clonePlayers, companyAttemptSupportBonus, drawCardsExhausting, toCardInstance, removeAttachment, companyKeywordDiscardCandidates, updatePlayer, updateCharacter, findCharacterCompany, specialMovementCompanyFields, getCardEffects, defById, discardCardsInPlayWhere, globalCheckExtraRollSource, roll2d6KeepBetter, playedAfterFactionMpPin, factionContainerHost, buildFactionCheckContext, extendHealingToCompany, isCardNameEffectCanceled, setCompaniesSiteStatus } from './reducer-utils.js';
+import { gateDeckSearchFetch, roll2d6, diceRollEffect, clonePlayers, companyAttemptSupportBonus, drawCardsExhausting, toCardInstance, removeAttachment, companyKeywordDiscardCandidates, updatePlayer, updateCharacter, findCharacterCompany, specialMovementCompanyFields, getCardEffects, defById, discardCardsInPlayWhere, globalCheckExtraRollSource, roll2d6KeepBetter, playedAfterFactionMpPin, factionContainerHost, buildFactionCheckContext, isCardNameEffectCanceled, setCompaniesSiteStatus } from './reducer-utils.js';
 import { isFactionCard } from '../types/cards.js';
 import { enqueueCorruptionCheck, enqueueResolution, addConstraint, removeConstraint } from './pending.js';
 import { revealInstances } from './visibility.js';
@@ -36,7 +36,7 @@ import { factionInfluenceModifier } from './faction-influence-modifier.js';
 import { applyMove as applyMoveLocal } from './reducer-move.js';
 import { applyCost } from './cost-evaluator.js';
 import { noBetterUseHeldCharacter, removeCharacterPressedConstraint } from './no-better-use.js';
-import { hasSkipNextUntap, interceptSkipNextUntap } from './skip-next-untap.js';
+import { applyCharacterStatusChange } from './character-status.js';
 import { buildConstraintKind, parseConstraintScope } from './constraint-kind.js';
 
 /**
@@ -181,98 +181,40 @@ function runGrantApply(
     return { updatedChar: { ...char, items: updatedItems }, effects: [], stateOps: [] };
   }
 
+  // bearer: Cram td-105, Waybread td-165, Jewel of Beleriand as-70, Gandalf,
+  // Strangling Coils' "tap The Balrog". Untapping is not healing, and the
+  // bearer-cannot-untap / skip-next-untap locks apply (shared status rules).
   if (apply.type === 'set-character-status' && apply.target === 'bearer') {
     if (apply.status === undefined) {
       return { error: `set-character-status apply missing status on ${ctx.sourceName}` };
     }
-    const statusEnum = cardStatusFromName(apply.status);
-    // "Untapping effects are not healing effects" (CRF, CoE 2002): every
-    // bearer-untap card (Waybread td-165's two-character mode, Jewel of
-    // Beleriand as-70 "untaps if tapped", Cram, Gandalf) only untaps a tapped
-    // bearer — a wounded bearer stays wounded.
-    if (statusEnum === CardStatus.Untapped && char.status === CardStatus.Inverted) {
-      logDetail(`Grant-action ${ctx.action.actionId}: ${ctx.charName} is wounded — untapping is not healing, no effect`);
-      return { updatedChar: char, effects: [], stateOps: [] };
-    }
-    // bearer-cannot-untap (e.g. Reforging tw-314, stored/unstored hoard items):
-    // a granted-action untap (Jewel of Beleriand as-70's tap-roll-untap-bearer)
-    // must respect the same lock the organization-phase untap sweep honours —
-    // it cannot bypass it just because the untap comes from a different source.
-    // Also covers a borne `bearer-never-untaps` card (Endless Whispers dm-54).
-    if (statusEnum === CardStatus.Untapped && characterHasCannotUntapConstraint(state, char.instanceId)) {
-      logDetail(`Grant-action ${ctx.action.actionId}: ${ctx.charName} is locked by bearer-cannot-untap — untap has no effect`);
-      return { updatedChar: char, effects: [], stateOps: [] };
-    }
-    // skip-next-untap (Fireworks dm-130, Fled into Darkness ba-18): "The next
-    // time the sage would otherwise become untapped make him tapped instead
-    // and discard this card." A granted-action untap (Cram td-105's
-    // untap-bearer) is such an untap — the character stays tapped and the
-    // constraint's source card is discarded.
-    if (statusEnum === CardStatus.Untapped && char.status === CardStatus.Tapped && hasSkipNextUntap(state, char.instanceId)) {
-      logDetail(`Grant-action ${ctx.action.actionId}: ${ctx.charName} has skip-next-untap — stays tapped instead`);
-      return { updatedChar: char, effects: [], stateOps: [s => interceptSkipNextUntap(s, char.instanceId).state] };
-    }
-    logDetail(`Grant-action ${ctx.action.actionId}: ${ctx.charName} → status ${apply.status}`);
-    return { updatedChar: { ...char, status: statusEnum }, effects: [], stateOps: [] };
+    const status = apply.status;
+    const label = `Grant-action ${ctx.action.actionId} (${ctx.charName})`;
+    return { updatedChar: char, effects: [], stateOps: [s => applyCharacterStatusChange(s, char.instanceId, status, { label })] };
   }
 
+  // target-character: a character in the bearer's company chosen by the
+  // action (Healing Herbs tw-255, Athelas tw-195, Foul-smelling Paste le-310,
+  // The Arkenstone tw-341, Waybread td-165). These heal: the grant's target
+  // scope picks a wounded character for a heal mode, a tapped one otherwise.
   if (apply.type === 'set-character-status' && apply.target === 'target-character') {
     if (apply.status === undefined) {
       return { error: `set-character-status apply missing status on ${ctx.sourceName}` };
     }
+    const status = apply.status;
     const targetCardId = ctx.action.targetCardId;
     if (!targetCardId) {
       return { error: `set-character-status target-character: action has no targetCardId on ${ctx.sourceName}` };
     }
-    const bearerPlayer = newPlayers[ctx.playerIndex];
-    const company = findCharacterCompany(bearerPlayer.companies, ctx.action.characterId);
+    const company = findCharacterCompany(newPlayers[ctx.playerIndex].companies, ctx.action.characterId);
     if (!company) {
       return { error: `${ctx.charName} is not in any company` };
     }
     if (!company.characters.includes(targetCardId)) {
       return { error: `set-character-status target-character: target ${targetCardId as string} not in ${ctx.charName}'s company` };
     }
-    const targetChar = bearerPlayer.characters[targetCardId];
-    if (!targetChar) {
-      return { error: `set-character-status target-character: target ${targetCardId as string} not found` };
-    }
-    let statusEnum = cardStatusFromName(apply.status);
-    const targetDef = defById(state, targetChar.definitionId);
-    const targetName = targetDef?.name ?? '?';
-    // bearer-cannot-untap (Vein of Arda dm-162 etc.): Healing Herbs' untap
-    // cannot bypass the lock; a heal still makes the character well but
-    // leaves him tapped.
-    if (statusEnum === CardStatus.Untapped && characterHasCannotUntapConstraint(state, targetCardId)) {
-      if (targetChar.status !== CardStatus.Inverted) {
-        return { error: `${targetName} cannot untap while a bearer-cannot-untap constraint is active` };
-      }
-      logDetail(`Grant-action ${ctx.action.actionId}: ${targetName} is locked by bearer-cannot-untap — healed to tapped`);
-      statusEnum = CardStatus.Tapped;
-    }
-    // skip-next-untap (Fireworks dm-130): a tapped target that would untap
-    // stays tapped instead and the constraint's source card is discarded.
-    if (statusEnum === CardStatus.Untapped && targetChar.status === CardStatus.Tapped && hasSkipNextUntap(state, targetCardId)) {
-      logDetail(`Grant-action ${ctx.action.actionId}: ${targetName} has skip-next-untap — stays tapped instead`);
-      return { updatedChar: char, effects: [], stateOps: [s => interceptSkipNextUntap(s, targetCardId).state] };
-    }
-    logDetail(`Grant-action ${ctx.action.actionId}: ${targetName} → status ${apply.status}`);
-    const isHeal = targetChar.status === CardStatus.Inverted && statusEnum !== CardStatus.Inverted;
-    newPlayers[ctx.playerIndex] = {
-      ...bearerPlayer,
-      characters: {
-        ...bearerPlayer.characters,
-        [targetCardId as string]: { ...targetChar, status: statusEnum },
-      },
-    };
-    const updatedChar = targetCardId === ctx.action.characterId
-      ? { ...char, status: statusEnum }
-      : char;
-    // healing-affects-all (Ioreth td-93 / site-rule): a heal (wounded → well)
-    // targeting one company member extends to every other wounded member.
-    const stateOps: Array<(s: GameState) => GameState> = isHeal
-      ? [s => extendHealingToCompany(s, ctx.playerIndex, targetCardId, statusEnum)]
-      : [];
-    return { updatedChar, effects: [], stateOps };
+    const label = `Grant-action ${ctx.action.actionId}`;
+    return { updatedChar: char, effects: [], stateOps: [s => applyCharacterStatusChange(s, targetCardId, status, { label, heal: true })] };
   }
 
   // target-instance: apply a status change to any character in any company/player
@@ -281,57 +223,39 @@ function runGrantApply(
     if (apply.status === undefined) {
       return { error: `set-character-status apply missing status on ${ctx.sourceName}` };
     }
+    const status = apply.status;
     const targetCardId = ctx.action.targetCardId;
     if (!targetCardId) {
       return { error: `set-character-status target-instance: action has no targetCardId on ${ctx.sourceName}` };
     }
-    const statusEnum = cardStatusFromName(apply.status);
-    // Find the target across all players
-    for (let pi = 0; pi < newPlayers.length; pi++) {
-      const p = newPlayers[pi];
-      const targetChar = p.characters[targetCardId];
-      if (!targetChar) continue;
-      const targetDef = defById(state, targetChar.definitionId);
-      const targetName = targetDef?.name ?? '?';
-      logDetail(`Grant-action ${ctx.action.actionId}: ${targetName} (player ${p.id as string}) → status ${apply.status}`);
-      newPlayers[pi] = {
-        ...p,
-        characters: {
-          ...p.characters,
-          [targetCardId as string]: { ...targetChar, status: statusEnum },
-        },
-      };
-      const updatedChar2 = targetCardId === ctx.action.characterId
-        ? { ...char, status: statusEnum }
-        : char;
-      return { updatedChar: updatedChar2, effects: [], stateOps: [] };
+    if (!newPlayers.some(p => (targetCardId as string) in p.characters)) {
+      return { error: `set-character-status target-instance: target ${targetCardId as string} not found` };
     }
-    return { error: `set-character-status target-instance: target ${targetCardId as string} not found` };
+    const label = `Grant-action ${ctx.action.actionId}`;
+    return { updatedChar: char, effects: [], stateOps: [s => applyCharacterStatusChange(s, targetCardId, status, { label })] };
   }
 
   // company: set the given status on every character in the bearer's company
   // (Strangling Coils ba-76: "untap all tapped characters in The Balrog's
-  // company"). Untapping is idempotent for already-untapped members.
+  // company"; Herb-lore dm-136 heals the wounded and untaps the tapped).
+  // Each member goes through the shared status rules, so locked members
+  // (bearer-cannot-untap, skip-next-untap) stay tapped.
   if (apply.type === 'set-character-status' && apply.target === 'company') {
     if (apply.status === undefined) {
       return { error: `set-character-status apply missing status on ${ctx.sourceName}` };
     }
-    const bearerPlayer = newPlayers[ctx.playerIndex];
-    const company = findCharacterCompany(bearerPlayer.companies, ctx.action.characterId);
+    const status = apply.status;
+    const company = findCharacterCompany(newPlayers[ctx.playerIndex].companies, ctx.action.characterId);
     if (!company) {
       return { error: `${ctx.charName} is not in any company` };
     }
-    const statusEnum = cardStatusFromName(apply.status);
-    logDetail(`Grant-action ${ctx.action.actionId}: setting all ${company.characters.length} character(s) in company ${company.id as string} → status ${apply.status}`);
-    const updatedChars = { ...bearerPlayer.characters };
-    for (const memberId of company.characters) {
-      const member = updatedChars[memberId];
-      if (!member) continue;
-      updatedChars[memberId] = { ...member, status: statusEnum };
-    }
-    newPlayers[ctx.playerIndex] = { ...bearerPlayer, characters: updatedChars };
-    const updatedChar = updatedChars[ctx.action.characterId] ?? char;
-    return { updatedChar, effects: [], stateOps: [] };
+    logDetail(`Grant-action ${ctx.action.actionId}: setting all ${company.characters.length} character(s) in company ${company.id as string} → status ${status}`);
+    const opts = { label: `Grant-action ${ctx.action.actionId}`, heal: true, ...(apply.when ? { when: apply.when } : {}) };
+    return {
+      updatedChar: char,
+      effects: [],
+      stateOps: company.characters.map(memberId => (s: GameState) => applyCharacterStatusChange(s, memberId, status, opts)),
+    };
   }
 
   if (apply.type === 'increment-company-extra-region-distance') {

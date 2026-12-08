@@ -25,7 +25,7 @@ import { getPlayerIndex, isMinionOrBalrog, companyContainsBalrogAvatar } from '.
 import { isSiteCard, isAvatarCharacter, isAllyCard, isCharacterCard, isFactionCard, isItemCard, printedMind } from '../types/cards.js';
 import { placeCardSetAside } from './set-aside.js';
 import { ownerOf } from '../types/state.js';
-import { CardStatus, cardStatusFromName, SiteType, Race, RegionType } from '../types/common.js';
+import { CardStatus, SiteType, Race, RegionType } from '../types/common.js';
 import { resolveInstanceId } from '../types/state.js';
 import { formatSignedNumber } from '../format-helpers.js';
 import { logHeading, logDetail } from './legal-actions/log.js';
@@ -44,7 +44,7 @@ import { eligibleCompanyDiscardItems, tapOneCharacterCandidates } from './legal-
 import { findCreatureKeyingMatches } from './legal-actions/movement-hazard.js';
 import { Phase } from '../types/state-phases.js';
 import { currentHazardLimit } from './hazard-limit.js';
-import { roll2d6, diceRollEffect, rollDiceForPlayer, makeCombatState, resolveAttackerChoosesDefenders, resolveDefenderFreeStrikeAssignment, isCovertCompany, companyById, companySubphaseScope, countSpawnCardsInPlay, defById, discardCardsInPlayWhere, drawCardsExhausting, findById, findCharacterCompany, findDuplicationLimitEffect, findPlayerAvatar, gateDeckSearchFetch, getCardEffects, getOnEventEffects, hazardPlayer, activeCompany, isCardNameEffectCanceled, isCardNameInPlayOrCharacters, isCardPlayableAtSiteDef, isHavenForPlayer, matchesDefinition, playerById, purgeCompanyAlliesAndFollowers, regionTypeCounts, removeAttachment, removeById, removeSpentEventFromGame, sweepAutoDiscardResourceEvents, toCardInstance, updateCharacter, updatePlayer, wrongActionType, effectiveGeneralInfluence, buildTargetCompanyConditionContext, stageCardsHeld, deriveFacedRaces, applyTapSiteOnPlayFlag, raceForCardTextFilter, extendHealingToCompany, hasCardEffect, findCardEffect , inPlayEffects, enqueueCorruptionChecksAllInPlay } from './reducer-utils.js';
+import { roll2d6, diceRollEffect, rollDiceForPlayer, makeCombatState, resolveAttackerChoosesDefenders, resolveDefenderFreeStrikeAssignment, isCovertCompany, companyById, companySubphaseScope, countSpawnCardsInPlay, defById, discardCardsInPlayWhere, drawCardsExhausting, findById, findCharacterCompany, findDuplicationLimitEffect, findPlayerAvatar, gateDeckSearchFetch, getCardEffects, getOnEventEffects, hazardPlayer, activeCompany, isCardNameEffectCanceled, isCardNameInPlayOrCharacters, isCardPlayableAtSiteDef, isHavenForPlayer, matchesDefinition, playerById, purgeCompanyAlliesAndFollowers, regionTypeCounts, removeAttachment, removeById, removeSpentEventFromGame, sweepAutoDiscardResourceEvents, toCardInstance, updateCharacter, updatePlayer, wrongActionType, effectiveGeneralInfluence, buildTargetCompanyConditionContext, stageCardsHeld, deriveFacedRaces, applyTapSiteOnPlayFlag, raceForCardTextFilter, hasCardEffect, findCardEffect , inPlayEffects, enqueueCorruptionChecksAllInPlay } from './reducer-utils.js';
 import { normalAttackOverride } from './normal-attack-override.js';
 import { evaluateExpr } from './effects/expression-eval.js';
 import { applyEffect, buildChainApplyContext, shouldFireOnChainResolution } from './apply-dispatcher.js';
@@ -53,7 +53,7 @@ import { applyCost } from './cost-evaluator.js';
 import { isDetainmentAttack, defenderAlignmentLabel } from './detainment.js';
 import { isReduceAttacksToOneInPlay, getActiveAutoAttacks, installPendingAttackModifier, duplicatePendingAttackModifier } from './manifestations.js';
 import { resolveWinConditionRoll } from './reducer-win-conditions.js';
-import { interceptSkipNextUntap } from './skip-next-untap.js';
+import { applyCharacterStatusChange } from './character-status.js';
 import { revealInstances } from './visibility.js';
 import { findRevealAndAttackEffect, kickoffGreatHunt } from './great-hunt.js';
 import { endAhuntAttackIfSourceLeftPlay } from './combat-cancel.js';
@@ -1335,30 +1335,9 @@ function applyShortEventSelfEntersPlaySetStatus(state: GameState, entry: ChainEn
   let newState = state;
   for (const onEvent of onEvents) {
     if (onEvent.apply.type !== 'set-character-status' || !onEvent.apply.status) continue;
-    for (let pi = 0; pi < newState.players.length; pi++) {
-      const charInPlay = newState.players[pi].characters[targetCharId];
-      if (!charInPlay) continue;
-      const newStatus = cardStatusFromName(onEvent.apply.status);
-      // Per the glossary, "untap" requires the target be tapped (not wounded
-      // or already untapped) and "tap" requires the target be untapped (not
-      // wounded or already tapped); "wound" always applies regardless of
-      // current status. Hundreds of Butterflies (dm-142) untapping a wounded
-      // character must be a no-op, not silently clear the wound.
-      if (newStatus === CardStatus.Untapped && charInPlay.status !== CardStatus.Tapped) {
-        logDetail(`"${cardName}": set-character-status — untap requires a tapped target (${targetCharId as string} is ${charInPlay.status}) — no effect`);
-        break;
-      }
-      if (newStatus === CardStatus.Tapped && charInPlay.status !== CardStatus.Untapped) {
-        logDetail(`"${cardName}": set-character-status — tap requires an untapped target (${targetCharId as string} is ${charInPlay.status}) — no effect`);
-        break;
-      }
-      logDetail(`"${cardName}" resolved — set-character-status: ${targetCharId as string} → ${onEvent.apply.status}`);
-      newState = updatePlayer(newState, pi, p => ({
-        ...p,
-        characters: { ...p.characters, [targetCharId as string]: { ...charInPlay, status: newStatus } },
-      }));
-      break;
-    }
+    // Untap/tap only change a tapped/untapped target — Hundreds of Butterflies
+    // (dm-142) untapping a wounded character is a no-op, not a heal.
+    newState = applyCharacterStatusChange(newState, targetCharId, onEvent.apply.status, { label: `"${cardName}"` });
   }
   // The card rode the chain entry from hand (see handlePlayResourceShortEvent)
   // rather than being pre-discarded at play time — dispose it now that it
@@ -3302,48 +3281,20 @@ function resolvePermanentEvent(
         // Enqueuing a resolution here would collapse the legal-action menu to
         // "pair or pass" and prevent the player from organizing at all.
         logDetail(`"${def?.name ?? card.definitionId as string}" entered play — resource-play offer available as an organization action`);
-      } else if (effect.apply.type === 'heal-target-character') {
-        // Set the target character's status from wounded (Inverted) to Tapped.
-        if (targetCharId) {
-          for (let pi = 0; pi < 2; pi++) {
-            const charInPlay = newState.players[pi].characters[targetCharId];
-            if (!charInPlay) continue;
-            if (charInPlay.status === CardStatus.Inverted) {
-              logDetail(`"${def?.name ?? '?'}" heal-target-character: healing ${targetCharId as string} (wounded → tapped)`);
-              newState = updatePlayer(newState, pi, p => ({
-                ...p,
-                characters: { ...p.characters, [targetCharId as string]: { ...charInPlay, status: CardStatus.Tapped } },
-              }));
-            } else {
-              logDetail(`"${def?.name ?? '?'}" heal-target-character: ${targetCharId as string} not wounded — no effect`);
-            }
-            break;
-          }
-        } else {
-          logDetail(`"${def?.name ?? '?'}" heal-target-character: no target character — fizzle`);
-        }
       } else if (effect.apply.type === 'set-character-status' && effect.apply.status) {
-        // A permanent event attached to a character (e.g. Herb-lore dm-136:
-        // "If untapped, tap Radagast afterwards") may set its own bearer's
-        // status on entering play. `target` absent/"bearer"/"target-character"
+        // A permanent event attached to a character may set its own bearer's
+        // status on entering play: Herb-lore dm-136 "If untapped, tap
+        // Radagast afterwards" (`when` target.status untapped), Well-preserved
+        // as-108 "Wounded character becomes untapped" (`when` target.status
+        // inverted — a heal). `target` absent/"bearer"/"target-character"
         // all resolve to the character the event was just attached to.
         const statusTarget = effect.apply.target;
         if (targetCharId && (!statusTarget || statusTarget === 'bearer' || statusTarget === 'target-character')) {
-          for (let pi = 0; pi < 2; pi++) {
-            const charInPlay = newState.players[pi].characters[targetCharId];
-            if (!charInPlay) continue;
-            if (effect.apply.when && !matchesCondition(effect.apply.when, { target: { status: charInPlay.status as string } })) {
-              logDetail(`"${def?.name ?? '?'}" set-character-status: when-condition not met on ${targetCharId as string} (status ${charInPlay.status})`);
-              break;
-            }
-            const newStatus = cardStatusFromName(effect.apply.status);
-            logDetail(`"${def?.name ?? '?'}" set-character-status: ${targetCharId as string} → ${effect.apply.status}`);
-            newState = updatePlayer(newState, pi, p => ({
-              ...p,
-              characters: { ...p.characters, [targetCharId as string]: { ...charInPlay, status: newStatus } },
-            }));
-            break;
-          }
+          newState = applyCharacterStatusChange(newState, targetCharId, effect.apply.status, {
+            label: `"${def?.name ?? '?'}" set-character-status`,
+            heal: true,
+            ...(effect.apply.when ? { when: effect.apply.when } : {}),
+          });
         } else if (!targetCharId) {
           logDetail(`"${def?.name ?? '?'}" set-character-status: no target character — fizzle`);
         }
@@ -6918,40 +6869,11 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
         // Angband Revisited ba-49) route through the chain (see
         // handlePlayResourceShortEvent) so the opponent can respond before
         // the status change resolves. Apply the status change now that the
-        // entry resolved un-negated, then dispose the spent event card to
-        // the declaring player's discard pile — it rode the chain entry from
+        // entry resolved un-negated — the option's `when` already picked a
+        // wounded target for a heal — then dispose the spent event card to
+        // the declaring player's discard pile: it rode the chain entry from
         // their hand.
-        const statusEnum = cardStatusFromName(apply.status);
-        const charPlayerIdx = current.players.findIndex(p => targetCharId as string in p.characters);
-        if (charPlayerIdx >= 0) {
-          const targetChar = current.players[charPlayerIdx].characters[targetCharId];
-          const isHeal = targetChar.status === CardStatus.Inverted && statusEnum !== CardStatus.Inverted;
-          // Fireworks (dm-130) / Fled into Darkness (ba-18): "the next time
-          // the character would otherwise become untapped, make him tapped
-          // instead and discard this card." That one-shot constraint must
-          // intercept ANY untap attempt on the character, not just the
-          // untap-phase sweep — a resource short event like And Forth He
-          // Hastened (td-98) untapping the character directly must honor it
-          // too, or the constraint silently leaks the character untapped
-          // without ever discarding its source card.
-          const isUntapAttempt = statusEnum === CardStatus.Untapped && targetChar.status !== CardStatus.Untapped;
-          const skipResult = isUntapAttempt ? interceptSkipNextUntap(current, targetCharId) : { state: current, intercepted: false };
-          current = skipResult.state;
-          if (skipResult.intercepted) {
-            logDetail(`${cardNm} option "${opt.id}": skip-next-untap active on ${targetCharId as string} — stays tapped instead of untapping, constraint's source card discarded`);
-          } else {
-            logDetail(`${cardNm} option "${opt.id}": set ${targetCharId as string} status → ${apply.status}`);
-            current = updatePlayer(current, charPlayerIdx, p =>
-              updateCharacter(p, targetCharId as string, c => ({ ...c, status: statusEnum })));
-
-            // healing-affects-all — if this was a heal (wounded → well), extend
-            // the healing to all other wounded characters in the same company
-            // (Ioreth's play-flag or a site-rule like Rhosgobel/Old Forest).
-            if (isHeal) {
-              current = extendHealingToCompany(current, charPlayerIdx, targetCharId, statusEnum);
-            }
-          }
-        }
+        current = applyCharacterStatusChange(current, targetCharId, apply.status, { label: `${cardNm} option "${opt.id}"`, heal: true });
         current = discardSpentChainCard(current, entry, cardNm);
       }
     }

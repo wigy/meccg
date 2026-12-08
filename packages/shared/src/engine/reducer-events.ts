@@ -11,7 +11,7 @@ import type { ResolutionId } from '../types/pending.js';
 import { buildConstraintKind, parseConstraintScope } from './constraint-kind.js';
 import { enterMovementHazardPhase } from './mh-phase-state.js';
 import { getPlayerIndex } from '../state-utils.js';
-import { CardStatus, cardStatusFromName, Race, type CardDefinitionId } from '../types/common.js';
+import { CardStatus, Race, type CardDefinitionId } from '../types/common.js';
 import { Phase } from '../types/state-phases.js';
 import { logDetail, logHeading } from './legal-actions/log.js';
 import { recordAttackChanges } from './attack-log.js';
@@ -22,6 +22,7 @@ import { ownerOf, resolveInstanceId } from '../types/state.js';
 import { resolveDef, getEffectiveSkills, buildBearerContext, collectCharacterEffects } from './effects/index.js';
 import { revealInstances } from './visibility.js';
 import type { ReducerResult } from './reducer-utils.js';
+import { applyCharacterStatusChange } from './character-status.js';
 import { discardEventCard, makeCombatState, clearPlannedMovement, companyById, deckSearchCancellerFor, companySiteName, companySiteRegion, companySubphaseScope, defById, diceRollEffect, discardOrRecyclePlayedEvent, factionPlayableSiteRegions, findAttachment, findById, findCharacterCompany, specialMovementCompanyFields, findDuplicationLimitEffect, gateDeckSearchFetch, getCardEffects, getOnEventEffects, influenceRegionPenalty, isCovertCompany, matchesDefinition, playedAfterFactionMpPin, factionContainerHost, collectFactionInfluenceRestriction, influenceModificationsNullified, removeAttachment, removeById, roll2d6, rollDiceForPlayer, toCardInstance, updateCharacter, updatePlayer, wrongActionType, applyTapSiteOnPlayFlag, attackSourceCreatureInstanceId, findCardEffect, hasCardEffect, setCompaniesSiteStatus } from './reducer-utils.js';
 import { flagCouncilCall } from './reducer-end-of-turn.js';
 import { addRemovalProtection } from './removal-protection.js';
@@ -372,20 +373,15 @@ function resolveShortEventRollUntap(
   logDetail(`${def.name}: ${player.name} rolls ${roll.die1} + ${roll.die2} = ${total} vs threshold ${apply.threshold} — ${success ? 'success' : 'failure'} (untap ${targetName})`);
   const rollEffect = diceRollEffect(player.name, roll, `${def.name}: untap ${targetName}`);
 
-  let newCharacters = player.characters;
   const branch = success ? apply.onSuccess : apply.onFailure;
-  if (branch && branch.type === 'set-character-status' && branch.status !== undefined) {
-    const statusEnum = cardStatusFromName(branch.status);
-    logDetail(`${def.name}: ${targetName} → status ${branch.status}`);
-    newCharacters = { ...newCharacters, [targetId as string]: { ...targetChar, status: statusEnum } };
-  }
-
-  const finalState = updatePlayer({ ...state, rng, cheatRollTotal }, playerIndex, p => ({
+  let finalState = updatePlayer({ ...state, rng, cheatRollTotal }, playerIndex, p => ({
     ...p,
     hand: newHand,
-    characters: newCharacters,
     discardPile: [...p.discardPile, handCard],
   }));
+  if (branch && branch.type === 'set-character-status' && branch.status !== undefined) {
+    finalState = applyCharacterStatusChange(finalState, targetId, branch.status, { label: def.name });
+  }
   return { state: finalState, effects: [rollEffect] };
 }
 
@@ -2955,78 +2951,33 @@ function applyShortEventOnEntersPlay(
       continue;
     }
 
-    // set-character-status (target: "company"): untap every tapped, unwounded
-    // character in the played-on character's company (Narya tw-290: "Immediately
-    // untap all unwounded characters in Gandalf's company"). Reuses the same
-    // tapped-only gate as the single-character branch below, so wounded
-    // (Inverted) and already-Untapped members are left untouched.
-    if (onEvent.apply.type === 'set-character-status' && onEvent.apply.target === 'company') {
-      const characterId = action.type === 'play-short-event' ? action.targetCharacterId : undefined;
-      if (!characterId) {
-        logDetail(`"${def.name}": set-character-status(company) — no target character — fizzle`);
-        continue;
-      }
-      const company = findCharacterCompany(state.players[playerIndex].companies, characterId);
-      if (!company) {
-        logDetail(`"${def.name}": set-character-status(company) — target character not in a company — fizzle`);
-        continue;
-      }
-      const nextStatus = onEvent.apply.status;
-      const statusEnum = nextStatus === undefined ? CardStatus.Inverted : cardStatusFromName(nextStatus);
-      logDetail(`"${def.name}" played — untapping unwounded members of company ${company.id as string}`);
-      state = updatePlayer(state, playerIndex, p => {
-        const characters = { ...p.characters };
-        for (const memberId of company.characters) {
-          const member = characters[memberId];
-          if (!member) continue;
-          if (statusEnum === CardStatus.Untapped && member.status !== CardStatus.Tapped) {
-            continue;
-          }
-          if (statusEnum === CardStatus.Tapped && member.status !== CardStatus.Untapped) {
-            continue;
-          }
-          characters[memberId] = { ...member, status: statusEnum };
-        }
-        return { ...p, characters };
-      });
-      continue;
-    }
-
-    // set-character-status: untap/tap/wound the target character (e.g. Hundreds of Butterflies).
+    // set-character-status on the played-on character (The Sun Unveiled
+    // as-56: "if tapped, untap him") or, with target "company", on every
+    // member of his company (Narya tw-290: "Immediately untap all unwounded
+    // characters in Gandalf's company"). Untapping never heals a wounded
+    // character and respects untap locks (applyCharacterStatusChange). A
+    // missing status keeps the historical default: wound the target.
     if (onEvent.apply.type === 'set-character-status') {
       const characterId = action.type === 'play-short-event' ? action.targetCharacterId : undefined;
-      if (!characterId) {
+      if (!characterId || !state.players[playerIndex].characters[characterId]) {
         logDetail(`"${def.name}": set-character-status — no target character — fizzle`);
         continue;
       }
-      const targetChar = state.players[playerIndex].characters[characterId];
-      if (!targetChar) {
-        logDetail(`"${def.name}": set-character-status — target character not found — fizzle`);
+      const status = onEvent.apply.status ?? 'inverted';
+      const label = `"${def.name}"`;
+      if (onEvent.apply.target === 'company') {
+        const company = findCharacterCompany(state.players[playerIndex].companies, characterId);
+        if (!company) {
+          logDetail(`"${def.name}": set-character-status(company) — target character not in a company — fizzle`);
+          continue;
+        }
+        logDetail(`"${def.name}" played — set-character-status ${status} on members of company ${company.id as string}`);
+        for (const memberId of company.characters) {
+          state = applyCharacterStatusChange(state, memberId, status, { label });
+        }
         continue;
       }
-      const nextStatus = onEvent.apply.status;
-      // Preserve the historical default: a set-character-status apply with no
-      // declared status inverts (wounds) the target here.
-      const statusEnum = nextStatus === undefined ? CardStatus.Inverted : cardStatusFromName(nextStatus);
-      // Per the glossary, "untap" requires the target be tapped (not wounded
-      // or already untapped) and "tap" requires the target be untapped (not
-      // wounded or already tapped); "wound" always applies regardless of
-      // current status. Hundreds of Butterflies (dm-142) untapping a wounded
-      // Gildor Inglorion is exactly this: an untap attempt on an Inverted
-      // (wounded) character must be a no-op, not silently clear the wound.
-      if (statusEnum === CardStatus.Untapped && targetChar.status !== CardStatus.Tapped) {
-        logDetail(`"${def.name}": set-character-status — untap requires a tapped target (${characterId as string} is ${targetChar.status}) — no effect`);
-        continue;
-      }
-      if (statusEnum === CardStatus.Tapped && targetChar.status !== CardStatus.Untapped) {
-        logDetail(`"${def.name}": set-character-status — tap requires an untapped target (${characterId as string} is ${targetChar.status}) — no effect`);
-        continue;
-      }
-      logDetail(`"${def.name}" played — set ${characterId as string} status → ${nextStatus ?? 'unknown'}`);
-      state = updatePlayer(state, playerIndex, p => ({
-        ...p,
-        characters: { ...p.characters, [characterId as string]: { ...targetChar, status: statusEnum } },
-      }));
+      state = applyCharacterStatusChange(state, characterId, status, { label });
       continue;
     }
 

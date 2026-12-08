@@ -24,12 +24,13 @@ import {
   CardStatus,
   companyIdAt, dispatch, expectCharStatus, expectInDiscardPile,
   RESOURCE_PLAYER, HAZARD_PLAYER,
-  resolveChain, findHandCardId, viableActionsForHandCard, firstAction,
+  resolveChain, findHandCardId, viableActionsForHandCard, firstAction, lockCharacterUntap,
 } from '../test-helpers.js';
 import type { PlayShortEventAction } from '../../index.js';
 import type { CardDefinitionId } from '../../index.js';
 
 const HUNDREDS_OF_BUTTERFLIES = 'dm-142' as CardDefinitionId;
+const REFORGING = 'tw-314' as CardDefinitionId; // "may not untap until this card is stored"
 
 describe('Hundreds of Butterflies (dm-142)', () => {
   beforeEach(() => resetMint());
@@ -176,6 +177,25 @@ describe('Hundreds of Butterflies (dm-142)', () => {
     const after = resolveChain(dispatch(state, playActions[0].action));
 
     expectCharStatus(after, RESOURCE_PLAYER, ARAGORN, CardStatus.Untapped);
+  });
+
+  test('a character whose untap is locked (Reforging) stays tapped', () => {
+    const base = lockCharacterUntap(buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.MovementHazard,
+      recompute: true,
+      players: [
+        { id: PLAYER_1, companies: [{ site: MORIA, characters: [{ defId: ARAGORN, status: CardStatus.Tapped }] }], hand: [HUNDREDS_OF_BUTTERFLIES], siteDeck: [MINAS_TIRITH] },
+        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand: [], siteDeck: [RIVENDELL] },
+      ],
+    }), RESOURCE_PLAYER, ARAGORN, REFORGING);
+    const state = { ...base, phaseState: makeMHState({ activeCompanyIndex: 0, destinationSiteName: 'Minas Tirith', siteRevealed: true }) };
+
+    const playActions = viableActions(state, PLAYER_1, 'play-short-event');
+    expect(playActions).toHaveLength(1);
+    const after = resolveChain(dispatch(state, playActions[0].action));
+
+    expectCharStatus(after, RESOURCE_PLAYER, ARAGORN, CardStatus.Tapped);
   });
 
   test('playing the card on an untapped character leaves it untapped', () => {

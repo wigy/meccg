@@ -38,6 +38,7 @@ import {
   createGame,
   makePlayDeck,
   draftInstId,
+  lockCharacterUntap, expectInDiscardPile,
 } from '../test-helpers.js';
 import { computeLegalActions } from '../../engine/legal-actions/index.js';
 import { computeCombatProwess, recomputeDerived } from '../../engine/recompute-derived.js';
@@ -54,6 +55,7 @@ import { CardStatus, Race } from '../../index.js';
 const WULUAG = 'as-6' as CardDefinitionId;  // prowess 5, mind 4, warrior+scout
 const BURAT = 'as-1' as CardDefinitionId;   // prowess 5, mind 4, warrior+ranger
 const TUMA = 'as-5' as CardDefinitionId;    // prowess 6, mind 4, warrior
+const FLED_INTO_DARKNESS = 'ba-18' as CardDefinitionId; // "the next time he would untap, he stays tapped"
 
 // ── Minion sites ─────────────────────────────────────────────────────────────
 const DOL_GULDUR = 'le-367' as CardDefinitionId;       // minion haven (darkhaven)
@@ -312,6 +314,39 @@ describe('Wûluag (as-6)', () => {
     expect(getCharacter(afterUntap, RESOURCE_PLAYER, WULUAG).status).toBe(CardStatus.Tapped);
     expect(getCharacter(afterUntap, RESOURCE_PLAYER, TUMA).status).toBe(CardStatus.Untapped);
     void wuluagId;
+  });
+
+  test('a companion under a skip-next-untap lock (Fled into Darkness) stays tapped and the lock card is discarded', () => {
+    const base = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.Organization,
+      recompute: true,
+      players: [
+        {
+          id: PLAYER_1,
+          alignment: Alignment.Ringwraith,
+          companies: [{ site: ETTENMOORS, characters: [WULUAG, { defId: TUMA, status: CardStatus.Tapped }] }],
+          hand: [],
+          siteDeck: [DOL_GULDUR],
+        },
+        {
+          id: PLAYER_2,
+          alignment: Alignment.Ringwraith,
+          companies: [{ site: MINAS_MORGUL, characters: [GORBAG] }],
+          hand: [],
+          siteDeck: [DOL_GULDUR],
+        },
+      ],
+    });
+    const state = lockCharacterUntap(base, RESOURCE_PLAYER, TUMA, FLED_INTO_DARKNESS, 'skip-next-untap');
+    const untapAction = viableActions(state, PLAYER_1, 'activate-granted-action').find(
+      ea => (ea.action as ActivateGrantedAction).actionId === 'untap-companion-at-site',
+    );
+    expect(untapAction).toBeDefined();
+
+    const after = dispatch(state, untapAction!.action);
+    expect(getCharacter(after, RESOURCE_PLAYER, TUMA).status).toBe(CardStatus.Tapped);
+    expectInDiscardPile(after, RESOURCE_PLAYER, FLED_INTO_DARKNESS);
   });
 
   test('untap action not offered when Bûrat/Tûma are not at the same site', () => {

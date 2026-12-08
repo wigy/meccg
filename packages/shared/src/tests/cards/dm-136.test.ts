@@ -38,13 +38,14 @@ import {
   findCharInstanceId, findHandCardId,
   expectCharStatus, expectCharItemCount, expectInDiscardPile,
   CardStatus,
-  RESOURCE_PLAYER,
+  RESOURCE_PLAYER, lockCharacterUntap,
 } from '../test-helpers.js';
 import { RegionType } from '../../index.js';
 import type { CardDefinitionId, PlayPermanentEventAction, ActivateGrantedAction } from '../../index.js';
 
 const HERB_LORE = 'dm-136' as CardDefinitionId;
 const RADAGAST = 'tw-178' as CardDefinitionId;
+const REFORGING = 'tw-314' as CardDefinitionId; // "may not untap until this card is stored" lock
 
 describe('Herb-lore (dm-136)', () => {
   beforeEach(() => resetMint());
@@ -399,5 +400,32 @@ describe('Herb-lore (dm-136)', () => {
     // The card is discarded from Radagast's items.
     expectCharItemCount(after, RESOURCE_PLAYER, RADAGAST, 0);
     expectInDiscardPile(after, RESOURCE_PLAYER, HERB_LORE);
+  });
+
+  test('a character whose untap is locked (Reforging) is not untapped, and a locked wounded one heals only to tapped', () => {
+    const base = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.Organization,
+      players: [
+        {
+          id: PLAYER_1,
+          companies: [{ site: RIVENDELL, characters: [
+            { defId: RADAGAST, items: [HERB_LORE] },
+            { defId: ARAGORN, status: CardStatus.Inverted },
+            { defId: LEGOLAS, status: CardStatus.Tapped },
+          ] }],
+          hand: [], siteDeck: [MORIA],
+        },
+        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [] }], hand: [], siteDeck: [MINAS_TIRITH] },
+      ],
+    });
+    const state = lockCharacterUntap(lockCharacterUntap(base, RESOURCE_PLAYER, ARAGORN, REFORGING), RESOURCE_PLAYER, LEGOLAS, REFORGING);
+
+    const action = viableActions(state, PLAYER_1, 'activate-granted-action')
+      .find(ea => (ea.action as ActivateGrantedAction).actionId === 'herb-lore-heal-and-untap-company')!.action;
+    const after = dispatch(state, action);
+
+    expectCharStatus(after, RESOURCE_PLAYER, ARAGORN, CardStatus.Tapped);
+    expectCharStatus(after, RESOURCE_PLAYER, LEGOLAS, CardStatus.Tapped);
   });
 });
