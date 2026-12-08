@@ -16,8 +16,6 @@ import { CardStatus, Race, Alignment } from '../types/common.js';
 import { Phase } from '../types/state-phases.js';
 import { logDetail } from './legal-actions/log.js';
 import { fireEndOfTurnCharacterReturns } from './end-of-turn-return.js';
-import { freeOrDiscardFollowers } from './follower-dispersal.js';
-import { partitionLeavingTrophies } from './trophy-dispersal.js';
 import { buildBearerContext, buildInfluenceTargetContext, collectCharacterEffects, checkConditionalEffects, resolveCheckModifier, resolveStatModifiers, resolveAttackProwess, resolveAttackStrikes, resolveAttackBody, normalizeCreatureRace, applyWardToBearer, resolveDef } from './effects/index.js';
 import type { ResolverContext } from './effects/index.js';
 import { allyEffectiveMind } from './ally-stats.js';
@@ -28,13 +26,13 @@ import { availableDI, conditionalDISpentOnFollowers, normalUnusedDI } from './le
 import { crossAlignmentInfluencePenalty } from '../alignment-rules.js';
 import type { ReducerResult } from './reducer-utils.js';
 import { controlCostOf } from './control-cost.js';
-import { activeCompany, activeCompanyAt, specialMovementCompanyFields, agentAttackSiteBoost, gateDeckSearchFetch, hasSiteFlag, markPrisonersRescued, makeCombatState, matchesDefinition, companySiteName, resolveAttackerChoosesDefenders, resolveDefenderFreeStrikeAssignment, canAttackAlignment, companyAttemptSupportBonus, companyHasBalrog, companyHasRingwraith, cvccAttackPermitted, siteDeniesCompanyAttack, cardName, characterEntries, cleanupEmptyCompanies, companyEffectiveSize, clonePlayers, collectGlobalCheckModifier, globalCheckExtraRollSource, roll2d6KeepBetter, influenceModificationsNullified, defById, diceRollEffect, drawCardsExhausting, effectiveGeneralInfluence, findById, findCharacterCompany, getCardEffects, getOnEventEffects, isSelfDiscardMove, getOpponentInfluenceOverride, generalInfluenceSubstitutionValue, companySiteRegion, factionPlayableSiteRegions, influenceRegionPenalty, hazardPlayer, isCovertCompany, leaderControlEligibility, parseHomesiteNames, playerById, companySiteDef, playedAfterFactionMpPin, factionContainerHost, unrevealedOnGuardDiscarded, agentAttackAllowedOnSkip, companySkipsSiteOnGuardCards, siteLockAntiMinion, findAttachment, updateAttachment, removeAttachment, removeById, rescuablePrisonersAtSite, roll2d6, sweepCompanyMembershipChangedEvents, sweepDepartureEvents, toCardInstance, tapCompanyCardsOnItemPlay, updatePlayer, wrongActionType, siteStartOfPhaseAttacks, buildFactionCheckContext, findCardEffect, inPlayEffects, hasCardEffect, setCompaniesSiteStatus } from './reducer-utils.js';
+import { removeCharacterFromPlay, activeCompany, activeCompanyAt, specialMovementCompanyFields, agentAttackSiteBoost, gateDeckSearchFetch, hasSiteFlag, markPrisonersRescued, makeCombatState, matchesDefinition, companySiteName, resolveAttackerChoosesDefenders, resolveDefenderFreeStrikeAssignment, canAttackAlignment, companyAttemptSupportBonus, companyHasBalrog, companyHasRingwraith, cvccAttackPermitted, siteDeniesCompanyAttack, cardName, characterEntries, cleanupEmptyCompanies, companyEffectiveSize, clonePlayers, collectGlobalCheckModifier, globalCheckExtraRollSource, roll2d6KeepBetter, influenceModificationsNullified, defById, diceRollEffect, drawCardsExhausting, effectiveGeneralInfluence, findById, findCharacterCompany, getCardEffects, getOnEventEffects, isSelfDiscardMove, getOpponentInfluenceOverride, generalInfluenceSubstitutionValue, companySiteRegion, factionPlayableSiteRegions, influenceRegionPenalty, hazardPlayer, isCovertCompany, leaderControlEligibility, parseHomesiteNames, playerById, companySiteDef, playedAfterFactionMpPin, factionContainerHost, unrevealedOnGuardDiscarded, agentAttackAllowedOnSkip, companySkipsSiteOnGuardCards, siteLockAntiMinion, findAttachment, updateAttachment, removeAttachment, removeById, rescuablePrisonersAtSite, roll2d6, sweepCompanyMembershipChangedEvents, sweepDepartureEvents, toCardInstance, tapCompanyCardsOnItemPlay, updatePlayer, wrongActionType, siteStartOfPhaseAttacks, buildFactionCheckContext, findCardEffect, inPlayEffects, hasCardEffect, setCompaniesSiteStatus } from './reducer-utils.js';
 import { openBonusItemUnlocks, unlocksForItem } from './bonus-item-unlock.js';
 import { normalAttackOverride } from './normal-attack-override.js';
 import { handlePlayPermanentEvent, handlePlayResourceShortEvent, handlePlayShortEvent, dispatchShortEventByCardType } from './reducer-events.js';
 import { goldRingAutoTestModifier, goldRingAutoTestSiteName, handlePlayCharacter, handleManifestationSwap, handleDiscardToRecruit, handleStoreItem } from './reducer-organization.js';
 import { handleGrantActionApply } from './grant-action-apply.js';
-import { resolveInstanceId, ownerOf } from '../types/state.js';
+import { resolveInstanceId } from '../types/state.js';
 import { shuffle } from '../rng.js';
 import { buildInPlayNames } from './recompute-derived.js';
 import { sweepExpired, enqueueResolution, removeConstraint, enqueueCorruptionCheck, characterPossessions, addConstraint, companyStoresAsDarkhaven, matchingCheckModifiers, consumeOneShotCheckModifiers } from './pending.js';
@@ -5027,81 +5025,16 @@ function discardInfluencedCard(
     return;
   }
 
-  // Character target — discard character + items + allies + hazards, handle followers
-  const targetChar = opponent.characters[pending.targetInstanceId];
-  if (!targetChar) return;
-
-  const newDiscard = [...opponent.discardPile];
-  // Hazards belong to the opposing (hazard) player — route to their discard
-  const hazardPlayerIndex = 1 - opponentIndex;
-  const newHazardDiscard = [...players[hazardPlayerIndex].discardPile];
-
-  // Discard items
-  for (const item of targetChar.items) {
-    newDiscard.push(toCardInstance(item));
-    logDetail(`Discarded item ${item.instanceId} from influenced character`);
-  }
-
-  // Discard allies
-  for (const ally of targetChar.allies) {
-    newDiscard.push(toCardInstance(ally));
-    logDetail(`Discarded ally ${ally.instanceId} from influenced character`);
-  }
-
-  // Discard the character itself — unless Will not Come Down (dm-101)
-  // redirects just this target to its owner's hand instead.
-  const newHand = pending.returnToHandInsteadOfDiscard
-    ? [...opponent.hand, toCardInstance(targetChar)]
-    : opponent.hand;
-  if (pending.returnToHandInsteadOfDiscard) {
-    logDetail(`Influenced character ${targetChar.instanceId} returned to owner's hand (Will not Come Down)`);
-  } else {
-    newDiscard.push(toCardInstance(targetChar));
-    logDetail(`Discarded influenced character ${targetChar.instanceId}`);
-  }
-
-  // Discard hazards to their owner's discard pile
-  for (const hazard of targetChar.hazards) {
-    logDetail(`Discarding hazard ${hazard.instanceId as string} from influenced character`);
-    const hazOwner = ownerOf(hazard.instanceId);
-    let hazOwnerIdx = players.findIndex(p => p.id === hazOwner);
-    if (hazOwnerIdx === -1) hazOwnerIdx = opponentIndex === 0 ? 1 : 0;
-    if (hazOwnerIdx === opponentIndex) {
-      newDiscard.push(toCardInstance(hazard));
-    } else {
-      newHazardDiscard.push(toCardInstance(hazard));
-    }
-  }
-
-  // Handle followers — revert to general influence, deferred (CoE 2.II.2.2.3)
-  const newCharacters = { ...opponent.characters };
-  freeOrDiscardFollowers(state, newCharacters, targetChar, 'discardInfluencedCard');
-
-  // Relocate trophies per CoE 3.IV.4 — worth MP → the holder's marshalling-
-  // point pile, otherwise removed from play — or the creature CardInstance
-  // would vanish with the deleted character.
-  const { toKillPile, toOutOfPlay } = partitionLeavingTrophies(state, targetChar, 'influenced character');
-
-  // Remove the target character
-  delete newCharacters[pending.targetInstanceId];
-
-  // Remove from companies
-  const newCompanies = opponent.companies.map(company => {
-    if (!company.characters.includes(pending.targetInstanceId)) return company;
-    const newChars = company.characters.filter(id => id !== pending.targetInstanceId);
-    return { ...company, characters: newChars };
+  // Character target — discarded (or, under Will not Come Down dm-101,
+  // returned to its owner's hand) with everything it held dispersed.
+  if (!opponent.characters[pending.targetInstanceId]) return;
+  logDetail(`Influenced character ${pending.targetInstanceId as string} ${pending.returnToHandInsteadOfDiscard ? "returned to owner's hand (Will not Come Down)" : 'discarded'}`);
+  const removed = removeCharacterFromPlay({ ...state, players }, opponentIndex, pending.targetInstanceId, {
+    destination: pending.returnToHandInsteadOfDiscard ? 'hand' : 'discard',
+    logPrefix: 'discardInfluencedCard',
   });
-
-  players[opponentIndex] = {
-    ...opponent,
-    characters: newCharacters,
-    companies: newCompanies,
-    hand: newHand,
-    discardPile: newDiscard,
-    killPile: [...opponent.killPile, ...toKillPile],
-    outOfPlayPile: [...opponent.outOfPlayPile, ...toOutOfPlay],
-  };
-  players[hazardPlayerIndex] = { ...players[hazardPlayerIndex], discardPile: newHazardDiscard };
+  players[0] = removed.players[0];
+  players[1] = removed.players[1];
 }
 
 

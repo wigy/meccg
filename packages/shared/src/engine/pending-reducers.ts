@@ -29,8 +29,6 @@ import type { ReducerResult } from './reducer-utils.js';
 import { splitCharacterOffCompany } from './company-split.js';
 import { dequeueResolution, enqueueResolution, replaceResolutionKind, removeConstraint, matchingCheckModifiers, consumeOneShotCheckModifiers, addConstraint, enqueueCorruptionCheck, scopesMatch, characterPossessions } from './pending.js';
 import { advanceMaintenanceChain, discardMaintainedEvent } from './event-maintenance.js';
-import { freeOrDiscardFollowers } from './follower-dispersal.js';
-import { partitionLeavingTrophies } from './trophy-dispersal.js';
 import { shuffle } from '../rng.js';
 import { formatSignedNumber } from '../format-helpers.js';
 import { getPlayerIndex } from '../state-utils.js';
@@ -2247,10 +2245,11 @@ export function applyGoodwillAttemptResolution(
 }
 
 /**
- * Return a character to the player's hand, discarding all attached cards.
- * Items, allies, and hazards are discarded to their respective owners'
- * discard piles (unless `itemsToHand` redirects items — see below). Followers
- * fall to GI if room, otherwise are discarded.
+ * Return a character to the player's hand, dispersing everything it held via
+ * {@link removeCharacterFromPlay}: items, allies and hazards go to their
+ * owners' discard piles (unless `itemsToHand` redirects items — see below —
+ * or an ally returns to hand with its controller, wh-114); followers revert
+ * to general influence.
  *
  * Three callers: the `return-character-to-hand` dice-check branch (Call of
  * Home and friends), the CoE 3.47 influence overflow (a character brought
@@ -2279,80 +2278,21 @@ export function returnCharacterToHand(
     return state;
   }
 
-  const newPlayers = clonePlayers(state);
-  const player = newPlayers[playerIndex];
-  const opponentIndex = playerIndex === 0 ? 1 : 0;
-  const opponent = newPlayers[opponentIndex];
-  const newDiscard = [...player.discardPile];
-  const newOpponentDiscard = [...opponent.discardPile];
-  const itemsToOwnerHand: import('../index.js').CardInstance[] = [];
-
-  // Items return to the owner's hand alongside the character when itemsToHand
-  // is set (Unhappy Blows as-42); otherwise discarded as usual.
-  for (const item of charInPlay.items) {
-    if (itemsToHand) {
-      itemsToOwnerHand.push(toCardInstance(item));
-      logDetail(`return-character-to-hand: returning item ${item.definitionId as string} to hand with the character`);
-    } else {
-      newDiscard.push(toCardInstance(item));
-      logDetail(`return-character-to-hand: discarding item ${item.definitionId as string} from returned character`);
-    }
-  }
-
-  // Discard allies
-  for (const ally of charInPlay.allies) {
-    newDiscard.push(toCardInstance(ally));
-    logDetail(`return-character-to-hand: discarding ally ${ally.definitionId as string} from returned character`);
-  }
-
-  // Discard hazards (back to hazard player = opponent)
-  for (const hazard of charInPlay.hazards) {
-    newOpponentDiscard.push(toCardInstance(hazard));
-    logDetail(`return-character-to-hand: discarding hazard ${hazard.definitionId as string} from returned character`);
-  }
-
-  // Handle followers — revert to general influence, deferred (CoE 2.II.2.2.3)
-  const newCharacters = { ...player.characters };
-  freeOrDiscardFollowers(state, newCharacters, charInPlay, 'return-character-to-hand');
-
-  // A trophy cannot return to hand with its bearer (CoE 3.IV.1 — a trophy
-  // "cannot be transferred"); it is discarded per CoE 3.IV.4 — worth MP → the
-  // holder's marshalling-point pile, otherwise removed from play — or the
-  // creature CardInstance would vanish with the returned character.
-  const { toKillPile: retTrophyKill, toOutOfPlay: retTrophyOop } =
-    partitionLeavingTrophies(state, charInPlay, 'return-character-to-hand');
-
-  // Remove the target character from characters map
-  delete newCharacters[characterId];
-
+  const player = state.players[playerIndex];
   const affectedCompanies = player.companies
     .filter(c => c.characters.includes(characterId))
     .map(c => c.id);
-
-  // Remove from companies
-  const newCompanies = player.companies.map(company => {
-    if (!company.characters.includes(characterId)) return company;
-    return { ...company, characters: company.characters.filter(id => id !== characterId) };
-  });
-
-  // Add character card to hand
-  const newHand = [...player.hand, toCardInstance(charInPlay), ...itemsToOwnerHand];
-
-  newPlayers[playerIndex] = {
-    ...player,
-    characters: newCharacters,
-    companies: newCompanies,
-    hand: newHand,
-    discardPile: newDiscard,
-    killPile: [...player.killPile, ...retTrophyKill],
-    outOfPlayPile: [...player.outOfPlayPile, ...retTrophyOop],
-  };
-  newPlayers[opponentIndex] = { ...opponent, discardPile: newOpponentDiscard };
-
   const removedDef = defById(state, charInPlay.definitionId);
   const removedIsLeader = !!(removedDef && isCharacterCard(removedDef) && (removedDef.keywords ?? []).includes('leader'));
 
-  let result: GameState = { ...state, players: newPlayers };
+  // A trophy cannot return to hand with its bearer (CoE 3.IV.1 — a trophy
+  // "cannot be transferred"); removeCharacterFromPlay disperses it per CoE
+  // 3.IV.4 along with the rest of the character's cards.
+  let result = removeCharacterFromPlay(state, playerIndex, characterId, {
+    destination: 'hand',
+    items: itemsToHand ? 'hand' : 'discard',
+    logPrefix: 'return-character-to-hand',
+  });
   result = cleanupEmptyCompanies(result);
   result = sweepDepartureEvents(result, affectedCompanies, { leaderLeft: removedIsLeader });
 
