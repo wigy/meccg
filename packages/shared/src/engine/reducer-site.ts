@@ -28,7 +28,7 @@ import { availableDI, conditionalDISpentOnFollowers, normalUnusedDI } from './le
 import { crossAlignmentInfluencePenalty } from '../alignment-rules.js';
 import type { ReducerResult } from './reducer-utils.js';
 import { controlCostOf } from './control-cost.js';
-import { activeCompany, specialMovementCompanyFields, collectFactionCardEffects, agentAttackSiteBoost, gateDeckSearchFetch, hasSiteFlag, markPrisonersRescued, makeCombatState, matchesDefinition, companySiteName, resolveAttackerChoosesDefenders, resolveDefenderFreeStrikeAssignment, canAttackAlignment, companyAttemptSupportBonus, companyHasBalrog, companyHasRingwraith, cvccAttackPermitted, siteDeniesCompanyAttack, cardName, characterEntries, cleanupEmptyCompanies, companyEffectiveSize, clonePlayers, collectFactionInfluenceRestriction, collectPlayerInPlayInfluenceEffects, collectGlobalCheckModifier, globalCheckExtraRollSource, roll2d6KeepBetter, influenceModificationsNullified, characterHomeSiteRegions, defById, diceRollEffect, drawCardsExhausting, effectiveGeneralInfluence, findById, findCharacterCompany, getCardEffects, getOnEventEffects, isSelfDiscardMove, getOpponentInfluenceOverride, generalInfluenceSubstitutionValue, companySiteRegion, factionPlayableSiteRegions, influenceRegionPenalty, hazardPlayer, isCovertCompany, leaderControlEligibility, parseHomesiteNames, playerById, companySiteDef, playedAfterFactionMpPin, factionContainerHost, unrevealedOnGuardDiscarded, agentAttackAllowedOnSkip, companySkipsSiteOnGuardCards, siteLockAntiMinion, siteFactionInfluenceModifier, findAttachment, updateAttachment, removeAttachment, removeById, rescuablePrisonersAtSite, roll2d6, sweepCompanyMembershipChangedEvents, sweepDepartureEvents, toCardInstance, tapCompanyCardsOnItemPlay, updatePlayer, wrongActionType, siteStartOfPhaseAttacks, buildFactionCheckContext, buildFactionControllerContext, defNamesOf, findCardEffect , inPlayEffects, hasCardEffect } from './reducer-utils.js';
+import { activeCompany, activeCompanyAt, specialMovementCompanyFields, collectFactionCardEffects, agentAttackSiteBoost, gateDeckSearchFetch, hasSiteFlag, markPrisonersRescued, makeCombatState, matchesDefinition, companySiteName, resolveAttackerChoosesDefenders, resolveDefenderFreeStrikeAssignment, canAttackAlignment, companyAttemptSupportBonus, companyHasBalrog, companyHasRingwraith, cvccAttackPermitted, siteDeniesCompanyAttack, cardName, characterEntries, cleanupEmptyCompanies, companyEffectiveSize, clonePlayers, collectFactionInfluenceRestriction, collectPlayerInPlayInfluenceEffects, collectGlobalCheckModifier, globalCheckExtraRollSource, roll2d6KeepBetter, influenceModificationsNullified, characterHomeSiteRegions, defById, diceRollEffect, drawCardsExhausting, effectiveGeneralInfluence, findById, findCharacterCompany, getCardEffects, getOnEventEffects, isSelfDiscardMove, getOpponentInfluenceOverride, generalInfluenceSubstitutionValue, companySiteRegion, factionPlayableSiteRegions, influenceRegionPenalty, hazardPlayer, isCovertCompany, leaderControlEligibility, parseHomesiteNames, playerById, companySiteDef, playedAfterFactionMpPin, factionContainerHost, unrevealedOnGuardDiscarded, agentAttackAllowedOnSkip, companySkipsSiteOnGuardCards, siteLockAntiMinion, siteFactionInfluenceModifier, findAttachment, updateAttachment, removeAttachment, removeById, rescuablePrisonersAtSite, roll2d6, sweepCompanyMembershipChangedEvents, sweepDepartureEvents, toCardInstance, tapCompanyCardsOnItemPlay, updatePlayer, wrongActionType, siteStartOfPhaseAttacks, buildFactionCheckContext, buildFactionControllerContext, defNamesOf, findCardEffect , inPlayEffects, hasCardEffect } from './reducer-utils.js';
 import { openBonusItemUnlocks, unlocksForItem } from './bonus-item-unlock.js';
 import { normalAttackOverride } from './normal-attack-override.js';
 import { handlePlayPermanentEvent, handlePlayResourceShortEvent, handlePlayShortEvent, dispatchShortEventByCardType } from './reducer-events.js';
@@ -890,8 +890,7 @@ function handleRevealOnGuardAttacks(
   // (hand-played) attack is offered only after every printed attack has been
   // faced (see the 'automatic-attacks' step's `dynamicAutoAttackDone` routing).
   if (action.type === 'pass') {
-    const activePlayerIndex = getPlayerIndex(state, state.activePlayer!);
-    const company = state.players[activePlayerIndex].companies[siteState.activeCompanyIndex];
+    const { playerIndex: activePlayerIndex, company } = activeCompanyAt(state, siteState.activeCompanyIndex);
     const siteDef = company?.currentSite
       ? defById(state, company.currentSite.definitionId)
       : undefined;
@@ -1233,8 +1232,7 @@ function handleSiteAutomaticAttacks(
     return { state, error: `Expected 'pass' during automatic-attacks step` };
   }
 
-  const activePlayerIndex = getPlayerIndex(state, state.activePlayer!);
-  const company = state.players[activePlayerIndex].companies[siteState.activeCompanyIndex];
+  const { playerIndex: activePlayerIndex, company } = activeCompanyAt(state, siteState.activeCompanyIndex);
 
   // The company may have dissolved mid-sequence (e.g. every character died
   // to an earlier automatic attack). Remaining attacks are moot — finish
@@ -2201,7 +2199,7 @@ function handleDeclareAgentAttack(
     // declared any on-guard creature or agent hazard attacks". With none
     // pending, resolve the empty step immediately so the resource player
     // lands straight in play-resources instead of an extra pass-only window.
-    const activeCompany = state.players[getPlayerIndex(state, state.activePlayer!)].companies[siteState.activeCompanyIndex];
+    const { company: activeCompany } = activeCompanyAt(state, siteState.activeCompanyIndex);
     const hasDeclaredOnGuardAttack = activeCompany?.onGuardCards.some(og =>
       og.revealed && defById(state, og.definitionId)?.cardType === 'hazard-creature',
     ) ?? false;
@@ -2234,8 +2232,7 @@ function handleDeclareAgentAttack(
     return { state, error: `Agent character definition not found for ${action.agentInstanceId}` };
   }
 
-  const activePlayerIndex = getPlayerIndex(state, state.activePlayer!);
-  const company = state.players[activePlayerIndex].companies[siteState.activeCompanyIndex];
+  const { playerIndex: activePlayerIndex, company } = activeCompanyAt(state, siteState.activeCompanyIndex);
 
   // --- Compute prowess/body modifiers NOW (before any reveal) ---
   // Rule 3.iv.6.1: face-down/face-up × at-home/not-at-home × wounded
@@ -2468,8 +2465,7 @@ function handleSitePlaySiteAutoAttack(
   siteState: SitePhaseState,
 ): ReducerResult {
 
-  const activePlayerIndex = getPlayerIndex(state, state.activePlayer!);
-  const company = state.players[activePlayerIndex].companies[siteState.activeCompanyIndex];
+  const { playerIndex: activePlayerIndex, company } = activeCompanyAt(state, siteState.activeCompanyIndex);
   const siteDef = company?.currentSite
     ? defById(state, company.currentSite.definitionId)
     : undefined;
@@ -2606,10 +2602,8 @@ function handleSiteResolveAttacks(
     return { state, error: `Expected 'pass' during resolve-attacks step` };
   }
 
-  const activePlayerIndex = getPlayerIndex(state, state.activePlayer!);
-
   // If revealed on-guard creature attacks remain, initiate the next one via chain
-  const company = state.players[activePlayerIndex].companies[siteState.activeCompanyIndex];
+  const { playerIndex: activePlayerIndex, company } = activeCompanyAt(state, siteState.activeCompanyIndex);
 
   // Hidden Haven (wh-75): "all attacks against it are canceled." If the company
   // occupies a site under a `cancel-attacks-at-site` constraint, every revealed

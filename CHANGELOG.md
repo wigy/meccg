@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.258.0 — 2026-12-08
+
+Card Effects Move Into Card Data
+
+### Game Engine
+
+- Arkenstone, Waybread and Jewel of Beleriand no longer untap (and thereby heal) wounded characters; untapping is not healing (#3640)
+- Spawn-replay of creatures (Monstrosity of Diverse Shape) now honours in-play creature keying grants such as A Pack at the Door (#3617)
+
+### Card DSL
+
+- Special-movement destinations (Gwaihir, Eagle-mounts, Paths of the Dead) expressed as card data via `destinationFilter` (#3637)
+- New generic `bonus-item-unlocked` effect for item-unlocking cards (wh-120, wh-83, le-243, dm-32, le-382) (#3638)
+- Belegaer (td-100) expressed as named-region-crossing data (#3628)
+- To Fealty Sworn's Free-hold/not-Bag-End site gate moved into card data with a generic unique-faction-played-at-site condition (#3629)
+- Hardcoded grant-action target lists moved into `targets` data (#3631)
+- `return-self-to-hand-when` folded into `discard-self-when` with `to: hand` (#3630)
+- `enqueue-corruption-check-all-in-play` merged into `force-check-all-in-play` (#3634)
+
+### Web Client
+
+- Riddling Talk now shows its Roll button and name picker (#3636)
+
+### Refactoring
+
+- Engine: shared in-play effects scan, `activeCompany()` helper, generic viable-action indexing, spent short-event mode helpers and agent hazard emitter helpers (#3616, #3618, #3619, #3620, #3621)
+- Web client: selection-slot factory, shared situation-banner and choice-list builders, company-block click closures, map-marker factories, hand-action finder, pile sub-flow and modal scaffolding (#3622, #3624, #3626, #3632, #3635, #3639)
+- Lobby: declarative route table, HTTP API wire types shared via `@meccg/shared`, deduplicated AI-launch handlers (#3625, #3627, #3641)
+- Simulator: deduplicated CLI deck cache, rate checks, save restore and alignment site ids (#3623)
+
+### Infrastructure
+
+- `pr-check` now auto-merges green, conflict-free PRs (#3633)
+
 ## 0.257.0 — 2026-12-07
 
 Cards in Play Fit the Screen

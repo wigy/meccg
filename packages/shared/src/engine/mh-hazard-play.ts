@@ -42,7 +42,7 @@ import { currentHazardLimit, chargeHazardLimit } from './hazard-limit.js';
 import { buildConstraintKind, parseConstraintScope } from './constraint-kind.js';
 import { resolveInstanceId, ownerOf } from '../types/state.js';
 import type { ReducerResult } from './reducer-utils.js';
-import { discardEventCard, activeCompany, autoMergeNonHavenCompanies, companiesAwaitingForcedJoinChoice, companyHasRingwraith, cardKeepsBoundSitePermanent, companyMovesUnderDeeps, isNazgulPermanentEvent, cleanupEmptyCompanies, clonePlayers, companyById, companySiteDef, defById, deriveFacedRaces, matchesFollowsAttackKeyedTo, findById, getCardEffects, getOnEventEffects, hasSiteFlag, isDarkhavenSiteDef, isHavenForPlayer, characterHasCannotUntapConstraint, isSelfDiscardMove, matchesDefinition, moveSideboardCard, startDeckExhaust, playerById, playerHasExtraUnderDeepsMH, regionTypeCounts, regionTypesMatch, removeById, siteNeverUntapsForOwner, toCardInstance, updateAttachment, updateCharacter, updatePlayer, wrongActionType, hazardPlayer as hazardPlayerOf, hasCardEffect, findCardEffect, discardCardsInPlayWhere , inPlayEffects } from './reducer-utils.js';
+import { discardEventCard, activeCompany, activeCompanyAt, autoMergeNonHavenCompanies, companiesAwaitingForcedJoinChoice, companyHasRingwraith, cardKeepsBoundSitePermanent, companyMovesUnderDeeps, isNazgulPermanentEvent, cleanupEmptyCompanies, clonePlayers, companyById, companySiteDef, defById, deriveFacedRaces, matchesFollowsAttackKeyedTo, findById, getCardEffects, getOnEventEffects, hasSiteFlag, isDarkhavenSiteDef, isHavenForPlayer, characterHasCannotUntapConstraint, isSelfDiscardMove, matchesDefinition, moveSideboardCard, startDeckExhaust, playerById, playerHasExtraUnderDeepsMH, regionTypeCounts, regionTypesMatch, removeById, siteNeverUntapsForOwner, toCardInstance, updateAttachment, updateCharacter, updatePlayer, wrongActionType, hazardPlayer as hazardPlayerOf, hasCardEffect, findCardEffect, discardCardsInPlayWhere , inPlayEffects } from './reducer-utils.js';
 import { buildCompanyCompositionContext } from './company-composition.js';
 import { handlePlayShortEvent, handlePlayResourceShortEvent, handlePlayPermanentEvent } from './reducer-events.js';
 import { handlePlayCharacter, handleManifestationSwap, handleDiscardToRecruit } from './reducer-organization.js';
@@ -100,8 +100,7 @@ export function handlePlayHazards(
       // The active company may have dissolved during this M/H phase (all its
       // characters eliminated). Skip the company-scoped end-of-phase hooks —
       // they dereference the company — and finalize the slot directly.
-      const passActiveIdx = getPlayerIndex(state, state.activePlayer!);
-      if (!state.players[passActiveIdx].companies[newMhState.activeCompanyIndex]) {
+      if (!activeCompanyAt(state, newMhState.activeCompanyIndex).company) {
         logDetail('Play-hazards: active company dissolved during M/H — finalizing its slot');
         return advanceAfterCompanyMH(state, newMhState);
       }
@@ -1031,10 +1030,8 @@ export function handlePlayHazardCard(
       const raceChoice = def.effects.find(
         e => e.type === 'creature-race-choice',
       );
-      const activePlayerId = newState.activePlayer;
-      if (raceChoice && activePlayerId) {
-        const activeIndex = getPlayerIndex(newState, activePlayerId);
-        const targetCompany = newState.players[activeIndex].companies[mhState.activeCompanyIndex];
+      if (raceChoice && newState.activePlayer) {
+        const { company: targetCompany } = activeCompanyAt(newState, mhState.activeCompanyIndex);
         if (targetCompany) {
           const constraintName = raceChoice.apply.constraint;
           if (constraintName === 'creature-keying-bypass') {
@@ -1539,8 +1536,7 @@ export function handleTapAllyDiscardHazard(
   if (action.player !== state.activePlayer) {
     return { state, error: 'tap-ally-discard-hazard: only the active player may activate this ability' };
   }
-  const activeIndex = getPlayerIndex(state, state.activePlayer);
-  const company = state.players[activeIndex].companies[mhState.activeCompanyIndex];
+  const { playerIndex: activeIndex, company } = activeCompanyAt(state, mhState.activeCompanyIndex);
   if (!company) return { state, error: 'tap-ally-discard-hazard: active company not found' };
 
   // Tap the ally (must be an untapped ally in the active company).
@@ -2815,8 +2811,7 @@ function dropPendingSitePhaseConstraints(state: GameState, companyId: CompanyId)
 }
 
 export function advanceAfterCompanyMH(state: GameState, mhState: MovementHazardPhaseState): ReducerResult {
-  const activeIndex = getPlayerIndex(state, state.activePlayer!);
-  const currentCompany = state.players[activeIndex].companies[mhState.activeCompanyIndex];
+  const { playerIndex: activeIndex, company: currentCompany } = activeCompanyAt(state, mhState.activeCompanyIndex);
 
   // The active company may no longer exist — e.g. every character was
   // eliminated during this M/H phase and the empty company was cleaned up.
@@ -3106,10 +3101,9 @@ function returnCardFromDiscardToHand(state: GameState, cardInstanceId: CardInsta
  * phase once every company is handled.
  */
 export function finalizeCompanyMH(state: GameState, mhState: MovementHazardPhaseState): ReducerResult {
-  const activeIndex = getPlayerIndex(state, state.activePlayer!);
   // The company may have dissolved during its own M/H phase (all characters
   // eliminated); finish the slot without the company-scoped bookkeeping.
-  const currentCompany = state.players[activeIndex].companies[mhState.activeCompanyIndex] as (typeof state.players)[number]['companies'][number] | undefined;
+  const { playerIndex: activeIndex, company: currentCompany } = activeCompanyAt(state, mhState.activeCompanyIndex);
   const updatedHandled = currentCompany ? [...mhState.handledCompanyIds, currentCompany.id] : mhState.handledCompanyIds;
 
   // Fell Beast (tw-33): "A Nazgûl must be played as the first declared action

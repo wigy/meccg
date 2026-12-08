@@ -178,7 +178,7 @@
 | ba-17 | Diminish and Depart | — | 9 | ☑ |
 | ba-18 | Fled into Darkness | — | 9 | ☑ |
 | ba-19 | Glance of Arien | — | 8 | ☑ |
-| ba-21 | Monstrosity of Diverse Shape | — | 13 | ☑ |
+| ba-21 | Monstrosity of Diverse Shape | — | 14 | ☑ |
 | ba-22 | Press-gang | — | 10 | ☑ |
 | ba-23 | The Reek | — | 8 | ☑ |
 | ba-24 | Spawn of Ungoliant | — | 10 | ☑ |
@@ -190,7 +190,7 @@
 | ba-30 | Longbottom Leaf | — | 9 | ☑ |
 | ba-31 | Rumours of Rings | — | 8 | ☑ |
 | ba-32 | Show Things Unbidden | — | 7 | ☑ |
-| ba-33 | To Fealty Sworn | — | 12 | ☑ |
+| ba-33 | To Fealty Sworn | — | 14 | ☑ |
 | ba-34 | Elven Rope | — | 11 | ☑ |
 | ba-35 | Cave Troll | — | 9 | ☑ |
 | ba-36 | Ancient Secrets | — | 13 | ☑ |
@@ -915,7 +915,7 @@
 | td-162 | Vanish in Sunlight! | — | 5 | ☑ |
 | td-163 | Warm Now Be Heart and Limb | — | 9 | ☑ |
 | td-164 | Washed and Refreshed | — | 3 | ☑ |
-| td-165 | Waybread | — | 14 | ☑ |
+| td-165 | Waybread | — | 17 | ☑ |
 | td-166 | When I Know Anything | — | 13 | ☑ |
 | td-167 | Wielded Twice | — | 20 | ☑ |
 | td-168 | Wit | — | 7 | ☑ |
@@ -1261,7 +1261,7 @@
 | tw-338 | Test of Form | — | 16 | ☑ |
 | tw-339 | Test of Form | — | 16 | ☑ |
 | tw-340 | Test of Lore | — | 10 | ☑ |
-| tw-341 | The Arkenstone | — | 12 | ☑ |
+| tw-341 | The Arkenstone | — | 13 | ☑ |
 | tw-342 | The Cock Crows | — | 10 | ☑ |
 | tw-343 | The Evenstar | — | 14 | ☑ |
 | tw-344 | The Great Eagles | — | 5 | ☑ |
