@@ -926,7 +926,7 @@
       },
       { "type": "play-flag", "flag": "tapped-site-only" },
       { "type": "play-flag", "flag": "tap-character-on-play" },
-      { "type": "roll-untap-site", "threshold": 12, "wizardBonus": 10 },
+      { "type": "untap-target", "target": "site", "roll": { "threshold": 12, "addMind": true, "bonus": { "race": "wizard", "value": 10 } } },
       { "type": "skip-next-untap-on-play" }
     ],
     "certified": "2026-08-19",

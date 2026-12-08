@@ -27,6 +27,9 @@ import type {
   ScopeBoundary,
   Company,
 } from '../index.js';
+import { matchesContext } from '../effects/condition-matcher.js';
+import { formatSignedNumber } from '../format-helpers.js';
+import { logDetail } from './legal-actions/log.js';
 
 // ---- ID minting ----
 
@@ -262,6 +265,75 @@ export function removeConstraint(state: GameState, id: ConstraintId): GameState 
     activeConstraints: next,
     ...(nextSuspended.length !== suspended.length ? { suspendedConstraints: nextSuspended } : {}),
   };
+}
+
+/** An {@link ActiveConstraint} of kind `check-modifier`. */
+export type CheckModifierConstraint = ActiveConstraint & {
+  readonly kind: Extract<ActiveConstraint['kind'], { type: 'check-modifier' }>;
+};
+
+/**
+ * Who a check is made by, for {@link matchingCheckModifiers}: each given id
+ * selects the `check-modifier` constraints targeting that character, company
+ * or player. `ctx`, when given, is the context a constraint's own `when` gate
+ * is evaluated against (a constraint whose `when` fails is skipped); without
+ * it, `when` gates are not consulted.
+ */
+export interface CheckModifierScope {
+  readonly characterId?: CardInstanceId;
+  readonly companyId?: CompanyId;
+  readonly playerId?: PlayerId;
+  readonly ctx?: object;
+}
+
+/**
+ * The active `check-modifier` constraints keyed to `check` (e.g.
+ * `corruption`, `influence`, `riddling`, `burglary`) that apply to a check
+ * made within `scope`, in constraint order. Shared by every legal-action
+ * preview and resolver of such a check so the `need` shown to the player can
+ * never drift from the roll actually made.
+ */
+export function matchingCheckModifiers(
+  state: GameState,
+  check: string,
+  scope: CheckModifierScope,
+): CheckModifierConstraint[] {
+  const { characterId, companyId, playerId, ctx } = scope;
+  return state.activeConstraints.filter((c): c is CheckModifierConstraint => {
+    if (c.kind.type !== 'check-modifier' || c.kind.check !== check) return false;
+    const t = c.target;
+    const targeted = (t.kind === 'character' && characterId !== undefined && t.characterId === characterId)
+      || (t.kind === 'company' && companyId !== undefined && t.companyId === companyId)
+      || (t.kind === 'player' && playerId !== undefined && t.playerId === playerId);
+    if (!targeted) return false;
+    return !ctx || !c.kind.when || matchesContext(c.kind.when, ctx);
+  });
+}
+
+/** Sum of the `value`s of the given `check-modifier` constraints. */
+export function sumCheckModifiers(constraints: readonly CheckModifierConstraint[]): number {
+  return constraints.reduce((sum, c) => sum + c.kind.value, 0);
+}
+
+/**
+ * Remove the one-shot `check-modifier` constraints among `constraints` once
+ * the check they modified has been made. A `lasting` one (Shifter of Hues
+ * wh-115) applied but stays until its scope sweeps it.
+ */
+export function consumeOneShotCheckModifiers(
+  state: GameState,
+  constraints: readonly CheckModifierConstraint[],
+): GameState {
+  for (const c of constraints) {
+    const desc = `${c.kind.check} ${formatSignedNumber(c.kind.value)}${c.kind.autoPass ? ', auto-pass' : ''}`;
+    if (c.kind.lasting) {
+      logDetail(`Lasting check-modifier constraint ${c.id as string} (${desc}) applied, not consumed`);
+      continue;
+    }
+    logDetail(`Consuming one-shot check-modifier constraint ${c.id as string} (${desc})`);
+    state = removeConstraint(state, c.id);
+  }
+  return state;
 }
 
 /**

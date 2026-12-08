@@ -2234,7 +2234,7 @@
         "event": "self-enters-play",
         "apply": {
           "type": "add-constraint",
-          "constraint": "hazard-limit-region-name-match",
+          "constraint": "hazard-limit-modifier",
           "scope": "turn",
           "regionNames": ["Rohan", "Dagorlad", "Anórien", "Ithilien", "Lebennin", "Harondor"],
           "value": -2,
@@ -2803,7 +2803,7 @@
         "event": "self-enters-play",
         "apply": {
           "type": "add-constraint",
-          "constraint": "hazard-limit-region-count",
+          "constraint": "hazard-limit-modifier",
           "scope": "turn",
           "regionType": "coastal",
           "value": -1,
@@ -2900,7 +2900,7 @@
         "event": "self-enters-play",
         "apply": {
           "type": "add-constraint",
-          "constraint": "hazard-limit-region-count",
+          "constraint": "hazard-limit-modifier",
           "scope": "turn",
           "regionType": "wilderness",
           "value": -1,
@@ -3554,7 +3554,7 @@
         "event": "self-enters-play",
         "apply": {
           "type": "add-constraint",
-          "constraint": "hazard-limit-region-name-match",
+          "constraint": "hazard-limit-modifier",
           "scope": "turn",
           "regionNames": ["Rhudaur", "Anduin Vales", "Wold & Foothills", "Hollin", "Fangorn", "Dunland"],
           "value": -2,

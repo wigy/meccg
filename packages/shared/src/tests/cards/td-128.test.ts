@@ -3,7 +3,7 @@
  *
  * Card test: Look More Closely Later (td-128)
  * Type: hero-resource-event (short, ritual, sage-only)
- * Effects: 2 (play-target sage with tap cost, site-untap)
+ * Effects: 2 (play-target sage with tap cost, untap-target site)
  *
  * "Sage only. Ritual. Tap a sage to untap a site at which Information is
  *  playable. Sage makes a corruption check."
