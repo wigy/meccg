@@ -32,13 +32,14 @@ import {
   RIVENDELL, LORIEN, MORIA, MINAS_TIRITH, BLUE_MOUNTAIN_DWARF_HOLD,
   BLUE_MOUNTAIN_DWARVES,
   findCharInstanceId, viablePlayCharacterActions, buildSitePhaseState,
-  getCharacter, pool, RESOURCE_PLAYER,
+  getCharacter, pool, RESOURCE_PLAYER, attachItemToChar, recomputeDerived,
 } from '../test-helpers.js';
 import { computeCombatProwess } from '../../engine/recompute-derived.js';
 import { computeLegalActions, Race } from '../../index.js';
 import type { CardDefinitionId, CharacterCard, InfluenceAttemptAction } from '../../index.js';
 
 const THORIN_II = 'tw-183' as CardDefinitionId;
+const WORMSBANE = 'td-172' as CardDefinitionId;
 
 function makeThorinState() {
   return buildTestState({
@@ -66,6 +67,22 @@ describe('Thorin II (tw-183)', () => {
     const prowessVsOrc = computeCombatProwess(state, thorin, thorinDef, Race.Orc);
     // Base prowess 5 + 3 bonus = 8
     expect(prowessVsOrc).toBe(thorinDef.prowess + 3);
+  });
+
+  test('+3 vs Orcs applies after Wormsbane\'s weapon maximum (CoE 6.1.4)', () => {
+    // Bug report 67c63a9a69d202de (game mxgioc6i-0pin75): Thorin II bearing
+    // Wormsbane (+2 prowess to a maximum of 9) faced the Mount Gundabad Orc
+    // automatic-attack with prowess 9 instead of 10. Weapon modifications and
+    // maximums apply first (5 + 2 = 7, under the cap of 9), then Thorin's
+    // +3 vs Orcs raises it to 10.
+    const state = recomputeDerived(attachItemToChar(makeThorinState(), RESOURCE_PLAYER, THORIN_II, WORMSBANE));
+    const thorinId = findCharInstanceId(state, RESOURCE_PLAYER, THORIN_II);
+    const thorin = state.players[RESOURCE_PLAYER].characters[thorinId];
+    const thorinDef = pool[THORIN_II as string] as CharacterCard;
+
+    expect(thorin.effectiveStats.prowess).toBe(7);
+    expect(computeCombatProwess(state, thorin, thorinDef, Race.Orc)).toBe(10);
+    expect(computeCombatProwess(state, thorin, thorinDef, Race.Troll)).toBe(7);
   });
 
   test('no prowess bonus against non-Orc enemies', () => {
