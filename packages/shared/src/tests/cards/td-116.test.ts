@@ -28,7 +28,7 @@ import {
   buildTestState, resetMint,
   makeCancelWindowCombat,
   dispatch, resolveChain,
-  handCardId, charIdAt, findCharInstanceId,
+  handCardId, charIdAt, findCharInstanceId, findHandCardId,
   eliminateCharacter,
   RESOURCE_PLAYER,
 } from '../test-helpers.js';
@@ -38,6 +38,7 @@ import type { CardDefinitionId, GameState, SitePhaseState } from '../../index.js
 const FLATTER_A_FOE = 'td-116' as CardDefinitionId;
 const DAIN_II = 'tw-138' as CardDefinitionId;
 const NECKLACE_OF_GIRION = 'dm-174' as CardDefinitionId;
+const NEW_FRIENDSHIP = 'tw-292' as CardDefinitionId;
 
 const SITE_PLAY_RESOURCES_PHASE: SitePhaseState = {
   phase: Phase.Site,
@@ -755,5 +756,58 @@ describe('Flatter a Foe (td-116)', () => {
       ...computeLegalActions(result.state, PLAYER_2),
     ].some(ea => ea.viable);
     expect(anyViable).toBe(true);
+  });
+  // ── Reactive influence-check boosts on the flattery roll ──────────────────
+
+  test('New Friendship (+3 to an influence check by a diplomat) can boost the flattery roll', () => {
+    // Regression (game mxg91upu-655kpn): Legolas (diplomat) flattered a
+    // Cave-drake with New Friendship in hand, but New Friendship was never
+    // offered — its influence boost was gated to faction influence attempts
+    // only, though a flattery attempt is itself an influence check.
+    // Legolas: DI=2, diplomat. Dragon threshold=10.
+    const base = buildTestState({
+      phase: Phase.MovementHazard,
+      activePlayer: PLAYER_1,
+      players: [
+        { id: PLAYER_1, companies: [{ site: MINAS_TIRITH, characters: [LEGOLAS] }], hand: [FLATTER_A_FOE, NEW_FRIENDSHIP], siteDeck: [RIVENDELL] },
+        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [ARAGORN] }], hand: [], siteDeck: [RIVENDELL] },
+      ],
+    });
+    const state = makeCancelWindowCombat(base, { creatureRace: Race.Dragon });
+
+    const flatCard = findHandCardId(state, RESOURCE_PLAYER, FLATTER_A_FOE);
+    const nfCard = findHandCardId(state, RESOURCE_PLAYER, NEW_FRIENDSHIP);
+    const legolasId = charIdAt(state, RESOURCE_PLAYER);
+    const s = resolveChain(dispatch(state, {
+      type: 'cancel-attack', player: PLAYER_1, cardInstanceId: flatCard, targetCharacterId: legolasId,
+    }));
+
+    const rollNeed = (st: GameState) => (computeLegalActions(st, PLAYER_1).find(
+      ea => ea.viable && ea.action.type === 'flattery-attempt',
+    )!.action as { need: number }).need;
+    // need = 10 - (2 DI + 2 diplomat) + 1 = 7
+    expect(rollNeed(s)).toBe(7);
+
+    const boosts = computeLegalActions(s, PLAYER_1).filter(
+      ea => ea.viable && ea.action.type === 'play-short-event'
+        && (ea.action as { cardInstanceId: unknown }).cardInstanceId === nfCard
+        && (ea.action as { optionId?: string }).optionId === 'influence-check-boost',
+    );
+    expect(boosts).toHaveLength(1);
+
+    let boosted = dispatch(s, boosts[0].action);
+    if (boosted.chain) boosted = resolveChain(boosted);
+    expect(boosted.pendingResolutions.some(r => r.kind.type === 'dice-check' && r.kind.rollAction === 'flattery-attempt')).toBe(true);
+    // +3 from New Friendship: need = 7 - 3 = 4
+    expect(rollNeed(boosted)).toBe(4);
+
+    // Roll 5: 5 + 4 + 3 = 12 > 10 → success (would fail without the boost).
+    const roll = computeLegalActions(boosted, PLAYER_1).find(
+      ea => ea.viable && ea.action.type === 'flattery-attempt',
+    )!;
+    const result = reduce({ ...boosted, cheatRollTotal: 5 }, roll.action);
+    expect(result.error).toBeUndefined();
+    expect(result.state.combat).toBeNull();
+    expect(result.state.activeConstraints.some(c => c.kind.type === 'check-modifier' && c.kind.check === 'influence')).toBe(false);
   });
 });

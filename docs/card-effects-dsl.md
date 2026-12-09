@@ -5540,7 +5540,7 @@ pieces they share:
 | Field / term | Meaning |
 |--------------|---------|
 | `rollAction` | Legacy action that resolves the check instead of `resolve-dice-check` (`flattery-attempt`, `burglary-attempt`: `characterInstanceId`; `seized-by-terror-roll`: `targetCharacterId`), with the 2d6 `need`. Action types are never renamed. |
-| `reactiveWindow` | Reactive short events on `targetCharacterId` stay playable while the roll is queued (Fast Asleep td-115). |
+| `reactiveWindow` | Reactive short events on `targetCharacterId` stay playable while the roll is queued (Fast Asleep td-115; New Friendship tw-292 on a flattery attempt, which is an influence check summing the flatterer's `influence` check-modifiers — gated by `pending.influenceCheckTargetsMe`). |
 | modifier `unused-di` | The character's unused direct influence (flattery). |
 | modifier `character-mind` | The character's printed mind (Seized by Terror). |
 | modifier `if-character` | `value` when the character's `bearer.*` context matches `when`, e.g. `{ "bearer.skills": { "$includes": "diplomat" } }`. |
