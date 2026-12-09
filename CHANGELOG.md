@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.263.0 — 2026-12-09
+
+New Friendship Joins the Flattery
+
+### Game Engine
+
+- Flatter a Foe's flattery attempt now opens a reactive window and is treated as an influence check: the flatterer's influence check-modifiers are summed and consumed, and influence boosts played mid-chain apply inline instead of stalling the resolving chain (#3696)
+
+### Card Data
+
+- New Friendship (tw-292) can now boost a Flatter a Foe influence check, gated by the new `pending.influenceCheckTargetsMe` context flag (#3696)
+
+### Tests
+
+- Regression tests for New Friendship boosting a flattery attempt (td-116) (#3696)
+
+### Documentation
+
+- Card effects DSL reference documents New Friendship on flattery reactive windows (#3696)
+
 ## 0.262.0 — 2026-12-09
 
 Kill Points Restored for Balrog and Spawn
