@@ -464,6 +464,48 @@ describe('Lucky Search (tw-269)', () => {
     expect(daggerInDiscard).toBe(true);
   });
 
+  // Regression (game mxgioc6i-0pin75): Thorin II played Lucky Search in a
+  // company with Fíli; the attacker assigned the strike to Fíli, who was
+  // wounded and eliminated, while Thorin kept the found item. The strike must
+  // always go to the scout — it is never assigned (CRF Lucky Search ruling).
+  test('strike goes straight to the scout, not to another company member', () => {
+    const state = {
+      ...buildTestState({
+        phase: Phase.Site,
+        activePlayer: PLAYER_1,
+        players: [
+          {
+            id: PLAYER_1,
+            companies: [{ site: MORIA, characters: [FRODO, ARAGORN] }],
+            hand: [LUCKY_SEARCH],
+            siteDeck: [MINAS_TIRITH],
+            playDeck: [DAGGER_OF_WESTERNESSE],
+          },
+          { id: PLAYER_2, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand: [], siteDeck: [RIVENDELL] },
+        ],
+      }),
+      phaseState: makeSitePhase(),
+    };
+
+    const frodoId = findCharInstanceId(state, RESOURCE_PLAYER, FRODO);
+    const playAction = viableActions(state, PLAYER_1, 'play-short-event').find(
+      ea => (ea.action as { targetScoutInstanceId?: unknown }).targetScoutInstanceId === frodoId,
+    )!;
+    let s = reduce(state, playAction.action).state;
+
+    // No strike-assignment window: the single strike is already on the scout.
+    expect(s.combat?.phase).toBe('resolve-strike');
+    expect(s.combat?.strikeAssignments.map(a => a.characterId)).toEqual([frodoId]);
+    expect(viableActions(s, PLAYER_1, 'assign-strike')).toHaveLength(0);
+    expect(viableActions(s, PLAYER_2, 'assign-strike')).toHaveLength(0);
+
+    // Frodo total = 2 + 1 = 3 < 4 → wounded; body roll 2 → survives
+    s = runCardTriggeredAttackCombat(s, [{ characterDefId: FRODO, roll: 2, bodyRoll: 2 }]);
+    expect(s.combat).toBeNull();
+    expect(s.players[RESOURCE_PLAYER].characters[frodoId].items).toHaveLength(0);
+    expect(s.players[RESOURCE_PLAYER].discardPile.some(c => c.definitionId === DAGGER_OF_WESTERNESSE)).toBe(true);
+  });
+
   test('all revealed non-item cards are reshuffled into the play deck', () => {
     // Deck: [SUN, SUN, DAGGER_OF_WESTERNESSE].
     // SUN (long-event, not an item) × 2 are revealed before the Dagger.
