@@ -948,7 +948,7 @@
 | tw-9 | Awaken Denizens | — | 5 | ☑ |
 | tw-10 | Awaken Minions | — | 6 | ☑ |
 | tw-011 | — | — | 14 | ☑ |
-| tw-12 | Balrog of Moria | — | 11 | ☑ |
+| tw-12 | Balrog of Moria | — | 12 | ☑ |
 | tw-13 | Bane of the Ithil-stone | — | 15 | ☑ |
 | tw-14 | Barrow-wight | — | 6 | ☑ |
 | tw-015 | Barrow-wight | — | 6 | ☑ |
@@ -1283,7 +1283,7 @@
 | tw-358 | Vilya | — | 10 | ☑ |
 | tw-360 | Wizard’s Fire | — | 3 | ☑ |
 | tw-361 | Wizard’s Flame | — | 7 | ☑ |
-| tw-362 | Wizard’s Laughter | — | 4 | ☑ |
+| tw-362 | Wizard’s Laughter | — | 5 | ☑ |
 | tw-363 | Wizard’s Ring | — | 12 | ☑ |
 | tw-364 | Wizard’s River-horses | — | 9 | ☑ |
 | tw-365 | Wizard’s Test | — | 22 | ☑ |

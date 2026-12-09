@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.262.0 — 2026-12-09
+
+Kill Points Restored for Balrog and Spawn
+
+### Card Data
+
+- Balrog of Moria (tw-12) and the Spawn hazard events (ba-21, ba-24, ba-27, ba-28) now store their points as `killMarshallingPoints`, so defeating them awards kill MPs instead of 0 (#3694)
+
+### Game Engine
+
+- Wizard's Laughter (tw-362) and Poisonous Despair are no longer offered as plain short-events where they would be discarded for no effect; they are only playable as the reactive cancel-influence response (#3695)
+
+### Tests
+
+- Regression tests for tw-12 kill MPs (#3694) and tw-362 plain-play suppression (#3695)
+
 ## 0.261.0 — 2026-12-09
 
 Untap Loopholes Closed
