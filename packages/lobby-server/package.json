@@ -1,6 +1,6 @@
 {
   "name": "@meccg/lobby-server",
-  "version": "0.260.0",
+  "version": "0.261.0",
   "private": true,
   "scripts": {
     "build": "tsc && npm run build:browser",

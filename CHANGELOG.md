@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.261.0 — 2026-12-09
+
+Untap Loopholes Closed
+
+### Game Engine
+
+- Where There's a Whip (le-254), Washed and Refreshed (td-164) and Healing of Nimrodel (dm-135) now untap characters through `applyCharacterStatusChange`, so bearer-cannot-untap locks (Seize Prisoners) and skip-next-untap effects (Fireworks, Fled into Darkness) are honoured (#3693)
+
+### Tests
+
+- Regression tests for untap locks on le-254, td-164 and dm-135 (#3693)
+
 ## 0.260.0 — 2026-12-08
 
 Untap Locks Hold Firm

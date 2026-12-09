@@ -383,7 +383,7 @@
 | dm-131 | First of the Order | — | 5 | ☑ |
 | dm-132 | Forewarned Is Forearmed | — | 18 | ☑ |
 | dm-134 | Hall of Fire | — | 15 | ☑ |
-| dm-135 | Healing of Nimrodel | — | 9 | ☑ |
+| dm-135 | Healing of Nimrodel | — | 10 | ☑ |
 | dm-136 | Herb-lore | — | 16 | ☑ |
 | dm-137 | Here Is a Snake! | — | 15 | ☑ |
 | dm-139 | Hobbit-lore | — | 13 | ☑ |
@@ -642,7 +642,7 @@
 | le-250 | Voices of Malice | — | 22 | ☑ |
 | le-252 | We Have Come to Kill | — | 17 | ☑ |
 | le-253 | Weigh All Things to a Nicety | — | 10 | ☑ |
-| le-254 | Where There’s a Whip | — | 11 | ☑ |
+| le-254 | Where There’s a Whip | — | 12 | ☑ |
 | le-255 | While the Yellow Face Sleeps | — | 13 | ☑ |
 | le-258 | Words of Menace and Deceit | — | 7 | ☑ |
 | le-259 | Agburanar Roused | — | 5 | ☑ |
@@ -915,7 +915,7 @@
 | td-161 | Valiant Sword | — | 10 | ☑ |
 | td-162 | Vanish in Sunlight! | — | 5 | ☑ |
 | td-163 | Warm Now Be Heart and Limb | — | 9 | ☑ |
-| td-164 | Washed and Refreshed | — | 3 | ☑ |
+| td-164 | Washed and Refreshed | — | 4 | ☑ |
 | td-165 | Waybread | — | 17 | ☑ |
 | td-166 | When I Know Anything | — | 13 | ☑ |
 | td-167 | Wielded Twice | — | 20 | ☑ |
