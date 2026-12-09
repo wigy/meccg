@@ -892,8 +892,7 @@
       "spawn"
     ],
     "manifestId": "tw-12",
-    "marshallingPoints": 5,
-    "marshallingPointsType": "kill",
+    "killMarshallingPoints": 5,
     "effects": [
       {
         "type": "deck-restriction",
