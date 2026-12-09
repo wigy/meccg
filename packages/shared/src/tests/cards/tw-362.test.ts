@@ -33,6 +33,7 @@ import {
   attemptInfluence, dispatch,
   expectInDiscardPile, HAZARD_PLAYER,
   buildWizardCancelInfluenceState,
+  makeMHState, GANDALF,
 } from '../test-helpers.js';
 import type { CancelInfluenceAction } from '../../index.js';
 
@@ -108,5 +109,26 @@ describe('Wizard\'s Laughter (tw-362)', () => {
       r => r.kind.type === 'opponent-influence-defend',
     );
     expect(pendingInfluence).toHaveLength(0);
+  });
+  test('not offered as a plain short-event outside an influence attempt (game mxfravbs-8h3x6v)', () => {
+    // Regression: during the resource player's movement/hazard phase the
+    // generic resource short-event emitter offered Wizard's Laughter as a
+    // bare play-short-event, so it was discarded for no effect (even with no
+    // Wizard in play). Its only effect is the reactive cancel-influence.
+    for (const characters of [[LEGOLAS], [GANDALF]]) {
+      const base = buildTestState({
+        activePlayer: PLAYER_1,
+        players: [
+          { id: PLAYER_1, companies: [{ site: MORIA, characters }], hand: [WIZARDS_LAUGHTER], siteDeck: [MINAS_TIRITH] },
+          { id: PLAYER_2, companies: [{ site: LORIEN, characters: [ARAGORN] }], hand: [], siteDeck: [MINAS_TIRITH] },
+        ],
+        phase: Phase.Organization,
+        recompute: true,
+      });
+      expect(viableActions(base, PLAYER_1, 'play-short-event')).toHaveLength(0);
+
+      const mh = { ...base, phaseState: makeMHState() };
+      expect(viableActions(mh, PLAYER_1, 'play-short-event')).toHaveLength(0);
+    }
   });
 });

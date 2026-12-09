@@ -4288,6 +4288,10 @@ export function withdrawAgentTargetActions(
  *   extra movement/hazard phase grants (Forced March le-185, Bridge tw-202 —
  *   gated by `extraMHPhaseResourceActions`). Offering them here would discard
  *   the card for no effect or bypass their window check;
+ * - cards whose every effect is `cancel-influence` (Wizard's Laughter tw-362,
+ *   Poisonous Despair le-219) only act in response to an opponent's influence
+ *   attempt, where `pending.ts` offers them as a `cancel-influence` action.
+ *   As a bare short-event they would be discarded for no effect (CoE 9.1);
  * - non-short events are skipped, except a "Permanent-event/Short-event" card
  *   (Great Army of the North ba-38) whose short-event reshuffle mode is
  *   playable only while the discard pile holds a matching card.
@@ -4305,6 +4309,11 @@ export function shortEventEntryGate(
   if (hasCardEffect(def, 'recruit-character')) return [];
   if (hasCardEffect(def, 'burglary-attempt')) return [];
   if (hasCardEffect(def, 'grant-extra-mh-phase')) return [];
+  const effects = getCardEffects(def);
+  if (effects.length > 0 && effects.every(e => e.type === 'cancel-influence')) {
+    logDetail(`${def.name}: only cancels an opponent's influence check — offered via cancel-influence, not as a plain short-event`);
+    return [];
+  }
   if (def.eventType === 'short') return null;
   const altReshuffle = altShortEventReshuffleEffect(def);
   if (!altReshuffle) return [];
