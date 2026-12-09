@@ -655,7 +655,17 @@ export function handlePlayResourceShortEvent(state: GameState, action: GameActio
   // through the chain instead: the card rides the chain entry (carrying the
   // chosen target character and option id), and `resolveEntry` applies the
   // constraint + discards the spent card once both players pass priority.
-  const influenceBoostOption = action.optionId
+  //
+  // Exception: a reactive boost on a roll that is already awaiting resolution
+  // mid-chain (the flattery influence check of Flatter a Foe td-116, queued as
+  // a `reactiveWindow` dice-check while its chain entry resolves) cannot be
+  // pushed onto that resolving chain — the entry would never resolve and the
+  // boost would never reach the roll. It applies inline instead, exactly like
+  // the other reactive roll boosts (Fast Asleep td-115, Wit td-168).
+  const inReactiveRollWindow = state.chain?.mode === 'resolving'
+    && state.pendingResolutions.some(r => r.kind.type === 'dice-check' && r.kind.reactiveWindow === true
+      && r.kind.targetCharacterId === action.targetCharacterId);
+  const influenceBoostOption = action.optionId && !inReactiveRollWindow
     ? (def.effects?.find(
         e => e.type === 'play-option' && e.id === action.optionId,
       ) as import('../types/effects.js').PlayOptionEffect | undefined)

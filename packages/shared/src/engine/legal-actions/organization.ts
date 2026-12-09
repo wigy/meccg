@@ -3594,6 +3594,15 @@ export function buildPlayOptionContext(
   const burglaryAttemptTargetsMe = state.pendingResolutions.some(
     r => r.kind.type === 'dice-check' && r.kind.rollAction === 'burglary-attempt' && r.kind.targetCharacterId === char.instanceId,
   );
+  // True while a pending `dice-check` that is an influence check by this
+  // character (one summing its `influence` check-modifier constraints — the
+  // flattery attempt of Flatter a Foe td-116) awaits its roll. Lets "+N to
+  // any one influence check" boosters (New Friendship tw-292) be played in
+  // response to it, not only to faction influence attempts.
+  const influenceCheckTargetsMe = state.pendingResolutions.some(
+    r => r.kind.type === 'dice-check' && r.kind.reactiveWindow === true
+      && r.kind.modifiers.some(m => m.kind === 'check-modifier-constraints' && m.check === 'influence' && m.character === char.instanceId),
+  );
   const corruptionCheckTargetsMe = state.pendingResolutions.some(
     r => r.kind.type === 'corruption-check' && r.kind.characterId === char.instanceId,
   ) || (
@@ -3795,6 +3804,7 @@ export function buildPlayOptionContext(
       corruptionCheckTargetsMe,
       riddlingAttemptTargetsMe,
       burglaryAttemptTargetsMe,
+      influenceCheckTargetsMe,
     },
     player: {
       hasFactionInHand,

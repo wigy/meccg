@@ -5696,12 +5696,20 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
         type: 'dice-check',
         label: `Flattery attempt: ${charName} vs ${creatureRace}`,
         rollAction: 'flattery-attempt',
+        // A flattery attempt is an influence check (card text: "Character
+        // makes an influence check"), so reactive influence-check boosters
+        // aimed at the flatterer (New Friendship tw-292: "+3 to any one
+        // influence check by a diplomat") stay playable while the roll
+        // awaits resolution, and their one-shot `check-modifier` constraints
+        // are summed into — and consumed by — this roll.
+        reactiveWindow: true,
         modifiers: [
           // CRF Flatter a Foe: a DI bonus against the hazard's race applies
           // ("Dáin II does get to use his +1 against Men when flattering a
           // Men creature"), so the unused DI is taken against the attacker.
           { kind: 'unused-di', character: characterInstanceId, against: { name: attackerName, race: creatureRace } },
           { kind: 'if-character', character: characterInstanceId, when: { 'bearer.skills': { $includes: 'diplomat' } }, value: effect.diplomatBonus },
+          { kind: 'check-modifier-constraints', check: 'influence', character: characterInstanceId, consume: true },
         ],
         threshold,
         comparison: 'gt',

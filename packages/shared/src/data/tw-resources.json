@@ -1592,7 +1592,10 @@
               }
             },
             {
-              "player.hasFactionInHand": true
+              "$or": [
+                { "player.hasFactionInHand": true },
+                { "pending.influenceCheckTargetsMe": true }
+              ]
             }
           ]
         },
