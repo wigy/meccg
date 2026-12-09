@@ -2090,7 +2090,22 @@ export function handlePlayResourceShortEvent(state: GameState, action: GameActio
       detainment: false,
       uncancelable: deckSearchEffect.uncancelable,
     });
-    return { state: { ...stateWithDiscard, combat } };
+    // "The scout faces a single strike attack": the strike always goes to
+    // the scout that played the card and is never assigned (CRF Lucky
+    // Search ruling), so neither player gets a strike-assignment window —
+    // otherwise the attacker could hand the strike to another company
+    // member, leaving the scout to keep the item untouched.
+    logDetail(`${def.name}: strike pre-assigned to scout ${String(scoutId)}`);
+    const scoutCombat: import('../types/state-combat.js').CombatState = {
+      ...combat,
+      strikeAssignments: [{ characterId: scoutId, excessStrikes: 0, resolved: false }],
+      currentStrikeIndex: 0,
+      phase: 'resolve-strike',
+      assignmentPhase: 'done',
+      attackerStep1Done: false,
+      bodyCheckTarget: null,
+    };
+    return { state: { ...stateWithDiscard, combat: scoutCombat } };
   }
 
   // draw-cards (Dark Tryst as-80): draw `count` cards from the top of the
