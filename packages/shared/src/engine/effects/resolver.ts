@@ -1235,11 +1235,20 @@ export function resolveStatModifiers(
   // next; multiplicative (`op: "multiply"`) effects run last so that
   // "doubled"-style modifiers (e.g. Plague of Wights doubling Undead strikes)
   // act on the already-modified total rather than the raw base.
+  //
+  // Within the additive pass, capped modifiers (those carrying a `max`, i.e.
+  // weapon/armor bonuses such as Wormsbane's "+2 to a maximum of 9") are
+  // applied before uncapped ones. CoE 6.1.4: "Prowess modifications and
+  // maximums from a character's weapon are applied before other effects", so
+  // a later bonus such as Thorin II's +3 vs. Orcs may push the total past the
+  // weapon's maximum instead of being swallowed by it.
   const exprContext = context as unknown as Record<string, unknown>;
   const setEffects = activeEffects.filter((e) => e.op === 'set');
+  const additiveEffects = activeEffects.filter((e) => e.op !== 'multiply' && e.op !== 'set');
   const orderedEffects = [
     ...setEffects,
-    ...activeEffects.filter((e) => e.op !== 'multiply' && e.op !== 'set'),
+    ...additiveEffects.filter((e) => e.max !== undefined),
+    ...additiveEffects.filter((e) => e.max === undefined),
     ...activeEffects.filter((e) => e.op === 'multiply'),
   ];
   let result = baseValue;
