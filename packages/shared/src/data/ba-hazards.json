@@ -9,8 +9,7 @@
     "keywords": [
       "spawn"
     ],
-    "marshallingPoints": 4,
-    "marshallingPointsType": "kill",
+    "killMarshallingPoints": 4,
     "effects": [
       {
         "type": "permanent-event-auto-attack",
@@ -51,8 +50,7 @@
     "keywords": [
       "spawn"
     ],
-    "marshallingPoints": 4,
-    "marshallingPointsType": "kill",
+    "killMarshallingPoints": 4,
     "effects": [
       {
         "type": "permanent-event-auto-attack",
@@ -95,8 +93,7 @@
     "keywords": [
       "spawn"
     ],
-    "marshallingPoints": 4,
-    "marshallingPointsType": "kill",
+    "killMarshallingPoints": 4,
     "effects": [
       {
         "type": "permanent-event-auto-attack",
@@ -132,8 +129,7 @@
     "keywords": [
       "spawn"
     ],
-    "marshallingPoints": 4,
-    "marshallingPointsType": "kill",
+    "killMarshallingPoints": 4,
     "effects": [
       {
         "type": "permanent-event-auto-attack",
