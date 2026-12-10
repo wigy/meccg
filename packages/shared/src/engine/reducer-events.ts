@@ -2014,8 +2014,9 @@ export function handlePlayResourceShortEvent(state: GameState, action: GameActio
 
   // deck-search-attack (Lucky Search tw-269): reveal cards from the play deck
   // one at a time until a valid non-special item is found or the deck ends,
-  // then create an uncancelable attack against the scout. Post-combat
-  // handling (item assignment + reshuffle) is done in finalizeCombat.
+  // give the item to the scout and create an uncancelable attack against the
+  // scout. Post-combat handling (discarding the item if the scout was
+  // wounded + reshuffle) is done in finalizeCombat.
   const deckSearchEffect = def.effects?.find(
     (e): e is import('../types/effects.js').DeckSearchAttackEffect => e.type === 'deck-search-attack',
   );
@@ -2061,11 +2062,31 @@ export function handlePlayResourceShortEvent(state: GameState, action: GameActio
       `attack prowess = ${prowess} (${deckSearchEffect.baseProwess} + ${revealedCount})`,
     );
 
-    // Short event goes to discard; attack is created immediately
-    const stateWithDiscard = updatePlayer(newState, playerIndex, p => ({
-      ...p,
-      discardPile: [...p.discardPile, handCard],
-    }));
+    // Short event goes to discard; attack is created immediately.
+    // "If you reveal such an item, the scout takes control of it. In any
+    // case, the scout faces a single strike attack": the scout controls the
+    // found item *before* the strike, so the item's abilities (e.g. Enruned
+    // Shield's strike-cancel, a weapon's prowess bonus) apply to the strike.
+    // finalizeCombat discards it afterwards if the scout was wounded.
+    const foundCard = foundIdx >= 0 ? deck[foundIdx] : null;
+    if (foundCard) {
+      logDetail(`${def.name}: scout ${String(scoutId)} takes control of ${String(foundCard.definitionId)} before facing the strike`);
+    }
+    const stateWithDiscard = updatePlayer(newState, playerIndex, p => {
+      const withDiscard = {
+        ...p,
+        discardPile: [...p.discardPile, handCard],
+      };
+      if (!foundCard) return withDiscard;
+      return updateCharacter(
+        { ...withDiscard, playDeck: p.playDeck.filter(c => c.instanceId !== foundCard.instanceId) },
+        scoutId as string,
+        ch => ({
+          ...ch,
+          items: [...ch.items, { instanceId: foundCard.instanceId, definitionId: foundCard.definitionId, status: CardStatus.Untapped }],
+        }),
+      );
+    });
 
     const defPlayer = stateWithDiscard.players[playerIndex];
     const atkPlayerIndex = stateWithDiscard.players.findIndex((_, i) => i !== playerIndex);
