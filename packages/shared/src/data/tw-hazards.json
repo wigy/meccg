@@ -959,6 +959,12 @@
           "Gundabad",
           "Gorgoroth",
           "Imlad Morgul"
+        ],
+        "siteInRegionNames": [
+          "Angmar",
+          "Gundabad",
+          "Gorgoroth",
+          "Imlad Morgul"
         ]
       }
     ],
@@ -1022,6 +1028,12 @@
       },
       {
         "regionNames": [
+          "Brown Lands",
+          "Heart of Mirkwood",
+          "Gorgoroth",
+          "Southern Mirkwood"
+        ],
+        "siteInRegionNames": [
           "Brown Lands",
           "Heart of Mirkwood",
           "Gorgoroth",
@@ -1094,6 +1106,12 @@
       },
       {
         "regionNames": [
+          "Brown Lands",
+          "Dagorlad",
+          "Gorgoroth",
+          "Western Mirkwood"
+        ],
+        "siteInRegionNames": [
           "Brown Lands",
           "Dagorlad",
           "Gorgoroth",

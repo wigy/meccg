@@ -18,9 +18,11 @@
  * Keying (canonical `playable` = {d}{D}):
  *   - Base: a Dark-domain region {d} in the site path and a Dark-hold {D}
  *     destination.
- *   - Alt: named regions Harondor, Horse Plains, Gorgoroth, Khand — a single
- *     `regionNames` keyedTo entry, which also covers "played at sites in these
- *     regions" (the destination region name is part of the resolved path).
+ *   - Alt: named regions Harondor, Horse Plains, Gorgoroth, Khand — the
+ *     `regionNames` keyedTo entry matches them on the site path, and its
+ *     `siteInRegionNames` twin covers "played at sites in these regions"
+ *     (the new site's own region — needed for a non-moving company, which
+ *     has no site path at all).
  *
  * Engine support:
  * | # | Feature                                       | Status      | Notes                                          |
@@ -28,6 +30,7 @@
  * | 1 | One strike, prowess 15, body 9                | IMPLEMENTED | structural data                                |
  * | 2 | Keying: base {d}{D}                           | IMPLEMENTED | regionTypes/siteTypes in keyedTo               |
  * | 3 | Keying: named Harondor/Horse Plains/…         | IMPLEMENTED | regionNames in keyedTo                         |
+ * | 3b| Keying: at sites in those regions             | IMPLEMENTED | siteInRegionNames in keyedTo                   |
  * | 4 | Permanent-event play mode (dual creature/PE)  | IMPLEMENTED | creature-alt-event (mode permanent-event)      |
  * | 5 | Tapped by opponent in their M/H (vs haz limit)| IMPLEMENTED | tap-alt-permanent-event (counts vs haz limit)  |
  * | 6 | On tap → short-event, fetch creature from disc| IMPLEMENTED | move discard→hand (hazard-creature filter)     |
@@ -61,6 +64,7 @@ import { Phase, RegionType, SiteType, CardStatus } from '../../index.js';
 import type { CardDefinitionId } from '../../index.js';
 
 const UVATHA = 'tw-107' as CardDefinitionId;
+const EASTERLING_CAMP = 'tw-392' as CardDefinitionId; // Border-hold in Horse Plains
 const A_DISCARDED_CREATURE = 'tw-86' as CardDefinitionId; // Shelob — a hazard-creature
 
 /** Two-company M/H setup with Ûvatha in the hazard player's hand. */
@@ -109,6 +113,34 @@ describe('Ûvatha the Horseman (tw-107)', () => {
     const viable = viableActions(ready, PLAYER_2, 'play-hazard')
       .filter(a => a.action.type === 'play-hazard' && a.action.cardInstanceId === uvathaId && a.viable);
     expect(viable.length).toBeGreaterThan(0);
+  });
+
+  test('playable as a creature at a site in Horse Plains against a non-moving company', () => {
+    // Regression (game mxgss8iy-nc4y7g): a company staying at Easterling Camp
+    // (Border-hold, Horse Plains) has no site path, so only the "may also be
+    // played at sites in these regions" clause can key Ûvatha here.
+    const state = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.MovementHazard,
+      recompute: true,
+      players: [
+        { id: PLAYER_1, companies: [{ site: EASTERLING_CAMP, characters: [ARAGORN] }], hand: [], siteDeck: [MINAS_TIRITH] },
+        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand: [UVATHA], siteDeck: [RIVENDELL] },
+      ],
+    });
+    const mhState = makeMHState({
+      resolvedSitePath: [],
+      resolvedSitePathNames: [],
+      destinationSiteType: SiteType.BorderHold,
+      destinationSiteName: 'Easterling Camp',
+    });
+    const ready = { ...state, phaseState: mhState };
+    const uvathaId = handCardId(ready, HAZARD_PLAYER);
+    const creaturePlays = viableActions(ready, PLAYER_2, 'play-hazard')
+      .filter(a => a.action.type === 'play-hazard' && a.action.cardInstanceId === uvathaId && a.viable)
+      .map(a => (a.action as { keyedBy?: { method: string; value: string } }).keyedBy)
+      .filter(k => k !== undefined);
+    expect(creaturePlays).toContainEqual({ method: 'site-in-region', value: 'Horse Plains' });
   });
 
   test('NOT playable as a creature on a neutral path (no Dark-hold, no named region)', () => {

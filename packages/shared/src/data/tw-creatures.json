@@ -553,6 +553,12 @@
           "Northern Rhovanion",
           "Withered Heath"
         ],
+        "siteInRegionNames": [
+          "Grey Mountain Narrows",
+          "Iron Hills",
+          "Northern Rhovanion",
+          "Withered Heath"
+        ],
         "when": {
           "inPlay": "Doors of Night"
         }
@@ -1105,6 +1111,12 @@
           "Horse Plains",
           "Gorgoroth",
           "Khand"
+        ],
+        "siteInRegionNames": [
+          "Harondor",
+          "Horse Plains",
+          "Gorgoroth",
+          "Khand"
         ]
       }
     ],
@@ -1233,6 +1245,12 @@
       },
       {
         "regionNames": [
+          "Harondor",
+          "Imlad Morgul",
+          "Gorgoroth",
+          "Ithilien"
+        ],
+        "siteInRegionNames": [
           "Harondor",
           "Imlad Morgul",
           "Gorgoroth",
@@ -1388,6 +1406,12 @@
           "Ithilien",
           "Gorgoroth",
           "Khand"
+        ],
+        "siteInRegionNames": [
+          "Dagorlad",
+          "Ithilien",
+          "Gorgoroth",
+          "Khand"
         ]
       }
     ],
@@ -1502,6 +1526,12 @@
       },
       {
         "regionNames": [
+          "Harondor",
+          "Imlad Morgul",
+          "Gorgoroth",
+          "Khand"
+        ],
+        "siteInRegionNames": [
           "Harondor",
           "Imlad Morgul",
           "Gorgoroth",
@@ -1848,6 +1878,12 @@
           "Ithilien",
           "Gorgoroth",
           "Horse Plains"
+        ],
+        "siteInRegionNames": [
+          "Dagorlad",
+          "Ithilien",
+          "Gorgoroth",
+          "Horse Plains"
         ]
       }
     ],
@@ -2067,6 +2103,12 @@
       },
       {
         "regionNames": [
+          "Harondor",
+          "Horse Plains",
+          "Gorgoroth",
+          "Khand"
+        ],
+        "siteInRegionNames": [
           "Harondor",
           "Horse Plains",
           "Gorgoroth",
