@@ -2524,6 +2524,7 @@
       {
         "type": "grant-action",
         "action": "untap-company-dwarf",
+        "anyPhase": true,
         "cost": {
           "tap": "self"
         },
