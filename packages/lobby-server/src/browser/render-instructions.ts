@@ -174,6 +174,18 @@ const PEEK_DECK_CHOICE = oneButtonPer(['choose-peek-deck'], 'peek-deck-choice-bt
   action => action.deckOwner === 'self' ? 'Look at Own Deck' : "Look at Opponent's Deck");
 
 /**
+ * Enduring Tales (dm-125): after a card is discarded from hand, its owner may
+ * move it to the top of their play deck instead (`recycle-hand-discard`), or
+ * leave it discarded via the ordinary `pass`. Declining is always viable, so
+ * `pass` took the primary button and the recycle option had no control at
+ * all. Bug report 9b1c1a91d30a9430 (game mxh3ox3i-jw32pt, seq 1223): "I was
+ * unable to find a button" to put Lesser Spiders on the play deck.
+ */
+const RECYCLE_HAND_DISCARD_CHOICE = oneButtonPer(['recycle-hand-discard'], 'recycle-hand-discard-btn',
+  action => `Put ${instanceName(action.cardInstanceId)} on Play Deck`,
+  () => 'Enduring Tales: move the discarded card to the top of your play deck instead of the discard pile');
+
+/**
  * Mandatory choices with no safe default, tried in order while no pass-like
  * action is viable: the first one with a viable action is rendered and the
  * pass button and waiting indicator are hidden. Each is absent from the
@@ -496,10 +508,12 @@ export function renderPassButton(view: PlayerView, onAction: (action: GameAction
   }
 
   // Optional extra choices alongside the pass button: Mirror of Galadriel's
-  // deck peek, and Unhappy Blows (as-42) once the selection meets the mind
-  // threshold (the player may still return more characters).
+  // deck peek, Unhappy Blows (as-42) once the selection meets the mind
+  // threshold (the player may still return more characters), and Enduring
+  // Tales' recycle of a card just discarded from hand.
   renderChoice(PEEK_DECK_CHOICE, view, onAction, inPhaseTier);
   renderChoice(RETURN_TO_HAND_CHOICE, view, onAction, inPhaseTier);
+  renderChoice(RECYCLE_HAND_DISCARD_CHOICE, view, onAction, inPhaseTier);
 
   renderTapTakeItemButtons(view, onAction, inPhaseTier);
 
