@@ -98,8 +98,9 @@ export type AttackSource =
   /**
    * Triggered by Lucky Search (tw-269) via the `deck-search-attack` DSL effect.
    * After the scout taps, cards are auto-revealed from the deck; the prowess
-   * equals `baseProwess` + number of cards revealed. After combat:
-   * - Scout not wounded + item found → item attached to scout.
+   * equals `baseProwess` + number of cards revealed. A found item is attached
+   * to the scout before the strike (so it can be used against it). After combat:
+   * - Scout not wounded + item found → scout keeps the item.
    * - Scout wounded + item found → item discarded.
    * - Revealed non-item cards → shuffled back into the deck.
    */
