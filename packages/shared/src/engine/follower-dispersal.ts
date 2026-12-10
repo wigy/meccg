@@ -19,7 +19,7 @@
  */
 
 import type { GameState, CharacterInPlay, CardInstanceId } from '../index.js';
-import { ringwraithReclaimMark } from './reducer-utils.js';
+import { clonePlayers, ringwraithReclaimMark } from './reducer-utils.js';
 import { logDetail } from './legal-actions/log.js';
 
 /**
@@ -71,4 +71,75 @@ export function freeOrDiscardFollowers(
     };
     logDetail(`${logPrefix}: follower ${followerId as string} reverts to general influence${deferred ? ', deferred (CoE 2.II.2.2.3)' : ' (organization phase — charged immediately)'}`);
   }
+}
+
+/**
+ * Release every direct-influence bond that a forced company split has broken.
+ *
+ * A follower must be in the same company as the character controlling it
+ * (CoE 2.II.2.2.1 / 2.II.3.2 — direct influence only controls characters in
+ * the controller's company). When an effect outside the organization phase
+ * splits `characterId` off into a different company (Seized by Terror
+ * dm-57/dm-88 sends him back to the site of origin), that separation is
+ * permanent, so:
+ *
+ * - if `characterId` is a follower whose controller stayed behind, he leaves
+ *   the controller's `followers` list and reverts to general influence;
+ * - any of his own followers left behind in the other company revert to
+ *   general influence too.
+ *
+ * Either way the mind subtraction is deferred (`influenceUnsubtracted: true`)
+ * per CoE 2.II.2.2.3: the freed character must be re-controlled during its
+ * player's next organization phase or be discarded. Without this, the
+ * controller kept charging the separated follower's mind against its direct
+ * influence indefinitely, and the follower could never be reorganized because
+ * it was not at the same site as its controller.
+ *
+ * Returns `state` unchanged when no bond was broken.
+ */
+export function releaseFollowersSeparatedByCompanySplit(
+  state: GameState,
+  playerIndex: number,
+  characterId: CardInstanceId,
+  logPrefix: string,
+): GameState {
+  const player = state.players[playerIndex];
+  const character = player.characters[characterId];
+  if (!character) return state;
+  const companyOf = (id: CardInstanceId) => player.companies.find(c => c.characters.includes(id))?.id;
+  const ownCompany = companyOf(characterId);
+
+  const releasedIds: CardInstanceId[] = [];
+  if (character.controlledBy !== 'general' && companyOf(character.controlledBy) !== ownCompany) {
+    releasedIds.push(characterId);
+  }
+  for (const followerId of character.followers) {
+    if (companyOf(followerId) !== ownCompany) releasedIds.push(followerId);
+  }
+  if (releasedIds.length === 0) return state;
+
+  const characters = { ...player.characters };
+  for (const releasedId of releasedIds) {
+    const released = characters[releasedId];
+    if (!released || released.controlledBy === 'general') continue;
+    const controllerId = released.controlledBy;
+    const controller = characters[controllerId];
+    if (controller) {
+      characters[controllerId] = {
+        ...controller,
+        followers: controller.followers.filter(id => id !== releasedId),
+      };
+    }
+    characters[releasedId] = {
+      ...released,
+      controlledBy: 'general',
+      influenceUnsubtracted: true,
+      ...ringwraithReclaimMark(state, released),
+    };
+    logDetail(`${logPrefix}: follower ${releasedId as string} is no longer in the same company as its controller ${controllerId as string} — reverts to general influence, deferred (CoE 2.II.2.2.3)`);
+  }
+
+  const players = clonePlayers(state);
+  players[playerIndex] = { ...player, characters };
+  return { ...state, players };
 }
