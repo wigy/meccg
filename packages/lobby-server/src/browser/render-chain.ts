@@ -6,11 +6,12 @@
  * and status badges (resolved/negated).
  */
 
-import type { PlayerView, CardDefinition, CardDefinitionId, CardInstanceId, GameAction, ChainEntry, ActivateGrantedAction } from '@meccg/shared';
+import type { PlayerView, CardDefinition, CardDefinitionId, CardInstanceId, GameAction, ChainEntry, ActivateGrantedAction, PlayShortEventAction } from '@meccg/shared';
 import { cardImageProxyPath, viableActions } from '@meccg/shared';
 import { getCachedInstanceLookup } from './render-text-format.js';
 import { buildGrantedActionMenuItems } from './company-modals.js';
-import { showTooltipMenu } from './tooltip-menu.js';
+import { showTooltipMenu, type TooltipMenuItem } from './tooltip-menu.js';
+import { isPlainCharTargetShortEvent, characterChoiceName } from './short-event-targets.js';
 
 /**
  * Render the chain of effects panel in the visual view.
@@ -139,6 +140,28 @@ export function renderChainPanel(
         panel.appendChild(responseBtn);
       }
     }
+
+    // Character-targeted short-event responses (e.g. Muster tw-288 boosting
+    // the influencing character's check): normally played by selecting the
+    // card in hand and clicking the highlighted character on the board, but
+    // the panel is centered over the board and can hide or block that very
+    // character (bug report bf0eea15a8da4d15, game mxi1przy-8ghuy4, seq 904:
+    // Muster on Thranduil was legal but Thranduil could not be clicked). List
+    // them here too so the response is always reachable.
+    const items = buildShortEventResponseItems(view, cardPool, getCachedInstanceLookup(), onAction);
+    for (const item of items) {
+      const responseBtn = document.createElement('button');
+      responseBtn.className = 'chain-response-btn';
+      responseBtn.textContent = item.label;
+      responseBtn.onclick = () => {
+        if (item.children && item.children.length > 0) {
+          showTooltipMenu(responseBtn, item.children);
+          return;
+        }
+        item.onClick?.();
+      };
+      panel.appendChild(responseBtn);
+    }
   }
 
   // Pass Priority button, duplicated here alongside the bottom-right action
@@ -156,6 +179,53 @@ export function renderChainPanel(
       panel.appendChild(passBtn);
     }
   }
+}
+
+/**
+ * Chain-panel response buttons for viable character-targeted short events
+ * (see {@link isPlainCharTargetShortEvent}), one per hand card. A card with a
+ * single target fires directly; a card with several targets (or play-options)
+ * opens a menu naming each target character (and the option, when the card
+ * offers more than one).
+ *
+ * Exported for unit testing.
+ */
+export function buildShortEventResponseItems(
+  view: PlayerView,
+  cardPool: Readonly<Record<string, CardDefinition>>,
+  instanceLookup: (id: CardInstanceId) => CardDefinitionId | undefined,
+  onAction: (action: GameAction) => void,
+): TooltipMenuItem[] {
+  const byCard = new Map<string, PlayShortEventAction[]>();
+  for (const a of viableActions(view.legalActions)) {
+    if (!isPlainCharTargetShortEvent(a)) continue;
+    const key = a.cardInstanceId as string;
+    const group = byCard.get(key) ?? [];
+    group.push(a);
+    byCard.set(key, group);
+  }
+
+  const items: TooltipMenuItem[] = [];
+  for (const [cardId, actions] of byCard) {
+    const cardName = resolveInstanceName(cardId as CardInstanceId, instanceLookup, cardPool);
+    if (actions.length === 1) {
+      const only = actions[0];
+      const targetName = resolveInstanceName(only.targetCharacterId!, instanceLookup, cardPool);
+      items.push({ label: `Play ${cardName} on ${targetName}`, onClick: () => onAction(only) });
+      continue;
+    }
+    const targetIds = actions.map(a => a.targetCharacterId!);
+    const showOption = new Set(actions.map(a => a.optionId)).size > 1;
+    items.push({
+      label: `Play ${cardName}…`,
+      children: actions.map(a => {
+        const name = characterChoiceName(a.targetCharacterId!, view, cardPool, targetIds, instanceLookup);
+        const option = showOption && a.optionId ? ` (${a.optionId.replace(/-/g, ' ')})` : '';
+        return { label: `${name}${option}`, onClick: () => onAction(a) };
+      }),
+    });
+  }
+  return items;
 }
 
 /**
