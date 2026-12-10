@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.264.0 — 2026-12-10
+
+Lucky Search Finds Its Scout
+
+### Game Engine
+
+- Lucky Search's deck-search attack now pre-assigns its single strike to the scout and starts combat at strike resolution, so the attacker can no longer redirect the strike to another company member (#3697)
+- Capped weapon prowess modifiers now apply before uncapped ones (CoE 6.1.4), so Thorin II bearing Wormsbane fights Orcs at prowess 10 instead of having his +3 vs Orcs swallowed by the weapon's maximum (#3698)
+
+### Tests
+
+- Regression test that Lucky Search's strike always goes to the scout (tw-269) (#3697)
+- Regression test for Thorin II's +3 vs Orcs applying after Wormsbane's weapon maximum (tw-183) (#3698)
+
 ## 0.263.0 — 2026-12-09
 
 New Friendship Joins the Flattery
