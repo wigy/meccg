@@ -22,20 +22,21 @@
 import { describe, test, expect, beforeEach } from 'vitest';
 import {
   PLAYER_1, PLAYER_2,
-  ARAGORN, LEGOLAS, GIMLI,
+  ARAGORN, LEGOLAS, GIMLI, BILBO,
   ASSASSIN, DARK_QUARRELS,
   RIVENDELL, LORIEN, MINAS_TIRITH, BREE,
   CardStatus,
   buildTestState, resetMint, makeMHState,
   resolveChain,
   handCardId, companyIdAt, charIdAt, dispatch, RESOURCE_PLAYER, HAZARD_PLAYER,
-  viableActions, findInPile,
+  viableActions, findInPile, attachItemToChar,
 } from '../test-helpers.js';
 import { computeLegalActions, Phase, SiteType } from '../../index.js';
 import type { CardInPlay, CardInstanceId, CardDefinitionId } from '../../index.js';
 
 const RANK_UPON_RANK = 'dm-80' as CardDefinitionId;
 const FOREWARNED_IS_FOREARMED = 'dm-132' as CardDefinitionId;
+const TORQUE_OF_HUES = 'tw-351' as CardDefinitionId;
 // ─── Tests ───────────────────────────────────────────────────────────────────
 
 describe('Assassin (tw-8)', () => {
@@ -1051,5 +1052,142 @@ describe('Assassin (tw-8)', () => {
     expect(r7.combat).toBeNull();
     expect(findInPile(r7, RESOURCE_PLAYER, 'killPile', ASSASSIN)).toBeUndefined();
     expect(findInPile(r7, HAZARD_PLAYER, 'discardPile', ASSASSIN)).toBeDefined();
+  });
+
+  test('Torque of Hues can cancel the third attack after two are canceled by tapping (bug report regression)', () => {
+    // Bug report: Thorin and Fram tapped to cancel two Assassin attacks on
+    // Gollum after the strike was assigned; Bilbo's untapped Torque of Hues
+    // was then not offered against the remaining (third) attack. Each attack
+    // is separate (CoE 3.i), so the third attack's start is its own
+    // pre-assignment step where ordinary cancel-attack effects apply.
+    const base = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.MovementHazard,
+      recompute: true,
+      players: [
+        {
+          id: PLAYER_1,
+          companies: [{ site: BREE, characters: [ARAGORN, LEGOLAS, GIMLI, BILBO] }],
+          hand: [],
+          siteDeck: [MINAS_TIRITH],
+        },
+        {
+          id: PLAYER_2,
+          companies: [{ site: LORIEN, characters: [] }],
+          hand: [ASSASSIN],
+          siteDeck: [RIVENDELL],
+        },
+      ],
+    });
+    const state = attachItemToChar(base, RESOURCE_PLAYER, BILBO, TORQUE_OF_HUES);
+
+    const mhState = makeMHState({
+      resolvedSitePath: [],
+      resolvedSitePathNames: [],
+      destinationSiteType: SiteType.BorderHold,
+      destinationSiteName: 'Bree',
+    });
+    const gameState = { ...state, phaseState: mhState };
+
+    const assassinId = handCardId(gameState, HAZARD_PLAYER);
+    const companyId = companyIdAt(gameState, RESOURCE_PLAYER);
+    const afterPlay = dispatch(gameState, {
+      type: 'play-hazard',
+      player: PLAYER_2,
+      cardInstanceId: assassinId,
+      targetCompanyId: companyId,
+      keyedBy: { method: 'site-type' as const, value: 'border-hold' },
+    });
+    const afterChain = resolveChain(afterPlay);
+    const afterPass = dispatch(afterChain, { type: 'pass', player: PLAYER_1 });
+
+    const aragornCharId = charIdAt(afterPass, RESOURCE_PLAYER, 0, 0);
+    const legolasCharId = charIdAt(afterPass, RESOURCE_PLAYER, 0, 1);
+    const gimliCharId = charIdAt(afterPass, RESOURCE_PLAYER, 0, 2);
+    const r2 = dispatch(afterPass, {
+      type: 'assign-strike',
+      player: PLAYER_2,
+      characterId: aragornCharId,
+      tapped: false,
+    });
+    expect(r2.combat!.assignmentPhase).toBe('cancel-by-tap');
+    // The first attack's strike is already assigned — too late for Torque.
+    expect(viableActions(r2, PLAYER_1, 'cancel-attack')).toHaveLength(0);
+
+    const r3 = dispatch(r2, { type: 'cancel-by-tap', player: PLAYER_1, characterId: legolasCharId });
+    const r4 = dispatch(r3, { type: 'cancel-by-tap', player: PLAYER_1, characterId: gimliCharId });
+    expect(r4.combat!.phase).toBe('resolve-strike');
+    expect(r4.combat!.strikeAssignments).toHaveLength(1);
+
+    // The third attack has not begun its strike sequence: Torque is offered.
+    const torqueActions = viableActions(r4, PLAYER_1, 'cancel-attack');
+    expect(torqueActions).toHaveLength(1);
+
+    const r5 = dispatch(r4, torqueActions[0].action);
+    // All three attacks canceled → combat over, Assassin discarded, no kill MP.
+    expect(r5.combat).toBeNull();
+    expect(findInPile(r5, RESOURCE_PLAYER, 'killPile', ASSASSIN)).toBeUndefined();
+    expect(findInPile(r5, HAZARD_PLAYER, 'discardPile', ASSASSIN)).toBeDefined();
+  });
+
+  test('Torque of Hues cancels one later attack after facing the first, leaving the rest', () => {
+    const base = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.MovementHazard,
+      recompute: true,
+      players: [
+        {
+          id: PLAYER_1,
+          companies: [{ site: BREE, characters: [ARAGORN, BILBO] }],
+          hand: [],
+          siteDeck: [MINAS_TIRITH],
+        },
+        {
+          id: PLAYER_2,
+          companies: [{ site: LORIEN, characters: [] }],
+          hand: [ASSASSIN],
+          siteDeck: [RIVENDELL],
+        },
+      ],
+    });
+    const state = attachItemToChar(base, RESOURCE_PLAYER, BILBO, TORQUE_OF_HUES);
+    const gameState = {
+      ...state,
+      phaseState: makeMHState({
+        resolvedSitePath: [],
+        resolvedSitePathNames: [],
+        destinationSiteType: SiteType.BorderHold,
+        destinationSiteName: 'Bree',
+      }),
+    };
+
+    const afterPlay = dispatch(gameState, {
+      type: 'play-hazard',
+      player: PLAYER_2,
+      cardInstanceId: handCardId(gameState, HAZARD_PLAYER),
+      targetCompanyId: companyIdAt(gameState, RESOURCE_PLAYER),
+      keyedBy: { method: 'site-type' as const, value: 'border-hold' },
+    });
+    const afterPass = dispatch(resolveChain(afterPlay), { type: 'pass', player: PLAYER_1 });
+    const aragornCharId = charIdAt(afterPass, RESOURCE_PLAYER, 0, 0);
+    const r2 = dispatch(afterPass, { type: 'assign-strike', player: PLAYER_2, characterId: aragornCharId, tapped: false });
+    const r3 = dispatch(r2, { type: 'pass', player: PLAYER_1 });
+    expect(r3.combat!.phase).toBe('choose-strike-order');
+    // Nothing faced or canceled yet: still the first attack — no Torque.
+    expect(viableActions(r3, PLAYER_1, 'cancel-attack')).toHaveLength(0);
+
+    const r4 = dispatch(r3, viableActions(r3, PLAYER_1, 'choose-strike-order')[0].action);
+    const fight = viableActions({ ...r4, cheatRollTotal: 12 }, PLAYER_1, 'resolve-strike')
+      .find(a => 'tapToFight' in a.action && a.action.tapToFight)!.action;
+    const r5 = dispatch({ ...r4, cheatRollTotal: 12 }, fight);
+    expect(r5.combat).not.toBeNull();
+    expect(r5.combat!.strikeAssignments.filter(a => !a.resolved)).toHaveLength(2);
+
+    const torqueActions = viableActions(r5, PLAYER_1, 'cancel-attack');
+    expect(torqueActions).toHaveLength(1);
+    const r6 = dispatch(r5, torqueActions[0].action);
+    expect(r6.combat).not.toBeNull();
+    expect(r6.combat!.strikeAssignments.filter(a => a.resolved)).toHaveLength(1);
+    expect(r6.combat!.strikeAssignments.filter(a => !a.resolved)).toHaveLength(1);
   });
 });

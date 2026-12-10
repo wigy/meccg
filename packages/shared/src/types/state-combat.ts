@@ -727,6 +727,17 @@ export interface CombatState {
    */
   readonly cancelByTapAllowTarget?: boolean;
   /**
+   * Multi-attack creatures only (Assassin tw-8, Slayer le-90, Nameless Thing
+   * dm-109): set once one of the attacks has been canceled after strikes were
+   * assigned (e.g. by Assassin's cancel-by-tap). The engine assigns every
+   * attack's strike(s) up front, but each attack is separate: once the first
+   * attack has ended (canceled here, or faced — tracked by resolved
+   * assignments), the start of every remaining attack is that attack's own
+   * pre-assignment step (CoE 3.i), during which ordinary cancel-attack
+   * effects such as Torque of Hues (tw-351) may be used.
+   */
+  readonly attackCanceledAfterAssignment?: boolean;
+  /**
    * When true, the `cancel-by-tap` sub-phase uses the "cancel a strike against
    * a wounded character" variant (Carrion Feeders ba-11, `combat-tap-to-cancel-
    * strike`): the defender taps an untapped company character to remove one

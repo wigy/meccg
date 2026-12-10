@@ -223,7 +223,10 @@ export function combatActions(state: GameState, playerId: PlayerId): EvaluatedAc
   switch (combat.phase) {
     case 'assign-strikes':
       if (combat.assignmentPhase === 'cancel-by-tap') {
+        // Between a multi-attack's attacks, ordinary cancel-attack effects
+        // are open too (see atLaterMultiAttackStart); empty otherwise.
         return [
+          ...cancelActions,
           ...cancelByTapActions(state, playerId, combat),
           ...cancelByTapWindowSelfCancelActions(state, playerId, combat),
         ];
@@ -2422,6 +2425,37 @@ function inCancelWindow(combat: CombatState): boolean {
 }
 
 /**
+ * Whether a multi-attack creature (Assassin tw-8, Slayer le-90, Nameless Thing
+ * dm-109) is at the start of one of its *later* attacks.
+ *
+ * The engine assigns every attack's strike(s) in one go, but each attack is a
+ * separate attack with its own pre-assignment step (CoE 3.i), in which the
+ * defender may cancel it with an ordinary cancel-attack effect (e.g. Torque of
+ * Hues tw-351). Once the first attack has ended — faced (a resolved
+ * assignment) or canceled after assignment (Assassin's cancel-by-tap) — the
+ * next attack's strike sequence has not begun until none of its strikes has
+ * resolved or been supported, so cancel-attack actions are open again there.
+ */
+function atLaterMultiAttackStart(combat: CombatState): boolean {
+  if (!combat.forceSingleTarget || combat.strikesPerAttack === undefined) return false;
+  if (combat.strikeAssignments.length === 0) return false;
+  const resolvedCount = combat.strikeAssignments.filter(a => a.resolved).length;
+  const unresolvedCount = combat.strikeAssignments.length - resolvedCount;
+  if (unresolvedCount === 0) return false;
+  if (resolvedCount === 0 && !combat.attackCanceledAfterAssignment) return false;
+  if (resolvedCount % combat.strikesPerAttack !== 0) return false;
+  if (combat.phase === 'assign-strikes') return combat.assignmentPhase === 'cancel-by-tap';
+  if (combat.phase === 'choose-strike-order') return true;
+  if (combat.phase === 'resolve-strike') {
+    const current = combat.strikeAssignments[combat.currentStrikeIndex];
+    const open = !!current && !current.resolved && !current.supportCount;
+    logDetail(`Multi-attack later-attack start: current strike ${open ? 'not yet begun — cancel-attack allowed' : 'already in progress — no cancel-attack'}`);
+    return open;
+  }
+  return false;
+}
+
+/**
  * Candidate site-swap cancellations offered by an in-play card carrying a
  * `cancel-attack` effect with a `siteSwap` payload (Farmer Maggot as-48).
  *
@@ -2547,7 +2581,7 @@ function cancelAttackActions(
   // directly at choose-strike-order/resolve-strike, so the window is not
   // limited to the `assign-strikes` phase.
   if (playerId !== combat.defendingPlayerId) return [];
-  if (!inCancelWindow(combat)) return [];
+  if (!inCancelWindow(combat) && !atLaterMultiAttackStart(combat)) return [];
   // Forewarned Is Forearmed: isolated attacks cannot be canceled
   if (combat.uncancelable) {
     logDetail(`Cancel-attack suppressed: attack is uncancelable (Forewarned Is Forearmed)`);
