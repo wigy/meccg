@@ -54,6 +54,7 @@ const DESIRE = 'ba-16' as CardDefinitionId;
 const SPAWN_COST = 'ba-24' as CardDefinitionId;      // Spawn of Ungoliant (cost card, in hand)
 const SPAWN_IN_PLAY_A = 'ba-27' as CardDefinitionId; // Ungoliant's Progeny (in play)
 const SPAWN_IN_PLAY_B = 'ba-28' as CardDefinitionId; // Ungoliant's Foul Issue (in play)
+const ENDURING_TALES = 'dm-125' as CardDefinitionId;
 
 /**
  * Build an M/H state: PLAYER_1 (resource) active at Moria, PLAYER_2 (hazard)
@@ -288,5 +289,23 @@ describe('Desire All for Thy Belly (ba-16)', () => {
     expect(pending!.kind.type === 'reveal-choose' && pending!.kind.revealedInstanceIds).toEqual([only]);
 
     assertEveryInstanceReachable(resolved);
+  });
+
+  test('with Enduring Tales in play, only the Spawn cost card is offered for recycling — not Desire itself', () => {
+    // Regression (game mxh3ox3i-jw32pt): the played event is parked in the
+    // discard pile while on the chain, which Enduring Tales mistook for a hand
+    // discard — queuing a bogus recycle offer for Desire ahead of the reveal.
+    const state = addCardInPlay(buildDesire({}), RESOURCE_PLAYER, ENDURING_TALES);
+    const spawnId = findHandCardId(state, HAZARD_PLAYER, SPAWN_COST);
+
+    const played = dispatch(state, desirePlay(state)!.action);
+    const offers = played.pendingResolutions.filter(r => r.kind.type === 'hand-discard-recycle-offer');
+    expect(offers.map(r => r.kind.type === 'hand-discard-recycle-offer' && r.kind.instanceId)).toEqual([spawnId]);
+
+    // Declining the single genuine offer leads straight to the reveal choice.
+    const resolved = dispatch(resolveChain(played), { type: 'pass', player: PLAYER_2 });
+    expect(resolved.pendingResolutions.some(r => r.kind.type === 'hand-discard-recycle-offer')).toBe(false);
+    expect(chooseCardPending(resolved)).toBeDefined();
+    expect(viableActions(resolved, PLAYER_2, 'desire-choose-shown-card')).toHaveLength(2);
   });
 });

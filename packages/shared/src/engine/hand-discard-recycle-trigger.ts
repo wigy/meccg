@@ -29,7 +29,7 @@ import { Phase } from '../types/state-phases.js';
 import { handDiscardRecycleOptionInPlay } from './reducer-utils.js';
 import { enqueueResolution } from './pending.js';
 import { logDetail } from './legal-actions/log.js';
-import { cardsDiscardedFromHand } from './hand-discard-trigger.js';
+import { cardsDiscardedFromHand, cardsOnChain } from './hand-discard-trigger.js';
 
 /**
  * `prev`/`next` are the pre- and post-action states. Enqueues one
@@ -43,9 +43,10 @@ export function applyHandDiscardRecycleOffers(prev: GameState, next: GameState):
   if (!marker) return next;
 
   let state = next;
+  const onChain = cardsOnChain(next);
   for (let pi = 0; pi < next.players.length; pi++) {
     const player = next.players[pi];
-    const discardedFromHand = cardsDiscardedFromHand(prev.players[pi], player);
+    const discardedFromHand = cardsDiscardedFromHand(prev.players[pi], player, onChain);
     if (discardedFromHand.length === 0) continue;
 
     for (const instanceId of discardedFromHand) {
