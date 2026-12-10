@@ -261,6 +261,19 @@ describe('The Arkenstone (tw-341)', () => {
     expect(roll.corruptionModifier).toBe(-2);
   });
 
+  test('untap-company-dwarf is offered during the site phase too (rule 2.1.1: any phase of the resource player\'s turn)', () => {
+    const state = buildSitePhaseState({
+      site: MORIA,
+      characters: [{ defId: ARAGORN, items: [ARKENSTONE] }, { defId: GIMLI, status: CardStatus.Tapped }],
+    });
+    const gimliId = findCharInstanceId(state, RESOURCE_PLAYER, GIMLI);
+    const grants = viableActions(state, PLAYER_1, 'activate-granted-action')
+      .map(ea => ea.action as ActivateGrantedAction)
+      .filter(a => a.actionId === 'untap-company-dwarf');
+    expect(grants.length).toBe(1);
+    expect(grants[0].targetCardId).toBe(gimliId);
+  });
+
   // ─── Playability ───────────────────────────────────────────────────────────
 
   test('playable at a greater-item site (Moria)', () => {

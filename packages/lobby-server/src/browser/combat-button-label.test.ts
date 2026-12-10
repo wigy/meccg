@@ -177,3 +177,27 @@ describe('haven-join-attack button (Alatar)', () => {
     expect(combatButtonLabel(joinAction(), false)).toBe('Join Attack');
   });
 });
+
+/**
+ * Regression test for bug report e72e948a12f69a93 (game mxh3ox3i-jw32pt,
+ * seq 183): with Ungoliant's Progeny (ba-27) in play, the engine offered
+ * `apply-attacker-attack-option` to make Lesser Spiders +1 prowess and
+ * detainment, but the visual combat view had no button or click target for it
+ * (the permanent-event is hidden behind the combat arena), so the hazard
+ * player could only Pass.
+ */
+describe("apply-attacker-attack-option button (Ungoliant's Progeny)", () => {
+  const optionAction = (): GameAction => ({
+    type: 'apply-attacker-attack-option',
+    player: 'p1' as PlayerId,
+    cardInstanceId: 'p1-50' as CardInstanceId,
+  });
+
+  it('is rendered as a combat button', () => {
+    expect(isCombatActionButton(optionAction())).toBe(true);
+  });
+
+  it('is labelled "+1 Prowess & Detainment"', () => {
+    expect(combatButtonLabel(optionAction(), false)).toBe('+1 Prowess & Detainment');
+  });
+});
