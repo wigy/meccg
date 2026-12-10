@@ -729,8 +729,13 @@ export function finalizeCombat(state: GameState, effects: GameEffect[] = []): Re
         .filter(a => a.result === 'wounded' || a.result === 'eliminated')
         .map(a => a.characterId);
 
+  // Gated on `struckCharIds`: the wound itself fires these triggers, and
+  // CoE 3.v.6 resolves a successful strike's passive conditions *before* the
+  // body check — so a character wounded and then eliminated still counts
+  // (e.g. Brigands must still force a company item discard). Per-character
+  // effects below keep acting on `woundedCharIds` only (survivors).
   if (
-    woundedCharIds.length > 0 &&
+    struckCharIds.length > 0 &&
     (state.phaseState.phase === Phase.Site || state.phaseState.phase === Phase.MovementHazard)
   ) {
     const sourceCard = getAttackSourceCard(state, combat);
