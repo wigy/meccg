@@ -274,6 +274,67 @@ describe('Seized by Terror (dm-88)', () => {
     expect(s.players[RESOURCE_PLAYER].characters[aragornId]).toBeDefined();
   });
 
+  test('split-off follower leaves its controller\'s direct influence (CoE 2.II.2.2.3)', () => {
+    // Regression: Glóin (bug report, game mxh3ox3i-jw32pt) was a follower of
+    // Pallando when Seized by Terror split him off back to the site of
+    // origin. He stayed on Pallando's followers list from then on, so his
+    // mind kept eating Pallando's direct influence in a company he was no
+    // longer part of (and could not be reorganized away at another site).
+    const state = buildTestState({
+      phase: Phase.Organization,
+      activePlayer: PLAYER_1,
+      recompute: true,
+      players: [
+        {
+          id: PLAYER_1,
+          companies: [{
+            site: RIVENDELL,
+            characters: [{ defId: GANDALF }, { defId: GIMLI, followerOf: 0 }, { defId: LEGOLAS }],
+          }],
+          hand: [],
+          siteDeck: [MORIA],
+        },
+        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [ARAGORN] }], hand: [SEIZED_BY_TERROR], siteDeck: [MINAS_TIRITH] },
+      ],
+    });
+
+    const gandalfId = findCharInstanceId(state, RESOURCE_PLAYER, GANDALF);
+    const gimliId = findCharInstanceId(state, RESOURCE_PLAYER, GIMLI);
+    expect(state.players[RESOURCE_PLAYER].characters[gandalfId].followers).toContain(gimliId);
+    expect(state.players[RESOURCE_PLAYER].characters[gimliId].controlledBy).toBe(gandalfId);
+
+    const mhState: GameState = { ...state, phaseState: makeShadowMHState() };
+    let s = dispatch(mhState, {
+      type: 'play-hazard',
+      player: PLAYER_2,
+      cardInstanceId: handCardId(mhState, HAZARD_PLAYER),
+      targetCompanyId: P1_COMPANY,
+      targetCharacterId: gimliId,
+    });
+    s = dispatch(s, { type: 'pass-chain-priority', player: PLAYER_1 });
+    s = dispatch(s, { type: 'pass-chain-priority', player: PLAYER_2 });
+
+    // Force a roll of 2: 2 + Gimli's mind is below 12 → he splits off.
+    s = { ...s, cheatRollTotal: 2 };
+    const rollActions = computeLegalActions(s, PLAYER_1)
+      .filter(a => a.viable && a.action.type === 'seized-by-terror-roll');
+    expect(rollActions).toHaveLength(1);
+    s = dispatch(s, rollActions[0].action);
+
+    const player = s.players[RESOURCE_PLAYER];
+    const gimliCompany = player.companies.find(c => c.characters.includes(gimliId));
+    const gandalfCompany = player.companies.find(c => c.characters.includes(gandalfId));
+    expect(gimliCompany!.id).not.toBe(gandalfCompany!.id);
+
+    // The bond is broken: Gimli reverts to general influence (mind charge
+    // deferred to the next organization phase) and Gandalf's direct
+    // influence is fully free again.
+    expect(player.characters[gandalfId].followers).not.toContain(gimliId);
+    expect(player.characters[gimliId].controlledBy).toBe('general');
+    expect(player.characters[gimliId].influenceUnsubtracted).toBe(true);
+    expect(player.characters[gandalfId].effectiveStats.directInfluence).toBe(10);
+  });
+
   test('split-off company never gets its own movement/hazard phase (rule 2.IV.4)', () => {
     // Regression: Annalena (bug report, game mtla0kn7-tut36w) split off into
     // a new solo company at the site of origin, but the new company was then

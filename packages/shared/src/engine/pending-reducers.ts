@@ -62,6 +62,7 @@ import {
 } from './reducer-site.js';
 import { autoResolve, initiateChain } from './chain-reducer.js';
 import { recomputeDerived } from './recompute-derived.js';
+import { releaseFollowersSeparatedByCompanySplit } from './follower-dispersal.js';
 import { availableDI } from './legal-actions/organization.js';
 import { REVEAL_CHOOSE_ACTION_TYPES, attemptBonus, diceCheckModifierTotal, corruptionCheckModifierScope, eligibleRingCategories, opposedRollStat, eligibleCompanyDiscardItems, itemOrWoundChoiceActions, discardCompanyCharacterCandidates, tapOneCharacterCandidates } from './legal-actions/pending.js';
 import type { RingTestTableEffect, RingTestSearchEffect, TriggeredAction } from '../types/effects.js';
@@ -2792,6 +2793,9 @@ function splitCharacterToOrigin(
   newPlayers[playerIndex] = { ...player, companies: updatedCompanies, siteDeck: newSiteDeck };
   let result: GameState = { ...state, players: newPlayers };
   result = cleanupEmptyCompanies(result);
+  // The split is permanent, so any controller/follower bond it severed is
+  // released: a follower must share its controller's company.
+  result = releaseFollowersSeparatedByCompanySplit(result, playerIndex, characterId, 'Seized by Terror');
 
   // Rule 2.IV.4: a company "returned to its site of origin" during the
   // movement/hazard phase has its M/H phase end immediately — no more
