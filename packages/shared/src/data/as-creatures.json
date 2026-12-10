@@ -24,6 +24,17 @@
           "Lebennin",
           "Anórien",
           "Rohan"
+        ],
+        "siteInRegionNames": [
+          "Old Pûkel-land",
+          "Old Pûkel Gap",
+          "Andrast",
+          "Anfalas",
+          "Lamedon",
+          "Belfalas",
+          "Lebennin",
+          "Anórien",
+          "Rohan"
         ]
       }
     ],
@@ -77,6 +88,15 @@
       },
       {
         "regionNames": [
+          "Andrast",
+          "Old Pûkel Gap",
+          "Anfalas",
+          "Lamedon",
+          "Lebennin",
+          "Belfalas",
+          "Anórien"
+        ],
+        "siteInRegionNames": [
           "Andrast",
           "Old Pûkel Gap",
           "Anfalas",
@@ -403,6 +423,14 @@
           "Lindon",
           "Wold & Foothills",
           "Anfalas"
+        ],
+        "siteInRegionNames": [
+          "Arthedain",
+          "The Shire",
+          "Rhudaur",
+          "Lindon",
+          "Wold & Foothills",
+          "Anfalas"
         ]
       }
     ],
@@ -492,6 +520,13 @@
           "Lamedon",
           "Lebennin",
           "Anórien"
+        ],
+        "siteInRegionNames": [
+          "Anfalas",
+          "Belfalas",
+          "Lamedon",
+          "Lebennin",
+          "Anórien"
         ]
       }
     ],
@@ -544,6 +579,9 @@
     "keyedTo": [
       {
         "regionNames": [
+          "Wold & Foothills"
+        ],
+        "siteInRegionNames": [
           "Wold & Foothills"
         ]
       }
@@ -611,6 +649,14 @@
     "keyedTo": [
       {
         "regionNames": [
+          "Anduin Vales",
+          "Woodland Realm",
+          "Western Mirkwood",
+          "Wold & Foothills",
+          "High Pass",
+          "Redhorn Gate"
+        ],
+        "siteInRegionNames": [
           "Anduin Vales",
           "Woodland Realm",
           "Western Mirkwood",
@@ -781,6 +827,13 @@
           "High Pass",
           "The Shire",
           "Cardolan"
+        ],
+        "siteInRegionNames": [
+          "Rhudaur",
+          "Arthedain",
+          "High Pass",
+          "The Shire",
+          "Cardolan"
         ]
       }
     ],
@@ -868,6 +921,12 @@
       },
       {
         "regionNames": [
+          "Lindon",
+          "Númeriador",
+          "Arthedain",
+          "Cardolan"
+        ],
+        "siteInRegionNames": [
           "Lindon",
           "Númeriador",
           "Arthedain",
@@ -1077,6 +1136,12 @@
       },
       {
         "regionNames": [
+          "Gap of Isen",
+          "Rohan",
+          "Enedhwaith",
+          "Old Pûkel-land"
+        ],
+        "siteInRegionNames": [
           "Gap of Isen",
           "Rohan",
           "Enedhwaith",
