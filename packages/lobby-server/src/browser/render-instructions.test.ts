@@ -1202,6 +1202,36 @@ describe('renderPassButton — choose-peek-deck (Mirror of Galadriel)', () => {
 });
 
 /**
+ * Regression test for bug report 9b1c1a91d30a9430 (game mxh3ox3i-jw32pt, seq
+ * 1223): with Enduring Tales (dm-125) in play, discarding Lesser Spiders from
+ * hand at end of turn enqueued a `hand-discard-recycle-offer` whose viable
+ * `recycle-hand-discard` action had no button — only Pass (leave it
+ * discarded) rendered. A recycle button now renders alongside Pass.
+ */
+const recycleHandDiscard: EvaluatedAction = {
+  action: { type: 'recycle-hand-discard', player: 'p1', cardInstanceId: 'p1-42' as CardInstanceId },
+  viable: true,
+} as EvaluatedAction;
+
+describe('renderPassButton — recycle-hand-discard (Enduring Tales)', () => {
+  test('renders a recycle button alongside the Pass button', () => {
+    renderPassButton(viewWith([passEval(), recycleHandDiscard]), () => { /* no-op */ });
+
+    expect(passBtn.classList.contains('hidden')).toBe(false);
+    expect(tierInPhasePass.children.map(c => c.textContent)).toEqual(['Put p1-42 on Play Deck']);
+  });
+
+  test('clicking the recycle button sends the recycle-hand-discard action', () => {
+    let sent: unknown = null;
+    renderPassButton(viewWith([passEval(), recycleHandDiscard]), action => { sent = action; });
+
+    tierInPhasePass.children[0].onclick?.();
+
+    expect(sent).toEqual(recycleHandDiscard.action);
+  });
+});
+
+/**
  * Regression test for bug report ce4387311a155b37 (game mvccfsbr-un4qu4, seq
  * 928): the hazard player held Cave-drake (tw-020) while the opponent's
  * company faced The Under-leas (dm-40), whose 2nd automatic-attack lets the
