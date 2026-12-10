@@ -1441,54 +1441,54 @@ export function finalizeCombat(state: GameState, effects: GameEffect[] = []): Re
   stateAfterCombat = continueOrDisposeCardTriggeredAttack(stateAfterCombat, combat, false);
 
   // lucky-search-attack finalization (Lucky Search tw-269):
-  // After combat, move the found item to the scout or discard it if the scout
-  // was wounded. Reshuffle all non-item revealed cards back into the play deck.
+  // The scout already took control of the found item when the card was
+  // played (so the item could help against the strike). After combat, discard
+  // the item if the scout was wounded, and reshuffle all non-item revealed
+  // cards back into the play deck.
   if (combat.attackSource.type === 'lucky-search-attack') {
     const { scoutInstanceId, foundItemInstanceId, revealedCardInstanceIds } = combat.attackSource;
     const defIdx = getPlayerIndex(stateAfterCombat, combat.defendingPlayerId);
 
-    // A scout eliminated by the strike's body check was wounded first, and
-    // is no longer in play to take control of the item — attaching it to the
-    // missing character would delete the card from the game.
+    // A scout eliminated by the strike's body check was wounded first.
     const scoutEliminated = !stateAfterCombat.players[defIdx].characters[scoutInstanceId];
     const scoutWounded = scoutEliminated || combat.strikeAssignments.some(
       a => a.characterId === scoutInstanceId && a.result === 'wounded',
     );
 
-    // Partition the deck: revealed cards vs remainder
+    if (foundItemInstanceId && scoutWounded) {
+      // The item is normally still on the scout; if the scout was eliminated
+      // it may have been salvaged by a companion (CoE 3.I.2) or already
+      // discarded with the scout's other items.
+      const holder = Object.values(stateAfterCombat.players[defIdx].characters).find(
+        ch => ch.items.some(i => i.instanceId === foundItemInstanceId),
+      );
+      if (holder) {
+        logDetail(`Lucky Search: scout wounded — discarding found item ${String(foundItemInstanceId)} from ${String(holder.instanceId)}`);
+        const item = holder.items.find(i => i.instanceId === foundItemInstanceId)!;
+        stateAfterCombat = updatePlayer(stateAfterCombat, defIdx, p => ({
+          ...updateCharacter(p, holder.instanceId as string, ch => ({
+            ...ch,
+            items: ch.items.filter(i => i.instanceId !== foundItemInstanceId),
+          })),
+          discardPile: [...p.discardPile, toCardInstance(item)],
+        }));
+      } else {
+        logDetail(`Lucky Search: scout wounded — found item ${String(foundItemInstanceId)} already left play with the scout`);
+      }
+    } else if (foundItemInstanceId) {
+      logDetail(`Lucky Search: scout not wounded — keeps found item ${String(foundItemInstanceId)}`);
+    } else {
+      logDetail(`Lucky Search: no item found in deck`);
+    }
+
+    // Revealed cards still in the deck (the found item already left it).
     const revealedSet = new Set(revealedCardInstanceIds.map(id => id as string));
-    const allRevealedCards = stateAfterCombat.players[defIdx].playDeck.filter(
+    const nonItemRevealed = stateAfterCombat.players[defIdx].playDeck.filter(
       c => revealedSet.has(c.instanceId as string),
     );
     const remainingDeck = stateAfterCombat.players[defIdx].playDeck.filter(
       c => !revealedSet.has(c.instanceId as string),
     );
-
-    const foundCard = foundItemInstanceId
-      ? findById(allRevealedCards, foundItemInstanceId)
-      : null;
-    const nonItemRevealed = foundCard
-      ? allRevealedCards.filter(c => c.instanceId !== foundItemInstanceId)
-      : allRevealedCards;
-
-    if (foundCard && !scoutWounded) {
-      // Scout takes control: attach item to scout
-      logDetail(`Lucky Search: scout not wounded — ${String(foundCard.definitionId)} attached to scout ${String(scoutInstanceId)}`);
-      stateAfterCombat = updatePlayer(stateAfterCombat, defIdx, p =>
-        updateCharacter(p, scoutInstanceId as string, ch => ({
-          ...ch,
-          items: [...ch.items, { instanceId: foundCard.instanceId, definitionId: foundCard.definitionId, status: CardStatus.Untapped }],
-        })),
-      );
-    } else if (foundCard && scoutWounded) {
-      logDetail(`Lucky Search: scout wounded — discarding found item ${String(foundCard.definitionId)}`);
-      stateAfterCombat = updatePlayer(stateAfterCombat, defIdx, p => ({
-        ...p,
-        discardPile: [...p.discardPile, toCardInstance(foundCard)],
-      }));
-    } else {
-      logDetail(`Lucky Search: no item found in deck`);
-    }
 
     // Reshuffle non-item revealed cards back into the remaining deck. The
     // shuffle destroys positional reveal knowledge of the folded-back cards
