@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.265.0 — 2026-12-10
+
+Assassins Meet Their Match
+
+### Game Engine
+
+- Cancel-attack effects (e.g. Torque of Hues) can now be played at the start of each later attack of a multi-attack creature (Assassin, Slayer, Nameless Thing), and canceling such an attack removes its unresolved strike assignment (#3705)
+- A played short event parked on the chain is no longer treated as a hand discard, so Enduring Tales no longer offers to recycle Desire All for Thy Belly as it is played (#3707)
+- Brigands now forces the company item discard when its strike wounds a character who is then eliminated by the body check (#3704)
+- A follower split off by Seized by Terror is released from its controller's direct influence and reverts to general influence (#3703)
+- Lucky Search's scout now takes control of the found item before facing the strike, so the item's abilities (Enruned Shield, weapon bonuses) can be used against it (#3700)
+
+### Card Data
+
+- The Arkenstone's untap-a-Dwarf ability is usable in any phase of the resource player's turn (#3702)
+- Nazgûl, Leucaruth and other creatures that "may also be played at sites in these regions" are now keyable to a non-moving company's site region (#3699)
+
+### Web Client
+
+- Enduring Tales' recycle-hand-discard choice is rendered as a "Put card on Play Deck" button in the action panel (#3706)
+- Ungoliant's Progeny's +1 prowess/detainment option is shown as a combat button (#3701)
+
+### Tests
+
+- Regression tests for Assassin later-attack cancels (tw-008), Enduring Tales with played short events (ba-16), Brigands on eliminated characters (tw-17), Seized by Terror follower release (dm-88), The Arkenstone in any phase (tw-341), Lucky Search item control (tw-269), and site-in-region keying (as-14, as-16, tw-107)
+
 ## 0.264.0 — 2026-12-10
 
 Lucky Search Finds Its Scout
