@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.267.0 — 2026-12-11
+
+Seized by Terror Breaks the Fellowship
+
+### Game Engine
+
+- Seized by Terror splitting a character off a company now fires company departure checks, so company-bound events like Fellowship are discarded as they should be (#3709)
+
+### Tests
+
+- Regression test for Seized by Terror discarding Fellowship when it splits a character off
+
 ## 0.266.0 — 2026-12-11
 
 Chain Panel Opens to Muster
