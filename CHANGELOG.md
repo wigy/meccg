@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.266.0 — 2026-12-11
+
+Chain Panel Opens to Muster
+
+### Web Client
+
+- The chain-of-effects panel now lists character-targeted short-event responses (Muster, New Friendship, ...) as response buttons with a target menu, so they can be played even when the panel covers the target character (#3708)
+
+### Tests
+
+- Regression test for character-targeted short-event responses in the chain panel
+
 ## 0.265.0 — 2026-12-10
 
 Assassins Meet Their Match
