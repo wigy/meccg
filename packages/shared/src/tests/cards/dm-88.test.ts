@@ -35,10 +35,11 @@ import {
   RESOURCE_PLAYER, HAZARD_PLAYER,
 } from '../test-helpers.js';
 import { computeLegalActions } from '../../engine/legal-actions/index.js';
-import { Phase, RegionType, Alignment } from '../../index.js';
-import type { GameState, CardDefinitionId, PlayHazardAction, SeizedByTerrorRollAction, MovementHazardPhaseState } from '../../index.js';
+import { Phase, RegionType, Alignment, CardStatus } from '../../index.js';
+import type { GameState, CardDefinitionId, CardInPlay, CardInstanceId, PlayHazardAction, SeizedByTerrorRollAction, MovementHazardPhaseState } from '../../index.js';
 
 const SEIZED_BY_TERROR = 'dm-88' as CardDefinitionId;
+const FELLOWSHIP = 'tw-240' as CardDefinitionId;
 const ALATAR_FW = 'wh-1' as CardDefinitionId; // Fallen-wizard avatar (race fallen-wizard, mind null)
 
 describe('Seized by Terror (dm-88)', () => {
@@ -272,6 +273,51 @@ describe('Seized by Terror (dm-88)', () => {
 
     // Aragorn is still in play (not discarded)
     expect(s.players[RESOURCE_PLAYER].characters[aragornId]).toBeDefined();
+  });
+
+  test('split-off discards Fellowship (tw-240) from the original company', () => {
+    // Regression (game mxiaoy4h-ndf7mn): Fíli was seized by terror and sent
+    // back to the site of origin, but two Fellowship cards on his former
+    // company stayed in play. Fellowship: "Discard this card if a character
+    // or ally joins or leaves the company for any reason."
+    const fellowshipInPlay: CardInPlay = {
+      instanceId: 'fellowship-1' as CardInstanceId,
+      definitionId: FELLOWSHIP,
+      status: CardStatus.Untapped,
+      companyId: P1_COMPANY,
+    };
+    const state = buildTestState({
+      phase: Phase.Organization,
+      activePlayer: PLAYER_1,
+      recompute: true,
+      players: [
+        { id: PLAYER_1, companies: [{ site: RIVENDELL, characters: [ARAGORN, LEGOLAS] }], hand: [], siteDeck: [MORIA], cardsInPlay: [fellowshipInPlay] },
+        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [GIMLI] }], hand: [SEIZED_BY_TERROR], siteDeck: [MINAS_TIRITH] },
+      ],
+    });
+
+    const aragornId = charIdAt(state, RESOURCE_PLAYER);
+    const mhState: GameState = { ...state, phaseState: makeShadowMHState() };
+    let s = dispatch(mhState, {
+      type: 'play-hazard',
+      player: PLAYER_2,
+      cardInstanceId: handCardId(mhState, HAZARD_PLAYER),
+      targetCompanyId: P1_COMPANY,
+      targetCharacterId: aragornId,
+    });
+    s = dispatch(s, { type: 'pass-chain-priority', player: PLAYER_1 });
+    s = dispatch(s, { type: 'pass-chain-priority', player: PLAYER_2 });
+
+    // Force a roll of 2: 2 + 9 = 11 < 12 → Aragorn splits off.
+    s = { ...s, cheatRollTotal: 2 };
+    const roll = computeLegalActions(s, PLAYER_1)
+      .find(a => a.viable && a.action.type === 'seized-by-terror-roll');
+    expect(roll).toBeDefined();
+    s = dispatch(s, roll!.action);
+
+    expect(s.players[RESOURCE_PLAYER].companies).toHaveLength(2);
+    expect(s.players[RESOURCE_PLAYER].cardsInPlay.map(c => c.instanceId)).not.toContain('fellowship-1');
+    expect(s.players[RESOURCE_PLAYER].discardPile.map(c => c.instanceId)).toContain('fellowship-1');
   });
 
   test('split-off follower leaves its controller\'s direct influence (CoE 2.II.2.2.3)', () => {

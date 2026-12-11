@@ -2796,6 +2796,13 @@ function splitCharacterToOrigin(
   // The split is permanent, so any controller/follower bond it severed is
   // released: a follower must share its controller's company.
   result = releaseFollowersSeparatedByCompanySplit(result, playerIndex, characterId, 'Seized by Terror');
+  // The character left the source company: fire the company-roster
+  // self-discard events on it (Fellowship tw-240 "Discard this card if a
+  // character or ally joins or leaves the company for any reason").
+  const splitChar = initialPlayer.characters[characterId];
+  const splitDef = splitChar ? defById(result, splitChar.definitionId) : undefined;
+  const splitIsLeader = !!(splitDef && isCharacterCard(splitDef) && (splitDef.keywords ?? []).includes('leader'));
+  result = sweepDepartureEvents(result, [sourceCompany.id], { splitOff: true, leaderLeft: splitIsLeader });
 
   // Rule 2.IV.4: a company "returned to its site of origin" during the
   // movement/hazard phase has its M/H phase end immediately — no more
