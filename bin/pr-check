@@ -49,7 +49,10 @@ needs attention while the tree is in use (or dirty) is deferred to the next
 pass without burning one of its retries. pr-check never discards leftovers it
 did not create: it refuses to run the fixer on a dirty tree.
 
-On startup it preflight-checks the headless claude OAuth token exactly like
+On startup (except in named-PR mode) it first checks that the lobby answers
+an authenticated /api/system/ai-requests call, and exits with code 4 if it does not
+(wrong MECCG_LOBBY_URL or MECCG_MASTER_KEY); otherwise merged PRs would never
+have their review-requests closed. It then preflight-checks the headless claude OAuth token exactly like
 run-ai: in loop mode an unusable token is waited out on the idle-backoff
 schedule (drop a valid token in and the worker resumes by itself); in --once
 and named-PR mode it fails fast with exit 4, since a human is watching.
@@ -383,6 +386,40 @@ idle_backoff() {
     idle_index=$((idle_index + 1))
   fi
 }
+
+# Refuse to start unless the lobby answers an authenticated finalize call.
+# Both settings have quiet defaults (localhost:8080, the local secrets.json
+# key), so a worker launched from a shell missing MECCG_LOBBY_URL /
+# MECCG_MASTER_KEY used to run for weeks logging "lobby unreachable" every pass
+# while merged PRs never got their review-requests closed or replies sent.
+# The PR sweep itself would keep working, which made the breakage easy to miss.
+# Named-PR mode skips the finalize sweep, so it does not need the lobby.
+preflight_lobby() {
+  local key code
+  key=$(master_key) || return 1
+  echo "[pr-check] Checking lobby at $BASE_URL ..." | tee -a "$LOG_FILE"
+  # The curl wrapper retries connection-class failures for about a minute, so
+  # a lobby that is only restarting does not block startup.
+  code=$(curl -s -o /dev/null -w '%{http_code}' "$BASE_URL/api/system/ai-requests" \
+    -H "Authorization: Bearer $key") || code="000"
+  case "$code" in
+    200)
+      echo "[pr-check] Lobby OK." | tee -a "$LOG_FILE"
+      return 0 ;;
+    000)
+      echo "[pr-check] ERROR: lobby at $BASE_URL is unreachable. Set MECCG_LOBBY_URL to the lobby the AI workers use (e.g. the one bin/run-ai has)." | tee -a "$LOG_FILE" >&2 ;;
+    401|403)
+      echo "[pr-check] ERROR: lobby at $BASE_URL rejected the master key (HTTP $code). Set MECCG_MASTER_KEY to that lobby's key." | tee -a "$LOG_FILE" >&2 ;;
+    *)
+      echo "[pr-check] ERROR: lobby at $BASE_URL answered HTTP $code to /api/system/ai-requests." | tee -a "$LOG_FILE" >&2 ;;
+  esac
+  return 1
+}
+
+if [ "${#PR_NUMBERS[@]}" -eq 0 ] && ! preflight_lobby; then
+  echo "=== pr-check refusing to start at $(date -Iseconds): the finalize sweep cannot reach the lobby. ===" | tee -a "$LOG_FILE" >&2
+  exit 4
+fi
 
 if ! preflight_token; then
   # --once and named-PR runs are operator-driven and finite: waiting hours for
