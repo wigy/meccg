@@ -41,7 +41,7 @@
 import type { CardDefinitionId, CardInstanceId, GameState, PendingResolution, PlayerId } from '../index.js';
 import type { Condition, EventMaintenanceEffect } from '../types/effects.js';
 import { getPlayerIndex } from '../state-utils.js';
-import { cardName, defById, findEventMaintenanceEffect, matchesDefinition, toCardInstance, updatePlayer } from './reducer-utils.js';
+import { discardEventCard, cardName, defById, findEventMaintenanceEffect, matchesDefinition } from './reducer-utils.js';
 import { logDetail } from './legal-actions/log.js';
 import { enqueueResolution } from './pending.js';
 
@@ -135,11 +135,7 @@ export function discardMaintainedEvent(
     return state;
   }
   logDetail(`event-maintenance: discarding "${cardName(state, card.definitionId)}" from play`);
-  return updatePlayer(state, controllerIdx, p => ({
-    ...p,
-    cardsInPlay: p.cardsInPlay.filter(c => c.instanceId !== sourceInstanceId),
-    discardPile: [...p.discardPile, toCardInstance(card)],
-  }));
+  return discardEventCard(state, sourceInstanceId, controllerIdx);
 }
 
 /**

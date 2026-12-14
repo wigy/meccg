@@ -44,12 +44,21 @@ import { createHeuristicAgent } from './heuristic-agent.js';
 import { heuristicPrior, PRIOR_VERSION, PRIOR_WIDTH } from '../exit-data.js';
 import { createCycleGuard } from '../cycle-guard.js';
 import { viewSignature } from '../state-signature.js';
-
-/** One exported tensor: shape plus flat row-major data. */
-interface TensorJson {
-  readonly shape: readonly number[];
-  readonly data: readonly number[];
-}
+import {
+  ENTITY_ZONE_COL,
+  ENTITY_CARD_COL,
+  ENTITY_BEARER_COL,
+  ENTITY_NUMERIC_COLS,
+  CAND_TYPE_COL,
+  CAND_REF_COLS,
+  CAND_NUMERIC_COLS,
+  EXIT_SELF_TEST_TOLERANCE,
+  assertSelfTest,
+  linear,
+  relu,
+  safeTypeIndex,
+} from './nn-runtime.js';
+import type { TensorJson } from './nn-runtime.js';
 
 /** One self-test case: real inputs and the trainer's outputs. */
 interface SelfTestCase {
@@ -72,6 +81,11 @@ export interface ApprenticeWeightsFile {
   readonly vocabHash: string;
   readonly globalWidth: number;
   readonly contentWidth: number;
+  /**
+   * How card vectors are built: a linear map of the printed-content row
+   * (absent = `content`), a learned vector per card id, or their sum.
+   */
+  readonly cardEncoding?: 'content' | 'id' | 'both';
   /** Columns of Heuristics 1's prior per candidate; absent or 0 = not read. */
   readonly priorWidth?: number;
   readonly priorVersion?: number;
@@ -80,26 +94,20 @@ export interface ApprenticeWeightsFile {
   readonly selfTest: readonly SelfTestCase[];
 }
 
-// Column layout of feature spec v1, as train_exit.py reads it.
-const ENTITY_ZONE_COL = 0;
-const ENTITY_CARD_COL = 2;
-const ENTITY_BEARER_COL = 5;
-const ENTITY_NUMERIC_COLS = [1, 3, 4, 6, 7, 8, 9, 10, 11, 12];
-const CAND_TYPE_COL = 0;
-const CAND_REF_COLS = [3, 4, 5, 6];
-const CAND_NUMERIC_COLS = [1, 2, 7, 8];
-
-/** A dense layer: `out = W·x + b`, W stored [out][in]. */
+/** A dense layer: `out = W·x + b`, W stored row-major [out, in]. */
 interface Linear {
-  readonly w: readonly Float64Array[];
-  readonly b: Float64Array;
+  readonly weight: TensorJson;
+  readonly bias: TensorJson;
 }
 
 /** A loaded apprentice network, ready to run. */
 export interface ApprenticeModel {
   readonly file: ApprenticeWeightsFile;
   readonly content: readonly (readonly number[])[];
-  readonly cardLin: Linear;
+  /** Content map; null when cards are encoded by id alone. */
+  readonly cardLin: Linear | null;
+  /** Learned vector per vocabulary index; null when cards are encoded by content alone. */
+  readonly cardId: readonly Float64Array[] | null;
   readonly embType: readonly Float64Array[];
   readonly embZone: readonly Float64Array[];
   readonly entLin: Linear;
@@ -131,26 +139,16 @@ function rows(tensor: TensorJson | undefined, name: string): Float64Array[] {
   return Array.from({ length: r }, (_, i) => Float64Array.from(tensor.data.slice(i * c, (i + 1) * c)));
 }
 
-function linear(weights: Readonly<Record<string, TensorJson>>, name: string): Linear {
+function layer(weights: Readonly<Record<string, TensorJson>>, name: string): Linear {
+  const weight = weights[`${name}.weight`];
   const bias = weights[`${name}.bias`];
+  if (!weight || weight.shape.length !== 2) throw new Error(`apprentice weights: ${name}.weight missing or not 2-D`);
   if (!bias) throw new Error(`apprentice weights: ${name}.bias missing`);
-  return { w: rows(weights[`${name}.weight`], `${name}.weight`), b: Float64Array.from(bias.data) };
+  return { weight, bias };
 }
 
-function apply(layer: Linear, x: ArrayLike<number>): Float64Array {
-  const out = new Float64Array(layer.b.length);
-  for (let o = 0; o < out.length; o++) {
-    const row = layer.w[o];
-    let sum = layer.b[o];
-    for (let i = 0; i < row.length; i++) sum += row[i] * x[i];
-    out[o] = sum;
-  }
-  return out;
-}
-
-function relu(x: Float64Array): Float64Array {
-  for (let i = 0; i < x.length; i++) if (x[i] < 0) x[i] = 0;
-  return x;
+function apply(dense: Linear, x: ArrayLike<number>): Float64Array {
+  return linear(dense.weight, dense.bias, x);
 }
 
 function concat(...parts: ArrayLike<number>[]): Float64Array {
@@ -184,21 +182,27 @@ export function buildApprenticeModel(
     throw new Error(`apprentice: prior v${file.priorVersion} (${priorWidth} wide), runtime v${PRIOR_VERSION} (${PRIOR_WIDTH})`);
   }
   const w = file.weights;
+  const encoding = file.cardEncoding ?? 'content';
+  const cardId = encoding === 'content' ? null : rows(w['card_id.weight'], 'card_id.weight');
+  if (cardId !== null && cardId.length !== vocab.size + 1) {
+    throw new Error(`apprentice: ${cardId.length} card-id rows, vocabulary has ${vocab.size + 1}`);
+  }
   return {
     file,
     content: buildCardContentTable(cardPool, vocab),
-    cardLin: linear(w, 'card_lin'),
+    cardLin: encoding === 'id' ? null : layer(w, 'card_lin'),
+    cardId,
     embType: rows(w['emb_type.weight'], 'emb_type.weight'),
     embZone: rows(w['emb_zone.weight'], 'emb_zone.weight'),
-    entLin: linear(w, 'ent_lin'),
-    globLin: linear(w, 'glob_lin'),
-    torso: linear(w, 'torso'),
-    candLin: linear(w, 'cand_lin'),
-    q1: linear(w, 'q1'),
-    q2: linear(w, 'q2'),
-    value1: linear(w, 'value1'),
-    value2: linear(w, 'value2'),
-    aux: linear(w, 'aux'),
+    entLin: layer(w, 'ent_lin'),
+    globLin: layer(w, 'glob_lin'),
+    torso: layer(w, 'torso'),
+    candLin: layer(w, 'cand_lin'),
+    q1: layer(w, 'q1'),
+    q2: layer(w, 'q2'),
+    value1: layer(w, 'value1'),
+    value2: layer(w, 'value2'),
+    aux: layer(w, 'aux'),
     cardCache: new Map(),
   };
 }
@@ -206,7 +210,12 @@ export function buildApprenticeModel(
 function cardVector(model: ApprenticeModel, index: number): Float64Array {
   let vector = model.cardCache.get(index);
   if (!vector) {
-    vector = relu(apply(model.cardLin, model.content[index] ?? model.content[0]));
+    const parts: Float64Array[] = [];
+    if (model.cardLin !== null) parts.push(apply(model.cardLin, model.content[index] ?? model.content[0]));
+    if (model.cardId !== null) parts.push(model.cardId[index] ?? model.cardId[0]);
+    const sum = new Float64Array(parts[0].length);
+    for (const part of parts) for (let i = 0; i < sum.length; i++) sum[i] += part[i];
+    vector = relu(sum);
     model.cardCache.set(index, vector);
   }
   return vector;
@@ -220,7 +229,7 @@ export function apprenticeForward(
   prior: readonly (readonly number[])[] = [],
 ): ApprenticeOutput {
   const priorWidth = model.file.priorWidth ?? 0;
-  const dEnt = model.entLin.b.length;
+  const dEnt = model.entLin.bias.data.length;
   const pooled = new Float64Array(dEnt);
   for (const row of state.entities) {
     const encoded = relu(apply(model.entLin, concat(
@@ -236,13 +245,14 @@ export function apprenticeForward(
   const torso = relu(apply(model.torso, concat(g, pooled)));
 
   const q = actions.candidates.map((candidate, index) => {
-    const refs = new Float64Array(model.cardLin.b.length);
+    const refs = new Float64Array(model.embZone.length > 0 ? cardVector(model, 0).length : 0);
     for (const c of CAND_REF_COLS) {
       const v = cardVector(model, candidate[c]);
       for (let i = 0; i < refs.length; i++) refs[i] += v[i] / CAND_REF_COLS.length;
     }
     const cand = relu(apply(model.candLin, concat(
-      model.embType[candidate[CAND_TYPE_COL]],
+      // An action type added after training has no row: read it as unknown.
+      model.embType[safeTypeIndex(candidate[CAND_TYPE_COL], model.embType.length)],
       refs,
       CAND_NUMERIC_COLS.map(c => candidate[c]),
       priorWidth === 0 ? [] : prior[index] ?? new Array<number>(priorWidth).fill(0),
@@ -270,9 +280,6 @@ export function runApprenticeSelfTest(model: ApprenticeModel): number {
   return worst;
 }
 
-/** Self-test tolerance: the trainer rounds weights to 7 and outputs to 6 decimals. */
-const SELF_TEST_TOLERANCE = 1e-3;
-
 /** Loads a weights file, builds the model and checks the self-test. */
 export function loadApprenticeModel(
   path: string,
@@ -280,10 +287,7 @@ export function loadApprenticeModel(
 ): ApprenticeModel {
   const file = JSON.parse(fs.readFileSync(path, 'utf-8')) as ApprenticeWeightsFile;
   const model = buildApprenticeModel(file, cardPool);
-  const deviation = runApprenticeSelfTest(model);
-  if (!(deviation <= SELF_TEST_TOLERANCE)) {
-    throw new Error(`apprentice self-test failed for ${path}: deviation ${deviation} > ${SELF_TEST_TOLERANCE}`);
-  }
+  assertSelfTest(`apprentice ${path}`, runApprenticeSelfTest(model), EXIT_SELF_TEST_TOLERANCE);
   return model;
 }
 

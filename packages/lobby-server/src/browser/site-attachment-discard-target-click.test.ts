@@ -29,7 +29,7 @@ import { loadCardPool, Phase, CardStatus } from '@meccg/shared';
 import type { CardDefinitionId, CardInstanceId, Company, EvaluatedAction, GameAction, PlayerView } from '@meccg/shared';
 import { renderSiteArea } from './company-site.js';
 import { setCachedInstanceLookup } from './company-view-state.js';
-import { setSelectedShortEvent, clearShortEventSelection } from './render-selection-state.js';
+import { shortEventSlot } from './render-selection-state.js';
 
 const pool = loadCardPool();
 
@@ -102,7 +102,7 @@ class StubEl {
 };
 
 afterEach(() => {
-  clearShortEventSelection();
+  shortEventSlot.clear();
 });
 
 // --- Fixtures ----------------------------------------------------------------
@@ -150,7 +150,7 @@ function siegeImg(area: HTMLElement): StubEl | undefined {
 
 describe('site-attached hazard-event discard-target click (Siege, The Cock Crows)', () => {
   test('lights up and dispatches the discard action when a matching short event is selected', () => {
-    setSelectedShortEvent(THE_COCK_CROWS);
+    shortEventSlot.set(THE_COCK_CROWS);
     const action = discardTargetAction();
     const view = viewWithLegalActions([action]);
     let dispatched: GameAction | undefined;

@@ -30,7 +30,7 @@
 import { describe, test, expect, beforeEach } from 'vitest';
 import {
   PLAYER_1, PLAYER_2, RESOURCE_PLAYER,
-  ARAGORN, GIMLI, LEGOLAS,
+  ARAGORN, GIMLI, LEGOLAS, FARAMIR,
   LORIEN, MORIA, MINAS_TIRITH,
   buildTestState, buildSitePhaseState, resetMint,
   findCharInstanceId, viableActions, dispatch,
@@ -159,6 +159,41 @@ describe('Waybread (td-165)', () => {
     expect(grants).toHaveLength(0);
   });
 
+  test('untap-bearer-and-company-character is NOT offered for a wounded company-mate (untapping is not healing)', () => {
+    const state = buildCompanyState({ defId: GIMLI, status: CardStatus.Inverted }, CardStatus.Tapped);
+
+    const grants = viableActions(state, PLAYER_1, 'activate-granted-action')
+      .map(ea => ea.action as ActivateGrantedAction)
+      .filter(a => a.actionId === 'untap-bearer-and-company-character');
+    expect(grants).toHaveLength(0);
+  });
+
+  test('untap-bearer-and-company-character offers only the tapped company-mate, not the wounded one', () => {
+    const state = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.Organization,
+      players: [
+        {
+          id: PLAYER_1,
+          companies: [{ site: MORIA, characters: [
+            { defId: ARAGORN, items: [WAYBREAD], status: CardStatus.Tapped },
+            { defId: GIMLI, status: CardStatus.Tapped },
+            { defId: FARAMIR, status: CardStatus.Inverted },
+          ] }],
+          hand: [], siteDeck: [LORIEN],
+        },
+        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand: [], siteDeck: [MINAS_TIRITH] },
+      ],
+    });
+    const gimliId = findCharInstanceId(state, RESOURCE_PLAYER, GIMLI);
+
+    const grants = viableActions(state, PLAYER_1, 'activate-granted-action')
+      .map(ea => ea.action as ActivateGrantedAction)
+      .filter(a => a.actionId === 'untap-bearer-and-company-character');
+    expect(grants).toHaveLength(1);
+    expect(grants[0].targetCardId).toBe(gimliId);
+  });
+
   test('untap-bearer-and-company-character is NOT offered as its own bearer (excludeBearer)', () => {
     // Solo company: no candidate other than the bearer, so the two-character
     // mode must not fall back to targeting the bearer itself.
@@ -200,6 +235,19 @@ describe('Waybread (td-165)', () => {
     const after = dispatch(state, grant);
 
     expectCharStatus(after, RESOURCE_PLAYER, ARAGORN, CardStatus.Untapped);
+    expectCharStatus(after, RESOURCE_PLAYER, GIMLI, CardStatus.Untapped);
+    expectInDiscardPile(after, RESOURCE_PLAYER, WAYBREAD);
+  });
+
+  test('untap-bearer-and-company-character untaps the tapped company-mate but leaves a wounded bearer wounded (untapping is not healing)', () => {
+    const state = buildCompanyState({ defId: GIMLI, status: CardStatus.Tapped }, CardStatus.Inverted);
+
+    const grant = viableActions(state, PLAYER_1, 'activate-granted-action')
+      .map(ea => ea.action as ActivateGrantedAction)
+      .find(a => a.actionId === 'untap-bearer-and-company-character')!;
+    const after = dispatch(state, grant);
+
+    expectCharStatus(after, RESOURCE_PLAYER, ARAGORN, CardStatus.Inverted);
     expectCharStatus(after, RESOURCE_PLAYER, GIMLI, CardStatus.Untapped);
     expectInDiscardPile(after, RESOURCE_PLAYER, WAYBREAD);
   });

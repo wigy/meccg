@@ -32,7 +32,7 @@ import type {
 } from '@meccg/shared';
 import { renderAllCompaniesView } from './company-views.js';
 import { setLastOnAction, setLastCardPool, setLastView, setCachedInstanceLookup } from './company-view-state.js';
-import { setSelectedHazardForPlay, clearHazardPlaySelection } from './render-selection-state.js';
+import { hazardPlaySlot } from './render-selection-state.js';
 
 const pool = loadCardPool();
 
@@ -94,7 +94,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  clearHazardPlaySelection();
+  hazardPlaySlot.clear();
   setLastOnAction(null);
   setLastView(null);
   setLastCardPool(null);
@@ -180,7 +180,7 @@ describe('playing a character-targeting hazard on an opponent from the all-compa
     setLastView(view);
     setLastCardPool(pool);
     setCachedInstanceLookup((id) => (id === ADRAZAR_INST ? ADRAZAR : id === HAZARD_INST ? ALONE_AND_UNADVISED : undefined));
-    setSelectedHazardForPlay(HAZARD_INST);
+    hazardPlaySlot.set(HAZARD_INST);
 
     const container = new StubEl('div') as unknown as HTMLElement;
     renderAllCompaniesView(container, view, pool);

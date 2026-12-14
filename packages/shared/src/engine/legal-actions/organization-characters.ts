@@ -23,6 +23,7 @@ import { companyAtSiteInstance, companyExemptsCharacterFromInfluence, companyExe
 import { wouldViolateLeaderRestriction } from './organization-companies.js';
 import { getEffectiveSiteType } from '../effective.js';
 import { availableDI } from './organization.js';
+import { viableAction } from './evaluated.js';
 
 /**
  * Returns true if the site carries a `deny-character` site-rule that matches
@@ -604,16 +605,13 @@ function ringwraithFollowerPlayAction(
   }
 
   logDetail(`  → viable: play ${cardDef.name} as Ringwraith follower of ${avatarDef.name} at ${siteDef.name} (${selfFollower ? 'self-granted slot' : `via ${slotCount} follower slot(s)`}, no influence)`);
-  return {
-    action: {
-      type: 'play-character',
-      player: playerId,
-      characterInstanceId: cardInstanceId,
-      atSite: avatarSiteId,
-      controlledBy: avatar.instanceId,
-    },
-    viable: true,
-  };
+  return viableAction({
+    type: 'play-character',
+    player: playerId,
+    characterInstanceId: cardInstanceId,
+    atSite: avatarSiteId,
+    controlledBy: avatar.instanceId,
+  });
 }
 
 /**
@@ -850,16 +848,13 @@ export function playCharacterActions(
           continue;
         }
         logDetail(`  → viable: play avatar at ${site.siteName}`);
-        results.push({
-          action: {
-            type: 'play-character',
-            player: playerId,
-            characterInstanceId: cardInstanceId,
-            atSite: site.instanceId,
-            controlledBy: 'general',
-          },
-          viable: true,
-        });
+        results.push(viableAction({
+          type: 'play-character',
+          player: playerId,
+          characterInstanceId: cardInstanceId,
+          atSite: site.instanceId,
+          controlledBy: 'general',
+        }));
       }
     } else {
       // Non-avatar: check GI/DI constraints
@@ -1008,17 +1003,14 @@ export function playCharacterActions(
           // Rule 2.II.2.2.1: GI play is legal even past `remainingGI` — the
           // overflow settles at end of phase (CoE 3.47), not here.
           logDetail(`  → viable: play under GI at ${site.siteName} (mind cost ${giCostHere}, remaining GI ${remainingGI}${giCostHere > remainingGI ? ' — exceeds it, settled at end of organization phase per CoE 3.47' : ''})${influenceFreeHere ? ' — influence waived by a company-influence-exempt card' : ''}${recruitViaVehicle ? ' via recruitment vehicle' : ''}${summonHere ? ' via agent-summons at Darkhaven' : ''}`);
-          results.push({
-            action: {
-              type: 'play-character',
-              player: playerId,
-              characterInstanceId: cardInstanceId,
-              atSite: site.instanceId,
-              controlledBy: 'general',
-              ...recruitFieldHere,
-            },
-            viable: true,
-          });
+          results.push(viableAction({
+            type: 'play-character',
+            player: playerId,
+            characterInstanceId: cardInstanceId,
+            atSite: site.instanceId,
+            controlledBy: 'general',
+            ...recruitFieldHere,
+          }));
         }
 
         // DI followers must be played into the same company as the controller
@@ -1038,17 +1030,14 @@ export function playCharacterActions(
           }
 
           logDetail(`  → viable: play under DI of ${ctrl.name} (avail DI ${ctrl.availDI}, cost ${costHere}) at ${site.siteName}${summonHere ? ' via agent-summons at Darkhaven' : ''}`);
-          results.push({
-            action: {
-              type: 'play-character',
-              player: playerId,
-              characterInstanceId: cardInstanceId,
-              atSite: site.instanceId,
-              controlledBy: ctrl.instanceId,
-              ...recruitFieldHere,
-            },
-            viable: true,
-          });
+          results.push(viableAction({
+            type: 'play-character',
+            player: playerId,
+            characterInstanceId: cardInstanceId,
+            atSite: site.instanceId,
+            controlledBy: ctrl.instanceId,
+            ...recruitFieldHere,
+          }));
         }
 
         // Rule 2.II.2.2.1: a general-influence character may be played "into
@@ -1063,18 +1052,15 @@ export function playCharacterActions(
           && !rawPlayLimitReached
           && isHavenForPlayer(site.siteDef, player.alignment, { state, siteDefinitionId: site.siteDef.id, playerId })) {
           logDetail(`  → viable: play under GI as a new company at ${site.siteName} (mind cost ${costHere})`);
-          results.push({
-            action: {
-              type: 'play-character',
-              player: playerId,
-              characterInstanceId: cardInstanceId,
-              atSite: site.instanceId,
-              controlledBy: 'general',
-              newCompany: true,
-              ...recruitFieldHere,
-            },
-            viable: true,
-          });
+          results.push(viableAction({
+            type: 'play-character',
+            player: playerId,
+            characterInstanceId: cardInstanceId,
+            atSite: site.instanceId,
+            controlledBy: 'general',
+            newCompany: true,
+            ...recruitFieldHere,
+          }));
         }
       }
     }
@@ -1133,10 +1119,7 @@ export function discardCharacterActions(state: GameState, playerId: PlayerId): E
         continue;
       }
       logDetail(`  → viable: discard ${charDef.name} at ${siteDef.name} (${isHaven ? 'haven' : 'home site'})`);
-      actions.push({
-        action: { type: 'discard-character', player: playerId, characterInstanceId: charInstId },
-        viable: true,
-      });
+      actions.push(viableAction({ type: 'discard-character', player: playerId, characterInstanceId: charInstId }));
     }
   }
 

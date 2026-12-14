@@ -1813,6 +1813,14 @@
           "scope": "turn",
           "target": "player"
         }
+      },
+      {
+        "type": "bonus-item-unlocked",
+        "unlockedBy": { "constraint": "war-forges-item-unlocked" },
+        "itemFilter": { "subtype": "minor", "unique": { "$ne": true }, "keywords": { "$ne": "hoard" } },
+        "evenIfSiteTapped": true,
+        "oncePerSitePhase": "warForgesItemPlayed",
+        "fromPiles": ["discard-pile", "sideboard"]
       }
     ],
     "text": "Playable on one of your protected Wizardhavens [{H}] (not by Radagast). You may tap War-forges to make an additional non-hoard, non-unique minor item playable at this site this turn (if the site is tapped or not). The item may be taken from your discard pile or sideboard. Discard when this site is discarded or returned to your location deck. Cannot be duplicated on a given site.",
@@ -3677,6 +3685,13 @@
           "constraint": "technology-item-unlocked",
           "scope": "until-cleared"
         }
+      },
+      {
+        "type": "bonus-item-unlocked",
+        "unlockedBy": { "constraint": "technology-item-unlocked" },
+        "itemFilter": { "keywords": { "$includes": "technology" } },
+        "evenIfSiteTapped": true,
+        "oncePerSitePhase": "technologyItemPlayed"
       }
     ],
     "text": "Saruman specific. Playable, if you are Saruman, on your protected Isengard or your protected The White Towers. One Technology item is playable at the site during your site phase whether the site is tapped or untapped. Discard when this site is discarded or returned to your location deck. Cannot be duplicated on a given site.",

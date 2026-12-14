@@ -275,8 +275,12 @@ gainer test, train rotation, duplicate pairs:
 | --- | --- |
 | `rank=apprentice:g0p@8` | **−97 [−172, −29]**, H0 after 48 pairs, 34W–60L–2D |
 | `rank=heuristic` (control) | **+27 [−0, +54]**, inconclusive at 300 pairs |
+| `rank=heuristic`, confirmation (seeds from 21000) | **+17 [−1, +36]**, inconclusive at 599 pairs |
 
-The control ran to the 300-pair cap in 6.3 h: 315W–269L–16D.
+The control ran to the 300-pair cap in 6.3 h: 315W–269L–16D. The
+confirmation ran to its 600-pair cap in 9.2 h: 611W–551L–36D, with one pair
+lost to a game that did not complete. Pooled by inverse variance, the two
+runs give about **+20 [+5, +36]** over roughly 900 pairs.
 
 - **The apprentice is a worse pruner than Heuristics 1.** It picks four of
   Heuristics 1's top eight, and the search then often never sees the move
@@ -285,9 +289,134 @@ The control ran to the 300-pair cap in 6.3 h: 315W–269L–16D.
 - **The control is the interesting result.** It changes only one thing:
   Heuristics 1 now orders the shortlist even when every forward move fits,
   so its preference breaks ties between equal playout means. Those ties are
-  common (about half of one-turn searches are flat). The gate scored above 50%
-  in 7 of 10 matchups but did not reach the bound; a confirmation run is
-  needed before the champion changes.
+  common (about half of one-turn searches are flat). Neither run reached the
+  gainer bound, but both lean the same way and the pooled interval excludes
+  zero. The gain is real and small, about +20 Elo, below the [0, 30] test's
+  resolution. C3 shows the other side of it: replacing Heuristics 1's
+  tie-break with the value head's costs 129 Elo. Promoting `rank=heuristic`
+  into the champion is a judgement call; a [0, 15] test would settle it.
 - **The rollout-policy half of C2 is not built.** The net would run on every
   playout step, including combat and chain positions it has no targets for,
   and it does not yet rank root moves as well as Heuristics 1.
+
+## C3: value truncation
+
+`mc:…/value=<weights>.json/lambda=λ` scores every playout that stops before
+the game ends (`search/leaf-value`):
+
+```text
+leaf = λ · tsdOf(V) + (1 − λ) · TSD
+```
+
+`V` is the apprentice's value head on the searcher's projected view of the
+leaf. `tsdOf(V)` is the score differential at which the fitted
+win-probability model `W(tsd, turn)` gives the same chance of winning, so
+λ = 0 is exactly the plain search. The `value=` path may contain slashes;
+it runs to the first `.json`. The net costs about 2% per decision
+(317 → 322 ms for the champion), so gates at fixed rollouts are at equal
+wall-clock. The plan asks for a privileged full-state value head; this one
+reads views, because that is what the apprentice learned from.
+
+### Calibration: the value head passes
+
+`npm run value-calibration` plays 300 held-out games (seed 40000, cheap MC
+self-play, train rotation). At sampled positions it records the value head,
+`W` of the score, and four one-turn playouts under the champion's policy,
+each scored at its leaf. Apprentice `s3b` (lever 3), 2,328 positions:
+
+| predictor of the real outcome | log-loss | Brier | sign |
+|---|---|---|---|
+| `W(score)` at the position | 0.685 | 0.246 | 54.5% |
+| value head at the position | 0.634 | 0.219 | 65.5% |
+| 1 playout, λ = 0 (the champion's leaf) | 0.690 | 0.248 | 53.9% |
+| 1 playout, λ = 0.5 | 0.634 | 0.221 | 65.4% |
+| 1 playout, λ = 1 | 0.625 | 0.217 | 65.2% |
+| 4 playouts, λ = 1 | 0.620 | 0.215 | 65.9% |
+
+A one-turn playout scored by TSD is barely better than a coin; the value
+head beats it, which is the plan's bar.
+
+### Gates: the search gets worse with every λ
+
+Gainer gates against the champion,
+`mc:rollouts=4/candidates=4/turns=1/alloc=halving/policy=sample/eps=0.25`,
+train rotation, duplicate pairs, seeds from 50000:
+
+| λ | result |
+|---|---|
+| 0.25 | **−73 [−135, −15]**, H0 after 46 pairs |
+| 0.5 | **−157 [−268, −70]**, H0 after 26 pairs |
+| 1 | **−215 [−343, −124]**, H0 after 20 pairs |
+| 0.02 | **−129 [−223, −50]**, H0 after 31 pairs |
+
+Calibration measures how well the head predicts the outcome of a position.
+The search needs something else: the difference between candidates in one
+position. On the calibration rows:
+
+- **Most of the head's skill is the position, not the move.** The value at
+  the position alone has log-loss 0.623 (logistic fit). Adding the playouts'
+  change in value improves it only to 0.618.
+- **Its noise across worlds is large against the move signal.** Four leaves
+  of one position, in different sampled worlds, differ by a standard
+  deviation of 0.055 in value.
+- **`tsdOf` amplifies it early.** `W` is flat early in the game (slope
+  0.047 per TSD point at turn 2), so a 0.055 wobble is worth about 2.3 TSD,
+  and a confident early value hits the ±30 clamp. Even λ = 0.25 lets the
+  head's noise outweigh the score signal.
+- The search also maximizes over the head's errors, which a calibration on
+  ordinary positions never sees.
+
+**Even a tie-breaker loses.** At λ = 0.02 the head moves a leaf by about
+0.05 TSD, below one point of score, so it mostly decides between candidates
+whose playouts tie, which happens in about half of one-turn searches. That
+still costs 129 Elo. The champion already breaks those ties well: when it
+cuts the shortlist, it sorts it by Heuristics 1's weight, and tied means
+keep the earlier candidate. Any λ > 0 hands those choices to the value head,
+which ranks moves far worse than Heuristics 1 (λ = 1 is −215).
+
+**Verdict: no-go with this value head.** Truncation needs a head that tells
+moves apart, not one that knows the matchup. The next attempt should train
+on what the search compares: leaf states of playouts from the same root,
+with a target that is the difference between candidates (or the outcome of
+games continued from those leaves), and gate again from λ = 0.02 up.
+
+## Card vectors: content, id, or both
+
+`train_exit.py --card-encoding content|id|both` chooses how a card becomes
+a vector: a linear map of its printed-content row (the default), a learned
+vector per card id, or their sum. The weights record the choice, and the
+TypeScript forward pass reads all three (the self-test covers each).
+
+Three encodings, two training seeds each, on the lever-3 data (`exit-t64`
+plus `value-2k`, 12 epochs). The seed also picks the holdout games, so
+compare within a seed:
+
+| cards by | parameters | pair order (seed 0 / 1) | top-1 best (seed 0 / 1) |
+|---|---|---|---|
+| content | 27k | **0.580 / 0.578** | 45.7% / **46.2%** |
+| id | 51k | 0.573 / 0.573 | **46.0%** / 45.5% |
+| both | 54k | 0.569 / 0.567 | 45.1% / 45.4% |
+
+Every net against Heuristics 1 (`@8`), on the same 300 duplicate pairs
+(seeds from 70000, train rotation):
+
+| cards by | seed 0 | seed 1 | mean |
+|---|---|---|---|
+| content | −111 [−137, −86] | −78 [−103, −53] | −95 |
+| id | −125 [−152, −99] | −92 [−119, −66] | −109 |
+| both | −124 [−153, −96] | **−47 [−75, −21]** | −86 |
+
+Two of the 1,800 games did not complete.
+
+- **No encoding is measurably better.** The means differ by at most 23 Elo,
+  less than two seeds of one encoding differ (33 to 77). Head-to-head gates
+  of one net per encoding said the same thing in a noisier way: `id` beat
+  `content` +28 [+6, +50] with seed 0 and lost −7 [−35, +22] with seed 1.
+- **Content stays the default.** It ties the others with half the
+  parameters, and it is the only one that can say anything about a card
+  absent from the training games.
+- **Training noise is the larger effect.** Seed 1 beat seed 0 for every
+  encoding, and the best net (`both`, seed 1, −47) is the best raw
+  apprentice so far, but it was picked after the fact. Any future
+  comparison of apprentices needs several seeds per arm, and an ensemble
+  of seeds is a cheap lever worth trying.

@@ -45,6 +45,7 @@ import {
   roll2d6,
   updatePlayer,
   findCardEffect,
+  setCompaniesSiteStatus,
 } from './reducer-utils.js';
 import { manifestationOfEntityInPlay } from './manifestations.js';
 import { wizardSpecificName } from './fallen-wizard-specific.js';
@@ -236,9 +237,7 @@ export function placeOfferedAlly(
       },
     },
     companies: tapSite && company?.currentSite
-      ? p.companies.map(co => co.id === company.id && co.currentSite
-        ? { ...co, currentSite: { ...co.currentSite, status: CardStatus.Tapped } }
-        : co)
+      ? setCompaniesSiteStatus(p.companies, company.currentSite.instanceId, CardStatus.Tapped)
       : p.companies,
   }));
   return { state: next };

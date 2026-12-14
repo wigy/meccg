@@ -27,6 +27,7 @@ import { isWardedAgainst } from './effects/index.js';
 import { addConstraint } from './pending.js';
 import { parseConstraintScope } from './constraint-kind.js';
 import { holdableAttackCreatureInstanceId } from './held-creature.js';
+import { chargeHazardLimit } from './hazard-limit.js';
 
 /**
  * Look up the card definition for the attack source in combat.
@@ -131,13 +132,10 @@ export function handleCombatPlayHazard(
   // opponent's M/H phase still count against the company's hazard limit.
   // (Combat during the site phase has no hazard-limit bookkeeping.)
   if (newState.phaseState.phase === Phase.MovementHazard) {
-    const mhState = newState.phaseState;
-    const played = (mhState.hazardsPlayedThisCompany ?? 0) + 1;
-    logDetail(`Combat play-hazard: counts against hazard limit (${played})`);
-    newState = {
-      ...newState,
-      phaseState: { ...mhState, hazardsPlayedThisCompany: played },
-    };
+    const charge = chargeHazardLimit(state, newState.phaseState, combat.companyId, 'combat play-hazard');
+    if ('error' in charge) return { state, error: charge.error };
+    logDetail(`Combat play-hazard: counts against hazard limit (${charge.phaseState.hazardsPlayedThisCompany}/${charge.limit})`);
+    newState = { ...newState, phaseState: charge.phaseState };
   }
 
   // Ward check: a matching ward on the target discards the curse to
@@ -353,10 +351,10 @@ function handleLeftBehindPlay(
   // Rule 8.12: hazard actions during a strike sequence in the opponent's M/H
   // phase count against the company's hazard limit.
   if (newState.phaseState.phase === Phase.MovementHazard) {
-    const mhState = newState.phaseState;
-    const played = (mhState.hazardsPlayedThisCompany ?? 0) + 1;
-    logDetail(`Left Behind: counts against hazard limit (${played})`);
-    newState = { ...newState, phaseState: { ...mhState, hazardsPlayedThisCompany: played } };
+    const charge = chargeHazardLimit(state, newState.phaseState, combat.companyId, 'Left Behind');
+    if ('error' in charge) return { state, error: charge.error };
+    logDetail(`Left Behind: counts against hazard limit (${charge.phaseState.hazardsPlayedThisCompany}/${charge.limit})`);
+    newState = { ...newState, phaseState: charge.phaseState };
   }
 
   // Schedule the post-attack split. Guard against duplicates on the same target.

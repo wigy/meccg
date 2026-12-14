@@ -6,7 +6,7 @@
  * planning movement, and sideboard access.
  */
 
-import type { GameState, CardInstanceId, CharacterInPlay, CardInstance, CompanyId, OrganizationPhaseState, Company, SiteInPlay, GameAction, FetchWizardOnStoreEffect, PlayItemOnStoreEffect, CardDefinition, ResolutionId } from '../index.js';
+import type { GameState, CardInstanceId, CharacterInPlay, CardInstance, CompanyId, OrganizationPhaseState, Company, SiteInPlay, GameAction, FetchWizardOnStoreEffect, PlayItemOnStoreEffect, CardDefinition } from '../index.js';
 import type { PlayFlagEffect } from '../types/effects.js';
 import type { PlayerState } from '../types/state-player.js';
 import { formatSignedNumber } from '../format-helpers.js';
@@ -18,12 +18,11 @@ import type { ItemInPlay } from '../types/state-cards.js';
 import { Phase } from '../types/state-phases.js';
 import { logDetail } from './legal-actions/log.js';
 import { directInfluenceLedgerFor } from './legal-actions/organization.js';
-import { resolveInstanceId, ownerOf } from '../types/state.js';
+import { resolveInstanceId } from '../types/state.js';
 import type { ReducerResult } from './reducer-utils.js';
 import { findCapturingPressGang, capturePressGang } from './press-gang.js';
 import { findEliminateInsteadOfDiscardHost, consumeEliminateInsteadOfDiscardHost } from './eliminate-instead-of-discard.js';
-import { clearPlannedMovement, retargetMergedCompanyConstraints, cleanupEmptyCompanies, gateDeckSearchFetch, clonePlayers, companyHasImmobileCharacter, companyHasRingwraith, moveSideboardCard, nextCompanyId, handleFetchFromPile, sweepAutoDiscardHazards, sweepAutoDiscardResourceEvents, sweepCharacterLeavesCompanyEvents, sweepCharacterSplitsOffCompanyEvents, sweepCompanyMembershipChangedEvents, sweepLeaderLeavesCompanyEvents, removeAttachment, removeById, stagePointsOfCard, toCardInstance, updatePlayer, updateCharacter, wrongActionType, findCharacterCompany, findById, playerById, getCardEffects, getOnEventEffects, isSelfStoreMove, itemKeywordsOf, companyById, companySiteDef, defById, discardCardsInPlayWhere, selfSideboardToDeckMove, siteDeniesCompanyMove, siteForbidsStorage, siteMovementRolls, matchesDefinition, isUniqueCharacterInPlay, partitionLeavingAllies, findCardEffect, hasCardEffect } from './reducer-utils.js';
-import { partitionLeavingTrophies } from './trophy-dispersal.js';
+import { removeCharacterFromPlay, discardEventCard, clearPlannedMovement, retargetMergedCompanyConstraints, cleanupEmptyCompanies, gateDeckSearchFetch, companyHasImmobileCharacter, companyHasRingwraith, moveSideboardCard, nextCompanyId, handleFetchFromPile, sweepAutoDiscardHazards, sweepAutoDiscardResourceEvents, sweepCompanyMembershipChangedEvents, sweepDepartureEvents, removeAttachment, removeById, stagePointsOfCard, toCardInstance, updatePlayer, updateCharacter, wrongActionType, findCharacterCompany, findById, playerById, getCardEffects, getOnEventEffects, isSelfStoreMove, itemKeywordsOf, companyById, companySiteDef, defById, discardCardsInPlayWhere, selfSideboardToDeckMove, siteDeniesCompanyMove, siteForbidsStorage, siteMovementRolls, matchesDefinition, isUniqueCharacterInPlay, findCardEffect, hasCardEffect, enqueueCorruptionChecksAllInPlay } from './reducer-utils.js';
 import { manifestationOfEntityInPlay } from './manifestations.js';
 import { handlePlayPermanentEvent, handlePlayShortEvent, handlePlayResourceShortEvent } from './reducer-events.js';
 import { handleGrantActionApply } from './grant-action-apply.js';
@@ -41,6 +40,7 @@ import { discardCharacterToDiscardPile } from './pending-reducers.js';
 import { isLongEventProtected } from './protected-long-event.js';
 import { hasPlayFlag } from '../effects/play-flags.js';
 import { placeCardSetAside } from './set-aside.js';
+import { freshCharacterInPlay } from './state-factories.js';
 
 
 type OrgHandler = (state: GameState, action: GameAction) => ReducerResult;
@@ -409,11 +409,7 @@ function handleDiscardStageResource(state: GameState, action: GameAction): Reduc
   }
 
   logDetail(`Organization: ${player.name} discards stage resource ${def.name} (stage points ${player.stagePoints} → ${player.stagePoints - contribution})`);
-  const next = updatePlayer(state, playerIndex, p => ({
-    ...p,
-    cardsInPlay: p.cardsInPlay.filter(c => c.instanceId !== action.cardInstanceId),
-    discardPile: [...p.discardPile, toCardInstance(card)],
-  }));
+  const next = discardEventCard(state, action.cardInstanceId, playerIndex);
   return { state: recomputeDerived(next) };
 }
 
@@ -437,11 +433,7 @@ function handleVoluntaryDiscardInPlay(state: GameState, action: GameAction): Red
   }
 
   logDetail(`Organization: ${player.name} voluntarily discards ${def?.name ?? '?'} from play`);
-  const next = updatePlayer(state, playerIndex, p => ({
-    ...p,
-    cardsInPlay: p.cardsInPlay.filter(c => c.instanceId !== action.cardInstanceId),
-    discardPile: [...p.discardPile, toCardInstance(card)],
-  }));
+  const next = discardEventCard(state, action.cardInstanceId, playerIndex);
   return { state: recomputeDerived(next) };
 }
 
@@ -705,17 +697,7 @@ export function handlePlayCharacter(state: GameState, action: GameAction): Reduc
   }
 
   // Build the new CharacterInPlay
-  const newChar: CharacterInPlay = {
-    instanceId: charInstId,
-    definitionId: handCard.definitionId,
-    status: CardStatus.Untapped,
-    items: recruitItems,
-    allies: [],
-    hazards: [],
-    followers: [],
-    controlledBy: action.controlledBy,
-    effectiveStats: ZERO_EFFECTIVE_STATS,
-  };
+  const newChar = freshCharacterInPlay(handCard, action.controlledBy, recruitItems);
 
   // Remove the character from its source pile. For a hand play this is the
   // hand; MEBA discard/sideboard plays remove it from those piles instead.
@@ -974,17 +956,7 @@ function handleReanimateFromDiscard(state: GameState, action: GameAction): Reduc
   logDetail(`Reanimate ${targetDef.name} from discard at ${'name' in (siteDef ?? {}) ? (siteDef as { name: string }).name : action.siteInstanceId as string} — ${rwDef.name} taps to bring it in as a new company`);
 
   // Tap the Ringwraith (the cost) and mint the reanimated character.
-  const newChar: CharacterInPlay = {
-    instanceId: targetCard.instanceId,
-    definitionId: targetCard.definitionId,
-    status: CardStatus.Untapped,
-    items: [],
-    allies: [],
-    hazards: [],
-    followers: [],
-    controlledBy: 'general',
-    effectiveStats: ZERO_EFFECTIVE_STATS,
-  };
+  const newChar = freshCharacterInPlay(targetCard);
   const newCharacters: Record<CardInstanceId, CharacterInPlay> = {
     ...player.characters,
     [action.ringwraithInstanceId]: { ...ringwraith, status: CardStatus.Tapped },
@@ -1953,9 +1925,9 @@ export function handleStoreItem(state: GameState, action: GameAction): ReducerRe
  *   — enqueues a company-scoped `item-placement-offer` for the storing
  *   company (pick an untapped character, tap him, play a matching item from
  *   `fetchFrom` piles with him).
- * - `enqueue-corruption-check-all-in-play` — a corruption check (with
- *   `modifier`) for every character in play, both players, whose definition
- *   matches `filter`; the storing player's checks resolve first.
+ * - `force-check-all-in-play` — a corruption check (with `modifier`) for
+ *   every character in play, both players, whose definition matches
+ *   `filter`; the storing player's checks resolve first.
  */
 function fireSelfStoredTriggers(
   state: GameState,
@@ -1994,29 +1966,15 @@ function fireSelfStoredTriggers(
           ...(apply.keepSource ? { keepSource: true } : {}),
         },
       });
-    } else if (apply.type === 'enqueue-corruption-check-all-in-play') {
-      const ordered = [storer, ...current.players.filter(p => p.id !== storer.id)];
-      let storerCheckIds: ResolutionId[] = [];
-      for (const p of ordered) {
-        const isStorer = p.id === storer.id;
-        for (const char of Object.values(p.characters)) {
-          const charDef = defById(current, char.definitionId);
-          if (!charDef || !isCharacterCard(charDef)) continue;
-          if (apply.filter && !matchesDefinition(charDef, apply.filter)) continue;
-          current = enqueueCorruptionCheck(current, {
-            source: storedInstanceId,
-            actor: p.id,
-            scope: { kind: 'phase', phase },
-            characterId: char.instanceId,
-            reason: cardLabel,
-            modifier: apply.modifier ?? 0,
-            blockedBy: !isStorer && storerCheckIds.length > 0 ? storerCheckIds : undefined,
-          });
-          const minted = current.pendingResolutions[current.pendingResolutions.length - 1];
-          if (isStorer) storerCheckIds = [...storerCheckIds, minted.id];
-          logDetail(`${cardLabel}: stored — corruption check (${formatSignedNumber(apply.modifier ?? 0)}) enqueued for ${charDef.name} (${p.name})`);
-        }
-      }
+    } else if (apply.type === 'force-check-all-in-play') {
+      logDetail(`${cardLabel}: stored — every matching character in play makes a corruption check, ${storer.name} first`);
+      current = enqueueCorruptionChecksAllInPlay(current, apply, {
+        source: storedInstanceId,
+        reason: cardLabel,
+        scope: { kind: 'phase', phase },
+        firstPlayerId: storer.id,
+        declarerId: storer.id,
+      });
     }
   }
   return current;
@@ -2410,20 +2368,13 @@ function handleSplitCompany(state: GameState, action: GameAction): ReducerResult
     [newCompany.id as string]: groupId,
   };
 
-  let result = sweepCompanyMembershipChangedEvents({
-    ...updatePlayer(state, playerIndex, p => ({ ...p, companies, cardsInPlay, siteDeck: newSiteDeck })),
-    reverseActions: [...state.reverseActions, reverseAction],
-    phaseState: { ...orgState, splitLineage },
-  }, [sourceCompany.id]);
-  result = sweepCharacterSplitsOffCompanyEvents(result, [sourceCompany.id]);
-  result = sweepCharacterLeavesCompanyEvents(result, [sourceCompany.id]);
-
-  if (splittingIsLeader) {
-    logDetail(`Split company: splitting character is a Leader — sweeping leader-leaves-company events on ${sourceCompany.id as string}`);
-    result = sweepLeaderLeavesCompanyEvents(result, [sourceCompany.id]);
-  }
-
-  return { state: result };
+  return {
+    state: sweepDepartureEvents({
+      ...updatePlayer(state, playerIndex, p => ({ ...p, companies, cardsInPlay, siteDeck: newSiteDeck })),
+      reverseActions: [...state.reverseActions, reverseAction],
+      phaseState: { ...orgState, splitLineage },
+    }, [sourceCompany.id], { splitOff: true, leaderLeft: splittingIsLeader }),
+  };
 }
 
 /**
@@ -2515,19 +2466,14 @@ function handleMoveToCompany(state: GameState, action: GameAction): ReducerResul
   const movingCharDef = defById(state, char.definitionId);
   const movingIsLeader = isLeaderCharacter(movingCharDef);
 
-  let moveResult = sweepCompanyMembershipChangedEvents(sweepAutoDiscardResourceEvents(sweepAutoDiscardHazards({
-    ...updatePlayer(state, playerIndex, p => ({ ...p, companies: filteredCompanies })),
-    reverseActions: [...state.reverseActions, reverseAction],
-  })), [action.sourceCompanyId, action.targetCompanyId]);
-  moveResult = sweepCharacterSplitsOffCompanyEvents(moveResult, [action.sourceCompanyId]);
-  moveResult = sweepCharacterLeavesCompanyEvents(moveResult, [action.sourceCompanyId]);
-
-  if (movingIsLeader) {
-    logDetail(`Move to company: moving character is a Leader — sweeping leader-leaves-company events on ${action.sourceCompanyId as string}`);
-    moveResult = sweepLeaderLeavesCompanyEvents(moveResult, [action.sourceCompanyId]);
-  }
-
-  return { state: moveResult };
+  return {
+    state: sweepDepartureEvents(sweepAutoDiscardResourceEvents(sweepAutoDiscardHazards({
+      ...updatePlayer(state, playerIndex, p => ({ ...p, companies: filteredCompanies })),
+      reverseActions: [...state.reverseActions, reverseAction],
+    })), [action.sourceCompanyId], {
+      joinedCompanyIds: [action.targetCompanyId], splitOff: true, leaderLeft: movingIsLeader,
+    }),
+  };
 }
 
 /**
@@ -2570,79 +2516,21 @@ function handleDiscardCharacter(state: GameState, action: GameAction): ReducerRe
 
   logDetail(`Discard character (rule 3.22): ${charDef.name} at ${company.currentSite?.definitionId as string ?? '?'} — ${elimHost ? 'eliminating' : 'discarding'} with ${char.items.length} item(s), ${char.allies.length} ally/allies, ${char.hazards.length} hazard(s); ${char.followers.length} follower(s) revert to GI`);
 
-  const newPlayers = clonePlayers(state);
-  const opponentIndex = 1 - playerIndex;
-
-  // Character + possessions to the player's own discard pile — but an eliminated
-  // character card goes to the out-of-play pile instead.
-  const removedCharCard = { instanceId: charInstId, definitionId: char.definitionId };
-  let ownOutOfPlay = newPlayers[playerIndex].outOfPlayPile;
-  let ownDiscard = [...newPlayers[playerIndex].discardPile];
-  if (elimHost) {
-    ownOutOfPlay = [...ownOutOfPlay, removedCharCard];
-  } else {
-    ownDiscard = [...ownDiscard, removedCharCard];
-  }
-  for (const item of char.items) ownDiscard = [...ownDiscard, toCardInstance(item)];
-  // Allies follow the shared disposition: most are discarded, but one that
-  // "may return to hand" when its controller leaves play (Radagast's Black
-  // Bird wh-114) does so — same as every other character-removal path.
-  const { toHand: alliesToHand, toDiscard: alliesToDiscard } = partitionLeavingAllies(state, char.allies);
-  ownDiscard = [...ownDiscard, ...alliesToDiscard];
-  const ownHand = alliesToHand.length > 0
-    ? [...newPlayers[playerIndex].hand, ...alliesToHand]
-    : newPlayers[playerIndex].hand;
-  // CoE 3.IV.4: the leaving character's trophies go to the marshalling-point
-  // pile (worth MP) or out of play (worthless) — never silently dropped.
-  const { toKillPile: trophiesToKill, toOutOfPlay: trophiesToOop } =
-    partitionLeavingTrophies(state, char, 'discard character (rule 3.22)');
-  const ownKill = trophiesToKill.length > 0
-    ? [...newPlayers[playerIndex].killPile, ...trophiesToKill]
-    : newPlayers[playerIndex].killPile;
-  if (trophiesToOop.length > 0) ownOutOfPlay = [...ownOutOfPlay, ...trophiesToOop];
-
-  // Attached hazards return to their owner's discard pile.
-  let opponentDiscard = [...newPlayers[opponentIndex].discardPile];
-  for (const hazard of char.hazards) {
-    const hazOwner = ownerOf(hazard.instanceId);
-    if ((newPlayers[playerIndex].id as string) === hazOwner) {
-      ownDiscard = [...ownDiscard, toCardInstance(hazard)];
-    } else {
-      opponentDiscard = [...opponentDiscard, toCardInstance(hazard)];
-    }
-  }
-
-  // Remove the character; revert followers to GI (immediate — organization
-  // phase); prune the leader's followers list if the character followed one.
-  const { [charInstId]: _discarded, ...remainingChars } = newPlayers[playerIndex].characters;
-  const newCharacters: Record<CardInstanceId, CharacterInPlay> = { ...remainingChars };
-  for (const followerId of char.followers) {
-    const follower = newCharacters[followerId];
-    if (follower) {
-      logDetail(`  follower ${followerId as string} reverts to general influence`);
-      newCharacters[followerId] = { ...follower, controlledBy: 'general' };
-    }
-  }
-  if (char.controlledBy !== 'general') {
-    const leader = newCharacters[char.controlledBy];
-    if (leader) {
-      newCharacters[char.controlledBy] = { ...leader, followers: leader.followers.filter(f => f !== charInstId) };
-    }
-  }
-
-  const companies = newPlayers[playerIndex].companies
-    .map(c => c.id === company.id ? { ...c, characters: c.characters.filter(id => id !== charInstId) } : c);
-
-  newPlayers[playerIndex] = { ...newPlayers[playerIndex], characters: newCharacters, companies, hand: ownHand, killPile: ownKill, discardPile: ownDiscard, outOfPlayPile: ownOutOfPlay };
-  newPlayers[opponentIndex] = { ...newPlayers[opponentIndex], discardPile: opponentDiscard };
+  // The removal happens during the player's own organization phase, so freed
+  // followers are charged to general influence at once (CoE 2.II.2.2.3 defers
+  // only outside an organization phase).
+  const removed = removeCharacterFromPlay(state, playerIndex, charInstId, {
+    destination: elimHost ? 'out-of-play' : 'discard',
+    deferFollowers: false,
+    logPrefix: 'discard character (rule 3.22)',
+  });
 
   // CoE rule 2.II.2: playing or discarding a character is the same
   // once-per-turn organizing action, so a voluntary discard consumes the
   // slot exactly like a play does (see handlePlayCharacter).
   const isOrgPhase = state.phaseState.phase === Phase.Organization;
   let afterRemoval: GameState = {
-    ...state,
-    players: newPlayers,
+    ...removed,
     ...(isOrgPhase
       ? { phaseState: { ...state.phaseState, characterPlayedThisTurn: true } }
       : {}),
@@ -2654,16 +2542,13 @@ function handleDiscardCharacter(state: GameState, action: GameAction): ReducerRe
   // instead of just vanishing along with the dissolved company.
   afterRemoval = cleanupEmptyCompanies(afterRemoval);
 
-  let result = sweepCharacterLeavesCompanyEvents(sweepCompanyMembershipChangedEvents(
-    sweepAutoDiscardResourceEvents(sweepAutoDiscardHazards(afterRemoval)),
-    [company.id],
-  ), [company.id]);
-  if (isLeaderCharacter(charDef)) {
-    logDetail(`Discard character: ${charDef.name} is a Leader — sweeping leader-leaves-company events on ${company.id as string}`);
-    result = sweepLeaderLeavesCompanyEvents(result, [company.id]);
-  }
-
-  return { state: result };
+  return {
+    state: sweepDepartureEvents(
+      sweepAutoDiscardResourceEvents(sweepAutoDiscardHazards(afterRemoval)),
+      [company.id],
+      { leaderLeft: isLeaderCharacter(charDef) },
+    ),
+  };
 }
 
 /**
@@ -2770,19 +2655,18 @@ function handleMergeCompanies(state: GameState, action: GameAction): ReducerResu
     return c && isLeaderCharacter(defById(state, c.definitionId));
   });
 
-  let mergeResult = sweepCompanyMembershipChangedEvents(sweepAutoDiscardResourceEvents(sweepAutoDiscardHazards(
-    retargetMergedCompanyConstraints({
-      ...updatePlayer(state, playerIndex, p => ({ ...p, companies, siteDeck, cardsInPlay })),
-      reverseActions: [...state.reverseActions, ...reverses],
-    }, [action.sourceCompanyId], action.targetCompanyId),
-  )), [action.sourceCompanyId, action.targetCompanyId]);
-
-  if (sourceHasLeader) {
-    logDetail(`Merge companies: source company had a Leader — sweeping leader-leaves-company events on ${action.sourceCompanyId as string}`);
-    mergeResult = sweepLeaderLeavesCompanyEvents(mergeResult, [action.sourceCompanyId]);
-  }
-
-  return { state: mergeResult };
+  // A merge is not a character leaving (Swarm of Bats stays), but a leader
+  // does leave the source company.
+  return {
+    state: sweepDepartureEvents(sweepAutoDiscardResourceEvents(sweepAutoDiscardHazards(
+      retargetMergedCompanyConstraints({
+        ...updatePlayer(state, playerIndex, p => ({ ...p, companies, siteDeck, cardsInPlay })),
+        reverseActions: [...state.reverseActions, ...reverses],
+      }, [action.sourceCompanyId], action.targetCompanyId),
+    )), [action.sourceCompanyId], {
+      joinedCompanyIds: [action.targetCompanyId], characterLeft: false, leaderLeft: sourceHasLeader,
+    }),
+  };
 }
 
 /**

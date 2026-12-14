@@ -21,7 +21,8 @@ import { apiGet } from './api.js';
 import { escapeHtml, formatDateTime } from './html-utils.js';
 import { loadGameBundle } from './lazy-load.js';
 import { gameIdCell } from './scoreboard-game-id-cell.js';
-import { renderGame, type PlayerGame } from './scoreboard-page.js';
+import { renderGame } from './scoreboard-page.js';
+import type { PlayerGame } from '@meccg/shared';
 
 // Forward-declared showScreen, set by the lobby module at startup to
 // avoid a circular dependency with lobby-screens.ts.

@@ -300,6 +300,22 @@ export const BAG_END = did('tw-372');
 export const BAG_END_LE = did('le-350');
 /** Carn Dûm — minion haven in Angmar. */
 export const CARN_DUM = did('le-359');
+/** Minas Morgul — minion darkhaven in Imlad Morgul, Ringwraith starting site. */
+export const MINAS_MORGUL = did('le-390');
+/** Dol Guldur — minion darkhaven in Southern Mirkwood, Ringwraith starting site. */
+export const DOL_GULDUR = did('le-367');
+/** Ettenmoors — minion ruins-and-lairs in Rhudaur, nearest haven Carn Dûm. */
+export const ETTENMOORS_MINION = did('le-373');
+/** The White Towers — minion ruins-and-lairs in Arthedain, nearest haven Carn Dûm. */
+export const THE_WHITE_TOWERS_MINION = did('le-412');
+/** Weathertop — minion ruins-and-lairs in Arthedain, nearest haven Carn Dûm. */
+export const WEATHERTOP_MINION = did('as-169');
+/** The White Towers — fallen-wizard haven in Arthedain (WH set). */
+export const THE_WHITE_TOWERS_FW = did('wh-58');
+/** Moria — Balrog darkhaven in Redhorn Gate, Balrog starting site. */
+export const MORIA_BALROG = did('ba-93');
+/** The Under-gates — Balrog darkhaven in Redhorn Gate, Balrog starting site. */
+export const THE_UNDER_GATES = did('ba-100');
 /** Bree — border-hold in Arthedain, nearest haven Rivendell. */
 export const BREE = did('tw-378');
 /** Pelargir — hero free-hold in Lebennin, nearest haven Edhellond. */

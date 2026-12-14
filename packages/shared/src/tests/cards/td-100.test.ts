@@ -6,7 +6,8 @@
  * Effects: 3
  *   - play-window organization
  *   - play-target character (DSL filter: company.siteRegion $in the 13 Belegaer coastal regions)
- *   - on-event self-enters-play → set-company-special-movement "belegaer"
+ *   - on-event self-enters-play → set-company-special-movement
+ *     "named-region-crossing" (13 regions, [{c} {c} {c}] path, hazard limit −2 floor 2)
  *
  * "Playable during organization phase on a company moving without region
  *  cards. Company may move from a site of origin in one of the following
@@ -74,7 +75,7 @@ describe('Belegaer (td-100)', () => {
     expect(playActions.some(a => a.cardInstanceId === cardInstance)).toBe(false);
   });
 
-  test('playing the card grants belegaer special movement to the target company', () => {
+  test('playing the card grants named-region-crossing special movement over the 13 coastal regions to the target company', () => {
     const base = buildTestState({
       activePlayer: PLAYER_1,
       phase: Phase.Organization,
@@ -93,7 +94,13 @@ describe('Belegaer (td-100)', () => {
       targetScoutInstanceId: aragornInstance,
     });
 
-    expect(afterPlay.players[RESOURCE_PLAYER].companies[0].specialMovement).toBe('belegaer');
+    const company = afterPlay.players[RESOURCE_PLAYER].companies[0];
+    expect(company.specialMovement).toBe('named-region-crossing');
+    expect(company.crossingRegions).toHaveLength(13);
+    expect(company.crossingRegions).toContain('Mouths of the Anduin');
+    expect(company.crossingSitePath).toEqual(['coastal', 'coastal', 'coastal']);
+    expect(company.crossingHazardLimitDelta).toBe(-2);
+    expect(company.crossingHazardLimitFloor).toBe(2);
   });
 
   test('special movement allows plan-movement directly between two Belegaer-listed sites, bypassing region adjacency', () => {

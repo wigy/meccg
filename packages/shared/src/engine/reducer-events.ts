@@ -8,10 +8,10 @@
 
 import type { GameState, CardInstance, CardInstanceId, ChainEntryPayload, PendingEffect, GameAction, GameEffect, PlayerId } from '../index.js';
 import type { ResolutionId } from '../types/pending.js';
-import { parseConstraintScope } from './constraint-kind.js';
+import { buildConstraintKind, parseConstraintScope } from './constraint-kind.js';
 import { enterMovementHazardPhase } from './mh-phase-state.js';
 import { getPlayerIndex } from '../state-utils.js';
-import { CardStatus, cardStatusFromName, Race, type CardDefinitionId } from '../types/common.js';
+import { CardStatus, Race, type CardDefinitionId } from '../types/common.js';
 import { Phase } from '../types/state-phases.js';
 import { logDetail, logHeading } from './legal-actions/log.js';
 import { recordAttackChanges } from './attack-log.js';
@@ -22,7 +22,8 @@ import { ownerOf, resolveInstanceId } from '../types/state.js';
 import { resolveDef, getEffectiveSkills, buildBearerContext, collectCharacterEffects } from './effects/index.js';
 import { revealInstances } from './visibility.js';
 import type { ReducerResult } from './reducer-utils.js';
-import { makeCombatState, clearPlannedMovement, companyById, deckSearchCancellerFor, companySiteName, companySiteRegion, companySubphaseScope, defById, diceRollEffect, discardOrRecyclePlayedEvent, factionPlayableSiteRegions, findAttachment, findById, findCharacterCompany, findDuplicationLimitEffect, gateDeckSearchFetch, getCardEffects, getOnEventEffects, influenceRegionPenalty, isCovertCompany, matchesDefinition, playedAfterFactionMpPin, factionContainerHost, collectFactionInfluenceRestriction, influenceModificationsNullified, removeAttachment, removeById, roll2d6, rollDiceForPlayer, toCardInstance, updateCharacter, updatePlayer, wrongActionType, applyTapSiteOnPlayFlag, attackSourceCreatureInstanceId, findCardEffect, hasCardEffect } from './reducer-utils.js';
+import { applyCharacterStatusChange } from './character-status.js';
+import { discardEventCard, makeCombatState, clearPlannedMovement, companyById, deckSearchCancellerFor, companySiteName, companySiteRegion, companySubphaseScope, defById, diceRollEffect, discardOrRecyclePlayedEvent, factionPlayableSiteRegions, findAttachment, findById, findCharacterCompany, specialMovementCompanyFields, findDuplicationLimitEffect, gateDeckSearchFetch, getCardEffects, getOnEventEffects, influenceRegionPenalty, isCovertCompany, matchesDefinition, playedAfterFactionMpPin, factionContainerHost, collectFactionInfluenceRestriction, influenceModificationsNullified, removeAttachment, removeById, roll2d6, rollDiceForPlayer, toCardInstance, updateCharacter, updatePlayer, wrongActionType, applyTapSiteOnPlayFlag, attackSourceCreatureInstanceId, findCardEffect, hasCardEffect, setCompaniesSiteStatus } from './reducer-utils.js';
 import { flagCouncilCall } from './reducer-end-of-turn.js';
 import { addRemovalProtection } from './removal-protection.js';
 import { addConstraint, dequeueResolution, enqueueCorruptionCheck, enqueueResolution, sweepExpired } from './pending.js';
@@ -44,6 +45,7 @@ import { hazardLongEventsRetained } from './retain-hazard-long-events.js';
 import { pickActiveItemsForCharacter } from './item-slots.js';
 import { cvccSides } from './cvcc-sides.js';
 import { findHuntCandidates } from './hunt.js';
+import { freshEndOfTurnPhaseState } from './state-factories.js';
 
 
 /**
@@ -103,11 +105,7 @@ export function handlePlayPermanentEvent(state: GameState, action: GameAction): 
       const inPlayCard = newState.players[playerIndex].cardsInPlay.find(
         c => c.instanceId === action.discardCardInstanceId,
       )!;
-      newState = updatePlayer(newState, playerIndex, p => ({
-        ...p,
-        cardsInPlay: p.cardsInPlay.filter(c => c.instanceId !== action.discardCardInstanceId),
-        discardPile: [...p.discardPile, toCardInstance(inPlayCard)],
-      }));
+      newState = discardEventCard(newState, action.discardCardInstanceId, playerIndex);
       logDetail(`Discarded in-play card ${defById(newState, inPlayCard.definitionId)?.name ?? (inPlayCard.definitionId as string)} for no effect`);
     } else {
       // Check the marshalling point pile (killPile), where successfully stored
@@ -328,7 +326,7 @@ export function handleLongEvent(state: GameState, action: GameAction): ReducerRe
       return {
         state: {
           ...afterPass,
-          phaseState: { phase: Phase.EndOfTurn, step: 'discard' as const, discardDone: [false, false] as const, resetHandDone: [false, false] as const },
+          phaseState: freshEndOfTurnPhaseState(),
         },
       };
     }
@@ -375,20 +373,15 @@ function resolveShortEventRollUntap(
   logDetail(`${def.name}: ${player.name} rolls ${roll.die1} + ${roll.die2} = ${total} vs threshold ${apply.threshold} — ${success ? 'success' : 'failure'} (untap ${targetName})`);
   const rollEffect = diceRollEffect(player.name, roll, `${def.name}: untap ${targetName}`);
 
-  let newCharacters = player.characters;
   const branch = success ? apply.onSuccess : apply.onFailure;
-  if (branch && branch.type === 'set-character-status' && branch.status !== undefined) {
-    const statusEnum = cardStatusFromName(branch.status);
-    logDetail(`${def.name}: ${targetName} → status ${branch.status}`);
-    newCharacters = { ...newCharacters, [targetId as string]: { ...targetChar, status: statusEnum } };
-  }
-
-  const finalState = updatePlayer({ ...state, rng, cheatRollTotal }, playerIndex, p => ({
+  let finalState = updatePlayer({ ...state, rng, cheatRollTotal }, playerIndex, p => ({
     ...p,
     hand: newHand,
-    characters: newCharacters,
     discardPile: [...p.discardPile, handCard],
   }));
+  if (branch && branch.type === 'set-character-status' && branch.status !== undefined) {
+    finalState = applyCharacterStatusChange(finalState, targetId, branch.status, { label: def.name });
+  }
   return { state: finalState, effects: [rollEffect] };
 }
 
@@ -486,9 +479,7 @@ function resolveFactionInfluenceRegionPenalty(
       logDetail(`${def.name}: tapping ${diplomatName}'s site and blocking minor-item plays there this turn`);
       nextState = updatePlayer(nextState, playerIndex, p => ({
         ...p,
-        companies: p.companies.map(c => (c.id === company.id
-          ? { ...c, currentSite: { ...siteInPlay, status: CardStatus.Tapped } }
-          : c)),
+        companies: setCompaniesSiteStatus(p.companies, siteInPlay.instanceId, CardStatus.Tapped),
       }));
       nextState = addConstraint(nextState, {
         source: handCard.instanceId,
@@ -664,7 +655,17 @@ export function handlePlayResourceShortEvent(state: GameState, action: GameActio
   // through the chain instead: the card rides the chain entry (carrying the
   // chosen target character and option id), and `resolveEntry` applies the
   // constraint + discards the spent card once both players pass priority.
-  const influenceBoostOption = action.optionId
+  //
+  // Exception: a reactive boost on a roll that is already awaiting resolution
+  // mid-chain (the flattery influence check of Flatter a Foe td-116, queued as
+  // a `reactiveWindow` dice-check while its chain entry resolves) cannot be
+  // pushed onto that resolving chain — the entry would never resolve and the
+  // boost would never reach the roll. It applies inline instead, exactly like
+  // the other reactive roll boosts (Fast Asleep td-115, Wit td-168).
+  const inReactiveRollWindow = state.chain?.mode === 'resolving'
+    && state.pendingResolutions.some(r => r.kind.type === 'dice-check' && r.kind.reactiveWindow === true
+      && r.kind.targetCharacterId === action.targetCharacterId);
+  const influenceBoostOption = action.optionId && !inReactiveRollWindow
     ? (def.effects?.find(
         e => e.type === 'play-option' && e.id === action.optionId,
       ) as import('../types/effects.js').PlayOptionEffect | undefined)
@@ -872,6 +873,17 @@ export function handlePlayResourceShortEvent(state: GameState, action: GameActio
   // current site as a play cost, mirroring the permanent-event path.
   workingState = applyTapSiteOnPlayFlag(workingState, def, playerIndex);
 
+  // Declare the short event on the chain of effects: the card leaves the hand
+  // and rides the chain entry carrying the declared mode's `payload`, which
+  // `resolveEntry` (chain-reducer) acts on once both players pass priority.
+  const declaringState = workingState;
+  const declareOnChain = (summary: string, payload: Omit<Extract<ChainEntryPayload, { type: 'short-event' }>, 'type'>): ReducerResult => {
+    logDetail(`${def.name} → chain of effects (${summary})`);
+    const afterHand = updatePlayer(declaringState, playerIndex, p => ({ ...p, hand: newHand }));
+    return { state: initiateOrPushChain(afterHand, action.player, handCard, { type: 'short-event', ...payload }) };
+  };
+  const costTap = action.targetScoutInstanceId ? { costTapCharacterId: action.targetScoutInstanceId } : {};
+
   // A short event that discards a card in play (Voices of Malice le-250,
   // Marvels Told td-134, Ancient Secrets ba-36 mode 1, The Cock Crows tw-342
   // mode 2) is an action like any other, so per CoE 9.4/9.5 it must be
@@ -886,14 +898,10 @@ export function handlePlayResourceShortEvent(state: GameState, action: GameActio
   if (action.discardTargetInstanceId && findMoveEffectByShape(def, 'target', 'in-play', 'discard')) {
     const targetName = resolveDef(workingState, action.discardTargetInstanceId)?.name
       ?? (action.discardTargetInstanceId as string);
-    logDetail(`${def.name} → chain of effects (discard of ${targetName} resolves on chain resolution)`);
-    const afterHand = updatePlayer(workingState, playerIndex, p => ({ ...p, hand: newHand }));
-    const payload: ChainEntryPayload = {
-      type: 'short-event',
+    return declareOnChain(`discard of ${targetName} resolves on chain resolution`, {
       discardTargetInstanceId: action.discardTargetInstanceId,
-      ...(action.targetScoutInstanceId ? { costTapCharacterId: action.targetScoutInstanceId } : {}),
-    };
-    return { state: initiateOrPushChain(afterHand, action.player, handCard, payload) };
+      ...costTap,
+    });
   }
 
   // A short event that retypes a named region (Master of Wood, Water, or
@@ -906,70 +914,44 @@ export function handlePlayResourceShortEvent(state: GameState, action: GameActio
   // override and the follow-up corruption check once both players pass
   // priority.
   if (action.targetRegionName && action.newRegionType && hasCardEffect(def, 'region-transform')) {
-    logDetail(`${def.name} → chain of effects (region ${action.targetRegionName} → ${action.newRegionType} resolves on chain resolution)`);
-    const afterHand = updatePlayer(workingState, playerIndex, p => ({ ...p, hand: newHand }));
-    const payload: ChainEntryPayload = {
-      type: 'short-event',
+    return declareOnChain(`region ${action.targetRegionName} → ${action.newRegionType} resolves on chain resolution`, {
       regionTransformName: action.targetRegionName,
       regionTransformType: action.newRegionType,
-      ...(action.targetScoutInstanceId ? { costTapCharacterId: action.targetScoutInstanceId } : {}),
+      ...costTap,
       // The Evenstar (tw-343) combines region-transform with an ordinary
       // filter-only character target (the Elf whose prowess is boosted) —
       // carry it through so `applyShortEventSelfEntersPlayConstraints` still
       // fires the character-stat-modifier for that character on resolution.
       ...(action.targetCharacterId ? { targetCharacterId: action.targetCharacterId } : {}),
-    };
-    return { state: initiateOrPushChain(afterHand, action.player, handCard, payload) };
+    });
   }
 
-  // A short event that untaps a chosen site (Look More Closely Later
-  // td-128: "Tap a sage to untap a site at which Information is playable")
-  // rides the chain of effects for the same CoE 9.4/9.5 reason as the
-  // region-transform mode above. The sage's tap cost was already paid;
-  // `resolveEntry` untaps the chosen site and enqueues the sage's follow-up
-  // corruption check once both players pass priority.
-  if (action.targetSiteInstanceId && hasCardEffect(def, 'site-untap')) {
-    logDetail(`${def.name} → chain of effects (site ${action.targetSiteInstanceId as string} untaps on chain resolution)`);
-    const afterHand = updatePlayer(workingState, playerIndex, p => ({ ...p, hand: newHand }));
-    const payload: ChainEntryPayload = {
-      type: 'short-event',
-      siteUntapInstanceId: action.targetSiteInstanceId,
-      ...(action.targetScoutInstanceId ? { costTapCharacterId: action.targetScoutInstanceId } : {}),
-    };
-    return { state: initiateOrPushChain(afterHand, action.player, handCard, payload) };
+  // A short event that untaps a chosen site or item (Look More Closely
+  // Later td-128: "Tap a sage to untap a site at which Information is
+  // playable"; Wielded Twice td-167: "Tap a sage to untap an item in his
+  // company") rides the chain of effects for the same CoE 9.4/9.5 reason as
+  // the region-transform mode above. The sage's tap cost was already paid;
+  // `resolveEntry` untaps the chosen target and enqueues the sage's
+  // follow-up corruption check once both players pass priority.
+  const untapTarget = findCardEffect(def, 'untap-target');
+  const untapTargetId = untapTarget?.target === 'site' ? action.targetSiteInstanceId : action.targetItemInstanceId;
+  if (untapTarget && !untapTarget.roll && untapTargetId) {
+    return declareOnChain(`${untapTarget.target} ${untapTargetId as string} untaps on chain resolution`, {
+      untapTargetInstanceId: untapTargetId,
+      ...costTap,
+    });
   }
 
   // A short event that rolls to bring an ally into play under the tapped
   // character (Here, There, or Yonder td-123) rides the chain of effects for
-  // the same CoE 9.4/9.5 reason as the site-untap mode above. The
+  // the same CoE 9.4/9.5 reason as the untap-target mode above. The
   // character's tap cost was already paid; `resolveEntry` makes the roll and
   // enqueues the ally-placement offer once both players pass priority.
   if (action.targetScoutInstanceId && hasCardEffect(def, 'roll-play-ally')) {
-    logDetail(`${def.name} → chain of effects (ally roll resolves on chain resolution)`);
-    const afterHand = updatePlayer(workingState, playerIndex, p => ({ ...p, hand: newHand }));
-    const payload: ChainEntryPayload = {
-      type: 'short-event',
+    return declareOnChain('ally roll resolves on chain resolution', {
       rollPlayAlly: true,
       costTapCharacterId: action.targetScoutInstanceId,
-    };
-    return { state: initiateOrPushChain(afterHand, action.player, handCard, payload) };
-  }
-
-  // A short event that untaps a chosen item in the tapping sage's own
-  // company (Wielded Twice td-167: "Tap a sage to untap an item in his
-  // company") rides the chain of effects for the same CoE 9.4/9.5 reason as
-  // the site-untap mode above. The sage's tap cost was already paid;
-  // `resolveEntry` untaps the chosen item and enqueues the sage's follow-up
-  // corruption check once both players pass priority.
-  if (action.targetItemInstanceId && hasCardEffect(def, 'item-untap')) {
-    logDetail(`${def.name} → chain of effects (item ${action.targetItemInstanceId as string} untaps on chain resolution)`);
-    const afterHand = updatePlayer(workingState, playerIndex, p => ({ ...p, hand: newHand }));
-    const payload: ChainEntryPayload = {
-      type: 'short-event',
-      itemUntapInstanceId: action.targetItemInstanceId,
-      ...(action.targetScoutInstanceId ? { costTapCharacterId: action.targetScoutInstanceId } : {}),
-    };
-    return { state: initiateOrPushChain(afterHand, action.player, handCard, payload) };
+    });
   }
 
   // The sweep sibling of the branch above: a short event that discards *every*
@@ -980,14 +962,10 @@ export function handlePlayResourceShortEvent(state: GameState, action: GameActio
   // when this card is played in its *other* mode (cancel-attack), which pushes
   // a bare `short-event` payload from `handleCancelAttack`.
   if (findMoveEffectByShape(def, 'filter-all', 'in-play', 'discard')) {
-    logDetail(`${def.name} → chain of effects (discard-all-in-play resolves on chain resolution)`);
-    const afterHand = updatePlayer(workingState, playerIndex, p => ({ ...p, hand: newHand }));
-    const payload: ChainEntryPayload = {
-      type: 'short-event',
+    return declareOnChain('discard-all-in-play resolves on chain resolution', {
       discardAllInPlay: true,
       ...(action.targetCharacterId ? { targetCharacterId: action.targetCharacterId } : {}),
-    };
-    return { state: initiateOrPushChain(afterHand, action.player, handCard, payload) };
+    });
   }
 
   const newCharacters = workingState.players[playerIndex].characters;
@@ -1019,14 +997,10 @@ export function handlePlayResourceShortEvent(state: GameState, action: GameActio
     }
     const targetName = resolveDef(workingState, action.targetCharacterId)?.name
       ?? (action.targetCharacterId as string);
-    logDetail(`${def.name} → chain of effects (option "${selectedOption.id}" status change on ${targetName} resolves on chain resolution)`);
-    const afterHand = updatePlayer(workingState, playerIndex, p => ({ ...p, hand: newHand }));
-    const payload: ChainEntryPayload = {
-      type: 'short-event',
+    return declareOnChain(`option "${selectedOption.id}" status change on ${targetName} resolves on chain resolution`, {
       targetCharacterId: action.targetCharacterId,
       optionId: action.optionId,
-    };
-    return { state: initiateOrPushChain(afterHand, action.player, handCard, payload) };
+    });
   }
 
   // Collect fetch-to-deck effects — these need a sub-flow because the player
@@ -2040,8 +2014,9 @@ export function handlePlayResourceShortEvent(state: GameState, action: GameActio
 
   // deck-search-attack (Lucky Search tw-269): reveal cards from the play deck
   // one at a time until a valid non-special item is found or the deck ends,
-  // then create an uncancelable attack against the scout. Post-combat
-  // handling (item assignment + reshuffle) is done in finalizeCombat.
+  // give the item to the scout and create an uncancelable attack against the
+  // scout. Post-combat handling (discarding the item if the scout was
+  // wounded + reshuffle) is done in finalizeCombat.
   const deckSearchEffect = def.effects?.find(
     (e): e is import('../types/effects.js').DeckSearchAttackEffect => e.type === 'deck-search-attack',
   );
@@ -2087,11 +2062,31 @@ export function handlePlayResourceShortEvent(state: GameState, action: GameActio
       `attack prowess = ${prowess} (${deckSearchEffect.baseProwess} + ${revealedCount})`,
     );
 
-    // Short event goes to discard; attack is created immediately
-    const stateWithDiscard = updatePlayer(newState, playerIndex, p => ({
-      ...p,
-      discardPile: [...p.discardPile, handCard],
-    }));
+    // Short event goes to discard; attack is created immediately.
+    // "If you reveal such an item, the scout takes control of it. In any
+    // case, the scout faces a single strike attack": the scout controls the
+    // found item *before* the strike, so the item's abilities (e.g. Enruned
+    // Shield's strike-cancel, a weapon's prowess bonus) apply to the strike.
+    // finalizeCombat discards it afterwards if the scout was wounded.
+    const foundCard = foundIdx >= 0 ? deck[foundIdx] : null;
+    if (foundCard) {
+      logDetail(`${def.name}: scout ${String(scoutId)} takes control of ${String(foundCard.definitionId)} before facing the strike`);
+    }
+    const stateWithDiscard = updatePlayer(newState, playerIndex, p => {
+      const withDiscard = {
+        ...p,
+        discardPile: [...p.discardPile, handCard],
+      };
+      if (!foundCard) return withDiscard;
+      return updateCharacter(
+        { ...withDiscard, playDeck: p.playDeck.filter(c => c.instanceId !== foundCard.instanceId) },
+        scoutId as string,
+        ch => ({
+          ...ch,
+          items: [...ch.items, { instanceId: foundCard.instanceId, definitionId: foundCard.definitionId, status: CardStatus.Untapped }],
+        }),
+      );
+    });
 
     const defPlayer = stateWithDiscard.players[playerIndex];
     const atkPlayerIndex = stateWithDiscard.players.findIndex((_, i) => i !== playerIndex);
@@ -2116,7 +2111,22 @@ export function handlePlayResourceShortEvent(state: GameState, action: GameActio
       detainment: false,
       uncancelable: deckSearchEffect.uncancelable,
     });
-    return { state: { ...stateWithDiscard, combat } };
+    // "The scout faces a single strike attack": the strike always goes to
+    // the scout that played the card and is never assigned (CRF Lucky
+    // Search ruling), so neither player gets a strike-assignment window —
+    // otherwise the attacker could hand the strike to another company
+    // member, leaving the scout to keep the item untouched.
+    logDetail(`${def.name}: strike pre-assigned to scout ${String(scoutId)}`);
+    const scoutCombat: import('../types/state-combat.js').CombatState = {
+      ...combat,
+      strikeAssignments: [{ characterId: scoutId, excessStrikes: 0, resolved: false }],
+      currentStrikeIndex: 0,
+      phase: 'resolve-strike',
+      assignmentPhase: 'done',
+      attackerStep1Done: false,
+      bodyCheckTarget: null,
+    };
+    return { state: { ...stateWithDiscard, combat: scoutCombat } };
   }
 
   // draw-cards (Dark Tryst as-80): draw `count` cards from the top of the
@@ -2194,7 +2204,7 @@ export function handlePlayResourceShortEvent(state: GameState, action: GameActio
   // reveal-choose-shuffle (Eyes of Mandos dm-126): reveal the top up-to-`count`
   // cards of the play deck, then let the player choose one to put into hand and
   // shuffle the remaining ones back into the deck. The revealed cards stay
-  // physically on top of the play deck while a `reveal-choose-to-hand` pending
+  // physically on top of the play deck while a `reveal-choose` pending
   // resolution collects the choice (no instance floats). The event card itself
   // goes to the discard pile immediately (before the choice resolves).
   const revealChooseEffect = def.effects?.find(
@@ -2225,8 +2235,14 @@ export function handlePlayResourceShortEvent(state: GameState, action: GameActio
       actor: action.player,
       scope: { kind: 'phase', phase: working.phaseState.phase },
       kind: {
-        type: 'reveal-choose-to-hand',
+        type: 'reveal-choose',
+        pile: 'play-deck',
+        pileOwnerId: action.player,
         revealedInstanceIds: revealedCards.map(c => c.instanceId),
+        eligibleInstanceIds: revealedCards.map(c => c.instanceId),
+        optional: false,
+        chosenTo: 'hand',
+        restTo: 'shuffle-into-deck',
         sourceDefinitionId: handCard.definitionId,
       },
     });
@@ -2812,7 +2828,7 @@ function applyShortEventOnEntersPlay(
     // total matches a printed discard number ("according to its card", CoE
     // 3.I.3/3.I.4). Members excluded from the check (untapped, no mind, or
     // prowess not lower than the bearer's) are untapped immediately since
-    // their outcome never depended on a roll.
+    // their outcome never depended on a roll (untap locks still apply).
     if (onEvent.apply.type === 'whip-discipline') {
       const bearerId = action.type === 'play-short-event' ? action.targetCharacterId : undefined;
       const bearer = bearerId ? state.players[playerIndex].characters[bearerId] : undefined;
@@ -2835,10 +2851,12 @@ function applyShortEventOnEntersPlay(
           && char.effectiveStats.prowess < bearerProwess;
         if (eligible) {
           toCheck.push(charId);
-        } else if (char.status !== CardStatus.Inverted) {
-          // Not disciplined this round (excluded, or already untapped) —
-          // unwounded, so untap immediately; its fate never depended on a roll.
-          state = updatePlayer(state, playerIndex, p => updateCharacter(p, charId, c => ({ ...c, status: CardStatus.Untapped })));
+        } else if (char.status === CardStatus.Tapped) {
+          // Not disciplined this round (excluded) — unwounded, so untap
+          // immediately; its fate never depended on a roll. Routed through the
+          // shared helper so untap locks (Endless Whispers dm-54, Strangling
+          // Coils ba-76, Fireworks dm-130) keep the character tapped.
+          state = applyCharacterStatusChange(state, charId, CardStatus.Untapped, { label: `"${def.name}"` });
         }
       }
       logDetail(`"${def.name}" played on ${bearerDef.name} (prowess ${bearerProwess}) — disciplining ${toCheck.length} follower(s)`);
@@ -2981,78 +2999,33 @@ function applyShortEventOnEntersPlay(
       continue;
     }
 
-    // set-character-status (target: "company"): untap every tapped, unwounded
-    // character in the played-on character's company (Narya tw-290: "Immediately
-    // untap all unwounded characters in Gandalf's company"). Reuses the same
-    // tapped-only gate as the single-character branch below, so wounded
-    // (Inverted) and already-Untapped members are left untouched.
-    if (onEvent.apply.type === 'set-character-status' && onEvent.apply.target === 'company') {
-      const characterId = action.type === 'play-short-event' ? action.targetCharacterId : undefined;
-      if (!characterId) {
-        logDetail(`"${def.name}": set-character-status(company) — no target character — fizzle`);
-        continue;
-      }
-      const company = findCharacterCompany(state.players[playerIndex].companies, characterId);
-      if (!company) {
-        logDetail(`"${def.name}": set-character-status(company) — target character not in a company — fizzle`);
-        continue;
-      }
-      const nextStatus = onEvent.apply.status;
-      const statusEnum = nextStatus === undefined ? CardStatus.Inverted : cardStatusFromName(nextStatus);
-      logDetail(`"${def.name}" played — untapping unwounded members of company ${company.id as string}`);
-      state = updatePlayer(state, playerIndex, p => {
-        const characters = { ...p.characters };
-        for (const memberId of company.characters) {
-          const member = characters[memberId];
-          if (!member) continue;
-          if (statusEnum === CardStatus.Untapped && member.status !== CardStatus.Tapped) {
-            continue;
-          }
-          if (statusEnum === CardStatus.Tapped && member.status !== CardStatus.Untapped) {
-            continue;
-          }
-          characters[memberId] = { ...member, status: statusEnum };
-        }
-        return { ...p, characters };
-      });
-      continue;
-    }
-
-    // set-character-status: untap/tap/wound the target character (e.g. Hundreds of Butterflies).
+    // set-character-status on the played-on character (The Sun Unveiled
+    // as-56: "if tapped, untap him") or, with target "company", on every
+    // member of his company (Narya tw-290: "Immediately untap all unwounded
+    // characters in Gandalf's company"). Untapping never heals a wounded
+    // character and respects untap locks (applyCharacterStatusChange). A
+    // missing status keeps the historical default: wound the target.
     if (onEvent.apply.type === 'set-character-status') {
       const characterId = action.type === 'play-short-event' ? action.targetCharacterId : undefined;
-      if (!characterId) {
+      if (!characterId || !state.players[playerIndex].characters[characterId]) {
         logDetail(`"${def.name}": set-character-status — no target character — fizzle`);
         continue;
       }
-      const targetChar = state.players[playerIndex].characters[characterId];
-      if (!targetChar) {
-        logDetail(`"${def.name}": set-character-status — target character not found — fizzle`);
+      const status = onEvent.apply.status ?? 'inverted';
+      const label = `"${def.name}"`;
+      if (onEvent.apply.target === 'company') {
+        const company = findCharacterCompany(state.players[playerIndex].companies, characterId);
+        if (!company) {
+          logDetail(`"${def.name}": set-character-status(company) — target character not in a company — fizzle`);
+          continue;
+        }
+        logDetail(`"${def.name}" played — set-character-status ${status} on members of company ${company.id as string}`);
+        for (const memberId of company.characters) {
+          state = applyCharacterStatusChange(state, memberId, status, { label });
+        }
         continue;
       }
-      const nextStatus = onEvent.apply.status;
-      // Preserve the historical default: a set-character-status apply with no
-      // declared status inverts (wounds) the target here.
-      const statusEnum = nextStatus === undefined ? CardStatus.Inverted : cardStatusFromName(nextStatus);
-      // Per the glossary, "untap" requires the target be tapped (not wounded
-      // or already untapped) and "tap" requires the target be untapped (not
-      // wounded or already tapped); "wound" always applies regardless of
-      // current status. Hundreds of Butterflies (dm-142) untapping a wounded
-      // Gildor Inglorion is exactly this: an untap attempt on an Inverted
-      // (wounded) character must be a no-op, not silently clear the wound.
-      if (statusEnum === CardStatus.Untapped && targetChar.status !== CardStatus.Tapped) {
-        logDetail(`"${def.name}": set-character-status — untap requires a tapped target (${characterId as string} is ${targetChar.status}) — no effect`);
-        continue;
-      }
-      if (statusEnum === CardStatus.Tapped && targetChar.status !== CardStatus.Untapped) {
-        logDetail(`"${def.name}": set-character-status — tap requires an untapped target (${characterId as string} is ${targetChar.status}) — no effect`);
-        continue;
-      }
-      logDetail(`"${def.name}" played — set ${characterId as string} status → ${nextStatus ?? 'unknown'}`);
-      state = updatePlayer(state, playerIndex, p => ({
-        ...p,
-        characters: { ...p.characters, [characterId as string]: { ...targetChar, status: statusEnum } },
-      }));
+      state = applyCharacterStatusChange(state, characterId, status, { label });
       continue;
     }
 
@@ -3074,17 +3047,10 @@ function applyShortEventOnEntersPlay(
         continue;
       }
       logDetail(`"${def.name}" played — company ${company.id as string} → specialMovement=${specialMovement}`);
-      const crossingFields = specialMovement === 'named-region-crossing'
-        ? {
-            crossingRegions: onEvent.apply.crossingRegions,
-            crossingSitePath: onEvent.apply.crossingSitePath,
-            crossingHazardLimitDelta: onEvent.apply.crossingHazardLimitDelta,
-            crossingHazardLimitFloor: onEvent.apply.crossingHazardLimitFloor,
-          }
-        : {};
+      const fields = specialMovementCompanyFields(onEvent.apply);
       state = updatePlayer(state, playerIndex, p => ({
         ...p,
-        companies: p.companies.map(c => (c.id === company.id ? { ...c, specialMovement, ...crossingFields } : c)),
+        companies: p.companies.map(c => (c.id === company.id ? { ...c, ...fields } : c)),
       }));
       continue;
     }
@@ -3492,301 +3458,36 @@ function applyShortEventOnEntersPlay(
         continue;
       }
 
-      // Map constraint name to kind
-      type Kind = import('../types/pending.js').ActiveConstraint['kind'];
-      let kind: Kind;
-      switch (constraintKind) {
-        case 'no-creature-hazards-on-company':
-          kind = { type: 'no-creature-hazards-on-company' };
-          break;
-        case 'only-creatures-keyed-to-site':
-          kind = { type: 'only-creatures-keyed-to-site' };
-          break;
-        case 'only-creatures-keyed-to-site-at-ruins-lairs':
-          kind = { type: 'only-creatures-keyed-to-site-at-ruins-lairs' };
-          break;
-        case 'only-creatures-keyed-to-site-if-safe-path':
-          kind = { type: 'only-creatures-keyed-to-site-if-safe-path' };
-          break;
-        case 'only-race-creatures-on-company': {
-          const race = onEvent.apply.race;
-          if (!race) {
-            logDetail(`add-constraint(only-race-creatures-on-company): missing race — fizzle`);
-            continue;
-          }
-          kind = { type: 'only-race-creatures-on-company', race };
-          break;
-        }
-        case 'extra-mh-phase': {
-          // Master of Esgaroth (td-135): "Playable at the end of the
-          // organization phase on a moving company. If the company moves to a
-          // Border-hold, it can take a second movement/hazard phase." The
-          // destination is not final at play time, so the site-type gate rides
-          // on the constraint and is evaluated by `advanceAfterCompanyMH`.
-          const required = onEvent.apply.requiresDestinationSiteType as
-            import('../types/common.js').SiteType | undefined;
-          kind = { type: 'extra-mh-phase', ...(required ? { requiresDestinationSiteType: required } : {}) };
-          break;
-        }
-        case 'end-of-mh-heal-and-untap': {
-          // Healing of Nimrodel (dm-135): "If the company moves to another
-          // Haven this turn, at the end of the movement/hazard phase …" —
-          // gate evaluated by `fireEndOfMHHealAndUntap` once the move resolves.
-          const required = onEvent.apply.requiresDestinationSiteType as
-            import('../types/common.js').SiteType | undefined;
-          kind = { type: 'end-of-mh-heal-and-untap', ...(required ? { requiresDestinationSiteType: required } : {}) };
-          break;
-        }
-        case 'untap-on-site-reveal': {
-          // Washed and Refreshed (td-164): "When the company's new site is
-          // revealed, the company may untap a number of characters equal to
-          // the number of regions less than four in its site path." The path
-          // is unknown at play time, so the threshold rides on the constraint
-          // and `fireUntapOnSiteReveal` (mh-steps.ts) computes the count.
-          const threshold = onEvent.apply.value;
-          if (typeof threshold !== 'number') {
-            logDetail(`add-constraint(untap-on-site-reveal): missing value (region threshold) — fizzle`);
-            continue;
-          }
-          kind = { type: 'untap-on-site-reveal', regionThreshold: threshold };
-          break;
-        }
-        case 'site-path-reduction': {
-          // Hey! come merry dol! (td-124): "Each Wilderness [{w}] symbol in the
-          // company's site path counts as half a Wilderness [{w}] … round down
-          // the final result." Company-targeted counterpart of the
-          // player-scoped branch above; read when the company's path resolves.
-          const halvings = onEvent.apply.regionHalvings ?? [];
-          const reductions = onEvent.apply.regionReductions ?? {};
-          if (halvings.length === 0 && Object.keys(reductions).length === 0) {
-            logDetail(`add-constraint(site-path-reduction): missing regionReductions/regionHalvings — fizzle`);
-            continue;
-          }
-          kind = {
-            type: 'site-path-reduction',
-            reductions: reductions as Partial<Record<import('../types/common.js').RegionType, number>>,
-            ...(halvings.length > 0 ? { halve: halvings as import('../types/common.js').RegionType[] } : {}),
-          };
-          break;
-        }
-        case 'no-creatures-keyed-to-site': {
-          const unless = onEvent.apply.unlessSiteRegionType as import('../types/common.js').RegionType | undefined;
-          kind = { type: 'no-creatures-keyed-to-site', ...(unless ? { unlessSiteRegionType: unless } : {}) };
-          break;
-        }
-        case 'no-creatures-keyed-to-region-type': {
-          // Ford (tw-242): "No hazard creatures may be keyed by type to
-          // Wilderness [{w}] against the ranger's company this turn."
-          const regionType = onEvent.apply.regionType;
-          if (!regionType) {
-            logDetail(`add-constraint(no-creatures-keyed-to-region-type): missing regionType — fizzle`);
-            continue;
-          }
-          kind = { type: 'no-creatures-keyed-to-region-type', regionType };
-          break;
-        }
-        case 'company-stat-modifier': {
-          // Company-targeted bonus for the rest of the turn to every
-          // character in the target company (Miruvor / Orc-draughts style),
-          // played proactively during the organization phase — as opposed to
-          // the player-scoped branch above (Praise to Elbereth) and the
-          // combat-reactive branch in combat-hazard-play.ts (Words of Power
-          // and Terror). An optional `constraintWhen` (Drughu as-47: "against
-          // attacks keyed to Wilderness [{w}] and during combat at Ruins &
-          // Lairs [{R}]") is carried onto the constraint's own `when` and
-          // re-evaluated by `collectCompanyStatModifierEffects` every time
-          // the bonus is synthesised, so it only contributes against a
-          // matching later attack instead of being baked in at play time.
-          const stat = onEvent.apply.stat;
-          const value = onEvent.apply.value;
-          if (!stat || (stat !== 'prowess' && stat !== 'body') || typeof value !== 'number') {
-            logDetail(`add-constraint(company-stat-modifier): missing/unsupported stat or value — fizzle`);
-            continue;
-          }
-          const max = onEvent.apply.max;
-          const constraintWhen = onEvent.apply.constraintWhen;
-          kind = {
-            type: 'company-stat-modifier',
-            stat,
-            value,
-            ...(max !== undefined ? { max } : {}),
-            ...(constraintWhen ? { when: constraintWhen } : {}),
-          };
-          break;
-        }
-        case 'company-cannot-move':
-          // "The company may not move to another site this turn" (Hiding
-          // tw-256). End-of-org cards are played *alongside* the other
-          // organization actions, so the company may already have declared a
-          // destination — locking it stationary has to strip that declaration
-          // (returning the site card to the location deck) as well as barring a
-          // fresh one, exactly as Siege's `lock-company-movement` does. A no-op
-          // for a company that never planned a move (Hide in Dark Places
-          // le-192, which may only target a non-moving company).
-          if (company.destinationSite) {
-            logDetail(`"${def.name}": company ${company.id as string} may not move this turn — dropping its declared destination`);
-            state = clearPlannedMovement(state, playerIndex, company.id);
-          }
-          kind = { type: 'company-cannot-move' };
-          break;
-        case 'site-phase-do-nothing':
-          kind = { type: 'site-phase-do-nothing' };
-          break;
-        case 'deny-scout-resources':
-          kind = { type: 'deny-scout-resources' };
-          break;
-        case 'cancel-return-and-site-tap':
-          // Govern the Storms (wh-45): cancels, for the rest of the turn,
-          // every hazard effect that would force this company back to its
-          // site of origin or tap its current/new site — see
-          // `hasCancelReturnAndSiteTap` (pending.ts) for every call site.
-          kind = { type: 'cancel-return-and-site-tap' };
-          break;
-        case 'storage-as-darkhaven':
-          // Messenger of Mordor (le-204): "Any items and resource events with
-          // his company that can be stored at a Darkhaven may now be so
-          // stored." Bound to the site the company occupies right now — see
-          // `companyStoresAsDarkhaven` (pending.ts) and `storeItemActions`.
-          if (!company.currentSite) {
-            logDetail(`add-constraint(storage-as-darkhaven): company has no current site — fizzle`);
-            continue;
-          }
-          kind = { type: 'storage-as-darkhaven', siteDefinitionId: company.currentSite.definitionId };
-          break;
-        case 'hazard-limit-modifier': {
-          if (typeof onEvent.apply.value !== 'number') {
-            logDetail(`add-constraint(hazard-limit-modifier): missing numeric value — fizzle`);
-            continue;
-          }
-          kind = { type: 'hazard-limit-modifier', value: onEvent.apply.value };
-          break;
-        }
-        case 'hazard-limit-region-count': {
-          const regionType = onEvent.apply.regionType;
-          const perCount = onEvent.apply.value;
-          const floor = onEvent.apply.floor;
-          if (!regionType || typeof perCount !== 'number' || typeof floor !== 'number') {
-            logDetail(`add-constraint(hazard-limit-region-count): missing regionType, value, or floor — fizzle`);
-            continue;
-          }
-          kind = { type: 'hazard-limit-region-count', regionType, perCount, floor };
-          break;
-        }
-        case 'hazard-limit-region-name-match': {
-          // Anduin River (tw-191) and the "mountain-crossing" family's
-          // no-tap "alternatively" mode — mutually exclusive with the
-          // ranger-tap `region-adjacency-shortcut` mode below. The two
-          // on-event effects live on the same card; the action shape (which
-          // `endOfOrgEligibility`'s two play-target variants produce)
-          // decides which one actually fires: a tapped ranger carries
-          // `targetScoutInstanceId`, the no-tap mode carries only
-          // `targetCompanyId`.
-          if (action.type === 'play-short-event' && action.targetScoutInstanceId) {
-            logDetail(`add-constraint(hazard-limit-region-name-match): ranger was tapped instead — mode not selected, fizzle`);
-            continue;
-          }
-          const regionNames = onEvent.apply.regionNames;
-          const value = onEvent.apply.value;
-          const floor = onEvent.apply.floor;
-          if (!regionNames || regionNames.length === 0 || typeof value !== 'number' || typeof floor !== 'number') {
-            logDetail(`add-constraint(hazard-limit-region-name-match): missing regionNames, value, or floor — fizzle`);
-            continue;
-          }
-          kind = { type: 'hazard-limit-region-name-match', regionNames, value, floor };
-          break;
-        }
-        case 'region-adjacency-shortcut': {
-          // Anduin River (tw-191) and the "mountain-crossing" family's
-          // ranger-tap mode — mutually exclusive with the no-tap
-          // `hazard-limit-region-name-match` mode above; see that case for
-          // how the action shape picks the mode.
-          if (!(action.type === 'play-short-event' && action.targetScoutInstanceId)) {
-            logDetail(`add-constraint(region-adjacency-shortcut): no ranger tapped — mode not selected, fizzle`);
-            continue;
-          }
-          const pairs = onEvent.apply.regionPairs;
-          if (!pairs || pairs.length === 0) {
-            logDetail(`add-constraint(region-adjacency-shortcut): missing regionPairs — fizzle`);
-            continue;
-          }
-          kind = { type: 'region-adjacency-shortcut', pairs };
-          break;
-        }
-        case 'region-shortcut': {
-          const pairs = onEvent.apply.pairs;
-          const requiredSkill = onEvent.apply.requiredSkill;
-          const hazardValue = onEvent.apply.value;
-          const hazardFloor = onEvent.apply.floor;
-          if (!pairs || pairs.length === 0 || !requiredSkill || typeof hazardValue !== 'number' || typeof hazardFloor !== 'number') {
-            logDetail(`add-constraint(region-shortcut): missing pairs, requiredSkill, value, or floor — fizzle`);
-            continue;
-          }
-          const { race, strikes, prowess } = onEvent.apply;
-          kind = {
-            type: 'region-shortcut',
-            pairs,
-            requiredSkill,
-            ...(race && typeof strikes === 'number' && typeof prowess === 'number' ? { attack: { race, strikes, prowess } } : {}),
-            hazardLimitReduction: { value: hazardValue, floor: hazardFloor },
-          };
-          break;
-        }
-        case 'granted-action': {
-          const payload = onEvent.apply.grantedAction;
-          if (!payload) {
-            logDetail(`add-constraint(granted-action): missing grantedAction payload — fizzle`);
-            continue;
-          }
-          kind = {
-            type: 'granted-action',
-            action: payload.action,
-            phase: payload.phase as import('../types/state-phases.js').Phase,
-            window: payload.window,
-            cost: payload.cost,
-            when: payload.when,
-            apply: payload.apply,
-            ...(payload.targets ? { targets: payload.targets } : {}),
-          };
-          break;
-        }
-        case 'hazard-draw-multiplier': {
-          const multiplier = typeof onEvent.apply.value === 'number' ? onEvent.apply.value : 2;
-          kind = { type: 'hazard-draw-multiplier', multiplier };
-          break;
-        }
-        case 'haven-return-option': {
-          if (!company.currentSite) {
-            logDetail(`add-constraint(haven-return-option): company has no current site — fizzle`);
-            continue;
-          }
-          kind = {
-            type: 'haven-return-option',
-            originHavenInstanceId: company.currentSite.instanceId,
-            originHavenDefinitionId: company.currentSite.definitionId,
-            originHavenStatus: company.currentSite.status,
-            ...(onEvent.apply.requiresMovedToKeyword ? { requiresMovedToKeyword: onEvent.apply.requiresMovedToKeyword } : {}),
-          };
-          break;
-        }
-        // Wizard's Flame (tw-361): "All attacks against Wizard's company
-        // suffer a -2 modification to prowess for the rest of the turn."
-        // The `race` field is omitted — collectCreatureAttackBoostEffects
-        // treats an absent race as "matches every attack", unlike the
-        // race-filtered use on Chill Douser (dm-106) / Dwar of Waw (tw-31).
-        case 'creature-attack-boost': {
-          const prowess = onEvent.apply.prowess ?? 0;
-          const strikes = onEvent.apply.strikes ?? 0;
-          kind = {
-            type: 'creature-attack-boost',
-            ...(onEvent.apply.race ? { race: onEvent.apply.race } : {}),
-            prowess,
-            strikes,
-          };
-          break;
-        }
-        default:
-          logDetail(`add-constraint: unknown constraint kind "${constraintKind}" — fizzle`);
-          continue;
+      // Anduin River (tw-191) and the "mountain-crossing" family carry two
+      // mutually exclusive on-event modes on one card; the action shape
+      // (which `endOfOrgEligibility`'s two play-target variants produce)
+      // decides which one fires: a tapped ranger carries
+      // `targetScoutInstanceId` (`region-adjacency-shortcut`), the no-tap
+      // mode carries only `targetCompanyId` (a `hazard-limit-modifier` with
+      // `regionNames`).
+      const rangerTapped = action.type === 'play-short-event' && !!action.targetScoutInstanceId;
+      if ((constraintKind === 'hazard-limit-modifier' && !!onEvent.apply.regionNames && rangerTapped)
+        || (constraintKind === 'region-adjacency-shortcut' && !rangerTapped)) {
+        logDetail(`add-constraint(${constraintKind}): ${rangerTapped ? 'ranger was tapped instead' : 'no ranger tapped'} — mode not selected, fizzle`);
+        continue;
+      }
+
+      const kind = buildConstraintKind(state, onEvent.apply, constraintKind, { company });
+      if (!kind) {
+        logDetail(`add-constraint(${constraintKind}): unknown constraint kind or missing fields/site — fizzle`);
+        continue;
+      }
+      if (kind.type === 'company-cannot-move' && company.destinationSite) {
+        // "The company may not move to another site this turn" (Hiding
+        // tw-256). End-of-org cards are played *alongside* the other
+        // organization actions, so the company may already have declared a
+        // destination — locking it stationary has to strip that declaration
+        // (returning the site card to the location deck) as well as barring a
+        // fresh one, exactly as Siege's `lock-company-movement` does. A no-op
+        // for a company that never planned a move (Hide in Dark Places
+        // le-192, which may only target a non-moving company).
+        logDetail(`"${def.name}": company ${company.id as string} may not move this turn — dropping its declared destination`);
+        state = clearPlannedMovement(state, playerIndex, company.id);
       }
 
       logDetail(`"${def.name}" played — adding constraint ${constraintKind} on company ${company.id as string}, scope ${scopeName}`);
@@ -3865,12 +3566,8 @@ function applyShortEventOnEntersPlay(
             && ((siteDef as unknown as { effects?: readonly { type: string; rule?: string }[] }).effects ?? [])
               .some(e => e.type === 'site-rule' && e.rule === 'never-taps');
           if (!neverTaps) {
-            const updatedCompanies = [...companies];
-            updatedCompanies[siteState.activeCompanyIndex] = {
-              ...company,
-              currentSite: { ...company.currentSite, status: CardStatus.Tapped },
-            };
-            state = updatePlayer(state, activePlayerIndex, p => ({ ...p, companies: updatedCompanies }));
+            const siteId = company.currentSite.instanceId;
+            state = updatePlayer(state, activePlayerIndex, p => ({ ...p, companies: setCompaniesSiteStatus(p.companies, siteId, CardStatus.Tapped) }));
           }
         }
       }

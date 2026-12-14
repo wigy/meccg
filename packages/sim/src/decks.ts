@@ -134,6 +134,22 @@ export function loadDeck(deckId: string): LoadedDeck {
 }
 
 /**
+ * Return a memoized {@link loadDeck}: each catalog deck is read and expanded
+ * at most once per returned loader.
+ */
+export function cachedDeckLoader(): (deckId: string) => LoadedDeck {
+  const cache = new Map<string, LoadedDeck>();
+  return (deckId: string): LoadedDeck => {
+    let loaded = cache.get(deckId);
+    if (!loaded) {
+      loaded = loadDeck(deckId);
+      cache.set(deckId, loaded);
+    }
+    return loaded;
+  };
+}
+
+/**
  * Load and expand a deck from an arbitrary file path, rather than by catalog
  * ID. Used by the text clients' `--deck-file` argument (see `client-common.ts`'s
  * `loadDeckJoinFromFile`): a player-owned deck served by the lobby is not in

@@ -98,8 +98,9 @@ export type AttackSource =
   /**
    * Triggered by Lucky Search (tw-269) via the `deck-search-attack` DSL effect.
    * After the scout taps, cards are auto-revealed from the deck; the prowess
-   * equals `baseProwess` + number of cards revealed. After combat:
-   * - Scout not wounded + item found → item attached to scout.
+   * equals `baseProwess` + number of cards revealed. A found item is attached
+   * to the scout before the strike (so it can be used against it). After combat:
+   * - Scout not wounded + item found → scout keeps the item.
    * - Scout wounded + item found → item discarded.
    * - Revealed non-item cards → shuffled back into the deck.
    */
@@ -725,6 +726,17 @@ export interface CombatState {
    * Defaults to false (Assassin restriction: "not the defending character").
    */
   readonly cancelByTapAllowTarget?: boolean;
+  /**
+   * Multi-attack creatures only (Assassin tw-8, Slayer le-90, Nameless Thing
+   * dm-109): set once one of the attacks has been canceled after strikes were
+   * assigned (e.g. by Assassin's cancel-by-tap). The engine assigns every
+   * attack's strike(s) up front, but each attack is separate: once the first
+   * attack has ended (canceled here, or faced — tracked by resolved
+   * assignments), the start of every remaining attack is that attack's own
+   * pre-assignment step (CoE 3.i), during which ordinary cancel-attack
+   * effects such as Torque of Hues (tw-351) may be used.
+   */
+  readonly attackCanceledAfterAssignment?: boolean;
   /**
    * When true, the `cancel-by-tap` sub-phase uses the "cancel a strike against
    * a wounded character" variant (Carrion Feeders ba-11, `combat-tap-to-cancel-
@@ -1400,19 +1412,13 @@ export type ChainEntryPayload =
         readonly attackIndex: number;
       };
       /**
-       * For a {@link SiteUntapEffect} card (Look More Closely Later, td-128),
-       * the site instance chosen at declaration time to untap on resolution.
-       * Resolved by the chain resolver — not at play time — so the opponent
-       * gets the response window every action is owed (CoE 9.4/9.5).
+       * For an {@link UntapTargetEffect} short-event (Look More Closely Later
+       * td-128, Wielded Twice td-167), the site or item instance chosen at
+       * declaration time to untap on resolution. Resolved by the chain
+       * resolver — not at play time — so the opponent gets the response
+       * window every action is owed (CoE 9.4/9.5).
        */
-      readonly siteUntapInstanceId?: CardInstanceId;
-      /**
-       * For an {@link ItemUntapEffect} card (Wielded Twice, td-167), the item
-       * instance chosen at declaration time to untap on resolution. Resolved
-       * by the chain resolver — not at play time — so the opponent gets the
-       * response window every action is owed (CoE 9.4/9.5).
-       */
-      readonly itemUntapInstanceId?: CardInstanceId;
+      readonly untapTargetInstanceId?: CardInstanceId;
       /**
        * For a {@link RollPlayAllyEffect} card (Here, There, or Yonder,
        * td-123): the roll and the follow-up ally-placement offer are made on

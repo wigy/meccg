@@ -674,6 +674,16 @@
           "strikes": 2,
           "prowess": 18,
           "body": 7
+        },
+        "recordsCompanyVictory": false
+      },
+      {
+        "type": "hazard-limit-environment",
+        "value": 1,
+        "when": {
+          "company.regionTypes": {
+            "$includes": "coastal"
+          }
         }
       }
     ],

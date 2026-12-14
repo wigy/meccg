@@ -34,7 +34,7 @@ import type { CardDefinition, CardDefinitionId, CardInstanceId, EvaluatedAction,
 import type { ProhibitCardPlayEffect, ProhibitCharacterPlayEffect } from '../types/effects.js';
 import { matchesCondition } from '../effects/condition-matcher.js';
 import { resolveInstanceId } from '../types/state.js';
-import { defById, getCardEffects, matchesDefinition } from './reducer-utils.js';
+import { defById, matchesDefinition, inPlayEffects } from './reducer-utils.js';
 import { notPlayable } from './legal-actions/action-builders.js';
 import { logDetail } from './legal-actions/log.js';
 import { hasPendingPlay } from './pending.js';
@@ -49,15 +49,7 @@ const PLAY_FROM_HAND_ACTIONS = new Set([
 
 /** Every `prohibit-card-play` effect currently active on either side of the table. */
 function activeProhibitions(state: GameState): readonly ProhibitCardPlayEffect[] {
-  const found: ProhibitCardPlayEffect[] = [];
-  for (const player of state.players) {
-    for (const card of player.cardsInPlay) {
-      for (const eff of getCardEffects(defById(state, card.definitionId))) {
-        if (eff.type === 'prohibit-card-play') found.push(eff);
-      }
-    }
-  }
-  return found;
+  return Array.from(inPlayEffects(state, 'prohibit-card-play'), e => e.effect);
 }
 
 /**
@@ -86,6 +78,16 @@ function prohibits(state: GameState, eff: ProhibitCardPlayEffect, def: CardDefin
 function playedThisTurn(state: GameState): readonly CardDefinitionId[] {
   const record = state.cardsPlayedThisTurn;
   return record && record.turnNumber === state.turnNumber ? record.definitionIds : [];
+}
+
+/**
+ * Names of the cards played during the current turn (by either player), in
+ * play order. Exposed to `end-of-turn` self-discard conditions as
+ * `playedThisTurn` — The Reach of Ulmo (dm-82): "Discard … at the end of the
+ * turn after Great Ship or Ford was played".
+ */
+export function cardNamesPlayedThisTurn(state: GameState): readonly string[] {
+  return playedThisTurn(state).map(id => defById(state, id)?.name ?? (id as string));
 }
 
 /**
@@ -166,15 +168,7 @@ export function applyCardPlayProhibitions(
 
 /** Every `prohibit-character-play` effect currently active on either side of the table. */
 function activeCharacterProhibitions(state: GameState): readonly ProhibitCharacterPlayEffect[] {
-  const found: ProhibitCharacterPlayEffect[] = [];
-  for (const player of state.players) {
-    for (const card of player.cardsInPlay) {
-      for (const eff of getCardEffects(defById(state, card.definitionId))) {
-        if (eff.type === 'prohibit-character-play') found.push(eff);
-      }
-    }
-  }
-  return found;
+  return Array.from(inPlayEffects(state, 'prohibit-character-play'), e => e.effect);
 }
 
 /**

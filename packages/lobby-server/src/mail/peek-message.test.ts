@@ -32,7 +32,7 @@ fs.rmSync(TMP, { recursive: true, force: true });
 fs.mkdirSync(TMP, { recursive: true });
 
 import { sendMail, peekMessage, readMessage, reviewFinalizeDisposition } from './store.js';
-import type { MailMessage, MailStatus } from './types.js';
+import type { MailMessage, MailStatus } from '@meccg/shared';
 
 const sendRequest = (): string => sendMail(['ai'], {
   from: 'wigy',

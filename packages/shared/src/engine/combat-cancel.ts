@@ -936,6 +936,42 @@ export function resolveCancelAttackEntry(state: GameState, source: AttackChangeS
     const newCancelByTap = combat.cancelByTapRemaining !== undefined
       ? Math.min(combat.cancelByTapRemaining, newStrikesTotal)
       : undefined;
+    // Strikes already assigned: the cancel lands at the start of a later
+    // attack (its own pre-assignment step, CoE 3.i — e.g. Torque of Hues on
+    // Assassin's third attack). Remove that attack's still-unresolved
+    // assignment(s); faced attacks are never undone. Mirrors handleCancelByTap.
+    if (combat.strikeAssignments.length > 0) {
+      const newAssignments = [...combat.strikeAssignments];
+      let removed = 0;
+      for (let i = newAssignments.length - 1; i >= 0 && removed < strikesPerCanceledAttack; i--) {
+        if (newAssignments[i].resolved) continue;
+        newAssignments.splice(i, 1);
+        removed++;
+      }
+      logDetail(`Multi-attack: post-assignment cancel removed ${removed} unresolved strike assignment(s)`);
+      const canceledCombat = recordAttackCancel(combat, {
+        ...combat,
+        strikeAssignments: newAssignments,
+        strikesTotal: newStrikesTotal,
+        cancelByTapRemaining: newCancelByTap && newCancelByTap > 0 ? newCancelByTap : undefined,
+        multiAttackCount: combat.multiAttackCount !== undefined ? combat.multiAttackCount - 1 : undefined,
+        anyAttackCanceled: true,
+        attackCanceledAfterAssignment: true,
+      }, { ...source, note: `one attack canceled: strikes ${combat.strikesTotal} → ${newStrikesTotal}` });
+      const next = nextStrikePhase(canceledCombat);
+      if (next === null) {
+        logDetail('Multi-attack: no unresolved attacks remain after cancellation — finalizing combat');
+        return finalizeCombat({ ...state, players: newPlayers, combat: canceledCombat }).state;
+      }
+      const stayInCancelByTap = canceledCombat.phase === 'assign-strikes'
+        && canceledCombat.assignmentPhase === 'cancel-by-tap'
+        && (canceledCombat.cancelByTapRemaining ?? 0) > 0;
+      if (stayInCancelByTap) {
+        logDetail(`Multi-attack: cancel-by-tap window stays open (${canceledCombat.cancelByTapRemaining} cancel(s) remaining)`);
+        return { ...state, players: newPlayers, combat: canceledCombat };
+      }
+      return { ...state, players: newPlayers, combat: { ...canceledCombat, assignmentPhase: 'done', ...next } };
+    }
     return {
       ...state,
       players: newPlayers,
@@ -1253,6 +1289,7 @@ export function handleCancelByTap(state: GameState, action: GameAction, combat: 
     cancelByTapRemaining: newCancelRemaining > 0 ? newCancelRemaining : undefined,
     multiAttackCount: combat.multiAttackCount !== undefined ? combat.multiAttackCount - 1 : undefined,
     anyAttackCanceled: true,
+    attackCanceledAfterAssignment: true,
   }, { ...cancelByTapSource(state, action.characterId, action.player), note: `one attack canceled: strikes ${combat.strikesTotal} → ${newStrikesTotal}` });
 
   // The canceled attack may have been the last unresolved one — e.g. it was

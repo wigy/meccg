@@ -21,17 +21,28 @@
  */
 
 import * as fs from 'fs';
-import type { CardDefinition } from '@meccg/shared';
 import type { Agent, AgentContext, AgentDecision } from '../types.js';
-import { buildCardVocab, featurizeState, featurizeActions, FEATURE_SPEC_VERSION } from '../features/index.js';
+import { featurizeState, featurizeActions, FEATURE_SPEC_VERSION } from '../features/index.js';
 import { viewSignature } from '../state-signature.js';
-import type { CardVocab, StateFeatures, ActionFeatures } from '../features/index.js';
+import type { StateFeatures, ActionFeatures } from '../features/index.js';
+import {
+  ENTITY_ZONE_COL,
+  ENTITY_CARD_COL,
+  ENTITY_BEARER_COL,
+  ENTITY_NUMERIC_COLS,
+  CAND_TYPE_COL,
+  CAND_REF_COLS,
+  CAND_NUMERIC_COLS,
+  assertSelfTest,
+  linear,
+  relu,
+  safeTypeIndex,
+  createVocabGuard,
+  argmaxViable,
+} from './nn-runtime.js';
+import type { TensorJson } from './nn-runtime.js';
 
-/** One exported tensor: shape plus flat row-major data. */
-export interface TensorJson {
-  readonly shape: readonly number[];
-  readonly data: readonly number[];
-}
+export type { TensorJson } from './nn-runtime.js';
 
 /** The weights file written by `train/train_bc.py`. */
 export interface BcWeightsFile {
@@ -83,15 +94,6 @@ export interface BcWeightsFile {
   };
 }
 
-// Feature-spec v1 column layout (must match train_bc.py).
-const ENTITY_ZONE_COL = 0;
-const ENTITY_CARD_COL = 2;
-const ENTITY_BEARER_COL = 5;
-const ENTITY_NUMERIC_COLS = [1, 3, 4, 6, 7, 8, 9, 10, 11, 12] as const;
-const CAND_TYPE_COL = 0;
-const CAND_REF_COLS = [3, 4, 5, 6] as const;
-const CAND_NUMERIC_COLS = [1, 2, 7, 8] as const;
-
 /** Loads and structurally validates a weights file. */
 export function loadBcWeights(path: string): BcWeightsFile {
   const parsed = JSON.parse(fs.readFileSync(path, 'utf-8')) as BcWeightsFile;
@@ -129,24 +131,6 @@ export function loadBcWeights(path: string): BcWeightsFile {
     }
   }
   return parsed;
-}
-
-/** y = W·x + b for a torch Linear (`weight` shape [out, in], row-major). */
-function linear(weight: TensorJson, bias: TensorJson, x: readonly number[]): number[] {
-  const [rows, cols] = [weight.shape[0], weight.shape[1]];
-  const out = new Array<number>(rows);
-  for (let r = 0; r < rows; r++) {
-    let sum = bias.data[r];
-    const base = r * cols;
-    for (let c = 0; c < cols; c++) sum += weight.data[base + c] * x[c];
-    out[r] = sum;
-  }
-  return out;
-}
-
-function relu(x: number[]): number[] {
-  for (let i = 0; i < x.length; i++) if (x[i] < 0) x[i] = 0;
-  return x;
 }
 
 /** Copies embedding row `index` (clamped into range) into `out` at `offset`. */
@@ -200,14 +184,7 @@ export function bcForward(model: BcWeightsFile, state: StateFeatures, actions: A
   const refEmbed = new Array<number>(dCard);
   const typeTable = w['emb_type.weight'];
   const logits = actions.candidates.map(candidate => {
-    // Certifying a card can add an action type, which grows the type
-    // vocabulary under models trained before it. Index 0 is the reserved
-    // "unknown type" row, so send anything past the end of this model's
-    // table there: letting `embedInto` clamp would silently encode the new
-    // type as whichever type happens to sit last in the list, which reads
-    // as a confident wrong answer rather than an unfamiliar one.
-    const typeIndex = candidate[CAND_TYPE_COL] < typeTable.shape[0] ? candidate[CAND_TYPE_COL] : 0;
-    embedInto(typeTable, typeIndex, candInput, 0);
+    embedInto(typeTable, safeTypeIndex(candidate[CAND_TYPE_COL], typeTable.shape[0]), candInput, 0);
     candInput.fill(0, dType, dType + dCard);
     for (const col of CAND_REF_COLS) {
       embedInto(w['emb_card.weight'], candidate[col], refEmbed, 0);
@@ -266,9 +243,6 @@ export function runBcSelfTest(model: BcWeightsFile): number {
   });
   return worst;
 }
-
-/** Tolerance for the runtime-parity self-test (float32 vs float64 rounding). */
-const SELF_TEST_TOLERANCE = 2e-4;
 
 /** How a decision is read out of the policy distribution. */
 export type BcDecode = 'argmax' | 'class-mass';
@@ -351,11 +325,7 @@ export function classMassIndex(
  */
 export function createBcAgent(weightsPath: string, options?: BcAgentOptions): Agent {
   const model = loadBcWeights(weightsPath);
-  const selfTestError = runBcSelfTest(model);
-  // Negated comparison so a NaN deviation fails instead of slipping through.
-  if (!(selfTestError <= SELF_TEST_TOLERANCE)) {
-    throw new Error(`bc weights self-test failed: max deviation ${selfTestError} > ${SELF_TEST_TOLERANCE}`);
-  }
+  assertSelfTest('bc weights', runBcSelfTest(model));
   // Cycle guard: which action keys this agent has already taken from each
   // distinct state signature. Some cards make a costless no-op loop legal
   // (I'll Report You le-196: play -> return to hand -> replay), and an
@@ -368,6 +338,12 @@ export function createBcAgent(weightsPath: string, options?: BcAgentOptions): Ag
   // Strictly per-game: signatures are deliberately coarse, so keeping them
   // across games would let an early game permanently block an action in a
   // later one. `startGame` clears it.
+  //
+  // Deliberately not the shared `createCycleGuard` (cycle-guard.ts): that one
+  // keys on the position and, past a visit threshold, drops whole action
+  // types. This one remembers exact action keys per signature and only ever
+  // redirects to the next-best candidate, which is all an argmax readout
+  // needs and keeps the behaviour these weights were benchmarked with.
   let triedBySignature = new Map<string, Set<string>>();
   // An explicit option always wins; otherwise the file's own declaration
   // decides, so a caller that just names a weights path (the lobby's
@@ -387,8 +363,7 @@ export function createBcAgent(weightsPath: string, options?: BcAgentOptions): Ag
   if (decode === 'class-mass' && temperature !== undefined) {
     throw new Error('bc: class-mass decoding and temperature sampling are alternatives, not a pair');
   }
-  let vocab: CardVocab | null = null;
-  let cachedPool: Readonly<Record<string, CardDefinition>> | null = null;
+  const vocabFor = createVocabGuard(model.vocabHash);
 
   return {
     name: decode === 'class-mass' ? 'bc@class' : temperature === undefined ? 'bc' : `bc@${temperature}`,
@@ -396,13 +371,7 @@ export function createBcAgent(weightsPath: string, options?: BcAgentOptions): Ag
       triedBySignature = new Map<string, Set<string>>();
     },
     chooseAction(context: AgentContext): AgentDecision {
-      if (vocab === null || cachedPool !== context.cardPool) {
-        vocab = buildCardVocab(context.cardPool);
-        cachedPool = context.cardPool;
-        if (vocab.hash !== model.vocabHash) {
-          throw new Error(`card vocabulary mismatch: weights ${model.vocabHash}, pool ${vocab.hash}`);
-        }
-      }
+      const vocab = vocabFor(context.cardPool);
       const state = featurizeState(context.view, context.cardPool, vocab);
       const actions = featurizeActions(context.view, context.cardPool, vocab);
       const output = bcForward(model, state, actions);
@@ -414,6 +383,7 @@ export function createBcAgent(weightsPath: string, options?: BcAgentOptions): Ag
       /** Viable, and not already taken from this exact signature. */
       const allowed = (index: number): boolean =>
         context.view.legalActions[index].viable && !(tried?.has(actionKey(index)) ?? false);
+      const legal = context.view.legalActions;
 
       let bestIndex = -1;
       if (decode === 'class-mass') {
@@ -425,18 +395,10 @@ export function createBcAgent(weightsPath: string, options?: BcAgentOptions): Ag
           bestIndex = classMassIndex(output.probs, types, i => context.view.legalActions[i].viable);
         }
       } else if (temperature === undefined) {
-        output.probs.forEach((prob, i) => {
-          if (allowed(i) && (bestIndex === -1 || prob > output.probs[bestIndex])) bestIndex = i;
-        });
+        bestIndex = argmaxViable(output.probs, legal, allowed);
         // Every candidate already tried from here: fall back to the plain
         // argmax rather than failing (the guard only ever redirects).
-        if (bestIndex === -1) {
-          output.probs.forEach((prob, i) => {
-            if (context.view.legalActions[i].viable && (bestIndex === -1 || prob > output.probs[bestIndex])) {
-              bestIndex = i;
-            }
-          });
-        }
+        if (bestIndex === -1) bestIndex = argmaxViable(output.probs, legal);
       } else {
         // Temperature sampling over viable candidates from the seeded stream.
         const sharpened = output.probs.map((prob, i) =>

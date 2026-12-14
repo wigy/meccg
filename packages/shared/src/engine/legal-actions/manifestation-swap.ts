@@ -19,6 +19,7 @@ import type { GameState, PlayerId, EvaluatedAction } from '../../index.js';
 import { isCharacterCard } from '../../types/cards.js';
 import { logDetail } from './log.js';
 import { characterEntries, defById, findCharacterCompany, playerById, findCardEffect } from '../reducer-utils.js';
+import { viableAction } from './evaluated.js';
 
 /**
  * One action per (in-play swap-carrying character, matching hand card)
@@ -47,15 +48,12 @@ export function manifestationSwapActions(state: GameState, playerId: PlayerId): 
       if (!handDef || !isCharacterCard(handDef)) continue;
       if (handDef.name !== swap.cardName) continue;
       logDetail(`manifestation-swap available: ${handDef.name} may replace ${def.name} (removed from the game, cards transferred)`);
-      actions.push({
-        action: {
-          type: 'manifestation-swap',
-          player: playerId,
-          characterId: charId,
-          cardInstanceId: handCard.instanceId,
-        },
-        viable: true,
-      });
+      actions.push(viableAction({
+        type: 'manifestation-swap',
+        player: playerId,
+        characterId: charId,
+        cardInstanceId: handCard.instanceId,
+      }));
     }
   }
   return actions;

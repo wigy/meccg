@@ -29,6 +29,12 @@ export default tseslint.config(
       ],
       /** Enum values are compared with string unions throughout the codebase. */
       "@typescript-eslint/no-unsafe-enum-comparison": "off",
+      /**
+       * Let an empty `case` label carry an explanatory comment before the next
+       * label (grouped pass-through cases); a case with statements still has to
+       * end in a break/return.
+       */
+      "no-fallthrough": ["error", { allowEmptyCase: true }],
     },
   },
   {

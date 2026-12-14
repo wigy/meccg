@@ -27,7 +27,7 @@
 
 import * as fs from 'fs';
 import { playGame } from '../runner.js';
-import { loadDeck } from '../decks.js';
+import { cachedDeckLoader } from '../decks.js';
 import type { LoadedDeck } from '../decks.js';
 import { deckPairForSeed } from '../deck-rotation.js';
 import type { DeckPair } from '../deck-rotation.js';
@@ -93,15 +93,7 @@ function main(): void {
   const maxDecisions = numberFlag(args, 'max-decisions', 25000);
   const deckPairs = parseDeckPairs(deckPairsFlag);
 
-  const deckCache = new Map<string, LoadedDeck>();
-  const deck = (id: string): LoadedDeck => {
-    let loaded = deckCache.get(id);
-    if (!loaded) {
-      loaded = loadDeck(id);
-      deckCache.set(id, loaded);
-    }
-    return loaded;
-  };
+  const deck = cachedDeckLoader();
 
   // One instance per role for the worker's lifetime, as the in-process gate does.
   const challenger = resolveAgent(challengerSpec);

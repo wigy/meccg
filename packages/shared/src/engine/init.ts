@@ -44,13 +44,14 @@ import { createRng, shuffle } from '../rng.js';
 import { resolveThrallCharacterPairings, hasCharacterPlayTargetEffect, matchesCharacterPlayTarget } from '../stage-resource-characters.js';
 import { isCharacterCard, isItemCard, isSiteCard } from '../types/cards.js';
 import { CardStatus, Alignment } from '../types/common.js';
-import { ZERO_MARSHALLING_POINTS, ZERO_EFFECTIVE_STATS } from '../types/state-cards.js';
+import { ZERO_MARSHALLING_POINTS } from '../types/state-cards.js';
 import { Phase, SetupStep } from '../types/state-phases.js';
 import { recomputeDerived } from './recompute-derived.js';
 import { logDetail } from './legal-actions/log.js';
 import { defById, findById, isStageResourceCard, hasRecruitmentVehicleEffect, hasStartingCompanyPlacementInDeck, hasStartingCompanyPlacementEffect } from './reducer-utils.js';
 import { stageResourceNeedsSite } from './stage-resource-sites.js';
 import { applyStageResourceSiteConstraints } from './chain-reducer.js';
+import { freshUntapPhaseState, freshCharacterInPlay, initialGameStateFields } from './state-factories.js';
 
 // ---- Config types ----
 
@@ -180,38 +181,24 @@ export function createGame(
   const gameId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
   return {
-    gameId,
-    players,
-    activePlayer: null,
-    phaseState: {
-      phase: Phase.Setup,
-      setupStep: {
-        step: SetupStep.CharacterDraft,
-        round: 1,
-        draftState,
-        setAside: [[], []],
+    ...initialGameStateFields({
+      gameId,
+      players,
+      activePlayer: null,
+      phaseState: {
+        phase: Phase.Setup,
+        setupStep: {
+          step: SetupStep.CharacterDraft,
+          round: 1,
+          draftState,
+          setAside: [[], []],
+        },
       },
-    },
-    combat: null,
-    chain: null,
-    cardPool,
-    turnNumber: 0,
-    startingPlayer: null,
-    pendingEffects: [],
-    pendingResolutions: [],
-    activeConstraints: [],
-    hazardHosts: [],
-    singletonTapLocks: [],
-    dragonAtHomeVictorySiteIds: [],
-    rng,
-    stateSeq: 0,
-    reverseActions: [],
-    lastTurnFor: null,
-    earlyCouncilProposal: null,
-    cheatRollTotal: null,
-    cheated: false,
-    revealedInstances: {},
-    handRevealedInstances: {},
+      cardPool,
+      turnNumber: 0,
+      startingPlayer: null,
+      rng,
+    }),
     ...(config.orderedDecks ? { orderedDecks: true } : {}),
     ...(config.gameLength ? { gameLength: config.gameLength } : {}),
   };
@@ -400,17 +387,7 @@ export function applyDraftResults(
       const def = defById(state, card.definitionId);
       if (!isCharacterCard(def)) continue;
       characterInstanceIds.push(card.instanceId);
-      characters[card.instanceId as string] = {
-        instanceId: card.instanceId,
-        definitionId: card.definitionId,
-        status: CardStatus.Untapped,
-        items: [],
-        allies: [],
-        hazards: [],
-        followers: [],
-        controlledBy: 'general',
-        effectiveStats: ZERO_EFFECTIVE_STATS,
-      };
+      characters[card.instanceId as string] = freshCharacterInPlay(card);
     }
 
     // Resolve drafted Stage resources (rules 1.42/1.44/1.50):
@@ -693,7 +670,7 @@ export function startFirstTurn(state: GameState): GameState {
     ...state,
     // activePlayer should already be set by initiative roll
     activePlayer: state.activePlayer ?? state.players[0].id,
-    phaseState: { phase: Phase.Untap, untapped: false, hazardSideboardDestination: null, hazardSideboardFetched: 0, hazardSideboardAccessed: false, resourcePlayerPassed: false, hazardPlayerPassed: false },
+    phaseState: freshUntapPhaseState(),
     turnNumber: 1,
   };
 }
@@ -739,32 +716,16 @@ export function createGameQuickStart(
 
   const gameId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
-  return recomputeDerived({
+  return recomputeDerived(initialGameStateFields({
     gameId,
     players,
     activePlayer: config.players[0].id,
-    phaseState: { phase: Phase.Untap, untapped: false, hazardSideboardDestination: null, hazardSideboardFetched: 0, hazardSideboardAccessed: false, resourcePlayerPassed: false, hazardPlayerPassed: false },
-    combat: null,
-    chain: null,
+    phaseState: freshUntapPhaseState(),
     cardPool,
     turnNumber: 1,
     startingPlayer: config.players[0].id,
-    pendingEffects: [],
-    pendingResolutions: [],
-    activeConstraints: [],
-    hazardHosts: [],
-    singletonTapLocks: [],
-    dragonAtHomeVictorySiteIds: [],
     rng,
-    stateSeq: 0,
-    reverseActions: [],
-    lastTurnFor: null,
-    earlyCouncilProposal: null,
-    cheatRollTotal: null,
-    cheated: false,
-    revealedInstances: {},
-    handRevealedInstances: {},
-  });
+  }));
 }
 
 /**
@@ -798,17 +759,7 @@ function initPlayerWithCharacters(
     }
     const card = mint(minter, charDefId);
     characterInstanceIds.push(card.instanceId);
-    characters[card.instanceId as string] = {
-      instanceId: card.instanceId,
-      definitionId: card.definitionId,
-      status: CardStatus.Untapped,
-      items: [],
-      allies: [],
-      hazards: [],
-      followers: [],
-      controlledBy: 'general',
-      effectiveStats: ZERO_EFFECTIVE_STATS,
-    };
+    characters[card.instanceId as string] = freshCharacterInPlay(card);
   }
 
   const company: Company = {

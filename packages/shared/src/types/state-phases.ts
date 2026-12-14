@@ -632,6 +632,16 @@ export interface MovementHazardPhaseState {
    */
   readonly underDeepsRollRequired?: number;
   /**
+   * Present during the `under-deeps-roll` step only. Set once the hazard
+   * player has used or declined the pre-roll window — the moment "an
+   * Under-deeps site is revealed as a new site card (before the roll is
+   * made)", when a hazard carrying `play-window` `{ phase:
+   * "movement-hazard", step: "under-deeps-roll" }` may be played (The Reach
+   * of Ulmo dm-82). While the window is open and the hazard player holds
+   * such a card, the resource player waits; the roll follows once it closes.
+   */
+  readonly underDeepsPreRollWindowClosed?: boolean;
+  /**
    * Whether the active company's destination site has been revealed
    * (turned face-up) during the reveal-new-site step. Once true, the
    * destination site identity is visible to both players for the
@@ -1148,16 +1158,16 @@ export interface SitePhaseState {
    */
   readonly warForgesItemPlayed?: boolean;
   /**
-   * Whether the current (active) company has, this site phase, successfully
-   * played a **unique hero faction at a Free-hold that is not Bag End**. Set
-   * when such a faction resolves (`resolveInfluenceAttemptRoll`); consulted by
-   * the `company-context` play-condition so a card can gate on "during the same
-   * site phase his company plays a unique hero faction at a Free-hold [{F}] (not
-   * Bag End)" (To Fealty Sworn, ba-33). Absent (undefined → treated as false)
-   * until such a faction is played; reset to absent when a new company's site
-   * phase begins (a fresh {@link SitePhaseState} is built).
+   * Card type of the **unique faction** the active company successfully played
+   * at its current site this site phase (set in `resolveInfluenceAttemptRoll`).
+   * Exposed to the `company-context` play-condition as
+   * `company.uniqueFactionPlayedAtSite`, where the card combines it with
+   * `site.type`/`site.name` — To Fealty Sworn (ba-33): "during the same site
+   * phase his company plays a unique hero faction at a Free-hold [{F}] (not
+   * Bag End)". Absent until such a play; company-scoped (reset on company
+   * change).
    */
-  readonly uniqueHeroFactionPlayedAtFreeHold?: boolean;
+  readonly uniqueFactionPlayedAtSite?: 'hero-resource-faction' | 'minion-resource-faction';
   /**
    * Whether the active company has, this site phase, **successfully freed
    * characters taken prisoner** — either by playing Rescue Prisoners (tw-315)

@@ -39,6 +39,7 @@ import { buildFactionPlayableRegions } from '../recompute-derived.js';
 import { isSetAsideCard, cardTargetsSetAside } from '../set-aside.js';
 import { findEnvironmentTargets } from '../environment-targets.js';
 import { isAtHomeDef } from '../legendary-hoard.js';
+import { viableAction } from './evaluated.js';
 
 /**
  * The combined count of a player's supporters for Girdle of Radagast (wh-110):
@@ -237,22 +238,16 @@ export function factionTargetPermanentEventActions(
       for (const siteInst of eligibleSites) {
         anyTarget = true;
         logDetail(`Permanent event ${def.name}: playable on faction ${factionDef.name}, besieging ${defById(state, siteInst.definitionId)?.name ?? '?'}`);
-        actions.push({
-          action: {
-            type: 'play-permanent-event', player: playerId, cardInstanceId,
-            targetFactionInstanceId: cip.instanceId,
-            besiegedSiteInstanceId: siteInst.instanceId,
-          },
-          viable: true,
-        });
+        actions.push(viableAction({
+          type: 'play-permanent-event', player: playerId, cardInstanceId,
+          targetFactionInstanceId: cip.instanceId,
+          besiegedSiteInstanceId: siteInst.instanceId,
+        }));
       }
     } else {
       anyTarget = true;
       logDetail(`Permanent event ${def.name}: playable on faction ${factionDef.name}`);
-      actions.push({
-        action: { type: 'play-permanent-event', player: playerId, cardInstanceId, targetFactionInstanceId: cip.instanceId },
-        viable: true,
-      });
+      actions.push(viableAction({ type: 'play-permanent-event', player: playerId, cardInstanceId, targetFactionInstanceId: cip.instanceId }));
     }
   }
   if (!anyTarget) {
@@ -297,10 +292,7 @@ export function playPermanentEventActions(state: GameState, playerId: PlayerId):
         }
       }
       logDetail(`${rawDef.name}: playable as a resource on yourself`);
-      actions.push({
-        action: { type: 'play-permanent-event', player: playerId, cardInstanceId },
-        viable: true,
-      });
+      actions.push(viableAction({ type: 'play-permanent-event', player: playerId, cardInstanceId }));
       continue;
     }
 
@@ -489,16 +481,13 @@ export function playPermanentEventActions(state: GameState, playerId: PlayerId):
             }
             logDetail(`Permanent event ${def.name}: playable with "${playWithStored.cardName}" at ${stored.storedAtSite as string} — "${playWithStored.requiresStored}" is stored there`);
             anyMode = true;
-            actions.push({
-              action: {
-                type: 'play-permanent-event',
-                player: playerId,
-                cardInstanceId,
-                targetSiteDefinitionId: stored.storedAtSite,
-                companionCardInstanceId: companion.instanceId,
-              },
-              viable: true,
-            });
+            actions.push(viableAction({
+              type: 'play-permanent-event',
+              player: playerId,
+              cardInstanceId,
+              targetSiteDefinitionId: stored.storedAtSite,
+              companionCardInstanceId: companion.instanceId,
+            }));
           }
         }
       }
@@ -522,17 +511,14 @@ export function playPermanentEventActions(state: GameState, playerId: PlayerId):
               if (!storable || storable.marshallingPoints === undefined) continue;
               logDetail(`Permanent event ${def.name}: storage transfer of ${itemDef.name} to ${siteDefId as string}`);
               anyMode = true;
-              actions.push({
-                action: {
-                  type: 'play-permanent-event',
-                  player: playerId,
-                  cardInstanceId,
-                  targetSiteDefinitionId: siteDefId,
-                  storeItemInstanceId: item.instanceId,
-                  storeCharacterId: charInstId,
-                },
-                viable: true,
-              });
+              actions.push(viableAction({
+                type: 'play-permanent-event',
+                player: playerId,
+                cardInstanceId,
+                targetSiteDefinitionId: siteDefId,
+                storeItemInstanceId: item.instanceId,
+                storeCharacterId: charInstId,
+              }));
             }
           }
         }
@@ -601,14 +587,11 @@ export function playPermanentEventActions(state: GameState, playerId: PlayerId):
           anyPlayable = true;
           for (const dc of discardCandidates) {
             logDetail(`Permanent event ${def.name}: playable at ${siteDef.name} (discard ${dc.instanceId as string} from ${dc.source})`);
-            actions.push({
-              action: {
-                type: 'play-permanent-event', player: playerId, cardInstanceId,
-                targetSiteDefinitionId: siteDefId,
-                discardCardInstanceId: dc.instanceId,
-              },
-              viable: true,
-            });
+            actions.push(viableAction({
+              type: 'play-permanent-event', player: playerId, cardInstanceId,
+              targetSiteDefinitionId: siteDefId,
+              discardCardInstanceId: dc.instanceId,
+            }));
           }
         }
         if (!anyPlayable) {
@@ -669,14 +652,11 @@ export function playPermanentEventActions(state: GameState, playerId: PlayerId):
           }
           anyPlayable = true;
           logDetail(`Permanent event ${def.name}: playable at ${siteDef.name}`);
-          actions.push({
-            action: {
-              type: 'play-permanent-event', player: playerId, cardInstanceId,
-              targetSiteDefinitionId: siteDefId,
-              ...(targetCharacterId ? { targetCharacterId } : {}),
-            },
-            viable: true,
-          });
+          actions.push(viableAction({
+            type: 'play-permanent-event', player: playerId, cardInstanceId,
+            targetSiteDefinitionId: siteDefId,
+            ...(targetCharacterId ? { targetCharacterId } : {}),
+          }));
         }
         if (!anyPlayable) {
           actions.push(notPlayable(playerId, cardInstanceId, `${def.name}: no eligible site/character target`));
@@ -687,7 +667,7 @@ export function playPermanentEventActions(state: GameState, playerId: PlayerId):
       // Fireworks (dm-130): "Ritual. Playable on an untapped sage at a
       // tapped Border-hold [{B}] or Free-hold [{F}]." It is the sole card
       // combining a site play-target + character play-target with a
-      // `roll-untap-site` effect. Its site-tapping siblings (Rescue
+      // rolled `untap-target` effect. Its site-tapping siblings (Rescue
       // Prisoners tw-315, Andúril tw-192, Reforging tw-314, …) all print
       // "during the site phase" on their card text and are correctly
       // deferred to the site phase's play-resources step (legal-actions/
@@ -700,8 +680,7 @@ export function playPermanentEventActions(state: GameState, playerId: PlayerId):
       // `isCompanyAtSite`): once a moving company's new site is revealed it
       // is not at any site — neither its stale origin nor its destination —
       // for the rest of the movement/hazard phase.
-      const rollUntapSiteEffect = findCardEffect(def, 'roll-untap-site');
-      if (!orgPhaseSiteTiming && rollUntapSiteEffect) {
+      if (!orgPhaseSiteTiming && findCardEffect(def, 'untap-target')?.roll) {
         const charPlayTarget = def.effects?.find(
           (e): e is PlayTargetEffect => e.type === 'play-target' && e.target === 'character',
         );
@@ -735,26 +714,20 @@ export function playPermanentEventActions(state: GameState, playerId: PlayerId):
             anyPlayable = true;
             for (const targetCharacterId of eligibleCharIds) {
               logDetail(`Permanent event ${def.name}: playable at ${siteDef.name} (any phase, current ${state.phaseState.phase}, character ${targetCharacterId as string})`);
-              actions.push({
-                action: {
-                  type: 'play-permanent-event', player: playerId, cardInstanceId,
-                  targetSiteDefinitionId: siteDefId,
-                  targetCharacterId,
-                },
-                viable: true,
-              });
+              actions.push(viableAction({
+                type: 'play-permanent-event', player: playerId, cardInstanceId,
+                targetSiteDefinitionId: siteDefId,
+                targetCharacterId,
+              }));
             }
             continue;
           }
           anyPlayable = true;
           logDetail(`Permanent event ${def.name}: playable at ${siteDef.name} (any phase, current ${state.phaseState.phase})`);
-          actions.push({
-            action: {
-              type: 'play-permanent-event', player: playerId, cardInstanceId,
-              targetSiteDefinitionId: siteDefId,
-            },
-            viable: true,
-          });
+          actions.push(viableAction({
+            type: 'play-permanent-event', player: playerId, cardInstanceId,
+            targetSiteDefinitionId: siteDefId,
+          }));
         }
         if (!anyPlayable) {
           actions.push(notPlayable(playerId, cardInstanceId, `${def.name}: no eligible site/character target`));
@@ -818,10 +791,7 @@ export function playPermanentEventActions(state: GameState, playerId: PlayerId):
           }
           anyPlayable = true;
           logDetail(`Permanent event ${def.name}: playable at ${siteDef.name} (any phase, current ${state.phaseState.phase})`);
-          actions.push({
-            action: { type: 'play-permanent-event', player: playerId, cardInstanceId, targetSiteDefinitionId: siteDefId },
-            viable: true,
-          });
+          actions.push(viableAction({ type: 'play-permanent-event', player: playerId, cardInstanceId, targetSiteDefinitionId: siteDefId }));
         }
         if (!anyPlayable) {
           actions.push(notPlayable(playerId, cardInstanceId, `${def.name}: no eligible site target`));
@@ -884,10 +854,7 @@ export function playPermanentEventActions(state: GameState, playerId: PlayerId):
         }
         anySite = true;
         logDetail(`Permanent event ${def.name}: playable on site ${siteDef.name}`);
-        actions.push({
-          action: { type: 'play-permanent-event', player: playerId, cardInstanceId, targetSiteDefinitionId: siteDefId },
-          viable: true,
-        });
+        actions.push(viableAction({ type: 'play-permanent-event', player: playerId, cardInstanceId, targetSiteDefinitionId: siteDefId }));
       }
       if (!anySite) {
         logDetail(`Permanent event ${def.name}: no company at a matching site`);
@@ -950,10 +917,8 @@ export function playPermanentEventActions(state: GameState, playerId: PlayerId):
       // "Playable on <character> while moving during his movement/hazard phase".
       const sitePathCondition = findPlayConditionEffect(def, 'site-path');
       // play-condition: company-context — a generic DSL condition on the target
-      // character's company (To Fealty Sworn ba-33). During the organization
-      // phase no faction has been played this site phase, so the
-      // `playedUniqueHeroFactionAtFreeHold` flag is always false here — only the
-      // "in the same company as <named card>" alternative can be satisfied.
+      // character's company (To Fealty Sworn ba-33). No site-phase flags are
+      // folded in here, so only site-independent alternatives can match.
       const companyContextCondition = findPlayConditionEffect(def, 'company-context');
       // The player's revealed avatar, so a `play-target` filter can express
       // "on your Ringwraith"/"on your Wizard" (While the Yellow Face Sleeps
@@ -977,7 +942,7 @@ export function playPermanentEventActions(state: GameState, playerId: PlayerId):
       let anyTarget = false;
       for (const company of targetModeAllowed ? player.companies : []) {
         if (companyContextCondition?.condition
-          && !matchesCompanyContextCondition(state, player, company, companyContextCondition.condition, false)) {
+          && !matchesCompanyContextCondition(state, player, company, companyContextCondition.condition)) {
           logDetail(`Permanent event ${def.name}: company ${company.id as string} does not satisfy company-context play-condition`);
           continue;
         }
@@ -1116,22 +1081,16 @@ export function playPermanentEventActions(state: GameState, playerId: PlayerId):
             for (const otherId of others) {
               anyTarget = true;
               logDetail(`Permanent event ${def.name}: playable on ${charDef.name} opposed by ${cardName(state, player.characters[otherId].definitionId)}`);
-              actions.push({
-                action: {
-                  type: 'play-permanent-event', player: playerId, cardInstanceId,
-                  targetCharacterId: charId, opposedCharacterId: otherId,
-                },
-                viable: true,
-              });
+              actions.push(viableAction({
+                type: 'play-permanent-event', player: playerId, cardInstanceId,
+                targetCharacterId: charId, opposedCharacterId: otherId,
+              }));
             }
             continue;
           }
           anyTarget = true;
           logDetail(`Permanent event ${def.name}: playable on ${charDef.name}`);
-          actions.push({
-            action: { type: 'play-permanent-event', player: playerId, cardInstanceId, targetCharacterId: charId },
-            viable: true,
-          });
+          actions.push(viableAction({ type: 'play-permanent-event', player: playerId, cardInstanceId, targetCharacterId: charId }));
         }
       }
       if (!anyTarget) {
@@ -1151,10 +1110,7 @@ export function playPermanentEventActions(state: GameState, playerId: PlayerId):
           && (!untargetedOption.when || matchesCondition(untargetedOption.when, buildPlayerStateContext(state, player, playerId)));
         if (untargetedApplies) {
           logDetail(`Permanent event ${def.name}: no matching character target — untargeted play-option "${untargetedOption.id}" applies`);
-          actions.push({
-            action: { type: 'play-permanent-event', player: playerId, cardInstanceId },
-            viable: true,
-          });
+          actions.push(viableAction({ type: 'play-permanent-event', player: playerId, cardInstanceId }));
         } else {
           logDetail(`Permanent event ${def.name}: no valid target`);
           actions.push(notPlayable(playerId, cardInstanceId, `${def.name} has no valid target`));
@@ -1254,24 +1210,18 @@ export function playPermanentEventActions(state: GameState, playerId: PlayerId):
           anyTarget = true;
           for (const candidate of candidates) {
             logDetail(`Permanent event ${def.name}: playable on company ${company.id as string} by discarding ${candidate.name} (${candidate.source})`);
-            actions.push({
-              action: {
-                type: 'play-permanent-event', player: playerId, cardInstanceId,
-                targetCompanyId: company.id,
-                discardCardInstanceId: candidate.instanceId,
-              },
-              viable: true,
-            });
+            actions.push(viableAction({
+              type: 'play-permanent-event', player: playerId, cardInstanceId,
+              targetCompanyId: company.id,
+              discardCardInstanceId: candidate.instanceId,
+            }));
           }
           continue;
         }
 
         anyTarget = true;
         logDetail(`Permanent event ${def.name}: playable on company ${company.id as string} (siteType=${siteType}, memberCount=${memberCount})`);
-        actions.push({
-          action: { type: 'play-permanent-event', player: playerId, cardInstanceId, targetCompanyId: company.id },
-          viable: true,
-        });
+        actions.push(viableAction({ type: 'play-permanent-event', player: playerId, cardInstanceId, targetCompanyId: company.id }));
       }
       if (!anyTarget) {
         logDetail(`Permanent event ${def.name}: no valid company target`);
@@ -1308,10 +1258,7 @@ export function playPermanentEventActions(state: GameState, playerId: PlayerId):
         }
         anyTarget = true;
         logDetail(`Permanent event ${def.name}: playable on long-event ${longEventDef.name}`);
-        actions.push({
-          action: { type: 'play-permanent-event', player: playerId, cardInstanceId, targetLongEventInstanceId: cip.instanceId },
-          viable: true,
-        });
+        actions.push(viableAction({ type: 'play-permanent-event', player: playerId, cardInstanceId, targetLongEventInstanceId: cip.instanceId }));
       }
       if (!anyTarget) {
         logDetail(`Permanent event ${def.name}: no valid long-event target`);
@@ -1356,10 +1303,7 @@ export function playPermanentEventActions(state: GameState, playerId: PlayerId):
           }
           anyTarget = true;
           logDetail(`Permanent event ${def.name}: playable on ${owner.id as string}'s ${targetDef.name}`);
-          actions.push({
-            action: { type: 'play-permanent-event', player: playerId, cardInstanceId, targetPermanentEventInstanceId: cip.instanceId },
-            viable: true,
-          });
+          actions.push(viableAction({ type: 'play-permanent-event', player: playerId, cardInstanceId, targetPermanentEventInstanceId: cip.instanceId }));
         }
       }
       if (!anyTarget) {
@@ -1370,10 +1314,7 @@ export function playPermanentEventActions(state: GameState, playerId: PlayerId):
     }
 
     logDetail(`Permanent event ${def.name}: playable`);
-    actions.push({
-      action: { type: 'play-permanent-event', player: playerId, cardInstanceId },
-      viable: true,
-    });
+    actions.push(viableAction({ type: 'play-permanent-event', player: playerId, cardInstanceId }));
   }
 
   return actions;
@@ -1424,15 +1365,12 @@ export function playShortEventActions(state: GameState, playerId: PlayerId): Eva
         }
         anyTarget = true;
         logDetail(`Resource short event ${def.name}: can protect ${charDef.name} from removal this turn`);
-        actions.push({
-          action: {
-            type: 'play-short-event',
-            player: playerId,
-            cardInstanceId,
-            targetCharacterId: charId as CardInstanceId,
-          },
-          viable: true,
-        });
+        actions.push(viableAction({
+          type: 'play-short-event',
+          player: playerId,
+          cardInstanceId,
+          targetCharacterId: charId as CardInstanceId,
+        }));
       }
       if (!anyTarget) {
         actions.push(notPlayable(playerId, cardInstanceId, `${def.name}: no eligible character to protect`));
@@ -1454,15 +1392,12 @@ export function playShortEventActions(state: GameState, playerId: PlayerId): Eva
     for (const target of envTargets) {
       const targetDef = state.cardPool[target.definitionId as CardDefinitionId];
       logDetail(`Short event ${def.name}: can cancel environment ${targetDef?.name ?? target.definitionId}`);
-      actions.push({
-        action: {
-          type: 'play-short-event',
-          player: playerId,
-          cardInstanceId,
-          targetInstanceId: target.instanceId,
-        },
-        viable: true,
-      });
+      actions.push(viableAction({
+        type: 'play-short-event',
+        player: playerId,
+        cardInstanceId,
+        targetInstanceId: target.instanceId,
+      }));
     }
   }
 

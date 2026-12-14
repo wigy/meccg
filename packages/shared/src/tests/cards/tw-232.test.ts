@@ -6,7 +6,7 @@
  * Effects: 4
  *   1. play-window: organization, step end-of-org
  *   2. play-target company, DSL filter { company.moving: true }
- *   3. on-event self-enters-play → add-constraint `hazard-limit-region-count`,
+ *   3. on-event self-enters-play → add-constraint `hazard-limit-modifier` (`regionType`),
  *      scope:turn, target:target-company, regionType:coastal, value:-1, floor:2
  *   4. duplication-limit scope:company, max:1
  *
@@ -21,7 +21,7 @@
  * filter used by Master of Esgaroth (td-135) and Down Down to Goblin-town
  * (le-181). Since starter vs. region movement is only chosen later, when the
  * path is declared during the company's own movement/hazard phase, the card
- * leaves behind a turn-scoped `hazard-limit-region-count` constraint rather
+ * leaves behind a turn-scoped `hazard-limit-modifier` (`regionType`) constraint rather
  * than computing the reduction at play time. `snapshotHazardLimit`
  * (mh-steps.ts) reads it once the company's site path is actually resolved,
  * counting Coastal Sea occurrences and applying the same floor semantics as
@@ -33,7 +33,7 @@
  * |---|------------------------------------------------------------|-------------|--------------------------------------------------------------|
  * | 1 | Playable at the end of the organization phase               | IMPLEMENTED | play-window phase:organization step:end-of-org               |
  * | 2 | if target company plays a new site card                     | IMPLEMENTED | play-target company filter { company.moving: true }          |
- * | 3 | hazard limit decreases by one per Coastal Sea in site path   | IMPLEMENTED | hazard-limit-region-count constraint, read in snapshotHazardLimit |
+ * | 3 | hazard limit decreases by one per Coastal Sea in site path   | IMPLEMENTED | hazard-limit-modifier (perRegionType) constraint, read in snapshotHazardLimit |
  * | 4 | to a minimum of two                                          | IMPLEMENTED | floor semantics mirroring hazard-limit-environment            |
  * | 5 | Cannot be duplicated on the same company                     | IMPLEMENTED | duplication-limit scope:company, checked against active-constraint markers |
  *
@@ -102,7 +102,7 @@ function playOn(state: GameState, companyId: ReturnType<typeof companyIdAt>): Ga
  * Build a movement/hazard-phase state stopped at `set-hazard-limit` for a
  * single company of `characterCount` characters (base limit
  * `max(characterCount, 2)`) whose resolved site path is `path`, with the
- * `hazard-limit-region-count` constraint (as installed by Fair Sailing)
+ * `hazard-limit-modifier` (`regionType`) constraint (as installed by Fair Sailing)
  * already active on it. Dispatching `pass` snapshots the real hazard limit
  * through the production `snapshotHazardLimit` code path.
  */
@@ -135,7 +135,7 @@ function hazardLimitAfterFairSailing(
     sourceDefinitionId: FAIR_SAILING,
     scope: { kind: 'turn' },
     target: { kind: 'company', companyId },
-    kind: { type: 'hazard-limit-region-count', regionType: RegionType.Coastal, perCount: -1, floor: 2 },
+    kind: { type: 'hazard-limit-modifier', perRegionType: RegionType.Coastal, value: -1, floor: 2 },
   });
   const ready: GameState = {
     ...constrained,
@@ -188,7 +188,7 @@ describe('Fair Sailing (tw-232)', () => {
     expect(plays).toHaveLength(0);
   });
 
-  test('playing it installs the hazard-limit-region-count constraint on the company', () => {
+  test('playing it installs the hazard-limit-modifier (perRegionType) constraint on the company', () => {
     const base = orgState([ARAGORN], MORIA);
     const cardId = findHandCardId(base, RESOURCE_PLAYER, FAIR_SAILING);
     const companyId = companyIdAt(base, RESOURCE_PLAYER);
@@ -197,9 +197,9 @@ describe('Fair Sailing (tw-232)', () => {
     expect(next.activeConstraints).toHaveLength(1);
     const constraint = next.activeConstraints[0];
     expect(constraint.kind).toEqual({
-      type: 'hazard-limit-region-count',
-      regionType: RegionType.Coastal,
-      perCount: -1,
+      type: 'hazard-limit-modifier',
+      perRegionType: RegionType.Coastal,
+      value: -1,
       floor: 2,
     });
     expect(constraint.scope.kind).toBe('turn');
@@ -244,7 +244,7 @@ describe('Fair Sailing (tw-232)', () => {
       sourceDefinitionId: FAIR_SAILING,
       scope: { kind: 'turn' },
       target: { kind: 'company', companyId: companyA.id },
-      kind: { type: 'hazard-limit-region-count', regionType: RegionType.Coastal, perCount: -1, floor: 2 },
+      kind: { type: 'hazard-limit-modifier', perRegionType: RegionType.Coastal, value: -1, floor: 2 },
     });
 
     const plays = viableActions(constrained, PLAYER_1, 'play-short-event')

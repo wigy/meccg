@@ -32,7 +32,7 @@ import { chainActions } from './chain.js';
 import { combatActions } from './combat.js';
 import { logDetail, logEvaluated, logHeading, logResult } from './log.js';
 import { notPlayable } from './action-builders.js';
-import { asViable } from './evaluated.js';
+import { asViable, viableAction, passAction } from './evaluated.js';
 import { topResolutionFor } from '../pending.js';
 import { applyCardPlayProhibitions, applyCharacterPlayProhibitions, applyPendingPlayFilter } from '../card-play-prohibition.js';
 import { bannedVsBalrogHandCards } from '../balrog-banned-swap.js';
@@ -57,7 +57,7 @@ function pendingEffectLegalActions(state: GameState, playerId: PlayerId): Evalua
     return tapTakeItemLegalActions(state, playerId, current.effect, current.companyId, current.cardInstanceId);
   }
   // Unknown effect type: allow pass to skip
-  return [{ action: { type: 'pass', player: playerId }, viable: true }];
+  return [passAction(playerId)];
 }
 
 /**
@@ -83,15 +83,12 @@ function tapDiscardInPlayLegalActions(
         const char = player.characters[characterId];
         if (char.status !== CardStatus.Untapped) continue;
         for (const targetInstanceId of targets) {
-          actions.push({
-            action: { type: 'tap-discard-in-play', player: playerId, characterId, targetInstanceId },
-            viable: true,
-          });
+          actions.push(viableAction({ type: 'tap-discard-in-play', player: playerId, characterId, targetInstanceId }));
         }
       }
     }
   }
-  actions.push({ action: { type: 'pass', player: playerId }, viable: true });
+  actions.push(passAction(playerId));
   return actions;
 }
 
@@ -117,14 +114,11 @@ function tapTakeItemLegalActions(
     for (const characterId of company.characters) {
       if (player.characters[characterId]?.status !== CardStatus.Untapped) continue;
       for (const { cardInstanceId, source } of candidates) {
-        actions.push({
-          action: { type: 'tap-take-item', player: playerId, characterId, cardInstanceId, source },
-          viable: true,
-        });
+        actions.push(viableAction({ type: 'tap-take-item', player: playerId, characterId, cardInstanceId, source }));
       }
     }
   }
-  actions.push({ action: { type: 'pass', player: playerId }, viable: true });
+  actions.push(passAction(playerId));
   return actions;
 }
 
@@ -142,13 +136,10 @@ function fetchFromPileLegalActions(state: GameState, playerId: PlayerId, effect:
   const sourceCardId = current.type === 'card-effect' ? current.cardInstanceId : undefined;
 
   for (const { cardInstanceId, source } of collectFetchFromPileCandidates(state, player, effect, sourceCardId)) {
-    actions.push({
-      action: { type: 'fetch-from-pile', player: playerId, cardInstanceId, source, to: dest },
-      viable: true,
-    });
+    actions.push(viableAction({ type: 'fetch-from-pile', player: playerId, cardInstanceId, source, to: dest }));
   }
 
-  actions.push({ action: { type: 'pass', player: playerId }, viable: true });
+  actions.push(passAction(playerId));
   return actions;
 }
 
@@ -172,10 +163,7 @@ function reshuffleFromHandActions(state: GameState, playerId: PlayerId): Evaluat
       && e.to === 'deck',
     );
     if (!hasReshuffle) continue;
-    results.push({
-      action: { type: 'reshuffle-card-from-hand', player: playerId, cardInstanceId: handCard.instanceId },
-      viable: true,
-    });
+    results.push(viableAction({ type: 'reshuffle-card-from-hand', player: playerId, cardInstanceId: handCard.instanceId }));
   }
   return results;
 }
@@ -194,15 +182,12 @@ function bannedVsBalrogSwapActions(state: GameState, playerId: PlayerId): Evalua
   const results: EvaluatedAction[] = [];
   for (const handCard of banned) {
     for (const sideboardCard of player.sideboard) {
-      results.push({
-        action: {
-          type: 'swap-banned-vs-balrog',
-          player: playerId,
-          cardInstanceId: handCard.instanceId,
-          sideboardCardInstanceId: sideboardCard.instanceId,
-        },
-        viable: true,
-      });
+      results.push(viableAction({
+        type: 'swap-banned-vs-balrog',
+        player: playerId,
+        cardInstanceId: handCard.instanceId,
+        sideboardCardInstanceId: sideboardCard.instanceId,
+      }));
     }
   }
   return results;
@@ -439,12 +424,12 @@ export function withMetaActions(state: GameState, playerId: PlayerId, evaluated:
   const proposer = state.earlyCouncilProposal ?? null;
   if (proposer === null) {
     if (options.opponentIsAi) return result;
-    result.push({ action: { type: 'propose-early-council', player: playerId }, viable: true });
+    result.push(viableAction({ type: 'propose-early-council', player: playerId }));
   } else if (proposer === playerId) {
-    result.push({ action: { type: 'decline-early-council', player: playerId }, viable: true });
+    result.push(viableAction({ type: 'decline-early-council', player: playerId }));
   } else {
-    result.push({ action: { type: 'accept-early-council', player: playerId }, viable: true });
-    result.push({ action: { type: 'decline-early-council', player: playerId }, viable: true });
+    result.push(viableAction({ type: 'accept-early-council', player: playerId }));
+    result.push(viableAction({ type: 'decline-early-council', player: playerId }));
   }
   return result;
 }
@@ -457,7 +442,7 @@ export function withMetaActions(state: GameState, playerId: PlayerId, evaluated:
  */
 export function withConcedeAction(state: GameState, playerId: PlayerId, evaluated: readonly EvaluatedAction[]): EvaluatedAction[] {
   if (state.phaseState.phase === Phase.GameOver) return [...evaluated];
-  return [...evaluated, { action: { type: 'concede', player: playerId }, viable: true }];
+  return [...evaluated, viableAction({ type: 'concede', player: playerId })];
 }
 
 /**

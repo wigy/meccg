@@ -22,7 +22,7 @@
  *   3. tap-discard-attached-hazard (tap self) — same region gate
  *   4. on-event company-arrives-at-site → move self→discard when arriving
  *      outside those three regions (same mechanism as Treebeard tw-353)
- *   5. return-self-to-hand-when { inPlayAnywhere: "Shelob" } — back to hand
+ *   5. discard-self-when to:hand { inPlayAnywhere: "Shelob" } — back to hand
  *      when her other manifestation reaches the table (g.man.1)
  *   manifestId tw-86 (Shelob) — links the manifestation chain
  *
@@ -40,7 +40,7 @@
  * |   |   company or character                                   |             |                                                        |
  * | 7 | Discard if company moves to a site not in Gorgoroth /    | IMPLEMENTED | on-event company-arrives-at-site move self→discard     |
  * |   |   Imlad Morgul / Ithilien                                |             |                                                        |
- * | 8 | Return to hand if Shelob is played                       | IMPLEMENTED | `return-self-to-hand-when` { inPlayAnywhere: Shelob }  |
+ * | 8 | Return to hand if Shelob is played                       | IMPLEMENTED | `discard-self-when` to:hand { inPlayAnywhere: Shelob } |
  *
  * Playable: FULLY — CERTIFIED (2026-06-12). All eight rules are implemented and
  * exercised below. Rule 8 reads "played" as Shelob (tw-86) reaching the table

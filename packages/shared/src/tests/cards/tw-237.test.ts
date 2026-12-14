@@ -6,7 +6,7 @@
  * Effects: 4
  *   1. play-window: organization, step end-of-org
  *   2. play-target company, DSL filter { company.moving: true }
- *   3. on-event self-enters-play → add-constraint `hazard-limit-region-count`,
+ *   3. on-event self-enters-play → add-constraint `hazard-limit-modifier` (`regionType`),
  *      scope:turn, target:target-company, regionType:wilderness, value:-1, floor:2
  *   4. duplication-limit scope:company, max:1
  *
@@ -25,7 +25,7 @@
  * |---|------------------------------------------------------------|-------------|--------------------------------------------------------------|
  * | 1 | Playable at the end of the organization phase               | IMPLEMENTED | play-window phase:organization step:end-of-org               |
  * | 2 | if target company plays a new site card                     | IMPLEMENTED | play-target company filter { company.moving: true }          |
- * | 3 | hazard limit decreases by one per Wilderness in site path    | IMPLEMENTED | hazard-limit-region-count constraint, read in snapshotHazardLimit |
+ * | 3 | hazard limit decreases by one per Wilderness in site path    | IMPLEMENTED | hazard-limit-modifier (perRegionType) constraint, read in snapshotHazardLimit |
  * | 4 | to a minimum of two                                          | IMPLEMENTED | floor semantics mirroring hazard-limit-environment            |
  * | 5 | Cannot be duplicated on the same company                     | IMPLEMENTED | duplication-limit scope:company, checked against active-constraint markers |
  *
@@ -94,7 +94,7 @@ function playOn(state: GameState, companyId: ReturnType<typeof companyIdAt>): Ga
  * Build a movement/hazard-phase state stopped at `set-hazard-limit` for a
  * single company of `characterCount` characters (base limit
  * `max(characterCount, 2)`) whose resolved site path is `path`, with the
- * `hazard-limit-region-count` constraint (as installed by Fair Travels in
+ * `hazard-limit-modifier` (`regionType`) constraint (as installed by Fair Travels in
  * Wilderness) already active on it. Dispatching `pass` snapshots the real
  * hazard limit through the production `snapshotHazardLimit` code path.
  */
@@ -127,7 +127,7 @@ function hazardLimitAfterFairTravels(
     sourceDefinitionId: FAIR_TRAVELS_IN_WILDERNESS,
     scope: { kind: 'turn' },
     target: { kind: 'company', companyId },
-    kind: { type: 'hazard-limit-region-count', regionType: RegionType.Wilderness, perCount: -1, floor: 2 },
+    kind: { type: 'hazard-limit-modifier', perRegionType: RegionType.Wilderness, value: -1, floor: 2 },
   });
   const ready: GameState = {
     ...constrained,
@@ -180,7 +180,7 @@ describe('Fair Travels in Wilderness (tw-237)', () => {
     expect(plays).toHaveLength(0);
   });
 
-  test('playing it installs the hazard-limit-region-count constraint on the company', () => {
+  test('playing it installs the hazard-limit-modifier (perRegionType) constraint on the company', () => {
     const base = orgState([ARAGORN], MORIA);
     const cardId = findHandCardId(base, RESOURCE_PLAYER, FAIR_TRAVELS_IN_WILDERNESS);
     const companyId = companyIdAt(base, RESOURCE_PLAYER);
@@ -189,9 +189,9 @@ describe('Fair Travels in Wilderness (tw-237)', () => {
     expect(next.activeConstraints).toHaveLength(1);
     const constraint = next.activeConstraints[0];
     expect(constraint.kind).toEqual({
-      type: 'hazard-limit-region-count',
-      regionType: RegionType.Wilderness,
-      perCount: -1,
+      type: 'hazard-limit-modifier',
+      perRegionType: RegionType.Wilderness,
+      value: -1,
       floor: 2,
     });
     expect(constraint.scope.kind).toBe('turn');
@@ -236,7 +236,7 @@ describe('Fair Travels in Wilderness (tw-237)', () => {
       sourceDefinitionId: FAIR_TRAVELS_IN_WILDERNESS,
       scope: { kind: 'turn' },
       target: { kind: 'company', companyId: companyA.id },
-      kind: { type: 'hazard-limit-region-count', regionType: RegionType.Wilderness, perCount: -1, floor: 2 },
+      kind: { type: 'hazard-limit-modifier', perRegionType: RegionType.Wilderness, value: -1, floor: 2 },
     });
 
     const plays = viableActions(constrained, PLAYER_1, 'play-short-event')

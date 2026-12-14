@@ -25,7 +25,7 @@ import { loadCardPool, Phase, CardStatus } from '@meccg/shared';
 import type { CardDefinitionId, CardInstanceId, Company, EvaluatedAction, GameAction, PlayerView } from '@meccg/shared';
 import { renderSiteArea } from './company-site.js';
 import { setCachedInstanceLookup } from './company-view-state.js';
-import { setSelectedShortEvent, clearShortEventSelection } from './render-selection-state.js';
+import { shortEventSlot } from './render-selection-state.js';
 
 const pool = loadCardPool();
 
@@ -86,7 +86,7 @@ class StubEl {
 };
 
 afterEach(() => {
-  clearShortEventSelection();
+  shortEventSlot.clear();
 });
 
 // --- Fixtures ----------------------------------------------------------------
@@ -134,7 +134,7 @@ function onGuardImg(area: HTMLElement): StubEl | undefined {
 
 describe('on-guard card discard-target click (Withdrawn to Mordor)', () => {
   test('lights up and dispatches the discard action when a matching short event is selected', () => {
-    setSelectedShortEvent(WITHDRAWN_TO_MORDOR);
+    shortEventSlot.set(WITHDRAWN_TO_MORDOR);
     const action = discardTargetAction();
     const view = viewWithLegalActions([action]);
     let dispatched: GameAction | undefined;

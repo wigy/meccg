@@ -50,7 +50,7 @@ import { matchesContext } from '../effects/condition-matcher.js';
 import { collectItemModifiersFromDefs, itemModifierDeltas } from '../item-corruption.js';
 import type { InPlayItemModifier } from '../item-corruption.js';
 import type { CollectedEffect, ResolverContext } from './effects/index.js';
-import { playerById, findCharacterCompany, getLeaderControlEffect, getCardEffects, matchesDefinition, stagePointsOfCard, isStageCardDef, siteOccupancyStagePointsOfCard, findPlayerAvatar, permanentEventSiteResourceSubtypes, defById, playerHasKillMpExemption, hasEliminatedAvatar, collectEnvironmentOverride, isHavenForPlayer, characterBearsAttachedEffect, agentHomeSiteFactionLockState, companyAllyRingwraithMode, hasCardEffect, findCardEffect } from './reducer-utils.js';
+import { playerById, findCharacterCompany, getLeaderControlEffect, getCardEffects, matchesDefinition, stagePointsOfCard, isStageCardDef, siteOccupancyStagePointsOfCard, findPlayerAvatar, permanentEventSiteResourceSubtypes, defById, playerHasKillMpExemption, hasEliminatedAvatar, collectEnvironmentOverride, isHavenForPlayer, characterBearsAttachedEffect, agentHomeSiteFactionLockState, companyAllyRingwraithMode, hasCardEffect, findCardEffect, inPlayEffects } from './reducer-utils.js';
 import type { Condition, RestoredItemStatsEffect } from '../types/effects.js';
 import { companyExemptsCharacterFromInfluence } from './company-composition.js';
 import { pickActiveItemsForCharacter } from './item-slots.js';
@@ -548,17 +548,10 @@ export function collectRegionMovementReduction(state: GameState): { reduction: n
   const inPlay = buildInPlayNames(state);
   let reduction = 0;
   let floor = 0;
-  for (const player of state.players) {
-    for (const card of player.cardsInPlay) {
-      const def = state.cardPool[card.definitionId];
-      if (!def) continue;
-      for (const eff of getCardEffects(def)) {
-        if (eff.type !== 'region-movement-limit') continue;
-        if (eff.when && !matchesContext(eff.when, { inPlay })) continue;
-        reduction += eff.reduce;
-        floor = Math.max(floor, eff.min);
-      }
-    }
+  for (const { effect: eff } of inPlayEffects(state, 'region-movement-limit')) {
+    if (eff.when && !matchesContext(eff.when, { inPlay })) continue;
+    reduction += eff.reduce;
+    floor = Math.max(floor, eff.min);
   }
   return { reduction, floor };
 }
@@ -1390,14 +1383,16 @@ function playerStagePoints(state: GameState, player: PlayerState): number {
   // `cardsInPlay`, so its stage points must be summed from there too. An
   // opponent's *hazard* may likewise carry stage points it forces onto the
   // Fallen-wizard it is played on (Inner Rot wh-23), so the `hazards` slot is
-  // scanned the same way. `stagePointsOfCard` returns 0 for ordinary
-  // attachments, so iterating every one is safe.
+  // scanned the same way. A stage *ally* (Radagast's Black Bird wh-114) lives
+  // in the bearer's `allies` slot and is summed from there as well.
+  // `stagePointsOfCard` returns 0 for ordinary attachments, so iterating every
+  // one is safe.
   for (const char of Object.values(player.characters)) {
     const charDef = resolveDef(state, char.instanceId);
     // Bearer context for `when`-gated stage points ("If he is a Fallen-wizard,
     // he receives 2 stage points").
     const ctx = isCharacterCard(charDef) ? { bearer: buildBearerContext(charDef) } : {};
-    for (const attachment of [...char.items, ...char.hazards]) {
+    for (const attachment of [...char.items, ...char.allies, ...char.hazards]) {
       stagePoints += stagePointsOfCard(resolveDef(state, attachment.instanceId), ctx);
     }
   }
@@ -1441,7 +1436,7 @@ function playerStagePoints(state: GameState, player: PlayerState): number {
     const charDef = resolveDef(state, char.instanceId);
     if (!isCharacterCard(charDef)) continue;
     const bearer = buildBearerContext(charDef);
-    for (const attachment of [...char.items, ...char.hazards]) {
+    for (const attachment of [...char.items, ...char.allies, ...char.hazards]) {
       const def = resolveDef(state, attachment.instanceId);
       stagePoints += stagePointsOfCard(def, { bearer: { ...bearer, stagePoints: baseStagePoints } })
         - stagePointsOfCard(def, { bearer });
@@ -2245,6 +2240,14 @@ function recomputePlayer(state: GameState, player: PlayerState, inPlayNames: rea
     }
 
     // Eliminated cards: mp-modifier effects with reason "elimination".
+    // Entries flagged `removedFromGame` were never eliminated — e.g. unused
+    // characters left in the draft pool after setup (CoE 1.9: "removed from
+    // the game") — so a Frodo/Bilbo that never entered play must not cost
+    // its owner the "-2 marshalling points if eliminated" penalty.
+    if (card.removedFromGame) {
+      logDetail(`Out-of-play ${def.name}: removed from game (not eliminated) — elimination MP modifiers skipped`);
+      continue;
+    }
     if (effects) {
       for (const effect of effects) {
         if (effect.type === 'mp-modifier' && typeof effect.value === 'number'

@@ -22,27 +22,25 @@ import type {
   CompanyId,
   GameEffect,
   CharacterInPlay,
+  CardDefinition,
+  PlayerId,
 } from '../index.js';
 import type { CardInPlay } from '../types/state-cards.js';
 import type { ChainEntry } from '../types/state-combat.js';
 import type { ReducerResult } from './reducer-utils.js';
 import { splitCharacterOffCompany } from './company-split.js';
-import { dequeueResolution, enqueueResolution, replaceResolutionKind, removeConstraint, addConstraint, enqueueCorruptionCheck, scopesMatch } from './pending.js';
+import { dequeueResolution, enqueueResolution, replaceResolutionKind, removeConstraint, matchingCheckModifiers, consumeOneShotCheckModifiers, addConstraint, enqueueCorruptionCheck, scopesMatch, characterPossessions } from './pending.js';
 import { advanceMaintenanceChain, discardMaintainedEvent } from './event-maintenance.js';
-import { freeOrDiscardFollowers } from './follower-dispersal.js';
-import { partitionLeavingTrophies } from './trophy-dispersal.js';
 import { shuffle } from '../rng.js';
 import { formatSignedNumber } from '../format-helpers.js';
 import { getPlayerIndex } from '../state-utils.js';
 import { isCharacterCard, isFactionCard, isItemCard, isAllyCard, isSiteCard, printedMind } from '../types/cards.js';
-import { CardStatus, Race, Skill } from '../types/common.js';
-import { ZERO_EFFECTIVE_STATS } from '../types/state-cards.js';
+import { CardStatus, Race } from '../types/common.js';
 import { Phase } from '../types/state-phases.js';
 import { resolveInstanceId, ownerOf } from '../types/state.js';
 import { resolveDef, getEffectiveSkills, collectCharacterEffects, resolveCheckModifier } from './effects/index.js';
 import { hasPlayFlag } from '../effects/index.js';
-import { extraGeneralInfluence } from '../alignment-rules.js';
-import { makeCombatState, retargetMergedCompanyConstraints, activePlayerState, characterHasCannotUntapConstraint, markPrisonersRescued, cardName, clearPlannedMovement, companyById, deckSearchCancellerFor, classifyCorruptionOutcome, cleanupEmptyCompanies, clonePlayers, defById, discardOrRecyclePlayedEvent, effectiveGeneralInfluence, findById, findCharacterCompany, findEventMaintenanceEffect, riddlingCompanyBonus, gateDeckSearchFetch, getCardEffects, getOnEventEffects, matchesDefinition, nextCompanyId, partitionLeavingAllies, regionAdjacentSwapEligibleSites, removeById, removePrisonerFromHost, rollDiceForPlayer, siteNeverUntapsForOwner, sweepCharacterLeavesCompanyEvents, sweepCompanyMembershipChangedEvents, sweepLeaderLeavesCompanyEvents, toCardInstance, tapCompanyCardsOnItemPlay, updateCharacter, updatePlayer, wrongActionType, findCardEffect, characterHasRequiredRace } from './reducer-utils.js';
+import { removeCharacterFromPlay, discardEventCard, makeCombatState, retargetMergedCompanyConstraints, activePlayerState, characterHasCannotUntapConstraint, markPrisonersRescued, cardName, clearPlannedMovement, companyById, deckSearchCancellerFor, classifyCorruptionOutcome, cleanupEmptyCompanies, clonePlayers, defById, discardOrRecyclePlayedEvent, findById, findCharacterCompany, findEventMaintenanceEffect, gateDeckSearchFetch, getCardEffects, getOnEventEffects, matchesDefinition, nextCompanyId, regionAdjacentSwapEligibleSites, removeById, removePrisonerFromHost, rollDiceForPlayer, siteNeverUntapsForOwner, sweepDepartureEvents, toCardInstance, tapCompanyCardsOnItemPlay, updateCharacter, updatePlayer, wrongActionType, findCardEffect, characterHasRequiredRace, setSiteStatusEverywhere } from './reducer-utils.js';
 import { applyCost } from './cost-evaluator.js';
 import { findCapturingPressGang, capturePressGang } from './press-gang.js';
 import { influenceOverflowAmount, influenceOverflowStep } from './influence-overflow.js';
@@ -64,8 +62,9 @@ import {
 } from './reducer-site.js';
 import { autoResolve, initiateChain } from './chain-reducer.js';
 import { recomputeDerived } from './recompute-derived.js';
+import { releaseFollowersSeparatedByCompanySplit } from './follower-dispersal.js';
 import { availableDI } from './legal-actions/organization.js';
-import { burglaryCheckModifierBonus, eligibleRingCategories, opposedRollStat, eligibleCompanyDiscardItems, itemOrWoundChoiceActions, discardCompanyCharacterCandidates, tapOneCharacterCandidates } from './legal-actions/pending.js';
+import { REVEAL_CHOOSE_ACTION_TYPES, attemptBonus, diceCheckModifierTotal, corruptionCheckModifierScope, eligibleRingCategories, opposedRollStat, eligibleCompanyDiscardItems, itemOrWoundChoiceActions, discardCompanyCharacterCandidates, tapOneCharacterCandidates } from './legal-actions/pending.js';
 import type { RingTestTableEffect, RingTestSearchEffect, TriggeredAction } from '../types/effects.js';
 import { applyMove, type MoveContext } from './reducer-move.js';
 import { autoStoreCharacterCards } from './auto-store.js';
@@ -78,6 +77,8 @@ import { findHuntCandidates, buildHuntCombat } from './hunt.js';
 import { findLongDarkReachCandidates, buildLongDarkReachCombat } from './long-dark-reach.js';
 import { afterAttackPlayTargets, afterAttackCharacterPlayTarget } from './post-attack-play.js';
 import { handlePlayPermanentEvent } from './reducer-events.js';
+import { freshCharacterInPlay } from './state-factories.js';
+import { applyCharacterStatusChange } from './character-status.js';
 
 /**
  * Shared tail of the roll-resolution handlers: mark every unresolved chain
@@ -125,22 +126,19 @@ function resolveChainEntryAndContinue(
  * is included in the discard via `action.possessions`.
  */
 /**
- * Remove a character that failed its corruption check, routing the character
- * card to the given destination pile and dispersing everything it held. The
- * discard and eliminate outcomes share this entire shape (CoE 7.1) — they
- * differ only in where the character card itself lands: the discard pile
- * (roll within 1 of CP) or the out-of-play pile (hard fail / Wizard avatar).
+ * Remove a character that failed its corruption check (CoE 7.1): the
+ * discard and eliminate outcomes differ only in where the character card
+ * itself lands — the discard pile (roll within 1 of CP) or the out-of-play
+ * pile (hard fail / Wizard avatar). Everything it held is dispersed by
+ * {@link removeCharacterFromPlay} — so an ally that returns to hand when its
+ * controller leaves play (Radagast's Black Bird wh-114) does so here too.
  *
- * Mutates `playersAfterRoll` in place (the caller's cloned players array) and
- * the caller-built `newCharacters` map (which may already have transfer-check
- * item removal applied):
- * - the character is deleted from `newCharacters` and every company,
- * - its followers are promoted to general influence,
- * - selected possessions are discarded — hazards among them to the hazard
- *   player's discard pile, the rest to the checking player's,
- * - hazards attached to the character are discarded to their owner's pile,
- *   skipping any that were already discarded as a possession (a corruption
- *   hazard appears in both lists and must land in the pile exactly once).
+ * Mutates `playersAfterRoll` in place (the caller's cloned players array),
+ * applying the caller-built `newCharacters` map first (which may already have
+ * a failed transfer's item pulled back off its new bearer). Possessions listed
+ * in `possessions` that the character no longer bears itself — that pulled
+ * transfer item, or The Precious's named item — are discarded to their
+ * owner's pile alongside it.
  */
 function removeFailedCorruptionCharacter(
   state: GameState,
@@ -152,83 +150,22 @@ function removeFailedCorruptionCharacter(
   possessions: readonly CardInstanceId[],
   destination: 'discard' | 'out-of-play',
 ): void {
-  delete newCharacters[characterId as string];
-
-  const newCompanies = playersAfterRoll[playerIndex].companies.map(c => ({
-    ...c,
-    characters: c.characters.filter(id => id !== characterId),
+  const players = clonePlayers({ ...state, players: playersAfterRoll as [PlayerState, PlayerState] });
+  players[playerIndex] = { ...players[playerIndex], characters: newCharacters };
+  const removed = clonePlayers(removeCharacterFromPlay({ ...state, players }, playerIndex, characterId, {
+    destination,
+    logPrefix: 'corruption-check removal',
   }));
-
-  // Followers lose their controller — revert to general influence with the
-  // mind subtraction deferred to the player's next organization phase (CoE
-  // 2.II.2.2.3): a corruption check resolves mid-turn, not during org, so the
-  // freed follower is not charged to general influence on the spot.
-  freeOrDiscardFollowers(state, newCharacters, char, 'corruption-check-removal');
-
-  // Separate hazards (owned by opponent) from non-hazard possessions
-  const hazardPlayerIndex = playerIndex === 0 ? 1 : 0;
-  const hazardPossessions: CardInstance[] = [];
-  const nonHazardPossessions: CardInstance[] = [];
+  const borne = new Set<string>(characterPossessions(char) as readonly string[]);
   for (const id of possessions) {
-    const hazOwner = ownerOf(id) as string;
-    const defId = resolveInstanceId(state, id)!;
-    if (hazOwner === (playersAfterRoll[hazardPlayerIndex].id as string)) {
-      logDetail(`Discarding hazard ${id as string} to hazard player`);
-      hazardPossessions.push({ instanceId: id, definitionId: defId });
-    } else {
-      nonHazardPossessions.push({ instanceId: id, definitionId: defId });
-    }
+    if (borne.has(id as string)) continue;
+    let ownerIdx = removed.findIndex(p => p.id === ownerOf(id));
+    if (ownerIdx === -1) ownerIdx = playerIndex;
+    logDetail(`corruption-check removal: discarding possession ${id as string} not borne by the character → ${removed[ownerIdx].name}'s discard pile`);
+    removed[ownerIdx] = { ...removed[ownerIdx], discardPile: [...removed[ownerIdx].discardPile, { instanceId: id, definitionId: resolveInstanceId(state, id)! }] };
   }
-  if (hazardPossessions.length > 0) {
-    playersAfterRoll[hazardPlayerIndex] = {
-      ...playersAfterRoll[hazardPlayerIndex],
-      discardPile: [...playersAfterRoll[hazardPlayerIndex].discardPile, ...hazardPossessions],
-    };
-  }
-
-  // Relocate trophies per CoE 3.IV.4 — worth MP → the holder's marshalling-
-  // point pile, otherwise removed from play — regardless of where the failed
-  // character card itself lands, or the creature CardInstance would vanish.
-  const { toKillPile: ccTrophyKill, toOutOfPlay: ccTrophyOop } =
-    partitionLeavingTrophies(state, char, 'corruption-check removal');
-
-  const characterCard: CardInstance = { instanceId: characterId, definitionId: char.definitionId };
-  playersAfterRoll[playerIndex] = destination === 'discard'
-    ? {
-        ...playersAfterRoll[playerIndex],
-        characters: newCharacters,
-        companies: newCompanies,
-        discardPile: [...playersAfterRoll[playerIndex].discardPile, characterCard, ...nonHazardPossessions],
-        killPile: [...playersAfterRoll[playerIndex].killPile, ...ccTrophyKill],
-        outOfPlayPile: [...playersAfterRoll[playerIndex].outOfPlayPile, ...ccTrophyOop],
-      }
-    : {
-        ...playersAfterRoll[playerIndex],
-        characters: newCharacters,
-        companies: newCompanies,
-        outOfPlayPile: [...playersAfterRoll[playerIndex].outOfPlayPile, characterCard, ...ccTrophyOop],
-        discardPile: [...playersAfterRoll[playerIndex].discardPile, ...nonHazardPossessions],
-        killPile: [...playersAfterRoll[playerIndex].killPile, ...ccTrophyKill],
-      };
-
-  // A corruption hazard attached to the character (e.g. Lure of the Senses
-  // tw-60) contributes corruption points, so it is listed in `possessions` *and*
-  // sits in `char.hazards`. It was already routed to its owner's discard pile
-  // above; discarding it again here would put the same instance in the pile
-  // twice, duplicating a card instance in the game state.
-  const alreadyDiscarded = new Set<string>(possessions as readonly string[]);
-  const pastTense = destination === 'discard' ? 'discarded' : 'eliminated';
-  for (const hazard of char.hazards) {
-    if (alreadyDiscarded.has(hazard.instanceId as string)) {
-      logDetail(`Hazard ${hazard.instanceId as string} already discarded as a possession — not discarding it twice`);
-      continue;
-    }
-    logDetail(`Discarding hazard ${hazard.instanceId as string} from ${pastTense} character`);
-    const hazOwner = ownerOf(hazard.instanceId);
-    let hazOwnerIdx = playersAfterRoll.findIndex(p => p.id === hazOwner);
-    if (hazOwnerIdx === -1) hazOwnerIdx = playerIndex === 0 ? 1 : 0;
-    playersAfterRoll[hazOwnerIdx] = { ...playersAfterRoll[hazOwnerIdx], discardPile: [...playersAfterRoll[hazOwnerIdx].discardPile, toCardInstance(hazard)] };
-  }
+  playersAfterRoll[0] = removed[0];
+  playersAfterRoll[1] = removed[1];
 }
 
 /**
@@ -280,11 +217,7 @@ function applyTraitorTrigger(
   for (const t of triggers) {
     const name = cardName(newState, t.card.definitionId, '?');
     logDetail(`corruption-check-failed: discarding "${name}" (${t.card.instanceId as string}) — trigger consumed`);
-    newState = updatePlayer(newState, t.playerIdx, p => ({
-      ...p,
-      cardsInPlay: p.cardsInPlay.filter(c => c.instanceId !== t.card.instanceId),
-      discardPile: [...p.discardPile, toCardInstance(t.card)],
-    }));
+    newState = discardEventCard(newState, t.card.instanceId, t.playerIdx);
   }
 
   const { apply, card } = triggers[0];
@@ -514,46 +447,24 @@ export function applyCorruptionCheckResolution(
   const modStr = modifier !== 0 ? ` ${formatSignedNumber(modifier)}` : '';
   logDetail(`Corruption check for ${charName} (${reason}): rolled ${roll.die1} + ${roll.die2}${modStr} = ${total} vs CP ${cp}`);
 
-  // Consume one-shot check-modifier constraints for this character. Any
-  // constraint kind `check-modifier` with `check === 'corruption'` targeting
-  // this character (or, for a player-scoped constraint, this character's
-  // controller — Nenya tw-291) contributed to the modifier above and is now
-  // cleared. A constraint carrying `autoPass: true` (Ancient Black Axe as-122;
-  // Nenya) instead forces the check to succeed unconditionally, regardless of
-  // the roll. A player-scoped constraint's `when` (if present) is re-checked
-  // here against the checking character's current site, since it narrows
-  // which character's check the constraint actually consumes on.
+  // Consume the one-shot check-modifier constraints for this check: those
+  // targeting this character or, player-scoped, his controller (Nenya
+  // tw-291, whose `when` narrows by the checking character's current site).
+  // They contributed to the modifier above and are now cleared. A constraint
+  // carrying `autoPass: true` (Ancient Black Axe as-122; Nenya) instead
+  // forces the check to succeed unconditionally, regardless of the roll.
   //
   // A `lasting` constraint (Shifter of Hues wh-115) still applies but is never
   // consumed — it stands until its scope sweeps it. Company-targeted
-  // constraints were never consumed here either (they are matched by company,
-  // not by character, in the modifier computation).
-  const playersAfterRoll = clonePlayers(rolledState);
-  let postRollState: GameState = { ...rolledState, players: playersAfterRoll };
-  let autoPass = false;
-  // Player-scoped check-modifier constraints (Nenya tw-291) apply to any
-  // character of the player, gated by the checking character's current site
-  // type via `kind.when`. Computed once, lazily, since most checks have none.
+  // constraints are never consumed here either (they persist for their scope).
   const checkCompany = findCharacterCompany(player.companies, characterId);
-  const checkSiteDef = checkCompany?.currentSite ? defById(state, checkCompany.currentSite.definitionId) : undefined;
-  const checkSiteCtx = { target: { siteType: (checkSiteDef as { siteType?: string } | undefined)?.siteType } } as Record<string, unknown>;
-  for (const constraint of state.activeConstraints) {
-    if (constraint.kind.type !== 'check-modifier' || constraint.kind.check !== 'corruption') continue;
-    const isOwnCharacterConstraint = constraint.target.kind === 'character' && constraint.target.characterId === characterId;
-    const isPlayerConstraint = constraint.target.kind === 'player' && constraint.target.playerId === player.id;
-    if (!isOwnCharacterConstraint && !isPlayerConstraint) continue;
-    if (isPlayerConstraint && constraint.kind.when && !matchesCondition(constraint.kind.when, checkSiteCtx)) {
-      logDetail(`Player-scoped check-modifier constraint ${constraint.id} does not apply to ${charName} (site condition not met)`);
-      continue;
-    }
-    if (constraint.kind.autoPass) autoPass = true;
-    if (constraint.kind.lasting) {
-      logDetail(`Lasting check-modifier constraint ${constraint.id} (corruption ${formatSignedNumber(constraint.kind.value)}) applied, not consumed`);
-      continue;
-    }
-    logDetail(`Consuming one-shot check-modifier constraint ${constraint.id} (corruption ${formatSignedNumber(constraint.kind.value)}${constraint.kind.autoPass ? ', auto-pass' : ''})`);
-    postRollState = removeConstraint(postRollState, constraint.id);
-  }
+  const consumed = matchingCheckModifiers(state, 'corruption', {
+    ...corruptionCheckModifierScope(state, player, characterId),
+    companyId: undefined,
+  });
+  const autoPass = consumed.some(c => c.kind.autoPass);
+  const playersAfterRoll = clonePlayers(rolledState);
+  let postRollState = consumeOneShotCheckModifiers({ ...rolledState, players: playersAfterRoll }, consumed);
 
   // Classify against the controlling player's alignment (CoE 7.1 / 7.1.F1): a
   // minion character or the Fallen-wizard avatar *taps and succeeds* on a roll
@@ -909,17 +820,10 @@ export function applyCorruptionCheckResolution(
 
     // A Malady Without Healing (le-159): a hero target eliminated by this
     // corruption check credits the caster the hero's kill marshalling points.
-    const awardKillMpTo = top.kind.awardKillMpTo;
-    if (awardKillMpTo && charDef && isCharacterCard(charDef) && charDef.cardType === 'hero-character') {
-      const casterIdx = playersAfterRoll.findIndex(p => p.id === awardKillMpTo);
-      if (casterIdx >= 0) {
-        const killMp = charDef.marshallingPoints ?? 0;
-        playersAfterRoll[casterIdx] = {
-          ...playersAfterRoll[casterIdx],
-          bonusKillMarshallingPoints: (playersAfterRoll[casterIdx].bonusKillMarshallingPoints ?? 0) + killMp,
-        };
-        logDetail(`le-159: hero ${charName} eliminated by corruption check — awarding ${killMp} kill MP to ${awardKillMpTo as string}`);
-      }
+    if (top.kind.awardKillMpTo) {
+      const awarded = awardHeroEliminationKillMp({ ...state, players: playersAfterRoll }, charDef, top.kind.awardKillMpTo, 'corruption check');
+      playersAfterRoll[0] = awarded.players[0];
+      playersAfterRoll[1] = awarded.players[1];
     }
   }
 
@@ -930,10 +834,12 @@ export function applyCorruptionCheckResolution(
   if (elimHost) cleanedState = consumeEliminateInsteadOfDiscardHost(cleanedState, elimHost);
   // The failed character just left its company (discarded or eliminated) — sweep
   // any company-bound permanent event (e.g. Fellowship tw-240) that must be
-  // discarded when company membership changes (CoE — card text).
+  // discarded when company membership changes (CoE — card text), and — when
+  // the failed character was a leader — any "discard when a leader leaves the
+  // company" event (Orders from Lugbúrz as-94).
   if (traitorCompanyId) {
-    cleanedState = sweepCompanyMembershipChangedEvents(cleanedState, [traitorCompanyId]);
-    cleanedState = sweepCharacterLeavesCompanyEvents(cleanedState, [traitorCompanyId]);
+    const failedIsLeader = !!(charDef && isCharacterCard(charDef) && (charDef.keywords ?? []).includes('leader'));
+    cleanedState = sweepDepartureEvents(cleanedState, [traitorCompanyId], { leaderLeft: failedIsLeader });
   }
 
   const failedState = dequeueResolution(cleanedState, top.id);
@@ -1426,7 +1332,9 @@ function applyDiceCheckBranch(
   // race/status so e.g. a "tap if untapped" branch leaves wounded/inverted
   // characters untouched (body-check). Skipped when the branch has no `when`.
   if (branch.when && ctx.targetCharacterId) {
-    const tChar = state.players[ctx.rollerIndex]?.characters[ctx.targetCharacterId];
+    // The target may belong to either player — not necessarily the roller.
+    const targetId = ctx.targetCharacterId;
+    const tChar = state.players.find(p => (targetId as string) in p.characters)?.characters[targetId];
     const tDef = tChar ? defById(state, tChar.definitionId) : undefined;
     const guardCtx = {
       target: {
@@ -1510,28 +1418,16 @@ function applyDiceCheckBranch(
     // A Malady Without Healing (le-159): a hero eliminated by the standalone
     // body check credits the caster the hero's kill marshalling points.
     if (branch.awardKillMpTo) {
-      const elimDef = defById(state, charInPlay.definitionId);
-      const awardTo = branch.awardKillMpTo;
-      if (elimDef && isCharacterCard(elimDef) && elimDef.cardType === 'hero-character') {
-        const casterIdx = afterElim.players.findIndex(p => p.id === awardTo);
-        if (casterIdx >= 0) {
-          const killMp = elimDef.marshallingPoints ?? 0;
-          afterElim = updatePlayer(afterElim, casterIdx, p => ({
-            ...p,
-            bonusKillMarshallingPoints: (p.bonusKillMarshallingPoints ?? 0) + killMp,
-          }));
-          logDetail(`le-159: hero ${elimDef.name} eliminated by body check — awarding ${killMp} kill MP to ${awardTo as string}`);
-        }
-      }
+      afterElim = awardHeroEliminationKillMp(afterElim, defById(state, charInPlay.definitionId), branch.awardKillMpTo, 'body check');
     }
     return { state: afterElim };
   }
   if (branch.type === 'set-character-status') {
+    // Written to the character's owner, not the roller; untap/tap follow the
+    // shared status rules (Worn and Famished td-89's untap roll respects
+    // untap locks; a body check taps only an untapped character).
     if (!ctx.targetCharacterId || !branch.status) return { state };
-    const statusEnum = branch.status === 'untapped' ? CardStatus.Untapped
-      : branch.status === 'tapped' ? CardStatus.Tapped : CardStatus.Inverted;
-    const targetCharacterId = ctx.targetCharacterId;
-    return { state: updatePlayer(state, ctx.rollerIndex, p => updateCharacter(p, targetCharacterId, c => ({ ...c, status: statusEnum }))) };
+    return { state: applyCharacterStatusChange(state, ctx.targetCharacterId, branch.status, { label: 'dice-check set-character-status' }) };
   }
   if (branch.type === 'counter-cancel-attack') {
     // Black Vapour (ba-14) onPass: negate the targeted cancel entry so the
@@ -1628,6 +1524,37 @@ function applyDiceCheckBranch(
     logDetail('wound-or-eliminate: no target character/instance in context — no-op');
     return { state };
   }
+  if (branch.type === 'reduce-hazard-limit') {
+    // Flatter a Foe (td-116): a passed flattery roll lowers the company's
+    // hazard limit snapshot — only meaningful during the M/H phase.
+    if (state.phaseState.phase !== Phase.MovementHazard) return { state };
+    const current = state.phaseState.hazardLimitAtReveal;
+    const reduced = Math.max(0, current - branch.amount);
+    logDetail(`reduce-hazard-limit: hazard limit reduced from ${current} to ${reduced}`);
+    return { state: { ...state, phaseState: { ...state.phaseState, hazardLimitAtReveal: reduced } } };
+  }
+  if (branch.type === 'skip-automatic-attacks' || branch.type === 'face-automatic-attacks-alone') {
+    // Burglary (td-103): the roll decides how the company's automatic-attacks
+    // are met — skipped (plus an item unlock for the burglar) or faced alone.
+    if (state.phaseState.phase !== Phase.Site || !ctx.targetCharacterId) {
+      logDetail(`${branch.type}: not in the site phase / no target character — no-op`);
+      return { state };
+    }
+    const flags = branch.type === 'face-automatic-attacks-alone'
+      ? { soloAutoAttackCharacterId: ctx.targetCharacterId }
+      : { autoAttacksSkipped: true, ...(branch.unlockItemPlay ? { burglaryItemUnlock: ctx.targetCharacterId } : {}) };
+    logDetail(`${branch.type}: ${JSON.stringify(flags)}`);
+    return { state: { ...state, phaseState: { ...state.phaseState, ...flags } } };
+  }
+  if (branch.type === 'split-to-site-of-origin') {
+    // Seized by Terror (dm-57/dm-88): a failed mind roll splits the target
+    // off into a new company at the moving company's site of origin.
+    if (!ctx.targetCharacterId) return { state };
+    const targetId = ctx.targetCharacterId;
+    const ownerIndex = state.players.findIndex(p => !!p.characters[targetId]);
+    if (ownerIndex === -1) return { state };
+    return { state: splitCharacterToOrigin(state, ownerIndex, targetId, branch.originSiteInstanceId, ctx.source, branch.sourceDefinitionId) };
+  }
   if (branch.type === 'lock-company-movement') {
     // Siege (tw-87): the end-of-organization-phase roll failed, so "the company
     // may not move this turn" — drop any destination it declared earlier in the
@@ -1701,21 +1628,13 @@ function applyDiceCheckBranch(
     const siteName = defById(state, siteInstance.definitionId)?.name ?? '?';
     // No Strangers at this Time (as-51): a bound `site-lock` reads "this site
     // … never untaps for you" — an absolute lock that even a passed
-    // roll-untap-site roll (Fireworks dm-130) must not override.
+    // untap-target roll (Fireworks dm-130) must not override.
     if (siteNeverUntapsForOwner(state, siteInstance.definitionId, owner.id)) {
       logDetail(`untap-site: ${siteName} carries a site-lock (never untaps for ${owner.id as string}) — roll passed but site stays tapped`);
       return { state };
     }
-    logDetail(`untap-site: untapping site ${siteName} for company ${company.id as string}`);
-    return {
-      state: updatePlayer(state, ownerIndex, p => ({
-        ...p,
-        companies: p.companies.map(c =>
-          c.id === company.id
-            ? { ...c, currentSite: { ...siteInstance, status: CardStatus.Untapped } }
-            : c),
-      })),
-    };
+    logDetail(`untap-site: untapping site ${siteName} for company ${company.id as string} (and every company sharing it)`);
+    return { state: setSiteStatusEverywhere(state, siteInstance.instanceId, CardStatus.Untapped) };
   }
   if (branch.type === 'site-entry-attack') {
     // Doubled Vigilance (dm-51): the entry roll failed, so the company facing
@@ -1792,7 +1711,13 @@ export function applyDiceCheckResolution(
   action: GameAction,
   top: PendingResolution,
 ): ReducerResult | null {
-  const g = guardResolution(state, action, top, 'resolve-dice-check', 'dice-check');
+  if (top.kind.type !== 'dice-check') return null;
+  // Reactive window (Fast Asleep td-115): a short-event play falls through to
+  // the per-phase reducer, leaving the roll queued — the next legal-action
+  // cycle re-emits the roll with any freshly-added check-modifier included.
+  if (top.kind.reactiveWindow && action.type === 'play-short-event') return null;
+  const rollAction = top.kind.rollAction ?? 'resolve-dice-check';
+  const g = guardResolution(state, action, top, rollAction, 'dice-check');
   if (!g.ok) return g.result;
   const { kind } = g;
   const rollerIndex = getPlayerIndex(state, kind.roller ?? top.actor);
@@ -1813,20 +1738,7 @@ export function applyDiceCheckResolution(
   }
 
   const rolled = rollDiceForPlayer(state, rollerIndex, kind.label);
-  let mod = 0;
-  for (const m of kind.modifiers) {
-    if (m.kind === 'constant') {
-      mod += m.value;
-    } else {
-      const pi = getPlayerIndex(state, m.player);
-      // Rules 1.55/1.56 (CoE 1.12.R1 / 1.12.B1): a Ringwraith or Balrog player's
-      // unused general influence for this kind of check — Muster Disperses
-      // tw-67, Call of Home — includes their flat +5 that "cannot be used to
-      // control characters ... added on top of available general influence".
-      mod += effectiveGeneralInfluence(state, m.player) - state.players[pi].generalInfluenceUsed
-        + extraGeneralInfluence(state.players[pi].alignment);
-    }
-  }
+  const mod = diceCheckModifierTotal(state, kind.modifiers);
   const total = rolled.total + mod;
   const rawFail = kind.alwaysFailRolls?.includes(rolled.total) ?? false;
   // Matched totals take a dedicated branch instead of pass/fail — the
@@ -1837,7 +1749,10 @@ export function applyDiceCheckResolution(
   const passed = !rawFail && !matched && (kind.comparison === 'gt' ? total > kind.threshold : total >= kind.threshold);
   logDetail(`${kind.label}: rolled ${rolled.total}${mod ? ` ${mod >= 0 ? '+' : ''}${mod}` : ''} = ${total} ${kind.comparison === 'gt' ? '>' : '>='} ${kind.threshold}${rawFail ? ` (raw roll ${rolled.total} always fails)` : ''} → ${matched ? `MATCH (${kind.matchOutcome!.values.join(',')})` : passed ? 'PASS' : 'FAIL'}`);
 
-  let post = dequeueResolution(rolled.state, top.id);
+  // Remove the one-shot check-modifier constraints summed into this roll.
+  const consumed = kind.modifiers.flatMap(m => (m.kind === 'check-modifier-constraints' && m.consume
+    ? matchingCheckModifiers(state, m.check, { characterId: m.character }) : []));
+  let post = consumeOneShotCheckModifiers(dequeueResolution(rolled.state, top.id), consumed);
   const branch = matched ? kind.matchOutcome!.action : passed ? kind.onPass : kind.onFail;
   if (branch) {
     const r = applyDiceCheckBranch(post, branch, {
@@ -2077,163 +1992,6 @@ export function applyRemoveCorruptionOfferResolution(
 }
 
 /**
- * Resolve a queued `flattery-attempt` resolution (Flatter a Foe, td-116).
- * The defending player rolls 2d6; total = roll + unusedDI + diplomatBonus (if
- * the character has the diplomat skill). Success if total > threshold: cancel
- * the current attack and decrease the company's hazard limit by
- * `hazardLimitReduction`.
- */
-export function applyFlateryAttemptResolution(
-  state: GameState,
-  action: GameAction,
-  top: PendingResolution,
-): ReducerResult | null {
-  const g = guardResolution(state, action, top, 'flattery-attempt', 'flattery-attempt');
-  if (!g.ok) return g.result;
-  const { actorIndex, player, kind } = g;
-  const { characterInstanceId, creatureRace, threshold, diplomatBonus, hazardLimitReduction } = kind;
-
-  const charInPlay = player.characters[characterInstanceId];
-  if (!charInPlay) {
-    // The character left play before the roll (e.g. eliminated by a chain
-    // response) — the attempt fails without a roll and the chain resumes.
-    logDetail(`Flattery attempt: character no longer in play — the attempt fails, combat continues`);
-    const fizzled = dequeueResolution(state, top.id);
-    return resolveChainEntryAndContinue(fizzled, e => e.card?.instanceId === top.source, []);
-  }
-
-  const charDef = defById(state, charInPlay.definitionId);
-  const charName = isCharacterCard(charDef) ? charDef.name : String(characterInstanceId);
-  const isDiplomat = isCharacterCard(charDef) && charDef.skills.includes(Skill.Diplomat);
-  const bonus = isDiplomat ? diplomatBonus : 0;
-  const unusedDI = availableDI(state, characterInstanceId, player);
-
-  const { roll, rollEffect, state: rolledState } = rollDiceForPlayer(state, actorIndex, `Flattery attempt: ${charName} vs ${creatureRace}`);
-  const total = roll.die1 + roll.die2 + unusedDI + bonus;
-  const success = total > threshold;
-
-  logDetail(`Flattery attempt by ${charName} vs "${creatureRace}": rolled ${roll.die1}+${roll.die2} + DI ${unusedDI}${isDiplomat ? ` + diplomat ${bonus}` : ''} = ${total} vs threshold ${threshold} → ${success ? 'SUCCESS' : 'FAILURE'}`);
-
-  let postRoll = dequeueResolution(rolledState, top.id);
-
-  if (success) {
-    logDetail(`Flattery attempt succeeded: cancelling attack and reducing hazard limit by ${hazardLimitReduction}`);
-    postRoll = resolveCancelAttackEntry(postRoll);
-
-    // Decrease hazard limit snapshot if in the M/H phase
-    if (postRoll.phaseState.phase === Phase.MovementHazard) {
-      const mh = postRoll.phaseState;
-      const current = mh.hazardLimitAtReveal;
-      postRoll = {
-        ...postRoll,
-        phaseState: {
-          ...mh,
-          hazardLimitAtReveal: Math.max(0, current - hazardLimitReduction),
-        },
-      };
-      logDetail(`Flattery attempt: hazard limit reduced from ${current} to ${postRoll.phaseState.phase === Phase.MovementHazard ? (postRoll.phaseState).hazardLimitAtReveal : '?'}`);
-    }
-  } else {
-    logDetail(`Flattery attempt failed: combat continues`);
-  }
-
-  // The flattery-attempt resolution paused the chain (needsInput) without
-  // marking the originating Flatter a Foe entry resolved — mirror the
-  // dice-check `continuation: { kind: 'chain-entry' }` path so the chain
-  // actually resumes instead of being left stuck in 'resolving' mode with
-  // no legal actions for either player.
-  return resolveChainEntryAndContinue(postRoll, e => e.card?.instanceId === top.source, [rollEffect]);
-}
-
-/**
- * Resolve a queued `burglary-attempt` resolution (Burglary, td-103). The
- * player rolls 2d6; total = roll + `scoutBonus` if the character has the
- * Scout skill + `hobbitBonus` if he is a Hobbit. Success (total > threshold)
- * skips the company's automatic-attacks entirely for this site-phase slot
- * (`SitePhaseState.autoAttacksSkipped`) and unlocks an item play with the
- * character (`SitePhaseState.burglaryItemUnlock`). Failure marks the
- * character as the sole defender of the company's automatic-attacks
- * (`SitePhaseState.soloAutoAttackCharacterId`) — threaded into every
- * automatic-attack `CombatState` built for this slot as
- * `soloDefenderInstanceId`.
- */
-export function applyBurglaryAttemptResolution(
-  state: GameState,
-  action: GameAction,
-  top: PendingResolution,
-): ReducerResult | null {
-  // Reactive short-event plays (Fast Asleep td-115: "+3 to one burglary
-  // attempt") are legal while this roll awaits resolution — fall through to
-  // the per-phase `play-short-event` handler, leaving the roll queued (the
-  // riddling-attempt carve-out, verbatim).
-  if (action.type === 'play-short-event') return null;
-  const g = guardResolution(state, action, top, 'burglary-attempt', 'burglary-attempt');
-  if (!g.ok) return g.result;
-  const { actorIndex, player, kind } = g;
-  const { characterInstanceId, threshold, scoutBonus, hobbitBonus } = kind;
-
-  const charInPlay = player.characters[characterInstanceId];
-  if (!charInPlay) {
-    // The character left play before the roll — the attempt fizzles: no
-    // auto-attack skip, no solo-defender mark, automatic-attacks proceed
-    // normally.
-    logDetail(`Burglary attempt: character no longer in play — the attempt fails with no further effect`);
-    return { state: dequeueResolution(state, top.id) };
-  }
-  const charDef = defById(state, charInPlay.definitionId);
-  const charName = isCharacterCard(charDef) ? charDef.name : String(characterInstanceId);
-  const isScout = isCharacterCard(charDef) && charDef.skills.includes(Skill.Scout);
-  const isHobbit = isCharacterCard(charDef) && charDef.race === Race.Hobbit;
-  const checkModifierBonus = burglaryCheckModifierBonus(state, characterInstanceId);
-  const bonus = (isScout ? scoutBonus : 0) + (isHobbit ? hobbitBonus : 0) + checkModifierBonus;
-
-  const { roll, rollEffect, state: rolledState } = rollDiceForPlayer(state, actorIndex, `Burglary attempt: ${charName}`);
-  const total = roll.die1 + roll.die2 + bonus;
-  const success = total > threshold;
-
-  logDetail(`Burglary attempt by ${charName}: rolled ${roll.die1}+${roll.die2}${isScout ? ` +${scoutBonus} scout` : ''}${isHobbit ? ` +${hobbitBonus} hobbit` : ''} + check-modifier ${checkModifierBonus} = ${total} vs threshold ${threshold} → ${success ? 'SUCCESS' : 'FAILURE'}`);
-
-  let postRoll = dequeueResolution(rolledState, top.id);
-
-  // Consume the one-shot burglary check-modifier constraints summed above.
-  for (const constraint of state.activeConstraints) {
-    if (constraint.kind.type === 'check-modifier'
-        && constraint.kind.check === 'burglary'
-        && constraint.target.kind === 'character'
-        && constraint.target.characterId === characterInstanceId) {
-      logDetail(`Consuming one-shot check-modifier constraint ${constraint.id} (burglary ${formatSignedNumber(constraint.kind.value)})`);
-      postRoll = removeConstraint(postRoll, constraint.id);
-    }
-  }
-
-  if (postRoll.phaseState.phase !== Phase.Site) {
-    logDetail('Burglary attempt resolved outside the site phase — no-op beyond the roll');
-    return { state: postRoll, effects: [rollEffect] };
-  }
-  const siteState = postRoll.phaseState;
-
-  if (success) {
-    logDetail(`Burglary attempt succeeded: automatic-attacks skipped; an item may be played with ${charName}`);
-    return {
-      state: {
-        ...postRoll,
-        phaseState: { ...siteState, autoAttacksSkipped: true, burglaryItemUnlock: characterInstanceId },
-      },
-      effects: [rollEffect],
-    };
-  }
-
-  logDetail(`Burglary attempt failed: ${charName} must face all automatic-attacks alone`);
-  return {
-    state: {
-      ...postRoll,
-      phaseState: { ...siteState, soloAutoAttackCharacterId: characterInstanceId },
-    },
-    effects: [rollEffect],
-  };
-}
-
-/**
  * Resolve a queued `riddling-attempt` resolution (Riddling Talk, td-148).
  * The defending player rolls 2d6; total = roll + sageBonus per Sage in the
  * company + hobbitBonus per Hobbit in the company. Success if total >
@@ -2256,7 +2014,7 @@ export function applyRiddlingAttemptResolution(
   const g = guardResolution(state, action, top, 'riddling-attempt', 'riddling-attempt');
   if (!g.ok) return g.result;
   const { actorIndex, player, kind } = g;
-  const { characterInstanceId, creatureRace, threshold, sageBonus, hobbitBonus, hazardLimitReduction } = kind;
+  const { characterInstanceId, creatureRace, threshold, hazardLimitReduction } = kind;
 
   const charInPlay = player.characters[characterInstanceId];
   if (!charInPlay) {
@@ -2269,39 +2027,18 @@ export function applyRiddlingAttemptResolution(
   const charDef = defById(state, charInPlay.definitionId);
   const charName = isCharacterCard(charDef) ? charDef.name : String(characterInstanceId);
 
-  const { sages, hobbits, bonus } = riddlingCompanyBonus(state, player, characterInstanceId, sageBonus, hobbitBonus);
-
-  // One-shot `check-modifier` constraints keyed to `riddling` and targeting
-  // this character (Wit td-168: "Modify one riddling roll by +3") — summed
-  // into the roll and consumed below, mirroring the corruption-check path.
-  let checkModifierBonus = 0;
-  for (const constraint of state.activeConstraints) {
-    if (constraint.kind.type === 'check-modifier'
-        && constraint.kind.check === 'riddling'
-        && constraint.target.kind === 'character'
-        && constraint.target.characterId === characterInstanceId) {
-      checkModifierBonus += constraint.kind.value;
-    }
-  }
+  // The company bonus plus one-shot `check-modifier` constraints keyed to
+  // `riddling` on this character (Wit td-168: "Modify one riddling roll by
+  // +3") — summed into the roll and consumed below.
+  const { bonus, breakdown, checkModifiers } = attemptBonus(state, player, kind);
 
   const { roll, rollEffect, state: rolledState } = rollDiceForPlayer(state, actorIndex, `Riddling attempt: ${charName} vs ${creatureRace}`);
-  const total = roll.die1 + roll.die2 + bonus + checkModifierBonus;
+  const total = roll.die1 + roll.die2 + bonus;
   const success = total > threshold;
 
-  logDetail(`Riddling attempt by ${charName} vs "${creatureRace}": rolled ${roll.die1}+${roll.die2} + ${sages} sage(s) x${sageBonus} + ${hobbits} hobbit(s) x${hobbitBonus} + check-modifier ${checkModifierBonus} = ${total} vs threshold ${threshold} → ${success ? 'SUCCESS' : 'FAILURE'}`);
+  logDetail(`Riddling attempt by ${charName} vs "${creatureRace}": rolled ${roll.die1}+${roll.die2} + ${breakdown} = ${total} vs threshold ${threshold} → ${success ? 'SUCCESS' : 'FAILURE'}`);
 
-  let postRoll = dequeueResolution(rolledState, top.id);
-
-  // Consume the one-shot check-modifier constraints that contributed above.
-  for (const constraint of state.activeConstraints) {
-    if (constraint.kind.type === 'check-modifier'
-        && constraint.kind.check === 'riddling'
-        && constraint.target.kind === 'character'
-        && constraint.target.characterId === characterInstanceId) {
-      logDetail(`Consuming one-shot check-modifier constraint ${constraint.id} (riddling ${formatSignedNumber(constraint.kind.value)})`);
-      postRoll = removeConstraint(postRoll, constraint.id);
-    }
-  }
+  let postRoll = consumeOneShotCheckModifiers(dequeueResolution(rolledState, top.id), checkModifiers);
 
   if (success) {
     logDetail(`Riddling attempt succeeded: player may now name a card to guess`);
@@ -2314,7 +2051,7 @@ export function applyRiddlingAttemptResolution(
         hazardLimitReduction,
       },
     });
-    return { state: postRoll };
+    return { state: postRoll, effects: [rollEffect] };
   }
 
   logDetail(`Riddling attempt failed: combat continues`);
@@ -2495,10 +2232,11 @@ export function applyGoodwillAttemptResolution(
 }
 
 /**
- * Return a character to the player's hand, discarding all attached cards.
- * Items, allies, and hazards are discarded to their respective owners'
- * discard piles (unless `itemsToHand` redirects items — see below). Followers
- * fall to GI if room, otherwise are discarded.
+ * Return a character to the player's hand, dispersing everything it held via
+ * {@link removeCharacterFromPlay}: items, allies and hazards go to their
+ * owners' discard piles (unless `itemsToHand` redirects items — see below —
+ * or an ally returns to hand with its controller, wh-114); followers revert
+ * to general influence.
  *
  * Three callers: the `return-character-to-hand` dice-check branch (Call of
  * Home and friends), the CoE 3.47 influence overflow (a character brought
@@ -2527,87 +2265,23 @@ export function returnCharacterToHand(
     return state;
   }
 
-  const newPlayers = clonePlayers(state);
-  const player = newPlayers[playerIndex];
-  const opponentIndex = playerIndex === 0 ? 1 : 0;
-  const opponent = newPlayers[opponentIndex];
-  const newDiscard = [...player.discardPile];
-  const newOpponentDiscard = [...opponent.discardPile];
-  const itemsToOwnerHand: import('../index.js').CardInstance[] = [];
-
-  // Items return to the owner's hand alongside the character when itemsToHand
-  // is set (Unhappy Blows as-42); otherwise discarded as usual.
-  for (const item of charInPlay.items) {
-    if (itemsToHand) {
-      itemsToOwnerHand.push(toCardInstance(item));
-      logDetail(`return-character-to-hand: returning item ${item.definitionId as string} to hand with the character`);
-    } else {
-      newDiscard.push(toCardInstance(item));
-      logDetail(`return-character-to-hand: discarding item ${item.definitionId as string} from returned character`);
-    }
-  }
-
-  // Discard allies
-  for (const ally of charInPlay.allies) {
-    newDiscard.push(toCardInstance(ally));
-    logDetail(`return-character-to-hand: discarding ally ${ally.definitionId as string} from returned character`);
-  }
-
-  // Discard hazards (back to hazard player = opponent)
-  for (const hazard of charInPlay.hazards) {
-    newOpponentDiscard.push(toCardInstance(hazard));
-    logDetail(`return-character-to-hand: discarding hazard ${hazard.definitionId as string} from returned character`);
-  }
-
-  // Handle followers — revert to general influence, deferred (CoE 2.II.2.2.3)
-  const newCharacters = { ...player.characters };
-  freeOrDiscardFollowers(state, newCharacters, charInPlay, 'return-character-to-hand');
-
-  // A trophy cannot return to hand with its bearer (CoE 3.IV.1 — a trophy
-  // "cannot be transferred"); it is discarded per CoE 3.IV.4 — worth MP → the
-  // holder's marshalling-point pile, otherwise removed from play — or the
-  // creature CardInstance would vanish with the returned character.
-  const { toKillPile: retTrophyKill, toOutOfPlay: retTrophyOop } =
-    partitionLeavingTrophies(state, charInPlay, 'return-character-to-hand');
-
-  // Remove the target character from characters map
-  delete newCharacters[characterId];
-
+  const player = state.players[playerIndex];
   const affectedCompanies = player.companies
     .filter(c => c.characters.includes(characterId))
     .map(c => c.id);
-
-  // Remove from companies
-  const newCompanies = player.companies.map(company => {
-    if (!company.characters.includes(characterId)) return company;
-    return { ...company, characters: company.characters.filter(id => id !== characterId) };
-  });
-
-  // Add character card to hand
-  const newHand = [...player.hand, toCardInstance(charInPlay), ...itemsToOwnerHand];
-
-  newPlayers[playerIndex] = {
-    ...player,
-    characters: newCharacters,
-    companies: newCompanies,
-    hand: newHand,
-    discardPile: newDiscard,
-    killPile: [...player.killPile, ...retTrophyKill],
-    outOfPlayPile: [...player.outOfPlayPile, ...retTrophyOop],
-  };
-  newPlayers[opponentIndex] = { ...opponent, discardPile: newOpponentDiscard };
-
   const removedDef = defById(state, charInPlay.definitionId);
   const removedIsLeader = !!(removedDef && isCharacterCard(removedDef) && (removedDef.keywords ?? []).includes('leader'));
 
-  let result: GameState = { ...state, players: newPlayers };
+  // A trophy cannot return to hand with its bearer (CoE 3.IV.1 — a trophy
+  // "cannot be transferred"); removeCharacterFromPlay disperses it per CoE
+  // 3.IV.4 along with the rest of the character's cards.
+  let result = removeCharacterFromPlay(state, playerIndex, characterId, {
+    destination: 'hand',
+    items: itemsToHand ? 'hand' : 'discard',
+    logPrefix: 'return-character-to-hand',
+  });
   result = cleanupEmptyCompanies(result);
-  result = sweepCompanyMembershipChangedEvents(result, affectedCompanies);
-  result = sweepCharacterLeavesCompanyEvents(result, affectedCompanies);
-  if (removedIsLeader) {
-    logDetail(`return-character-to-hand: removed character is a Leader — sweeping leader-leaves-company events`);
-    result = sweepLeaderLeavesCompanyEvents(result, affectedCompanies);
-  }
+  result = sweepDepartureEvents(result, affectedCompanies, { leaderLeft: removedIsLeader });
 
   // Pilfer Anything Unwatched (as-33): "one item may be transferred to another
   // character in the same company." The character's items were just discarded;
@@ -2684,81 +2358,39 @@ function discardCharacter(
     : null;
   if (elimHost) destination = 'out-of-play';
 
-  const newPlayers = clonePlayers(state);
-  const player = newPlayers[playerIndex];
-  const opponentIndex = playerIndex === 0 ? 1 : 0;
-  const opponent = newPlayers[opponentIndex];
-  const newDiscard = [...player.discardPile];
-  const newHand = [...player.hand];
-  const newOpponentDiscard = [...opponent.discardPile];
-
-  for (const item of charInPlay.items) {
-    newDiscard.push(toCardInstance(item));
-  }
-  // An ally that "may return to hand … if its controlling character leaves
-  // active play" (Radagast's Black Bird wh-114) goes to its owner's hand
-  // instead of the discard pile.
-  {
-    const { toHand, toDiscard } = partitionLeavingAllies(state, charInPlay.allies);
-    newHand.push(...toHand);
-    newDiscard.push(...toDiscard);
-  }
-  for (const hazard of charInPlay.hazards) {
-    newOpponentDiscard.push(toCardInstance(hazard));
-  }
-
-  const newCharacters = { ...player.characters };
-  freeOrDiscardFollowers(state, newCharacters, charInPlay, 'discard-character');
-
-  // Relocate trophies per CoE 3.IV.4 — worth MP → the holder's marshalling-
-  // point pile, otherwise removed from play — or the creature CardInstance
-  // would vanish with the deleted character.
-  const { toKillPile: trophiesToKillPile, toOutOfPlay: trophiesToOutOfPlay } =
-    partitionLeavingTrophies(state, charInPlay, 'discard-character');
-
-  const affectedCompanies = player.companies
+  const affectedCompanies = state.players[playerIndex].companies
     .filter(c => c.characters.includes(characterId))
     .map(c => c.id);
-
-  delete newCharacters[characterId];
-  const newCompanies = player.companies.map(company => {
-    if (!company.characters.includes(characterId)) return company;
-    return { ...company, characters: company.characters.filter(id => id !== characterId) };
-  });
-
-  // The character card itself: discarded (default) or eliminated to the owner's
-  // out-of-play pile. Its possessions were already pushed to newDiscard above.
-  const newOutOfPlay = destination === 'out-of-play'
-    ? [...player.outOfPlayPile, ...trophiesToOutOfPlay, toCardInstance(charInPlay)]
-    : [...player.outOfPlayPile, ...trophiesToOutOfPlay];
-  if (destination === 'discard') {
-    newDiscard.push(toCardInstance(charInPlay));
-  }
-
-  newPlayers[playerIndex] = {
-    ...player,
-    characters: newCharacters,
-    companies: newCompanies,
-    hand: newHand,
-    discardPile: newDiscard,
-    outOfPlayPile: newOutOfPlay,
-    killPile: [...player.killPile, ...trophiesToKillPile],
-  };
-  newPlayers[opponentIndex] = { ...opponent, discardPile: newOpponentDiscard };
-
   const removedDef = defById(state, charInPlay.definitionId);
   const removedIsLeader = !!(removedDef && isCharacterCard(removedDef) && (removedDef.keywords ?? []).includes('leader'));
 
-  let result: GameState = { ...state, players: newPlayers };
+  let result = removeCharacterFromPlay(state, playerIndex, characterId, { destination, logPrefix: 'discard-character' });
   if (elimHost) result = consumeEliminateInsteadOfDiscardHost(result, elimHost);
   result = cleanupEmptyCompanies(result);
-  result = sweepCompanyMembershipChangedEvents(result, affectedCompanies);
-  result = sweepCharacterLeavesCompanyEvents(result, affectedCompanies);
-  if (removedIsLeader) {
-    logDetail(`discardCharacter: removed character is a Leader — sweeping leader-leaves-company events`);
-    result = sweepLeaderLeavesCompanyEvents(result, affectedCompanies);
-  }
-  return result;
+  return sweepDepartureEvents(result, affectedCompanies, { leaderLeft: removedIsLeader });
+}
+
+/**
+ * A Malady Without Healing (le-159): when its hero target is eliminated —
+ * by the corruption check or by the standalone body check that follows a
+ * passed one — the caster `awardTo` receives the hero's marshalling points as
+ * kill marshalling points. A no-op for a non-hero (or unknown) character.
+ */
+function awardHeroEliminationKillMp(
+  state: GameState,
+  charDef: CardDefinition | undefined,
+  awardTo: PlayerId,
+  cause: string,
+): GameState {
+  if (!charDef || !isCharacterCard(charDef) || charDef.cardType !== 'hero-character') return state;
+  const casterIdx = state.players.findIndex(p => p.id === awardTo);
+  if (casterIdx < 0) return state;
+  const killMp = charDef.marshallingPoints ?? 0;
+  logDetail(`le-159: hero ${charDef.name} eliminated by ${cause} — awarding ${killMp} kill MP to ${awardTo as string}`);
+  return updatePlayer(state, casterIdx, p => ({
+    ...p,
+    bonusKillMarshallingPoints: (p.bonusKillMarshallingPoints ?? 0) + killMp,
+  }));
 }
 
 /**
@@ -2844,60 +2476,6 @@ export function applyInfluenceOverflowDiscardResolution(
     return { state: after };
   }
   return { state: dequeueResolution(after, top.id) };
-}
-
-/**
- * Resolve a queued `seized-by-terror-roll` resolution. The character's
- * player rolls 2d6 and adds the character's mind. If roll + mind < threshold
- * (12), the character splits off into a new company at the original company's
- * site of origin. The original company continues to its destination.
- *
- * If the character is alone in their company, the whole company returns to
- * the site of origin (destinationSite is cleared).
- */
-export function applySeizedByTerrorRollResolution(
-  state: GameState,
-  action: GameAction,
-  top: PendingResolution,
-): ReducerResult | null {
-  const g = guardResolution(state, action, top, 'seized-by-terror-roll', 'seized-by-terror-roll');
-  if (!g.ok) return g.result;
-  const { actorIndex, player, kind } = g;
-  const { targetCharacterId, threshold, originSiteInstanceId } = kind;
-  const charInPlay = player.characters[targetCharacterId];
-  if (!charInPlay) {
-    // The target left play before the roll — nothing to seize. Resolve the
-    // source chain entry so the chain resumes instead of erroring out (an
-    // error result is a rejection: the dequeue would never commit and the
-    // game would deadlock on the unresolvable pending roll).
-    logDetail(`Seized by Terror: target character no longer in play — no effect`);
-    return resolveChainEntryAndContinue(
-      dequeueResolution(state, top.id),
-      e => e.payload.type === 'short-event' && e.payload.targetCharacterId === targetCharacterId,
-      [],
-    );
-  }
-
-  const charDef = defById(state, charInPlay.definitionId);
-  const charName = isCharacterCard(charDef) ? charDef.name : (targetCharacterId as string);
-  const mind = printedMind(charDef);
-
-  const rolled = rollDiceForPlayer(state, actorIndex, `Seized by Terror: ${charName}`);
-  const checkValue = rolled.total + mind;
-  const passed = checkValue >= threshold;
-  logDetail(`Seized by Terror on ${charName}: rolled ${rolled.total} + mind ${mind} = ${checkValue} vs threshold ${threshold} → ${passed ? 'STAYS' : 'SPLITS OFF TO ORIGIN'}`);
-
-  let postRoll = dequeueResolution(rolled.state, top.id);
-
-  if (!passed) {
-    postRoll = splitCharacterToOrigin(postRoll, actorIndex, targetCharacterId, originSiteInstanceId, top.source, kind.hazardDefinitionId);
-  }
-
-  return resolveChainEntryAndContinue(
-    postRoll,
-    e => e.payload.type === 'short-event' && e.payload.targetCharacterId === targetCharacterId,
-    [rolled.rollEffect],
-  );
 }
 
 /**
@@ -3215,6 +2793,16 @@ function splitCharacterToOrigin(
   newPlayers[playerIndex] = { ...player, companies: updatedCompanies, siteDeck: newSiteDeck };
   let result: GameState = { ...state, players: newPlayers };
   result = cleanupEmptyCompanies(result);
+  // The split is permanent, so any controller/follower bond it severed is
+  // released: a follower must share its controller's company.
+  result = releaseFollowersSeparatedByCompanySplit(result, playerIndex, characterId, 'Seized by Terror');
+  // The character left the source company: fire the company-roster
+  // self-discard events on it (Fellowship tw-240 "Discard this card if a
+  // character or ally joins or leaves the company for any reason").
+  const splitChar = initialPlayer.characters[characterId];
+  const splitDef = splitChar ? defById(result, splitChar.definitionId) : undefined;
+  const splitIsLeader = !!(splitDef && isCharacterCard(splitDef) && (splitDef.keywords ?? []).includes('leader'));
+  result = sweepDepartureEvents(result, [sourceCompany.id], { splitOff: true, leaderLeft: splitIsLeader });
 
   // Rule 2.IV.4: a company "returned to its site of origin" during the
   // movement/hazard phase has its M/H phase end immediately — no more
@@ -3946,17 +3534,7 @@ export function applyWizardSearchOnStoreResolution(
   }
 
   // Build the CharacterInPlay entry
-  const newChar: CharacterInPlay = {
-    instanceId: wizardInst.instanceId,
-    definitionId: wizardInst.definitionId,
-    status: CardStatus.Untapped,
-    items: [],
-    allies: [],
-    hazards: [],
-    followers: [],
-    controlledBy: 'general',
-    effectiveStats: ZERO_EFFECTIVE_STATS,
-  };
+  const newChar = freshCharacterInPlay(wizardInst);
 
   // Remove wizard from the source pile and add to characters + company
   const newCharacters = {
@@ -4923,19 +4501,14 @@ export function applyUntapCompanyCharactersResolution(
   const remaining = kind.remaining - 1;
   logDetail(`untap-company-characters: untapping ${charName} (${remaining} untap(s) left)`);
 
-  let next = updatePlayer(state, playerIdx, p => ({
-    ...p,
-    characters: {
-      ...p.characters,
-      [characterInstanceId as string]: { ...char, status: CardStatus.Untapped },
-    },
-  }));
+  // Shared status rules: a one-shot skip-next-untap (Fireworks dm-130) keeps
+  // the character tapped and discards its source card instead.
+  let next = applyCharacterStatusChange(state, characterInstanceId, CardStatus.Untapped, { label: 'untap-company-characters' });
 
-  const anyLeft = company.characters.some(id => {
-    if (id === characterInstanceId) return false;
-    const ch = player.characters[id];
-    return ch?.status === CardStatus.Tapped && !characterHasCannotUntapConstraint(state, id);
-  });
+  // Checked on the post-untap state: a character whose skip-next-untap was
+  // just consumed is still tapped and may now be untapped normally.
+  const anyLeft = company.characters.some(id =>
+    next.players[playerIdx].characters[id]?.status === CardStatus.Tapped && !characterHasCannotUntapConstraint(next, id));
   if (remaining <= 0 || !anyLeft) {
     logDetail(`untap-company-characters: done (${remaining <= 0 ? 'no untaps left' : 'no tapped character left'})`);
     return { state: dequeueResolution(next, top.id) };
@@ -5240,97 +4813,86 @@ export function applyRearrangeDefenderDeckResolution(
 }
 
 /**
- * Resolve a `reveal-choose-to-hand` pending resolution (Eyes of Mandos, dm-126).
+ * Resolve a `reveal-choose` pending resolution (Eyes of Mandos dm-126, Aware
+ * of their Ways dm-46, Great Secrets Buried There dm-63, Desire All for Thy
+ * Belly ba-16 step 1). The actor answers with the choice action fixed by
+ * `chosenTo` ({@link REVEAL_CHOOSE_ACTION_TYPES}), or with `pass` when the
+ * choice is optional.
  *
- * The player picks one of the revealed top-of-deck cards via a
- * `choose-revealed-card` action. The chosen card is removed from the play deck
- * and placed in their hand; the remaining play deck is then shuffled (folding
- * the un-chosen revealed cards back in, per "shuffle the remaining ones into
- * your play deck"). The choice is mandatory, so no pass path exists.
+ * The chosen eligible card is taken out of its pile, the other cards are
+ * disposed of per `restTo` (shuffle the whole remaining play deck, shuffle the
+ * un-chosen revealed cards back on top, or leave them), and the chosen card is
+ * placed per `chosenTo`. `show-then-penalty` instead leaves every card where it
+ * is, shows the chosen one to the pile owner and hands off to their mandatory
+ * `desire-belly-choose-penalty` choice.
  */
-export function applyRevealChooseToHandResolution(
+export function applyRevealChooseResolution(
   state: GameState,
   rawAction: GameAction,
   top: PendingResolution,
 ): ReducerResult | null {
-  const g = guardResolution(state, rawAction, top, 'choose-revealed-card', 'reveal-choose-to-hand');
+  if (top.kind.type !== 'reveal-choose') return null;
+  const { pile, pileOwnerId, revealedInstanceIds, eligibleInstanceIds, optional, chosenTo, restTo, sourceDefinitionId } = top.kind;
+  const actionType = REVEAL_CHOOSE_ACTION_TYPES[chosenTo];
+  const g = optional
+    ? guardResolutionOrPass(state, rawAction, top, actionType, 'reveal-choose', 'reveal-choose: declined — nothing chosen')
+    : guardResolution(state, rawAction, top, actionType, 'reveal-choose');
   if (!g.ok) return g.result;
-  const { action, kind, actorIndex: playerIdx, player } = g;
-
-  const { revealedInstanceIds } = kind;
-  if (!revealedInstanceIds.includes(action.cardInstanceId)) {
-    return { state, error: `Card ${action.cardInstanceId as string} was not among the revealed cards` };
+  const chosenId = g.action.cardInstanceId;
+  if (!eligibleInstanceIds.includes(chosenId)) {
+    return { state, error: `Card ${chosenId as string} is not one of the eligible revealed cards` };
   }
-
-  const chosen = player.playDeck.find(c => c.instanceId === action.cardInstanceId);
+  const ownerIdx = getPlayerIndex(state, pileOwnerId);
+  const pileKey = pile === 'play-deck' ? 'playDeck' : 'discardPile';
+  const chosen = state.players[ownerIdx][pileKey].find(c => c.instanceId === chosenId);
   if (!chosen) {
-    return { state, error: `Revealed card ${action.cardInstanceId as string} not found in play deck` };
+    return { state, error: `Revealed card ${chosenId as string} not found in ${pileOwnerId as string}'s ${pile}` };
+  }
+  logDetail(`reveal-choose: ${g.action.player as string} chooses "${cardName(state, chosen.definitionId)}" → ${chosenTo} (rest: ${restTo})`);
+
+  if (chosenTo === 'show-then-penalty') {
+    // Show the chosen card to the pile owner, who must then pick the penalty.
+    const shown = dequeueResolution(revealInstances(state, [chosen]), top.id);
+    return {
+      state: enqueueResolution(shown, {
+        source: top.source,
+        actor: pileOwnerId,
+        scope: { kind: 'phase', phase: Phase.MovementHazard },
+        kind: {
+          type: 'desire-belly-choose-penalty',
+          chosenInstanceId: chosenId,
+          revealedInstanceIds,
+          opponentId: pileOwnerId,
+          cardPlayerId: g.action.player,
+          sourceDefinitionId,
+        },
+      }),
+    };
+  }
+  if (chosenTo === 'set-aside-under-source' && !top.source) {
+    return { state, error: 'reveal-choose set-aside resolution is missing its source card' };
   }
 
-  // Remove the chosen card, shuffle the rest of the deck (the un-chosen revealed
-  // cards fold back into the play deck), and hand the chosen card to the player.
-  const remaining = player.playDeck.filter(c => c.instanceId !== action.cardInstanceId);
-  const [shuffledDeck, nextRng] = shuffle(remaining, state.rng);
-  const chosenName = cardName(state, chosen.definitionId);
-  logDetail(
-    `reveal-choose-to-hand: ${action.player as string} takes "${chosenName}" into hand, ` +
-    `shuffling ${shuffledDeck.length} card(s) back into the play deck`,
-  );
-  const newState = forgetDeckReveals(
-    updatePlayer({ ...state, rng: nextRng }, playerIdx, p => ({
-      ...p,
-      hand: [...p.hand, chosen],
-      playDeck: shuffledDeck,
-    })),
-    playerIdx,
-  );
-  return { state: dequeueResolution(newState, top.id) };
-}
-
-/**
- * Resolve a `reveal-remove-from-discard` pending resolution (Aware of their
- * Ways, dm-46).
- *
- * The card-player picks one of the revealed non-unique cards in the opponent's
- * discard pile via a `remove-revealed-card` action (moving it to the opponent's
- * out-of-play pile — removed from the game), or declines with `pass`. Either
- * way the remaining revealed cards stay in the discard pile. The choice is
- * optional ("You may choose…").
- */
-export function applyRevealRemoveFromDiscardResolution(
-  state: GameState,
-  rawAction: GameAction,
-  top: PendingResolution,
-): ReducerResult | null {
-  const g = guardResolutionOrPass(state, rawAction, top, 'remove-revealed-card', 'reveal-remove-from-discard',
-    'reveal-remove-from-discard: card-player declines — no card removed from play');
-  if (!g.ok) return g.result;
-  const { action, kind } = g;
-
-  const { removableInstanceIds, opponentId } = kind;
-  if (!removableInstanceIds.includes(action.cardInstanceId)) {
-    return { state, error: `Card ${action.cardInstanceId as string} is not a removable revealed card` };
+  // Take the chosen card out of its pile, then dispose of the rest.
+  let newState = updatePlayer(state, ownerIdx, p => ({ ...p, [pileKey]: p[pileKey].filter(c => c.instanceId !== chosenId) }));
+  if (restTo === 'shuffle-into-deck') {
+    const [shuffled, rng] = shuffle(newState.players[ownerIdx].playDeck, newState.rng);
+    newState = forgetDeckReveals(updatePlayer({ ...newState, rng }, ownerIdx, p => ({ ...p, playDeck: shuffled })), ownerIdx);
+  } else if (restTo === 'shuffle-on-top') {
+    const revealedSet = new Set(revealedInstanceIds as readonly string[]);
+    const deck = newState.players[ownerIdx].playDeck;
+    const [shuffled, rng] = shuffle(deck.filter(c => revealedSet.has(c.instanceId)), newState.rng);
+    const rest = deck.filter(c => !revealedSet.has(c.instanceId));
+    newState = updatePlayer({ ...newState, rng }, ownerIdx, p => ({ ...p, playDeck: [...shuffled, ...rest] }));
   }
 
-  const opponentIdx = getPlayerIndex(state, opponentId);
-  const opponent = state.players[opponentIdx];
-  const chosen = opponent.discardPile.find(c => c.instanceId === action.cardInstanceId);
-  if (!chosen) {
-    return { state, error: `Revealed card ${action.cardInstanceId as string} not found in discard pile` };
+  if (chosenTo === 'hand') {
+    newState = updatePlayer(newState, ownerIdx, p => ({ ...p, hand: [...p.hand, chosen] }));
+  } else if (chosenTo === 'out-of-play') {
+    newState = updatePlayer(newState, ownerIdx, p => ({ ...p, outOfPlayPile: [...p.outOfPlayPile, chosen] }));
+  } else {
+    newState = placeCardSetAside(newState, top.source!, chosen, false, true);
   }
-
-  const chosenName = cardName(state, chosen.definitionId);
-  logDetail(
-    `reveal-remove-from-discard: ${action.player as string} removes "${chosenName}" from play ` +
-    `(${opponent.name}'s discard → out-of-play)`,
-  );
-  // Move the chosen card from the opponent's discard pile to their out-of-play
-  // pile (removed from the game). No instance is lost.
-  const newState = updatePlayer(state, opponentIdx, p => ({
-    ...p,
-    discardPile: p.discardPile.filter(c => c.instanceId !== action.cardInstanceId),
-    outOfPlayPile: [...p.outOfPlayPile, chosen],
-  }));
   return { state: dequeueResolution(newState, top.id) };
 }
 
@@ -5576,54 +5138,6 @@ export function applyPlayOrDiscardFetchedItemResolution(
 }
 
 /**
- * Resolve a `desire-belly-choose-card` pending resolution (Desire All for Thy
- * Belly, ba-16, step 1): the card-player chooses one of the revealed
- * top-of-deck cards to show to the opponent. The choice is mandatory. On
- * resolution a `desire-belly-choose-penalty` resolution is enqueued for the
- * opponent.
- */
-export function applyDesireBellyChooseCardResolution(
-  state: GameState,
-  rawAction: GameAction,
-  top: PendingResolution,
-): ReducerResult | null {
-  const g = guardResolution(state, rawAction, top, 'desire-choose-shown-card', 'desire-belly-choose-card');
-  if (!g.ok) return g.result;
-  const { action, kind } = g;
-  const { revealedInstanceIds, opponentId, cardPlayerId, sourceDefinitionId } = kind;
-  if (!revealedInstanceIds.includes(action.cardInstanceId)) {
-    return { state, error: `Card ${action.cardInstanceId as string} is not one of the revealed cards` };
-  }
-
-  // Show the chosen card to the opponent (the whole set was already revealed to
-  // the card-player when the effect resolved).
-  const opponentIdx = getPlayerIndex(state, opponentId);
-  const chosen = state.players[opponentIdx].playDeck.find(c => c.instanceId === action.cardInstanceId);
-  let newState = state;
-  if (chosen) {
-    newState = revealInstances(newState, [chosen]);
-    logDetail(`Desire All for Thy Belly: card-player shows "${cardName(newState, chosen.definitionId)}" to the opponent`);
-  }
-
-  // Hand off to the opponent's forced penalty choice.
-  newState = dequeueResolution(newState, top.id);
-  newState = enqueueResolution(newState, {
-    source: top.source,
-    actor: opponentId,
-    scope: { kind: 'phase', phase: Phase.MovementHazard },
-    kind: {
-      type: 'desire-belly-choose-penalty',
-      chosenInstanceId: action.cardInstanceId,
-      revealedInstanceIds,
-      opponentId,
-      cardPlayerId,
-      sourceDefinitionId,
-    },
-  });
-  return { state: newState };
-}
-
-/**
  * Resolve a `desire-belly-choose-penalty` pending resolution (Desire All for
  * Thy Belly, ba-16, step 2): the opponent must choose to either remove the
  * shown card from the game or permanently reduce his hand size by one. Either
@@ -5695,56 +5209,6 @@ export function applyDesireBellyChoosePenaltyResolution(
       `${shuffled.length} revealed card(s) shuffled back on top of the deck`,
     );
   }
-
-  return { state: dequeueResolution(newState, top.id) };
-}
-
-/**
- * Resolve a `great-secrets-choose-item` pending resolution (Great Secrets
- * Buried There, dm-63): the deck owner chooses one of the revealed eligible
- * items to place off to the side under the host card. The choice is
- * mandatory. The remaining revealed cards (every revealed card except the
- * chosen one) are shuffled and returned to the top of the deck.
- */
-export function applyGreatSecretsChooseItemResolution(
-  state: GameState,
-  rawAction: GameAction,
-  top: PendingResolution,
-): ReducerResult | null {
-  const g = guardResolution(state, rawAction, top, 'choose-set-aside-item', 'great-secrets-choose-item');
-  if (!g.ok) return g.result;
-  const { action, kind } = g;
-  const { revealedInstanceIds, eligibleInstanceIds, deckOwnerId, hostInstanceId } = kind;
-  if (!eligibleInstanceIds.includes(action.cardInstanceId)) {
-    return { state, error: `Card ${action.cardInstanceId as string} is not one of the eligible items` };
-  }
-
-  const deckOwnerIdx = getPlayerIndex(state, deckOwnerId);
-  const deck = state.players[deckOwnerIdx].playDeck;
-  const chosen = deck.find(c => c.instanceId === action.cardInstanceId);
-  if (!chosen) {
-    return { state, error: `Chosen item ${action.cardInstanceId as string} not found in ${deckOwnerId as string}'s play deck` };
-  }
-
-  const revealedSet = new Set(revealedInstanceIds as readonly string[] as string[]);
-  const rest = deck.filter(c => !revealedSet.has(c.instanceId as string));
-  const remainingRevealed = deck.filter(
-    c => revealedSet.has(c.instanceId as string) && c.instanceId !== action.cardInstanceId,
-  );
-  const [shuffled, nextRng] = shuffle(remainingRevealed, state.rng);
-
-  let newState: GameState = {
-    ...updatePlayer(state, deckOwnerIdx, p => ({
-      ...p,
-      playDeck: [...shuffled, ...rest],
-    })),
-    rng: nextRng,
-  };
-  newState = placeCardSetAside(newState, hostInstanceId, chosen, false, true);
-  logDetail(
-    `Great Secrets Buried There: ${deckOwnerId as string} sets aside "${cardName(newState, chosen.definitionId)}" ` +
-    `under the host; ${shuffled.length} card(s) shuffled back on top of the deck`,
-  );
 
   return { state: dequeueResolution(newState, top.id) };
 }
@@ -6291,17 +5755,7 @@ export function applyInfluenceRevealPlayOfferResolution(
     // (CoE 10.13, "i.e. a Hobbit may be played in this way") — the character
     // joins the influencer's company wherever that company happens to stand.
     logDetail(`influence-reveal-play (CoE 10.13): ${def.name} joins ${influencerName}'s company under ${controlledBy === 'general' ? 'general influence' : `${cardName(state, player.characters[controlledBy].definitionId, '?')}'s direct influence`} — home-site restrictions waived`);
-    const newChar: CharacterInPlay = {
-      instanceId: revealedInstanceId,
-      definitionId: handCard.definitionId,
-      status: CardStatus.Untapped,
-      items: [],
-      allies: [],
-      hazards: [],
-      followers: [],
-      controlledBy,
-      effectiveStats: ZERO_EFFECTIVE_STATS,
-    };
+    const newChar = freshCharacterInPlay({ instanceId: revealedInstanceId, definitionId: handCard.definitionId }, controlledBy);
     updated = updatePlayer(state, playerIdx, p => {
       const withFollower = controlledBy === 'general'
         ? p.characters

@@ -163,3 +163,40 @@ describe('renderPassButton — pass-chain-priority', () => {
     expect(passBtn.textContent).toBe('Pass Priority');
   });
 });
+
+// Regression for bug report bf0eea15a8da4d15 (game mxi1przy-8ghuy4, seq 904):
+// Muster (tw-288) was legal on Thranduil in response to his influence attempt,
+// but the chain panel (centered over the board) blocked clicking him. The
+// panel now lists character-targeted short-event responses itself.
+describe('renderChainPanel — character-targeted short-event responses', () => {
+  const musterPool = {
+    'tw-288': { id: 'tw-288', name: 'Muster' },
+    'tw-184': { id: 'tw-184', name: 'Thranduil' },
+    'tw-120': { id: 'tw-120', name: 'Beorn' },
+  } as unknown as Readonly<Record<string, CardDefinition>>;
+  const defs: Record<string, string> = { 'p1-16': 'tw-288', 'p1-109': 'tw-184', 'p1-106': 'tw-120' };
+  const musterOn = (target: string): EvaluatedAction => ({
+    action: { type: 'play-short-event', player: 'p1', cardInstanceId: 'p1-16', targetCharacterId: target, optionId: 'influence-boost' },
+    viable: true,
+  } as unknown as EvaluatedAction);
+
+  test('lists Muster with Thranduil as a selectable target', async () => {
+    const { setCachedInstanceLookup } = await import('./render-text-format.js');
+    setCachedInstanceLookup(((id: string) => defs[id]) as never);
+    const sent: unknown[] = [];
+    const view = viewWith({ selfHasPriority: true, legalActions: [musterOn('p1-109'), musterOn('p1-106'), passChainPriority] });
+    const { buildShortEventResponseItems } = await import('./render-chain.js');
+    const items = buildShortEventResponseItems(view, musterPool, (id) => defs[id as string] as never, a => sent.push(a));
+
+    expect(items).toHaveLength(1);
+    expect(items[0].label).toBe('Play Muster…');
+    const thranduil = items[0].children?.find(c => c.label === 'Thranduil');
+    expect(thranduil).toBeDefined();
+    thranduil?.onClick?.();
+    expect(sent).toEqual([musterOn('p1-109').action]);
+
+    renderChainPanel(view, musterPool, () => { /* no-op */ });
+    const btn = chainPanel.all().find(el => el.tagName === 'button' && el.textContent === 'Play Muster…');
+    expect(btn).toBeDefined();
+  });
+});

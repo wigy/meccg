@@ -16,9 +16,7 @@ import { CardStatus, Race, Alignment } from '../types/common.js';
 import { Phase } from '../types/state-phases.js';
 import { logDetail } from './legal-actions/log.js';
 import { fireEndOfTurnCharacterReturns } from './end-of-turn-return.js';
-import { freeOrDiscardFollowers } from './follower-dispersal.js';
-import { partitionLeavingTrophies } from './trophy-dispersal.js';
-import { buildBearerContext, buildInfluenceTargetContext, collectCharacterEffects, collectCompanyAllyEffects, checkConditionalEffects, resolveCheckModifier, resolveAutoInfluenceFaction, resolveStatModifiers, resolveAttackProwess, resolveAttackStrikes, resolveAttackBody, normalizeCreatureRace, applyWardToBearer, resolveDef } from './effects/index.js';
+import { buildBearerContext, buildInfluenceTargetContext, collectCharacterEffects, checkConditionalEffects, resolveCheckModifier, resolveStatModifiers, resolveAttackProwess, resolveAttackStrikes, resolveAttackBody, normalizeCreatureRace, applyWardToBearer, resolveDef } from './effects/index.js';
 import type { ResolverContext } from './effects/index.js';
 import { allyEffectiveMind } from './ally-stats.js';
 import { hasPlayFlag } from '../effects/play-flags.js';
@@ -28,15 +26,17 @@ import { availableDI, conditionalDISpentOnFollowers, normalUnusedDI } from './le
 import { crossAlignmentInfluencePenalty } from '../alignment-rules.js';
 import type { ReducerResult } from './reducer-utils.js';
 import { controlCostOf } from './control-cost.js';
-import { collectFactionCardEffects, agentAttackSiteBoost, gateDeckSearchFetch, hasSiteFlag, markPrisonersRescued, makeCombatState, matchesDefinition, companySiteName, resolveAttackerChoosesDefenders, resolveDefenderFreeStrikeAssignment, canAttackAlignment, companyAttemptSupportBonus, companyHasBalrog, companyHasRingwraith, cvccAttackPermitted, siteDeniesCompanyAttack, cardName, characterEntries, cleanupEmptyCompanies, companyEffectiveSize, clonePlayers, collectFactionInfluenceRestriction, collectPlayerInPlayInfluenceEffects, collectGlobalCheckModifier, globalCheckExtraRollSource, roll2d6KeepBetter, influenceModificationsNullified, characterHomeSiteRegions, defById, diceRollEffect, drawCardsExhausting, effectiveGeneralInfluence, findById, findCharacterCompany, getCardEffects, getOnEventEffects, isSelfDiscardMove, getOpponentInfluenceOverride, generalInfluenceSubstitutionValue, companySiteRegion, factionPlayableSiteRegions, influenceRegionPenalty, hazardPlayer, isCovertCompany, leaderControlEligibility, parseHomesiteNames, playerById, companySiteDef, playedAfterFactionMpPin, factionContainerHost, unrevealedOnGuardDiscarded, agentAttackAllowedOnSkip, companySkipsSiteOnGuardCards, siteLockAntiMinion, siteFactionInfluenceModifier, findAttachment, updateAttachment, removeAttachment, removeById, rescuablePrisonersAtSite, roll2d6, siteHasTechnologyItemUnlock, siteHasWarForgesItemUnlock, sweepCharacterLeavesCompanyEvents, sweepCompanyMembershipChangedEvents, sweepLeaderLeavesCompanyEvents, toCardInstance, tapCompanyCardsOnItemPlay, updatePlayer, wrongActionType, siteStartOfPhaseAttacks, buildFactionCheckContext, buildFactionControllerContext, defNamesOf, findCardEffect } from './reducer-utils.js';
+import { removeCharacterFromPlay, activeCompany, activeCompanyAt, specialMovementCompanyFields, agentAttackSiteBoost, gateDeckSearchFetch, hasSiteFlag, markPrisonersRescued, makeCombatState, matchesDefinition, companySiteName, resolveAttackerChoosesDefenders, resolveDefenderFreeStrikeAssignment, canAttackAlignment, companyAttemptSupportBonus, companyHasBalrog, companyHasRingwraith, cvccAttackPermitted, siteDeniesCompanyAttack, cardName, characterEntries, cleanupEmptyCompanies, companyEffectiveSize, clonePlayers, collectGlobalCheckModifier, globalCheckExtraRollSource, roll2d6KeepBetter, influenceModificationsNullified, defById, diceRollEffect, drawCardsExhausting, effectiveGeneralInfluence, findById, findCharacterCompany, getCardEffects, getOnEventEffects, isSelfDiscardMove, getOpponentInfluenceOverride, generalInfluenceSubstitutionValue, companySiteRegion, factionPlayableSiteRegions, influenceRegionPenalty, hazardPlayer, isCovertCompany, leaderControlEligibility, parseHomesiteNames, playerById, companySiteDef, playedAfterFactionMpPin, factionContainerHost, unrevealedOnGuardDiscarded, agentAttackAllowedOnSkip, companySkipsSiteOnGuardCards, siteLockAntiMinion, findAttachment, updateAttachment, removeAttachment, removeById, rescuablePrisonersAtSite, roll2d6, sweepCompanyMembershipChangedEvents, sweepDepartureEvents, toCardInstance, tapCompanyCardsOnItemPlay, updatePlayer, wrongActionType, siteStartOfPhaseAttacks, buildFactionCheckContext, findCardEffect, inPlayEffects, hasCardEffect, setCompaniesSiteStatus } from './reducer-utils.js';
+import { openBonusItemUnlocks, unlocksForItem } from './bonus-item-unlock.js';
 import { normalAttackOverride } from './normal-attack-override.js';
 import { handlePlayPermanentEvent, handlePlayResourceShortEvent, handlePlayShortEvent, dispatchShortEventByCardType } from './reducer-events.js';
 import { goldRingAutoTestModifier, goldRingAutoTestSiteName, handlePlayCharacter, handleManifestationSwap, handleDiscardToRecruit, handleStoreItem } from './reducer-organization.js';
 import { handleGrantActionApply } from './grant-action-apply.js';
-import { resolveInstanceId, ownerOf } from '../types/state.js';
+import { resolveInstanceId } from '../types/state.js';
 import { shuffle } from '../rng.js';
 import { buildInPlayNames } from './recompute-derived.js';
-import { sweepExpired, enqueueResolution, removeConstraint, enqueueCorruptionCheck, characterPossessions, addConstraint, companyStoresAsDarkhaven } from './pending.js';
+import { sweepExpired, enqueueResolution, removeConstraint, enqueueCorruptionCheck, characterPossessions, addConstraint, companyStoresAsDarkhaven, matchingCheckModifiers, consumeOneShotCheckModifiers } from './pending.js';
+import { factionInfluenceModifier } from './faction-influence-modifier.js';
 import { resolveEffective, getEffectiveSiteType, siteAutoAttacksForcedDetainment, siteAttacksCanceled } from './effective.js';
 import { parseConstraintScope, buildConstraintKind } from './constraint-kind.js';
 import { getActiveAutoAttacks, isReduceAttacksToOneInPlay, consumePendingAttackModifier, installPendingAttackModifier } from './manifestations.js';
@@ -47,6 +47,7 @@ import { fireStageCardPlayedTriggers } from './stage-card-played.js';
 import { removeItemFromSetAside } from './set-aside.js';
 import type { MoveEffect, SiteEntryAttackSpec, SiteEntryRollAttackEffect, SitePhaseRingAutoTestSiteRule } from '../types/effects.js';
 import type { PendingEffect, StrikeAssignment } from '../types/state-combat.js';
+import { freshEndOfTurnPhaseState, SITE_COMPANY_SLOT_RESET, siteSelectNextCompany } from './state-factories.js';
 
 
 /**
@@ -57,29 +58,6 @@ import type { PendingEffect, StrikeAssignment } from '../types/state-combat.js';
  * phase advances to the End-of-Turn phase.
  */
 type SiteHandler = (state: GameState, action: GameAction, siteState: SitePhaseState) => ReducerResult;
-
-/**
- * Company-scoped {@link SitePhaseState} flags that record what the *active
- * company* did during its own site phase. A single SitePhaseState spans every
- * company of the active player, so these must be cleared whenever the phase
- * moves on to another company — otherwise one company's play leaks into the
- * next (e.g. a unique faction played at Minas Tirith by one company opening
- * To Fealty Sworn, ba-33, for a Hobbit in a different company).
- */
-const COMPANY_SCOPED_SITE_FLAGS_RESET = {
-  firstItemNoTapAvailable: undefined,
-  hoardKeywordGranted: undefined,
-  technologyItemPlayed: undefined,
-  warForgesItemPlayed: undefined,
-  uniqueHeroFactionPlayedAtFreeHold: undefined,
-  prisonersRescuedThisSitePhase: undefined,
-  allyOrFactionPlayedAtSite: undefined,
-  factionPlayedAtSite: undefined,
-  stolenItemUnlocked: undefined,
-  stolenItemPlayed: undefined,
-  siteLockMinionAttackDone: undefined,
-  eddyTaxTapped: undefined,
-} as const satisfies Partial<SitePhaseState>;
 
 /**
  * Per-step dispatch for the Site phase. Pending wound corruption checks
@@ -166,7 +144,7 @@ export function handleSite(state: GameState, action: GameAction): ReducerResult 
   return {
     state: {
       ...withRingTests,
-      phaseState: { phase: Phase.EndOfTurn, step: 'discard' as const, discardDone: [false, false] as const, resetHandDone: [false, false] as const },
+      phaseState: freshEndOfTurnPhaseState(),
     },
   };
 }
@@ -359,37 +337,13 @@ function handleSiteSelectCompany(
     ...state,
     phaseState: {
       ...siteState,
-      ...COMPANY_SCOPED_SITE_FLAGS_RESET,
+      ...SITE_COMPANY_SLOT_RESET,
       step: 'enter-or-skip' as const,
       activeCompanyIndex: companyIndex,
-      automaticAttacksResolved: 0,
-      skippedSiteEntry: undefined,
-      siteEntered: false,
-      resourcePlayed: false,
-      minorItemAvailable: false,
-      hoardBountyAvailable: false,
-      thoroughSearchAvailable: false,
       // Framsburg (as-146): if the company's current site grants "first minor
       // item does not tap the site each turn", refresh the free-minor-item
       // allowance for this site phase.
       firstMinorItemNoTapAvailable: siteFirstMinorItemNoTap(state, company.currentSite),
-      // Farmer Maggot (as-48) may have abandoned the previous company's
-      // automatic-attack sequence — each company starts its slot facing its
-      // site's attacks normally.
-      autoAttacksSkipped: undefined,
-      // A prior company's burglary attempt (Burglary, td-103) never carries
-      // over — each company starts its slot facing its site's attacks normally.
-      soloAutoAttackCharacterId: undefined,
-      burglaryItemUnlock: undefined,
-      tappedSiteItemUnlock: undefined,
-      declaredAgentAttack: null,
-      awaitingOnGuardReveal: false,
-      pendingResourceAction: null,
-      // Every `site-entry-roll-attack` gate (Doubled Vigilance dm-51) fires
-      // once per *company* site phase, so the newly selected company starts
-      // with a clean slate.
-      siteEntryReturnStep: undefined,
-      siteEntryGatesFaced: undefined,
     },
   };
 
@@ -486,8 +440,7 @@ function handleSiteSiegeAttacks(
   if (action.type !== 'pass') {
     return { state, error: `Expected 'pass' during siege-attacks step` };
   }
-  const activePlayerIndex = getPlayerIndex(state, state.activePlayer!);
-  const company = state.players[activePlayerIndex].companies[siteState.activeCompanyIndex];
+  const company = activeCompany(state);
 
   // The company may have been wiped out by an earlier siege attack.
   if (!company) {
@@ -715,13 +668,9 @@ function findUnfiredSiteEntryGate(
   if (!company?.currentSite) return null;
   const siteDefId = company.currentSite.definitionId;
   const faced = new Set((siteState.siteEntryGatesFaced ?? []).map(id => id as string));
-  for (const p of state.players) {
-    for (const card of p.cardsInPlay) {
-      if (card.attachedToSite !== siteDefId) continue;
-      if (faced.has(card.instanceId as string)) continue;
-      const effect = findCardEffect(defById(state, card.definitionId), 'site-entry-roll-attack');
-      if (effect) return { instanceId: card.instanceId, name: cardName(state, card.definitionId), effect };
-    }
+  for (const { card, def, effect } of inPlayEffects(state, 'site-entry-roll-attack')) {
+    if (card.attachedToSite !== siteDefId || faced.has(card.instanceId as string)) continue;
+    return { instanceId: card.instanceId, name: def.name, effect };
   }
   return null;
 }
@@ -894,8 +843,7 @@ function handleRevealOnGuardAttacks(
   // (hand-played) attack is offered only after every printed attack has been
   // faced (see the 'automatic-attacks' step's `dynamicAutoAttackDone` routing).
   if (action.type === 'pass') {
-    const activePlayerIndex = getPlayerIndex(state, state.activePlayer!);
-    const company = state.players[activePlayerIndex].companies[siteState.activeCompanyIndex];
+    const { playerIndex: activePlayerIndex, company } = activeCompanyAt(state, siteState.activeCompanyIndex);
     const siteDef = company?.currentSite
       ? defById(state, company.currentSite.definitionId)
       : undefined;
@@ -1003,7 +951,7 @@ function handleRevealOnGuardAttacks(
           const scopeName = onEvent.apply.scope;
           if (!constraintKind || !scopeName) continue;
           const scope = parseConstraintScope(scopeName, company.id);
-          const kind = buildConstraintKind(state, onEvent, constraintKind);
+          const kind = buildConstraintKind(state, onEvent.apply, constraintKind);
           if (!scope || !kind) continue;
 
           logDetail(`"${def.name}" revealed on-guard → applying ${constraintKind} to company ${company.id as string}`);
@@ -1145,8 +1093,7 @@ function handleForewarnedSelectAttack(
   if (action.type !== 'select-forewarned-attack') {
     return { state, error: `Expected 'select-forewarned-attack' during forewarned-select-attack step, got '${action.type}'` };
   }
-  const activePlayerIndex = getPlayerIndex(state, state.activePlayer!);
-  const company = state.players[activePlayerIndex].companies[siteState.activeCompanyIndex];
+  const company = activeCompany(state);
   const siteDef = company?.currentSite
     ? defById(state, company.currentSite.definitionId)
     : undefined;
@@ -1238,8 +1185,7 @@ function handleSiteAutomaticAttacks(
     return { state, error: `Expected 'pass' during automatic-attacks step` };
   }
 
-  const activePlayerIndex = getPlayerIndex(state, state.activePlayer!);
-  const company = state.players[activePlayerIndex].companies[siteState.activeCompanyIndex];
+  const { playerIndex: activePlayerIndex, company } = activeCompanyAt(state, siteState.activeCompanyIndex);
 
   // The company may have dissolved mid-sequence (e.g. every character died
   // to an earlier automatic attack). Remaining attacks are moot — finish
@@ -1334,9 +1280,9 @@ function handleSiteAutomaticAttacks(
       hand: removeById(p.hand, handCard.instanceId),
       discardPile: [...p.discardPile, handCard],
       characters: { ...p.characters, [action.characterInstanceId as string]: { ...char, status: CardStatus.Tapped } },
-      companies: p.companies.map(c => (c.id === company.id && c.currentSite && !neverTaps
-        ? { ...c, currentSite: { ...c.currentSite, status: CardStatus.Tapped } }
-        : c)),
+      companies: company.currentSite && !neverTaps
+        ? setCompaniesSiteStatus(p.companies, company.currentSite.instanceId, CardStatus.Tapped)
+        : p.companies,
     }));
 
     return {
@@ -1345,12 +1291,22 @@ function handleSiteAutomaticAttacks(
         actor: state.activePlayer!,
         scope: { kind: 'company-site-subphase', companyId: company.id },
         kind: {
-          type: 'burglary-attempt',
-          characterInstanceId: action.characterInstanceId,
-          companyId: company.id,
+          type: 'dice-check',
+          label: `Burglary attempt: ${charDef.name}`,
+          rollAction: 'burglary-attempt',
+          reactiveWindow: true,
+          modifiers: [
+            { kind: 'if-character', character: action.characterInstanceId, when: { 'bearer.skills': { $includes: 'scout' } }, value: burglaryEffect.scoutBonus },
+            { kind: 'if-character', character: action.characterInstanceId, when: { 'bearer.race': 'hobbit' }, value: burglaryEffect.hobbitBonus },
+            { kind: 'check-modifier-constraints', check: 'burglary', character: action.characterInstanceId, consume: true },
+          ],
           threshold: burglaryEffect.threshold,
-          scoutBonus: burglaryEffect.scoutBonus,
-          hobbitBonus: burglaryEffect.hobbitBonus,
+          comparison: 'gt',
+          onPass: { type: 'skip-automatic-attacks', unlockItemPlay: true },
+          onFail: { type: 'face-automatic-attacks-alone' },
+          continuation: { kind: 'dequeue-only' },
+          requireTargetPresent: true,
+          targetCharacterId: action.characterInstanceId,
         },
       }),
     };
@@ -1875,18 +1831,14 @@ function findSiteItemTrap(
   siteDef: import('../types/cards.js').SiteCard,
 ): { hostInstanceId: CardInstanceId; effect: import('../types/effects.js').SiteItemTrapEffect } | null {
   const lairOf = (siteDef as { lairOf?: string }).lairOf;
-  for (const p of state.players) {
-    for (const card of p.cardsInPlay) {
-      const effect = findCardEffect(defById(state, card.definitionId), 'site-item-trap');
-      if (!effect) continue;
-      if (card.attachedToSite === siteDef.id) return { hostInstanceId: card.instanceId, effect };
-      if (card.attachedTo !== undefined && lairOf !== undefined) {
-        const target = state.players.flatMap(q => q.cardsInPlay).find(c => c.instanceId === card.attachedTo);
-        const targetDef = target ? defById(state, target.definitionId) : undefined;
-        if (targetDef && (targetDef as { manifestId?: string }).manifestId === lairOf
-          && getCardEffects(targetDef).some(e => e.type === 'dragon-at-home')) {
-          return { hostInstanceId: card.instanceId, effect };
-        }
+  for (const { card, effect } of inPlayEffects(state, 'site-item-trap')) {
+    if (card.attachedToSite === siteDef.id) return { hostInstanceId: card.instanceId, effect };
+    if (card.attachedTo !== undefined && lairOf !== undefined) {
+      const target = state.players.flatMap(q => q.cardsInPlay).find(c => c.instanceId === card.attachedTo);
+      const targetDef = target ? defById(state, target.definitionId) : undefined;
+      if (targetDef && (targetDef as { manifestId?: string }).manifestId === lairOf
+        && hasCardEffect(targetDef, 'dragon-at-home')) {
+        return { hostInstanceId: card.instanceId, effect };
       }
     }
   }
@@ -1956,8 +1908,7 @@ function handleSiteTrollPurseAttacks(
     return { state, error: `Expected 'pass' during troll-purse-attacks step` };
   }
   const reface = siteState.trollPurseReface;
-  const activePlayerIndex = getPlayerIndex(state, state.activePlayer!);
-  const company = state.players[activePlayerIndex].companies[siteState.activeCompanyIndex];
+  const company = activeCompany(state)!;
   const siteDef = companySiteDef(state, company);
   const autoAttacks = siteDef ? getActiveAutoAttacks(state, siteDef, company.currentSite?.instanceId) : [];
 
@@ -2007,8 +1958,7 @@ function handleSiteBellsRingingAttacks(
     return { state, error: `Expected 'pass' during bells-ringing-attacks step` };
   }
   const reface = siteState.bellsRingingReface;
-  const activePlayerIndex = getPlayerIndex(state, state.activePlayer!);
-  const company = state.players[activePlayerIndex].companies[siteState.activeCompanyIndex];
+  const company = activeCompany(state)!;
   const siteDef = companySiteDef(state, company);
   const autoAttacks = siteDef ? getActiveAutoAttacks(state, siteDef, company.currentSite?.instanceId) : [];
 
@@ -2148,8 +2098,7 @@ function handleSiteRescueAttacks(
     return { state, error: `Expected 'pass' during rescue-attacks step` };
   }
   const rescue = siteState.rescueInProgress;
-  const activePlayerIndex = getPlayerIndex(state, state.activePlayer!);
-  const company = state.players[activePlayerIndex].companies[siteState.activeCompanyIndex];
+  const company = activeCompany(state)!;
   const siteCardDef = companySiteDef(state, company);
   const host = rescue ? state.hazardHosts.find(h => h.hostCard.instanceId === rescue.hostInstanceId) : undefined;
   const rescueAttacks = host ? rescueAttacksForHost(state, host, siteCardDef) : [];
@@ -2213,7 +2162,7 @@ function handleDeclareAgentAttack(
     // declared any on-guard creature or agent hazard attacks". With none
     // pending, resolve the empty step immediately so the resource player
     // lands straight in play-resources instead of an extra pass-only window.
-    const activeCompany = state.players[getPlayerIndex(state, state.activePlayer!)].companies[siteState.activeCompanyIndex];
+    const { company: activeCompany } = activeCompanyAt(state, siteState.activeCompanyIndex);
     const hasDeclaredOnGuardAttack = activeCompany?.onGuardCards.some(og =>
       og.revealed && defById(state, og.definitionId)?.cardType === 'hazard-creature',
     ) ?? false;
@@ -2246,8 +2195,7 @@ function handleDeclareAgentAttack(
     return { state, error: `Agent character definition not found for ${action.agentInstanceId}` };
   }
 
-  const activePlayerIndex = getPlayerIndex(state, state.activePlayer!);
-  const company = state.players[activePlayerIndex].companies[siteState.activeCompanyIndex];
+  const { playerIndex: activePlayerIndex, company } = activeCompanyAt(state, siteState.activeCompanyIndex);
 
   // --- Compute prowess/body modifiers NOW (before any reveal) ---
   // Rule 3.iv.6.1: face-down/face-up × at-home/not-at-home × wounded
@@ -2480,8 +2428,7 @@ function handleSitePlaySiteAutoAttack(
   siteState: SitePhaseState,
 ): ReducerResult {
 
-  const activePlayerIndex = getPlayerIndex(state, state.activePlayer!);
-  const company = state.players[activePlayerIndex].companies[siteState.activeCompanyIndex];
+  const { playerIndex: activePlayerIndex, company } = activeCompanyAt(state, siteState.activeCompanyIndex);
   const siteDef = company?.currentSite
     ? defById(state, company.currentSite.definitionId)
     : undefined;
@@ -2618,10 +2565,8 @@ function handleSiteResolveAttacks(
     return { state, error: `Expected 'pass' during resolve-attacks step` };
   }
 
-  const activePlayerIndex = getPlayerIndex(state, state.activePlayer!);
-
   // If revealed on-guard creature attacks remain, initiate the next one via chain
-  const company = state.players[activePlayerIndex].companies[siteState.activeCompanyIndex];
+  const { playerIndex: activePlayerIndex, company } = activeCompanyAt(state, siteState.activeCompanyIndex);
 
   // Hidden Haven (wh-75): "all attacks against it are canceled." If the company
   // occupies a site under a `cancel-attacks-at-site` constraint, every revealed
@@ -3132,9 +3077,9 @@ function handleSiteRescueTap(
   const tapped = updatePlayer(state, playerIndex, p => ({
     ...p,
     characters: { ...p.characters, [characterId as string]: { ...p.characters[characterId], status: CardStatus.Tapped } },
-    companies: p.companies.map(c => (c.id === company.id && c.currentSite && tapsSite
-      ? { ...c, currentSite: { ...c.currentSite, status: CardStatus.Tapped } }
-      : c)),
+    companies: company.currentSite && tapsSite
+      ? setCompaniesSiteStatus(p.companies, company.currentSite.instanceId, CardStatus.Tapped)
+      : p.companies,
   }));
 
   const freed = freePrisonersOfHost(tapped, action.hostInstanceId, company.id);
@@ -3344,52 +3289,20 @@ export function handleSitePlayHeroResource(
     logDetail(`Site: ${def.name} does not tap the site (special play rule) — leaving site untapped`);
   }
 
-  // Saruman's Machinery (wh-120): a Technology-keyword item played at a site
-  // bearing this player's `technology-item-unlocked` constraint is the one
-  // allowed Technology item "whether the site is tapped or untapped". It is a
-  // bonus allowance that neither taps the site nor counts as the company's
-  // tapping resource; mark it consumed so no further Technology item is offered.
-  const isTechnologyItem = isItem
-    && ((def as { keywords?: readonly string[] }).keywords ?? []).includes('technology');
-  const usingTechnologyBonus = isTechnologyItem
-    && siteState.technologyItemPlayed !== true
-    && siteHasTechnologyItemUnlock(state, siteInPlay.definitionId, player.id);
-  if (usingTechnologyBonus) {
-    logDetail(`Site: ${def.name} played via Saruman's Machinery (Technology unlock) — site not tapped, allowance consumed`);
-  }
-
-  // War-forges (wh-83): a non-hoard, non-unique minor item played at a site
-  // bearing this player's `war-forges-item-unlocked` constraint is the one
-  // allowed bonus item "whether the site is tapped or untapped". It is a
-  // bonus allowance that neither taps the site nor counts as the company's
-  // tapping resource; mark it consumed so no further bonus item is offered.
-  const isWarForgesEligibleItem = isItem
-    && (def as { subtype?: string }).subtype === 'minor'
-    && (def as { unique?: boolean }).unique !== true
-    && ((def as { keywords?: readonly string[] }).keywords ?? []).includes('hoard') !== true;
-  const usingWarForgesBonus = isWarForgesEligibleItem
-    && siteState.warForgesItemPlayed !== true
-    && siteHasWarForgesItemUnlock(state, siteInPlay.definitionId, player.id);
-  if (usingWarForgesBonus) {
-    logDetail(`Site: ${def.name} played via War-forges (bonus item unlock) — site not tapped, allowance consumed`);
-  }
-
-  // Thing Stolen (le-243): a non-hoard, non-unique minor or major item played
-  // after `stolenItemUnlocked` is set is the one allowed bonus item "even if
-  // the item is not normally playable there" — bypasses both the
-  // `playableResources` tier gate and the tapped-site gate (the qualifying
-  // faction play already tapped the site). Mirrors War-forges but widened to
-  // include major items and gated by the short event instead of a tap cost.
-  const isStolenEligibleItem = isItem
-    && ((def as { subtype?: string }).subtype === 'minor' || (def as { subtype?: string }).subtype === 'major')
-    && (def as { unique?: boolean }).unique !== true
-    && ((def as { keywords?: readonly string[] }).keywords ?? []).includes('hoard') !== true;
-  const usingStolenBonus = isStolenEligibleItem
-    && siteState.stolenItemPlayed !== true
-    && siteState.stolenItemUnlocked === true;
-  if (usingStolenBonus) {
-    logDetail(`Site: ${def.name} played via Thing Stolen (bonus item unlock) — site restriction and tap state bypassed`);
-  }
+  // `bonus-item-unlocked` with `oncePerSitePhase` (Saruman's Machinery
+  // wh-120, War-forges wh-83, Thing Stolen le-243): an item played under an
+  // open unlock is that unlock's one bonus item this site phase. It neither
+  // taps the site nor counts as the company's tapping resource; mark each
+  // matching allowance spent so no further bonus item is offered.
+  const spentBonusFlags = isItem
+    ? unlocksForItem(openBonusItemUnlocks(state, siteState, siteInPlay.definitionId, company.id, player.id), def)
+      .flatMap(u => {
+        if (!u.effect.oncePerSitePhase) return [];
+        logDetail(`Site: ${def.name} played via ${u.sourceName} (bonus item unlock) — site not tapped, allowance consumed`);
+        return [u.effect.oncePerSitePhase];
+      })
+    : [];
+  const usingBonusUnlock = spentBonusFlags.length > 0;
 
   // Rule 2.V.5: when a resource that taps the site is successfully played,
   // the resource player may attempt one additional minor item as the next
@@ -3441,16 +3354,16 @@ export function handleSitePlayHeroResource(
   // automatic-attack is untapped, a number of items played there do not tap
   // the site" — consulted only when nothing else already keeps the site
   // untapped, so the hoard's per-turn allowance is not spent needlessly.
-  const otherItemNoTap = neverTaps || usingThoroughSearch || itemDoesNotTapSite || usingTechnologyBonus || usingWarForgesBonus || usingStolenBonus || noTapOnPlay || usingFirstItemNoTap || usingFirstMinorItemNoTap;
+  const otherItemNoTap = neverTaps || usingThoroughSearch || itemDoesNotTapSite || usingBonusUnlock || noTapOnPlay || usingFirstItemNoTap || usingFirstMinorItemNoTap;
   const hoardFreeItemId = isItem && !otherItemNoTap
     ? hoardFreeItemAtSite(state, siteInPlay.definitionId, !siteWasTapped)
     : undefined;
   const usingHoardFreeItem = hoardFreeItemId !== undefined;
 
-  // Thorough Search (and the Saruman's Machinery Technology bonus, and a
+  // Thorough Search (and a once-per-site-phase bonus-item unlock, and a
   // no-tap-on-play ally) prevent site tap and do not count as the "first
   // resource played" (so the opening minor-item bonus does not fire for them).
-  const openingBonusActual = !siteState.resourcePlayed && !neverTaps && !usingThoroughSearch && !itemDoesNotTapSite && !allyDoesNotTapSite && !usingTechnologyBonus && !usingWarForgesBonus && !usingStolenBonus && !noTapOnPlay && !usingFirstItemNoTap && !usingFirstMinorItemNoTap && !usingHoardFreeItem;
+  const openingBonusActual = !siteState.resourcePlayed && !neverTaps && !usingThoroughSearch && !itemDoesNotTapSite && !allyDoesNotTapSite && !usingBonusUnlock && !noTapOnPlay && !usingFirstItemNoTap && !usingFirstMinorItemNoTap && !usingHoardFreeItem;
   const nextMinorItemAvailableActual = openingBonusActual
     ? true
     : consumingBonus
@@ -3473,12 +3386,10 @@ export function handleSitePlayHeroResource(
     logDetail(`Site: ${def.name} played via Dragon-lore's tapped-site allowance — allowance consumed`);
   }
 
-  const leavesSiteUntapped = neverTaps || usingThoroughSearch || itemDoesNotTapSite || allyDoesNotTapSite || usingTechnologyBonus || usingWarForgesBonus || usingStolenBonus || noTapOnPlay || usingFirstItemNoTap || usingFirstMinorItemNoTap || usingHoardFreeItem;
-  const newCompaniesActual = [...player.companies];
-  newCompaniesActual[siteState.activeCompanyIndex] = {
-    ...company,
-    currentSite: leavesSiteUntapped ? siteInPlay : { ...siteInPlay, status: CardStatus.Tapped },
-  };
+  const leavesSiteUntapped = neverTaps || usingThoroughSearch || itemDoesNotTapSite || allyDoesNotTapSite || usingBonusUnlock || noTapOnPlay || usingFirstItemNoTap || usingFirstMinorItemNoTap || usingHoardFreeItem;
+  const newCompaniesActual = leavesSiteUntapped
+    ? player.companies
+    : setCompaniesSiteStatus(player.companies, siteInPlay.instanceId, CardStatus.Tapped);
 
   let afterAttach: GameState = {
     ...updatePlayer(state, playerIndex, p => ({
@@ -3492,15 +3403,13 @@ export function handleSitePlayHeroResource(
     })),
     phaseState: {
       ...siteState,
-      resourcePlayed: (usingThoroughSearch || usingTechnologyBonus || usingWarForgesBonus || usingStolenBonus || noTapOnPlay || allyDoesNotTapSite || usingFirstItemNoTap || usingFirstMinorItemNoTap || usingHoardFreeItem) ? siteState.resourcePlayed : true,
+      resourcePlayed: (usingThoroughSearch || usingBonusUnlock || noTapOnPlay || allyDoesNotTapSite || usingFirstItemNoTap || usingFirstMinorItemNoTap || usingHoardFreeItem) ? siteState.resourcePlayed : true,
       minorItemAvailable: nextMinorItemAvailableActual,
       hoardBountyAvailable: nextHoardBountyAvailable,
       thoroughSearchAvailable: nextThoroughSearchAvailable,
       firstItemNoTapAvailable: nextFirstItemNoTapAvailable,
       firstMinorItemNoTapAvailable: nextFirstMinorItemNoTapAvailable,
-      ...(usingTechnologyBonus ? { technologyItemPlayed: true } : {}),
-      ...(usingWarForgesBonus ? { warForgesItemPlayed: true } : {}),
-      ...(usingStolenBonus ? { stolenItemPlayed: true } : {}),
+      ...Object.fromEntries(spentBonusFlags.map(flag => [flag, true])),
       ...(usingBurglaryUnlock ? { burglaryItemUnlock: undefined } : {}),
       ...(usingTappedSiteFetchUnlock ? { tappedSiteItemUnlock: undefined } : {}),
       // Ent-draughts (tw-227): "in addition to an ally or faction that has
@@ -4225,242 +4134,16 @@ export function resolveInfluenceAttemptRoll(
   const charDef = defById(state, (charInPlay ?? influencerAlly!.attachment).definitionId);
   const charName = charDef?.name ?? charId;
 
-  // Calculate influence modifier using current state (post-on-guard effects)
-  let modifier = 0;
-  // The Dark Power (as-79): a consumed one-shot boost may flag that a failed
-  // check shuffles the faction into the play deck instead of discarding it.
-  let shuffleFactionOnFailure = false;
-  // Lordly Presence (tw-267): a consumed one-shot boost may flag that a
-  // successful check draws a card for the influencer's controller.
-  let drawCardOnSuccess = false;
-  // Red Arrow (tw-312): an `auto-influence-faction` grant on the influencer (or
-  // an item they bear) lets this faction be influenced with no 2d6 check.
-  let autoInfluence = false;
-  // Webs of Fear & Treachery (le-150): every card-sourced modification to this
-  // attempt is reduced to zero — only unused general influence and unused
-  // *normal* direct influence survive (see `influenceModificationsNullified`).
-  const nullifyMods = influenceModificationsNullified(state);
-  if (charInPlay && charDef && isCharacterCard(charDef)) {
-    const resolverCtx: ResolverContext = {
-      ...buildFactionCheckContext(state, def),
-      bearer: {
-        ...buildBearerContext(charDef),
-        stagePoints: player.stagePoints,
-        homesiteRegions: characterHomeSiteRegions(state, charDef),
-        // Names of items borne by the influencer — including character-
-        // attached permanent events (there is no separate attached-event
-        // zone; see `keyword-replaced.ts`). Lets a faction's printed
-        // modification target a named card holder, e.g. Returned Exiles
-        // (td-146): "King under the Mountain Dwarf (+5)" via
-        // `bearer.itemNames`. Must mirror the legal-actions preview in
-        // `legal-actions/site.ts` so the roll matches the declared "need".
-        itemNames: defNamesOf(state, charInPlay.items),
-      },
-      controller: buildFactionControllerContext(state, entry.declaredBy),
-    };
-
-    const ownEffects = collectCharacterEffects(state, charInPlay, resolverCtx);
-    const charEffects = [...ownEffects];
-    charEffects.push(...collectCompanyAllyEffects(state, charInPlay, resolverCtx));
-    // Player-scoped ongoing influence bonuses from bare in-play permanent-events
-    // (Great Army of the North ba-38: +1 vs Orc/Troll factions while in play).
-    charEffects.push(...collectPlayerInPlayInfluenceEffects(state, entry.declaredBy, resolverCtx));
-
-    charEffects.push(...collectFactionCardEffects(state, def, resolverCtx, entry.card.instanceId));
-
-    // Under nullification only the influencer's OWN card text contributes.
-    const ownCardEffects = charEffects.filter(e => e.sourceInstance === charId);
-
-    // Use free DI (total DI minus mind cost of followers), not the raw card
-    // stat — or, under nullification, his *normal* unused DI (printed value
-    // plus his own card-text modifications, without rings and other grants).
-    const freeDI = nullifyMods
-      ? normalUnusedDI(state, charId, player, ownCardEffects, resolverCtx)
-      : availableDI(state, charId, player);
-    modifier += freeDI;
-
-    const dslModifier = resolveCheckModifier(nullifyMods ? ownCardEffects : charEffects, 'influence');
-    if (dslModifier !== 0) {
-      logDetail(`DSL influence check-modifiers: ${formatSignedNumber(dslModifier)}`);
-    }
-    modifier += dslModifier;
-
-    // `freeDI` already carries every DI modifier baked into the influencer's
-    // effective stats, so only the faction-conditional ones borne by the
-    // character are folded in here (see `checkConditionalEffects`). Under a
-    // le-150 nullification all card-sourced modifications are stripped.
-    const diEffects = [
-      ...checkConditionalEffects(ownEffects),
-      ...charEffects.slice(ownEffects.length),
-    ];
-    const dslDI = nullifyMods
-      ? 0
-      : resolveStatModifiers(diEffects, 'direct-influence', 0, resolverCtx)
-        - conditionalDISpentOnFollowers(state, charId, player, diEffects, resolverCtx);
-    if (dslDI !== 0) {
-      logDetail(`DSL direct-influence modifiers: ${formatSignedNumber(dslDI)}`);
-    }
-    modifier += dslDI;
-
-    autoInfluence = resolveAutoInfluenceFaction(charEffects, def.name);
-    if (autoInfluence) {
-      logDetail(`Auto-influence grant applies to ${def.name} — attempt succeeds with no check`);
-    }
-
-    // Faction-influence-restriction environment (e.g. Mordor in Arms dm-72):
-    // a hazard permanent-event in play penalises faction influence at sites in
-    // named regions and may suppress specific card boosts ("cannot be done with
-    // Muster"). Has no effect on a minion (Ringwraith) influencer when so flagged.
-    const influencingCompanyForRegion = player.companies[siteState.activeCompanyIndex];
-    const currentSiteDef = influencingCompanyForRegion?.currentSite
-      ? defById(state, influencingCompanyForRegion.currentSite.definitionId)
-      : undefined;
-    const siteRegionName = (currentSiteDef as { region?: string } | undefined)?.region;
-    const influencerIsMinion = player.alignment === Alignment.Ringwraith;
-    const { modifier: restrictionModifier, blockedCardNames: blockedBoostCardNames } =
-      collectFactionInfluenceRestriction(state, siteRegionName, influencerIsMinion, def);
-    if (restrictionModifier !== 0) {
-      logDetail(`Faction-influence-restriction at ${siteRegionName}: ${formatSignedNumber(restrictionModifier)}${blockedBoostCardNames.size > 0 ? `, blocks [${[...blockedBoostCardNames].join(', ')}]` : ''}${nullifyMods ? ' — nullified' : ''}`);
-      if (!nullifyMods) modifier += restrictionModifier;
-    }
-    // Self-restriction printed on the faction card itself (e.g. Angmarim
-    // as-58, Nûrniags as-64): "Muster has no effect on this attempt".
-    for (const effect of def.effects ?? []) {
-      if (effect.type !== 'block-influence-boost') continue;
-      for (const name of effect.blockCards) blockedBoostCardNames.add(name);
-      logDetail(`${def.name} suppresses influence boosts from [${effect.blockCards.join(', ')}] for this attempt`);
-    }
-
-    // One-shot check-modifier constraints for influence (e.g. Muster): consume after use
-    const consumedConstraintIds: string[] = [];
-    for (const constraint of state.activeConstraints) {
-      if (constraint.kind.type !== 'check-modifier') continue;
-      if (constraint.kind.check !== 'influence') continue;
-      if (constraint.target.kind !== 'character') continue;
-      if (constraint.target.characterId !== charId) continue;
-      // A constraint that opted into a specific influence flavour via `when`
-      // (e.g. Mine or No One's ba-68 → opponent-influence only) is left for that
-      // path; only consume it here if its condition matches this faction check.
-      if (constraint.kind.when && !matchesContext(constraint.kind.when, resolverCtx)) continue;
-      const boostSourceName = defById(state, constraint.sourceDefinitionId)?.name;
-      if (boostSourceName && blockedBoostCardNames.has(boostSourceName)) {
-        // "cannot be done with <named card>": the boost is suppressed (still consumed).
-        consumedConstraintIds.push(constraint.id as string);
-        logDetail(`Influence boost from "${boostSourceName}" suppressed by faction-influence-restriction (consumed, no effect)`);
-        continue;
-      }
-      if (nullifyMods) {
-        // Webs of Fear & Treachery (le-150): the boost is a modification to the
-        // attempt, so it is worth zero — but the card was still played on this
-        // attempt, so the constraint is consumed all the same.
-        consumedConstraintIds.push(constraint.id as string);
-        logDetail(`Influence boost from ${constraint.sourceDefinitionId as string} reduced to zero (consumed)`);
-        continue;
-      }
-      if (constraint.kind.prowessSubstitution) {
-        // Threats (le-244): the warrior does not use his unused direct
-        // influence — back out the whole DI contribution (free DI plus
-        // conditional DI bonuses) and add min(effective prowess, max)
-        // instead. Prowess is read here, at resolution (CRF 22).
-        const effectiveProwess = charInPlay.effectiveStats.prowess;
-        const substituted = Math.min(constraint.kind.prowessSubstitution.max, effectiveProwess);
-        modifier += substituted - freeDI - dslDI;
-        consumedConstraintIds.push(constraint.id as string);
-        logDetail(`Prowess substitution from ${constraint.sourceDefinitionId as string}: unused DI ${formatSignedNumber(freeDI + dslDI)} replaced by min(prowess ${effectiveProwess}, ${constraint.kind.prowessSubstitution.max}) = ${formatSignedNumber(substituted)} (consumed)`);
-        continue;
-      }
-      modifier += constraint.kind.value;
-      consumedConstraintIds.push(constraint.id as string);
-      if (constraint.kind.onFailure === 'shuffle-faction-into-deck') {
-        shuffleFactionOnFailure = true;
-      }
-      if (constraint.kind.onSuccess === 'draw-card') {
-        drawCardOnSuccess = true;
-      }
-      logDetail(`Influence one-shot constraint ${formatSignedNumber(constraint.kind.value)} from ${constraint.sourceDefinitionId as string} (consumed)`);
-    }
-    if (consumedConstraintIds.length > 0) {
-      state = { ...state, activeConstraints: state.activeConstraints.filter(c => !consumedConstraintIds.includes(c.id as string)) };
-    }
-
-    // Player-scoped influence check-modifier constraints (Terror Heralds Doom
-    // ba-78: "+2 to all influence attempts this turn by any of your
-    // characters"): applied to every influence check by any character of the
-    // targeted player, and NOT consumed (persist for the constraint's scope).
-    for (const constraint of nullifyMods ? [] : state.activeConstraints) {
-      if (constraint.kind.type !== 'check-modifier') continue;
-      if (constraint.kind.check !== 'influence') continue;
-      if (constraint.target.kind !== 'player') continue;
-      if (constraint.target.playerId !== player.id) continue;
-      modifier += constraint.kind.value;
-      logDetail(`Influence player-wide constraint ${formatSignedNumber(constraint.kind.value)} from ${constraint.sourceDefinitionId as string}`);
-    }
-  } else if (influencerAlly && charDef && isAllyCard(charDef)) {
-    // Ally influencing "as if a character" (Radagast's Black Bird wh-114): its
-    // printed direct influence plus the player-scoped/region influence
-    // modifiers that apply to any influencer.
-    const allyDI = charDef.directInfluence ?? 0;
-    modifier += allyDI;
-    logDetail(`Influence attempt by ally ${charName}: DI ${allyDI}`);
-
-    const influencingCompanyForRegion = player.companies[siteState.activeCompanyIndex];
-    const currentSiteDef = influencingCompanyForRegion?.currentSite
-      ? defById(state, influencingCompanyForRegion.currentSite.definitionId)
-      : undefined;
-    const siteRegionName = (currentSiteDef as { region?: string } | undefined)?.region;
-    const influencerIsMinion = player.alignment === Alignment.Ringwraith;
-    const { modifier: restrictionModifier } = collectFactionInfluenceRestriction(state, siteRegionName, influencerIsMinion, def);
-    if (restrictionModifier !== 0 && !nullifyMods) {
-      modifier += restrictionModifier;
-      logDetail(`Faction-influence-restriction at ${siteRegionName}: ${formatSignedNumber(restrictionModifier)}`);
-    }
-
-    for (const constraint of nullifyMods ? [] : state.activeConstraints) {
-      if (constraint.kind.type !== 'check-modifier') continue;
-      if (constraint.kind.check !== 'influence') continue;
-      if (constraint.target.kind !== 'player') continue;
-      if (constraint.target.playerId !== player.id) continue;
-      modifier += constraint.kind.value;
-      logDetail(`Influence player-wide constraint ${formatSignedNumber(constraint.kind.value)} from ${constraint.sourceDefinitionId as string}`);
-    }
-  }
-
-  // Game-wide ongoing influence modifier from a bare in-play event owned by
-  // either player (Times Are Evil td-76: "All … influence attempts are modified
-  // by -3"). Applies to every influence attempt regardless of the influencer.
-  // The context carries the faction being influenced so a game-wide modifier
-  // can be race-gated (Lord of the Carrock as-14: "all influence attempts
-  // against Man factions are modified by -2"). Webs of Fear & Treachery
-  // (le-150) nullifies every card-sourced modification, so the gate wins.
-  const globalInfluenceMod = nullifyMods
-    ? 0
-    : collectGlobalCheckModifier(state, 'influence', buildFactionCheckContext(state, def));
-  if (globalInfluenceMod !== 0) {
-    modifier += globalInfluenceMod;
-    logDetail(`Game-wide influence check-modifier: ${formatSignedNumber(globalInfluenceMod)}`);
-  }
-
-  // People Diminished (ba-72) / Long Grievous Siege (ba-40): a bound
-  // `site-lock` / `faction-siege` card modifies every faction-play influence
-  // attempt at any version of the company's current site, for either player —
-  // mirroring the legal-action `need` computation.
+  // The modifier is computed by the same function as the declare-time and
+  // pending-roll `need` previews, so the roll can never drift from them.
   const influenceSiteDefId = player.companies[siteState.activeCompanyIndex]?.currentSite?.definitionId;
-  const siteBoundInfluenceMod = nullifyMods ? 0 : siteFactionInfluenceModifier(state, influenceSiteDefId);
-  if (siteBoundInfluenceMod !== 0) {
-    modifier += siteBoundInfluenceMod;
-    logDetail(`Site-bound faction-influence modifier at ${influenceSiteDefId as string}: ${formatSignedNumber(siteBoundInfluenceMod)}`);
-  }
-
-  // Paid `influence-modification` bonus (Dragons "Roused" factions, e.g. Smaug
-  // Roused le-285): the influencer discarded an item on declare to gain this
-  // modifier. The item is already in the discard pile; the modifier applies
-  // whether or not the check now succeeds.
-  // A nullifying event (le-150) reduces it to zero like every other
-  // modification; the discarded item is not returned.
-  const paidBonus = nullifyMods ? 0 : (entry.payload.bonusModifier ?? 0);
-  if (paidBonus !== 0) {
-    modifier += paidBonus;
-    logDetail(`Influence paid-modification bonus ${formatSignedNumber(paidBonus)} (item discarded on declare)`);
+  const influence = factionInfluenceModifier(
+    state, player, def, entry.card.instanceId, charId, influenceSiteDefId, entry.payload.bonusModifier ?? 0,
+  )!;
+  const { modifier, autoInfluence, shuffleFactionOnFailure, drawCardOnSuccess } = influence;
+  state = consumeOneShotCheckModifiers(state, influence.spentBoosters);
+  if (autoInfluence) {
+    logDetail(`Auto-influence grant applies to ${def.name} — attempt succeeds with no check`);
   }
 
   const influenceNumber = def.influenceNumber;
@@ -4531,11 +4214,9 @@ export function resolveInfluenceAttemptRoll(
   }
   const succeeded = total >= influenceNumber;
   const skipSiteTap = neverTaps || willPlaceUnderControl || !succeeded;
-  const newCompanies = [...player.companies];
-  newCompanies[siteState.activeCompanyIndex] = {
-    ...company,
-    currentSite: siteInPlay && !skipSiteTap ? { ...siteInPlay, status: CardStatus.Tapped } : siteInPlay,
-  };
+  const newCompanies = siteInPlay && !skipSiteTap
+    ? setCompaniesSiteStatus(player.companies, siteInPlay.instanceId, CardStatus.Tapped)
+    : player.companies;
 
   newPlayers[playerIndex] = { ...player, ...newPlayers[playerIndex], companies: newCompanies, ...(roll ? { lastDiceRoll: roll } : {}) };
 
@@ -4578,20 +4259,6 @@ export function resolveInfluenceAttemptRoll(
     // the site untapped, so it does not open that window.
     const openMinorItemBonus = !siteState.resourcePlayed && !skipSiteTap;
 
-    // To Fealty Sworn (ba-33): record when the active company successfully plays
-    // a unique hero faction at a Free-hold that is not Bag End, so the
-    // `company-context` play-condition can open the window to attach it to a
-    // Hobbit in the company during this same site phase.
-    const siteDefForFaction = siteInPlay ? defById(state, siteInPlay.definitionId) : undefined;
-    const factionAtFreeHold = def.unique
-      && def.cardType === 'hero-resource-faction'
-      && !!siteDefForFaction && isSiteCard(siteDefForFaction)
-      && siteDefForFaction.siteType === 'free-hold'
-      && siteDefForFaction.name !== 'Bag End';
-    if (factionAtFreeHold) {
-      logDetail(`Site: ${def.name} is a unique hero faction played at Free-hold ${siteDefForFaction.name} — opening To Fealty Sworn window`);
-    }
-
     // Await the Advent of Allies (dm-117): a faction played (influenced) at the
     // company's site taps and requires that site — discard any attached event
     // that self-discards on such a play.
@@ -4603,7 +4270,9 @@ export function resolveInfluenceAttemptRoll(
         ...siteState,
         resourcePlayed: true,
         minorItemAvailable: openMinorItemBonus ? true : siteState.minorItemAvailable,
-        ...(factionAtFreeHold ? { uniqueHeroFactionPlayedAtFreeHold: true } : {}),
+        // To Fealty Sworn (ba-33): record the card type of a *unique* faction
+        // played here; the site type/name gate lives in the card's condition.
+        ...(def.unique ? { uniqueFactionPlayedAtSite: def.cardType } : {}),
         // Ent-draughts (tw-227): record that a faction was successfully
         // played at the current site this site phase.
         allyOrFactionPlayedAtSite: true,
@@ -4924,17 +4593,25 @@ function handleOpponentInfluenceAttempt(
   // race so the booster can gate on the printed target list.
   let boostModifier = 0;
   const consumedBoostIds: string[] = [];
-  for (const constraint of state.activeConstraints) {
-    if (constraint.kind.type !== 'check-modifier') continue;
-    if (constraint.kind.check !== 'influence') continue;
-    if (constraint.target.kind !== 'character' || constraint.target.characterId !== charId) continue;
+  for (const constraint of matchingCheckModifiers(state, 'influence', { characterId: charId, ctx: oppInfluenceCtx })) {
     if (!constraint.kind.when) continue; // no `when` → faction-influence booster, not for this path
-    if (!matchesContext(constraint.kind.when, oppInfluenceCtx)) continue;
     // Under a le-150 nullification the boost is still spent on this attempt,
     // but contributes nothing.
     if (!nullifyMods) boostModifier += constraint.kind.value;
     consumedBoostIds.push(constraint.id as string);
     logDetail(`Opponent influence boost ${formatSignedNumber(nullifyMods ? 0 : constraint.kind.value)} from ${constraint.sourceDefinitionId as string} (consumed)`);
+  }
+
+  // Player-scoped influence check-modifiers (Terror Heralds Doom ba-78: "+2 to
+  // all influence attempts this turn by any of your characters"). The glossary
+  // defines an influence attempt as influencing a faction *or* an opponent's
+  // card, so they apply here exactly as on the faction path — never consumed,
+  // zeroed by a le-150 nullification like any card-sourced modification.
+  if (!nullifyMods) {
+    for (const constraint of matchingCheckModifiers(state, 'influence', { playerId: player.id, ctx: oppInfluenceCtx })) {
+      boostModifier += constraint.kind.value;
+      logDetail(`Opponent influence: player-wide influence check-modifier ${formatSignedNumber(constraint.kind.value)} from ${constraint.sourceDefinitionId as string}`);
+    }
   }
 
   // Fold in the influencer's **ongoing** influence `check-modifier` effects —
@@ -5177,15 +4854,10 @@ export function resolveOpponentInfluenceDefend(
 
     const afterInfluence = cleanupEmptyCompanies({ ...state, players: newPlayers, rng, cheatRollTotal });
     let afterSweep = influencedCompanyId
-      ? sweepCompanyMembershipChangedEvents(afterInfluence, [influencedCompanyId])
+      ? sweepDepartureEvents(afterInfluence, [influencedCompanyId], {
+        characterLeft: attempt.targetKind === 'character', leaderLeft: influencedIsLeader,
+      })
       : afterInfluence;
-    if (attempt.targetKind === 'character' && influencedCompanyId) {
-      afterSweep = sweepCharacterLeavesCompanyEvents(afterSweep, [influencedCompanyId]);
-    }
-    if (influencedIsLeader && influencedCompanyId) {
-      logDetail(`Opponent influence: influenced character is a Leader — sweeping leader-leaves-company events on ${influencedCompanyId as string}`);
-      afterSweep = sweepLeaderLeavesCompanyEvents(afterSweep, [influencedCompanyId]);
-    }
     // Lure of Power (tw-59): a successful opponent-influence attempt is a
     // "successful influence attempt" — fire the in-play triggers on the
     // influencing character (corruption check, then self-discard).
@@ -5353,81 +5025,16 @@ function discardInfluencedCard(
     return;
   }
 
-  // Character target — discard character + items + allies + hazards, handle followers
-  const targetChar = opponent.characters[pending.targetInstanceId];
-  if (!targetChar) return;
-
-  const newDiscard = [...opponent.discardPile];
-  // Hazards belong to the opposing (hazard) player — route to their discard
-  const hazardPlayerIndex = 1 - opponentIndex;
-  const newHazardDiscard = [...players[hazardPlayerIndex].discardPile];
-
-  // Discard items
-  for (const item of targetChar.items) {
-    newDiscard.push(toCardInstance(item));
-    logDetail(`Discarded item ${item.instanceId} from influenced character`);
-  }
-
-  // Discard allies
-  for (const ally of targetChar.allies) {
-    newDiscard.push(toCardInstance(ally));
-    logDetail(`Discarded ally ${ally.instanceId} from influenced character`);
-  }
-
-  // Discard the character itself — unless Will not Come Down (dm-101)
-  // redirects just this target to its owner's hand instead.
-  const newHand = pending.returnToHandInsteadOfDiscard
-    ? [...opponent.hand, toCardInstance(targetChar)]
-    : opponent.hand;
-  if (pending.returnToHandInsteadOfDiscard) {
-    logDetail(`Influenced character ${targetChar.instanceId} returned to owner's hand (Will not Come Down)`);
-  } else {
-    newDiscard.push(toCardInstance(targetChar));
-    logDetail(`Discarded influenced character ${targetChar.instanceId}`);
-  }
-
-  // Discard hazards to their owner's discard pile
-  for (const hazard of targetChar.hazards) {
-    logDetail(`Discarding hazard ${hazard.instanceId as string} from influenced character`);
-    const hazOwner = ownerOf(hazard.instanceId);
-    let hazOwnerIdx = players.findIndex(p => p.id === hazOwner);
-    if (hazOwnerIdx === -1) hazOwnerIdx = opponentIndex === 0 ? 1 : 0;
-    if (hazOwnerIdx === opponentIndex) {
-      newDiscard.push(toCardInstance(hazard));
-    } else {
-      newHazardDiscard.push(toCardInstance(hazard));
-    }
-  }
-
-  // Handle followers — revert to general influence, deferred (CoE 2.II.2.2.3)
-  const newCharacters = { ...opponent.characters };
-  freeOrDiscardFollowers(state, newCharacters, targetChar, 'discardInfluencedCard');
-
-  // Relocate trophies per CoE 3.IV.4 — worth MP → the holder's marshalling-
-  // point pile, otherwise removed from play — or the creature CardInstance
-  // would vanish with the deleted character.
-  const { toKillPile, toOutOfPlay } = partitionLeavingTrophies(state, targetChar, 'influenced character');
-
-  // Remove the target character
-  delete newCharacters[pending.targetInstanceId];
-
-  // Remove from companies
-  const newCompanies = opponent.companies.map(company => {
-    if (!company.characters.includes(pending.targetInstanceId)) return company;
-    const newChars = company.characters.filter(id => id !== pending.targetInstanceId);
-    return { ...company, characters: newChars };
+  // Character target — discarded (or, under Will not Come Down dm-101,
+  // returned to its owner's hand) with everything it held dispersed.
+  if (!opponent.characters[pending.targetInstanceId]) return;
+  logDetail(`Influenced character ${pending.targetInstanceId as string} ${pending.returnToHandInsteadOfDiscard ? "returned to owner's hand (Will not Come Down)" : 'discarded'}`);
+  const removed = removeCharacterFromPlay({ ...state, players }, opponentIndex, pending.targetInstanceId, {
+    destination: pending.returnToHandInsteadOfDiscard ? 'hand' : 'discard',
+    logPrefix: 'discardInfluencedCard',
   });
-
-  players[opponentIndex] = {
-    ...opponent,
-    characters: newCharacters,
-    companies: newCompanies,
-    hand: newHand,
-    discardPile: newDiscard,
-    killPile: [...opponent.killPile, ...toKillPile],
-    outOfPlayPile: [...opponent.outOfPlayPile, ...toOutOfPlay],
-  };
-  players[hazardPlayerIndex] = { ...players[hazardPlayerIndex], discardPile: newHazardDiscard };
+  players[0] = removed.players[0];
+  players[1] = removed.players[1];
 }
 
 
@@ -6042,32 +5649,7 @@ function finishDissolvedCompanySlot(state: GameState, siteState: SitePhaseState)
   if (unhandled.length === 0) {
     return endSitePhase(state);
   }
-  return {
-    state: {
-      ...state,
-      phaseState: {
-        ...siteState,
-        ...COMPANY_SCOPED_SITE_FLAGS_RESET,
-        step: 'select-company' as const,
-        automaticAttacksResolved: 0,
-        autoAttacksSkipped: undefined,
-        soloAutoAttackCharacterId: undefined,
-        burglaryItemUnlock: undefined,
-        tappedSiteItemUnlock: undefined,
-        skippedSiteEntry: undefined,
-        siteEntered: false,
-        resourcePlayed: false,
-        minorItemAvailable: false,
-        hoardBountyAvailable: false,
-        thoroughSearchAvailable: false,
-        declaredAgentAttack: null,
-        awaitingOnGuardReveal: false,
-        pendingResourceAction: null,
-        opponentInteractionThisTurn: null,
-        pendingOpponentInfluence: null,
-      },
-    },
-  };
+  return { state: { ...state, phaseState: siteSelectNextCompany(siteState) } };
 }
 
 /**
@@ -6090,19 +5672,12 @@ function endSitePhase(state: GameState): ReducerResult {
   const activeIndex = getPlayerIndex(withRingTests, withRingTests.activePlayer!);
   const withSpecialMovementCleared = updatePlayer(withRingTests, activeIndex, p => ({
     ...p,
-    companies: p.companies.map(c => ({
-      ...c,
-      specialMovement: undefined,
-      crossingRegions: undefined,
-      crossingSitePath: undefined,
-      crossingHazardLimitDelta: undefined,
-      crossingHazardLimitFloor: undefined,
-    })),
+    companies: p.companies.map(c => ({ ...c, ...specialMovementCompanyFields() })),
   }));
   return {
     state: cleanupEmptyCompanies({
       ...withSpecialMovementCleared,
-      phaseState: { phase: Phase.EndOfTurn, step: 'discard' as const, discardDone: [false, false] as const, resetHandDone: [false, false] as const },
+      phaseState: freshEndOfTurnPhaseState(),
     }),
   };
 }
@@ -6130,35 +5705,7 @@ function advanceSiteToNextCompany(
   }
 
   logDetail(`Site: company ${handledCompanyId} done → returning to select-company (${remainingCount} remaining)`);
-  return {
-    state: {
-      ...sweptState,
-      phaseState: {
-        ...siteState,
-        ...COMPANY_SCOPED_SITE_FLAGS_RESET,
-        step: 'select-company' as const,
-        handledCompanyIds: updatedHandled,
-        automaticAttacksResolved: 0,
-        autoAttacksSkipped: undefined,
-        soloAutoAttackCharacterId: undefined,
-        burglaryItemUnlock: undefined,
-        tappedSiteItemUnlock: undefined,
-        skippedSiteEntry: undefined,
-        siteEntered: false,
-        resourcePlayed: false,
-        minorItemAvailable: false,
-        hoardBountyAvailable: false,
-        thoroughSearchAvailable: false,
-        declaredAgentAttack: null,
-        awaitingOnGuardReveal: false,
-        pendingResourceAction: null,
-        opponentInteractionThisTurn: null,
-        pendingOpponentInfluence: null,
-        siteEntryReturnStep: undefined,
-        siteEntryGatesFaced: undefined,
-      },
-    },
-  };
+  return { state: { ...sweptState, phaseState: siteSelectNextCompany(siteState, updatedHandled) } };
 }
 
 /**

@@ -32,7 +32,7 @@ import type {
   DraftPlayerState,
   CharacterDeckDraftPlayerState,
 } from '@meccg/shared';
-import { UNKNOWN_CARD, UNKNOWN_SITE, getPlayerIndex, Phase, effectiveGeneralInfluence, ownerOf, PALLANDO, THE_GREAT_HUNT } from '@meccg/shared';
+import { UNKNOWN_CARD, UNKNOWN_SITE, getPlayerIndex, Phase, effectiveGeneralInfluence, ownerOf, hasCardEffect } from '@meccg/shared';
 import { computeLegalActions, stampActionIds, defenderCombatProwess, computeMovementPreview } from '@meccg/shared';
 import type { EvaluatedAction } from '@meccg/shared';
 
@@ -617,17 +617,15 @@ function buildPlayerView(
     }
   }
 
-  // The Great Hunt (wh-91) forces the opponent to discard face-up for as long
-  // as it is in play: the engine reveals every newly discarded card via
-  // {@link sweepGreatHuntDiscards} (growing `handRevealedInstances`), which
-  // `buildOpponentView`'s discard-pile redaction already consults — so a
-  // later discard landing on top does not re-hide an earlier one, with no
-  // extra handling needed here.
-  if (!selfPlayer.cardsInPlay.some(c => c.definitionId === THE_GREAT_HUNT)
-    && Object.values(selfPlayer.characters).some(c => c.definitionId === PALLANDO)) {
-    // Pallando (tw-175, CRF 22): the controlling player can see only the top
-    // card of the opponent's discard pile (discards happen one at a time, so
-    // this lets them see each card as it is discarded).
+  // The Great Hunt (wh-91) needs no handling here: the engine reveals every
+  // newly discarded card via {@link sweepGreatHuntDiscards} (growing
+  // `handRevealedInstances`), which `buildOpponentView`'s discard-pile
+  // redaction already consults.
+  if (Object.values(selfPlayer.characters).some(c =>
+    hasCardEffect(state.cardPool[c.definitionId], 'reveal-opponent-discard-top'))) {
+    // `reveal-opponent-discard-top` (Pallando tw-175, CRF 22): the controlling
+    // player can see only the top card of the opponent's discard pile
+    // (discards happen one at a time, so each is seen as it is discarded).
     opponent = { ...opponent, discardPile: hiddenPileRevealTop(opponentPlayer.discardPile, state.handRevealedInstances) };
   }
 

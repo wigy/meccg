@@ -1101,6 +1101,7 @@
         },
         "targets": {
           "scope": "company-characters",
+          "status": "tapped",
           "excludeBearer": true
         },
         "apply": {

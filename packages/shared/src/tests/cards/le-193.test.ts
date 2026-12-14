@@ -244,4 +244,15 @@ describe('Hoarmûrath Unleashed (le-193)', () => {
       viableActionsForHandCard(state, PLAYER_1, 'play-short-event', RESOURCE_PLAYER, HOARMURATH_UNLEASHED),
     ).toHaveLength(0);
   });
+
+  test('not offered as a generic short event during the long-event phase either', () => {
+    // The any-phase emitter (long-event, movement/hazard, end-of-turn) used to
+    // count the card's deck-restriction as a non-combat effect and offer a
+    // no-effect play here, while the organization emitter did not.
+    const state = buildState({ phase: Phase.LongEvent });
+
+    expect(
+      viableActionsForHandCard(state, PLAYER_1, 'play-short-event', RESOURCE_PLAYER, HOARMURATH_UNLEASHED),
+    ).toHaveLength(0);
+  });
 });

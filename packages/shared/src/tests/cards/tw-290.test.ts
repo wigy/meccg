@@ -32,7 +32,7 @@ import {
   RESOURCE_PLAYER,
   getCharacter,
   CardStatus,
-  expectCharStatus, expectInDiscardPile,
+  expectCharStatus, expectInDiscardPile, lockCharacterUntap,
 } from '../test-helpers.js';
 import type {
   CardDefinitionId,
@@ -43,6 +43,7 @@ import { computeLegalActions, Phase } from '../../index.js';
 import type { SitePhaseState } from '../../index.js';
 
 const NARYA = 'tw-290' as CardDefinitionId;
+const REFORGING = 'tw-314' as CardDefinitionId; // "may not untap until this card is stored"
 
 /** Build a minimal site-phase state with Gandalf in a company, Narya in hand. */
 function buildNarya(opts: {
@@ -214,6 +215,21 @@ describe('Narya (tw-290)', () => {
 
     expectCharStatus(after, RESOURCE_PLAYER, ARAGORN, CardStatus.Untapped);
     expectCharStatus(after, RESOURCE_PLAYER, LEGOLAS, CardStatus.Inverted);
+  });
+
+  test('a company member whose untap is locked (Reforging) stays tapped', () => {
+    const state = lockCharacterUntap(buildNarya({
+      companyCharacters: [GANDALF, { defId: ARAGORN, status: CardStatus.Tapped }],
+    }), RESOURCE_PLAYER, ARAGORN, REFORGING);
+
+    const after = dispatch(state, {
+      type: 'play-short-event',
+      player: PLAYER_1,
+      cardInstanceId: findHandCardId(state, RESOURCE_PLAYER, NARYA),
+      targetCharacterId: findCharInstanceId(state, RESOURCE_PLAYER, GANDALF),
+    });
+
+    expectCharStatus(after, RESOURCE_PLAYER, ARAGORN, CardStatus.Tapped);
   });
 
   test('playing Narya on an already-untapped company leaves members untapped', () => {

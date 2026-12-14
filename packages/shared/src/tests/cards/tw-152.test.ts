@@ -200,4 +200,46 @@ describe('Frodo (tw-152)', () => {
     // Frodo in eliminated pile contributes -2 character MP
     expect(nextState.players[0].marshallingPoints.character).toBe(-2);
   });
+
+  test('no MP penalty when removed from game unused (undrafted pool), not eliminated', () => {
+    // Bug report (game mxahfra8-6uedrd): Frodo left unused in a player's
+    // character draft pool was moved to the out-of-play pile flagged
+    // `removedFromGame` at the end of setup, yet still cost his owner the
+    // "-2 marshalling points if eliminated" penalty. He was never eliminated.
+    const state = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.Organization,
+      recompute: true,
+      players: [
+        {
+          id: PLAYER_1,
+          companies: [],
+          hand: [],
+          siteDeck: [],
+        },
+        {
+          id: PLAYER_2,
+          companies: [{ site: LORIEN, characters: [LEGOLAS] }],
+          hand: [],
+          siteDeck: [],
+        },
+      ],
+    });
+
+    const frodoInst = { instanceId: 'inst-frodo-pool' as CardInstanceId, definitionId: FRODO, removedFromGame: true as const };
+    const withRemoved = {
+      ...state,
+      players: [
+        {
+          ...state.players[0],
+          outOfPlayPile: [frodoInst],
+        },
+        state.players[1],
+      ] as typeof state.players,
+    };
+
+    const nextState = dispatch(withRemoved, { type: 'pass', player: PLAYER_1 });
+
+    expect(nextState.players[0].marshallingPoints.character).toBe(0);
+  });
 });

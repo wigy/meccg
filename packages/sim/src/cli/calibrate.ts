@@ -24,7 +24,7 @@
  */
 
 import { createRng, loadCardPool, setEngineConsoleLog } from '@meccg/shared';
-import type { GameAction } from '@meccg/shared';
+import type { GameAction, RngState } from '@meccg/shared';
 import { cliPreamble, numberFlag, stringFlag } from './common.js';
 import { DEFAULT_TUNABLES } from '../ai/h2/core/tunables.js';
 import { loadWinProbModel } from '../ai/h2/core/winprob.js';
@@ -135,6 +135,43 @@ function record(module: string, within: boolean): void {
   perModule.set(module, entry);
 }
 
+/** A binary claim measured against the reducer. */
+interface RateCheck {
+  /** Fraction of resolved rollouts that succeeded. */
+  readonly observed: number;
+  /** Binomial tolerance band around the claimed probability. */
+  readonly tolerance: number;
+  /** Whether the observed rate lies within the tolerance of the claim. */
+  readonly within: boolean;
+  /** Rollouts that reached a verdict. */
+  readonly resolved: number;
+}
+
+/**
+ * Run `rollouts` binary rollouts on one continuous RNG stream and compare the
+ * observed success rate with the claimed probability. Rollouts that reach no
+ * verdict (`null`) are not counted; returns null when none resolved.
+ */
+function measureRate(
+  claimed: number,
+  run: (rng: RngState) => { succeeded: boolean | null; rng: RngState },
+): RateCheck | null {
+  let landed = 0;
+  let resolved = 0;
+  let rng = createRng(seed);
+  for (let i = 0; i < rollouts; i++) {
+    const result = run(rng);
+    rng = result.rng;
+    if (result.succeeded === null) continue;
+    resolved++;
+    if (result.succeeded) landed++;
+  }
+  if (resolved === 0) return null;
+  const observed = landed / resolved;
+  const tolerance = binomialTolerance(claimed, resolved);
+  return { observed, tolerance, within: Math.abs(observed - claimed) <= tolerance, resolved };
+}
+
 for (const id of ids) {
   const scenario = loadScenario(id);
   const view = scenarioView(scenario);
@@ -178,20 +215,9 @@ for (const id of ids) {
       const evaluation = evaluationOf.get(action);
       const success = evaluation?.outcomes.find(o => !o.label.includes('the roll fails'));
       if (!success) { skipped++; continue; }
-      let landed = 0;
-      let resolved = 0;
-      let rngG = createRng(seed);
-      for (let i = 0; i < rollouts; i++) {
-        const result = rolloutGrantedAction(scenario.state, action, rngG);
-        rngG = result.rng;
-        if (result.succeeded === null) continue;
-        resolved++;
-        if (result.succeeded) landed++;
-      }
-      if (resolved === 0) { skipped++; continue; }
-      const observed = landed / resolved;
-      const tolerance = binomialTolerance(success.p, resolved);
-      const within = Math.abs(observed - success.p) <= tolerance;
+      const rate = measureRate(success.p, rng => rolloutGrantedAction(scenario.state, action, rng));
+      if (!rate) { skipped++; continue; }
+      const { observed, tolerance, within, resolved } = rate;
       record(evaluation?.module ?? 'grants', within);
       console.log(`  ${action.type}`);
       console.log(`    ${within ? 'ok  ' : 'FAIL'} ${'the roll succeeds'.padEnd(22)} `
@@ -205,22 +231,11 @@ for (const id of ids) {
       const evaluation = evaluationOf.get(action);
       const success = evaluation?.outcomes.find(o => o.label.includes('influenced'));
       if (!success) continue;
-      let landed = 0;
-      let resolvedAttempts = 0;
-      let rngA = createRng(seed);
-      for (let i = 0; i < rollouts; i++) {
-        const result = rolloutInfluenceAttempt(scenario.state, action, rngA);
-        rngA = result.rng;
-        if (result.succeeded === null) continue;
-        resolvedAttempts++;
-        if (result.succeeded) landed++;
-      }
-      if (resolvedAttempts === 0) { skipped++; continue; }
-      const observed = landed / resolvedAttempts;
-      const tolerance = binomialTolerance(success.p, resolvedAttempts);
-      const within = Math.abs(observed - success.p) <= tolerance;
+      const rate = measureRate(success.p, rng => rolloutInfluenceAttempt(scenario.state, action, rng));
+      if (!rate) { skipped++; continue; }
+      const { observed, tolerance, within, resolved } = rate;
       record(evaluation?.module ?? 'factions', within);
-      console.log(`  influence-attempt  (${resolvedAttempts} rollouts)`);
+      console.log(`  influence-attempt  (${resolved} rollouts)`);
       console.log(`    ${within ? 'ok  ' : 'FAIL'} ${'influenced'.padEnd(22)} `
         + `claimed ${(success.p * 100).toFixed(2).padStart(6)}%  `
         + `observed ${(observed * 100).toFixed(2).padStart(6)}%  ±${(tolerance * 100).toFixed(2)}%`);
@@ -233,22 +248,14 @@ for (const id of ids) {
       const evaluation = evaluationOf.get(action);
       const held = evaluation?.outcomes.find(o => o.label.includes('holds'));
       if (!held) continue;
-      let survived = 0;
-      let resolvedChecks = 0;
-      let rng = createRng(seed);
-      for (let i = 0; i < rollouts; i++) {
+      const rate = measureRate(held.p, rng => {
         const result = rolloutCorruptionCheck(scenario.state, action, rng);
-        rng = result.rng;
-        if (result.survived === null) continue;
-        resolvedChecks++;
-        if (result.survived) survived++;
-      }
-      if (resolvedChecks === 0) { skipped++; continue; }
-      const observed = survived / resolvedChecks;
-      const tolerance = binomialTolerance(held.p, resolvedChecks);
-      const within = Math.abs(observed - held.p) <= tolerance;
+        return { succeeded: result.survived, rng: result.rng };
+      });
+      if (!rate) { skipped++; continue; }
+      const { observed, tolerance, within, resolved } = rate;
       record(evaluation?.module ?? 'corruption', within);
-      console.log(`  corruption-check  (${resolvedChecks} rollouts)`);
+      console.log(`  corruption-check  (${resolved} rollouts)`);
       console.log(`    ${within ? 'ok  ' : 'FAIL'} ${'check holds'.padEnd(22)} `
         + `claimed ${(held.p * 100).toFixed(2).padStart(6)}%  `
         + `observed ${(observed * 100).toFixed(2).padStart(6)}%  ±${(tolerance * 100).toFixed(2)}%`);

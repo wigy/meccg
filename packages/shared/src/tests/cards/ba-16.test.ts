@@ -24,7 +24,7 @@
  * | 2 | Not playable without a Spawn card in hand             | IMPLEMENTED | no viable play-hazard when none matches          |
  * | 3 | Reveal top N = number of Spawn cards in play          | IMPLEMENTED | reveal-deck-choose-penalty count over cardsInPlay|
  * | 4 | Eliminated spawn (not in play) do not count           | IMPLEMENTED | only cardsInPlay counted → 0 reveal fizzle       |
- * | 5 | Card-player shows one revealed card                   | IMPLEMENTED | desire-belly-choose-card pending (actor=player)  |
+ * | 5 | Card-player shows one revealed card                   | IMPLEMENTED | reveal-choose pending (actor=player)             |
  * | 6 | Opponent removes the card from the game               | IMPLEMENTED | desire-belly-choose-penalty → out-of-play        |
  * | 7 | Opponent permanently reduces hand size by one         | IMPLEMENTED | until-cleared hand-size-modifier -1 constraint   |
  * | 8 | Remaining revealed cards shuffled back on top of deck | IMPLEMENTED | deck length preserved, rest untouched            |
@@ -54,6 +54,7 @@ const DESIRE = 'ba-16' as CardDefinitionId;
 const SPAWN_COST = 'ba-24' as CardDefinitionId;      // Spawn of Ungoliant (cost card, in hand)
 const SPAWN_IN_PLAY_A = 'ba-27' as CardDefinitionId; // Ungoliant's Progeny (in play)
 const SPAWN_IN_PLAY_B = 'ba-28' as CardDefinitionId; // Ungoliant's Foul Issue (in play)
+const ENDURING_TALES = 'dm-125' as CardDefinitionId;
 
 /**
  * Build an M/H state: PLAYER_1 (resource) active at Moria, PLAYER_2 (hazard)
@@ -106,7 +107,7 @@ function playDesire(state: GameState): GameState {
 }
 
 const chooseCardPending = (s: GameState) =>
-  s.pendingResolutions.find(r => r.kind.type === 'desire-belly-choose-card');
+  s.pendingResolutions.find(r => r.kind.type === 'reveal-choose');
 const choosePenaltyPending = (s: GameState) =>
   s.pendingResolutions.find(r => r.kind.type === 'desire-belly-choose-penalty');
 
@@ -156,7 +157,7 @@ describe('Desire All for Thy Belly (ba-16)', () => {
     const pending = chooseCardPending(resolved);
     expect(pending).toBeDefined();
     expect(pending!.actor).toBe(PLAYER_2);
-    expect(pending!.kind.type === 'desire-belly-choose-card' && new Set(pending!.kind.revealedInstanceIds))
+    expect(pending!.kind.type === 'reveal-choose' && new Set(pending!.kind.revealedInstanceIds))
       .toEqual(new Set([top0, top1]));
     for (const id of [top0, top1]) expect(resolved.revealedInstances[id]).toBeDefined();
 
@@ -176,8 +177,8 @@ describe('Desire All for Thy Belly (ba-16)', () => {
     const resolved = playDesire(state);
     const pending = chooseCardPending(resolved);
     expect(pending).toBeDefined();
-    expect(pending!.kind.type === 'desire-belly-choose-card' && pending!.kind.revealedInstanceIds.length).toBe(1);
-    expect(pending!.kind.type === 'desire-belly-choose-card' && pending!.kind.revealedInstanceIds[0]).toBe(top0);
+    expect(pending!.kind.type === 'reveal-choose' && pending!.kind.revealedInstanceIds.length).toBe(1);
+    expect(pending!.kind.type === 'reveal-choose' && pending!.kind.revealedInstanceIds[0]).toBe(top0);
 
     assertEveryInstanceReachable(resolved);
   });
@@ -258,6 +259,22 @@ describe('Desire All for Thy Belly (ba-16)', () => {
     assertEveryInstanceReachable(done);
   });
 
+  test('Spider of the Môrlat (dm-110, Spawn) in play counts toward the reveal', () => {
+    // Regression (game mxe03wyi-mlavpb): four Spawn permanents in play, one of
+    // them Spider of the Môrlat played as a permanent-event, revealed only three.
+    const state = buildDesire({
+      spawnInPlay: [SPAWN_IN_PLAY_A, SPAWN_IN_PLAY_B, 'ba-21' as CardDefinitionId, 'dm-110' as CardDefinitionId],
+    });
+    const topFour = [0, 1, 2, 3].map(i => deckIdAt(state, i));
+
+    const resolved = playDesire(state);
+    const pending = chooseCardPending(resolved);
+    expect(pending).toBeDefined();
+    expect(pending!.kind.type === 'reveal-choose' && pending!.kind.revealedInstanceIds).toEqual(topFour);
+
+    assertEveryInstanceReachable(resolved);
+  });
+
   test('reveal count is capped by the opponent deck length', () => {
     // Three Spawn cards in play but only one card in the opponent's deck.
     const state = buildDesire({
@@ -269,8 +286,26 @@ describe('Desire All for Thy Belly (ba-16)', () => {
     const resolved = playDesire(state);
     const pending = chooseCardPending(resolved);
     expect(pending).toBeDefined();
-    expect(pending!.kind.type === 'desire-belly-choose-card' && pending!.kind.revealedInstanceIds).toEqual([only]);
+    expect(pending!.kind.type === 'reveal-choose' && pending!.kind.revealedInstanceIds).toEqual([only]);
 
     assertEveryInstanceReachable(resolved);
+  });
+
+  test('with Enduring Tales in play, only the Spawn cost card is offered for recycling — not Desire itself', () => {
+    // Regression (game mxh3ox3i-jw32pt): the played event is parked in the
+    // discard pile while on the chain, which Enduring Tales mistook for a hand
+    // discard — queuing a bogus recycle offer for Desire ahead of the reveal.
+    const state = addCardInPlay(buildDesire({}), RESOURCE_PLAYER, ENDURING_TALES);
+    const spawnId = findHandCardId(state, HAZARD_PLAYER, SPAWN_COST);
+
+    const played = dispatch(state, desirePlay(state)!.action);
+    const offers = played.pendingResolutions.filter(r => r.kind.type === 'hand-discard-recycle-offer');
+    expect(offers.map(r => r.kind.type === 'hand-discard-recycle-offer' && r.kind.instanceId)).toEqual([spawnId]);
+
+    // Declining the single genuine offer leads straight to the reveal choice.
+    const resolved = dispatch(resolveChain(played), { type: 'pass', player: PLAYER_2 });
+    expect(resolved.pendingResolutions.some(r => r.kind.type === 'hand-discard-recycle-offer')).toBe(false);
+    expect(chooseCardPending(resolved)).toBeDefined();
+    expect(viableActions(resolved, PLAYER_2, 'desire-choose-shown-card')).toHaveLength(2);
   });
 });

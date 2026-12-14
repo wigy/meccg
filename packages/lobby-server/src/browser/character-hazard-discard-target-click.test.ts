@@ -36,7 +36,7 @@ import type {
   EvaluatedAction,
 } from '@meccg/shared';
 import { renderCompanyBlock } from './company-block.js';
-import { setSelectedShortEvent, clearShortEventSelection } from './render-selection-state.js';
+import { shortEventSlot } from './render-selection-state.js';
 import { setLastView } from './company-view-state.js';
 
 const pool = loadCardPool();
@@ -88,7 +88,7 @@ class StubEl {
 };
 
 afterEach(() => {
-  clearShortEventSelection();
+  shortEventSlot.clear();
   setLastView(null);
 });
 
@@ -147,7 +147,7 @@ const findLureImg = (block: StubEl): StubEl | undefined =>
 
 describe('character-attached hazard discard-target click (Lure of Expedience, The Cock Crows)', () => {
   test('lights up and dispatches the discard action when a matching short event is selected', () => {
-    setSelectedShortEvent(COCK_CROWS_INST);
+    shortEventSlot.set(COCK_CROWS_INST);
     const action = discardTargetAction();
     const view = boardView([action]);
     setLastView(view);

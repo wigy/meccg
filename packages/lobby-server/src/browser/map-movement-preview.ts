@@ -27,6 +27,7 @@ import type {
 import { isSiteCard } from '@meccg/shared';
 import { getCoordinates } from './map-coordinates.js';
 import { isOnCurrentLevel } from './map-mode.js';
+import { positionAt } from './map-markers.js';
 
 /** `localStorage` key remembering whether the "Possible moves" layer is on. */
 const POSSIBLE_MOVES_STORAGE_KEY = 'meccg-map-possible-moves';
@@ -140,8 +141,7 @@ export function buildPossibleMovesLayer(
     marker.className = `map-possible-move map-possible-move--${p.entry.movementType} map-site-marker--${siteType}`;
     if (p.approximate) marker.classList.add('map-possible-move--approximate');
     if (!isOnCurrentLevel(p.def.name, p.def as { keywords?: readonly string[] })) marker.classList.add('map-dot--other-level');
-    marker.style.left = `${p.coords[0] * 100}%`;
-    marker.style.top = `${p.coords[1] * 100}%`;
+    positionAt(marker, p.coords);
     marker.dataset.instanceId = p.entry.instanceId as string;
     marker.dataset.siteName = p.def.name;
 

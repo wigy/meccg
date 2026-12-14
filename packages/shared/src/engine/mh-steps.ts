@@ -31,7 +31,8 @@ import { matchesCondition, matchesContext } from '../effects/condition-matcher.j
 import { logDetail } from './legal-actions/log.js';
 import { resolveInstanceId } from '../types/state.js';
 import type { ReducerResult } from './reducer-utils.js';
-import { makeCombatState, resolveAttackerChoosesDefenders, cardName, companyEffectiveSize, companyMovesUnderDeeps, clonePlayers, completeDeckExhaust, defById, getCardEffects, handleExchangeSideboard, hazardPlayer, isCardNameEffectCanceled, isCovertCompany, playerById, regionTypeCounts, startDeckExhaust, toCardInstance, updateCharacter, updatePlayer, roll2d6, diceRollEffect, attachedFactionDef, factionPlayableRegionsAndAdjacent, findCardEffect } from './reducer-utils.js';
+import { activeCompany, activeCompanyAt, makeCombatState, resolveAttackerChoosesDefenders, cardName, companyEffectiveSize, companyMovesUnderDeeps, clonePlayers, completeDeckExhaust, defById, getCardEffects, handleExchangeSideboard, hazardPlayer, isCardNameEffectCanceled, isCovertCompany, playerById, regionTypeCounts, startDeckExhaust, toCardInstance, updateCharacter, updatePlayer, roll2d6, diceRollEffect, attachedFactionDef, factionPlayableRegionsAndAdjacent, findCardEffect , inPlayEffects } from './reducer-utils.js';
+import { applyFlooredHazardLimitDelta, destinationRegionName, hazardLimitModifierDelta } from './hazard-limit.js';
 import { normalAttackOverride } from './normal-attack-override.js';
 import { enqueueResolution, removeConstraint } from './pending.js';
 import { resolveAdjacency, cavernsUnchokedAdjacencyRoll, breachTheHoldSurfaceRoll, balrogOutHeSprangRegionAllowance, dynamicUnderDeepsAdjacencyRoll, collectPassiveMovementBonus } from './legal-actions/organization-companies.js';
@@ -60,8 +61,7 @@ export function enterSetHazardLimitAndAutoAdvance(
   state: GameState,
   mhState: MovementHazardPhaseState,
 ): ReducerResult {
-  const activeIndex = getPlayerIndex(state, state.activePlayer!);
-  const company = state.players[activeIndex].companies[mhState.activeCompanyIndex];
+  const { playerIndex: activeIndex, company } = activeCompanyAt(state, mhState.activeCompanyIndex);
   // Capture the region path actually traveled before the hazard-keying
   // override below (if any) replaces `resolvedSitePath` with a virtual path.
   // This is the single funnel every company passes through exactly once en
@@ -435,17 +435,11 @@ export function handleRevealNewSite(
       }
     }
   } else if (action.movementType === 'special') {
-    if (company.specialMovement === 'belegaer') {
-      // Belegaer (td-100): "The site path is [{c} {c} {c}]" — the sea
-      // crossing is treated as three coastal-sea regions for hazard keying
-      // and region-type-counting effects, even though no named region is
-      // actually traversed.
-      resolvedSitePath = [RegionType.Coastal, RegionType.Coastal, RegionType.Coastal];
-      logDetail(`Special movement (Belegaer): site path treated as [{c} {c} {c}] (3x coastal-sea)`);
-    } else if (company.specialMovement === 'named-region-crossing' && company.crossingSitePath) {
-      // Forod (td-117) and siblings: "The site path is [{w} {w} {w}]" — the
-      // crossing's region-type path is data on the granting card, generalizing
-      // Belegaer's hardcoded three-coastal-sea path above.
+    if (company.crossingSitePath) {
+      // Belegaer (td-100) "[{c} {c} {c}]", Forod (td-117) and siblings
+      // "[{w} {w} {w}]": the crossing's region-type path is data on the
+      // granting card, used for hazard keying and region-type-counting effects
+      // even though no named region is actually traversed.
       resolvedSitePath = [...company.crossingSitePath];
       logDetail(`Special movement (named-region-crossing): site path treated as [${resolvedSitePath.join(' ')}]`);
     } else {
@@ -471,95 +465,7 @@ export function handleRevealNewSite(
         [cidStr]: prevAttempts.includes(destDefId) ? prevAttempts : [...prevAttempts, destDefId],
       },
     };
-    let required = getUnderDeepsRequiredRoll(state, originDef, destDef, action.player);
-    // The Balrog (ba-3): "+3 to the roll for his company to move between
-    // adjacent Under-deeps sites" — modeled as -3 to the required roll,
-    // mathematically equivalent for a single 2d6 comparison.
-    if (required > 0 && companyContainsBalrogAvatar(state, player, company)) {
-      const boosted = Math.max(0, required - 3);
-      logDetail(`The Balrog: +3 to Under-deeps movement roll — required ${required} → ${boosted}`);
-      required = boosted;
-    }
-    // Items/allies/characters carrying `under-deeps-roll-modifier` (e.g. Iron
-    // Shield of Old) add to the roll — modeled as a required-roll reduction,
-    // the same equivalence used for the Balrog's built-in bonus above.
-    if (required > 0) {
-      const underDeepsModContext: ResolverContext = { reason: 'under-deeps-roll-modifier' };
-      const underDeepsModValue = company.characters.reduce((sum, charInstId) => {
-        const char = player.characters[charInstId];
-        if (!char) return sum;
-        const effects = collectCharacterEffects(state, char, underDeepsModContext);
-        let bonus = effects
-          .filter((r): r is CollectedEffect & { effect: UnderDeepsRollModifierEffect } => r.effect.type === 'under-deeps-roll-modifier')
-          .reduce((s, r) => s + r.effect.value, 0);
-        // Allies travelling with the character are not covered by
-        // `collectCharacterEffects`; scan the ally card definitions directly so
-        // an ally carrying the modifier (Cave Troll ba-35) contributes too.
-        for (const ally of char.allies) {
-          const allyDef = defById(state, ally.definitionId);
-          if (!allyDef) continue;
-          for (const eff of getCardEffects(allyDef)) {
-            if (eff.type === 'under-deeps-roll-modifier') bonus += eff.value;
-          }
-        }
-        return sum + bonus;
-      }, 0);
-      if (underDeepsModValue !== 0) {
-        const boosted = Math.max(0, required - underDeepsModValue);
-        logDetail(`under-deeps-roll-modifier: +${underDeepsModValue} to roll — required ${required} → ${boosted}`);
-        required = boosted;
-      }
-    }
-    // The Under-roads (as-106): a game-wide environment (in-play resource
-    // long-event) decreasing the Under-deeps movement roll for every
-    // Ringwraith-minion company. Collected from either player's `cardsInPlay`
-    // (it is an environment) and applied only when the moving player is a
-    // minion — same required-roll-reduction equivalence as above.
-    // Secret Ways (dm-157) is the same environment shape but names no side
-    // (`scope: 'all-companies'`), so it applies regardless of the moving
-    // player's alignment.
-    if (required > 0) {
-      let allCompaniesBonus = 0;
-      let minionCompaniesBonus = 0;
-      for (const p of state.players) {
-        for (const cardInPlay of p.cardsInPlay) {
-          const cDef = defById(state, cardInPlay.definitionId);
-          for (const eff of getCardEffects(cDef)) {
-            if (eff.type !== 'under-deeps-roll-modifier') continue;
-            if (eff.scope === 'all-companies') {
-              allCompaniesBonus += eff.value;
-            // "Minion" clauses cover the Balrog player too (the codebase's
-            // canonical isMinionOrBalrog reading — same as this file's
-            // draw-modifier context below): The Under-roads (as-106) lowers
-            // the Under-deeps roll for the alignment that moves there most.
-            } else if (eff.scope === 'minion-companies' && isMinionOrBalrog(player)) {
-              minionCompaniesBonus += eff.value;
-            }
-          }
-        }
-      }
-      const envBonus = allCompaniesBonus + minionCompaniesBonus;
-      if (envBonus !== 0) {
-        const boosted = Math.max(0, required - envBonus);
-        const sources = [
-          allCompaniesBonus !== 0 ? `all-companies +${allCompaniesBonus}` : null,
-          minionCompaniesBonus !== 0 ? `minion-companies +${minionCompaniesBonus}` : null,
-        ].filter(Boolean).join(', ');
-        logDetail(`under-deeps-roll-modifier (environment: ${sources}): +${envBonus} to roll — required ${required} → ${boosted}`);
-        required = boosted;
-      }
-    }
-    // Gangways over the Fire (ba-60): "Subtract the number of complete
-    // movement/hazard phases the company has taken so far this turn from its
-    // Under-deeps movement rolls" — modeled as an equal increase of the
-    // required roll. Zero for the company's first (normal) under-deeps move,
-    // and only applied where an actual roll is required (required > 0).
-    const gangwaysPenalty = mhState.gangwaysPhaseCounts?.[company.id as string] ?? 0;
-    if (required > 0 && gangwaysPenalty > 0) {
-      const penalised = required + gangwaysPenalty;
-      logDetail(`Gangways over the Fire: -${gangwaysPenalty} to under-deeps roll (${gangwaysPenalty} complete M/H phase(s) this turn) — required ${required} → ${penalised}`);
-      required = penalised;
-    }
+    const required = computeUnderDeepsMovementRoll(state, player, company, originDef, destDef, mhState);
     // Washed and Refreshed (td-164): an Under-deeps move has no region path
     // (zero regions in its site path).
     state = fireUntapOnSiteReveal(state, action.player, company, 0);
@@ -590,6 +496,8 @@ export function handleRevealNewSite(
           destinationSiteType: destDef.siteType,
           destinationSiteName: destDef.name,
           underDeepsRollRequired: required,
+          // Opens the hazard player's pre-roll window (The Reach of Ulmo dm-82).
+          underDeepsPreRollWindowClosed: undefined,
         },
       },
     };
@@ -853,6 +761,123 @@ export function getUnderDeepsRequiredRoll(state: GameState, origin: import('../i
 }
 
 /**
+ * The 2d6 result a company needs to complete an Under-deeps move from
+ * `originDef` to `destDef` (CoE 2.IV.i.1): the printed adjacency roll, then
+ * every modifier in play — The Balrog's built-in +3, carried
+ * `under-deeps-roll-modifier` items/allies, game-wide environment modifiers
+ * (The Under-roads as-106, Secret Ways dm-157, The Reach of Ulmo dm-82) and
+ * Gangways over the Fire's per-phase penalty. Bonuses are modeled as an equal
+ * reduction of the required roll (floored at 0), penalties as an increase.
+ *
+ * Evaluated when the path is declared (to decide whether a roll is needed at
+ * all) and again when the roll is actually made ({@link handleUnderDeepsRoll}),
+ * because a hazard may be played in between — The Reach of Ulmo (dm-82) "may
+ * be played when an Under-deeps site is revealed as a new site card (before
+ * the roll is made)".
+ */
+export function computeUnderDeepsMovementRoll(
+  state: GameState,
+  player: PlayerState,
+  company: Company,
+  originDef: import('../index.js').SiteCard,
+  destDef: import('../index.js').SiteCard,
+  mhState: MovementHazardPhaseState,
+): number {
+  let required = getUnderDeepsRequiredRoll(state, originDef, destDef, player.id);
+  // The Balrog (ba-3): "+3 to the roll for his company to move between
+  // adjacent Under-deeps sites" — modeled as -3 to the required roll,
+  // mathematically equivalent for a single 2d6 comparison.
+  if (required > 0 && companyContainsBalrogAvatar(state, player, company)) {
+    const boosted = Math.max(0, required - 3);
+    logDetail(`The Balrog: +3 to Under-deeps movement roll — required ${required} → ${boosted}`);
+    required = boosted;
+  }
+  // Items/allies/characters carrying `under-deeps-roll-modifier` (e.g. Iron
+  // Shield of Old) add to the roll — modeled as a required-roll reduction,
+  // the same equivalence used for the Balrog's built-in bonus above.
+  if (required > 0) {
+    const underDeepsModContext: ResolverContext = { reason: 'under-deeps-roll-modifier' };
+    const underDeepsModValue = company.characters.reduce((sum, charInstId) => {
+      const char = player.characters[charInstId];
+      if (!char) return sum;
+      const effects = collectCharacterEffects(state, char, underDeepsModContext);
+      let bonus = effects
+        .filter((r): r is CollectedEffect & { effect: UnderDeepsRollModifierEffect } => r.effect.type === 'under-deeps-roll-modifier')
+        .reduce((s, r) => s + r.effect.value, 0);
+      // Allies travelling with the character are not covered by
+      // `collectCharacterEffects`; scan the ally card definitions directly so
+      // an ally carrying the modifier (Cave Troll ba-35) contributes too.
+      for (const ally of char.allies) {
+        const allyDef = defById(state, ally.definitionId);
+        if (!allyDef) continue;
+        for (const eff of getCardEffects(allyDef)) {
+          if (eff.type === 'under-deeps-roll-modifier') bonus += eff.value;
+        }
+      }
+      return sum + bonus;
+    }, 0);
+    if (underDeepsModValue !== 0) {
+      const boosted = Math.max(0, required - underDeepsModValue);
+      logDetail(`under-deeps-roll-modifier: +${underDeepsModValue} to roll — required ${required} → ${boosted}`);
+      required = boosted;
+    }
+  }
+  // The Under-roads (as-106): a game-wide environment (in-play resource
+  // long-event) decreasing the Under-deeps movement roll for every
+  // Ringwraith-minion company. Collected from either player's `cardsInPlay`
+  // (it is an environment) and applied only when the moving player is a
+  // minion — same required-roll-reduction equivalence as above.
+  // Secret Ways (dm-157) is the same environment shape but names no side
+  // (`scope: 'all-companies'`), so it applies regardless of the moving
+  // player's alignment.
+  if (required > 0) {
+    let allCompaniesBonus = 0;
+    let minionCompaniesBonus = 0;
+    for (const { effect: eff } of inPlayEffects(state, 'under-deeps-roll-modifier')) {
+      if (eff.scope === 'all-companies') {
+        allCompaniesBonus += eff.value;
+      // "Minion" clauses cover the Balrog player too (the codebase's
+      // canonical isMinionOrBalrog reading — same as this file's
+      // draw-modifier context below): The Under-roads (as-106) lowers
+      // the Under-deeps roll for the alignment that moves there most.
+      } else if (eff.scope === 'minion-companies' && isMinionOrBalrog(player)) {
+        minionCompaniesBonus += eff.value;
+      }
+    }
+    const envBonus = allCompaniesBonus + minionCompaniesBonus;
+    if (envBonus !== 0) {
+      const boosted = Math.max(0, required - envBonus);
+      const sources = [
+        allCompaniesBonus !== 0 ? `all-companies ${signed(allCompaniesBonus)}` : null,
+        minionCompaniesBonus !== 0 ? `minion-companies ${signed(minionCompaniesBonus)}` : null,
+      ].filter(Boolean).join(', ');
+      logDetail(`under-deeps-roll-modifier (environment: ${sources}): ${signed(envBonus)} to roll — required ${required} → ${boosted}`);
+      required = boosted;
+    }
+  }
+  // A negative environment value is a penalty — The Reach of Ulmo (dm-82):
+  // "The roll required to move between adjacent Under-deeps sites is
+  // increased by 2" is `value: -2`, raising the required roll above.
+  // Gangways over the Fire (ba-60): "Subtract the number of complete
+  // movement/hazard phases the company has taken so far this turn from its
+  // Under-deeps movement rolls" — modeled as an equal increase of the
+  // required roll. Zero for the company's first (normal) under-deeps move,
+  // and only applied where an actual roll is required (required > 0).
+  const gangwaysPenalty = mhState.gangwaysPhaseCounts?.[company.id as string] ?? 0;
+  if (required > 0 && gangwaysPenalty > 0) {
+    const penalised = required + gangwaysPenalty;
+    logDetail(`Gangways over the Fire: -${gangwaysPenalty} to under-deeps roll (${gangwaysPenalty} complete M/H phase(s) this turn) — required ${required} → ${penalised}`);
+    required = penalised;
+  }
+  return required;
+}
+
+/** Format a modifier with an explicit sign (`+2`, `-2`). */
+function signed(n: number): string {
+  return n >= 0 ? `+${n}` : `${n}`;
+}
+
+/**
  * Handle the `under-deeps-roll` step: the resource player rolls 2d6.
  *
  * - Roll >= required: company moves; advance to `set-hazard-limit`.
@@ -867,14 +892,26 @@ export function handleUnderDeepsRoll(state: GameState, action: GameAction, mhSta
     return { state, error: `Expected 'under-deeps-roll' during under-deeps-roll step, got '${action.type}'` };
   }
 
-  const required = mhState.underDeepsRollRequired ?? 0;
-  const { roll, rng, cheatRollTotal } = roll2d6(state);
-  const rollTotal = roll.die1 + roll.die2;
-  logDetail(`Under-deeps roll: ${roll.die1}+${roll.die2}=${rollTotal} vs required ${required}`);
-
   const activeIndex = getPlayerIndex(state, action.player);
   const player = state.players[activeIndex];
   const company = player.companies[mhState.activeCompanyIndex];
+
+  // Re-evaluate the required roll now, at the moment it is made: a hazard
+  // played in the pre-roll window (The Reach of Ulmo dm-82, "before the roll
+  // is made") may have changed it since the path was declared.
+  let required = mhState.underDeepsRollRequired ?? 0;
+  const originDef = company?.currentSite ? defById(state, company.currentSite.definitionId) : undefined;
+  const destDef = company?.destinationSite ? defById(state, company.destinationSite.definitionId) : undefined;
+  if (company && originDef && isSiteCard(originDef) && destDef && isSiteCard(destDef)) {
+    const recomputed = computeUnderDeepsMovementRoll(state, player, company, originDef, destDef, mhState);
+    if (recomputed !== required) {
+      logDetail(`Under-deeps roll: required roll changed since the path was declared (${required} → ${recomputed})`);
+      required = recomputed;
+    }
+  }
+  const { roll, rng, cheatRollTotal } = roll2d6(state);
+  const rollTotal = roll.die1 + roll.die2;
+  logDetail(`Under-deeps roll: ${roll.die1}+${roll.die2}=${rollTotal} vs required ${required}`);
   const destName = company.destinationSite ? cardName(state, company.destinationSite.definitionId, '?') : '?';
 
   const outcome = rollTotal >= required ? 'travels' : 'stays';
@@ -892,6 +929,7 @@ export function handleUnderDeepsRoll(state: GameState, action: GameAction, mhSta
     const advResult = enterSetHazardLimitAndAutoAdvance(stateAfterRoll, {
       ...mhState,
       underDeepsRollRequired: undefined,
+      underDeepsPreRollWindowClosed: undefined,
     });
     return { ...advResult, effects: [rollEffect, ...(advResult.effects ?? [])] };
   }
@@ -948,6 +986,7 @@ export function handleUnderDeepsRoll(state: GameState, action: GameAction, mhSta
   const result = enterSetHazardLimitAndAutoAdvance(withRoll, {
     ...mhState,
     underDeepsRollRequired: undefined,
+    underDeepsPreRollWindowClosed: undefined,
     resolvedSitePath: [],
     resolvedSitePathNames: [],
     destinationSiteType: currentSite?.siteType ?? null,
@@ -982,13 +1021,17 @@ export function handleUnderDeepsRoll(state: GameState, action: GameAction, mhSta
  *   environment can name the regions it covers ("all companies moving in
  *   Southern Mirkwood, Western Mirkwood, Woodland Realm, and/or Heart of
  *   Mirkwood", Radagast the Tamer as-18). Empty for a stationary company.
+ * - `company.regionTypes` — the region *types* of that same path (the M/H
+ *   phase's `resolvedSitePath`), so an environment can key off a region type
+ *   ("any moving company with a Coastal Sea in its site path", Eärcaraxë at
+ *   Home td-22). Empty for a stationary company.
  * - `company.atOrMovingToUnderDeeps` — the company is at an Under-deeps site
  *   or moving to one ({@link companyAtOrMovingToUnderDeeps}; Drums dm-52).
  *
  * The company belongs to the active (moving) player, so its characters are
  * resolved from `state.players[activeIndex].characters`.
  *
- * `pathNames` must be supplied by the caller because the hazard-limit snapshot
+ * `pathNames` and `pathRegionTypes` must be supplied by the caller because the hazard-limit snapshot
  * runs *before* the freshly-resolved M/H state reaches `state.phaseState`.
  */
 export function buildCompanyHazardContext(
@@ -996,6 +1039,7 @@ export function buildCompanyHazardContext(
   company: Company,
   activeIndex: number,
   pathNames: readonly string[] = [],
+  pathRegionTypes: readonly RegionType[] = [],
 ): {
     company: {
       size: number;
@@ -1004,6 +1048,7 @@ export function buildCompanyHazardContext(
       alignment: Alignment;
       covert: boolean;
       regionNames: readonly string[];
+      regionTypes: readonly RegionType[];
       atOrMovingToUnderDeeps: boolean;
     };
   } {
@@ -1030,6 +1075,7 @@ export function buildCompanyHazardContext(
       alignment: player.alignment,
       covert: isCovertCompany(company, player, state),
       regionNames: pathNames,
+      regionTypes: pathRegionTypes,
       atOrMovingToUnderDeeps: companyAtOrMovingToUnderDeeps(state, company),
     },
   };
@@ -1040,7 +1086,7 @@ export function buildCompanyHazardContext(
  *
  * `pathNames` are the region names of the company's declared movement path.
  * `pathRegionTypes` are the region *types* of that same path (Fair Sailing
- * tw-232's `hazard-limit-region-count` constraint counts occurrences of a
+ * tw-232's `perRegionType` hazard-limit modifier counts occurrences of a
  * given type). `declaredMovementType` is the movement type just declared
  * (the ba-37 movement-restriction reduction applies only to region movement).
  * All three are threaded in from the caller's `MovementHazardPhaseState`
@@ -1073,69 +1119,27 @@ export function snapshotHazardLimit(
     limit = halved;
   }
 
+  // hazard-limit-modifier constraints bound to this company. Unfloored ones
+  // (Many Turns and Doublings, …) apply first; floored ones after, so their
+  // floor governs. Path-dependent modifiers are evaluated by
+  // `hazardLimitModifierDelta`: `perRegionType` counts a region type in the
+  // resolved site path (Fair Sailing tw-232, the "Fair Travels in X" family),
+  // `whenDestinationRegionIn` applies once when the destination site's named
+  // region is listed (Anduin River tw-191 and the "mountain-crossing" family's
+  // no-tap mode). A modifier whose condition does not match is not folded in.
+  const destRegionName = destinationRegionName(state.cardPool, company);
   const preRevealConstraintIds: string[] = [];
-  for (const constraint of state.activeConstraints) {
-    if (constraint.kind.type === 'hazard-limit-modifier'
-        && constraint.target.kind === 'company'
-        && constraint.target.companyId === company.id) {
-      const prev = limit;
-      limit += constraint.kind.value;
-      preRevealConstraintIds.push(constraint.id);
-      logDetail(`Hazard limit modified by ${constraint.kind.value} (${constraint.sourceDefinitionId as string}): ${prev} → ${limit}`);
-    }
-  }
-
-  // hazard-limit-region-count constraints (Fair Sailing tw-232 and the "Fair
-  // Travels in X" family): the hazard limit decreases by `perCount` for every
-  // region of `regionType` in the company's resolved site path, floored (a
-  // limit already at or below the floor is left unchanged — the constraint
-  // only ever decreases, never raises to the floor).
-  for (const constraint of state.activeConstraints) {
-    if (constraint.kind.type !== 'hazard-limit-region-count'
-        || constraint.target.kind !== 'company'
-        || constraint.target.companyId !== company.id) continue;
-    const { regionType, perCount, floor } = constraint.kind;
-    const count = regionTypesForCount.filter(rt => rt === regionType).length;
-    if (count === 0) continue;
+  const modifiers = state.activeConstraints.flatMap(c =>
+    c.kind.type === 'hazard-limit-modifier' && c.target.kind === 'company' && c.target.companyId === company.id
+      ? [{ id: c.id, source: c.sourceDefinitionId, kind: c.kind }] : []);
+  modifiers.sort((x, y) => Number(x.kind.floor !== undefined) - Number(y.kind.floor !== undefined));
+  for (const { id, source, kind } of modifiers) {
+    const delta = hazardLimitModifierDelta(kind, regionTypesForCount, destRegionName);
+    if (delta === null) continue;
     const prev = limit;
-    let next = limit + perCount * count;
-    if (perCount < 0 && next < floor) {
-      next = Math.min(prev, floor);
-    }
-    limit = next;
-    preRevealConstraintIds.push(constraint.id);
-    logDetail(`Hazard limit modified by ${perCount * count} (${count}x ${regionType}, ${constraint.sourceDefinitionId as string}, floor ${floor}): ${prev} → ${limit}`);
-  }
-
-  // hazard-limit-region-name-match constraints (Anduin River tw-191 and the
-  // "mountain-crossing" family, the "alternatively" no-tap mode): a flat,
-  // one-time reduction when the company's destination site's *named* region
-  // (its static `region` field, so this reads correctly regardless of
-  // starter/region/Under-deeps movement type) is one of the constraint's
-  // listed regions ("if the site moved to is in one of the regions listed
-  // above"), floored the same way as `hazard-limit-region-count`.
-  if (company.destinationSite) {
-    const destDefForRegionMatch = defById(state, company.destinationSite.definitionId);
-    const destRegionName = destDefForRegionMatch && isSiteCard(destDefForRegionMatch)
-      ? destDefForRegionMatch.region
-      : undefined;
-    if (destRegionName) {
-      for (const constraint of state.activeConstraints) {
-        if (constraint.kind.type !== 'hazard-limit-region-name-match'
-            || constraint.target.kind !== 'company'
-            || constraint.target.companyId !== company.id) continue;
-        const { regionNames, value, floor } = constraint.kind;
-        if (!regionNames.includes(destRegionName)) continue;
-        const prev = limit;
-        let next = limit + value;
-        if (value < 0 && next < floor) {
-          next = Math.min(prev, floor);
-        }
-        limit = next;
-        preRevealConstraintIds.push(constraint.id);
-        logDetail(`Hazard limit modified by ${value} (destination region ${destRegionName} matches ${constraint.sourceDefinitionId as string}, floor ${floor}): ${prev} → ${limit}`);
-      }
-    }
+    limit = applyFlooredHazardLimitDelta(limit, delta, kind.floor);
+    preRevealConstraintIds.push(id);
+    logDetail(`Hazard limit modified by ${delta} (${source as string}${kind.floor !== undefined ? `, floor ${kind.floor}` : ''}): ${prev} → ${limit}`);
   }
 
   // region-shortcut constraints (Ash Mountains tw-194 and its "movement
@@ -1146,26 +1150,17 @@ export function snapshotHazardLimit(
   // "alternatively" clause applies if the company's resolved destination
   // region (the last entry of its site path) is one of the constraint's
   // named regions.
-  {
-    const destinationRegion = regionNames[regionNames.length - 1];
-    if (destinationRegion) {
-      for (const constraint of state.activeConstraints) {
-        if (constraint.kind.type !== 'region-shortcut'
-            || constraint.target.kind !== 'company'
-            || constraint.target.companyId !== company.id) continue;
-        const { pairs, hazardLimitReduction } = constraint.kind;
-        const namedRegions = new Set(pairs.flat());
-        if (!namedRegions.has(destinationRegion)) continue;
-        const prev = limit;
-        let next = limit + hazardLimitReduction.value;
-        if (hazardLimitReduction.value < 0 && next < hazardLimitReduction.floor) {
-          next = Math.min(prev, hazardLimitReduction.floor);
-        }
-        limit = next;
-        preRevealConstraintIds.push(constraint.id);
-        logDetail(`Hazard limit modified by ${hazardLimitReduction.value} (region-shortcut destination ${destinationRegion}, ${constraint.sourceDefinitionId as string}, floor ${hazardLimitReduction.floor}): ${prev} → ${limit}`);
-      }
-    }
+  const destinationRegion = regionNames[regionNames.length - 1];
+  for (const constraint of state.activeConstraints) {
+    if (constraint.kind.type !== 'region-shortcut'
+        || constraint.target.kind !== 'company'
+        || constraint.target.companyId !== company.id) continue;
+    const { pairs, hazardLimitReduction: { value, floor } } = constraint.kind;
+    if (!destinationRegion || !pairs.flat().includes(destinationRegion)) continue;
+    const prev = limit;
+    limit = applyFlooredHazardLimitDelta(limit, value, floor);
+    preRevealConstraintIds.push(constraint.id);
+    logDetail(`Hazard limit modified by ${value} (region-shortcut destination ${destinationRegion}, ${constraint.sourceDefinitionId as string}, floor ${floor}): ${prev} → ${limit}`);
   }
 
   // Apply site-rule hazard-limit-modifier from the destination site's effects.
@@ -1196,27 +1191,16 @@ export function snapshotHazardLimit(
   // reduces the limit below the floor — and never raises a limit already at
   // or below it ("decreased by one (to a minimum of two)").
   {
-    const envContext = buildCompanyHazardContext(state, company, activeIndex, regionNames);
-    for (const player of state.players) {
-      for (const card of player.cardsInPlay) {
-        const def = defById(state, card.definitionId);
-        if (!def) continue;
-        for (const eff of getCardEffects(def)) {
-          if (eff.type !== 'hazard-limit-environment') continue;
-          if ((eff.appliesTo ?? 'moving') === 'moving' && !company.destinationSite) {
-            logDetail(`Hazard limit: ${def.name} applies to moving companies only — company is stationary, skipping`);
-            continue;
-          }
-          if (eff.when && !matchesContext(eff.when, envContext)) continue;
-          const prev = limit;
-          let next = limit + eff.value;
-          if (eff.value < 0 && eff.floor !== undefined && next < eff.floor) {
-            next = Math.min(prev, eff.floor);
-          }
-          limit = next;
-          logDetail(`Hazard limit modified by ${eff.value} (${def.name}${eff.floor !== undefined ? `, floor ${eff.floor}` : ''}): ${prev} → ${limit}`);
-        }
+    const envContext = buildCompanyHazardContext(state, company, activeIndex, regionNames, regionTypesForCount);
+    for (const { def, effect: eff } of inPlayEffects(state, 'hazard-limit-environment')) {
+      if ((eff.appliesTo ?? 'moving') === 'moving' && !company.destinationSite) {
+        logDetail(`Hazard limit: ${def.name} applies to moving companies only — company is stationary, skipping`);
+        continue;
       }
+      if (eff.when && !matchesContext(eff.when, envContext)) continue;
+      const prev = limit;
+      limit = applyFlooredHazardLimitDelta(limit, eff.value, eff.floor);
+      logDetail(`Hazard limit modified by ${eff.value} (${def.name}${eff.floor !== undefined ? `, floor ${eff.floor}` : ''}): ${prev} → ${limit}`);
     }
   }
 
@@ -1239,18 +1223,16 @@ export function snapshotHazardLimit(
     }
   }
 
-  // Belegaer (td-100): "the hazard limit is decreased by two to a minimum of
-  // two" for the company using its sea-crossing special movement.
-  if (company.specialMovement === 'belegaer') {
-    const prev = limit;
-    limit = Math.max(2, limit - 2);
-    logDetail(`Hazard limit modified by -2 (Belegaer sea-crossing, floor 2): ${prev} → ${limit}`);
+  // Named-region crossing (Belegaer td-100, Forod td-117, Harad td-121, Rhûn
+  // td-147): "the hazard limit is decreased by two to a minimum of two" — the
+  // delta/floor are data on the granting card. Only a move actually declared
+  // as Special uses the crossing: a company holding special movement whose
+  // pre-planned move touches an Under-deeps site falls back to Under-deeps
+  // movement (legal-actions/movement-hazard.ts) and keeps its normal limit.
+  if (company.crossingHazardLimitDelta !== undefined && movementType !== MovementType.Special) {
+    logDetail(`Named-region-crossing hazard-limit delta ${company.crossingHazardLimitDelta} skipped — movement declared as ${movementType ?? 'none'}, not special`);
   }
-
-  // Named-region crossing (Forod td-117, Harad td-121, Rhûn td-147): "the
-  // hazard limit is decreased by two to a minimum of two" — same shape as
-  // Belegaer above but the delta/floor are data on the granting card.
-  if (company.specialMovement === 'named-region-crossing' && company.crossingHazardLimitDelta !== undefined) {
+  if (company.specialMovement && company.crossingHazardLimitDelta !== undefined && movementType === MovementType.Special) {
     const prev = limit;
     const floor = company.crossingHazardLimitFloor ?? 0;
     limit = Math.max(floor, limit + company.crossingHazardLimitDelta);
@@ -1262,19 +1244,6 @@ export function snapshotHazardLimit(
   logDetail(`Hazard limit at reveal: ${limit}`);
   return { limit, preRevealConstraintIds };
 }
-
-/**
- * The company's running hazard limit at any point during its M/H phase.
- *
- * Equals the at-reveal snapshot ({@link MovementHazardPhaseState.hazardLimitAtReveal})
- * plus any `hazard-limit-modifier` constraints introduced *after* the
- * snapshot. Pre-reveal constraints are skipped because their value is
- * already folded into the snapshot.
- *
- * Per METD §5, post-reveal modifiers take effect for future hazard plays
- * in resolution order; they do not retroactively cancel hazards already
- * announced.
- */
 
 /**
  * True when `player` (the moving/defending player) controls an in-play card
@@ -1333,56 +1302,50 @@ export function collectMatchingAhuntAttacks(
   const inPlayNames = buildInPlayNames(state);
   const results: { instanceId: CardInstanceId; effect: AhuntAttackEffect }[] = [];
 
-  for (const player of state.players) {
-    for (const card of player.cardsInPlay) {
-      const def = defById(state, card.definitionId);
-      for (const effect of getCardEffects(def)) {
-        if (effect.type !== 'ahunt-attack') continue;
-        // "All attacks by manifestations of <Dragon> against any of your
-        // companies are canceled" (Smaug Roused le-285): skip this Ahunt when
-        // its source card is a manifestation whose chain the moving player has
-        // named in a `cancel-manifestation-attacks` effect they control.
-        const srcManifest = manifestIdOf(def);
-        if (srcManifest !== undefined && playerCancelsManifestationAttacks(state, movingPlayer, srcManifest)) {
-          logDetail(`Ahunt "${def?.name ?? card.definitionId}" is a manifestation of ${srcManifest} — canceled against ${movingPlayer.name}'s companies`);
-          continue;
-        }
-        if (effect.noEffectOnMinion && movingPlayerIsMinion) {
-          logDetail(`Ahunt "${def?.name ?? card.definitionId}" has no effect on minion player — skipping`);
-          continue;
-        }
+  for (const { card, def, effect } of inPlayEffects(state, 'ahunt-attack')) {
+    // "All attacks by manifestations of <Dragon> against any of your
+    // companies are canceled" (Smaug Roused le-285): skip this Ahunt when
+    // its source card is a manifestation whose chain the moving player has
+    // named in a `cancel-manifestation-attacks` effect they control.
+    const srcManifest = manifestIdOf(def);
+    if (srcManifest !== undefined && playerCancelsManifestationAttacks(state, movingPlayer, srcManifest)) {
+      logDetail(`Ahunt "${def.name}" is a manifestation of ${srcManifest} — canceled against ${movingPlayer.name}'s companies`);
+      continue;
+    }
+    if (effect.noEffectOnMinion && movingPlayerIsMinion) {
+      logDetail(`Ahunt "${def.name}" has no effect on minion player — skipping`);
+      continue;
+    }
 
-        const extendedApplies = effect.extended
-          && matchesCondition(effect.extended.when, { inPlay: inPlayNames } as Record<string, unknown>);
+    const extendedApplies = effect.extended
+      && matchesCondition(effect.extended.when, { inPlay: inPlayNames } as Record<string, unknown>);
 
-        const regionNames = extendedApplies && effect.extended
-          ? [...effect.regionNames, ...(effect.extended.regionNames ?? [])]
-          : [...effect.regionNames];
-        const regionTypes = extendedApplies && effect.extended
-          ? [...(effect.regionTypes ?? []), ...(effect.extended.regionTypes ?? [])]
-          : [...(effect.regionTypes ?? [])];
+    const regionNames = extendedApplies && effect.extended
+      ? [...effect.regionNames, ...(effect.extended.regionNames ?? [])]
+      : [...effect.regionNames];
+    const regionTypes = extendedApplies && effect.extended
+      ? [...(effect.regionTypes ?? []), ...(effect.extended.regionTypes ?? [])]
+      : [...(effect.regionTypes ?? [])];
 
-        const nameMatch = regionNames.some(rn => pathNames.includes(rn));
-        const typeMatch = regionTypes.some(rt => pathTypes.includes(rt));
-        const underDeepsMatch = effect.underDeepsMove === true && underDeepsMove;
+    const nameMatch = regionNames.some(rn => pathNames.includes(rn));
+    const typeMatch = regionTypes.some(rt => pathTypes.includes(rt));
+    const underDeepsMatch = effect.underDeepsMove === true && underDeepsMove;
 
-        // Trouble on All Borders (as-40): the matched region set is not
-        // printed on the card — it is derived from the attached faction
-        // target's own playability, so it is recomputed per source card
-        // instance rather than read from `effect.regionNames`.
-        let attachedFactionMatch = false;
-        if (effect.regionsFromAttachedFaction) {
-          const factionDef = attachedFactionDef(state, card.instanceId);
-          if (factionDef) {
-            const regions = factionPlayableRegionsAndAdjacent(state, factionDef);
-            attachedFactionMatch = pathNames.some(n => regions.has(n));
-          }
-        }
-
-        if (nameMatch || typeMatch || underDeepsMatch || attachedFactionMatch) {
-          results.push({ instanceId: card.instanceId, effect });
-        }
+    // Trouble on All Borders (as-40): the matched region set is not
+    // printed on the card — it is derived from the attached faction
+    // target's own playability, so it is recomputed per source card
+    // instance rather than read from `effect.regionNames`.
+    let attachedFactionMatch = false;
+    if (effect.regionsFromAttachedFaction) {
+      const factionDef = attachedFactionDef(state, card.instanceId);
+      if (factionDef) {
+        const regions = factionPlayableRegionsAndAdjacent(state, factionDef);
+        attachedFactionMatch = pathNames.some(n => regions.has(n));
       }
+    }
+
+    if (nameMatch || typeMatch || underDeepsMatch || attachedFactionMatch) {
+      results.push({ instanceId: card.instanceId, effect });
     }
   }
 
@@ -1578,8 +1541,7 @@ export function handleOrderEffects(state: GameState, mhState: MovementHazardPhas
 
   logDetail(`Order-effects: ahunt attack ${mhState.ahuntAttacksResolved + 1}/${matchingAhunts.length}`);
 
-  const activePlayerIndex = getPlayerIndex(state, state.activePlayer!);
-  const company = state.players[activePlayerIndex].companies[mhState.activeCompanyIndex];
+  const company = activeCompany(state);
   if (!company) {
     logDetail(`Order-effects: no active company — skipping ahunt`);
     return transitionToDrawCards(state, mhState);
@@ -1626,8 +1588,7 @@ function startNextHeldCreatureAttack(state: GameState, mhState: MovementHazardPh
     };
     const creatureDef = defById(working, next.creature.definitionId);
     const creatureName = creatureDef?.name ?? (next.creature.definitionId as string);
-    const activeIdx = getPlayerIndex(working, working.activePlayer!);
-    const company = working.players[activeIdx].companies[workingMh.activeCompanyIndex];
+    const { company } = activeCompanyAt(working, workingMh.activeCompanyIndex);
     const matches = creatureDef && creatureDef.cardType === 'hazard-creature' && company
       ? findCreatureKeyingMatches(creatureDef, workingMh, working, company)
       : [];
@@ -1676,8 +1637,7 @@ export function triggerAhuntOnLongEventPlay(state: GameState): GameState {
   if (state.phaseState.phase !== Phase.MovementHazard || state.combat) return state;
   const mhState = state.phaseState;
 
-  const activePlayerIndex = getPlayerIndex(state, state.activePlayer!);
-  const company = state.players[activePlayerIndex]?.companies[mhState.activeCompanyIndex];
+  const company = activeCompany(state);
   if (!company) return state;
 
   const matchingAhunts = collectMatchingAhuntAttacks(state, mhState);
@@ -2048,17 +2008,12 @@ export function handleDrawCards(
 function extraDrawHazardDrawBonus(state: GameState): number {
   let bonus = 0;
   let inPlayNames: readonly string[] | undefined;
-  for (const player of state.players) {
-    for (const card of player.cardsInPlay) {
-      for (const effect of getCardEffects(defById(state, card.definitionId))) {
-        if (effect.type !== 'hazard-draw-per-extra-draw') continue;
-        if (effect.when) {
-          inPlayNames ??= buildInPlayNames(state);
-          if (!matchesCondition(effect.when, { inPlay: inPlayNames } as Record<string, unknown>)) continue;
-        }
-        bonus += effect.value;
-      }
+  for (const { effect } of inPlayEffects(state, 'hazard-draw-per-extra-draw')) {
+    if (effect.when) {
+      inPlayNames ??= buildInPlayNames(state);
+      if (!matchesCondition(effect.when, { inPlay: inPlayNames } as Record<string, unknown>)) continue;
     }
+    bonus += effect.value;
   }
   return bonus;
 }

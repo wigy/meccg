@@ -609,7 +609,7 @@ export function describeAction(
     case 'play-dragon-ambush-creature':
       return `Play ${instName(action.cardInstanceId)} as a Dragon ambush against the site (Rumor of Wealth)`;
     case 'force-discard-card':
-      return `Discard ring ${instName(action.cardInstanceId)} (Rolled down to the Sea)`;
+      return `Discard ${instName(action.cardInstanceId)} (forced discard)`;
     case 'play-strike-event':
       return `Strike event: play ${instName(action.cardInstanceId)} — ${action.explanation}`;
     case 'cancel-strike':

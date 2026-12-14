@@ -14,6 +14,7 @@ import { evaluateAction } from '../../rules/evaluator.js';
 import { setupStepContext } from '../../state-utils.js';
 import { SetupStep } from '../../types/state-phases.js';
 import { logDetail } from './log.js';
+import { passAction } from './evaluated.js';
 
 export function startingSiteSelectionActions(state: GameState, playerId: PlayerId): EvaluatedAction[] {
   const ctx = setupStepContext(state, playerId, SetupStep.StartingSiteSelection);
@@ -65,7 +66,7 @@ export function startingSiteSelectionActions(state: GameState, playerId: PlayerI
   // player needs no manual selection to finish.
   const hasPrePlacedSite = player.companies.some(c => c.currentSite != null);
   if (siteSelection.selectedSites.length > 0 || hasPrePlacedSite) {
-    evaluated.push({ action: { type: 'pass', player: playerId }, viable: true });
+    evaluated.push(passAction(playerId));
   } else {
     logDetail(`Cannot pass: no sites selected yet`);
   }

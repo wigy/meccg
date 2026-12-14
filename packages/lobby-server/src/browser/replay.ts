@@ -15,7 +15,7 @@
  * legal-action list so no action buttons are offered in the first place.
  */
 
-import type { GameAction, PlayerView } from '@meccg/shared';
+import type { PlayerView, ReplayFrameMeta, ReplayIndex } from '@meccg/shared';
 import { describeAction } from '@meccg/shared';
 import { apiGet } from './api.js';
 import { appState, cardPool } from './app-state.js';
@@ -25,32 +25,6 @@ import { escapeHtml } from './html-utils.js';
 import {
   disabledActions, frameLabel, playFrom, targetFrame, type TransportAction,
 } from './replay-transport.js';
-
-/** One recorded transition, as served by `GET /api/replay/:gameId`. */
-interface ReplayFrameMeta {
-  readonly index: number;
-  readonly seq: number;
-  readonly ts: string | null;
-  readonly turn: number | null;
-  readonly phase: string | null;
-  readonly step: string | null;
-  readonly activePlayer: string | null;
-  readonly reason: string | null;
-  readonly action: GameAction | null;
-}
-
-/** A seat in the recorded game. */
-interface ReplaySeat {
-  readonly id: string;
-  readonly name: string;
-}
-
-/** The replay timeline for one game. */
-interface ReplayIndex {
-  readonly gameId: string;
-  readonly seats: readonly ReplaySeat[];
-  readonly frames: readonly ReplayFrameMeta[];
-}
 
 /** Playback speeds offered in the transport bar, in ms per frame. */
 const SPEEDS: readonly { readonly label: string; readonly ms: number }[] = [

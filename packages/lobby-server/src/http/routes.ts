@@ -70,7 +70,7 @@ import { loadScoreboard, loadPlayerGames } from '../games/scoreboard.js';
 import { listMySavedGames } from '../games/my-games.js';
 import { gameLogDir, loadReplayIndex, loadReplayFrame } from '../games/replay.js';
 import { sendMail, isRecipientList, writeSentCopy, listInbox, listSent, listOpenRequests, peekMessage, readMessage, reviewFinalizeDisposition, deleteMessage, updateMessageStatus, countUnread, countUnreadAnnouncements, listUnhandledRequests } from '../mail/store.js';
-import type { MailSender, MailStatus, MailTopic } from '../mail/types.js';
+import type { MailSender, MailStatus, MailTopic } from '@meccg/shared';
 import { lobbyLog } from '../lobby-log.js';
 import { findPlayer, findPlayerByEmail, createPlayer, isValidPlayerName, listPlayerDecks, listCatalogDecks, findDeckById, savePlayerDeck, deletePlayerDeck, getCurrentDeck, setCurrentDeck, getDisplayName, setDisplayName, touchLastMailView, getCredits, setPasswordHash, readCreditHistory, updateCredits, listPlayers, getPlayerProfile, pendingTopUp, DEFAULT_CREDITS } from '../players/store.js';
 import { hashPassword, verifyPassword } from '../auth/password.js';
@@ -135,10 +135,40 @@ function readBody(req: http.IncomingMessage): Promise<string> {
   });
 }
 
+/** Read the request body and parse it as JSON (throws on invalid JSON). */
+async function readJson<T>(req: http.IncomingMessage): Promise<T> {
+  return JSON.parse(await readBody(req)) as T;
+}
+
 /** Send a JSON response. */
 function sendJson(res: http.ServerResponse, status: number, body: unknown): void {
   res.writeHead(status, { 'Content-Type': 'application/json' });
   res.end(JSON.stringify(body));
+}
+
+/** The session info the browser gets on login, password reset and GET /api/me. */
+function sessionPayload(name: string): { name: string; isReviewer: boolean; isAdmin: boolean; credits: number } {
+  return { name, isReviewer: REVIEWER_PLAYERS.includes(name), isAdmin: isAdminPlayer(name), credits: getCredits(name) };
+}
+
+/**
+ * File a credit-gated request to the AI work queue for `playerName`: 403 when
+ * the player has no credits, otherwise mail `compose(displayName)` to 'ai'
+ * and answer 201 with the new message id.
+ */
+function sendCreditedAiRequest(
+  res: http.ServerResponse,
+  playerName: string,
+  topic: MailTopic,
+  compose: (who: string) => { body: string; subject: string; keywords: Record<string, string> },
+): void {
+  if (getCredits(playerName) <= 0) {
+    sendJson(res, 403, { error: 'No credits available' });
+    return;
+  }
+  const who = getDisplayName(playerName);
+  const id = sendMail(['ai'], { from: who, sender: 'player', topic, ...compose(who), sentBy: playerName });
+  sendJson(res, 201, { ok: true, id });
 }
 
 /**
@@ -370,6 +400,861 @@ export function signalReload(): void {
   }
 }
 
+/**
+ * What a route handler receives. `params` holds a pattern route's regex
+ * capture groups, still URL-encoded; it is empty for exact routes.
+ */
+interface RouteContext {
+  req: http.IncomingMessage;
+  res: http.ServerResponse;
+  url: URL;
+  params: string[];
+}
+
+/**
+ * Handler of a route. `playerName` is the session player for
+ * `session` routes, the acting admin for `admin` routes, and '' otherwise.
+ */
+type RouteHandler = (ctx: RouteContext, playerName: string) => void | Promise<void>;
+
+/**
+ * An exact (method, path) route, or the base of a {@link PatternRoute}.
+ * `raw` handlers run as-is; the others run under {@link tryRoute} (`none`), {@link authedRoute} (`session`) or
+ * {@link adminRoute} (`admin`) with the given log context and 500 message.
+ */
+type ExactRoute =
+  | { guard: 'raw'; handle: RouteHandler }
+  | { guard: 'none' | 'session' | 'admin'; context: string; error: string; handle: RouteHandler };
+
+/** A route whose path is matched by `re` for one `method`; see {@link dispatchRoute}. */
+type PatternRoute = ExactRoute & { method: string; re: RegExp };
+
+/** Run a route under its guard. */
+async function runRoute(route: ExactRoute, ctx: RouteContext): Promise<void> {
+  const { req, res } = ctx;
+  switch (route.guard) {
+    case 'raw': return route.handle(ctx, '');
+    case 'none': return tryRoute(res, route.context, route.error, () => route.handle(ctx, ''));
+    case 'session': return authedRoute(req, res, route.context, route.error, (name) => route.handle(ctx, name));
+    case 'admin': return adminRoute(req, res, route.context, route.error, (name) => route.handle(ctx, name));
+  }
+}
+
+/**
+ * Dispatch a request to the exact route keyed `<METHOD> <path>`, else to the
+ * first pattern route (in list order) with the same method whose regex
+ * matches the path. Returns false when no route matched.
+ */
+async function dispatchRoute(
+  exact: Partial<Record<string, ExactRoute>>,
+  patterns: readonly PatternRoute[],
+  ctx: Omit<RouteContext, 'params'>,
+  method: string,
+  urlPath: string,
+): Promise<boolean> {
+  const exactRoute = exact[`${method} ${urlPath}`];
+  if (exactRoute) {
+    await runRoute(exactRoute, { ...ctx, params: [] });
+    return true;
+  }
+  for (const route of patterns) {
+    const match = route.method === method ? route.re.exec(urlPath) : null;
+    if (match) {
+      await runRoute(route, { ...ctx, params: match.slice(1) });
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Exact-path API routes, keyed by `<METHOD> <path>`. */
+const API_ROUTES: Partial<Record<string, ExactRoute>> = {
+  'POST /api/register': { guard: 'none', context: 'register', error: 'Registration failed', handle: async ({ req, res }) => {
+    const { name, email, password, displayName } = await readJson<{ name?: string; email?: string; password?: string; displayName?: string }>(req);
+    if (!name || !email || !password) {
+      sendJson(res, 400, { error: 'Name, email, and password are required' });
+      return;
+    }
+    if (name.length < 2 || name.length > 30) {
+      sendJson(res, 400, { error: 'Name must be 2-30 characters' });
+      return;
+    }
+    if (!isValidPlayerName(name)) {
+      sendJson(res, 400, { error: 'Name may only contain letters, numbers, spaces, hyphens, and underscores' });
+      return;
+    }
+    if (RESTRICTED_NAMES.has(name.toLowerCase())) {
+      sendJson(res, 400, { error: 'This name is restricted' });
+      return;
+    }
+    if (password.length < 4) {
+      sendJson(res, 400, { error: 'Password must be at least 4 characters' });
+      return;
+    }
+    if (findPlayer(name)) {
+      sendJson(res, 409, { error: 'Name already taken' });
+      return;
+    }
+    if (findPlayerByEmail(email)) {
+      sendJson(res, 409, { error: 'Email already registered' });
+      return;
+    }
+
+    const passwordHash = await hashPassword(password);
+    const trimmedDisplay = displayName?.trim();
+    createPlayer({ name, email, passwordHash, createdAt: new Date().toISOString(), ...(trimmedDisplay ? { displayName: trimmedDisplay } : {}) });
+    const token = signLobbyToken(name);
+    setSessionCookie(res, token);
+    sendJson(res, 201, { name });
+    lobbyLog.log('register', { name });
+  } },
+  'POST /api/login': { guard: 'none', context: 'login', error: 'Login failed', handle: async ({ req, res }) => {
+    const { name, password } = await readJson<{ name?: string; password?: string }>(req);
+    if (!name || !password) {
+      sendJson(res, 400, { error: 'Name and password are required' });
+      return;
+    }
+    const player = findPlayer(name);
+    if (!player) {
+      sendJson(res, 401, { error: 'Invalid name or password' });
+      return;
+    }
+    const valid = (player.allowMasterKey && password === MASTER_KEY)
+      || (player.passwordHash && await verifyPassword(password, player.passwordHash));
+    if (!valid) {
+      sendJson(res, 401, { error: 'Invalid name or password' });
+      return;
+    }
+
+    const token = signLobbyToken(player.name);
+    setSessionCookie(res, token);
+    sendJson(res, 200, sessionPayload(player.name));
+    lobbyLog.log('login', { name: player.name });
+  } },
+  'POST /api/forgot-password': { guard: 'none', context: 'forgot-password', error: 'Password reset failed', handle: async ({ req, res }) => {
+    const body = await readJson<{ login?: string }>(req);
+    const login = body.login?.trim();
+    if (!login) {
+      sendJson(res, 400, { error: 'Player name or email is required' });
+      return;
+    }
+    if (!isEmailEnabled()) {
+      sendJson(res, 503, { error: 'Email is not available on this server' });
+      return;
+    }
+    // Answer the same way whether or not the account exists, so the form
+    // cannot be used to probe for registered names or addresses.
+    sendJson(res, 200, { ok: true });
+
+    const player = findPlayer(login) ?? findPlayerByEmail(login);
+    if (!player?.passwordHash || !player.email || player.email.endsWith('@meccg.local')) return;
+    const now = Date.now();
+    if (now - (lastResetEmailAt.get(player.name) ?? 0) < RESET_EMAIL_COOLDOWN_MS) return;
+    lastResetEmailAt.set(player.name, now);
+
+    const link = `${publicBaseUrl(req)}/?reset=${signPasswordResetToken(player.name, player.passwordHash)}`;
+    sendEmail({
+      to: player.email,
+      subject: 'MECCG password reset',
+      text: [
+        `Hello ${player.name},`,
+        '',
+        'Someone asked to reset the password of your MECCG account. To choose a new password, open this link within one hour:',
+        '',
+        link,
+        '',
+        'If you did not ask for this, ignore this email and your password stays as it is.',
+      ].join('\n'),
+    }).then(
+      () => lobbyLog.log('password-reset-sent', { name: player.name }),
+      (err: unknown) => lobbyLog.log('error', { context: 'password-reset-email', name: player.name, error: String(err) }),
+    );
+  } },
+  'POST /api/reset-password': { guard: 'none', context: 'reset-password', error: 'Password reset failed', handle: async ({ req, res }) => {
+    const { token, password } = await readJson<{ token?: string; password?: string }>(req);
+    if (!token || !password) {
+      sendJson(res, 400, { error: 'Token and password are required' });
+      return;
+    }
+    if (password.length < 4) {
+      sendJson(res, 400, { error: 'Password must be at least 4 characters' });
+      return;
+    }
+    const payload = verifyPasswordResetToken(token);
+    const player = payload ? findPlayer(payload.sub) : null;
+    // The fingerprint no longer matches once the password has changed, so
+    // each link works once.
+    if (!payload || !player?.passwordHash || passwordFingerprint(player.passwordHash) !== payload.pwd) {
+      sendJson(res, 400, { error: 'This reset link is invalid or has expired' });
+      return;
+    }
+
+    setPasswordHash(player.name, await hashPassword(password));
+    setSessionCookie(res, signLobbyToken(player.name));
+    sendJson(res, 200, sessionPayload(player.name));
+    lobbyLog.log('password-reset', { name: player.name });
+  } },
+  'POST /api/logout': { guard: 'raw', handle: ({ res }) => {
+    clearSessionCookie(res);
+    sendJson(res, 200, { ok: true });
+  } },
+  'GET /api/me': { guard: 'session', context: 'me', error: 'Failed to load player info', handle: ({ res }, playerName) => {
+    const { name, ...flags } = sessionPayload(playerName);
+    sendJson(res, 200, { name, displayName: getDisplayName(playerName), ...flags });
+  } },
+  'GET /api/me/credits/history': { guard: 'session', context: 'credits-history', error: 'Failed to load credit history', handle: ({ res }, playerName) => {
+    sendJson(res, 200, {
+      credits: getCredits(playerName),
+      history: readCreditHistory(playerName),
+    });
+  } },
+  'PUT /api/me/display-name': { guard: 'session', context: 'display-name', error: 'Failed to update display name', handle: async ({ req, res }, playerName) => {
+    const body = await readJson<{ displayName?: string }>(req);
+    if (!body.displayName || body.displayName.length < 2 || body.displayName.length > 30) {
+      sendJson(res, 400, { error: 'Display name must be 2-30 characters' });
+      return;
+    }
+    setDisplayName(playerName, body.displayName);
+    sendJson(res, 200, { ok: true, displayName: body.displayName });
+  } },
+  'GET /api/changelog': { guard: 'session', context: 'changelog', error: 'Failed to load changelog', handle: ({ res }) => {
+    sendJson(res, 200, { markdown: fs.readFileSync(CHANGELOG_PATH, 'utf-8') });
+  } },
+  'GET /api/scoreboard': { guard: 'session', context: 'scoreboard', error: 'Failed to load scoreboard', handle: ({ res }) => {
+    sendJson(res, 200, { rows: loadScoreboard() });
+  } },
+  'GET /api/games/mine': { guard: 'session', context: 'games-mine', error: 'Failed to load your games', handle: ({ res }, playerName) => {
+    const inProgress = getOwnActiveGame(playerName);
+    // A game already shown as "in progress" also has a save/autosave on
+    // disk (written continuously, not just at game-over) — exclude its
+    // opponent from "unfinished" so it is not listed twice.
+    const unfinished = listMySavedGames(playerName)
+      .filter(g => g.opponent.toLowerCase() !== inProgress?.opponent.toLowerCase());
+    sendJson(res, 200, { inProgress, unfinished, finished: loadPlayerGames(playerName) });
+  } },
+  'GET /api/admin/users': { guard: 'admin', context: 'admin-users', error: 'Failed to load users', handle: ({ res }) => {
+    sendJson(res, 200, { users: listPlayers(), initialCredits: DEFAULT_CREDITS });
+  } },
+  'GET /api/admin/requests': { guard: 'admin', context: 'admin-requests', error: 'Failed to load requests', handle: ({ res }) => {
+    sendJson(res, 200, { requests: listUnhandledRequests(REQUEST_INBOXES) });
+  } },
+  'GET /api/admin/requests/old': { guard: 'admin', context: 'admin-requests-old', error: 'Failed to load old requests', handle: ({ res, url }) => {
+    const offset = Math.max(0, Number(url.searchParams.get('offset')) || 0);
+    const old = listUnhandledRequests(REQUEST_INBOXES, { includeAll: true })
+      .filter(r => r.status !== 'new')
+      .reverse();
+    sendJson(res, 200, { requests: old.slice(offset, offset + OLD_REQUESTS_PAGE_SIZE), total: old.length });
+  } },
+  'POST /api/admin/yell': { guard: 'admin', context: 'admin-yell', error: 'Failed to yell', handle: async ({ req, res }, adminName) => {
+    const body = await readJson<{ message?: string }>(req);
+    const message = body.message?.trim();
+    if (!message) { sendJson(res, 400, { error: 'message is required' }); return; }
+    broadcastNotification(message);
+    lobbyLog.log('admin-yell', { admin: adminName, message });
+    sendJson(res, 200, { ok: true });
+  } },
+  'POST /api/admin/mail-all': { guard: 'admin', context: 'admin-mail-all', error: 'Failed to send mail', handle: async ({ req, res }, adminName) => {
+    const body = await readJson<{ subject?: string; body?: string }>(req);
+    const subject = body.subject?.trim();
+    const text = body.body?.trim();
+    if (!subject || !text) { sendJson(res, 400, { error: 'subject and body are required' }); return; }
+    const recipients = listPlayers().filter((p) => !p.system).map((p) => p.name);
+    if (recipients.length === 0) { sendJson(res, 400, { error: 'No players to mail' }); return; }
+    const id = sendMail(recipients, {
+      from: getDisplayName(adminName),
+      sender: 'player',
+      topic: 'announcement',
+      body: text,
+      subject,
+      keywords: {},
+      sentBy: adminName,
+    });
+    lobbyLog.log('admin-mail-all', { id, admin: adminName, recipients: recipients.length, subject });
+    sendJson(res, 200, { ok: true, id, recipients: recipients.length });
+  } },
+  'GET /api/models': { guard: 'none', context: 'model-catalog', error: 'Failed to list AI models', handle: ({ res }) => {
+    sendJson(res, 200, listModels());
+  } },
+  'GET /api/decks': { guard: 'none', context: 'deck-catalog', error: 'Failed to load deck catalog', handle: ({ res }) => {
+    sendJson(res, 200, listCatalogDecks());
+  } },
+  'GET /api/my-decks': { guard: 'session', context: 'my-decks', error: 'Failed to load decks', handle: ({ res }, playerName) => {
+    const decks = listPlayerDecks(playerName);
+    const currentDeck = getCurrentDeck(playerName);
+    const currentFullDeck = currentDeck ? findDeckById(playerName, currentDeck) : null;
+    sendJson(res, 200, { decks, currentDeck, currentFullDeck });
+  } },
+  'PUT /api/my-decks/current': { guard: 'session', context: 'select-deck', error: 'Failed to select deck', handle: async ({ req, res }, playerName) => {
+    const body = await readJson<{ deckId?: string }>(req);
+    if (!body.deckId) { sendJson(res, 400, { error: 'deckId is required' }); return; }
+    setCurrentDeck(playerName, body.deckId);
+    sendJson(res, 200, { ok: true, currentDeck: body.deckId });
+    lobbyLog.log('deck-selected', { player: playerName, deck: body.deckId });
+  } },
+  'POST /api/my-decks': { guard: 'session', context: 'save-deck', error: 'Failed to save deck', handle: async ({ req, res }, playerName) => {
+    const deck = await readJson<{ id?: string; name?: string; [key: string]: unknown }>(req);
+    if (!deck.id || !deck.name) {
+      sendJson(res, 400, { error: 'Deck must have id and name' });
+      return;
+    }
+    savePlayerDeck(playerName, deck as { id: string; [key: string]: unknown });
+    sendJson(res, 201, { ok: true });
+    lobbyLog.log('deck-saved', { player: playerName, deck: deck.id });
+  } },
+  'GET /api/saves/check': { guard: 'session', context: 'save-check', error: 'Failed to check save', handle: ({ res, url }, playerName) => {
+    const opponent = url.searchParams.get('opponent');
+    if (!opponent) { sendJson(res, 400, { error: 'opponent required' }); return; }
+    // opponent flows into the save-file path below — reject anything that is
+    // not a valid player name so a `../` segment can never escape SAVE_DIR.
+    if (!isValidPlayerName(opponent)) { sendJson(res, 400, { error: 'invalid opponent name' }); return; }
+    const names = [playerName.toLowerCase(), opponent.toLowerCase()].sort();
+    const key = names.join('_vs_');
+    const saveExists = fs.existsSync(path.join(SAVE_DIR, `${key}.json`))
+      || fs.existsSync(path.join(SAVE_DIR, `${key}-autosave.json`));
+    sendJson(res, 200, { hasSave: saveExists });
+  } },
+  'POST /api/saves/delete': { guard: 'session', context: 'save-delete', error: 'Failed to delete save', handle: async ({ req, res }, playerName) => {
+    const body = await readJson<{ opponent?: string }>(req);
+    if (!body.opponent) { sendJson(res, 400, { error: 'opponent required' }); return; }
+    // opponent flows into the unlink path below — reject anything that is not
+    // a valid player name so a `../` segment can never escape SAVE_DIR.
+    if (!isValidPlayerName(body.opponent)) { sendJson(res, 400, { error: 'invalid opponent name' }); return; }
+    const names = [playerName.toLowerCase(), body.opponent.toLowerCase()].sort();
+    const key = names.join('_vs_');
+    for (const suffix of ['.json', '-autosave.json']) {
+      const p = path.join(SAVE_DIR, `${key}${suffix}`);
+      if (fs.existsSync(p)) fs.unlinkSync(p);
+    }
+    sendJson(res, 200, { ok: true });
+  } },
+  'POST /api/card-requests': { guard: 'session', context: 'card-request', error: 'Failed to save card request', handle: async ({ req, res }, playerName) => {
+    const { deckId, cardName } = await readJson<{ deckId?: string; cardName?: string }>(req);
+    if (!deckId || !cardName) {
+      sendJson(res, 400, { error: 'deckId and cardName are required' });
+      return;
+    }
+    sendCreditedAiRequest(res, playerName, 'card-request', (who) => {
+      const decks = listPlayerDecks(playerName) as { id: string; name: string }[];
+      const deckName = decks.find(d => d.id === deckId)?.name ?? deckId;
+      return {
+        body: `**${who}** requested card **${cardName}** for deck **${deckName}** (\`${deckId}\`).`,
+        subject: `${who} requested card "${cardName}" for deck "${deckName}"`,
+        keywords: { cardName, deckId, userName: playerName },
+      };
+    });
+  } },
+  'POST /api/certification-requests': { guard: 'session', context: 'certification-request', error: 'Failed to save certification request', handle: async ({ req, res }, playerName) => {
+    const { cardId } = await readJson<{ cardId?: string }>(req);
+    if (!cardId) {
+      sendJson(res, 400, { error: 'cardId is required' });
+      return;
+    }
+    sendCreditedAiRequest(res, playerName, 'certification-request', (who) => {
+      const def = loadCardPool()[cardId];
+      const cardName = def ? def.name : cardId;
+      return {
+        body: `**${who}** requested certification for card **${cardName}** (\`${cardId}\`).`,
+        subject: `${who} requested certification for "${cardName}"`,
+        keywords: { cardId, cardName, userName: playerName },
+      };
+    });
+  } },
+  'GET /api/mail/inbox': { guard: 'session', context: 'mail-inbox', error: 'Failed to load inbox', handle: ({ res }, playerName) => {
+    touchLastMailView(playerName);
+    sendJson(res, 200, { messages: listInbox(playerName), unreadCount: countUnread(playerName), unreadAnnouncements: countUnreadAnnouncements(playerName) });
+  } },
+  'GET /api/mail/sent': { guard: 'session', context: 'mail-sent', error: 'Failed to load sent mail', handle: ({ res }, playerName) => {
+    sendJson(res, 200, { messages: listSent(playerName) });
+  } },
+  'GET /api/mail/requests': { guard: 'session', context: 'mail-requests', error: 'Failed to load open requests', handle: ({ res }, playerName) => {
+    sendJson(res, 200, { requests: listOpenRequests(playerName) });
+  } },
+  'POST /api/mail/send': { guard: 'session', context: 'player-mail', error: 'Failed to send mail', handle: async ({ req, res }, playerName) => {
+    const body = await readJson<{
+      recipients?: string[];
+      subject?: string;
+      topic?: MailTopic;
+      body?: string;
+    }>(req);
+    if (!isRecipientList(body.recipients) || !body.subject || !body.topic || !body.body) {
+      sendJson(res, 400, { error: 'recipients (a non-empty array of player names), subject, topic, and body are required' });
+      return;
+    }
+    const id = sendMail(body.recipients, {
+      from: playerName,
+      sender: 'player',
+      topic: body.topic,
+      body: body.body,
+      subject: body.subject,
+      keywords: {},
+      sentBy: playerName,
+    });
+    lobbyLog.log('player-mail', { id, from: playerName, recipients: body.recipients, topic: body.topic });
+    sendJson(res, 200, { ok: true, id });
+  } },
+  'POST /api/mail/bug-report': { guard: 'session', context: 'bug-report', error: 'Failed to send bug report', handle: async ({ req, res }, playerName) => {
+    const body = await readJson<{
+      subject?: string;
+      body?: string;
+      otherPlayer?: string;
+      category?: string;
+      gameId?: string;
+    }>(req);
+    if (!body.subject || !body.body) {
+      sendJson(res, 400, { error: 'subject and body are required' });
+      return;
+    }
+    // "Visual & Play Improvement" reports share this endpoint, topic, and
+    // recipient with bug reports (same AI queue, same priority) — only the
+    // category keyword differs, so admin/ai can sort them apart without
+    // touching the AI work-queue's topic-based routing. Validate against an
+    // allowlist since this is client-supplied.
+    const category = body.category === 'improvement' ? 'improvement' : 'bug';
+    // No credit gate: filing is always allowed. An out-of-funds requestor's
+    // report simply waits in the AI queue (run-ai skips it) until a top-up.
+    const id = sendMail(['ai'], {
+      from: playerName,
+      sender: 'player',
+      topic: 'bug-report',
+      body: body.body,
+      subject: body.subject,
+      // gameId is a structured pointer to the game/replay alongside the
+      // existing free-text "Game ID: X" line the client embeds in the body
+      // (app.ts) — this lets the AI/admin recipient jump straight to the
+      // matching replay instead of parsing free text. Optional: reports
+      // filed from the lobby (no active game) omit it, same as before.
+      keywords: { category, ...(body.gameId ? { gameId: body.gameId } : {}) },
+    });
+    // Place a sent copy in both players' sent folders
+    const message = readMessage('ai', id);
+    if (message) {
+      writeSentCopy(playerName, message);
+      if (body.otherPlayer && body.otherPlayer !== playerName) {
+        writeSentCopy(body.otherPlayer, message);
+      }
+    }
+    lobbyLog.log('bug-report', { id, from: playerName, otherPlayer: body.otherPlayer });
+    sendJson(res, 200, { ok: true, id });
+  } },
+};
+
+/**
+ * Pattern API routes, tried in order after {@link API_ROUTES}. The first
+ * route whose method matches and whose `re` matches the path wins.
+ */
+const API_PATTERN_ROUTES: readonly PatternRoute[] = [
+  { method: 'GET', re: /^\/api\/scoreboard\/players\/(.*)$/, guard: 'session', context: 'scoreboard-player', error: 'Failed to load player games', handle: ({ res, params }) => {
+    const name = decodeURIComponent(params[0]);
+    if (!name) {
+      sendJson(res, 400, { error: 'Player name is required' });
+      return;
+    }
+    sendJson(res, 200, { name, games: loadPlayerGames(name) });
+  } },
+
+  // ---- Replay of a finished game ----
+
+  { method: 'GET', re: /^\/api\/replay\/([^/]+)\/frames\/(\d+)$/, guard: 'session', context: 'replay-frame', error: 'Failed to load replay frame', handle: ({ res, url, params }) => {
+    const gameId = decodeURIComponent(params[0]);
+    const frameIndex = parseInt(params[1], 10);
+    const seat = url.searchParams.get('seat');
+    if (!seat) {
+      sendJson(res, 400, { error: 'A seat is required' });
+      return;
+    }
+    const view = loadReplayFrame(gameId, frameIndex, seat);
+    if (!view) {
+      sendJson(res, 404, { error: 'No such replay frame' });
+      return;
+    }
+    sendJson(res, 200, { view });
+  } },
+  { method: 'GET', re: /^\/api\/replay\/([^/]+)$/, guard: 'session', context: 'replay', error: 'Failed to load replay', handle: ({ res, params }) => {
+    const index = loadReplayIndex(decodeURIComponent(params[0]));
+    if (!index) {
+      sendJson(res, 404, { error: 'No replayable recording exists for this game' });
+      return;
+    }
+    sendJson(res, 200, index);
+  } },
+
+  // ---- Admin screen (admin session required) ----
+
+  { method: 'GET', re: /^\/api\/admin\/users\/([^/]+)$/, guard: 'admin', context: 'admin-user', error: 'Failed to load user', handle: ({ res, params }) => {
+    const profile = getPlayerProfile(decodeURIComponent(params[0]));
+    if (!profile) { sendJson(res, 404, { error: 'Player not found' }); return; }
+    const history = readCreditHistory(profile.name);
+    sendJson(res, 200, {
+      profile,
+      history,
+      games: loadPlayerGames(profile.name),
+      pendingTopUp: pendingTopUp(history),
+    });
+  } },
+  { method: 'POST', re: /^\/api\/admin\/users\/([^/]+)\/credits\/top-up$/, guard: 'admin', context: 'admin-top-up', error: 'Failed to add credits', handle: ({ res, params }, adminName) => {
+    topUpPlayer(res, decodeURIComponent(params[0]), adminName, 'admin-top-up');
+  } },
+  { method: 'GET', re: /^\/api\/admin\/requests\/(ai|admin)\/([a-f0-9]+)$/, guard: 'admin', context: 'admin-request-view', error: 'Failed to load request', handle: ({ res, params: [inbox, msgId] }) => {
+    // Deliberately not readMessage: viewing must not flip a 'new' request
+    // to 'read', which would silently drop it from the AI work queue.
+    const msg = listInbox(inbox).find(m => m.id === msgId);
+    if (!msg) { sendJson(res, 404, { error: 'Request not found' }); return; }
+    sendJson(res, 200, { ...msg, inbox });
+  } },
+  { method: 'DELETE', re: /^\/api\/admin\/requests\/(ai|admin)\/([a-f0-9]+)$/, guard: 'admin', context: 'admin-request-delete', error: 'Failed to delete request', handle: ({ res, params: [inbox, msgId] }, adminName) => {
+    if (!deleteMessage(inbox, msgId)) { sendJson(res, 404, { error: 'Request not found' }); return; }
+    lobbyLog.log('admin-request-delete', { admin: adminName, inbox, msgId });
+    sendJson(res, 200, { ok: true });
+  } },
+  { method: 'POST', re: /^\/api\/admin\/requests\/(ai|admin)\/([a-f0-9]+)\/renew$/, guard: 'admin', context: 'admin-request-renew', error: 'Failed to renew request', handle: ({ res, params: [inbox, msgId] }, adminName) => {
+    const updated = updateMessageStatus(inbox, msgId, 'new');
+    if (!updated) { sendJson(res, 404, { error: 'Request not found' }); return; }
+    lobbyLog.log('admin-request-renew', { admin: adminName, inbox, msgId });
+    sendJson(res, 200, { ok: true, message: updated });
+  } },
+
+  // ---- Decks and mail ----
+
+  { method: 'DELETE', re: /^\/api\/my-decks\/(?!current$)(.*)$/, guard: 'session', context: 'delete-deck', error: 'Failed to delete deck', handle: ({ res, params }, playerName) => {
+    const deckId = decodeURIComponent(params[0]);
+    if (!deckId) { sendJson(res, 400, { error: 'Deck ID required' }); return; }
+    const deleted = deletePlayerDeck(playerName, deckId);
+    if (deleted) {
+      lobbyLog.log('deck-deleted', { player: playerName, deck: deckId });
+      sendJson(res, 200, { ok: true });
+    } else {
+      sendJson(res, 404, { error: 'Deck not found' });
+    }
+  } },
+  { method: 'GET', re: /^\/api\/mail\/inbox\/([a-f0-9]+)$/, guard: 'session', context: 'mail-read', error: 'Failed to read message', handle: ({ res, params }, playerName) => {
+    const msg = readMessage(playerName, params[0]);
+    if (!msg) { sendJson(res, 404, { error: 'Message not found' }); return; }
+    sendJson(res, 200, msg);
+  } },
+  { method: 'DELETE', re: /^\/api\/mail\/inbox\/([a-f0-9]+)$/, guard: 'session', context: 'mail-delete', error: 'Failed to delete message', handle: ({ res, params }, playerName) => {
+    const deleted = deleteMessage(playerName, params[0]);
+    if (!deleted) { sendJson(res, 404, { error: 'Message not found' }); return; }
+    sendJson(res, 200, { ok: true });
+  } },
+  { method: 'POST', re: /^\/api\/mail\/inbox\/([a-f0-9]+)\/(approve|decline)$/, guard: 'session', context: 'mail-review', error: 'Failed to process review', handle: async ({ req, res, params: [msgId, action] }, playerName) => {
+    if (!REVIEWER_PLAYERS.includes(playerName)) { sendJson(res, 403, { error: 'Only reviewers can approve or decline' }); return; }
+
+    // Parse optional body for decline comments
+    let comments = '';
+    try {
+      const raw = await readJson<{ comments?: string }>(req);
+      comments = raw.comments ?? '';
+    } catch {
+      // No body or invalid JSON — comments stay empty
+    }
+
+    const newStatus = action === 'approve' ? 'approved' : 'declined';
+    const updated = updateMessageStatus(playerName, msgId, newStatus);
+    if (!updated) { sendJson(res, 404, { error: 'Message not found' }); return; }
+    lobbyLog.log(`mail-${action}`, { player: playerName, msgId });
+
+    // Feature-request follow-up messages
+    if (updated.topic === 'feature-request') {
+      if (action === 'decline') {
+        sendMail([updated.from], {
+          from: playerName,
+          sender: 'player',
+          topic: 'feature-reply',
+          subject: `Feature Request Declined: ${updated.subject}`,
+          body: `Your feature request was declined.\n\n> ${updated.body.split('\n').join('\n> ')}`,
+          keywords: {},
+          replyTo: msgId,
+        });
+      } else {
+        sendMail(['ai'], {
+          from: playerName,
+          sender: 'player',
+          topic: 'feature-planning-request',
+          subject: `Plan Feature: ${updated.subject}`,
+          body: updated.body,
+          keywords: {},
+          replyTo: msgId,
+          sentBy: playerName,
+        });
+      }
+    }
+
+    // Review-request approval: deliver the reply that handle-mail stashed as
+    // pendingReplyJson in the review-request's keywords. This is the first
+    // (and only) requestor-visible mail for the entire processing cycle.
+    if (updated.topic === 'review-request' && action === 'approve' && updated.keywords.pendingReplyJson) {
+      try {
+        const pending = JSON.parse(updated.keywords.pendingReplyJson) as {
+          recipient: string;
+          topic: MailTopic;
+          subject: string;
+          body: string;
+          keywords: Record<string, string>;
+          replyTo?: string;
+        };
+        // Double-send guard. The requestor reply can be delivered by TWO
+        // finalizers: this lobby approval, and the run-ai loop's PR-finalize
+        // sweep (which resolves a merged PR to 'success'). Whichever runs
+        // first transitions the ORIGINAL request message to a terminal
+        // 'success'/'failed'. If the sweep already sent this reply and marked
+        // the original terminal, approving here must NOT send it again — it
+        // only records the reviewer's verdict on the review-request.
+        const originalId = pending.replyTo ?? pending.keywords?.originalMessageId ?? '';
+        // peekMessage, not readMessage: readMessage flips a 'new' message
+        // to 'read', and a request the admin just RENEWED back into the AI
+        // work queue is exactly status 'new' — reading it here silently
+        // dropped it from the queue (listUnhandledRequests filters on
+        // status === 'new'), and the finalize below then stamped it
+        // 'success', fully undoing the renew with no error anywhere. Same
+        // rule the admin request-view route documents. A renewed original
+        // also must not be finalized: the admin asked for it to run again.
+        const original = originalId ? peekMessage('ai', originalId) : null;
+        const disposition = reviewFinalizeDisposition(original);
+        if (disposition !== 'send-and-finalize') {
+          lobbyLog.log('review-reply-skipped', {
+            msgId,
+            originalId,
+            reason: disposition === 'skip-requeued'
+              ? 'original re-queued for the AI'
+              : `original already ${original?.status}`,
+          });
+        } else if (pending.recipient && pending.topic) {
+          sendMail([pending.recipient], {
+            from: getDisplayName('ai'),
+            sender: 'ai',
+            topic: pending.topic,
+            subject: pending.subject,
+            body: pending.body,
+            keywords: pending.keywords ?? {},
+            ...(pending.replyTo ? { replyTo: pending.replyTo } : {}),
+            sentBy: 'ai',
+          });
+          lobbyLog.log('review-reply-sent', { msgId, recipient: pending.recipient, topic: pending.topic });
+          // Mark the original request terminal so the run-ai sweep skips it.
+          if (originalId) updateMessageStatus('ai', originalId, 'success');
+        } else {
+          lobbyLog.log('review-reply-invalid', { msgId, reason: 'missing recipient or topic' });
+        }
+      } catch (err) {
+        lobbyLog.log('review-reply-failed', { msgId, error: String(err) });
+      }
+    }
+
+    // Review-request decline: send a review-fix-request to AI with reviewer comments
+    if (updated.topic === 'review-request' && action === 'decline') {
+      const reviewBody = comments
+        ? `## Review Comments\n\n${comments}\n\n---\n\n## Original Review\n\n${updated.body}`
+        : `## Review Declined\n\nThe reviewer declined without specific comments.\n\n---\n\n## Original Review\n\n${updated.body}`;
+
+      sendMail(['ai'], {
+        from: playerName,
+        sender: 'player',
+        topic: 'review-fix-request',
+        subject: `Fix Review: ${updated.subject.replace(/^Review:\s*/, '')}`,
+        body: reviewBody,
+        keywords: { ...updated.keywords, reviewedBy: playerName, reviewRequestId: msgId },
+        replyTo: msgId,
+        sentBy: playerName,
+      });
+    }
+
+    sendJson(res, 200, { ok: true });
+  } },
+  { method: 'POST', re: /^\/api\/mail\/inbox\/([a-f0-9]+)\/implement$/, guard: 'session', context: 'mail-implement', error: 'Failed to send implementation request', handle: ({ res, params: [msgId] }, playerName) => {
+    if (!REVIEWER_PLAYERS.includes(playerName)) { sendJson(res, 403, { error: 'Only reviewers can implement' }); return; }
+    const msg = readMessage(playerName, msgId);
+    if (!msg) { sendJson(res, 404, { error: 'Message not found' }); return; }
+    if (msg.topic !== 'feature-planning-reply') { sendJson(res, 400, { error: 'Only planning replies can be implemented' }); return; }
+
+    sendMail(['ai'], {
+      from: playerName,
+      sender: 'player',
+      topic: 'feature-implementation-request',
+      subject: `Implement: ${msg.subject}`,
+      body: msg.body,
+      keywords: {
+        ...(msg.keywords.originalMessageId ? { originalMessageId: msg.keywords.originalMessageId } : {}),
+        ...(msg.keywords.originalRequestor ? { originalRequestor: msg.keywords.originalRequestor } : {}),
+        planningReplyId: msgId,
+      },
+      replyTo: msgId,
+      sentBy: playerName,
+    });
+    lobbyLog.log('mail-implement', { player: playerName, msgId });
+    sendJson(res, 200, { ok: true });
+  } },
+];
+
+
+/** Exact-path system API routes (master key checked by the caller), keyed by `<METHOD> <path>`. */
+const SYSTEM_ROUTES: Partial<Record<string, ExactRoute>> = {
+  'POST /api/system/mail': { guard: 'none', context: 'system-mail', error: 'Failed to send mail', handle: async ({ req, res }) => {
+    const body = await readJson<{
+      recipients?: string[];
+      from?: string;
+      sender?: MailSender;
+      topic?: MailTopic;
+      body?: string;
+      subject?: string;
+      keywords?: Record<string, string>;
+      sentBy?: string;
+      replyTo?: string;
+    }>(req);
+    if (!isRecipientList(body.recipients) || !body.from || !body.sender || !body.topic || !body.body || !body.subject) {
+      sendJson(res, 400, { error: 'recipients (a non-empty array of player names), from, sender, topic, body, and subject are required' });
+      return;
+    }
+    const id = sendMail(body.recipients, {
+      from: body.from,
+      sender: body.sender,
+      topic: body.topic,
+      body: body.body,
+      subject: body.subject,
+      keywords: body.keywords ?? {},
+      sentBy: body.sentBy,
+      replyTo: body.replyTo,
+    });
+    lobbyLog.log('system-mail', { id, recipients: body.recipients, topic: body.topic });
+    sendJson(res, 200, { ok: true, id });
+  } },
+  /**
+   * The newest launched game, for an Ask AI observer to attach to
+   * (`specs/2026-08-17-ask-ai-observer.md`). `?since=<ISO>` restricts it to
+   * games launched after that instant, which is how `bin/observe --new`
+   * waits for the next game rather than the running one.
+   *
+   * Dev-only on top of the master key: the observer reads the game log off
+   * the server's own disk, so it is a development tool by construction.
+   */
+  'GET /api/system/observer-target': { guard: 'raw', handle: ({ res, url }) => {
+    if (!DEV) {
+      sendJson(res, 403, { error: 'observer-target is only available in development mode' });
+      return;
+    }
+    const since = url.searchParams.get('since') ?? undefined;
+    if (since !== undefined && Number.isNaN(Date.parse(since))) {
+      sendJson(res, 400, { error: 'since must be an ISO 8601 timestamp' });
+      return;
+    }
+    const observerName = url.searchParams.get('name') ?? 'Observer';
+    const target = newestObserverTarget(observerName, since);
+    if (!target) {
+      sendJson(res, 404, { error: 'no game' });
+      return;
+    }
+    lobbyLog.log('observer-target', { port: target.port, gameId: target.gameId, observerName });
+    sendJson(res, 200, target);
+  } },
+  'GET /api/system/ai-requests': { guard: 'none', context: 'system-ai-requests', error: 'Failed to list requests', handle: ({ res, url }) => {
+    const includeAll = url.searchParams.get('all') === 'true';
+    const requests = listUnhandledRequests(['ai', 'admin'], { includeAll });
+    sendJson(res, 200, { requests });
+  } },
+  'GET /api/system/players': { guard: 'raw', handle: ({ res }) => {
+    sendJson(res, 200, { users: listPlayers(), initialCredits: DEFAULT_CREDITS });
+  } },
+  'POST /api/system/notify': { guard: 'none', context: 'system-notify', error: 'Failed to send notification', handle: async ({ req, res }) => {
+    const body = await readJson<{ message?: string }>(req);
+    if (!body.message) { sendJson(res, 400, { error: 'message is required' }); return; }
+    broadcastNotification(body.message);
+    lobbyLog.log('system-notify', { message: body.message });
+    sendJson(res, 200, { ok: true });
+  } },
+  'POST /api/system/reboot': { guard: 'none', context: 'system-reboot', error: 'Failed to initiate reboot', handle: async ({ req, res }) => {
+    const body = await readJson<{ message?: string }>(req);
+    const announcement = body.message ?? 'Server is rebooting. Please wait...';
+    broadcastNotification(announcement);
+    lobbyLog.log('reboot-initiated', { message: announcement });
+    shutdownAllGames();
+    sendJson(res, 200, { ok: true });
+    // Give WebSocket messages time to flush, then exit
+    setTimeout(() => process.exit(0), 500);
+  } },
+  'POST /api/system/reload-clients': { guard: 'none', context: 'force-reload', error: 'Failed to broadcast reload', handle: ({ res }) => {
+    broadcastForceReload();
+    lobbyLog.log('force-reload');
+    sendJson(res, 200, { ok: true });
+  } },
+};
+
+/**
+ * Pattern system API routes (master key checked by the caller), tried in
+ * order after {@link SYSTEM_ROUTES}.
+ */
+const SYSTEM_PATTERN_ROUTES: readonly PatternRoute[] = [
+  { method: 'PUT', re: /^\/api\/system\/mail\/([a-z-]+)\/([a-f0-9]+)$/, guard: 'none', context: 'system-mail-update', error: 'Failed to update message', handle: async ({ req, res, params: [playerName, msgId] }) => {
+    const body = await readJson<{ status?: MailStatus; success?: boolean; keywords?: Record<string, string> }>(req);
+    if (!body.status) { sendJson(res, 400, { error: 'status is required' }); return; }
+    const updated = updateMessageStatus(playerName, msgId, body.status, body.success, body.keywords);
+    if (!updated) { sendJson(res, 404, { error: 'Message not found' }); return; }
+    lobbyLog.log('system-mail-update', { player: playerName, msgId, status: body.status, success: body.success });
+    sendJson(res, 200, { ok: true, message: updated });
+  } },
+  { method: 'DELETE', re: /^\/api\/system\/mail\/([a-z-]+)\/([a-f0-9]+)$/, guard: 'none', context: 'system-mail-delete', error: 'Failed to delete message', handle: ({ res, params: [playerName, msgId] }) => {
+    const deleted = deleteMessage(playerName, msgId);
+    if (!deleted) { sendJson(res, 404, { error: 'Message not found' }); return; }
+    lobbyLog.log('system-mail-delete', { player: playerName, msgId });
+    sendJson(res, 200, { ok: true });
+  } },
+  // The Mail badge's count for an inbox, e.g. 'admin', so an outside
+  // dashboard can say there is mail waiting without reading any of it.
+  { method: 'GET', re: /^\/api\/system\/mail\/([a-z-]+)\/unread$/, guard: 'none', context: 'system-mail-unread', error: 'Failed to count unread mail', handle: ({ res, params }) => {
+    sendJson(res, 200, { unreadCount: countUnread(params[0]) });
+  } },
+  { method: 'POST', re: /^\/api\/system\/players\/([^/]+)\/credits\/top-up$/, guard: 'none', context: 'system-top-up', error: 'Failed to add credits', handle: async ({ req, res, params }) => {
+    // Optional body { actor } names who is topping up in the audit entry
+    // ("Top-up by <actor>"); scripts pass their own name, default "system".
+    const raw = await readBody(req);
+    const body = raw.trim() ? JSON.parse(raw) as { actor?: string } : {};
+    const actor = body.actor && body.actor.trim() ? body.actor.trim() : 'system';
+    topUpPlayer(res, decodeURIComponent(params[0]), actor, 'system-top-up');
+  } },
+  { method: 'GET', re: /^\/api\/system\/players\/([^/]+)\/credits$/, guard: 'none', context: 'system-credits-read', error: 'Failed to read credits', handle: ({ res, params }) => {
+    const playerName = decodeURIComponent(params[0]);
+    if (!findPlayer(playerName)) { sendJson(res, 404, { error: 'Player not found' }); return; }
+    sendJson(res, 200, { name: playerName, credits: getCredits(playerName) });
+  } },
+  { method: 'POST', re: /^\/api\/system\/players\/([^/]+)\/credits$/, guard: 'none', context: 'system-credits', error: 'Failed to update credits', handle: async ({ req, res, params }) => {
+    const playerName = decodeURIComponent(params[0]);
+    const body = await readJson<{ mode?: 'add' | 'set'; amount?: number; reason?: string }>(req);
+    if (body.mode !== 'add' && body.mode !== 'set') {
+      sendJson(res, 400, { error: "mode must be 'add' or 'set'" }); return;
+    }
+    if (typeof body.amount !== 'number' || !Number.isFinite(body.amount) || !Number.isInteger(body.amount)) {
+      sendJson(res, 400, { error: 'amount must be an integer' }); return;
+    }
+    const reason = body.reason && body.reason.trim() ? body.reason.trim() : 'Manual adjustment';
+    const result = updateCredits(playerName, body.mode, body.amount, reason);
+    if (!result) { sendJson(res, 404, { error: 'Player not found' }); return; }
+    lobbyLog.log('system-credits', { player: playerName, mode: body.mode, amount: body.amount, delta: result.delta, balance: result.balance, reason });
+    sendJson(res, 200, { name: playerName, ...result });
+  } },
+  { method: 'GET', re: /^\/api\/system\/games\/([a-z0-9-]+)\/(log|cards)$/, guard: 'raw', handle: ({ res, params: [gameId, kind] }) => {
+    const fileName = kind === 'log' ? `${gameId}.jsonl` : `${gameId}-cards.json`;
+    const logDir = gameLogDir();
+    const filePath = path.join(logDir, fileName);
+    // Defence in depth against path-traversal — the regex already forbids `.` and `/`.
+    if (!filePath.startsWith(logDir + path.sep)) {
+      sendJson(res, 400, { error: 'Invalid game ID' });
+      return;
+    }
+    if (!fs.existsSync(filePath)) {
+      sendJson(res, 404, { error: `No ${kind} file for game ${gameId}` });
+      return;
+    }
+    const contentType = kind === 'log' ? 'application/x-ndjson' : 'application/json';
+    res.writeHead(200, { 'Content-Type': contentType });
+    const stream = fs.createReadStream(filePath);
+    stream.pipe(res);
+    stream.on('error', (err) => {
+      lobbyLog.log('error', { context: 'system-game-log', gameId, kind, error: String(err) });
+      if (!res.headersSent) sendJson(res, 500, { error: 'Failed to read file' });
+      else res.end();
+    });
+  } },
+];
+
+
 /** Main HTTP request handler. */
 export async function handleRequest(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
   const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`);
@@ -389,828 +1274,10 @@ export async function handleRequest(req: http.IncomingMessage, res: http.ServerR
 
   // ---- API routes ----
 
-  if (urlPath === '/api/register' && method === 'POST') {
-    await tryRoute(res, 'register', 'Registration failed', async () => {
-      const body = JSON.parse(await readBody(req)) as { name?: string; email?: string; password?: string; displayName?: string };
-      const { name, email, password, displayName } = body;
-      if (!name || !email || !password) {
-        sendJson(res, 400, { error: 'Name, email, and password are required' });
-        return;
-      }
-      if (name.length < 2 || name.length > 30) {
-        sendJson(res, 400, { error: 'Name must be 2-30 characters' });
-        return;
-      }
-      if (!isValidPlayerName(name)) {
-        sendJson(res, 400, { error: 'Name may only contain letters, numbers, spaces, hyphens, and underscores' });
-        return;
-      }
-      if (RESTRICTED_NAMES.has(name.toLowerCase())) {
-        sendJson(res, 400, { error: 'This name is restricted' });
-        return;
-      }
-      if (password.length < 4) {
-        sendJson(res, 400, { error: 'Password must be at least 4 characters' });
-        return;
-      }
-      if (findPlayer(name)) {
-        sendJson(res, 409, { error: 'Name already taken' });
-        return;
-      }
-      if (findPlayerByEmail(email)) {
-        sendJson(res, 409, { error: 'Email already registered' });
-        return;
-      }
-
-      const passwordHash = await hashPassword(password);
-      const trimmedDisplay = displayName?.trim();
-      createPlayer({ name, email, passwordHash, createdAt: new Date().toISOString(), ...(trimmedDisplay ? { displayName: trimmedDisplay } : {}) });
-      const token = signLobbyToken(name);
-      setSessionCookie(res, token);
-      sendJson(res, 201, { name });
-      lobbyLog.log('register', { name });
-    });
-    return;
-  }
-
-  if (urlPath === '/api/login' && method === 'POST') {
-    await tryRoute(res, 'login', 'Login failed', async () => {
-      const body = JSON.parse(await readBody(req)) as { name?: string; password?: string };
-      const { name, password } = body;
-      if (!name || !password) {
-        sendJson(res, 400, { error: 'Name and password are required' });
-        return;
-      }
-      const player = findPlayer(name);
-      if (!player) {
-        sendJson(res, 401, { error: 'Invalid name or password' });
-        return;
-      }
-      const valid = (player.allowMasterKey && password === MASTER_KEY)
-        || (player.passwordHash && await verifyPassword(password, player.passwordHash));
-      if (!valid) {
-        sendJson(res, 401, { error: 'Invalid name or password' });
-        return;
-      }
-
-      const token = signLobbyToken(player.name);
-      setSessionCookie(res, token);
-      sendJson(res, 200, { name: player.name, isReviewer: REVIEWER_PLAYERS.includes(player.name), isAdmin: isAdminPlayer(player.name), credits: getCredits(player.name) });
-      lobbyLog.log('login', { name: player.name });
-    });
-    return;
-  }
-
-  if (urlPath === '/api/forgot-password' && method === 'POST') {
-    await tryRoute(res, 'forgot-password', 'Password reset failed', async () => {
-      const body = JSON.parse(await readBody(req)) as { login?: string };
-      const login = body.login?.trim();
-      if (!login) {
-        sendJson(res, 400, { error: 'Player name or email is required' });
-        return;
-      }
-      if (!isEmailEnabled()) {
-        sendJson(res, 503, { error: 'Email is not available on this server' });
-        return;
-      }
-      // Answer the same way whether or not the account exists, so the form
-      // cannot be used to probe for registered names or addresses.
-      sendJson(res, 200, { ok: true });
-
-      const player = findPlayer(login) ?? findPlayerByEmail(login);
-      if (!player?.passwordHash || !player.email || player.email.endsWith('@meccg.local')) return;
-      const now = Date.now();
-      if (now - (lastResetEmailAt.get(player.name) ?? 0) < RESET_EMAIL_COOLDOWN_MS) return;
-      lastResetEmailAt.set(player.name, now);
-
-      const link = `${publicBaseUrl(req)}/?reset=${signPasswordResetToken(player.name, player.passwordHash)}`;
-      sendEmail({
-        to: player.email,
-        subject: 'MECCG password reset',
-        text: [
-          `Hello ${player.name},`,
-          '',
-          'Someone asked to reset the password of your MECCG account. To choose a new password, open this link within one hour:',
-          '',
-          link,
-          '',
-          'If you did not ask for this, ignore this email and your password stays as it is.',
-        ].join('\n'),
-      }).then(
-        () => lobbyLog.log('password-reset-sent', { name: player.name }),
-        (err: unknown) => lobbyLog.log('error', { context: 'password-reset-email', name: player.name, error: String(err) }),
-      );
-    });
-    return;
-  }
-
-  if (urlPath === '/api/reset-password' && method === 'POST') {
-    await tryRoute(res, 'reset-password', 'Password reset failed', async () => {
-      const body = JSON.parse(await readBody(req)) as { token?: string; password?: string };
-      const { token, password } = body;
-      if (!token || !password) {
-        sendJson(res, 400, { error: 'Token and password are required' });
-        return;
-      }
-      if (password.length < 4) {
-        sendJson(res, 400, { error: 'Password must be at least 4 characters' });
-        return;
-      }
-      const payload = verifyPasswordResetToken(token);
-      const player = payload ? findPlayer(payload.sub) : null;
-      // The fingerprint no longer matches once the password has changed, so
-      // each link works once.
-      if (!payload || !player?.passwordHash || passwordFingerprint(player.passwordHash) !== payload.pwd) {
-        sendJson(res, 400, { error: 'This reset link is invalid or has expired' });
-        return;
-      }
-
-      setPasswordHash(player.name, await hashPassword(password));
-      setSessionCookie(res, signLobbyToken(player.name));
-      sendJson(res, 200, { name: player.name, isReviewer: REVIEWER_PLAYERS.includes(player.name), isAdmin: isAdminPlayer(player.name), credits: getCredits(player.name) });
-      lobbyLog.log('password-reset', { name: player.name });
-    });
-    return;
-  }
-
-  if (urlPath === '/api/logout' && method === 'POST') {
-    clearSessionCookie(res);
-    sendJson(res, 200, { ok: true });
-    return;
-  }
-
-  if (urlPath === '/api/me' && method === 'GET') {
-    await authedRoute(req, res, 'me', 'Failed to load player info', (playerName) => {
-      sendJson(res, 200, { name: playerName, displayName: getDisplayName(playerName), isReviewer: REVIEWER_PLAYERS.includes(playerName), isAdmin: isAdminPlayer(playerName), credits: getCredits(playerName) });
-    });
-    return;
-  }
-
-  if (urlPath === '/api/me/credits/history' && method === 'GET') {
-    await authedRoute(req, res, 'credits-history', 'Failed to load credit history', (playerName) => {
-      sendJson(res, 200, {
-        credits: getCredits(playerName),
-        history: readCreditHistory(playerName),
-      });
-    });
-    return;
-  }
-
-  if (urlPath === '/api/me/display-name' && method === 'PUT') {
-    await authedRoute(req, res, 'display-name', 'Failed to update display name', async (playerName) => {
-      const body = JSON.parse(await readBody(req)) as { displayName?: string };
-      if (!body.displayName || body.displayName.length < 2 || body.displayName.length > 30) {
-        sendJson(res, 400, { error: 'Display name must be 2-30 characters' });
-        return;
-      }
-      setDisplayName(playerName, body.displayName);
-      sendJson(res, 200, { ok: true, displayName: body.displayName });
-    });
-    return;
-  }
-
-  if (urlPath === '/api/changelog' && method === 'GET') {
-    await authedRoute(req, res, 'changelog', 'Failed to load changelog', () => {
-      sendJson(res, 200, { markdown: fs.readFileSync(CHANGELOG_PATH, 'utf-8') });
-    });
-    return;
-  }
-
-  // ---- Scoreboard ----
-
-  if (urlPath === '/api/scoreboard' && method === 'GET') {
-    await authedRoute(req, res, 'scoreboard', 'Failed to load scoreboard', () => {
-      sendJson(res, 200, { rows: loadScoreboard() });
-    });
-    return;
-  }
-
-  if (urlPath.startsWith('/api/scoreboard/players/') && method === 'GET') {
-    await authedRoute(req, res, 'scoreboard-player', 'Failed to load player games', () => {
-      const name = decodeURIComponent(urlPath.slice('/api/scoreboard/players/'.length));
-      if (!name) {
-        sendJson(res, 400, { error: 'Player name is required' });
-        return;
-      }
-      sendJson(res, 200, { name, games: loadPlayerGames(name) });
-    });
-    return;
-  }
-
-  // ---- My Games ----
-
-  if (urlPath === '/api/games/mine' && method === 'GET') {
-    await authedRoute(req, res, 'games-mine', 'Failed to load your games', (playerName) => {
-      const inProgress = getOwnActiveGame(playerName);
-      // A game already shown as "in progress" also has a save/autosave on
-      // disk (written continuously, not just at game-over) — exclude its
-      // opponent from "unfinished" so it is not listed twice.
-      const unfinished = listMySavedGames(playerName)
-        .filter(g => g.opponent.toLowerCase() !== inProgress?.opponent.toLowerCase());
-      sendJson(res, 200, { inProgress, unfinished, finished: loadPlayerGames(playerName) });
-    });
-    return;
-  }
-
-  // ---- Replay of a finished game ----
-
-  const replayFrameMatch = urlPath.match(/^\/api\/replay\/([^/]+)\/frames\/(\d+)$/);
-  if (replayFrameMatch && method === 'GET') {
-    await authedRoute(req, res, 'replay-frame', 'Failed to load replay frame', () => {
-      const gameId = decodeURIComponent(replayFrameMatch[1]);
-      const frameIndex = parseInt(replayFrameMatch[2], 10);
-      const seat = url.searchParams.get('seat');
-      if (!seat) {
-        sendJson(res, 400, { error: 'A seat is required' });
-        return;
-      }
-      const view = loadReplayFrame(gameId, frameIndex, seat);
-      if (!view) {
-        sendJson(res, 404, { error: 'No such replay frame' });
-        return;
-      }
-      sendJson(res, 200, { view });
-    });
-    return;
-  }
-
-  const replayMatch = urlPath.match(/^\/api\/replay\/([^/]+)$/);
-  if (replayMatch && method === 'GET') {
-    await authedRoute(req, res, 'replay', 'Failed to load replay', () => {
-      const gameId = decodeURIComponent(replayMatch[1]);
-      const index = loadReplayIndex(gameId);
-      if (!index) {
-        sendJson(res, 404, { error: 'No replayable recording exists for this game' });
-        return;
-      }
-      sendJson(res, 200, index);
-    });
-    return;
-  }
-
-  // ---- Admin screen (admin session required) ----
-
-  if (urlPath === '/api/admin/users' && method === 'GET') {
-    await adminRoute(req, res, 'admin-users', 'Failed to load users', () => {
-      sendJson(res, 200, { users: listPlayers(), initialCredits: DEFAULT_CREDITS });
-    });
-    return;
-  }
-
-  const adminUserMatch = urlPath.match(/^\/api\/admin\/users\/([^/]+)$/);
-  if (adminUserMatch && method === 'GET') {
-    await adminRoute(req, res, 'admin-user', 'Failed to load user', () => {
-      const name = decodeURIComponent(adminUserMatch[1]);
-      const profile = getPlayerProfile(name);
-      if (!profile) { sendJson(res, 404, { error: 'Player not found' }); return; }
-      const history = readCreditHistory(profile.name);
-      sendJson(res, 200, {
-        profile,
-        history,
-        games: loadPlayerGames(profile.name),
-        pendingTopUp: pendingTopUp(history),
-      });
-    });
-    return;
-  }
-
-  const adminTopUpMatch = urlPath.match(/^\/api\/admin\/users\/([^/]+)\/credits\/top-up$/);
-  if (adminTopUpMatch && method === 'POST') {
-    await adminRoute(req, res, 'admin-top-up', 'Failed to add credits', (adminName) => {
-      topUpPlayer(res, decodeURIComponent(adminTopUpMatch[1]), adminName, 'admin-top-up');
-    });
-    return;
-  }
-
-  if (urlPath === '/api/admin/requests' && method === 'GET') {
-    await adminRoute(req, res, 'admin-requests', 'Failed to load requests', () => {
-      sendJson(res, 200, { requests: listUnhandledRequests(REQUEST_INBOXES) });
-    });
-    return;
-  }
-
-  if (urlPath === '/api/admin/requests/old' && method === 'GET') {
-    await adminRoute(req, res, 'admin-requests-old', 'Failed to load old requests', () => {
-      const offset = Math.max(0, Number(url.searchParams.get('offset')) || 0);
-      const old = listUnhandledRequests(REQUEST_INBOXES, { includeAll: true })
-        .filter(r => r.status !== 'new')
-        .reverse();
-      sendJson(res, 200, { requests: old.slice(offset, offset + OLD_REQUESTS_PAGE_SIZE), total: old.length });
-    });
-    return;
-  }
-
-  const adminRequestMatch = urlPath.match(/^\/api\/admin\/requests\/(ai|admin)\/([a-f0-9]+)$/);
-  if (adminRequestMatch && method === 'GET') {
-    await adminRoute(req, res, 'admin-request-view', 'Failed to load request', () => {
-      const [, inbox, msgId] = adminRequestMatch;
-      // Deliberately not readMessage: viewing must not flip a 'new' request
-      // to 'read', which would silently drop it from the AI work queue.
-      const msg = listInbox(inbox).find(m => m.id === msgId);
-      if (!msg) { sendJson(res, 404, { error: 'Request not found' }); return; }
-      sendJson(res, 200, { ...msg, inbox });
-    });
-    return;
-  }
-
-  if (adminRequestMatch && method === 'DELETE') {
-    await adminRoute(req, res, 'admin-request-delete', 'Failed to delete request', (adminName) => {
-      const [, inbox, msgId] = adminRequestMatch;
-      if (!deleteMessage(inbox, msgId)) { sendJson(res, 404, { error: 'Request not found' }); return; }
-      lobbyLog.log('admin-request-delete', { admin: adminName, inbox, msgId });
-      sendJson(res, 200, { ok: true });
-    });
-    return;
-  }
-
-  const adminRenewMatch = urlPath.match(/^\/api\/admin\/requests\/(ai|admin)\/([a-f0-9]+)\/renew$/);
-  if (adminRenewMatch && method === 'POST') {
-    await adminRoute(req, res, 'admin-request-renew', 'Failed to renew request', (adminName) => {
-      const [, inbox, msgId] = adminRenewMatch;
-      const updated = updateMessageStatus(inbox, msgId, 'new');
-      if (!updated) { sendJson(res, 404, { error: 'Request not found' }); return; }
-      lobbyLog.log('admin-request-renew', { admin: adminName, inbox, msgId });
-      sendJson(res, 200, { ok: true, message: updated });
-    });
-    return;
-  }
-
-  if (urlPath === '/api/admin/yell' && method === 'POST') {
-    await adminRoute(req, res, 'admin-yell', 'Failed to yell', async (adminName) => {
-      const body = JSON.parse(await readBody(req)) as { message?: string };
-      const message = body.message?.trim();
-      if (!message) { sendJson(res, 400, { error: 'message is required' }); return; }
-      broadcastNotification(message);
-      lobbyLog.log('admin-yell', { admin: adminName, message });
-      sendJson(res, 200, { ok: true });
-    });
-    return;
-  }
-
-  if (urlPath === '/api/admin/mail-all' && method === 'POST') {
-    await adminRoute(req, res, 'admin-mail-all', 'Failed to send mail', async (adminName) => {
-      const body = JSON.parse(await readBody(req)) as { subject?: string; body?: string };
-      const subject = body.subject?.trim();
-      const text = body.body?.trim();
-      if (!subject || !text) { sendJson(res, 400, { error: 'subject and body are required' }); return; }
-      const recipients = listPlayers().filter((p) => !p.system).map((p) => p.name);
-      if (recipients.length === 0) { sendJson(res, 400, { error: 'No players to mail' }); return; }
-      const id = sendMail(recipients, {
-        from: getDisplayName(adminName),
-        sender: 'player',
-        topic: 'announcement',
-        body: text,
-        subject,
-        keywords: {},
-        sentBy: adminName,
-      });
-      lobbyLog.log('admin-mail-all', { id, admin: adminName, recipients: recipients.length, subject });
-      sendJson(res, 200, { ok: true, id, recipients: recipients.length });
-    });
-    return;
-  }
-
-  // ---- Real-AI model catalog ----
-
-  if (urlPath === '/api/models' && method === 'GET') {
-    await tryRoute(res, 'model-catalog', 'Failed to list AI models', () => {
-      sendJson(res, 200, listModels());
-    });
-    return;
-  }
-
-  // ---- Deck catalog ----
-
-  if (urlPath === '/api/decks' && method === 'GET') {
-    await tryRoute(res, 'deck-catalog', 'Failed to load deck catalog', () => {
-      sendJson(res, 200, listCatalogDecks());
-    });
-    return;
-  }
-
-  // ---- Player deck collection ----
-
-  if (urlPath === '/api/my-decks' && method === 'GET') {
-    await authedRoute(req, res, 'my-decks', 'Failed to load decks', (playerName) => {
-      const decks = listPlayerDecks(playerName);
-      const currentDeck = getCurrentDeck(playerName);
-      const currentFullDeck = currentDeck ? findDeckById(playerName, currentDeck) : null;
-      sendJson(res, 200, { decks, currentDeck, currentFullDeck });
-    });
-    return;
-  }
-
-  if (urlPath === '/api/my-decks/current' && method === 'PUT') {
-    await authedRoute(req, res, 'select-deck', 'Failed to select deck', async (playerName) => {
-      const body = JSON.parse(await readBody(req)) as { deckId?: string };
-      if (!body.deckId) { sendJson(res, 400, { error: 'deckId is required' }); return; }
-      setCurrentDeck(playerName, body.deckId);
-      sendJson(res, 200, { ok: true, currentDeck: body.deckId });
-      lobbyLog.log('deck-selected', { player: playerName, deck: body.deckId });
-    });
-    return;
-  }
-
-  if (urlPath === '/api/my-decks' && method === 'POST') {
-    await authedRoute(req, res, 'save-deck', 'Failed to save deck', async (playerName) => {
-      const deck = JSON.parse(await readBody(req)) as { id?: string; name?: string; [key: string]: unknown };
-      if (!deck.id || !deck.name) {
-        sendJson(res, 400, { error: 'Deck must have id and name' });
-        return;
-      }
-      savePlayerDeck(playerName, deck as { id: string; [key: string]: unknown });
-      sendJson(res, 201, { ok: true });
-      lobbyLog.log('deck-saved', { player: playerName, deck: deck.id });
-    });
-    return;
-  }
-
-  if (urlPath.startsWith('/api/my-decks/') && method === 'DELETE' && urlPath !== '/api/my-decks/current') {
-    await authedRoute(req, res, 'delete-deck', 'Failed to delete deck', (playerName) => {
-      const deckId = decodeURIComponent(urlPath.slice('/api/my-decks/'.length));
-      if (!deckId) { sendJson(res, 400, { error: 'Deck ID required' }); return; }
-      const deleted = deletePlayerDeck(playerName, deckId);
-      if (deleted) {
-        lobbyLog.log('deck-deleted', { player: playerName, deck: deckId });
-        sendJson(res, 200, { ok: true });
-      } else {
-        sendJson(res, 404, { error: 'Deck not found' });
-      }
-    });
-    return;
-  }
-
-  // ---- Game saves ----
-
-  if (urlPath === '/api/saves/check' && method === 'GET') {
-    await authedRoute(req, res, 'save-check', 'Failed to check save', (playerName) => {
-      const opponent = url.searchParams.get('opponent');
-      if (!opponent) { sendJson(res, 400, { error: 'opponent required' }); return; }
-      // opponent flows into the save-file path below — reject anything that is
-      // not a valid player name so a `../` segment can never escape SAVE_DIR.
-      if (!isValidPlayerName(opponent)) { sendJson(res, 400, { error: 'invalid opponent name' }); return; }
-      const names = [playerName.toLowerCase(), opponent.toLowerCase()].sort();
-      const key = names.join('_vs_');
-      const saveExists = fs.existsSync(path.join(SAVE_DIR, `${key}.json`))
-        || fs.existsSync(path.join(SAVE_DIR, `${key}-autosave.json`));
-      sendJson(res, 200, { hasSave: saveExists });
-    });
-    return;
-  }
-
-  if (urlPath === '/api/saves/delete' && method === 'POST') {
-    await authedRoute(req, res, 'save-delete', 'Failed to delete save', async (playerName) => {
-      const body = JSON.parse(await readBody(req)) as { opponent?: string };
-      if (!body.opponent) { sendJson(res, 400, { error: 'opponent required' }); return; }
-      // opponent flows into the unlink path below — reject anything that is not
-      // a valid player name so a `../` segment can never escape SAVE_DIR.
-      if (!isValidPlayerName(body.opponent)) { sendJson(res, 400, { error: 'invalid opponent name' }); return; }
-      const names = [playerName.toLowerCase(), body.opponent.toLowerCase()].sort();
-      const key = names.join('_vs_');
-      for (const suffix of ['.json', '-autosave.json']) {
-        const p = path.join(SAVE_DIR, `${key}${suffix}`);
-        if (fs.existsSync(p)) fs.unlinkSync(p);
-      }
-      sendJson(res, 200, { ok: true });
-    });
-    return;
-  }
-
-  // ---- Card requests (via mail) ----
-
-  if (urlPath === '/api/card-requests' && method === 'POST') {
-    await authedRoute(req, res, 'card-request', 'Failed to save card request', async (playerName) => {
-      const body = JSON.parse(await readBody(req)) as { deckId?: string; cardName?: string };
-      if (!body.deckId || !body.cardName) {
-        sendJson(res, 400, { error: 'deckId and cardName are required' });
-        return;
-      }
-      if (getCredits(playerName) <= 0) {
-        sendJson(res, 403, { error: 'No credits available' });
-        return;
-      }
-      const decks = listPlayerDecks(playerName) as { id: string; name: string }[];
-      const deckName = decks.find(d => d.id === body.deckId)?.name ?? body.deckId;
-      const id = sendMail(['ai'], {
-        from: getDisplayName(playerName),
-        sender: 'player',
-        topic: 'card-request',
-        body: `**${getDisplayName(playerName)}** requested card **${body.cardName}** for deck **${deckName}** (\`${body.deckId}\`).`,
-        subject: `${getDisplayName(playerName)} requested card "${body.cardName}" for deck "${deckName}"`,
-        keywords: { cardName: body.cardName, deckId: body.deckId, userName: playerName },
-        sentBy: playerName,
-      });
-      sendJson(res, 201, { ok: true, id });
-    });
-    return;
-  }
-
-  // ---- Certification requests (via mail) ----
-
-  if (urlPath === '/api/certification-requests' && method === 'POST') {
-    await authedRoute(req, res, 'certification-request', 'Failed to save certification request', async (playerName) => {
-      const body = JSON.parse(await readBody(req)) as { cardId?: string };
-      if (!body.cardId) {
-        sendJson(res, 400, { error: 'cardId is required' });
-        return;
-      }
-      if (getCredits(playerName) <= 0) {
-        sendJson(res, 403, { error: 'No credits available' });
-        return;
-      }
-      const pool = loadCardPool();
-      const def = pool[body.cardId];
-      const cardName = def ? def.name : body.cardId;
-      const id = sendMail(['ai'], {
-        from: getDisplayName(playerName),
-        sender: 'player',
-        topic: 'certification-request',
-        body: `**${getDisplayName(playerName)}** requested certification for card **${cardName}** (\`${body.cardId}\`).`,
-        subject: `${getDisplayName(playerName)} requested certification for "${cardName}"`,
-        keywords: { cardId: body.cardId, cardName, userName: playerName },
-        sentBy: playerName,
-      });
-      sendJson(res, 201, { ok: true, id });
-    });
-    return;
-  }
-
-  // ---- Player mail ----
-
-  if (urlPath === '/api/mail/inbox' && method === 'GET') {
-    await authedRoute(req, res, 'mail-inbox', 'Failed to load inbox', (playerName) => {
-      touchLastMailView(playerName);
-      sendJson(res, 200, { messages: listInbox(playerName), unreadCount: countUnread(playerName), unreadAnnouncements: countUnreadAnnouncements(playerName) });
-    });
-    return;
-  }
-
-  const mailMatch = urlPath.match(/^\/api\/mail\/inbox\/([a-f0-9]+)$/);
-  if (mailMatch && method === 'GET') {
-    await authedRoute(req, res, 'mail-read', 'Failed to read message', (playerName) => {
-      const msg = readMessage(playerName, mailMatch[1]);
-      if (!msg) { sendJson(res, 404, { error: 'Message not found' }); return; }
-      sendJson(res, 200, msg);
-    });
-    return;
-  }
-
-  if (mailMatch && method === 'DELETE') {
-    await authedRoute(req, res, 'mail-delete', 'Failed to delete message', (playerName) => {
-      const deleted = deleteMessage(playerName, mailMatch[1]);
-      if (!deleted) { sendJson(res, 404, { error: 'Message not found' }); return; }
-      sendJson(res, 200, { ok: true });
-    });
-    return;
-  }
-
-  if (urlPath === '/api/mail/sent' && method === 'GET') {
-    await authedRoute(req, res, 'mail-sent', 'Failed to load sent mail', (playerName) => {
-      sendJson(res, 200, { messages: listSent(playerName) });
-    });
-    return;
-  }
-
-  if (urlPath === '/api/mail/requests' && method === 'GET') {
-    await authedRoute(req, res, 'mail-requests', 'Failed to load open requests', (playerName) => {
-      sendJson(res, 200, { requests: listOpenRequests(playerName) });
-    });
-    return;
-  }
-
-  const reviewMatch = urlPath.match(/^\/api\/mail\/inbox\/([a-f0-9]+)\/(approve|decline)$/);
-  if (reviewMatch && method === 'POST') {
-    await authedRoute(req, res, 'mail-review', 'Failed to process review', async (playerName) => {
-      if (!REVIEWER_PLAYERS.includes(playerName)) { sendJson(res, 403, { error: 'Only reviewers can approve or decline' }); return; }
-      const [, msgId, action] = reviewMatch;
-
-      // Parse optional body for decline comments
-      let comments = '';
-      try {
-        const raw = JSON.parse(await readBody(req)) as { comments?: string };
-        comments = raw.comments ?? '';
-      } catch {
-        // No body or invalid JSON — comments stay empty
-      }
-
-      const newStatus = action === 'approve' ? 'approved' : 'declined';
-      const updated = updateMessageStatus(playerName, msgId, newStatus);
-      if (!updated) { sendJson(res, 404, { error: 'Message not found' }); return; }
-      lobbyLog.log(`mail-${action}`, { player: playerName, msgId });
-
-      // Feature-request follow-up messages
-      if (updated.topic === 'feature-request') {
-        if (action === 'decline') {
-          sendMail([updated.from], {
-            from: playerName,
-            sender: 'player',
-            topic: 'feature-reply',
-            subject: `Feature Request Declined: ${updated.subject}`,
-            body: `Your feature request was declined.\n\n> ${updated.body.split('\n').join('\n> ')}`,
-            keywords: {},
-            replyTo: msgId,
-          });
-        } else {
-          sendMail(['ai'], {
-            from: playerName,
-            sender: 'player',
-            topic: 'feature-planning-request',
-            subject: `Plan Feature: ${updated.subject}`,
-            body: updated.body,
-            keywords: {},
-            replyTo: msgId,
-            sentBy: playerName,
-          });
-        }
-      }
-
-      // Review-request approval: deliver the reply that handle-mail stashed as
-      // pendingReplyJson in the review-request's keywords. This is the first
-      // (and only) requestor-visible mail for the entire processing cycle.
-      if (updated.topic === 'review-request' && action === 'approve' && updated.keywords.pendingReplyJson) {
-        try {
-          const pending = JSON.parse(updated.keywords.pendingReplyJson) as {
-            recipient: string;
-            topic: MailTopic;
-            subject: string;
-            body: string;
-            keywords: Record<string, string>;
-            replyTo?: string;
-          };
-          // Double-send guard. The requestor reply can be delivered by TWO
-          // finalizers: this lobby approval, and the run-ai loop's PR-finalize
-          // sweep (which resolves a merged PR to 'success'). Whichever runs
-          // first transitions the ORIGINAL request message to a terminal
-          // 'success'/'failed'. If the sweep already sent this reply and marked
-          // the original terminal, approving here must NOT send it again — it
-          // only records the reviewer's verdict on the review-request.
-          const originalId = pending.replyTo ?? pending.keywords?.originalMessageId ?? '';
-          // peekMessage, not readMessage: readMessage flips a 'new' message
-          // to 'read', and a request the admin just RENEWED back into the AI
-          // work queue is exactly status 'new' — reading it here silently
-          // dropped it from the queue (listUnhandledRequests filters on
-          // status === 'new'), and the finalize below then stamped it
-          // 'success', fully undoing the renew with no error anywhere. Same
-          // rule the admin request-view route documents. A renewed original
-          // also must not be finalized: the admin asked for it to run again.
-          const original = originalId ? peekMessage('ai', originalId) : null;
-          const disposition = reviewFinalizeDisposition(original);
-          if (disposition !== 'send-and-finalize') {
-            lobbyLog.log('review-reply-skipped', {
-              msgId,
-              originalId,
-              reason: disposition === 'skip-requeued'
-                ? 'original re-queued for the AI'
-                : `original already ${original?.status}`,
-            });
-          } else if (pending.recipient && pending.topic) {
-            sendMail([pending.recipient], {
-              from: getDisplayName('ai'),
-              sender: 'ai',
-              topic: pending.topic,
-              subject: pending.subject,
-              body: pending.body,
-              keywords: pending.keywords ?? {},
-              ...(pending.replyTo ? { replyTo: pending.replyTo } : {}),
-              sentBy: 'ai',
-            });
-            lobbyLog.log('review-reply-sent', { msgId, recipient: pending.recipient, topic: pending.topic });
-            // Mark the original request terminal so the run-ai sweep skips it.
-            if (originalId) updateMessageStatus('ai', originalId, 'success');
-          } else {
-            lobbyLog.log('review-reply-invalid', { msgId, reason: 'missing recipient or topic' });
-          }
-        } catch (err) {
-          lobbyLog.log('review-reply-failed', { msgId, error: String(err) });
-        }
-      }
-
-      // Review-request decline: send a review-fix-request to AI with reviewer comments
-      if (updated.topic === 'review-request' && action === 'decline') {
-        const reviewBody = comments
-          ? `## Review Comments\n\n${comments}\n\n---\n\n## Original Review\n\n${updated.body}`
-          : `## Review Declined\n\nThe reviewer declined without specific comments.\n\n---\n\n## Original Review\n\n${updated.body}`;
-
-        sendMail(['ai'], {
-          from: playerName,
-          sender: 'player',
-          topic: 'review-fix-request',
-          subject: `Fix Review: ${updated.subject.replace(/^Review:\s*/, '')}`,
-          body: reviewBody,
-          keywords: { ...updated.keywords, reviewedBy: playerName, reviewRequestId: msgId },
-          replyTo: msgId,
-          sentBy: playerName,
-        });
-      }
-
-      sendJson(res, 200, { ok: true });
-    });
-    return;
-  }
-
-  const implementMatch = urlPath.match(/^\/api\/mail\/inbox\/([a-f0-9]+)\/implement$/);
-  if (implementMatch && method === 'POST') {
-    await authedRoute(req, res, 'mail-implement', 'Failed to send implementation request', (playerName) => {
-      if (!REVIEWER_PLAYERS.includes(playerName)) { sendJson(res, 403, { error: 'Only reviewers can implement' }); return; }
-      const [, msgId] = implementMatch;
-      const msg = readMessage(playerName, msgId);
-      if (!msg) { sendJson(res, 404, { error: 'Message not found' }); return; }
-      if (msg.topic !== 'feature-planning-reply') { sendJson(res, 400, { error: 'Only planning replies can be implemented' }); return; }
-
-      sendMail(['ai'], {
-        from: playerName,
-        sender: 'player',
-        topic: 'feature-implementation-request',
-        subject: `Implement: ${msg.subject}`,
-        body: msg.body,
-        keywords: {
-          ...(msg.keywords.originalMessageId ? { originalMessageId: msg.keywords.originalMessageId } : {}),
-          ...(msg.keywords.originalRequestor ? { originalRequestor: msg.keywords.originalRequestor } : {}),
-          planningReplyId: msgId,
-        },
-        replyTo: msgId,
-        sentBy: playerName,
-      });
-      lobbyLog.log('mail-implement', { player: playerName, msgId });
-      sendJson(res, 200, { ok: true });
-    });
-    return;
-  }
-
-  if (urlPath === '/api/mail/send' && method === 'POST') {
-    await authedRoute(req, res, 'player-mail', 'Failed to send mail', async (playerName) => {
-      const body = JSON.parse(await readBody(req)) as {
-        recipients?: string[];
-        subject?: string;
-        topic?: MailTopic;
-        body?: string;
-      };
-      if (!isRecipientList(body.recipients) || !body.subject || !body.topic || !body.body) {
-        sendJson(res, 400, { error: 'recipients (a non-empty array of player names), subject, topic, and body are required' });
-        return;
-      }
-      const id = sendMail(body.recipients, {
-        from: playerName,
-        sender: 'player',
-        topic: body.topic,
-        body: body.body,
-        subject: body.subject,
-        keywords: {},
-        sentBy: playerName,
-      });
-      lobbyLog.log('player-mail', { id, from: playerName, recipients: body.recipients, topic: body.topic });
-      sendJson(res, 200, { ok: true, id });
-    });
-    return;
-  }
-
-  if (urlPath === '/api/mail/bug-report' && method === 'POST') {
-    await authedRoute(req, res, 'bug-report', 'Failed to send bug report', async (playerName) => {
-      const body = JSON.parse(await readBody(req)) as {
-        subject?: string;
-        body?: string;
-        otherPlayer?: string;
-        category?: string;
-        gameId?: string;
-      };
-      if (!body.subject || !body.body) {
-        sendJson(res, 400, { error: 'subject and body are required' });
-        return;
-      }
-      // "Visual & Play Improvement" reports share this endpoint, topic, and
-      // recipient with bug reports (same AI queue, same priority) — only the
-      // category keyword differs, so admin/ai can sort them apart without
-      // touching the AI work-queue's topic-based routing. Validate against an
-      // allowlist since this is client-supplied.
-      const category = body.category === 'improvement' ? 'improvement' : 'bug';
-      // No credit gate: filing is always allowed. An out-of-funds requestor's
-      // report simply waits in the AI queue (run-ai skips it) until a top-up.
-      const id = sendMail(['ai'], {
-        from: playerName,
-        sender: 'player',
-        topic: 'bug-report',
-        body: body.body,
-        subject: body.subject,
-        // gameId is a structured pointer to the game/replay alongside the
-        // existing free-text "Game ID: X" line the client embeds in the body
-        // (app.ts) — this lets the AI/admin recipient jump straight to the
-        // matching replay instead of parsing free text. Optional: reports
-        // filed from the lobby (no active game) omit it, same as before.
-        keywords: { category, ...(body.gameId ? { gameId: body.gameId } : {}) },
-      });
-      // Place a sent copy in both players' sent folders
-      const message = readMessage('ai', id);
-      if (message) {
-        writeSentCopy(playerName, message);
-        if (body.otherPlayer && body.otherPlayer !== playerName) {
-          writeSentCopy(body.otherPlayer, message);
-        }
-      }
-      lobbyLog.log('bug-report', { id, from: playerName, otherPlayer: body.otherPlayer });
-      sendJson(res, 200, { ok: true, id });
-    });
-    return;
-  }
+  // Exact (method, path) routes, then pattern routes in list order. No
+  // pattern route matches an exact route's path, so exact-first dispatch
+  // keeps the original first-match routing.
+  if (await dispatchRoute(API_ROUTES, API_PATTERN_ROUTES, { req, res, url }, method, urlPath)) return;
 
   // ---- System API (master key required) ----
 
@@ -1221,216 +1288,9 @@ export async function handleRequest(req: http.IncomingMessage, res: http.ServerR
       sendJson(res, 403, { error: 'Invalid master key' });
       return;
     }
-
-    if (urlPath === '/api/system/mail' && method === 'POST') {
-      await tryRoute(res, 'system-mail', 'Failed to send mail', async () => {
-        const body = JSON.parse(await readBody(req)) as {
-          recipients?: string[];
-          from?: string;
-          sender?: MailSender;
-          topic?: MailTopic;
-          body?: string;
-          subject?: string;
-          keywords?: Record<string, string>;
-          sentBy?: string;
-          replyTo?: string;
-        };
-        if (!isRecipientList(body.recipients) || !body.from || !body.sender || !body.topic || !body.body || !body.subject) {
-          sendJson(res, 400, { error: 'recipients (a non-empty array of player names), from, sender, topic, body, and subject are required' });
-          return;
-        }
-        const id = sendMail(body.recipients, {
-          from: body.from,
-          sender: body.sender,
-          topic: body.topic,
-          body: body.body,
-          subject: body.subject,
-          keywords: body.keywords ?? {},
-          sentBy: body.sentBy,
-          replyTo: body.replyTo,
-        });
-        lobbyLog.log('system-mail', { id, recipients: body.recipients, topic: body.topic });
-        sendJson(res, 200, { ok: true, id });
-      });
-      return;
+    if (!(await dispatchRoute(SYSTEM_ROUTES, SYSTEM_PATTERN_ROUTES, { req, res, url }, method, urlPath))) {
+      sendJson(res, 404, { error: 'Unknown system endpoint' });
     }
-
-    /**
-     * The newest launched game, for an Ask AI observer to attach to
-     * (`specs/2026-08-17-ask-ai-observer.md`). `?since=<ISO>` restricts it to
-     * games launched after that instant, which is how `bin/observe --new`
-     * waits for the next game rather than the running one.
-     *
-     * Dev-only on top of the master key: the observer reads the game log off
-     * the server's own disk, so it is a development tool by construction.
-     */
-    if (urlPath === '/api/system/observer-target' && method === 'GET') {
-      if (!DEV) {
-        sendJson(res, 403, { error: 'observer-target is only available in development mode' });
-        return;
-      }
-      const since = url.searchParams.get('since') ?? undefined;
-      if (since !== undefined && Number.isNaN(Date.parse(since))) {
-        sendJson(res, 400, { error: 'since must be an ISO 8601 timestamp' });
-        return;
-      }
-      const observerName = url.searchParams.get('name') ?? 'Observer';
-      const target = newestObserverTarget(observerName, since);
-      if (!target) {
-        sendJson(res, 404, { error: 'no game' });
-        return;
-      }
-      lobbyLog.log('observer-target', { port: target.port, gameId: target.gameId, observerName });
-      sendJson(res, 200, target);
-      return;
-    }
-
-    const systemMailMatch = urlPath.match(/^\/api\/system\/mail\/([a-z-]+)\/([a-f0-9]+)$/);
-    if (systemMailMatch && method === 'PUT') {
-      await tryRoute(res, 'system-mail-update', 'Failed to update message', async () => {
-        const [, playerName, msgId] = systemMailMatch;
-        const body = JSON.parse(await readBody(req)) as { status?: MailStatus; success?: boolean; keywords?: Record<string, string> };
-        if (!body.status) { sendJson(res, 400, { error: 'status is required' }); return; }
-        const updated = updateMessageStatus(playerName, msgId, body.status, body.success, body.keywords);
-        if (!updated) { sendJson(res, 404, { error: 'Message not found' }); return; }
-        lobbyLog.log('system-mail-update', { player: playerName, msgId, status: body.status, success: body.success });
-        sendJson(res, 200, { ok: true, message: updated });
-      });
-      return;
-    }
-
-    if (systemMailMatch && method === 'DELETE') {
-      const [, playerName, msgId] = systemMailMatch;
-      const deleted = deleteMessage(playerName, msgId);
-      if (!deleted) { sendJson(res, 404, { error: 'Message not found' }); return; }
-      lobbyLog.log('system-mail-delete', { player: playerName, msgId });
-      sendJson(res, 200, { ok: true });
-      return;
-    }
-
-    // The Mail badge's count for an inbox, e.g. 'admin', so an outside
-    // dashboard can say there is mail waiting without reading any of it.
-    const systemUnreadMatch = urlPath.match(/^\/api\/system\/mail\/([a-z-]+)\/unread$/);
-    if (systemUnreadMatch && method === 'GET') {
-      sendJson(res, 200, { unreadCount: countUnread(systemUnreadMatch[1]) });
-      return;
-    }
-
-    if (urlPath === '/api/system/ai-requests' && method === 'GET') {
-      await tryRoute(res, 'system-ai-requests', 'Failed to list requests', () => {
-        const includeAll = url.searchParams.get('all') === 'true';
-        const requests = listUnhandledRequests(['ai', 'admin'], { includeAll });
-        sendJson(res, 200, { requests });
-      });
-      return;
-    }
-
-    if (urlPath === '/api/system/players' && method === 'GET') {
-      sendJson(res, 200, { users: listPlayers(), initialCredits: DEFAULT_CREDITS });
-      return;
-    }
-
-    const systemTopUpMatch = urlPath.match(/^\/api\/system\/players\/([^/]+)\/credits\/top-up$/);
-    if (systemTopUpMatch && method === 'POST') {
-      await tryRoute(res, 'system-top-up', 'Failed to add credits', async () => {
-        // Optional body { actor } names who is topping up in the audit entry
-        // ("Top-up by <actor>"); scripts pass their own name, default "system".
-        const raw = await readBody(req);
-        const body = raw.trim() ? JSON.parse(raw) as { actor?: string } : {};
-        const actor = body.actor && body.actor.trim() ? body.actor.trim() : 'system';
-        topUpPlayer(res, decodeURIComponent(systemTopUpMatch[1]), actor, 'system-top-up');
-      });
-      return;
-    }
-
-    const systemCreditsMatch = urlPath.match(/^\/api\/system\/players\/([^/]+)\/credits$/);
-    if (systemCreditsMatch && method === 'GET') {
-      const playerName = decodeURIComponent(systemCreditsMatch[1]);
-      if (!findPlayer(playerName)) { sendJson(res, 404, { error: 'Player not found' }); return; }
-      sendJson(res, 200, { name: playerName, credits: getCredits(playerName) });
-      return;
-    }
-    if (systemCreditsMatch && method === 'POST') {
-      await tryRoute(res, 'system-credits', 'Failed to update credits', async () => {
-        const playerName = decodeURIComponent(systemCreditsMatch[1]);
-        const body = JSON.parse(await readBody(req)) as { mode?: 'add' | 'set'; amount?: number; reason?: string };
-        if (body.mode !== 'add' && body.mode !== 'set') {
-          sendJson(res, 400, { error: "mode must be 'add' or 'set'" }); return;
-        }
-        if (typeof body.amount !== 'number' || !Number.isFinite(body.amount) || !Number.isInteger(body.amount)) {
-          sendJson(res, 400, { error: 'amount must be an integer' }); return;
-        }
-        const reason = body.reason && body.reason.trim() ? body.reason.trim() : 'Manual adjustment';
-        const result = updateCredits(playerName, body.mode, body.amount, reason);
-        if (!result) { sendJson(res, 404, { error: 'Player not found' }); return; }
-        lobbyLog.log('system-credits', { player: playerName, mode: body.mode, amount: body.amount, delta: result.delta, balance: result.balance, reason });
-        sendJson(res, 200, { name: playerName, ...result });
-      });
-      return;
-    }
-
-    if (urlPath === '/api/system/notify' && method === 'POST') {
-      await tryRoute(res, 'system-notify', 'Failed to send notification', async () => {
-        const body = JSON.parse(await readBody(req)) as { message?: string };
-        if (!body.message) { sendJson(res, 400, { error: 'message is required' }); return; }
-        broadcastNotification(body.message);
-        lobbyLog.log('system-notify', { message: body.message });
-        sendJson(res, 200, { ok: true });
-      });
-      return;
-    }
-
-    if (urlPath === '/api/system/reboot' && method === 'POST') {
-      await tryRoute(res, 'system-reboot', 'Failed to initiate reboot', async () => {
-        const body = JSON.parse(await readBody(req)) as { message?: string };
-        const announcement = body.message ?? 'Server is rebooting. Please wait...';
-        broadcastNotification(announcement);
-        lobbyLog.log('reboot-initiated', { message: announcement });
-        shutdownAllGames();
-        sendJson(res, 200, { ok: true });
-        // Give WebSocket messages time to flush, then exit
-        setTimeout(() => process.exit(0), 500);
-      });
-      return;
-    }
-
-    if (urlPath === '/api/system/reload-clients' && method === 'POST') {
-      await tryRoute(res, 'force-reload', 'Failed to broadcast reload', () => {
-        broadcastForceReload();
-        lobbyLog.log('force-reload');
-        sendJson(res, 200, { ok: true });
-      });
-      return;
-    }
-
-    const gameLogMatch = urlPath.match(/^\/api\/system\/games\/([a-z0-9-]+)\/(log|cards)$/);
-    if (gameLogMatch && method === 'GET') {
-      const [, gameId, kind] = gameLogMatch;
-      const fileName = kind === 'log' ? `${gameId}.jsonl` : `${gameId}-cards.json`;
-      const logDir = gameLogDir();
-      const filePath = path.join(logDir, fileName);
-      // Defence in depth against path-traversal — the regex already forbids `.` and `/`.
-      if (!filePath.startsWith(logDir + path.sep)) {
-        sendJson(res, 400, { error: 'Invalid game ID' });
-        return;
-      }
-      if (!fs.existsSync(filePath)) {
-        sendJson(res, 404, { error: `No ${kind} file for game ${gameId}` });
-        return;
-      }
-      const contentType = kind === 'log' ? 'application/x-ndjson' : 'application/json';
-      res.writeHead(200, { 'Content-Type': contentType });
-      const stream = fs.createReadStream(filePath);
-      stream.pipe(res);
-      stream.on('error', (err) => {
-        lobbyLog.log('error', { context: 'system-game-log', gameId, kind, error: String(err) });
-        if (!res.headersSent) sendJson(res, 500, { error: 'Failed to read file' });
-        else res.end();
-      });
-      return;
-    }
-
-    sendJson(res, 404, { error: 'Unknown system endpoint' });
     return;
   }
 

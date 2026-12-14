@@ -36,8 +36,8 @@ import {
   RESOURCE_PLAYER, HAZARD_PLAYER,
   autoMergeNonHavenCompanies,
 } from '../test-helpers.js';
-import type { CardInPlay, CardInstanceId, CorruptionCheckAction } from '../../index.js';
-import { computeLegalActions } from '../../index.js';
+import type { CardDefinitionId, CardInPlay, CardInstanceId, CombatState, CorruptionCheckAction } from '../../index.js';
+import { computeLegalActions, Race } from '../../index.js';
 
 const FELLOWSHIP = 'tw-240' as import('../../index.js').CardDefinitionId;
 
@@ -503,6 +503,75 @@ describe('Fellowship (tw-240)', () => {
     // …which must discard Fellowship too, since a character left the company.
     expect(after.players[RESOURCE_PLAYER].cardsInPlay).toHaveLength(0);
     expect(after.players[RESOURCE_PLAYER].discardPile.map(c => c.instanceId)).toContain('fellowship-1' as CardInstanceId);
+  });
+
+  test('discarded when a character is eliminated in an attack that ends in an Elven Rope storage offer', () => {
+    // Aragorn (bearing Elven Rope, ba-34) defeated his strike; Bilbo is about
+    // to fail his body check and be eliminated. Fury of the Iron Crown
+    // (tw-492) forced the creature into the kill pile, so Elven Rope may
+    // store it — the combat pauses in the creature-storage-offer phase. Bilbo
+    // already left the company, so Fellowship must be gone before the
+    // defender chooses.
+    const fellowshipInPlay: CardInPlay = {
+      instanceId: 'fellowship-1' as CardInstanceId,
+      definitionId: FELLOWSHIP,
+      status: CardStatus.Untapped,
+      companyId: P1_COMPANY,
+    };
+    const creatureId = 'storage-creature-1' as CardInstanceId;
+    const creature: CardInPlay = { instanceId: creatureId, definitionId: 'tw-072' as CardDefinitionId, status: CardStatus.Untapped };
+
+    const state = buildTestState({
+      phase: Phase.MovementHazard,
+      activePlayer: PLAYER_1,
+      recompute: true,
+      players: [
+        { id: PLAYER_1, companies: [{ site: RIVENDELL, characters: [{ defId: ARAGORN, items: ['ba-34' as CardDefinitionId] }, LEGOLAS, GIMLI, BILBO] }], hand: [], siteDeck: [MORIA], cardsInPlay: [fellowshipInPlay] },
+        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [FARAMIR] }], hand: [], siteDeck: [MINAS_TIRITH], cardsInPlay: [creature] },
+      ],
+    });
+
+    const aragornId = findCharInstanceId(state, RESOURCE_PLAYER, ARAGORN);
+    const bilboId = findCharInstanceId(state, RESOURCE_PLAYER, BILBO);
+    const ropeId = state.players[RESOURCE_PLAYER].characters[aragornId].items[0].instanceId;
+    const combat: CombatState = {
+      attackSource: { type: 'creature', instanceId: creatureId },
+      companyId: P1_COMPANY,
+      defendingPlayerId: PLAYER_1,
+      attackingPlayerId: PLAYER_2,
+      strikesTotal: 2,
+      strikeProwess: 30,
+      creatureBody: null,
+      creatureRace: Race.Orc,
+      strikeAssignments: [
+        { characterId: aragornId, excessStrikes: 0, resolved: true, result: 'success' },
+        { characterId: bilboId, excessStrikes: 0, resolved: true, result: 'wounded', wasAlreadyWounded: false },
+      ],
+      currentStrikeIndex: 1,
+      phase: 'body-check',
+      assignmentPhase: 'done',
+      bodyCheckTarget: 'character',
+      detainment: false,
+      forcedCreatureKillOnResolution: {},
+    };
+    const ready = { ...state, phaseState: makeMHState(), combat, cheatRollTotal: 12 };
+
+    const after = dispatch(ready, viableActions(ready, PLAYER_2, 'body-check-roll')[0].action);
+
+    // Bilbo was eliminated and left the company…
+    expect(after.players[RESOURCE_PLAYER].companies[0].characters).not.toContain(bilboId);
+    // …the combat pauses for the Elven Rope storage choice…
+    expect(after.combat?.phase).toBe('creature-storage-offer');
+    expect(after.combat?.creatureStorageEligibleItems).toEqual([ropeId]);
+    // …and Fellowship is already discarded, since a character left.
+    expect(after.players[RESOURCE_PLAYER].cardsInPlay).toHaveLength(0);
+    expect(after.players[RESOURCE_PLAYER].discardPile.map(c => c.instanceId)).toContain('fellowship-1' as CardInstanceId);
+
+    // Declining the storage offer finishes the combat with the creature scored.
+    const declined = dispatch(after, viableActions(after, PLAYER_1, 'pass')[0].action);
+    expect(declined.combat).toBeNull();
+    expect(declined.players[RESOURCE_PLAYER].killPile.map(c => c.instanceId)).toContain(creatureId);
+    expect(declined.players[RESOURCE_PLAYER].cardsInPlay).toHaveLength(0);
   });
 
   // ── Auto-discard when a character fails a corruption check ────────────────

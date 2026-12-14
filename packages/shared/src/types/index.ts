@@ -7,3 +7,4 @@ export * from './actions.js';
 export * from './phases.js';
 export * from './player-view.js';
 export * from './protocol.js';
+export * from './lobby-api.js';

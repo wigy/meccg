@@ -7,7 +7,7 @@
  */
 
 import type { GameState, PlayerId, PlayerState, GameAction, EvaluatedAction, MovementHazardPhaseState, SiteCard, CardDefinition, CardDefinitionId, CardInstanceId, CompanyId, Company, CharacterCard, AgentInPlay, CreatureCard, CreatureKeyingMatch, PlayHazardAction, PlaceOnGuardAction, PlayConditionEffect, PlayAgentHazardAction, RevealAgentAction, AgentMoveAction, AgentMoveBackAction, AgentReturnHomeAction, AgentHealAction, AgentUntapAction, AgentTurnFaceDownAction, AgentKeyCreaturesAction, AgentInfluenceAttemptAction, AgentTapAttackAction, AgentTapGrantCreatureKeyingAction, AgentDiscardReturnToOriginAction } from '../../index.js';
-import type { TapAgentEffect, AgentTapAttackEffect, AgentDiscardReturnToOriginEffect, ForceDiscardTargetItemEffect, TargetCharacterStatModifierEffect, GrantCreatureKeyingEffect, Condition, DiscardAgentAtSiteEffect } from '../../types/effects.js';
+import type { TapAgentEffect, TapSelfExtraMHPhaseSource, AgentTapAttackEffect, AgentDiscardReturnToOriginEffect, ForceDiscardTargetItemEffect, TargetCharacterStatModifierEffect, GrantCreatureKeyingEffect, Condition, DiscardAgentAtSiteEffect } from '../../types/effects.js';
 import { GENERAL_INFLUENCE } from '../../constants.js';
 import { matchesCondition, matchesContext } from '../../effects/condition-matcher.js';
 import { hasPlayFlag } from '../../effects/play-flags.js';
@@ -30,7 +30,7 @@ import { getActiveAutoAttacks, manifestationOfEntityInPlay } from '../manifestat
 import { isAtHomeDef } from '../legendary-hoard.js';
 import { normalizeCreatureRace } from '../effects/resolver.js';
 import { resolveHandSize, isWardedAgainst, resolveDef } from '../effects/index.js';
-import { cardName, matchesDefinition, playerById, isNazgulPermanentEvent, untappedAltPermanentEvents, getCardEffects, defById, countCopiesInPlay, countCompanyBoundCopies, countCompanyBoundCopiesDeclaredInChain, countPermanentEventCopiesAtSite, defNamesOf, itemKeywordsOf, itemSubtypesOf, isCardNameInPlayOrCharacters, findDuplicationLimitEffect, findPlayConditionEffect, permanentEventSiteResourceSubtypes, activePlayerDeckSize, cardPlayerDeckSize, selectCompanyActions, parseHomesiteNames, filterSideboardByDef, buildTargetCompanyConditionContext, agentHomeSiteMatchesTypes, isAgentCharacter, siteRuleAllowsCreatureByRace, countSpawnCardsInPlay, stageCardsHeld, agentCurrentSiteName, agentMatchesFilter, regionTypeCounts, satisfiedRegionTypes, deriveFacedRaces, matchesFollowsAttackKeyedTo, raceForCardTextFilter, wouldViolateRingwraithComposition, countUnresolvedChainHazards, hazardPlayer, countFactionAttachedCopies, isDarkhavenSiteDef, siteRegionTypeOf, findCardEffect, hasCardEffect } from '../reducer-utils.js';
+import { activeCompany, activeCompanyAt, cardName, matchesDefinition, playerById, isNazgulPermanentEvent, untappedAltPermanentEvents, getCardEffects, defById, countCopiesInPlay, countCompanyBoundCopies, countCompanyBoundCopiesDeclaredInChain, countPermanentEventCopiesAtSite, defNamesOf, itemKeywordsOf, itemSubtypesOf, isCardNameInPlayOrCharacters, findDuplicationLimitEffect, findPlayConditionEffect, permanentEventSiteResourceSubtypes, activePlayerDeckSize, cardPlayerDeckSize, selectCompanyActions, parseHomesiteNames, filterSideboardByDef, buildTargetCompanyConditionContext, agentHomeSiteMatchesTypes, isAgentCharacter, siteRuleAllowsCreatureByRace, countSpawnCardsInPlay, stageCardsHeld, agentCurrentSiteName, agentMatchesFilter, regionTypeCounts, satisfiedRegionTypes, deriveFacedRaces, matchesFollowsAttackKeyedTo, raceForCardTextFilter, wouldViolateRingwraithComposition, countUnresolvedChainHazards, hazardPlayer, countFactionAttachedCopies, isDarkhavenSiteDef, siteRegionTypeOf, findCardEffect, hasCardEffect, copiesOnCharacter, copiesInCompany } from '../reducer-utils.js';
 import { isCardPlayProhibited } from '../card-play-prohibition.js';
 import { constraintFromCard, countConstraintsFromDefinition, hasCancelReturnAndSiteTap, hasNazgulBoostBeenUsed } from '../pending.js';
 import { buildInPlayNames, sitePlayTargetContext } from '../recompute-derived.js';
@@ -44,12 +44,11 @@ import { recruitViaEventActions } from './recruit-via-event.js';
 import { manifestationSwapActions } from './manifestation-swap.js';
 import { discardToRecruitActions } from './discard-to-recruit.js';
 import { emitGrantedActionConstraintActions } from './granted-action-constraints.js';
-import { countExtraAgentActions } from '../mh-agents.js';
-import { extraMHMoveDestinations, extraMHUnderDeepsDestinations, gangwaysExtraDestinations, isHazardLimitRaceGrantAvailable } from '../mh-hazard-play.js';
-import { buildCompanyCompositionContext } from '../company-composition.js';
+import { countExtraAgentActions, isPlayableAtAgentSite } from '../mh-agents.js';
+import { extraMHMoveDestinations, extraMHUnderDeepsDestinations, findTapSelfExtraMHPhaseSources, gangwaysExtraDestinations, isHazardLimitRaceGrantAvailable } from '../mh-hazard-play.js';
 import { currentHazardLimit } from '../hazard-limit.js';
 import { collectRegionNameKeyingGrants, computeCandidateRegionPaths, extraKeyedToFromRegionNameGrants } from '../region-keying.js';
-import { asViable as viable } from './evaluated.js';
+import { asViable as viable, viableAction, passAction } from './evaluated.js';
 import { applicableArrivalModeIndices, describeArrivalMode } from '../arrival-modes.js';
 
 /**
@@ -82,6 +81,56 @@ import { findEnvironmentTargets } from '../environment-targets.js';
 import { cardTargetsSetAside } from '../set-aside.js';
 
 /**
+ * The hazard player's plays in the Under-deeps pre-roll window: the moment an
+ * Under-deeps site "is revealed as a new site card (before the roll is made)"
+ * — the `under-deeps-roll` step, before the resource player rolls. Only hand
+ * cards carrying `play-window` `{ phase: "movement-hazard", step:
+ * "under-deeps-roll" }` qualify (The Reach of Ulmo dm-82), and only while the
+ * company's new site is itself an Under-deeps site. Such a card remains
+ * playable in the ordinary play-hazards step as well — the window is an
+ * addition, not a restriction (see `playHazardsActionsForCompany`).
+ *
+ * Empty once the window has been used or declined
+ * (`underDeepsPreRollWindowClosed`). The hazard limit is not yet set at this
+ * point, so it is not checked; the play is still charged against it.
+ */
+export function underDeepsPreRollHazardPlays(
+  state: GameState,
+  mhState: MovementHazardPhaseState,
+): PlayHazardAction[] {
+  if (mhState.step !== 'under-deeps-roll' || mhState.underDeepsPreRollWindowClosed) return [];
+  if (state.activePlayer === null) return [];
+  const resourcePlayer = playerById(state, state.activePlayer);
+  const company = resourcePlayer?.companies[mhState.activeCompanyIndex];
+  if (!company?.destinationSite) return [];
+  const destDef = defById(state, company.destinationSite.definitionId);
+  if (!destDef || !isSiteCard(destDef) || !(destDef.keywords?.includes('under-deeps') ?? false)) return [];
+  const hazardSide = hazardPlayer(state);
+
+  const plays: PlayHazardAction[] = [];
+  for (const handCard of hazardSide.hand) {
+    const def = defById(state, handCard.definitionId);
+    if (!def || def.cardType !== 'hazard-event') continue;
+    const inWindow = getCardEffects(def).some(e =>
+      e.type === 'play-window' && e.phase === 'movement-hazard' && e.step === 'under-deeps-roll');
+    if (!inWindow) continue;
+    if (isCardPlayProhibited(state, def)) continue;
+    const dup = findDuplicationLimitEffect(def, 'game');
+    if (dup && countCopiesInPlay(state, def.name) >= dup.max) {
+      logDetail(`Under-deeps pre-roll window: "${def.name}" cannot be duplicated — not offered`);
+      continue;
+    }
+    plays.push({
+      type: 'play-hazard',
+      player: hazardSide.id,
+      cardInstanceId: handCard.instanceId,
+      targetCompanyId: company.id,
+    });
+  }
+  return plays;
+}
+
+/**
  * Compute legal actions for the movement/hazard phase.
  *
  * The first step ('select-company') requires the resource player to choose
@@ -110,7 +159,7 @@ export function movementHazardActions(state: GameState, playerId: PlayerId): Eva
     // select-company step (legal-actions/site.ts).
     if (isActive && base.length === 0) {
       logDetail('M/H select-company: no companies left to select — offering pass to end the phase');
-      base.push({ action: { type: 'pass', player: playerId }, viable: true });
+      base.push(passAction(playerId));
     }
     // Rule 2.1.1: resource player may play resource short-events and
     // resource permanent-events during any phase of their turn, including
@@ -132,8 +181,17 @@ export function movementHazardActions(state: GameState, playerId: PlayerId): Eva
   }
 
   if (mhState.step === 'under-deeps-roll') {
+    const preRollPlays = underDeepsPreRollHazardPlays(state, mhState);
     if (!isActive) {
+      if (preRollPlays.length > 0) {
+        logDetail(`Under-deeps pre-roll window — hazard player may play ${preRollPlays.length} hazard(s) before the roll, or pass`);
+        return viable([...preRollPlays, { type: 'pass', player: playerId }]);
+      }
       logDetail(`Not active player — no actions during under-deeps-roll step`);
+      return [];
+    }
+    if (preRollPlays.length > 0) {
+      logDetail(`Under-deeps roll — waiting for the hazard player's pre-roll window`);
       return [];
     }
     logDetail(`Under-deeps roll — resource player must roll (required: ${mhState.underDeepsRollRequired ?? '?'})`);
@@ -210,27 +268,16 @@ export function movementHazardActions(state: GameState, playerId: PlayerId): Eva
     return viable(extraMHMoveOfferActions(state, playerId, mhState));
   }
 
-  // ally-tap-mh-offer step (ally-tap-extra-mh-phase — Shadowfax tw-326): the
-  // active player may tap the qualifying ally to advance to the shared
-  // extra-mh-move-offer step, or pass to finish the company.
-  if (mhState.step === 'ally-tap-mh-offer') {
+  // ally-tap-mh-offer / character-tap-mh-offer steps (tap-self-extra-mh-phase
+  // — Shadowfax tw-326 / Carambor le-5): the active player may tap the
+  // qualifying ally/character to advance to the shared extra-mh-move-offer
+  // step, or pass to finish the company.
+  if (mhState.step === 'ally-tap-mh-offer' || mhState.step === 'character-tap-mh-offer') {
     if (!isActive) {
-      logDetail(`Not active player — no actions during ally-tap-mh-offer step`);
+      logDetail(`Not active player — no actions during ${mhState.step} step`);
       return [];
     }
-    return viable(allyTapExtraMHOfferActions(state, playerId, mhState));
-  }
-
-  // character-tap-mh-offer step (character-tap-extra-mh-phase — Carambor
-  // le-5): the active player may tap the qualifying bearer character to
-  // advance to the shared extra-mh-move-offer step, or pass to finish the
-  // company.
-  if (mhState.step === 'character-tap-mh-offer') {
-    if (!isActive) {
-      logDetail(`Not active player — no actions during character-tap-mh-offer step`);
-      return [];
-    }
-    return viable(characterTapExtraMHOfferActions(state, playerId, mhState));
+    return viable(tapSelfExtraMHOfferActions(state, playerId, mhState, mhState.step === 'ally-tap-mh-offer' ? 'ally' : 'character'));
   }
 
   // TODO: assign-strike, resolve-strike, support-strike
@@ -308,68 +355,30 @@ function extraMHMoveOfferActions(
 }
 
 /**
- * Generate actions for the `ally-tap-mh-offer` step (`ally-tap-extra-mh-phase`
- * — Shadowfax tw-326): the active player either taps the qualifying untapped
- * ally to advance to the shared `extra-mh-move-offer` step, or passes to
- * finish the company. Re-derives the same match `advanceAfterCompanyMH` used
- * to enter this step, so the offered ally is always the one that qualified.
+ * Generate actions for the `ally-tap-mh-offer` (Shadowfax tw-326) or
+ * `character-tap-mh-offer` (Carambor le-5) step of a `tap-self-extra-mh-phase`
+ * effect: the active player either taps a qualifying untapped ally/character
+ * to advance to the shared `extra-mh-move-offer` step, or passes to finish
+ * the company. Offers one action per source returned by the shared
+ * `findTapSelfExtraMHPhaseSources`, the same finder the handler resolves
+ * against.
  */
-function allyTapExtraMHOfferActions(
+function tapSelfExtraMHOfferActions(
   state: GameState,
   playerId: PlayerId,
   mhState: MovementHazardPhaseState,
+  source: TapSelfExtraMHPhaseSource,
 ): GameAction[] {
   const activeIndex = getPlayerIndex(state, playerId);
   const player = state.players[activeIndex];
   const company = player.companies[mhState.activeCompanyIndex];
   const actions: GameAction[] = [];
   if (company) {
-    for (const charId of company.characters) {
-      const char = player.characters[charId];
-      if (!char) continue;
-      for (const ally of char.allies) {
-        if (ally.status !== CardStatus.Untapped) continue;
-        const def = defById(state, ally.definitionId);
-        const effect = def && findCardEffect(def, 'ally-tap-extra-mh-phase');
-        if (!effect) continue;
-        const ctx = buildCompanyCompositionContext(state, player, company, effect.counts ?? []);
-        if (!matchesCondition(effect.condition, ctx)) continue;
-        actions.push({ type: 'ally-tap-extra-mh-phase', player: playerId, companyId: company.id, allyInstanceId: ally.instanceId });
-        logDetail(`Ally-tap extra M/H phase: offering to tap ${def && 'name' in def ? (def as { name: string }).name : (ally.definitionId as string)}`);
-      }
-    }
-  }
-  // Always allow passing to finish the company.
-  actions.push({ type: 'pass', player: playerId });
-  return actions;
-}
-
-/**
- * Generate actions for the `character-tap-mh-offer` step
- * (`character-tap-extra-mh-phase` — Carambor le-5): the active player either
- * taps the qualifying untapped bearer character to advance to the shared
- * `extra-mh-move-offer` step, or passes to finish the company. Re-derives the
- * same match `advanceAfterCompanyMH` used to enter this step, so the offered
- * character is always the one that qualified.
- */
-function characterTapExtraMHOfferActions(
-  state: GameState,
-  playerId: PlayerId,
-  mhState: MovementHazardPhaseState,
-): GameAction[] {
-  const activeIndex = getPlayerIndex(state, playerId);
-  const player = state.players[activeIndex];
-  const company = player.companies[mhState.activeCompanyIndex];
-  const actions: GameAction[] = [];
-  if (company) {
-    for (const charId of company.characters) {
-      const char = player.characters[charId];
-      if (!char || char.status !== CardStatus.Untapped) continue;
-      const def = defById(state, char.definitionId);
-      const effect = def && findCardEffect(def, 'character-tap-extra-mh-phase');
-      if (!effect) continue;
-      actions.push({ type: 'character-tap-extra-mh-phase', player: playerId, companyId: company.id, characterInstanceId: char.instanceId });
-      logDetail(`Character-tap extra M/H phase: offering to tap ${def && 'name' in def ? (def as { name: string }).name : (char.definitionId as string)}`);
+    for (const match of findTapSelfExtraMHPhaseSources(state, player, company, source)) {
+      actions.push(source === 'ally'
+        ? { type: 'ally-tap-extra-mh-phase', player: playerId, companyId: company.id, allyInstanceId: match.instanceId }
+        : { type: 'character-tap-extra-mh-phase', player: playerId, companyId: company.id, characterInstanceId: match.instanceId });
+      logDetail(`${source === 'ally' ? 'Ally' : 'Character'}-tap extra M/H phase: offering to tap ${match.name}`);
     }
   }
   // Always allow passing to finish the company.
@@ -427,7 +436,7 @@ function extraMHPhaseResourceActions(
       continue;
     }
     logDetail(`Resource short-event "${def.name}" playable — company ${company.id as string} moving to ${destSite.name} qualifies for an extra M/H phase`);
-    actions.push({ action: { type: 'play-short-event', player: playerId, cardInstanceId }, viable: true });
+    actions.push(viableAction({ type: 'play-short-event', player: playerId, cardInstanceId }));
   }
   return actions;
 }
@@ -568,8 +577,17 @@ function revealNewSiteActions(
 
   const actions: GameAction[] = [];
 
-  // --- Special movement (e.g. Gwaihir, Eagle-mounts, Paths of the Dead, Belegaer, named-region-crossing) ---
-  if (company.specialMovement === 'gwaihir' || company.specialMovement === 'eagle-mounts' || company.specialMovement === 'paths-of-the-dead' || company.specialMovement === 'belegaer' || company.specialMovement === 'named-region-crossing') {
+  // --- Special movement (e.g. Gwaihir, Eagle-mounts, Paths of the Dead, named-region-crossing) ---
+  // No special movement starts or ends at an Under-deeps site (CoE glossary
+  // "Under-deeps", 2.IV.i.1). A destination planned before the company gained
+  // special movement can still be one, so such a move falls through to the
+  // normal (Under-deeps) movement rules below.
+  const specialTouchesUnderDeeps = (originDef.keywords?.includes('under-deeps') ?? false)
+    || (destDef.keywords?.includes('under-deeps') ?? false);
+  if (company.specialMovement && specialTouchesUnderDeeps) {
+    logDetail(`Special movement (${company.specialMovement}) cannot reach or leave an Under-deeps site (${originDef.name} → ${destDef.name}) — using normal movement rules`);
+  }
+  if (company.specialMovement && !specialTouchesUnderDeeps) {
     logDetail(`Special movement (${company.specialMovement}): ${originDef.name} → ${destDef.name}`);
     actions.push({ type: 'declare-path', player: playerId, movementType: MovementType.Special });
     return actions;
@@ -971,7 +989,7 @@ function playAgentHazardActions(
       actions.push({ action, viable: false, reason: `Hazard limit reached (${liveLimit})` });
     } else {
       logDetail(`Agent "${def.name}" playable as face-down hazard (home site chosen at reveal)`);
-      actions.push({ action, viable: true });
+      actions.push(viableAction(action));
     }
   }
 
@@ -1022,11 +1040,8 @@ export function revealAgentActions(
   const player = playerById(state, playerId)!;
   const actions: EvaluatedAction[] = [];
 
-  for (const agent of player.agents) {
+  for (const { agent, agentDef } of agentsWithDefs(state, player)) {
     if (agent.revealed) continue;
-
-    const agentDef = defById(state, agent.character.definitionId);
-    if (!agentDef || !isCharacterCard(agentDef)) continue;
 
     // A face-down agent that already has a site card with it (it moved while
     // face-down, or was turned face-down leaving its current site face-up —
@@ -1043,7 +1058,7 @@ export function revealAgentActions(
         agentId: agent.id,
         homeSiteInstanceId: top.instanceId,
       };
-      actions.push({ action, viable: true });
+      actions.push(viableAction(action));
       continue;
     }
 
@@ -1077,7 +1092,7 @@ export function revealAgentActions(
         agentId: agent.id,
         homeSiteInstanceId: siteInst.instanceId,
       };
-      actions.push({ action, viable: true });
+      actions.push(viableAction(action));
     }
 
     if (seenNames.size === 0) {
@@ -1089,7 +1104,7 @@ export function revealAgentActions(
         agentId: agent.id,
         // no homeSiteInstanceId
       };
-      actions.push({ action, viable: true });
+      actions.push(viableAction(action));
     }
   }
 
@@ -1140,7 +1155,7 @@ function agentTurnActions(
       if (limitReached && !isExtraAction) {
         actions.push({ action, viable: false, reason: `Hazard limit reached (${liveLimit})` });
       } else {
-        actions.push({ action, viable: true });
+        actions.push(viableAction(action));
       }
     }
 
@@ -1381,18 +1396,88 @@ function forEachEligibleAgent<E extends { type: string }>(
   effectType: E['type'],
   cb: (agent: AgentInPlay, agentDef: CharacterCard, effect: E, agentSiteName: string | null) => void,
 ): void {
-  for (const agent of hazardPlayer.agents) {
+  for (const { agent, agentDef } of agentsWithDefs(state, hazardPlayer)) {
     if (!agent.inPlayAtTurnStart) continue;
     if (agent.character.status === CardStatus.Inverted) continue; // wounded
-
-    const agentDef = defById(state, agent.character.definitionId);
-    if (!agentDef || !isCharacterCard(agentDef)) continue;
 
     const effect = (agentDef.effects ?? []).find(e => e.type === effectType) as E | undefined;
     if (!effect) continue;
 
     cb(agent, agentDef, effect, agentCurrentSiteName(state, agent, agentDef));
   }
+}
+
+/** One opponent card an agent may target with a rule-10.14 influence attempt. */
+interface AgentInfluenceTargetOption {
+  readonly kind: 'character' | 'ally' | 'faction';
+  readonly instanceId: CardInstanceId;
+  readonly name: string;
+  /** Printed mind (character/ally) or influence value (faction), for explanations. */
+  readonly value: number;
+}
+
+/**
+ * Enumerate the opponent cards an agent may target with a rule-10.14
+ * influence attempt, restricted to `targetKinds`. Rule 10.14: "The agent must
+ * be at the company's new site for a target in a moving company OR at the
+ * company's current site for a target in a company that isn't moving OR at a
+ * site where the faction is playable if influencing a faction." So character
+ * targets (not avatars) and their allies come from the active `company` only
+ * when `agentAtCompanySite`; factions come from the opponent's cards in play
+ * that are playable at `factionSiteName` and may be influenced by an
+ * opponent (not Army of the Dead tw-193). Shared by the native
+ * `agent-tap-influence` ability and the Good Sense Revolts (dm-61) / Will not
+ * Come Down (dm-101), Twisted Tales (dm-96) and Your Welcome Is Doubtful
+ * (dm-104) grants.
+ */
+function agentInfluenceTargets(
+  state: GameState,
+  resourcePlayer: PlayerState,
+  company: Company,
+  agentAtCompanySite: boolean,
+  factionSiteName: string | null,
+  targetKinds: readonly AgentInfluenceTargetOption['kind'][],
+): AgentInfluenceTargetOption[] {
+  const targets: AgentInfluenceTargetOption[] = [];
+  if (agentAtCompanySite) {
+    for (const oppCharId of company.characters) {
+      const oppChar = resourcePlayer.characters[oppCharId];
+      if (!oppChar) continue;
+      const oppCharDef = defById(state, oppChar.definitionId);
+      if (!oppCharDef || !isCharacterCard(oppCharDef)) continue;
+      if (isAvatarCharacter(oppCharDef)) continue;
+      if (targetKinds.includes('character')) {
+        targets.push({ kind: 'character', instanceId: oppCharId, name: oppCharDef.name, value: oppCharDef.mind ?? 0 });
+      }
+      if (!targetKinds.includes('ally')) continue;
+      for (const allyInst of oppChar.allies) {
+        const allyDef = defById(state, allyInst.definitionId);
+        // A converted-creature ally (Ready to His Will) carries its mind on
+        // the instance override; otherwise it must be a real ally card.
+        if (allyInst.statOverride) {
+          targets.push({ kind: 'ally', instanceId: allyInst.instanceId, name: allyDef?.name ?? (allyInst.instanceId as string), value: allyInst.statOverride.mind });
+          continue;
+        }
+        if (!allyDef || !isAllyCard(allyDef)) continue;
+        targets.push({ kind: 'ally', instanceId: allyInst.instanceId, name: allyDef.name, value: allyDef.mind });
+      }
+    }
+  }
+  if (targetKinds.includes('faction') && factionSiteName !== null) {
+    for (const cip of resourcePlayer.cardsInPlay) {
+      const factionDef = defById(state, cip.definitionId);
+      if (!factionDef || !isFactionCard(factionDef)) continue;
+      // "At any site where the faction could have been played" (CRF): a
+      // region or site-type entry counts, not just one naming the site.
+      if (!isPlayableAtAgentSite(state, resourcePlayer, factionDef, [factionSiteName])) continue;
+      // "May not be influenced by an opponent" (Army of the Dead tw-193):
+      // rule-10.14 agent influence is a second route to the same CoE 8.3
+      // re-influence outcome, so it must honor the same suppression.
+      if (factionDef.noOpponentInfluence) continue;
+      targets.push({ kind: 'faction', instanceId: cip.instanceId, name: factionDef.name, value: factionDef.inPlayInfluenceNumber ?? factionDef.influenceNumber });
+    }
+  }
+  return targets;
 }
 
 function agentInfluenceActions(
@@ -1422,97 +1507,24 @@ function agentInfluenceActions(
     }
     // The target company's site this turn.
     const companySiteName = companyTargetSiteName(state, company, mhState.destinationSiteName);
-
     const isAgentAtCompanySite = agentSiteName !== null && companySiteName !== null && agentSiteName === companySiteName;
+    const factionSiteName = agentSiteName !== null && allSiteDefs.some(s => s.name === agentSiteName) ? agentSiteName : null;
 
     const opponentGI = GENERAL_INFLUENCE - resourcePlayer.generalInfluenceUsed;
-
-    // --- Character and ally targets (agent must be at company's site) ---
-    if (isAgentAtCompanySite) {
-      // Use the active company directly — for moving companies currentSite is the origin,
-      // but we already verified the agent is at the destination via isAgentAtCompanySite.
-      for (const oppCharId of company.characters) {
-        const oppChar = resourcePlayer.characters[oppCharId];
-        if (!oppChar) continue;
-        const oppCharDef = defById(state, oppChar.definitionId);
-        if (!oppCharDef || !isCharacterCard(oppCharDef)) continue;
-        if (isAvatarCharacter(oppCharDef)) continue;
-
-        // Character targets
-        if (tapInfluenceEff.targetKinds.includes('character')) {
-          const influencerDI = agentDef.directInfluence ?? 0;
-          const explanation = `Agent ${agentDef.name} DI: ${influencerDI}, opponent GI: ${opponentGI}, target: ${oppCharDef.name} (mind: ${oppCharDef.mind ?? 0})`;
-          logDetail(`Agent influence: ${agentDef.name} → character ${oppCharDef.name} (${explanation})`);
-          actions.push({
-            action: {
-              type: 'agent-influence-attempt',
-              player: playerId,
-              agentId: agent.id,
-              targetPlayer: resourcePlayer.id,
-              targetInstanceId: oppCharId,
-              targetKind: 'character',
-              explanation,
-            } as AgentInfluenceAttemptAction,
-            viable: true,
-          });
-        }
-
-        // Ally targets on this character
-        if (tapInfluenceEff.targetKinds.includes('ally')) {
-          for (const allyInst of oppChar.allies) {
-            const allyDef = defById(state, allyInst.definitionId);
-            if (!allyDef || !isAllyCard(allyDef)) continue;
-            const influencerDI = agentDef.directInfluence ?? 0;
-            const explanation = `Agent ${agentDef.name} DI: ${influencerDI}, opponent GI: ${opponentGI}, target ally: ${allyDef.name} (mind: ${allyDef.mind})`;
-            logDetail(`Agent influence: ${agentDef.name} → ally ${allyDef.name} (${explanation})`);
-            actions.push({
-              action: {
-                type: 'agent-influence-attempt',
-                player: playerId,
-                agentId: agent.id,
-                targetPlayer: resourcePlayer.id,
-                targetInstanceId: allyInst.instanceId,
-                targetKind: 'ally',
-                explanation,
-              } as AgentInfluenceAttemptAction,
-              viable: true,
-            });
-          }
-        }
-      }
-    }
-
-    // --- Faction targets (agent must be at a site where faction is playable) ---
-    if (tapInfluenceEff.targetKinds.includes('faction') && agentSiteName !== null) {
-      const agentSiteDef = allSiteDefs.find(s => s.name === agentSiteName);
-      if (agentSiteDef) {
-        for (const factionInPlay of resourcePlayer.cardsInPlay) {
-          const factionDef = defById(state, factionInPlay.definitionId);
-          if (!factionDef || !isFactionCard(factionDef)) continue;
-          if (!factionDef.playableAt.some(entry => 'site' in entry && agentSiteDef.name === entry.site)) continue;
-          // "May not be influenced by an opponent" (Army of the Dead tw-193):
-          // rule-10.14 agent influence is a second route to the same CoE 8.3
-          // re-influence outcome, so it must honor the same suppression.
-          if (factionDef.noOpponentInfluence) continue;
-
-          const influencerDI = agentDef.directInfluence ?? 0;
-          const targetValue = factionDef.inPlayInfluenceNumber ?? factionDef.influenceNumber;
-          const explanation = `Agent ${agentDef.name} DI: ${influencerDI}, opponent GI: ${opponentGI}, faction: ${factionDef.name} (value: ${targetValue})`;
-          logDetail(`Agent influence: ${agentDef.name} → faction ${factionDef.name} at ${agentSiteName} (${explanation})`);
-          actions.push({
-            action: {
-              type: 'agent-influence-attempt',
-              player: playerId,
-              agentId: agent.id,
-              targetPlayer: resourcePlayer.id,
-              targetInstanceId: factionInPlay.instanceId,
-              targetKind: 'faction',
-              explanation,
-            } as AgentInfluenceAttemptAction,
-            viable: true,
-          });
-        }
-      }
+    const influencerDI = agentDef.directInfluence ?? 0;
+    for (const target of agentInfluenceTargets(state, resourcePlayer, company, isAgentAtCompanySite, factionSiteName, tapInfluenceEff.targetKinds)) {
+      const targetLabel = target.kind === 'faction' ? 'faction' : target.kind === 'ally' ? 'target ally' : 'target';
+      const explanation = `Agent ${agentDef.name} DI: ${influencerDI}, opponent GI: ${opponentGI}, ${targetLabel}: ${target.name} (${target.kind === 'faction' ? 'value' : 'mind'}: ${target.value})`;
+      logDetail(`Agent influence: ${agentDef.name} → ${target.kind} ${target.name} (${explanation})`);
+      actions.push(viableAction({
+        type: 'agent-influence-attempt',
+        player: playerId,
+        agentId: agent.id,
+        targetPlayer: resourcePlayer.id,
+        targetInstanceId: target.instanceId,
+        targetKind: target.kind,
+        explanation,
+      } as AgentInfluenceAttemptAction));
     }
   });
 
@@ -1565,10 +1577,7 @@ function agentTapAttackActions(
       // 4.2.2 / 9.04 penalty. Offer the plain attack; a homeSiteInstanceId
       // variant would (wrongly) pull a home-site card from the deck.
       logDetail(`Agent tap-attack ${agentDef.name}: face-down with traveled site stack — offering without home site`);
-      actions.push({
-        action: { type: 'agent-tap-attack', player: playerId, agentId: agent.id } as AgentTapAttackAction,
-        viable: true,
-      });
+      actions.push(viableAction({ type: 'agent-tap-attack', player: playerId, agentId: agent.id } as AgentTapAttackAction));
     } else if (!agent.revealed) {
       // Face-down: offer one action per home site in deck (reveal at attack)
       const homesiteNames = parseHomesiteNames(agentDef.homesite ?? '');
@@ -1581,31 +1590,22 @@ function agentTapAttackActions(
         if (seenHome.has(siteDef.name)) continue;
         seenHome.add(siteDef.name);
         logDetail(`Agent tap-attack ${agentDef.name}: face-down, offering with home site "${siteDef.name}"`);
-        actions.push({
-          action: {
-            type: 'agent-tap-attack',
-            player: playerId,
-            agentId: agent.id,
-            homeSiteInstanceId: siteInst.instanceId,
-          } as AgentTapAttackAction,
-          viable: true,
-        });
+        actions.push(viableAction({
+          type: 'agent-tap-attack',
+          player: playerId,
+          agentId: agent.id,
+          homeSiteInstanceId: siteInst.instanceId,
+        } as AgentTapAttackAction));
         offeredAny = true;
       }
       if (!offeredAny) {
         // No home site in deck — reveal without site, discard at EOT
         logDetail(`Agent tap-attack ${agentDef.name}: face-down, no home site in deck — offering without site`);
-        actions.push({
-          action: { type: 'agent-tap-attack', player: playerId, agentId: agent.id } as AgentTapAttackAction,
-          viable: true,
-        });
+        actions.push(viableAction({ type: 'agent-tap-attack', player: playerId, agentId: agent.id } as AgentTapAttackAction));
       }
     } else {
       // Face-up: single action
-      actions.push({
-        action: { type: 'agent-tap-attack', player: playerId, agentId: agent.id } as AgentTapAttackAction,
-        viable: true,
-      });
+      actions.push(viableAction({ type: 'agent-tap-attack', player: playerId, agentId: agent.id } as AgentTapAttackAction));
     }
   });
 
@@ -1631,11 +1631,8 @@ function agentTapGrantCreatureKeyingActions(
   const hazardIndex = getPlayerIndex(state, playerId);
   const hazardPlayer = state.players[hazardIndex];
 
-  for (const agent of hazardPlayer.agents) {
+  for (const { agent, agentDef } of agentsWithDefs(state, hazardPlayer, true)) {
     if (!agent.revealed) continue;
-    if (agent.character.status !== CardStatus.Untapped) continue;
-    const agentDef = defById(state, agent.character.definitionId);
-    if (!agentDef || !isCharacterCard(agentDef)) continue;
     if (agent.siteStack.length === 0) continue;
 
     const siteEntry = agent.siteStack[agent.siteStack.length - 1];
@@ -1655,15 +1652,12 @@ function agentTapGrantCreatureKeyingActions(
       }
 
       logDetail(`Agent tap-grant-creature-keying "${def.name}" on ${agentDef.name}: offering at site "${siteDef.name}"`);
-      actions.push({
-        action: {
-          type: 'agent-tap-grant-creature-keying',
-          player: playerId,
-          agentId: agent.id,
-          sourceInstanceId: cip.instanceId,
-        } as AgentTapGrantCreatureKeyingAction,
-        viable: true,
-      });
+      actions.push(viableAction({
+        type: 'agent-tap-grant-creature-keying',
+        player: playerId,
+        agentId: agent.id,
+        sourceInstanceId: cip.instanceId,
+      } as AgentTapGrantCreatureKeyingAction));
     }
   }
 
@@ -1713,114 +1707,72 @@ function agentDiscardReturnToOriginActions(
     }
 
     logDetail(`Agent discard-return-to-origin ${agentDef.name}: at company's new site "${mhState.destinationSiteName}" — offering discard`);
-    actions.push({
-      action: { type: 'agent-discard-return-to-origin', player: playerId, agentId: agent.id } as AgentDiscardReturnToOriginAction,
-      viable: true,
-    });
+    actions.push(viableAction({ type: 'agent-discard-return-to-origin', player: playerId, agentId: agent.id } as AgentDiscardReturnToOriginAction));
   });
 
   return actions;
 }
 
 /**
- * Power Built by Waiting (as-34):
+ * In-play hazard-limit abilities of the hazard player's cardsInPlay cards,
+ * none of which count against the hazard limit:
  *
- * For each hazard-player cardsInPlay card carrying a `hazard-limit-swap`
- * effect:
+ * - `hazard-limit-swap` (Power Built by Waiting as-34): an untapped card
+ *   offers `tap-hazard-card-for-limit` (+`tapValue`); a tapped card offers
+ *   `pay-hazard-limit-to-untap-card` while the remaining limit covers
+ *   `untapCost`. The other action is listed non-viable with the reason.
+ * - `discard-for-hazard-limit` (Daelomin at Home td-11, METD §4): always
+ *   offers `discard-card-for-hazard-limit` (+`value`) — the boost is paid by
+ *   removing the card from play, so there is no status gate.
  *
- * - If the card is untapped, offer a `tap-hazard-card-for-limit` action
- *   (taps the card to raise the hazard limit by `tapValue`).
- * - If the card is tapped and the remaining hazard limit is ≥ `untapCost`,
- *   offer a `pay-hazard-limit-to-untap-card` action.
+ * Swap actions precede discard actions, as they always have.
  */
-function tapHazardCardForLimitActions(
+function inPlayHazardLimitAbilityActions(
   state: GameState,
   playerId: PlayerId,
   mhState: MovementHazardPhaseState,
   targetCompanyId: CompanyId,
   liveLimit: number,
 ): EvaluatedAction[] {
-  const actions: EvaluatedAction[] = [];
-  const player = playerById(state, playerId)!;
+  const swapActions: EvaluatedAction[] = [];
+  const discardActions: EvaluatedAction[] = [];
   const remainingLimit = liveLimit - mhState.hazardsPlayedThisCompany;
 
-  for (const card of player.cardsInPlay) {
+  for (const card of playerById(state, playerId)!.cardsInPlay) {
     const def = defById(state, card.definitionId);
     if (!def) continue;
+    const base = { player: playerId, cardInstanceId: card.instanceId, targetCompanyId };
+
     const swapEffect = findCardEffect(def, 'hazard-limit-swap');
-    if (!swapEffect) continue;
-
-    const tapAction: TapHazardCardForLimitAction = {
-      type: 'tap-hazard-card-for-limit',
-      player: playerId,
-      cardInstanceId: card.instanceId,
-      targetCompanyId,
-    };
-    if (card.status === CardStatus.Untapped) {
-      logDetail(`${def.name}: untapped — offering tap-hazard-card-for-limit (+${swapEffect.tapValue} hazard limit)`);
-      actions.push({ action: tapAction, viable: true });
-    } else {
-      logDetail(`${def.name}: already tapped — tap-hazard-card-for-limit not available`);
-      actions.push({ action: tapAction, viable: false, reason: `${def.name} is already tapped` });
+    if (swapEffect) {
+      const tapAction: TapHazardCardForLimitAction = { type: 'tap-hazard-card-for-limit', ...base };
+      const untapAction: PayHazardLimitToUntapCardAction = { type: 'pay-hazard-limit-to-untap-card', ...base };
+      if (card.status === CardStatus.Untapped) {
+        logDetail(`${def.name}: untapped — offering tap-hazard-card-for-limit (+${swapEffect.tapValue} hazard limit)`);
+        swapActions.push(viableAction(tapAction), { action: untapAction, viable: false, reason: `${def.name} is not tapped` });
+      } else {
+        const affordable = card.status === CardStatus.Tapped && remainingLimit >= swapEffect.untapCost;
+        logDetail(`${def.name}: ${card.status}, ${remainingLimit} limit remaining vs untap cost ${swapEffect.untapCost} — pay-hazard-limit-to-untap-card ${affordable ? 'offered' : 'not viable'}`);
+        swapActions.push(
+          { action: tapAction, viable: false, reason: `${def.name} is already tapped` },
+          card.status !== CardStatus.Tapped
+            ? { action: untapAction, viable: false, reason: `${def.name} is not tapped` }
+            : affordable
+              ? viableAction(untapAction)
+              : { action: untapAction, viable: false, reason: `Insufficient hazard limit to untap ${def.name} (need ${swapEffect.untapCost})` },
+        );
+      }
     }
 
-    const untapAction: PayHazardLimitToUntapCardAction = {
-      type: 'pay-hazard-limit-to-untap-card',
-      player: playerId,
-      cardInstanceId: card.instanceId,
-      targetCompanyId,
-    };
-    if (card.status === CardStatus.Tapped && remainingLimit >= swapEffect.untapCost) {
-      logDetail(`${def.name}: tapped, ${remainingLimit} limit remaining ≥ cost ${swapEffect.untapCost} — offering pay-hazard-limit-to-untap-card`);
-      actions.push({ action: untapAction, viable: true });
-    } else if (card.status !== CardStatus.Tapped) {
-      logDetail(`${def.name}: not tapped — pay-hazard-limit-to-untap-card not available`);
-      actions.push({ action: untapAction, viable: false, reason: `${def.name} is not tapped` });
-    } else {
-      logDetail(`${def.name}: tapped but only ${remainingLimit} limit remaining (need ${swapEffect.untapCost}) — pay-hazard-limit-to-untap-card not viable`);
-      actions.push({ action: untapAction, viable: false, reason: `Insufficient hazard limit to untap ${def.name} (need ${swapEffect.untapCost})` });
+    const discardEffect = findCardEffect(def, 'discard-for-hazard-limit');
+    if (discardEffect) {
+      logDetail(`${def.name}: offering discard-card-for-hazard-limit (+${discardEffect.value} hazard limit against company ${targetCompanyId as string})`);
+      const discardAction: DiscardCardForHazardLimitAction = { type: 'discard-card-for-hazard-limit', ...base };
+      discardActions.push(viableAction(discardAction));
     }
   }
 
-  return actions;
-}
-
-/**
- * Generate discard-card-for-hazard-limit actions for cardsInPlay permanent
- * events carrying a {@link DiscardForHazardLimitEffect} (the 9 Dragon "At
- * Home" events, METD §4).
- *
- * The hazard player may discard such a card from play during the opponent's
- * M/H phase — not counting against the hazard limit — to increase the hazard
- * limit against the current target company by the effect's `value`. Because
- * the boost is paid by removing the card from play (no tap/status gate), the
- * action is always viable while the card is in play.
- */
-function discardForHazardLimitActions(
-  state: GameState,
-  playerId: PlayerId,
-  targetCompanyId: CompanyId,
-): EvaluatedAction[] {
-  const actions: EvaluatedAction[] = [];
-  const player = playerById(state, playerId)!;
-
-  for (const card of player.cardsInPlay) {
-    const def = defById(state, card.definitionId);
-    if (!def) continue;
-    const effect = findCardEffect(def, 'discard-for-hazard-limit');
-    if (!effect) continue;
-
-    logDetail(`${def.name}: offering discard-card-for-hazard-limit (+${effect.value} hazard limit against company ${targetCompanyId as string})`);
-    const action: DiscardCardForHazardLimitAction = {
-      type: 'discard-card-for-hazard-limit',
-      player: playerId,
-      cardInstanceId: card.instanceId,
-      targetCompanyId,
-    };
-    actions.push({ action, viable: true });
-  }
-
-  return actions;
+  return [...swapActions, ...discardActions];
 }
 
 /**
@@ -1867,15 +1819,12 @@ function summonsFromLongSleepActions(
         if (race !== Race.Dragon && race !== Race.Drake) continue;
         const hName = hDef?.name ?? (handCard.definitionId as string);
         logDetail(`${defName}: offering reserve-creature for "${hName}" (slot empty, free action)`);
-        actions.push({
-          action: {
-            type: 'reserve-creature' as const,
-            player: playerId,
-            cardInstanceId: handCard.instanceId,
-            sourceCardInstanceId: card.instanceId,
-          },
-          viable: true,
-        });
+        actions.push(viableAction({
+          type: 'reserve-creature',
+          player: playerId,
+          cardInstanceId: handCard.instanceId,
+          sourceCardInstanceId: card.instanceId,
+        }));
       }
     }
 
@@ -1959,34 +1908,117 @@ function summonsFromLongSleepActions(
 
         for (const keyedBy of keyings) {
           logDetail(`${defName}: play-reserved-creature "${creatureName}" keyable by ${keyedBy.method}: ${keyedBy.value}`);
-          actions.push({
-            action: {
-              type: 'play-reserved-creature' as const,
-              player: playerId,
-              sourceCardInstanceId: card.instanceId,
-              targetCompanyId,
-              keyedBy,
-            },
-            viable: true,
-          });
+          actions.push(viableAction({
+            type: 'play-reserved-creature',
+            player: playerId,
+            sourceCardInstanceId: card.instanceId,
+            targetCompanyId,
+            keyedBy,
+          }));
         }
         continue;
       }
 
       logDetail(`${defName}: play-reserved-creature "${creatureName}" — offering action`);
-      actions.push({
-        action: {
-          type: 'play-reserved-creature' as const,
-          player: playerId,
-          sourceCardInstanceId: card.instanceId,
-          targetCompanyId,
-        },
-        viable: true,
-      });
+      actions.push(viableAction({
+        type: 'play-reserved-creature',
+        player: playerId,
+        sourceCardInstanceId: card.instanceId,
+        targetCompanyId,
+      }));
     }
   }
 
   return actions;
+}
+
+/**
+ * Shared context for the "play a creature from somewhere other than hand"
+ * emitters below: the hazard player, the resource player and the moving
+ * company the creature would attack.
+ */
+interface KeyedCreatureContext {
+  readonly player: PlayerState;
+  readonly resourcePlayer: PlayerState;
+  readonly targetCompany: Company;
+}
+
+/** Resolve the {@link KeyedCreatureContext} for the current company's M/H phase, or `null` when incomplete. */
+function keyedCreatureContext(
+  state: GameState,
+  playerId: PlayerId,
+  mhState: MovementHazardPhaseState,
+): KeyedCreatureContext | null {
+  const player = playerById(state, playerId);
+  if (!player) return null;
+  const resourcePlayer = state.players[getPlayerIndex(state, state.activePlayer!)];
+  const targetCompany = resourcePlayer.companies[mhState.activeCompanyIndex];
+  return targetCompany ? { player, resourcePlayer, targetCompany } : null;
+}
+
+/**
+ * Gates shared by every creature play that does not come from hand: creatures
+ * must initiate a new chain (CoE rule 307), and a cancel-attacks site rule on
+ * the target company's effective site (e.g. Dol Guldur, Moria) forbids the
+ * play. Logs the reason under `label` and returns true when blocked.
+ */
+function creaturePlayBlocked(state: GameState, targetCompany: Company, label: string): boolean {
+  if (state.chain != null) {
+    logDetail(`${label} not available — chain in progress`);
+    return true;
+  }
+  const cancelSiteName = cancelAttacksSiteName(state, targetCompany);
+  if (cancelSiteName) {
+    logDetail(`${label} blocked by site-rule on ${cancelSiteName}`);
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Push one viable action per keying match of `creatureDef` against the target
+ * company (same creature-keying check as a normal creature play from hand),
+ * built by `build`. Logs the unkeyable reason under `label` when none match.
+ */
+function pushKeyedCreatureActions(
+  actions: EvaluatedAction[],
+  state: GameState,
+  mhState: MovementHazardPhaseState,
+  ctx: KeyedCreatureContext,
+  playerId: PlayerId,
+  creatureDef: CreatureCard,
+  label: string,
+  build: (keyedBy: CreatureKeyingMatch) => GameAction,
+): void {
+  const { resourcePlayer, targetCompany } = ctx;
+  const keyings = resolveCreatureKeyings(
+    state, mhState, targetCompany, creatureDef,
+    grantsCreatureKeying(state, mhState, resourcePlayer, targetCompany, creatureDef, playerId),
+  );
+  if (keyings.length === 0) {
+    logDetail(`${label} not keyable: ${describeKeyingRequirement(creatureDef)}`);
+    return;
+  }
+  for (const keyedBy of keyings) {
+    logDetail(`${label} keyable by ${keyedBy.method}: ${keyedBy.value}`);
+    actions.push(viableAction(build(keyedBy)));
+  }
+}
+
+/** Hazard-creatures in `player`'s discard pile matching `filter`, with their instances. */
+function discardCreaturesMatching(
+  state: GameState,
+  player: PlayerState,
+  filter: Condition,
+): { readonly card: PlayerState['discardPile'][number]; readonly def: CreatureCard }[] {
+  const out: { card: PlayerState['discardPile'][number]; def: CreatureCard }[] = [];
+  for (const card of player.discardPile) {
+    const def = defById(state, card.definitionId);
+    if (!def || def.cardType !== 'hazard-creature') continue;
+    if (!matchesCondition(filter, def as unknown as Record<string, unknown>)) continue;
+    out.push({ card, def });
+  }
+  return out;
 }
 
 /**
@@ -2013,72 +2045,34 @@ function playCreatureFromDiscardActions(
   limitReached: boolean,
 ): EvaluatedAction[] {
   const actions: EvaluatedAction[] = [];
-  const player = playerById(state, playerId);
-  if (!player) return actions;
-  const activeIdx = getPlayerIndex(state, state.activePlayer!);
-  const resourcePlayer = state.players[activeIdx];
-  const targetCompany = resourcePlayer.companies[mhState.activeCompanyIndex];
-  if (!targetCompany) return actions;
+  const ctx = keyedCreatureContext(state, playerId, mhState);
+  if (!ctx) return actions;
 
-  for (const handCard of player.hand) {
+  for (const handCard of ctx.player.hand) {
     const def = defById(state, handCard.definitionId);
     if (!def) continue;
     const effect = findCardEffect(def, 'play-creature-from-discard');
     if (!effect) continue;
 
-    const defName = def?.name ?? (handCard.definitionId as string);
+    const label = `${def.name}: play-creature-from-discard`;
 
     // The short-event itself counts against the hazard limit (CoE 2.IV.vii.3).
     if (limitReached) {
-      logDetail(`${defName}: play-creature-from-discard not available — hazard limit reached`);
+      logDetail(`${label} not available — hazard limit reached`);
       continue;
     }
+    if (creaturePlayBlocked(state, ctx.targetCompany, label)) continue;
 
-    // Creatures must initiate a new chain — not playable in response (CoE rule 307).
-    if (state.chain != null) {
-      logDetail(`${defName}: play-creature-from-discard not available — chain in progress`);
-      continue;
-    }
-
-    // Cancel-attacks site rule (e.g. Dol Guldur, Moria): when the target
-    // company's effective site forbids creatures, this play is unavailable.
-    const cancelSiteName = cancelAttacksSiteName(state, targetCompany);
-    if (cancelSiteName) {
-      logDetail(`${defName}: play-creature-from-discard blocked by site-rule on ${cancelSiteName}`);
-      continue;
-    }
-
-    for (const discardCard of player.discardPile) {
-      const creatureDef = defById(state, discardCard.definitionId);
-      if (!creatureDef || creatureDef.cardType !== 'hazard-creature') continue;
-      if (!matchesCondition(effect.filter, creatureDef as unknown as Record<string, unknown>)) continue;
-
-      const creatureName = creatureDef?.name ?? (discardCard.definitionId as string);
-
-      const keyings = resolveCreatureKeyings(
-        state, mhState, targetCompany, creatureDef,
-        grantsCreatureKeying(state, mhState, resourcePlayer, targetCompany, creatureDef, playerId),
-      );
-
-      if (keyings.length === 0) {
-        logDetail(`${defName}: discard creature "${creatureName}" not keyable: ${describeKeyingRequirement(creatureDef)}`);
-        continue;
-      }
-
-      for (const keyedBy of keyings) {
-        logDetail(`${defName}: discard creature "${creatureName}" keyable by ${keyedBy.method}: ${keyedBy.value}`);
-        actions.push({
-          action: {
-            type: 'play-creature-from-discard' as const,
-            player: playerId,
-            cardInstanceId: handCard.instanceId,
-            creatureInstanceId: discardCard.instanceId,
-            targetCompanyId,
-            keyedBy,
-          },
-          viable: true,
-        });
-      }
+    for (const { card, def: creatureDef } of discardCreaturesMatching(state, ctx.player, effect.filter)) {
+      pushKeyedCreatureActions(actions, state, mhState, ctx, playerId, creatureDef,
+        `${def.name}: discard creature "${creatureDef.name}"`, keyedBy => ({
+          type: 'play-creature-from-discard',
+          player: playerId,
+          cardInstanceId: handCard.instanceId,
+          creatureInstanceId: card.instanceId,
+          targetCompanyId,
+          keyedBy,
+        }));
     }
   }
 
@@ -2107,76 +2101,38 @@ function nazgulPermanentEventAttackActions(
   targetCompanyId: CompanyId,
 ): EvaluatedAction[] {
   const actions: EvaluatedAction[] = [];
-  const player = playerById(state, playerId);
-  if (!player) return actions;
-  const activeIdx = getPlayerIndex(state, state.activePlayer!);
-  const resourcePlayer = state.players[activeIdx];
-  const targetCompany = resourcePlayer.companies[mhState.activeCompanyIndex];
-  if (!targetCompany) return actions;
+  const ctx = keyedCreatureContext(state, playerId, mhState);
+  if (!ctx) return actions;
 
-  for (const handCard of player.hand) {
+  for (const handCard of ctx.player.hand) {
     const def = defById(state, handCard.definitionId);
-    if (!def) continue;
-    const effect = findCardEffect(def, 'nazgul-permanent-event-attack');
-    if (!effect) continue;
-
-    const defName = def?.name ?? (handCard.definitionId as string);
-
-    // Creatures must initiate a new chain — not playable in response (CoE rule 307).
-    if (state.chain != null) {
-      logDetail(`${defName}: nazgul-permanent-event-attack not available — chain in progress`);
-      continue;
-    }
+    if (!def || !findCardEffect(def, 'nazgul-permanent-event-attack')) continue;
 
     // play-condition: card-in-play (Doors of Night) — a named card must
     // already be in play (either player's), mirroring the generic gate used
     // for short-events (e.g. Darkness Under Tree le-108).
     const cardInPlayCond = findPlayConditionEffect(def, 'card-in-play');
     if (cardInPlayCond?.cardName && !isCardNameInPlayOrCharacters(state, cardInPlayCond.cardName)) {
-      logDetail(`${defName}: play-condition card-in-play requires "${cardInPlayCond.cardName}" in play`);
+      logDetail(`${def.name}: play-condition card-in-play requires "${cardInPlayCond.cardName}" in play`);
       continue;
     }
-
-    // Cancel-attacks site rule (e.g. Dol Guldur, Moria): when the target
-    // company's effective site forbids creatures, this play is unavailable.
-    const cancelSiteName = cancelAttacksSiteName(state, targetCompany);
-    if (cancelSiteName) {
-      logDetail(`${defName}: blocked by site-rule on ${cancelSiteName}`);
-      continue;
-    }
+    if (creaturePlayBlocked(state, ctx.targetCompany, `${def.name}: nazgul-permanent-event-attack`)) continue;
 
     for (const owner of state.players) {
       for (const cip of owner.cardsInPlay) {
         const nazgulDef = defById(state, cip.definitionId);
         if (!isNazgulPermanentEvent(nazgulDef)) continue;
         const creatureDef = nazgulDef as unknown as CreatureCard;
-        const nazgulName = creatureDef?.name ?? (cip.definitionId as string);
-
-        const keyings = resolveCreatureKeyings(
-          state, mhState, targetCompany, creatureDef,
-          grantsCreatureKeying(state, mhState, resourcePlayer, targetCompany, creatureDef, playerId),
-        );
-
-        if (keyings.length === 0) {
-          logDetail(`${defName}: "${nazgulName}" (owner ${owner.id as string}) not keyable: ${describeKeyingRequirement(creatureDef)}`);
-          continue;
-        }
-
-        for (const keyedBy of keyings) {
-          logDetail(`${defName}: "${nazgulName}" (owner ${owner.id as string}) keyable by ${keyedBy.method}: ${keyedBy.value}`);
-          actions.push({
-            action: {
-              type: 'attack-nazgul-permanent-event' as const,
-              player: playerId,
-              cardInstanceId: handCard.instanceId,
-              targetNazgulInstanceId: cip.instanceId,
-              targetNazgulOwnerId: owner.id,
-              targetCompanyId,
-              keyedBy,
-            },
-            viable: true,
-          });
-        }
+        pushKeyedCreatureActions(actions, state, mhState, ctx, playerId, creatureDef,
+          `${def.name}: "${creatureDef.name}" (owner ${owner.id as string})`, keyedBy => ({
+            type: 'attack-nazgul-permanent-event',
+            player: playerId,
+            cardInstanceId: handCard.instanceId,
+            targetNazgulInstanceId: cip.instanceId,
+            targetNazgulOwnerId: owner.id,
+            targetCompanyId,
+            keyedBy,
+          }));
       }
     }
   }
@@ -2207,84 +2163,45 @@ function spawnReplayCreatureFromDiscardActions(
   limitReached: boolean,
 ): EvaluatedAction[] {
   const actions: EvaluatedAction[] = [];
-  const player = playerById(state, playerId);
-  if (!player) return actions;
-
   // The replay counts against the hazard limit — do not offer when reached.
   if (limitReached) return actions;
-
-  const activeIdx = getPlayerIndex(state, state.activePlayer!);
-  const resourcePlayer = state.players[activeIdx];
-  const targetCompany = resourcePlayer.companies[mhState.activeCompanyIndex];
-  if (!targetCompany) return actions;
+  const ctx = keyedCreatureContext(state, playerId, mhState);
+  if (!ctx) return actions;
 
   const usedSources = mhState.spawnReplayUsedSources ?? [];
   const encountered = mhState.hazardsEncountered;
 
-  for (const sourceCard of player.cardsInPlay) {
+  for (const sourceCard of ctx.player.cardsInPlay) {
     const sourceDef = defById(state, sourceCard.definitionId);
     if (!sourceDef) continue;
     const effect = findCardEffect(sourceDef, 'grant-replay-attacked-creature');
     if (!effect) continue;
 
-    const sourceName = sourceDef?.name ?? (sourceCard.definitionId as string);
+    const label = `${sourceDef.name}: replay-attacked-creature`;
 
     // Once per company's M/H phase per source.
     if (usedSources.includes(sourceCard.instanceId)) {
-      logDetail(`${sourceName}: replay-attacked-creature already used this M/H phase`);
+      logDetail(`${label} already used this M/H phase`);
       continue;
     }
+    if (creaturePlayBlocked(state, ctx.targetCompany, label)) continue;
 
-    // Creatures must initiate a new chain — not playable in response.
-    if (state.chain != null) {
-      logDetail(`${sourceName}: replay-attacked-creature not available — chain in progress`);
-      continue;
-    }
-
-    // Cancel-attacks site rule (e.g. Dol Guldur, Moria): when the target
-    // company's effective site forbids creatures, this play is unavailable.
-    const cancelSiteName = cancelAttacksSiteName(state, targetCompany);
-    if (cancelSiteName) {
-      logDetail(`${sourceName}: replay-attacked-creature blocked by site-rule on ${cancelSiteName}`);
-      continue;
-    }
-
-    for (const discardCard of player.discardPile) {
-      const creatureDef = defById(state, discardCard.definitionId);
-      if (!creatureDef || creatureDef.cardType !== 'hazard-creature') continue;
-      if (!matchesCondition(effect.filter, creatureDef as unknown as Record<string, unknown>)) continue;
-
-      const creatureName = creatureDef?.name ?? (discardCard.definitionId as string);
-
+    for (const { card, def: creatureDef } of discardCreaturesMatching(state, ctx.player, effect.filter)) {
       // "This card must have already attacked the company this turn" — the
       // creature's name must appear in the company's hazardsEncountered list.
-      if (!encountered.includes(creatureName)) {
-        logDetail(`${sourceName}: discard creature "${creatureName}" has not attacked this company this turn`);
+      if (!encountered.includes(creatureDef.name)) {
+        logDetail(`${sourceDef.name}: discard creature "${creatureDef.name}" has not attacked this company this turn`);
         continue;
       }
-
-      // Unlike its siblings this path does not consult `grantsCreatureKeying`.
-      const keyings = resolveCreatureKeyings(state, mhState, targetCompany, creatureDef, { granted: false });
-
-      if (keyings.length === 0) {
-        logDetail(`${sourceName}: replay creature "${creatureName}" not keyable: ${describeKeyingRequirement(creatureDef)}`);
-        continue;
-      }
-
-      for (const keyedBy of keyings) {
-        logDetail(`${sourceName}: replay creature "${creatureName}" keyable by ${keyedBy.method}: ${keyedBy.value}`);
-        actions.push({
-          action: {
-            type: 'spawn-replay-creature' as const,
-            player: playerId,
-            sourceInstanceId: sourceCard.instanceId,
-            creatureInstanceId: discardCard.instanceId,
-            targetCompanyId,
-            keyedBy,
-          },
-          viable: true,
-        });
-      }
+      pushKeyedCreatureActions(actions, state, mhState, ctx, playerId, creatureDef,
+        `${sourceDef.name}: replay creature "${creatureDef.name}"`, keyedBy => ({
+          type: 'spawn-replay-creature',
+          player: playerId,
+          sourceInstanceId: sourceCard.instanceId,
+          creatureInstanceId: card.instanceId,
+          targetCompanyId,
+          keyedBy,
+        }));
     }
   }
 
@@ -2353,10 +2270,7 @@ function tapDiscardAttachedHazardActions(
         continue;
       }
       for (const targetId of targets) {
-        actions.push({
-          action: { type: 'tap-ally-discard-hazard', player: playerId, allyInstanceId: ally.instanceId, targetInstanceId: targetId },
-          viable: true,
-        });
+        actions.push(viableAction({ type: 'tap-ally-discard-hazard', player: playerId, allyInstanceId: ally.instanceId, targetInstanceId: targetId }));
       }
     }
   }
@@ -2524,8 +2438,7 @@ function playHazardsActions(
   mhState: MovementHazardPhaseState,
   isResourcePlayer: boolean,
 ): EvaluatedAction[] {
-  const activeIdx = getPlayerIndex(state, state.activePlayer!);
-  const targetCompanyRef = state.players[activeIdx].companies[mhState.activeCompanyIndex];
+  const targetCompanyRef = activeCompany(state);
   if (targetCompanyRef && targetCompanyRef.characters.length === 0 && !isResourcePlayer) {
     // The active company's characters have all left play, but its M/H phase
     // goes on (see isCompanylessHazardPlay): offer the hazard player only the
@@ -2563,8 +2476,7 @@ function playHazardsActionsForCompany(
   isResourcePlayer: boolean,
 ): EvaluatedAction[] {
   const actions: EvaluatedAction[] = [];
-  const activeIdx = getPlayerIndex(state, state.activePlayer!);
-  const targetCompanyRef = state.players[activeIdx].companies[mhState.activeCompanyIndex];
+  const { playerIndex: activeIdx, company: targetCompanyRef } = activeCompanyAt(state, mhState.activeCompanyIndex);
   if (!targetCompanyRef || (targetCompanyRef.characters.length === 0 && isResourcePlayer)) {
     // The active company dissolved mid-phase (all characters eliminated).
     // A missing company leaves both players only pass; an emptied one is
@@ -2578,7 +2490,7 @@ function playHazardsActionsForCompany(
       return actions;
     }
     logDetail('Play-hazards: active company no longer has characters — only pass is available');
-    return [{ action: { type: 'pass', player: playerId }, viable: true }];
+    return [passAction(playerId)];
   }
   const targetCompanyId = targetCompanyRef.id;
   const liveLimit = currentHazardLimit(state, mhState, targetCompanyId);
@@ -2702,21 +2614,14 @@ function playHazardsActionsForCompany(
       const revealOverrideEff = findCardEffect(def, 'agent-reveal-site-override');
       const fetchAgentEff = findCardEffect(def, 'fetch-agent-to-hand');
       if (revealOverrideEff || fetchAgentEff) {
-        if (isMinionOrBalrog(resourcePlayer)) {
-          logDetail(`Hazard event "${def.name}" not playable — opponent is a minion player`);
-          actions.push({ action, viable: false, reason: 'Cannot be played against a minion player' });
-          continue;
-        }
+        if (rejectAgainstMinionPlayer(actions, resourcePlayer, def, action, 'event')) continue;
         // Mode 1: one permanent-event action per eligible face-down agent
         // (brought into play this turn: not yet in play at turn start).
         if (revealOverrideEff) {
           for (const agent of player.agents) {
             if (agent.revealed || agent.inPlayAtTurnStart) continue;
             logDetail(`Hazard permanent-event "${def.name}": playable on face-down agent ${agent.id as string}`);
-            actions.push({
-              action: { ...action, altEventMode: 'permanent-event', targetAgentId: agent.id },
-              viable: true,
-            });
+            actions.push(viableAction({ ...action, altEventMode: 'permanent-event', targetAgentId: agent.id }));
           }
         }
         // Mode 2: short-event tutor. Viable when a matching agent is in the deck.
@@ -2799,23 +2704,17 @@ function playHazardsActionsForCompany(
           if (targetOk && multiTap) {
             const sets = multiTapTargetSets(state, resourcePlayer, targetCompany, multiTap);
             for (const [first, ...rest] of sets) {
-              actions.push({
-                action: {
-                  ...action,
-                  altEventMode: altEvent.mode,
-                  targetCharacterId: first,
-                  ...(rest.length > 0 ? { additionalTargetCharacterIds: rest } : {}),
-                },
-                viable: true,
-              });
+              actions.push(viableAction({
+                ...action,
+                altEventMode: altEvent.mode,
+                targetCharacterId: first,
+                ...(rest.length > 0 ? { additionalTargetCharacterIds: rest } : {}),
+              }));
             }
             logDetail(`Creature "${def.name}" short-event mode: ${sets.length} tap target set(s)`);
           } else if (targetOk) {
             logDetail(`Creature "${def.name}" also offered as a ${altEvent.mode} (creature-alt-event)`);
-            actions.push({
-              action: { ...action, altEventMode: altEvent.mode },
-              viable: true,
-            });
+            actions.push(viableAction({ ...action, altEventMode: altEvent.mode }));
           } else {
             logDetail(`Creature "${def.name}" ${altEvent.mode} mode not offered — target company condition/moving/when not met`);
           }
@@ -2858,16 +2757,13 @@ function playHazardsActionsForCompany(
         }
         for (const keying of keyings) {
           logDetail(`Creature "${def.name}" keyable by ${keying.method}: ${keying.value}`);
-          actions.push({
-            action: {
-              ...action,
-              // A `hazardLimitExempt` grant (Umagaur the Pale dm-112) applies
-              // regardless of which keying method actually matched — the
-              // printed text places no site/keying condition on the exemption.
-              keyedBy: keyingGrant.hazardLimitExempt ? { ...keying, hazardLimitExempt: true } : keying,
-            },
-            viable: true,
-          });
+          actions.push(viableAction({
+            ...action,
+            // A `hazardLimitExempt` grant (Umagaur the Pale dm-112) applies
+            // regardless of which keying method actually matched — the
+            // printed text places no site/keying condition on the exemption.
+            keyedBy: keyingGrant.hazardLimitExempt ? { ...keying, hazardLimitExempt: true } : keying,
+          }));
         }
         continue;
       }
@@ -2902,7 +2798,7 @@ function playHazardsActionsForCompany(
           continue;
         }
         logDetail(`Resource-as-hazard "${def.name}" playable — opponent ${defendingPlayer.alignment} meets end-of-game conditions`);
-        actions.push({ action, viable: true });
+        actions.push(viableAction(action));
         continue;
       }
 
@@ -3002,10 +2898,7 @@ function playHazardsActionsForCompany(
             if (!siteDef || !isSiteCard(siteDef)) continue;
             if (!swapNewSiteEff.requiresDestinationSitePathIncludes.some(rt => siteDef.sitePath.includes(rt))) continue;
             logDetail(`Hazard short-event "${def.name}": may replace destination with "${siteDef.name}" from own location deck`);
-            actions.push({
-              action: { ...action, replacementSiteInstanceId: siteCard.instanceId },
-              viable: true,
-            });
+            actions.push(viableAction({ ...action, replacementSiteInstanceId: siteCard.instanceId }));
             offeredAny = true;
           }
           if (!offeredAny) {
@@ -3122,15 +3015,12 @@ function playHazardsActionsForCompany(
             }
             for (const candidate of candidates) {
               logDetail(`Hazard short-event "${def.name}": option "${opt.id}" can act on ${cardName(state, candidate.definitionId)}`);
-              actions.push({
-                action: {
-                  ...action,
-                  optionId: opt.id,
-                  optionTargetInstanceId: candidate.instanceId,
-                  ...(opt.eventMode === 'permanent-event' ? { altEventMode: 'permanent-event' as const } : {}),
-                },
-                viable: true,
-              });
+              actions.push(viableAction({
+                ...action,
+                optionId: opt.id,
+                optionTargetInstanceId: candidate.instanceId,
+                ...(opt.eventMode === 'permanent-event' ? { altEventMode: 'permanent-event' as const } : {}),
+              }));
             }
           }
           continue;
@@ -3154,15 +3044,12 @@ function playHazardsActionsForCompany(
           for (const target of envTargets) {
             const targetDef = state.cardPool[target.definitionId as CardDefinitionId];
             logDetail(`Hazard short-event "${def.name}": can cancel environment ${targetDef?.name ?? target.definitionId}`);
-            actions.push({
-              action: {
-                type: 'play-short-event',
-                player: playerId,
-                cardInstanceId: cardInstId,
-                targetInstanceId: target.instanceId,
-              },
-              viable: true,
-            });
+            actions.push(viableAction({
+              type: 'play-short-event',
+              player: playerId,
+              cardInstanceId: cardInstId,
+              targetInstanceId: target.instanceId,
+            }));
           }
           continue;
         }
@@ -3205,15 +3092,12 @@ function playHazardsActionsForCompany(
           }
           for (const target of eligible) {
             logDetail(`Hazard short-event "${def.name}": can cancel ongoing effect of ${target.name}`);
-            actions.push({
-              action: {
-                type: 'play-short-event',
-                player: playerId,
-                cardInstanceId: cardInstId,
-                targetInstanceId: target.source,
-              },
-              viable: true,
-            });
+            actions.push(viableAction({
+              type: 'play-short-event',
+              player: playerId,
+              cardInstanceId: cardInstId,
+              targetInstanceId: target.source,
+            }));
           }
           continue;
         }
@@ -3276,10 +3160,7 @@ function playHazardsActionsForCompany(
           if (raceChoice) {
             if (raceChoice.fixedRace) {
               logDetail(`Hazard short-event "${def.name}": playable with fixed race "${raceChoice.fixedRace}"`);
-              actions.push({
-                action: { ...action, chosenCreatureRace: raceChoice.fixedRace },
-                viable: true,
-              });
+              actions.push(viableAction({ ...action, chosenCreatureRace: raceChoice.fixedRace }));
             } else {
               const excludedRaces = new Set(raceChoice.exclude);
               const eligibleRaces = Object.values(Race).filter(r => !excludedRaces.has(r));
@@ -3300,10 +3181,7 @@ function playHazardsActionsForCompany(
               const racesToOffer = eligibleRaces.filter(r => deckRaces.has(r));
               for (const race of racesToOffer.length > 0 ? racesToOffer : eligibleRaces) {
                 logDetail(`Hazard short-event "${def.name}": playable with creature race "${race}"`);
-                actions.push({
-                  action: { ...action, chosenCreatureRace: race },
-                  viable: true,
-                });
+                actions.push(viableAction({ ...action, chosenCreatureRace: race }));
               }
             }
             continue;
@@ -3322,7 +3200,7 @@ function playHazardsActionsForCompany(
             continue;
           }
           logDetail(`Hazard short-event "${def.name}": playable — will roll for a forced site swap`);
-          actions.push({ action, viable: true });
+          actions.push(viableAction(action));
           continue;
         }
 
@@ -3372,10 +3250,7 @@ function playHazardsActionsForCompany(
             });
             if (!matchingMode) continue;
             logDetail(`Hazard short-event "${def.name}": Mode A — may tap "${charDef.name}" (${charId})`);
-            actions.push({
-              action: { ...action, targetCharacterId: charId as import('../../index.js').CardInstanceId },
-              viable: true,
-            });
+            actions.push(viableAction({ ...action, targetCharacterId: charId as import('../../index.js').CardInstanceId }));
             offeredAny = true;
           }
           // Mode B — arrival-override modes. Offer a single untargeted action
@@ -3384,7 +3259,7 @@ function playHazardsActionsForCompany(
           if (targetCompany.destinationSite && applicableArrivalModeIndices(state, def).length > 0) {
             logDetail(`Hazard short-event "${def.name}": Mode B — arrival-override available`);
             for (const variant of arrivalModeVariants(state, def, action, targetCompany)) {
-              actions.push({ action: variant, viable: true });
+              actions.push(viableAction(variant));
             }
             offeredAny = true;
           }
@@ -3401,17 +3276,9 @@ function playHazardsActionsForCompany(
         // active company (the target may be in any of the opponent's companies).
         const pilferEffect = findCardEffect(def, 'agent-tap-return-character');
         if (pilferEffect) {
-          if (isMinionOrBalrog(resourcePlayer)) {
-            logDetail(`Hazard short-event "${def.name}" not playable — opponent is a minion player`);
-            actions.push({ action, viable: false, reason: 'Cannot be played against a minion player' });
-            continue;
-          }
+          if (rejectAgainstMinionPlayer(actions, resourcePlayer, def, action, 'short-event')) continue;
           let offeredAny = false;
-          for (const agent of player.agents) {
-            if (agent.character.status !== CardStatus.Untapped) continue;
-            const agentDef = defById(state, agent.character.definitionId);
-            if (!agentDef || !isCharacterCard(agentDef)) continue;
-
+          for (const { agent, agentDef } of agentsWithDefs(state, player, true)) {
             // Agent's current site: top of its site stack, else its first home
             // site (a face-down agent sitting at home).
             const agentSiteName = agentCurrentSiteName(state, agent, agentDef);
@@ -3424,14 +3291,11 @@ function playHazardsActionsForCompany(
               const charHomesites = parseHomesiteNames(charDef.homesite);
               if (!charHomesites.includes(agentSiteName)) continue;
               logDetail(`Hazard short-event "${def.name}": agent "${agentDef.name}" (at ${agentSiteName}) may target "${charDef.name}"`);
-              actions.push({
-                action: {
-                  ...action,
-                  agentInstanceId: agent.character.instanceId,
-                  targetCharacterId: charId as import('../../index.js').CardInstanceId,
-                },
-                viable: true,
-              });
+              actions.push(viableAction({
+                ...action,
+                agentInstanceId: agent.character.instanceId,
+                targetCharacterId: charId as import('../../index.js').CardInstanceId,
+              }));
               offeredAny = true;
             }
           }
@@ -3448,39 +3312,17 @@ function playHazardsActionsForCompany(
         // Independent of the active company — a faction sits in `cardsInPlay`.
         const agentFactionInfluenceEffect = findCardEffect(def, 'agent-tap-faction-influence');
         if (agentFactionInfluenceEffect) {
-          if (isMinionOrBalrog(resourcePlayer)) {
-            logDetail(`Hazard short-event "${def.name}" not playable — opponent is a minion player`);
-            actions.push({ action, viable: false, reason: 'Cannot be played against a minion player' });
-            continue;
-          }
+          if (rejectAgainstMinionPlayer(actions, resourcePlayer, def, action, 'short-event')) continue;
           let offeredAny = false;
-          for (const agent of player.agents) {
-            if (agent.character.status !== CardStatus.Untapped) continue;
-            const agentDef = defById(state, agent.character.definitionId);
-            if (!agentDef || !isCharacterCard(agentDef)) continue;
+          for (const { agent, agentDef } of agentsWithDefs(state, player, true)) {
             if (!agentMatchesFilter(agentDef, agentFactionInfluenceEffect.agentFilter)) {
               logDetail(`Hazard short-event "${def.name}": agent "${agentDef.name}" does not match the card's agent restriction`);
               continue;
             }
             const agentSiteName = agentCurrentSiteName(state, agent, agentDef);
-            if (agentSiteName === null) continue;
-
-            for (const cip of resourcePlayer.cardsInPlay) {
-              const factionDef = defById(state, cip.definitionId);
-              if (!factionDef || !isFactionCard(factionDef)) continue;
-              if (!(factionDef.playableAt ?? []).some(e => 'site' in e && e.site === agentSiteName)) continue;
-              // "May not be influenced by an opponent" (Army of the Dead
-              // tw-193) applies to this agent-tap-faction-influence route too.
-              if (factionDef.noOpponentInfluence) continue;
-              logDetail(`Hazard short-event "${def.name}": agent "${agentDef.name}" (at ${agentSiteName}) may influence faction "${factionDef.name}"`);
-              actions.push({
-                action: {
-                  ...action,
-                  agentInstanceId: agent.character.instanceId,
-                  targetFactionInstanceId: cip.instanceId,
-                },
-                viable: true,
-              });
+            for (const target of agentInfluenceTargets(state, resourcePlayer, targetCompany, false, agentSiteName, ['faction'])) {
+              logDetail(`Hazard short-event "${def.name}": agent "${agentDef.name}" (at ${agentSiteName}) may influence faction "${target.name}"`);
+              actions.push(viableAction({ ...action, agentInstanceId: agent.character.instanceId, targetFactionInstanceId: target.instanceId }));
               offeredAny = true;
             }
           }
@@ -3501,81 +3343,27 @@ function playHazardsActionsForCompany(
         const multiInfluenceGrantEffect = findCardEffect(def, 'agent-tap-multi-influence');
         const influenceBoostEffect = findCardEffect(def, 'agent-influence-boost');
         if (multiInfluenceGrantEffect || influenceBoostEffect) {
-          if (isMinionOrBalrog(resourcePlayer)) {
-            logDetail(`Hazard short-event "${def.name}" not playable — opponent is a minion player`);
-            actions.push({ action, viable: false, reason: 'Cannot be played against a minion player' });
-            continue;
-          }
+          if (rejectAgainstMinionPlayer(actions, resourcePlayer, def, action, 'short-event')) continue;
           let offeredAny = false;
 
           if (multiInfluenceGrantEffect) {
-            for (const agent of player.agents) {
-              if (agent.character.status !== CardStatus.Untapped) continue;
-              const agentDef = defById(state, agent.character.definitionId);
-              if (!agentDef || !isCharacterCard(agentDef)) continue;
-
+            const companySiteName = companyTargetSiteName(state, targetCompany, mhState.destinationSiteName);
+            for (const { agent, agentDef } of agentsWithDefs(state, player, true)) {
               const agentSiteName = agentCurrentSiteName(state, agent, agentDef);
-              const companySiteName = companyTargetSiteName(state, targetCompany, mhState.destinationSiteName);
               const isAgentAtCompanySite = agentSiteName !== null && companySiteName !== null && agentSiteName === companySiteName;
-
-              if (isAgentAtCompanySite) {
-                for (const oppCharId of targetCompany.characters) {
-                  const oppChar = resourcePlayer.characters[oppCharId];
-                  if (!oppChar) continue;
-                  const oppCharDef = defById(state, oppChar.definitionId);
-                  if (!oppCharDef || !isCharacterCard(oppCharDef)) continue;
-                  if (isAvatarCharacter(oppCharDef)) continue;
-
-                  if (multiInfluenceGrantEffect.targetKinds.includes('character')) {
-                    logDetail(`Hazard short-event "${def.name}": agent "${agentDef.name}" may influence character "${oppCharDef.name}"`);
-                    actions.push({
-                      action: { ...action, agentInstanceId: agent.character.instanceId, targetCharacterId: oppCharId },
-                      viable: true,
-                    });
-                    offeredAny = true;
-                  }
-
-                  if (multiInfluenceGrantEffect.targetKinds.includes('ally')) {
-                    for (const allyInst of oppChar.allies) {
-                      const allyDef = defById(state, allyInst.definitionId);
-                      if (!allyDef || !isAllyCard(allyDef)) continue;
-                      logDetail(`Hazard short-event "${def.name}": agent "${agentDef.name}" may influence ally "${allyDef.name}"`);
-                      actions.push({
-                        action: { ...action, agentInstanceId: agent.character.instanceId, targetAllyId: allyInst.instanceId },
-                        viable: true,
-                      });
-                      offeredAny = true;
-                    }
-                  }
-                }
-              }
-
-              if (multiInfluenceGrantEffect.targetKinds.includes('faction') && agentSiteName !== null) {
-                for (const cip of resourcePlayer.cardsInPlay) {
-                  const factionDef = defById(state, cip.definitionId);
-                  if (!factionDef || !isFactionCard(factionDef)) continue;
-                  if (!(factionDef.playableAt ?? []).some(e => 'site' in e && e.site === agentSiteName)) continue;
-                  if (factionDef.noOpponentInfluence) continue;
-                  logDetail(`Hazard short-event "${def.name}": agent "${agentDef.name}" (at ${agentSiteName}) may influence faction "${factionDef.name}"`);
-                  actions.push({
-                    action: { ...action, agentInstanceId: agent.character.instanceId, targetFactionInstanceId: cip.instanceId },
-                    viable: true,
-                  });
-                  offeredAny = true;
-                }
+              for (const target of agentInfluenceTargets(state, resourcePlayer, targetCompany, isAgentAtCompanySite, agentSiteName, multiInfluenceGrantEffect.targetKinds)) {
+                logDetail(`Hazard short-event "${def.name}": agent "${agentDef.name}" (at ${agentSiteName}) may influence ${target.kind} "${target.name}"`);
+                const targetField = target.kind === 'character' ? 'targetCharacterId' : target.kind === 'ally' ? 'targetAllyId' : 'targetFactionInstanceId';
+                actions.push(viableAction({ ...action, agentInstanceId: agent.character.instanceId, [targetField]: target.instanceId }));
+                offeredAny = true;
               }
             }
           }
 
           if (influenceBoostEffect) {
-            for (const agent of player.agents) {
-              const agentDef = defById(state, agent.character.definitionId);
-              if (!agentDef || !isCharacterCard(agentDef)) continue;
+            for (const { agent, agentDef } of agentsWithDefs(state, player)) {
               logDetail(`Hazard short-event "${def.name}": may bank an influence boost on agent "${agentDef.name}"`);
-              actions.push({
-                action: { ...action, agentInstanceId: agent.character.instanceId },
-                viable: true,
-              });
+              actions.push(viableAction({ ...action, agentInstanceId: agent.character.instanceId }));
               offeredAny = true;
             }
           }
@@ -3589,67 +3377,36 @@ function playHazardsActionsForCompany(
 
         // Your Welcome Is Doubtful (dm-104): played on one of the hazard
         // player's untapped agents (matching the card's `agentFilter`, if
-        // any), targeting any of the opponent's in-play characters or their
-        // allies. Independent of the active company, like Pilfer Anything
-        // Unwatched above — an opponent-influence attempt is not restricted
-        // to the company currently in its M/H sub-phase.
+        // any), targeting a character or ally of the active company. The card
+        // names no location, so the rule-10.14 default applies exactly as for
+        // Good Sense Revolts (dm-61): the agent must be at the company's new
+        // site (moving) or current site (not moving).
         const agentOpponentInfluenceEffect = findCardEffect(def, 'agent-tap-opponent-influence');
         if (agentOpponentInfluenceEffect) {
-          if (isMinionOrBalrog(resourcePlayer)) {
-            logDetail(`Hazard short-event "${def.name}" not playable — opponent is a minion player`);
-            actions.push({ action, viable: false, reason: 'Cannot be played against a minion player' });
-            continue;
-          }
+          if (rejectAgainstMinionPlayer(actions, resourcePlayer, def, action, 'short-event')) continue;
           let offeredAny = false;
-          for (const agent of player.agents) {
-            if (agent.character.status !== CardStatus.Untapped) continue;
-            const agentDef = defById(state, agent.character.definitionId);
-            if (!agentDef || !isCharacterCard(agentDef)) continue;
+          const companySiteName = companyTargetSiteName(state, targetCompany, mhState.destinationSiteName);
+          for (const { agent, agentDef } of agentsWithDefs(state, player, true)) {
             if (!agentMatchesFilter(agentDef, agentOpponentInfluenceEffect.agentFilter)) {
               logDetail(`Hazard short-event "${def.name}": agent "${agentDef.name}" does not match the card's agent restriction`);
               continue;
             }
-
-            if (agentOpponentInfluenceEffect.targetKinds.includes('character')) {
-              for (const [charId, charData] of Object.entries(resourcePlayer.characters)) {
-                const charDef = defById(state, charData.definitionId);
-                if (!charDef || !isCharacterCard(charDef)) continue;
-                if (isAvatarCharacter(charDef)) continue;
-                logDetail(`Hazard short-event "${def.name}": agent "${agentDef.name}" may influence character "${charDef.name}"`);
-                actions.push({
-                  action: {
-                    ...action,
-                    agentInstanceId: agent.character.instanceId,
-                    targetCharacterId: charId as CardInstanceId,
-                  },
-                  viable: true,
-                });
-                offeredAny = true;
-              }
+            const agentSiteName = agentCurrentSiteName(state, agent, agentDef);
+            const isAgentAtCompanySite = agentSiteName !== null && companySiteName !== null && agentSiteName === companySiteName;
+            if (!isAgentAtCompanySite) {
+              logDetail(`Hazard short-event "${def.name}": agent "${agentDef.name}" (at ${agentSiteName}) is not at the company's site ${companySiteName} — no target`);
+              continue;
             }
-
-            if (agentOpponentInfluenceEffect.targetKinds.includes('ally')) {
-              for (const [, charData] of Object.entries(resourcePlayer.characters)) {
-                for (const allyInst of charData.allies) {
-                  const allyDef = defById(state, allyInst.definitionId);
-                  if (!allyInst.statOverride && (!allyDef || !isAllyCard(allyDef))) continue;
-                  logDetail(`Hazard short-event "${def.name}": agent "${agentDef.name}" may influence ally "${allyDef?.name ?? allyInst.instanceId as string}"`);
-                  actions.push({
-                    action: {
-                      ...action,
-                      agentInstanceId: agent.character.instanceId,
-                      targetAllyId: allyInst.instanceId,
-                    },
-                    viable: true,
-                  });
-                  offeredAny = true;
-                }
-              }
+            for (const target of agentInfluenceTargets(state, resourcePlayer, targetCompany, true, null, agentOpponentInfluenceEffect.targetKinds)) {
+              logDetail(`Hazard short-event "${def.name}": agent "${agentDef.name}" (at ${agentSiteName}) may influence ${target.kind} "${target.name}"`);
+              const targetField = target.kind === 'character' ? 'targetCharacterId' : 'targetAllyId';
+              actions.push(viableAction({ ...action, agentInstanceId: agent.character.instanceId, [targetField]: target.instanceId }));
+              offeredAny = true;
             }
           }
           if (!offeredAny) {
-            logDetail(`Hazard short-event "${def.name}" not playable — no eligible untapped agent with an opponent character or ally to influence`);
-            actions.push({ action, viable: false, reason: 'No eligible untapped agent with an opponent character or ally to influence' });
+            logDetail(`Hazard short-event "${def.name}" not playable — no eligible untapped agent at the company's site with a character or ally to influence`);
+            actions.push({ action, viable: false, reason: 'No eligible untapped agent at the company\'s site with a character or ally to influence' });
           }
           continue;
         }
@@ -3679,10 +3436,7 @@ function playHazardsActionsForCompany(
           for (const stored of storedPermanentEvents) {
             const storedDef = defById(state, stored.definitionId);
             logDetail(`Hazard short-event "${def.name}" playable on stored permanent-event ${storedDef?.name ?? (stored.definitionId as string)}`);
-            actions.push({
-              action: { ...action, targetStoredPermanentEventInstanceId: stored.instanceId },
-              viable: true,
-            });
+            actions.push(viableAction({ ...action, targetStoredPermanentEventInstanceId: stored.instanceId }));
           }
           continue;
         }
@@ -3697,10 +3451,7 @@ function playHazardsActionsForCompany(
             const cipDef = defById(state, cip.definitionId);
             if (cipDef && isFactionCard(cipDef)) {
               logDetail(`Hazard short-event "${def.name}" playable on faction ${cipDef.name} (${cip.instanceId as string})`);
-              actions.push({
-                action: { ...action, targetFactionInstanceId: cip.instanceId },
-                viable: true,
-              });
+              actions.push(viableAction({ ...action, targetFactionInstanceId: cip.instanceId }));
               hasFactionTarget = true;
             }
           }
@@ -3806,7 +3557,7 @@ function playHazardsActionsForCompany(
                 continue;
               }
               logDetail(`Hazard short-event "${def.name}": company option "${opt.id}" available`);
-              actions.push({ action: { ...action, optionId: opt.id }, viable: true });
+              actions.push(viableAction({ ...action, optionId: opt.id }));
               offeredAnyOption = true;
             }
             if (!offeredAnyOption) {
@@ -3832,14 +3583,11 @@ function playHazardsActionsForCompany(
             }
             for (const costCard of compDiscardCostCards) {
               logDetail(`Hazard short-event "${def.name}" playable on company (discard cost "${defById(state, costCard.definitionId)?.name ?? costCard.definitionId}")`);
-              actions.push({
-                action: { ...action, costDiscardInstanceId: costCard.instanceId },
-                viable: true,
-              });
+              actions.push(viableAction({ ...action, costDiscardInstanceId: costCard.instanceId }));
             }
           } else {
             logDetail(`Hazard short-event "${def.name}" playable on company`);
-            actions.push({ action, viable: true });
+            actions.push(viableAction(action));
           }
           continue;
         }
@@ -3872,7 +3620,7 @@ function playHazardsActionsForCompany(
               continue;
             }
             logDetail(`Hazard short-event "${def.name}": untargeted option "${opt.id}" available`);
-            actions.push({ action: { ...action, optionId: opt.id }, viable: true });
+            actions.push(viableAction({ ...action, optionId: opt.id }));
           }
           // CoE rule 7.2.1: a Corruption-keyword short-event counts as a
           // corruption card — only one per character per turn.
@@ -3979,26 +3727,17 @@ function playHazardsActionsForCompany(
                   continue;
                 }
                 logDetail(`Hazard short-event "${def.name}" playable on character ${charId as string}: option "${opt.id}"`);
-                actions.push({
-                  action: { ...action, targetCharacterId: charId, optionId: opt.id },
-                  viable: true,
-                });
+                actions.push(viableAction({ ...action, targetCharacterId: charId, optionId: opt.id }));
               }
               continue;
             }
             logDetail(`Hazard short-event "${def.name}" playable on character ${charId as string}`);
             if (discardCostEffect) {
               for (const costCard of discardCostCards) {
-                actions.push({
-                  action: { ...action, targetCharacterId: charId, costDiscardInstanceId: costCard.instanceId },
-                  viable: true,
-                });
+                actions.push(viableAction({ ...action, targetCharacterId: charId, costDiscardInstanceId: costCard.instanceId }));
               }
             } else {
-              actions.push({
-                action: { ...action, targetCharacterId: charId },
-                viable: true,
-              });
+              actions.push(viableAction({ ...action, targetCharacterId: charId }));
             }
           }
           // Gloom (tw-41): a `play-target: "character"` short event may also
@@ -4012,7 +3751,7 @@ function playHazardsActionsForCompany(
           if (targetCompany.destinationSite && applicableArrivalModeIndices(state, def).length > 0) {
             logDetail(`Hazard short-event "${def.name}": arrival-override mode available`);
             for (const variant of arrivalModeVariants(state, def, action, targetCompany)) {
-              actions.push({ action: variant, viable: true });
+              actions.push(viableAction(variant));
             }
           }
           continue;
@@ -4029,10 +3768,7 @@ function playHazardsActionsForCompany(
               const allyDef = defById(state, ally.definitionId);
               const allyName = allyDef?.name ?? (ally.definitionId as string);
               logDetail(`Hazard short-event "${def.name}" playable on ally "${allyName}" (${ally.instanceId as string})`);
-              actions.push({
-                action: { ...action, targetAllyId: ally.instanceId },
-                viable: true,
-              });
+              actions.push(viableAction({ ...action, targetAllyId: ally.instanceId }));
               hasAllyTarget = true;
             }
           }
@@ -4080,10 +3816,7 @@ function playHazardsActionsForCompany(
                 }
               }
               logDetail(`Hazard short-event "${def.name}" playable on site ${siteDefName}`);
-              actions.push({
-                action: { ...action, targetSiteDefinitionId: destSiteDefId },
-                viable: true,
-              });
+              actions.push(viableAction({ ...action, targetSiteDefinitionId: destSiteDefId }));
               continue;
             }
           }
@@ -4155,7 +3888,7 @@ function playHazardsActionsForCompany(
             continue;
           }
           logDetail(`Hazard short-event "${def.name}" is playable (moving to ${destSiteDef.name}, a ${destSiteDef.siteType})`);
-          actions.push({ action, viable: true });
+          actions.push(viableAction(action));
           continue;
         }
 
@@ -4174,7 +3907,7 @@ function playHazardsActionsForCompany(
             continue;
           }
           logDetail(`Hazard short-event "${def.name}" is playable (target site ${targetSiteDef.name}, a ${targetSiteDef.siteType})`);
-          actions.push({ action, viable: true });
+          actions.push(viableAction(action));
           continue;
         }
 
@@ -4197,10 +3930,7 @@ function playHazardsActionsForCompany(
           }
           for (const costCard of costCards) {
             logDetail(`Hazard short-event "${def.name}" playable (discard cost: ${cardName(state, costCard.definitionId)})`);
-            actions.push({
-              action: { ...action, costDiscardInstanceId: costCard.instanceId },
-              viable: true,
-            });
+            actions.push(viableAction({ ...action, costDiscardInstanceId: costCard.instanceId }));
           }
           continue;
         }
@@ -4236,7 +3966,7 @@ function playHazardsActionsForCompany(
           const destSiteDef = destSiteInst ? resolveDef(state, destSiteInst.instanceId) : undefined;
           if (destSiteDef && isSiteCard(destSiteDef) && getActiveAutoAttacks(state, destSiteDef, destSiteInst!.instanceId).length > 0) {
             logDetail(`Hazard short-event "${def.name}": from-hand modify-attack targets an automatic-attack — playable openly in M/H onto ${destSiteDef.name}'s automatic-attack (rule 9.3.2.3)`);
-            actions.push({ action, viable: true });
+            actions.push(viableAction(action));
             continue;
           }
           logDetail(`Hazard short-event "${def.name}": destination has no automatic-attack to target — not playable openly in M/H (play it on the attack or place it on-guard)`);
@@ -4261,7 +3991,7 @@ function playHazardsActionsForCompany(
 
         logDetail(`Hazard short-event "${def.name}" is playable`);
         for (const variant of arrivalModeVariants(state, def, action, targetCompany)) {
-          actions.push({ action: variant, viable: true });
+          actions.push(viableAction(variant));
         }
         continue;
       }
@@ -4413,10 +4143,7 @@ function playHazardsActionsForCompany(
         for (const candidate of nazgulCandidates) {
           const candidateDef = defById(state, candidate.definitionId);
           logDetail(`Hazard "${def.name}" playable — discards Nazgûl permanent-event ${candidateDef?.name ?? (candidate.definitionId as string)}`);
-          actions.push({
-            action: { ...action, targetNazgulInstanceId: candidate.instanceId },
-            viable: true,
-          });
+          actions.push(viableAction({ ...action, targetNazgulInstanceId: candidate.instanceId }));
         }
       } else if (isStoredItemTargeting) {
         const storedItems = resourcePlayer.killPile.filter(c => {
@@ -4435,10 +4162,7 @@ function playHazardsActionsForCompany(
             continue;
           }
           logDetail(`Hazard "${def.name}" playable on stored item ${storedDef?.name ?? (stored.definitionId as string)}`);
-          actions.push({
-            action: { ...action, targetStoredItemInstanceId: stored.instanceId },
-            viable: true,
-          });
+          actions.push(viableAction({ ...action, targetStoredItemInstanceId: stored.instanceId }));
         }
       } else if (isCharTargeting) {
         // maxCompanySize: card is only playable if the target company's
@@ -4464,16 +4188,9 @@ function playHazardsActionsForCompany(
         // company: count existing copies across every company member's hazards.
         const companyDupLimitOnChar = findDuplicationLimitEffect(def, 'company');
         if (companyDupLimitOnChar) {
-          const copiesInCompany = targetCompany.characters.reduce((sum, cId) => {
-            const ch = resourcePlayer.characters[cId];
-            if (!ch) return sum;
-            return sum + ch.hazards.filter(h => {
-              const hDef = defById(state, h.definitionId);
-              return hDef && hDef.name === def.name;
-            }).length;
-          }, 0);
-          if (copiesInCompany >= companyDupLimitOnChar.max) {
-            logDetail(`Hazard "${def.name}" already on target company (${copiesInCompany}/${companyDupLimitOnChar.max})`);
+          const copies = copiesInCompany(state, resourcePlayer, targetCompany.characters, def, 'hazards');
+          if (copies >= companyDupLimitOnChar.max) {
+            logDetail(`Hazard "${def.name}" already on target company (${copies}/${companyDupLimitOnChar.max})`);
             actions.push({ action, viable: false, reason: `${def.name} cannot be duplicated on this company` });
             continue;
           }
@@ -4538,10 +4255,7 @@ function playHazardsActionsForCompany(
           if (charDupLimit) {
             const charData = resourcePlayer.characters[charId];
             if (charData) {
-              const copiesOnChar = charData.hazards.filter(h => {
-                const hDef = defById(state, h.definitionId);
-                return hDef && hDef.name === def.name;
-              }).length;
+              const copiesOnChar = copiesOnCharacter(state, charData, def, 'hazards');
               if (copiesOnChar >= charDupLimit.max) {
                 const charName = cardName(state, charData.definitionId, charId as string);
                 logDetail(`Hazard "${def.name}" already on ${charName} (${copiesOnChar}/${charDupLimit.max})`);
@@ -4585,10 +4299,7 @@ function playHazardsActionsForCompany(
             continue;
           }
           logDetail(`Hazard "${def.name}" playable on character ${charId as string}`);
-          actions.push({
-            action: { ...action, targetCharacterId: charId },
-            viable: true,
-          });
+          actions.push(viableAction({ ...action, targetCharacterId: charId }));
         }
       } else if (isSiteTargeting) {
         // `orPermanentEvent` (Known to an Ounce td-39: "…or on a Dragon at
@@ -4672,10 +4383,7 @@ function playHazardsActionsForCompany(
               }
             }
             logDetail(`Hazard event "${def.name}" playable on site ${siteDefName}`);
-            actions.push({
-              action: { ...action, targetSiteDefinitionId: destSiteDefId },
-              viable: true,
-            });
+            actions.push(viableAction({ ...action, targetSiteDefinitionId: destSiteDefId }));
           }
         }
       } else if (playTarget?.target === 'faction') {
@@ -4709,10 +4417,7 @@ function playHazardsActionsForCompany(
           }
           anyFactionTarget = true;
           logDetail(`Hazard event "${def.name}" playable on faction ${factionDef.name}`);
-          actions.push({
-            action: { ...action, targetFactionInstanceId: cip.instanceId },
-            viable: true,
-          });
+          actions.push(viableAction({ ...action, targetFactionInstanceId: cip.instanceId }));
         }
         if (!anyFactionTarget) {
           logDetail(`Hazard event "${def.name}": no valid faction target`);
@@ -4723,9 +4428,8 @@ function playHazardsActionsForCompany(
         // action per one of the hazard player's own agents, any status
         // (face-up or face-down). Cannot be played against a minion/Balrog
         // opponent, matching the other agent-related cards' convention.
-        if (isMinionOrBalrog(resourcePlayer)) {
-          logDetail(`Hazard event "${def.name}" not playable — opponent is a minion player`);
-          actions.push({ action, viable: false, reason: 'Cannot be played against a minion player' });
+        if (rejectAgainstMinionPlayer(actions, resourcePlayer, def, action, 'event')) {
+          // Not playable against a minion/Balrog opponent.
         } else if (player.agents.length === 0) {
           logDetail(`Hazard event "${def.name}" not playable — no agents in play`);
           actions.push({ action, viable: false, reason: 'No agents in play' });
@@ -4771,10 +4475,7 @@ function playHazardsActionsForCompany(
               }
             }
             logDetail(`Hazard event "${def.name}" playable on agent ${agent.id as string}`);
-            actions.push({
-              action: { ...action, targetAgentId: agent.id },
-              viable: true,
-            });
+            actions.push(viableAction({ ...action, targetAgentId: agent.id }));
           }
         }
       } else if (playTarget?.target === 'company') {
@@ -4802,7 +4503,7 @@ function playHazardsActionsForCompany(
           actions.push({ action, viable: false, reason: `${def.name} cannot be played on this company` });
         } else {
           logDetail(`Hazard "${def.name}" playable on company (siteType=${compSiteType ?? 'none'}, alignment=${resourcePlayer.alignment})`);
-          actions.push({ action, viable: true });
+          actions.push(viableAction(action));
         }
       } else {
         // play-discard-cost sourced from cards-in-play (Scimitars of Steel
@@ -4827,10 +4528,7 @@ function playHazardsActionsForCompany(
             for (const candidate of candidates) {
               const candidateName = defById(state, candidate.definitionId)?.name ?? (candidate.definitionId as string);
               logDetail(`Hazard event "${def.name}" playable — will discard "${candidateName}" as cost`);
-              actions.push({
-                action: { ...action, costDiscardInstanceId: candidate.instanceId },
-                viable: true,
-              });
+              actions.push(viableAction({ ...action, costDiscardInstanceId: candidate.instanceId }));
             }
           }
           continue;
@@ -4874,7 +4572,7 @@ function playHazardsActionsForCompany(
         }
 
         logDetail(`Hazard event "${def.name}" is playable`);
-        actions.push({ action, viable: true });
+        actions.push(viableAction(action));
       }
     }
 
@@ -4892,7 +4590,7 @@ function playHazardsActionsForCompany(
           actions.push({ action: ogAction, viable: false, reason: `Hazard limit reached (${liveLimit})` });
         } else {
           logDetail(`On-guard: card ${handCard.instanceId} eligible for placement`);
-          actions.push({ action: ogAction, viable: true });
+          actions.push(viableAction(ogAction));
         }
       }
     }
@@ -4934,14 +4632,9 @@ function playHazardsActionsForCompany(
     // hazard limit) to force the company back to its site of origin.
     actions.push(...agentDiscardReturnToOriginActions(state, playerId, mhState));
 
-    // --- Power Built by Waiting (as-34): tap cardsInPlay card for +hazard limit ---
-    // --- Power Built by Waiting (as-34): spend hazard limit to untap cardsInPlay card ---
-    actions.push(...tapHazardCardForLimitActions(state, playerId, mhState, targetCompanyId, liveLimit));
-
-    // --- Dragon "At Home" (METD §4): discard the permanent event from play to
-    //     increase the hazard limit against this company by two (not counting
-    //     against the hazard limit). ---
-    actions.push(...discardForHazardLimitActions(state, playerId, targetCompanyId));
+    // --- In-play hazard-limit abilities: Power Built by Waiting (as-34)
+    //     tap/untap, Dragon "At Home" (METD §4) discard. ---
+    actions.push(...inPlayHazardLimitAbilityActions(state, playerId, mhState, targetCompanyId, liveLimit));
 
     // --- Summons from Long Sleep (as-39): reserve a Dragon/Drake from hand (free) ---
     // --- Summons from Long Sleep (as-39): play a reserved creature (costs hazard limit) ---
@@ -5024,7 +4717,7 @@ function playHazardsActionsForCompany(
   }
 
   // Pass is always available if not already passed
-  actions.push({ action: { type: 'pass', player: playerId }, viable: true });
+  actions.push(passAction(playerId));
 
   const agentActionTypes = new Set(['play-hazard', 'play-short-event', 'place-on-guard', 'play-agent-hazard', 'agent-move', 'agent-move-back', 'agent-return-home', 'agent-heal', 'agent-untap', 'agent-turn-face-down', 'agent-key-creatures']);
   const viableCount = actions.filter(a => a.viable && agentActionTypes.has(a.action.type)).length;
@@ -5154,7 +4847,7 @@ function tapAltPermanentEventActions(
       continue;
     }
 
-    actions.push({ action: { type: 'tap-alt-permanent-event', player: playerId, cardInstanceId: card.instanceId }, viable: true });
+    actions.push(viableAction({ type: 'tap-alt-permanent-event', player: playerId, cardInstanceId: card.instanceId }));
   }
   return actions;
 }
@@ -5173,10 +4866,7 @@ function tapAltPerTargetActions(
   if (targets.length === 0) {
     return [{ action: { type: 'tap-alt-permanent-event', player: playerId, cardInstanceId }, viable: false, reason: noTargetReason }];
   }
-  return targets.map(([charId]) => ({
-    action: { type: 'tap-alt-permanent-event', player: playerId, cardInstanceId, targetCharacterId: charId as CardInstanceId },
-    viable: true,
-  }));
+  return targets.map(([charId]) => (viableAction({ type: 'tap-alt-permanent-event', player: playerId, cardInstanceId, targetCharacterId: charId as CardInstanceId })));
 }
 
 /**
@@ -5203,7 +4893,7 @@ function returnAltPermanentEventActions(
       actions.push({ action, viable: false, reason: 'Hazard limit reached' });
       continue;
     }
-    actions.push({ action, viable: true });
+    actions.push(viableAction(action));
   }
   return actions;
 }
@@ -5237,7 +4927,7 @@ function attackFromAltPermanentEventActions(
       continue;
     }
     logDetail(`Creature-permanent-event "${def.name}" may attack from its permanent-event state against company ${activeCompanyId as string}`);
-    actions.push({ action, viable: true });
+    actions.push(viableAction(action));
   }
   return actions;
 }
@@ -5263,15 +4953,9 @@ function sideboardWithNazgulActions(
   for (const nazgul of nazguls) {
     const def = defById(state, nazgul.definitionId)!;
     logDetail(`Rule 5.24: "${def.name}" may be tapped and discarded to access sideboard`);
-    actions.push({
-      action: { type: 'sideboard-with-nazgul', player: playerId, cardInstanceId: nazgul.instanceId, destination: 'discard' },
-      viable: true,
-    });
+    actions.push(viableAction({ type: 'sideboard-with-nazgul', player: playerId, cardInstanceId: nazgul.instanceId, destination: 'discard' }));
     if (player.playDeck.length >= MIN_DECK_SIZE_FOR_NAZGUL_TO_DECK) {
-      actions.push({
-        action: { type: 'sideboard-with-nazgul', player: playerId, cardInstanceId: nazgul.instanceId, destination: 'deck' },
-        viable: true,
-      });
+      actions.push(viableAction({ type: 'sideboard-with-nazgul', player: playerId, cardInstanceId: nazgul.instanceId, destination: 'deck' }));
     }
   }
   return actions;
@@ -5320,7 +5004,7 @@ function resetHandActions(
   // sideboard exchanges and the pass that completes the reshuffle.
   if (player.deckExhaustPending) {
     logDetail(`Reset-hand: player ${player.name} exhausted their play deck — offering sideboard exchange`);
-    return deckExhaustExchangeActions(state, player, playerId).map(action => ({ action, viable: true }));
+    return deckExhaustExchangeActions(state, player, playerId).map(action => (viableAction(action)));
   }
 
   if (player.hand.length <= handSize) {
@@ -5332,7 +5016,7 @@ function resetHandActions(
     );
     if (everyoneAtHandSize && state.activePlayer === playerId) {
       logDetail(`Reset-hand: all players at hand size — active player may pass to advance`);
-      return [{ action: { type: 'pass', player: playerId }, viable: true }];
+      return [passAction(playerId)];
     }
     logDetail(`Reset-hand: player ${player.name} at hand size (${player.hand.length}/${handSize}) — no actions`);
     return [];
@@ -5341,10 +5025,32 @@ function resetHandActions(
   const excess = player.hand.length - handSize;
   logDetail(`Reset-hand: player ${player.name} must discard ${excess} card(s) (${player.hand.length}/${handSize})`);
 
-  return player.hand.map(handCard => ({
-    action: { type: 'discard-card' as const, player: playerId, cardInstanceId: handCard.instanceId },
-    viable: true,
-  }));
+  return player.hand.map(handCard => (viableAction({ type: 'discard-card', player: playerId, cardInstanceId: handCard.instanceId })));
+}
+
+/**
+ * Build the context a creature `keyedTo` entry's `when` condition is evaluated
+ * against: names in play, the destination site's region / printed site type /
+ * site-path region counts, and the hazards already encountered this M/H
+ * sub-phase. Shared by {@link findCreatureKeyingMatches} and the Mount Doom
+ * `creatures-always-keyed-to-site` bypass so both gate keying entries
+ * identically (e.g. Huorn tw-45 keys to Ruins & Lairs / Shadow-holds only in
+ * Mirkwood regions).
+ */
+export function creatureKeyingWhenContext(
+  mhState: MovementHazardPhaseState,
+  destSiteCard: SiteCard | undefined,
+  inPlayNames: readonly string[],
+): Record<string, unknown> {
+  return {
+    inPlay: inPlayNames,
+    destinationSite: {
+      sitePath: regionTypeCounts(destSiteCard?.sitePath ?? []),
+      region: destSiteCard?.region,
+      siteType: destSiteCard?.siteType,
+    },
+    hazardsEncountered: mhState.hazardsEncountered,
+  };
 }
 
 /**
@@ -5407,13 +5113,7 @@ export function findCreatureKeyingMatches(
             && (moverAlignment === undefined || c.alignment === moverAlignment),
         ) as SiteCard | undefined
       : undefined);
-  const destSitePath = destSiteCard?.sitePath ?? [];
-  const destSitePathCounts = regionTypeCounts(destSitePath);
-  const whenContext: Record<string, unknown> = {
-    inPlay: inPlayNames,
-    destinationSite: { sitePath: destSitePathCounts, region: destSiteCard?.region, siteType: destSiteCard?.siteType },
-    hazardsEncountered: mhState.hazardsEncountered,
-  };
+  const whenContext = creatureKeyingWhenContext(mhState, destSiteCard, inPlayNames);
   // Derive the keyable region paths — name-scoped overrides (Choking
   // Shadows, Deeper Shadow), class remaps (Fell Winter), name conversions
   // (Girdle of Radagast), keying boosts (Withered Lands) — via the shared
@@ -6237,6 +5937,41 @@ function checkRegionMovement(mhState: MovementHazardPhaseState): boolean {
 // `engine/pending-reducers.ts` (applyCorruptionCheckResolution).
 
 /**
+ * Agent-related hazards cannot be played against a minion (Ringwraith/Balrog)
+ * player. When `resourcePlayer` is one, logs the rejection, pushes `action`
+ * as non-viable onto `actions` and returns true; otherwise returns false.
+ */
+function rejectAgainstMinionPlayer(
+  actions: EvaluatedAction[],
+  resourcePlayer: PlayerState,
+  def: CardDefinition,
+  action: PlayHazardAction,
+  kind: 'event' | 'short-event',
+): boolean {
+  if (!isMinionOrBalrog(resourcePlayer)) return false;
+  logDetail(`Hazard ${kind} "${def.name}" not playable — opponent is a minion player`);
+  actions.push({ action, viable: false, reason: 'Cannot be played against a minion player' });
+  return true;
+}
+
+/**
+ * The player's agents (only the untapped ones when `untappedOnly`), each
+ * paired with its resolved character definition (agents whose definition
+ * does not resolve are skipped).
+ */
+function agentsWithDefs(
+  state: GameState,
+  player: PlayerState,
+  untappedOnly = false,
+): { agent: AgentInPlay; agentDef: CharacterCard }[] {
+  return player.agents.flatMap(agent => {
+    if (untappedOnly && agent.character.status !== CardStatus.Untapped) return [];
+    const agentDef = defById(state, agent.character.definitionId);
+    return agentDef && isCharacterCard(agentDef) ? [{ agent, agentDef }] : [];
+  });
+}
+
+/**
  * Legal `play-hazard` actions for a `tap-agent-at-site` hazard event (An
  * Article Missing dm-43, Cunning Foes dm-50 short-events; To Get You Away
  * dm-92 permanent-event): one action per agent with the required skill at the
@@ -6255,12 +5990,7 @@ function tapAgentAtSiteActions(
   tapAgentEffect: TapAgentEffect,
 ): EvaluatedAction[] {
   const actions: EvaluatedAction[] = [];
-  // Cannot play against a minion (Ringwraith/Balrog) player.
-  if (isMinionOrBalrog(resourcePlayer)) {
-    logDetail(`Hazard event "${def.name}" not playable — opponent is a minion player`);
-    actions.push({ action, viable: false, reason: 'Cannot be played against a minion player' });
-    return actions;
-  }
+  if (rejectAgainstMinionPlayer(actions, resourcePlayer, def, action, 'event')) return actions;
 
   // Identify the company's new (destination) site, falling back to current.
   const destSiteInst = targetCompany.destinationSite ?? targetCompany.currentSite ?? null;
@@ -6278,10 +6008,7 @@ function tapAgentAtSiteActions(
 
   // Find agents with the required skill at the destination site.
   let foundAgent = false;
-  for (const agent of player.agents) {
-    const agentDef = defById(state, agent.character.definitionId);
-    if (!agentDef || !isCharacterCard(agentDef)) continue;
-
+  for (const { agent, agentDef } of agentsWithDefs(state, player)) {
     // Skill check
     if (tapAgentEffect.skill && !agentDef.skills.includes(tapAgentEffect.skill as Skill)) continue;
 
@@ -6313,25 +6040,16 @@ function tapAgentAtSiteActions(
         if (seenHome.has(siteDef.name)) continue;
         seenHome.add(siteDef.name);
         logDetail(`Hazard event "${def.name}": can tap face-down agent ${agentDef.name} via home site "${siteDef.name}"`);
-        actions.push({
-          action: { ...action, agentInstanceId: agent.character.instanceId, homeSiteInstanceId: siteInst.instanceId },
-          viable: true,
-        });
+        actions.push(viableAction({ ...action, agentInstanceId: agent.character.instanceId, homeSiteInstanceId: siteInst.instanceId }));
         offeredAny = true;
       }
       if (!offeredAny) {
         logDetail(`Hazard event "${def.name}": can tap face-down agent ${agentDef.name} (no home site — will discard at EOT)`);
-        actions.push({
-          action: { ...action, agentInstanceId: agent.character.instanceId },
-          viable: true,
-        });
+        actions.push(viableAction({ ...action, agentInstanceId: agent.character.instanceId }));
       }
     } else {
       logDetail(`Hazard event "${def.name}": can tap face-up agent ${agentDef.name}`);
-      actions.push({
-        action: { ...action, agentInstanceId: agent.character.instanceId },
-        viable: true,
-      });
+      actions.push(viableAction({ ...action, agentInstanceId: agent.character.instanceId }));
     }
   }
 
@@ -6352,7 +6070,7 @@ function tapAgentAtSiteActions(
       continue;
     }
     for (const prisonSiteInstanceId of options) {
-      expanded.push({ action: { ...a, prisonSiteInstanceId }, viable: true });
+      expanded.push(viableAction({ ...a, prisonSiteInstanceId }));
     }
   }
   return expanded;
@@ -6382,12 +6100,7 @@ function discardAgentAtSiteActions(
   discardAgentEffect: DiscardAgentAtSiteEffect,
 ): EvaluatedAction[] {
   const actions: EvaluatedAction[] = [];
-  // Cannot play against a minion (Ringwraith/Balrog) player.
-  if (isMinionOrBalrog(resourcePlayer)) {
-    logDetail(`Hazard event "${def.name}" not playable — opponent is a minion player`);
-    actions.push({ action, viable: false, reason: 'Cannot be played against a minion player' });
-    return actions;
-  }
+  if (rejectAgainstMinionPlayer(actions, resourcePlayer, def, action, 'event')) return actions;
 
   // "Target company's new site": the company must be moving to a new site.
   if (!targetCompany.destinationSite) {
@@ -6405,22 +6118,16 @@ function discardAgentAtSiteActions(
   }
 
   let foundAgent = false;
-  for (const agent of player.agents) {
+  for (const { agent, agentDef } of agentsWithDefs(state, player)) {
     if (!agent.inPlayAtTurnStart) continue;
     if (agent.character.status === CardStatus.Inverted) continue; // wounded
-
-    const agentDef = defById(state, agent.character.definitionId);
-    if (!agentDef || !isCharacterCard(agentDef)) continue;
 
     if (discardAgentEffect.skill && !agentDef.skills.includes(discardAgentEffect.skill as Skill)) continue;
     if (agentCurrentSiteName(state, agent, agentDef) !== destSiteName) continue;
 
     foundAgent = true;
     logDetail(`Hazard event "${def.name}": can discard agent ${agentDef.name} at "${destSiteName}" — forces company to return to its site of origin`);
-    actions.push({
-      action: { ...action, agentInstanceId: agent.character.instanceId },
-      viable: true,
-    });
+    actions.push(viableAction({ ...action, agentInstanceId: agent.character.instanceId }));
   }
 
   if (!foundAgent) {
@@ -6522,7 +6229,7 @@ function alternativePermanentEventTargetActions(
         }
       }
       logDetail(`Hazard "${def.name}" playable on ${owner.id as string}'s permanent-event ${targetDef.name}`);
-      out.push({ action: targetAction, viable: true });
+      out.push(viableAction(targetAction));
     }
   }
   return out;

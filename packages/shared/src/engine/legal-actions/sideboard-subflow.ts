@@ -22,6 +22,7 @@ import type {
 } from '../../index.js';
 import { logDetail } from './log.js';
 import { filterSideboardByDef, playerById } from '../reducer-utils.js';
+import { viableAction, passAction } from './evaluated.js';
 
 /**
  * Per-flow configuration for {@link sideboardFetchSubflowActions}. Captures
@@ -78,7 +79,7 @@ export function sideboardFetchSubflowActions(
         // deck sub-flow can be entered with nothing left to fetch — pass must
         // be available to exit it, or the phase deadlocks.
         logDetail(`${cfg.logPrefix}: already fetched a card this turn — must pass to close the sub-flow`);
-        actions.push({ action: { type: 'pass', player: playerId }, viable: true });
+        actions.push(passAction(playerId));
       } else {
         logDetail(`${cfg.logPrefix}: already fetched 1 card to deck — sub-flow auto-exits`);
       }
@@ -88,14 +89,11 @@ export function sideboardFetchSubflowActions(
     const eligible = filterSideboardByDef(state, player.sideboard, cfg.isEligible);
     for (const card of eligible) {
       logDetail(`${cfg.logPrefix}: ${card.name} → play deck (viable)`);
-      actions.push({
-        action: { type: cfg.fetchActionType, player: playerId, sideboardCardInstanceId: card.instanceId },
-        viable: true,
-      });
+      actions.push(viableAction({ type: cfg.fetchActionType, player: playerId, sideboardCardInstanceId: card.instanceId }));
     }
     if (actions.length === 0 && cfg.guardWithPass) {
       logDetail(`${cfg.logPrefix}: no eligible cards to fetch to deck — must pass to close the sub-flow`);
-      actions.push({ action: { type: 'pass', player: playerId }, viable: true });
+      actions.push(passAction(playerId));
     }
     return actions;
   }
@@ -105,10 +103,7 @@ export function sideboardFetchSubflowActions(
     const eligible = filterSideboardByDef(state, player.sideboard, cfg.isEligible);
     for (const card of eligible) {
       logDetail(`${cfg.logPrefix}: ${card.name} → discard pile (viable)`);
-      actions.push({
-        action: { type: cfg.fetchActionType, player: playerId, sideboardCardInstanceId: card.instanceId },
-        viable: true,
-      });
+      actions.push(viableAction({ type: cfg.fetchActionType, player: playerId, sideboardCardInstanceId: card.instanceId }));
     }
   } else if (cfg.guardWithPass) {
     // The sub-flow only closes on pass (the reducer clears the destination
@@ -117,7 +112,7 @@ export function sideboardFetchSubflowActions(
   }
   // Pass available after at least 1 card fetched (this includes the at-cap case)
   if (cfg.fetched >= 1) {
-    actions.push({ action: { type: 'pass', player: playerId }, viable: true });
+    actions.push(passAction(playerId));
   }
   return actions;
 }

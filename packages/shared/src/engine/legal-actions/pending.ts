@@ -27,36 +27,39 @@ import type {
   CardInstanceId,
   CompanyId,
   CardDefinition,
+  CharacterInPlay,
   PlayerState,
   Company,
 } from '../../index.js';
 import { matchesCondition, matchesContext } from '../../effects/condition-matcher.js';
 import { formatSignedNumber } from '../../format-helpers.js';
 import { isCharacterCard, isAllyCard, isFactionCard, isAvatarCharacter, isSiteCard, isResourceEventCard, isItemCard, printedMind } from '../../types/cards.js';
-import { CardStatus, Skill, SiteType, Race, cardStatusToName } from '../../types/common.js';
+import { CardStatus, SiteType, Race, cardStatusToName } from '../../types/common.js';
 import type { CardDefinitionId } from '../../types/common.js';
 import { Phase } from '../../types/state-phases.js';
 import type { PlayOptionEffect, PlayTargetEffect, CardEffect, RingTestTableEffect, RingCategory, Condition } from '../../types/effects.js';
 import { resolveInstanceId } from '../../types/state.js';
-import type { OpponentInfluenceAttempt } from '../../types/pending.js';
-import { characterPossessions, constraintFromCard, scopesMatch } from '../pending.js';
-import { buildBearerContext, resolveDef, collectCharacterEffects, collectCompanyAllyEffects, checkConditionalEffects, resolveCheckModifier, resolveStatModifiers, resolveAutoInfluenceFaction, getEffectiveSkills } from '../effects/index.js';
-import type { ResolverContext } from '../effects/index.js';
-import { buildPlayOptionContext, availableDI, conditionalDISpentOnFollowers, normalUnusedDI, modifyCorruptionCheckGrantActions, autoPassCorruptionCheckGrantActions } from './organization.js';
+import type { OpponentInfluenceAttempt, DiceCheckModifier } from '../../types/pending.js';
+import { characterPossessions, constraintFromCard, scopesMatch, matchingCheckModifiers, sumCheckModifiers } from '../pending.js';
+import type { CheckModifierScope, CheckModifierConstraint } from '../pending.js';
+import { resolveDef, collectCharacterEffects, resolveCheckModifier, getEffectiveSkills, buildBearerContext } from '../effects/index.js';
+
+import { factionInfluenceModifier } from '../faction-influence-modifier.js';
+import { buildPlayOptionContext, availableDI, modifyCorruptionCheckGrantActions, autoPassCorruptionCheckGrantActions } from './organization.js';
 import { playResourcesActions } from './site.js';
 import { logDetail } from './log.js';
 import { canPayCost } from '../cost-evaluator.js';
-import { collectFactionCardEffects, cardName, matchesDefinition, findCharacterCompany, riddlingCompanyBonus, findById, findAttachment, playerById, activePlayerState, getCardEffects, companyById, countCopiesInPlay, defById, findEventMaintenanceEffect, findDuplicationLimitEffect, effectiveGeneralInfluence, generalInfluenceControlLimit, defNamesOf, itemKeywordsOf, itemSubtypesOf, collectGlobalCheckModifier, influenceModificationsNullified, characterHomeSiteRegions, siteRegionTypeOf, deckSearchCancellerFor, buildFactionCheckContext, buildFactionControllerContext, regionTypeCounts, regionAdjacentSwapEligibleSites, isCardNameEffectCanceled, fetchZoneItemInstanceIds, characterHasCannotUntapConstraint, onGuardEventDuplicationBlocked, findCardEffect, hasCardEffect, characterHasRequiredRace } from '../reducer-utils.js';
+import { activeCompany, cardName, matchesDefinition, findCharacterCompany, riddlingCompanyBonus, findById, findAttachment, playerById, activePlayerState, getCardEffects, companyById, countCopiesInPlay, defById, findEventMaintenanceEffect, findDuplicationLimitEffect, effectiveGeneralInfluence, generalInfluenceControlLimit, defNamesOf, itemKeywordsOf, itemSubtypesOf, siteRegionTypeOf, deckSearchCancellerFor, regionAdjacentSwapEligibleSites, isCardNameEffectCanceled, fetchZoneItemInstanceIds, characterHasCannotUntapConstraint, onGuardEventDuplicationBlocked, findCardEffect, hasCardEffect, characterHasRequiredRace, copiesOnCharacter, copiesInCompany } from '../reducer-utils.js';
 import { extraGeneralInfluence } from '../../alignment-rules.js';
 import { isBalrogAvatarDef } from '../../state-utils.js';
 import { effectiveItemCorruptionPoints } from '../../item-corruption.js';
 import { afterAttackPlayTargets, afterAttackCharacterPlayTarget } from '../post-attack-play.js';
 import { findDiscardSubstitutes, substituteCovers } from '../discard-substitute.js';
-import { asViable as viable } from './evaluated.js';
+import { asViable as viable, viableAction, passAction } from './evaluated.js';
 import { influenceOverflowAmount, influenceOverflowStep } from '../influence-overflow.js';
 import { grantedAction } from './granted-action-emit.js';
 import { sitePlayTargetContext, buildInPlayNames } from '../recompute-derived.js';
-import { revealAgentActions } from './movement-hazard.js';
+import { revealAgentActions, findCreatureKeyingMatches, creatureKeyingWhenContext } from './movement-hazard.js';
 import type { RevealAgentAction } from '../../types/actions-movement-hazard.js';
 import { findHuntCandidates } from '../hunt.js';
 import { isSetAsideCard } from '../set-aside.js';
@@ -96,7 +99,7 @@ export function transferReturnedItemActions(
 
   const actions: EvaluatedAction[] = [];
   // Always allow declining ("may be transferred").
-  actions.push({ action: { type: 'transfer-returned-item', player: actor }, viable: true });
+  actions.push(viableAction({ type: 'transfer-returned-item', player: actor }));
 
   const company = owner.companies.find(c => c.id === kind.companyId);
   if (!company) return actions;
@@ -114,10 +117,7 @@ export function transferReturnedItemActions(
         continue;
       }
       logDetail(`transfer-returned-item: offering ${itemName} → ${mateId as string}`);
-      actions.push({
-        action: { type: 'transfer-returned-item', player: actor, itemInstanceId: itemId, targetCharacterId: mateId },
-        viable: true,
-      });
+      actions.push(viableAction({ type: 'transfer-returned-item', player: actor, itemInstanceId: itemId, targetCharacterId: mateId }));
     }
   }
   return actions;
@@ -170,23 +170,18 @@ function onGuardCharTargetEligible(
     }
   }
 
-  const copiesOn = (targetCharId: CardInstanceId): number => {
-    const target = resourcePlayer.characters[targetCharId];
-    if (!target) return 0;
-    return target.hazards.filter(h => defById(state, h.definitionId)?.name === def.name).length;
-  };
-
   const charDupLimit = findDuplicationLimitEffect(def, 'character');
-  if (charDupLimit && copiesOn(charId) >= charDupLimit.max) {
-    logDetail(`On-guard window: "${def.name}" already on ${charLabel} (${copiesOn(charId)}/${charDupLimit.max})`);
+  const copiesOnChar = copiesOnCharacter(state, resourcePlayer.characters[charId], def, 'hazards');
+  if (charDupLimit && copiesOnChar >= charDupLimit.max) {
+    logDetail(`On-guard window: "${def.name}" already on ${charLabel} (${copiesOnChar}/${charDupLimit.max})`);
     return false;
   }
 
   const companyDupLimit = findDuplicationLimitEffect(def, 'company');
   if (companyDupLimit) {
-    const copiesInCompany = company.characters.reduce((sum, cId) => sum + copiesOn(cId), 0);
-    if (copiesInCompany >= companyDupLimit.max) {
-      logDetail(`On-guard window: "${def.name}" already in ${charLabel}'s company (${copiesInCompany}/${companyDupLimit.max})`);
+    const copies = copiesInCompany(state, resourcePlayer, company.characters, def, 'hazards');
+    if (copies >= companyDupLimit.max) {
+      logDetail(`On-guard window: "${def.name}" already in ${charLabel}'s company (${copies}/${companyDupLimit.max})`);
       return false;
     }
   }
@@ -212,7 +207,7 @@ export function onGuardWindowActions(
 ): EvaluatedAction[] {
   if (top.kind.type !== 'on-guard-window') return [];
   if (top.kind.stage === 'awaiting-pass') {
-    return [{ action: { type: 'pass', player: actor }, viable: true }];
+    return [passAction(actor)];
   }
 
   // reveal-window stage: produce reveal-on-guard actions for the
@@ -220,11 +215,11 @@ export function onGuardWindowActions(
   // are revealable in this window. Mirrors the legacy
   // `onGuardRevealAtResourceActions`.
   if (state.activePlayer === null) {
-    return [{ action: { type: 'pass', player: actor }, viable: true }];
+    return [passAction(actor)];
   }
   const activePlayerObj = activePlayerState(state);
   if (!activePlayerObj) {
-    return [{ action: { type: 'pass', player: actor }, viable: true }];
+    return [passAction(actor)];
   }
   const phaseState = state.phaseState as { activeCompanyIndex?: number };
   const activeCompanyIndex = phaseState.activeCompanyIndex ?? 0;
@@ -329,15 +324,12 @@ export function onGuardWindowActions(
         // a Ringwraith, or a character already carrying a copy.
         for (const charId of company.characters) {
           if (!onGuardCharTargetEligible(state, def, playTarget, activePlayerObj, company, charId)) continue;
-          actions.push({
-            action: {
-              type: 'reveal-on-guard',
-              player: actor,
-              cardInstanceId: ogCard.instanceId,
-              targetCharacterId: charId,
-            },
-            viable: true,
-          });
+          actions.push(viableAction({
+            type: 'reveal-on-guard',
+            player: actor,
+            cardInstanceId: ogCard.instanceId,
+            targetCharacterId: charId,
+          }));
         }
       } else if (playTarget?.target === 'site') {
         // Rumor of Wealth (td-58): "any card may be placed on-guard"
@@ -348,31 +340,25 @@ export function onGuardWindowActions(
         const currentSiteDef = company.currentSite ? defById(state, company.currentSite.definitionId) : undefined;
         if (!currentSiteDef || !isSiteCard(currentSiteDef) || !playTarget.filter
           || matchesContext(playTarget.filter, sitePlayTargetContext(state, currentSiteDef))) {
-          actions.push({
-            action: {
-              type: 'reveal-on-guard',
-              player: actor,
-              cardInstanceId: ogCard.instanceId,
-            },
-            viable: true,
-          });
+          actions.push(viableAction({
+            type: 'reveal-on-guard',
+            player: actor,
+            cardInstanceId: ogCard.instanceId,
+          }));
         } else {
           logDetail(`On-guard window: "${def.name}" site play-target does not match company's current site — not revealable`);
         }
       } else {
-        actions.push({
-          action: {
-            type: 'reveal-on-guard',
-            player: actor,
-            cardInstanceId: ogCard.instanceId,
-          },
-          viable: true,
-        });
+        actions.push(viableAction({
+          type: 'reveal-on-guard',
+          player: actor,
+          cardInstanceId: ogCard.instanceId,
+        }));
       }
     }
   }
 
-  actions.push({ action: { type: 'pass', player: actor }, viable: true });
+  actions.push(passAction(actor));
   return actions;
 }
 
@@ -414,10 +400,7 @@ export function opponentInfluenceDefendActions(
 
   const explanation = `${influencerName} influences ${targetName}: ${parts.join(', ')}`;
 
-  const actions: EvaluatedAction[] = [{
-    action: { type: 'opponent-influence-defend', player: actor, explanation },
-    viable: true,
-  }];
+  const actions: EvaluatedAction[] = [viableAction({ type: 'opponent-influence-defend', player: actor, explanation })];
 
   actions.push(...cancelInfluenceActions(state, actor, attempt));
 
@@ -483,15 +466,12 @@ function cancelInfluenceActions(
             generated.add(pairKey);
 
             logDetail(`Cancel-influence: ${charDef.name} can play ${def.name} (targetKind=${attempt.targetKind})`);
-            actions.push({
-              action: {
-                type: 'cancel-influence',
-                player: actor,
-                cardInstanceId: handCard.instanceId,
-                characterId: charId,
-              },
-              viable: true,
-            });
+            actions.push(viableAction({
+              type: 'cancel-influence',
+              player: actor,
+              cardInstanceId: handCard.instanceId,
+              characterId: charId,
+            }));
           }
         }
       }
@@ -517,6 +497,7 @@ export function computeFactionInfluenceRollAction(
   factionInstanceId: CardInstanceId,
   factionDefinitionId: CardDefinitionId,
   influencingCharacterId: CardInstanceId,
+  bonusModifier = 0,
 ): EvaluatedAction['action'] | null {
   const player = playerById(state, playerId);
   if (!player) return null;
@@ -524,11 +505,13 @@ export function computeFactionInfluenceRollAction(
   const def = defById(state, factionDefinitionId);
   if (!def || !isFactionCard(def)) return null;
 
-  const charInPlay = player.characters[influencingCharacterId];
-  // The influencer may be a character or an ally that "influences factions as
-  // if a character" (Radagast's Black Bird wh-114).
-  const influencerAlly = charInPlay ? null : findAttachment(player, 'allies', influencingCharacterId);
-  if (!charInPlay && !influencerAlly) {
+  // The same computation as the declare-time `need` (legal-actions/site.ts)
+  // and the roll itself (reducer-site.ts), so the three never drift.
+  const influence = factionInfluenceModifier(
+    state, player, def, factionInstanceId, influencingCharacterId,
+    activeCompany(state)?.currentSite?.definitionId, bonusModifier,
+  );
+  if (!influence) {
     // The influencer left play before the roll. Offer the resolution anyway —
     // the resolver fails the attempt and discards the faction. Returning no
     // actions would deadlock the game outright: this resolution's chain entry
@@ -546,140 +529,12 @@ export function computeFactionInfluenceRollAction(
     };
   }
 
-  const charDef = defById(state, (charInPlay ?? influencerAlly!.attachment).definitionId);
-  const charName = (isCharacterCard(charDef) || isAllyCard(charDef)) ? charDef.name : '?';
+  // The influencer may be a character or an ally that "influences factions as
+  // if a character" (Radagast's Black Bird wh-114).
+  const influencer = player.characters[influencingCharacterId] ?? findAttachment(player, 'allies', influencingCharacterId)!.attachment;
+  const charName = cardName(state, influencer.definitionId, '?');
   const factionName = def.name;
-
-  // Calculate influence modifier using current state (post-chain effects)
-  let modifier = 0;
-  const parts: string[] = [];
-
-  // Webs of Fear & Treachery (le-150): every card-sourced modification to this
-  // attempt is reduced to zero (see `influenceModificationsNullified`).
-  const nullifyMods = influenceModificationsNullified(state);
-
-  // Red Arrow (tw-312): an `auto-influence-faction` grant on the influencer (or
-  // an item they bear) skips the 2d6 check entirely — mirrors the declare-time
-  // computation (legal-actions/site.ts) and the resolution (reducer-site.ts),
-  // both of which already special-case this.
-  let autoInfluence = false;
-
-  if (charInPlay && charDef && isCharacterCard(charDef)) {
-    const resolverCtx: ResolverContext = {
-      ...buildFactionCheckContext(state, def),
-      bearer: {
-        ...buildBearerContext(charDef),
-        stagePoints: player.stagePoints,
-        homesiteRegions: characterHomeSiteRegions(state, charDef),
-        // Names of items borne by the influencer — including character-
-        // attached permanent events (there is no separate attached-event
-        // zone; see `keyword-replaced.ts`). Mirrors the declare-time `need`
-        // computation (legal-actions/site.ts), so a faction standard keyed to
-        // a named card holder (Returned Exiles td-146: "King under the
-        // Mountain Dwarf (+5)") prices the pending roll identically instead
-        // of drifting from the declared need.
-        itemNames: defNamesOf(state, charInPlay.items),
-      },
-      // Includes `controller.wizard`, which this pending-roll path previously
-      // omitted — the declare-time `need` computation (legal-actions/site.ts)
-      // and the resolution (reducer-site.ts) both carry it, so a
-      // wizard-conditioned faction standard (wh-37/38/40) now prices the
-      // pending roll identically instead of drifting from the declared need.
-      controller: buildFactionControllerContext(state, playerId),
-    };
-
-    const ownEffects = collectCharacterEffects(state, charInPlay, resolverCtx);
-    const charEffects = [...ownEffects];
-    charEffects.push(...collectCompanyAllyEffects(state, charInPlay, resolverCtx));
-
-    charEffects.push(...collectFactionCardEffects(state, def, resolverCtx, factionInstanceId));
-
-    // Under nullification only the influencer's own card text counts
-    // (distinct from `ownEffects`, which is every effect collected for him).
-    const ownCardEffects = charEffects.filter(e => e.sourceInstance === influencingCharacterId);
-
-    const freeDI = nullifyMods
-      ? normalUnusedDI(state, influencingCharacterId, player, ownCardEffects, resolverCtx)
-      : availableDI(state, influencingCharacterId, player);
-    modifier += freeDI;
-    parts.push(nullifyMods ? `normal DI ${freeDI}` : `DI ${freeDI}`);
-
-    const dslModifier = resolveCheckModifier(nullifyMods ? ownCardEffects : charEffects, 'influence');
-    if (dslModifier !== 0) {
-      modifier += dslModifier;
-      parts.push(`check mod ${formatSignedNumber(dslModifier)}`);
-    }
-
-    // `freeDI` already carries the influencer's effective DI, so only the
-    // faction-conditional modifiers borne by the character are added here
-    // (see `checkConditionalEffects`). Under a le-150 nullification every
-    // card-sourced modification is stripped — the influencer's own ones are
-    // already inside `freeDI`.
-    const diEffects = [
-      ...checkConditionalEffects(ownEffects),
-      ...charEffects.slice(ownEffects.length),
-    ];
-    const dslDI = nullifyMods
-      ? 0
-      : resolveStatModifiers(diEffects, 'direct-influence', 0, resolverCtx)
-        - conditionalDISpentOnFollowers(state, influencingCharacterId, player, diEffects, resolverCtx);
-    if (dslDI !== 0) {
-      modifier += dslDI;
-      parts.push(`DI mod ${formatSignedNumber(dslDI)}`);
-    }
-
-    autoInfluence = resolveAutoInfluenceFaction(charEffects, factionName);
-    if (autoInfluence) parts.push('automatic');
-
-    // One-shot check-modifier constraints for influence (e.g. Muster): must match the pending roll
-    for (const constraint of nullifyMods ? [] : state.activeConstraints) {
-      if (constraint.kind.type !== 'check-modifier') continue;
-      if (constraint.kind.check !== 'influence') continue;
-      if (constraint.target.kind !== 'character') continue;
-      if (constraint.target.characterId !== influencingCharacterId) continue;
-      if (constraint.kind.prowessSubstitution) {
-        // Threats (le-244): unused DI is replaced by min(prowess, max).
-        const effectiveProwess = charInPlay.effectiveStats.prowess;
-        const substituted = Math.min(constraint.kind.prowessSubstitution.max, effectiveProwess);
-        modifier += substituted - freeDI - dslDI;
-        parts.push(`prowess ${substituted} replaces DI ${freeDI + dslDI}`);
-        continue;
-      }
-      modifier += constraint.kind.value;
-      parts.push(`constraint ${formatSignedNumber(constraint.kind.value)}`);
-    }
-  } else if (influencerAlly && charDef && isAllyCard(charDef)) {
-    // Ally influencing "as if a character" (Radagast's Black Bird wh-114): its
-    // printed direct influence plus any player-scoped influence bonuses.
-    const allyDI = charDef.directInfluence ?? 0;
-    modifier += allyDI;
-    parts.push(`DI ${allyDI}`);
-
-    for (const constraint of nullifyMods ? [] : state.activeConstraints) {
-      if (constraint.kind.type !== 'check-modifier') continue;
-      if (constraint.kind.check !== 'influence') continue;
-      if (constraint.target.kind !== 'player') continue;
-      if (constraint.target.playerId !== playerId) continue;
-      modifier += constraint.kind.value;
-      parts.push(`player-wide ${formatSignedNumber(constraint.kind.value)}`);
-    }
-  }
-
-  // Game-wide ongoing influence modifier from a bare in-play event owned by
-  // either player (Times Are Evil td-76: "All … influence attempts are modified
-  // by -3"). Applies to every influence attempt regardless of the influencer.
-  // The context carries the faction being influenced so a game-wide modifier
-  // can be race-gated (Lord of the Carrock as-14). Webs of Fear & Treachery
-  // (le-150) nullifies every card-sourced modification, so the gate wins.
-  const globalInfluenceMod = nullifyMods
-    ? 0
-    : collectGlobalCheckModifier(state, 'influence', buildFactionCheckContext(state, def));
-  if (globalInfluenceMod !== 0) {
-    modifier += globalInfluenceMod;
-    parts.push(`game-wide ${formatSignedNumber(globalInfluenceMod)}`);
-  }
-  if (nullifyMods) parts.push('all other modifications nullified');
-
+  const { modifier, parts, autoInfluence } = influence;
   const influenceNumber = def.influenceNumber;
   const need = autoInfluence ? 0 : influenceNumber - modifier;
   const modStr = parts.length > 0 ? ` (${parts.join(', ')})` : '';
@@ -709,10 +564,10 @@ export function factionInfluenceRollActions(
   top: PendingResolution,
 ): EvaluatedAction[] {
   if (top.kind.type !== 'faction-influence-roll') return [];
-  const { factionInstanceId, factionDefinitionId, influencingCharacterId } = top.kind;
-  const action = computeFactionInfluenceRollAction(state, playerId, factionInstanceId, factionDefinitionId, influencingCharacterId);
+  const { factionInstanceId, factionDefinitionId, influencingCharacterId, bonusModifier } = top.kind;
+  const action = computeFactionInfluenceRollAction(state, playerId, factionInstanceId, factionDefinitionId, influencingCharacterId, bonusModifier);
   if (!action) return [];
-  return [{ action, viable: true }];
+  return [viableAction(action)];
 }
 
 /**
@@ -746,15 +601,50 @@ export function factionInfluenceRollPreview(state: GameState): EvaluatedAction |
     entry.card.instanceId,
     entry.card.definitionId,
     entry.payload.influencingCharacterId,
+    entry.payload.bonusModifier,
   );
   if (!action) return null;
   return { action, viable: false };
 }
 
 /**
- * Compute the single `resolve-dice-check` action for a queued generic
- * `dice-check` resolution (P08). Sums the kind's modifiers for the UI
- * breakdown (same computation the resolver does) and emits one roll action.
+ * Sum a `dice-check`'s {@link DiceCheckModifier}s against the current state.
+ * Shared by the roll emitter ({@link diceCheckActions}) and the resolver
+ * (`applyDiceCheckResolution`), so the `need` shown can never drift from the
+ * roll actually made. A character term whose character has left play adds 0.
+ */
+export function diceCheckModifierTotal(state: GameState, modifiers: readonly DiceCheckModifier[]): number {
+  let mod = 0;
+  for (const m of modifiers) {
+    if (m.kind === 'constant') {
+      mod += m.value;
+    } else if (m.kind === 'unused-gi') {
+      // Rules 1.55/1.56 (CoE 1.12.R1 / 1.12.B1): a Ringwraith or Balrog player's
+      // unused general influence for this kind of check — Muster Disperses
+      // tw-67, Call of Home — includes their flat +5 that "cannot be used to
+      // control characters ... added on top of available general influence".
+      const p = playerById(state, m.player);
+      if (p) mod += effectiveGeneralInfluence(state, m.player) - p.generalInfluenceUsed + extraGeneralInfluence(p.alignment);
+    } else if (m.kind === 'check-modifier-constraints') {
+      mod += sumCheckModifiers(matchingCheckModifiers(state, m.check, { characterId: m.character }));
+    } else {
+      const owner = state.players.find(p => !!p.characters[m.character]);
+      if (!owner) continue;
+      const charDef = defById(state, owner.characters[m.character].definitionId);
+      if (m.kind === 'unused-di') mod += availableDI(state, m.character, owner, m.against);
+      else if (m.kind === 'character-mind') mod += printedMind(charDef);
+      else if (isCharacterCard(charDef) && matchesCondition(m.when, { bearer: buildBearerContext(charDef) })) mod += m.value;
+    }
+  }
+  return mod;
+}
+
+/**
+ * Compute the roll action for a queued generic `dice-check` resolution (P08):
+ * `resolve-dice-check`, or the kind's legacy `rollAction` (`flattery-attempt`
+ * / `seized-by-terror-roll` / `burglary-attempt`) carrying the 2d6 `need`.
+ * A `reactiveWindow` check also offers the reactive short-event plays on its
+ * target character (Fast Asleep td-115) — the corruption-check window.
  */
 export function diceCheckActions(
   state: GameState,
@@ -764,46 +654,75 @@ export function diceCheckActions(
   if (top.kind.type !== 'dice-check') return [];
   const kind = top.kind;
 
-  let mod = 0;
-  for (const m of kind.modifiers) {
-    if (m.kind === 'constant') {
-      mod += m.value;
-    } else {
-      // Must match the resolver (applyDiceCheckResolution): a Ringwraith or
-      // Balrog player's unused GI includes their flat +5 (CoE 1.12.R1/B1).
-      const p = playerById(state, m.player);
-      if (p) mod += effectiveGeneralInfluence(state, m.player) - p.generalInfluenceUsed + extraGeneralInfluence(p.alignment);
-    }
-  }
+  const mod = diceCheckModifierTotal(state, kind.modifiers);
   const cmp = kind.comparison === 'gt' ? '>' : '>=';
   const need = kind.threshold - mod;
   const modText = mod ? ` ${mod >= 0 ? '+' : ''}${mod}` : '';
 
   logDetail(`Pending dice-check "${kind.label}": need 2d6 ${cmp} ${need} (threshold ${kind.threshold}, modifiers${modText || ' 0'})`);
 
-  return [{
-    action: {
-      type: 'resolve-dice-check' as const,
-      player: playerId,
-      explanation: `${kind.label}: roll${modText} must be ${cmp} ${kind.threshold} (need roll ${cmp} ${need})`,
-    },
-    viable: true,
-  }];
+  const explanation = `${kind.label}: roll${modText} must be ${cmp} ${kind.threshold} (need roll ${cmp} ${need})`;
+  if (!kind.rollAction) return [viableAction({ type: 'resolve-dice-check', player: playerId, explanation })];
+
+  const characterId = kind.targetCharacterId!;
+  // An absent target is still offered the roll action — the resolver fizzles
+  // it (no roll) and resumes the chain; no actions would deadlock the game.
+  const absent = kind.requireTargetPresent && !state.players.some(p => !!p.characters[characterId]);
+  const rollNeed = absent ? (kind.rollAction === 'seized-by-terror-roll' ? 0 : 13) : kind.comparison === 'gt' ? need + 1 : need;
+  const text = absent ? `${kind.label}: the character is no longer in play — no effect` : explanation;
+  const roll = viableAction(kind.rollAction === 'seized-by-terror-roll'
+    ? { type: 'seized-by-terror-roll', player: playerId, targetCharacterId: characterId, need: rollNeed, explanation: text }
+    : { type: kind.rollAction, player: playerId, characterInstanceId: characterId, need: rollNeed, explanation: text });
+  const charInPlay = kind.reactiveWindow && !absent ? playerById(state, playerId)?.characters[characterId] : undefined;
+  return [roll, ...(charInPlay ? reactiveCorruptionCheckPlays(state, playerId, charInPlay) : [])];
+}
+
+/** A queued riddling attempt — a 2d6 roll that must exceed `threshold`. */
+type AttemptKind = Extract<PendingResolution['kind'], { type: 'riddling-attempt' }>;
+
+/**
+ * The bonus added to the 2d6 roll of a riddling attempt (Riddling Talk
+ * td-148) by the character `characterInstanceId`, with a human-readable
+ * breakdown: `sageBonus` per Sage and `hobbitBonus` per Hobbit in his
+ * company, plus the one-shot `check-modifier` constraints keyed to
+ * `riddling` and targeting the character (Wit td-168), returned as
+ * `checkModifiers` so the resolver can consume them. Shared by the roll
+ * emitter ({@link attemptRollActions}) and the resolver in
+ * `pending-reducers.ts`, so the `need` shown can never drift from the roll.
+ */
+export function attemptBonus(
+  state: GameState,
+  player: PlayerState,
+  kind: AttemptKind,
+): { bonus: number; breakdown: string; checkModifiers: readonly CheckModifierConstraint[] } {
+  const checkModifiers = matchingCheckModifiers(state, 'riddling', { characterId: kind.characterInstanceId });
+  const checkModifierBonus = sumCheckModifiers(checkModifiers);
+  const { sages, hobbits, bonus } = riddlingCompanyBonus(state, player, kind.characterInstanceId, kind.sageBonus, kind.hobbitBonus);
+  return {
+    bonus: bonus + checkModifierBonus,
+    breakdown: `${sages} sage(s) x${kind.sageBonus} + ${hobbits} hobbit(s) x${kind.hobbitBonus} + check-modifier ${checkModifierBonus}`,
+    checkModifiers,
+  };
 }
 
 /**
- * Compute the single flattery-attempt action for a queued `flattery-attempt`
- * resolution. The defending player rolls 2d6; total = roll + unused DI
- * (+ diplomatBonus if the character has the diplomat skill). Success if
- * total > threshold (the roll threshold varies by creature race).
+ * Compute the single roll action for a queued `riddling-attempt`
+ * resolution: the player rolls 2d6 plus {@link attemptBonus} and succeeds if
+ * the total exceeds the (creature-race) threshold. Also offers the reactive
+ * short-event plays legal while the roll awaits resolution (Wit td-168:
+ * "Modify one riddling roll by +3"), gated by each card's own `when` — the
+ * same window corruption checks use.
  */
-export function flateryAttemptRollActions(
+export function attemptRollActions(
   state: GameState,
   playerId: PlayerId,
   top: PendingResolution,
 ): EvaluatedAction[] {
-  if (top.kind.type !== 'flattery-attempt') return [];
-  const { characterInstanceId, creatureRace, threshold, diplomatBonus } = top.kind;
+  const kind = top.kind;
+  if (kind.type !== 'riddling-attempt') return [];
+  const { characterInstanceId, threshold } = kind;
+  const label = 'Riddling';
+  const vs = ` vs ${kind.creatureRace}`;
 
   const player = playerById(state, playerId);
   if (!player) return [];
@@ -811,214 +730,40 @@ export function flateryAttemptRollActions(
   const charInPlay = player.characters[characterInstanceId];
   if (!charInPlay) {
     // The character left play (e.g. eliminated by a chain response) before
-    // the roll. Offer the resolution anyway — the resolver fails the attempt
-    // and resumes the chain. Returning no actions would deadlock the game:
-    // the chain is in 'resolving' mode and offers no actions of its own
-    // (same failure mode as the faction-influence-roll emitter above).
-    logDetail(`Pending flattery-attempt vs "${creatureRace}": character no longer in play — the attempt fails automatically`);
-    return [{
-      action: {
-        type: 'flattery-attempt' as const,
-        player: playerId,
-        characterInstanceId,
-        // No 2d6 total can reach this: the attempt cannot be made at all.
-        need: 13,
-        explanation: `Flattery vs ${creatureRace}: the attempting character is no longer in play — the attempt fails`,
-      },
-      viable: true,
-    }];
-  }
-
-  const charDef = defById(state, charInPlay.definitionId);
-  const charName = isCharacterCard(charDef) ? charDef.name : '?';
-  const isDiplomat = isCharacterCard(charDef) && charDef.skills.includes(Skill.Diplomat);
-  const bonus = isDiplomat ? diplomatBonus : 0;
-  const unusedDI = availableDI(state, characterInstanceId, player);
-  const totalModifier = unusedDI + bonus;
-
-  // Success requires: roll + unusedDI + bonus > threshold, i.e. roll > threshold - totalModifier
-  // need = threshold - totalModifier + 1 (roll >= need means success)
-  const need = threshold - totalModifier + 1;
-
-  const parts: string[] = [`threshold ${threshold}`, `unused DI ${unusedDI}`];
-  if (isDiplomat) parts.push(`+${diplomatBonus} diplomat`);
-  parts.push(`→ need roll >= ${need}`);
-
-  logDetail(`Pending flattery-attempt by ${charName} vs "${creatureRace}": ${parts.join(', ')}`);
-
-  return [{
-    action: {
-      type: 'flattery-attempt' as const,
+    // the roll. Offer the resolution anyway — the resolver fails the attempt.
+    // Returning no actions would deadlock the game: the chain is in
+    // 'resolving' mode (or the pending queue is blocked) and offers no
+    // actions of its own (same failure mode as the faction-influence-roll
+    // emitter above).
+    logDetail(`Pending ${kind.type}${vs}: character no longer in play — the attempt fails automatically`);
+    return [viableAction({
+      type: kind.type,
       player: playerId,
       characterInstanceId,
-      need,
-      explanation: `${charName} flattery vs ${creatureRace}: ${parts.join(', ')}`,
-    },
-    viable: true,
-  }];
-}
-
-/**
- * Compute the single riddling-attempt action for a queued `riddling-attempt`
- * resolution. The defending player rolls 2d6; total = roll + sageBonus per
- * Sage in the company + hobbitBonus per Hobbit in the company. Success if
- * total > threshold (the roll threshold varies by creature race).
- */
-export function riddlingAttemptRollActions(
-  state: GameState,
-  playerId: PlayerId,
-  top: PendingResolution,
-): EvaluatedAction[] {
-  if (top.kind.type !== 'riddling-attempt') return [];
-  const { characterInstanceId, creatureRace, threshold, sageBonus, hobbitBonus } = top.kind;
-
-  const player = playerById(state, playerId);
-  if (!player) return [];
-
-  const charInPlay = player.characters[characterInstanceId];
-  if (!charInPlay) {
-    // Character gone before the roll — offer a failing resolution instead of
-    // no actions, which would deadlock the resolving chain (see the
-    // flattery-attempt emitter above).
-    logDetail(`Pending riddling-attempt vs "${creatureRace}": character no longer in play — the attempt fails automatically`);
-    return [{
-      action: {
-        type: 'riddling-attempt' as const,
-        player: playerId,
-        characterInstanceId,
-        // No 2d6 total can reach this: the attempt cannot be made at all.
-        need: 13,
-        explanation: `Riddling vs ${creatureRace}: the attempting character is no longer in play — the attempt fails`,
-      },
-      viable: true,
-    }];
+      // No 2d6 total can reach this: the attempt cannot be made at all.
+      need: 13,
+      explanation: `${label}${vs}: the attempting character is no longer in play — the attempt fails`,
+    })];
   }
 
   const charDef = defById(state, charInPlay.definitionId);
   const charName = isCharacterCard(charDef) ? charDef.name : '?';
+  const { bonus, breakdown } = attemptBonus(state, player, kind);
 
-  const { sages, hobbits, bonus } = riddlingCompanyBonus(state, player, characterInstanceId, sageBonus, hobbitBonus);
-
-  // One-shot `check-modifier` constraints keyed to `riddling` and targeting
-  // this character (Wit td-168: "Modify one riddling roll by +3") add to the
-  // bonus shown here; `applyRiddlingAttemptResolution` reads and consumes the
-  // same constraints when the roll actually resolves.
-  let checkModifierBonus = 0;
-  for (const constraint of state.activeConstraints) {
-    if (constraint.kind.type === 'check-modifier'
-        && constraint.kind.check === 'riddling'
-        && constraint.target.kind === 'character'
-        && constraint.target.characterId === characterInstanceId) {
-      checkModifierBonus += constraint.kind.value;
-    }
-  }
-  const totalBonus = bonus + checkModifierBonus;
-
-  // Success requires: roll + bonus > threshold, i.e. roll > threshold - bonus
-  const need = threshold - totalBonus + 1;
-
-  logDetail(`Pending riddling-attempt by ${charName} vs "${creatureRace}": threshold ${threshold}, ${sages} sage(s) x${sageBonus} + ${hobbits} hobbit(s) x${hobbitBonus} + check-modifier ${checkModifierBonus} = +${totalBonus} → need roll >= ${need}`);
-
-  // Reactive short-event plays (e.g. Wit) are legal while this roll is
-  // awaiting resolution — shared with the corruption-check window, gated by
-  // each card's own `when` condition (Wit: `pending.riddlingAttemptTargetsMe`).
-  const reactivePlays = reactiveCorruptionCheckPlays(state, playerId, charInPlay);
-
-  return [{
-    action: {
-      type: 'riddling-attempt' as const,
-      player: playerId,
-      characterInstanceId,
-      need,
-      explanation: `${charName} riddling vs ${creatureRace}: threshold ${threshold}, bonus +${totalBonus} → need roll >= ${need}`,
-    },
-    viable: true,
-  }, ...reactivePlays];
-}
-
-/**
- * Compute the single burglary-attempt action for a queued `burglary-attempt`
- * resolution (Burglary, td-103). The player rolls 2d6; total = roll +
- * `scoutBonus` if the character has the Scout skill + `hobbitBonus` if he is
- * a Hobbit. Success if total > threshold.
- */
-export function burglaryAttemptRollActions(
-  state: GameState,
-  playerId: PlayerId,
-  top: PendingResolution,
-): EvaluatedAction[] {
-  if (top.kind.type !== 'burglary-attempt') return [];
-  const { characterInstanceId, threshold, scoutBonus, hobbitBonus } = top.kind;
-
-  const player = playerById(state, playerId);
-  if (!player) return [];
-
-  const charInPlay = player.characters[characterInstanceId];
-  if (!charInPlay) {
-    // Character gone before the roll — offer a failing resolution instead of
-    // no actions, which would deadlock the pending queue (see the
-    // flattery-attempt emitter above).
-    logDetail(`Pending burglary-attempt: character no longer in play — the attempt fails automatically`);
-    return [{
-      action: {
-        type: 'burglary-attempt' as const,
-        player: playerId,
-        characterInstanceId,
-        // No 2d6 total can reach this: the attempt cannot be made at all.
-        need: 13,
-        explanation: `Burglary: the attempting character is no longer in play — the attempt fails`,
-      },
-      viable: true,
-    }];
-  }
-
-  const charDef = defById(state, charInPlay.definitionId);
-  const charName = isCharacterCard(charDef) ? charDef.name : '?';
-  const isScout = isCharacterCard(charDef) && charDef.skills.includes(Skill.Scout);
-  const isHobbit = isCharacterCard(charDef) && charDef.race === Race.Hobbit;
-  const checkModifierBonus = burglaryCheckModifierBonus(state, characterInstanceId);
-  const bonus = (isScout ? scoutBonus : 0) + (isHobbit ? hobbitBonus : 0) + checkModifierBonus;
-
-  // Success requires: roll + bonus > threshold, i.e. roll > threshold - bonus
+  // Success requires: roll + bonus > threshold, i.e. roll >= threshold - bonus + 1
   const need = threshold - bonus + 1;
 
-  logDetail(`Pending burglary-attempt by ${charName}: threshold ${threshold}${isScout ? `, +${scoutBonus} scout` : ''}${isHobbit ? `, +${hobbitBonus} hobbit` : ''}, check-modifier ${checkModifierBonus} → need roll >= ${need}`);
+  logDetail(`Pending ${kind.type} by ${charName}${vs}: threshold ${threshold}, ${breakdown} = +${bonus} → need roll >= ${need}`);
 
-  // Reactive short-event plays (Fast Asleep td-115: "+3 to one burglary
-  // attempt") are legal while this roll is awaiting resolution, gated by
-  // each card's own `when` (`pending.burglaryAttemptTargetsMe`) — the same
-  // window Wit uses for riddling rolls.
   const reactivePlays = reactiveCorruptionCheckPlays(state, playerId, charInPlay);
 
-  return [{
-    action: {
-      type: 'burglary-attempt' as const,
-      player: playerId,
-      characterInstanceId,
-      need,
-      explanation: `${charName} burglary: threshold ${threshold}, bonus +${bonus} → need roll >= ${need}`,
-    },
-    viable: true,
-  }, ...reactivePlays];
-}
-
-/**
- * Sum the one-shot `check-modifier` constraints keyed to `burglary` and
- * targeting the given character (Fast Asleep td-115: "+3 to one burglary
- * attempt"). Shared by the roll emitter and
- * `applyBurglaryAttemptResolution`, which consumes them.
- */
-export function burglaryCheckModifierBonus(state: GameState, characterInstanceId: CardInstanceId): number {
-  let total = 0;
-  for (const constraint of state.activeConstraints) {
-    if (constraint.kind.type === 'check-modifier'
-        && constraint.kind.check === 'burglary'
-        && constraint.target.kind === 'character'
-        && constraint.target.characterId === characterInstanceId) {
-      total += constraint.kind.value;
-    }
-  }
-  return total;
+  return [viableAction({
+    type: kind.type,
+    player: playerId,
+    characterInstanceId,
+    need,
+    explanation: `${charName} ${label.toLowerCase()}${vs}: threshold ${threshold}, bonus +${bonus} → need roll >= ${need}`,
+  }), ...reactivePlays];
 }
 
 /**
@@ -1042,15 +787,12 @@ export function riddlingGuessActions(
     }
   }
 
-  return Array.from(names).sort().map(guessedCardName => ({
-    action: {
-      type: 'riddling-guess' as const,
-      player: playerId,
-      guessedCardName,
-      explanation: `Name "${guessedCardName}"`,
-    },
-    viable: true,
-  }));
+  return Array.from(names).sort().map(guessedCardName => (viableAction({
+    type: 'riddling-guess',
+    player: playerId,
+    guessedCardName,
+    explanation: `Name "${guessedCardName}"`,
+  })));
 }
 
 /**
@@ -1083,15 +825,12 @@ export function swapNewSiteChoiceActions(
   const eligible = regionAdjacentSwapEligibleSites(state, hazardPlayer.siteDeck, destDef);
   return eligible.map(inst => {
     const siteDef = defById(state, inst.definitionId);
-    return {
-      action: {
-        type: 'swap-new-site-choice' as const,
-        player: playerId,
-        replacementSiteInstanceId: inst.instanceId,
-        explanation: `Replace "${destDef.name}" with "${siteDef?.name ?? '?'}"`,
-      },
-      viable: true,
-    };
+    return viableAction({
+      type: 'swap-new-site-choice',
+      player: playerId,
+      replacementSiteInstanceId: inst.instanceId,
+      explanation: `Replace "${destDef.name}" with "${siteDef?.name ?? '?'}"`,
+    });
   });
 }
 
@@ -1133,17 +872,14 @@ export function goodwillAttemptRollActions(
         const itemDef = defById(state, item.definitionId);
         if (!itemDef || !isItemCard(itemDef) || itemDef.subtype !== itemSubtype) continue;
         logDetail(`Pending goodwill-attempt by ${charName}: offering to discard "${itemDef.name}" (${itemSubtype}) — ${explanation}`);
-        actions.push({
-          action: {
-            type: 'goodwill-attempt' as const,
-            player: playerId,
-            characterInstanceId,
-            itemInstanceId: item.instanceId,
-            need,
-            explanation: `${explanation} (discard ${itemDef.name})`,
-          },
-          viable: true,
-        });
+        actions.push(viableAction({
+          type: 'goodwill-attempt',
+          player: playerId,
+          characterInstanceId,
+          itemInstanceId: item.instanceId,
+          need,
+          explanation: `${explanation} (discard ${itemDef.name})`,
+        }));
       }
     }
     if (actions.length > 0) return actions;
@@ -1153,76 +889,16 @@ export function goodwillAttemptRollActions(
   // rank remains to discard as the cost. Offer a cost-less fizzle resolution
   // (no `itemInstanceId`) — the resolver drops the attempt and dequeues.
   // Returning no actions would deadlock the pending queue outright (see the
-  // flattery-attempt emitter above).
+  // riddling/burglary attempt emitter above).
   logDetail(`Pending goodwill-attempt: no character/company/${itemSubtype} item available — the attempt fizzles`);
-  return [{
-    action: {
-      type: 'goodwill-attempt' as const,
-      player: playerId,
-      characterInstanceId,
-      // No 2d6 total can reach this: the attempt cannot be made at all.
-      need: 13,
-      explanation: `Goodwill attempt: no diplomat or ${itemSubtype} item available — the attempt fails`,
-    },
-    viable: true,
-  }];
-}
-
-/**
- * Compute the single seized-by-terror-roll action that resolves a queued
- * `seized-by-terror-roll` resolution. The character's player rolls 2d6;
- * if roll + character mind < threshold (12), the character splits off into
- * a new company that returns to the original company's site of origin.
- */
-export function seizedByTerrorRollActions(
-  state: GameState,
-  playerId: PlayerId,
-  top: PendingResolution,
-): EvaluatedAction[] {
-  if (top.kind.type !== 'seized-by-terror-roll') return [];
-  const { targetCharacterId, hazardDefinitionId, threshold } = top.kind;
-
-  const player = playerById(state, playerId);
-  if (!player) return [];
-
-  const charInPlay = player.characters[targetCharacterId];
-  if (!charInPlay) {
-    // The target left play before the roll — nothing to seize. Offer a
-    // fizzle resolution instead of no actions, which would deadlock the
-    // resolving chain (see the flattery-attempt emitter above).
-    const goneHazardName = defById(state, hazardDefinitionId)?.name ?? '?';
-    logDetail(`Pending seized-by-terror-roll (${goneHazardName}): target character no longer in play — no effect`);
-    return [{
-      action: {
-        type: 'seized-by-terror-roll' as const,
-        player: playerId,
-        targetCharacterId,
-        need: 0,
-        explanation: `${goneHazardName}: the target character is no longer in play — no effect`,
-      },
-      viable: true,
-    }];
-  }
-
-  const charDef = defById(state, charInPlay.definitionId);
-  const charName = isCharacterCard(charDef) ? charDef.name : '?';
-  const hazardDef = defById(state, hazardDefinitionId);
-  const hazardName = hazardDef?.name ?? '?';
-
-  const mind = printedMind(charDef);
-  const need = threshold - mind;
-  logDetail(`Pending seized-by-terror-roll for ${charName} (${hazardName}): need 2d6 >= ${need} (threshold ${threshold}, mind ${mind})`);
-
-  return [{
-    action: {
-      type: 'seized-by-terror-roll' as const,
-      player: playerId,
-      targetCharacterId,
-      need,
-      explanation: `${charName} resists ${hazardName}: need roll >= ${need} (threshold ${threshold}, mind ${mind})`,
-    },
-    viable: true,
-  }];
+  return [viableAction({
+    type: 'goodwill-attempt',
+    player: playerId,
+    characterInstanceId,
+    // No 2d6 total can reach this: the attempt cannot be made at all.
+    need: 13,
+    explanation: `Goodwill attempt: no diplomat or ${itemSubtype} item available — the attempt fails`,
+  })];
 }
 
 /**
@@ -1250,19 +926,16 @@ export function companyTapRollActions(
     // The next roller left play (e.g. eliminated by an earlier resolution of
     // the same hazard chain). Offer a skip resolution instead of no actions,
     // which would deadlock the resolving chain with the rest of the list
-    // still queued (see the flattery-attempt emitter above).
+    // still queued (see the riddling/burglary attempt emitter above).
     const goneHazardName = defById(state, top.kind.hazardDefinitionId)?.name ?? '?';
     logDetail(`Pending company-tap-roll (${goneHazardName}): character no longer in play — skipping their roll`);
-    return [{
-      action: {
-        type: 'company-tap-roll' as const,
-        player: playerId,
-        targetCharacterId: next.characterId,
-        modifier: next.modifier,
-        explanation: `${goneHazardName}: the character is no longer in play — their roll is skipped`,
-      },
-      viable: true,
-    }];
+    return [viableAction({
+      type: 'company-tap-roll',
+      player: playerId,
+      targetCharacterId: next.characterId,
+      modifier: next.modifier,
+      explanation: `${goneHazardName}: the character is no longer in play — their roll is skipped`,
+    })];
   }
 
   const charDef = defById(state, charInPlay.definitionId);
@@ -1276,16 +949,13 @@ export function companyTapRollActions(
   const modifierText = next.modifier !== 0 ? ` ${formatSignedNumber(next.modifier)}` : '';
   logDetail(`Pending company-tap-roll for ${charName} (${hazardName}): taps if 2d6${modifierText} > mind ${mind}`);
 
-  return [{
-    action: {
-      type: 'company-tap-roll' as const,
-      player: playerId,
-      targetCharacterId: next.characterId,
-      modifier: next.modifier,
-      explanation: `${charName} vs ${hazardName}: taps if roll${modifierText} > mind ${mind}`,
-    },
-    viable: true,
-  }];
+  return [viableAction({
+    type: 'company-tap-roll',
+    player: playerId,
+    targetCharacterId: next.characterId,
+    modifier: next.modifier,
+    explanation: `${charName} vs ${hazardName}: taps if roll${modifierText} > mind ${mind}`,
+  })];
 }
 
 /**
@@ -1312,7 +982,7 @@ export function opposedRollActions(
     // pass so the stale resolution can be dismissed; returning no action at
     // all would deadlock the game on the unresolvable resolution.
     logDetail(`Pending opposed-roll: roller ${rolling as string} is no longer in play — offering pass to abandon the contest`);
-    return [{ action: { type: 'pass', player: playerId }, viable: true }];
+    return [passAction(playerId)];
   }
 
   const sourceName = defById(state, kind.sourceDefinitionId)?.name ?? '?';
@@ -1326,10 +996,7 @@ export function opposedRollActions(
 
   logDetail(`Pending opposed-roll (${sourceName}): ${rollerName} rolls 2d6 + ${kind.addStat} ${stat}`);
 
-  return [{
-    action: { type: 'opposed-roll' as const, player: playerId, characterId: rolling, explanation },
-    viable: true,
-  }];
+  return [viableAction({ type: 'opposed-roll', player: playerId, characterId: rolling, explanation })];
 }
 
 /**
@@ -1402,32 +1069,26 @@ export function goldRingTestActions(
       const categories = table ? eligibleRingCategories(table.table, rollTotal) : [];
       const categoryNote = categories.length > 0 ? categories.join(', ') : 'nothing';
       logDetail(`  total ${rollTotal} → ${categoryNote}`);
-      return {
-        action: {
-          type: 'choose-gold-ring-test-roll' as const,
-          player: playerId,
-          goldRingInstanceId,
-          rollTotal,
-          explanation: `${ringName} tests as ${categoryNote} on a ${rollTotal}`,
-        },
-        viable: true,
-      };
+      return viableAction({
+        type: 'choose-gold-ring-test-roll',
+        player: playerId,
+        goldRingInstanceId,
+        rollTotal,
+        explanation: `${ringName} tests as ${categoryNote} on a ${rollTotal}`,
+      });
     });
   }
 
   const rollNote = rollCount > 1 ? ` (roll ${rolledTotals.length + 1} of ${rollCount})` : '';
   logDetail(`Pending gold-ring-test for ${ringName}: roll 2d6 ${formatSignedNumber(rollModifier)}${rollNote}`);
 
-  return [{
-    action: {
-      type: 'gold-ring-test-roll' as const,
-      player: playerId,
-      goldRingInstanceId,
-      rollModifier,
-      explanation: `Gold-ring auto-test for ${ringName}: 2d6 ${formatSignedNumber(rollModifier)}${rollNote}`,
-    },
-    viable: true,
-  }];
+  return [viableAction({
+    type: 'gold-ring-test-roll',
+    player: playerId,
+    goldRingInstanceId,
+    rollModifier,
+    explanation: `Gold-ring auto-test for ${ringName}: 2d6 ${formatSignedNumber(rollModifier)}${rollNote}`,
+  })];
 }
 
 /**
@@ -1461,15 +1122,12 @@ export function wizardSearchOnStoreActions(
   for (const defId of deckWizardDefIds) {
     const def = state.cardPool[defId as CardDefinitionId];
     logDetail(`Wizard-search: found ${def?.name ?? defId} in play deck`);
-    actions.push({
-      action: {
-        type: 'play-wizard-from-search' as const,
-        player: playerId,
-        wizardDefinitionId: defId as import('../../index.js').CardDefinitionId,
-        source: 'play-deck' as const,
-      },
-      viable: true,
-    });
+    actions.push(viableAction({
+      type: 'play-wizard-from-search',
+      player: playerId,
+      wizardDefinitionId: defId as import('../../index.js').CardDefinitionId,
+      source: 'play-deck' as const,
+    }));
   }
 
   // Gather wizard instances from the discard pile
@@ -1477,23 +1135,17 @@ export function wizardSearchOnStoreActions(
     const def = defById(state, card.definitionId);
     if (def && isCharacterCard(def) && isAvatarCharacter(def)) {
       logDetail(`Wizard-search: found ${def.name} in discard pile`);
-      actions.push({
-        action: {
-          type: 'play-wizard-from-search' as const,
-          player: playerId,
-          wizardDefinitionId: card.definitionId,
-          source: 'discard-pile' as const,
-        },
-        viable: true,
-      });
+      actions.push(viableAction({
+        type: 'play-wizard-from-search',
+        player: playerId,
+        wizardDefinitionId: card.definitionId,
+        source: 'discard-pile' as const,
+      }));
     }
   }
 
   // Always emit skip option
-  actions.push({
-    action: { type: 'skip-wizard-search' as const, player: playerId },
-    viable: true,
-  });
+  actions.push(viableAction({ type: 'skip-wizard-search', player: playerId }));
 
   return actions;
 }
@@ -1531,6 +1183,38 @@ export function corruptionCheckActions(
     actions.push(...corruptionCheckEntryActions(state, playerId, entry, entry.id === top.id));
   }
   return actions;
+}
+
+/**
+ * The {@link CheckModifierScope} of a corruption check by `characterId`:
+ * character-targeted constraints on him, company-targeted ones on his
+ * company and player-targeted ones on his controller. A constraint's `when`
+ * is evaluated against `{ target: { cardType, race, name, siteType } }` —
+ * the checking character and his company's current site type — so Ren the
+ * Ringwraith (le-56) can narrow a company-wide bonus to minions and Nenya
+ * (tw-291) a player-wide auto-pass to characters not in a Shadow- or
+ * Dark-hold. Company-targeted constraints are never consumed by the check;
+ * callers consuming one-shot modifiers drop `companyId` from the scope.
+ */
+export function corruptionCheckModifierScope(
+  state: GameState,
+  player: PlayerState,
+  characterId: CardInstanceId,
+): CheckModifierScope {
+  const char = player.characters[characterId];
+  const charDef = char ? defById(state, char.definitionId) : undefined;
+  const company = findCharacterCompany(player.companies, characterId);
+  const siteDef = company?.currentSite ? defById(state, company.currentSite.definitionId) : undefined;
+  const target = {
+    ...(isCharacterCard(charDef) ? { cardType: charDef.cardType, race: charDef.race, name: charDef.name } : {}),
+    siteType: (siteDef as { siteType?: string } | undefined)?.siteType,
+  };
+  return {
+    characterId,
+    companyId: isCharacterCard(charDef) ? company?.id : undefined,
+    playerId: player.id,
+    ctx: { target },
+  };
 }
 
 /**
@@ -1582,72 +1266,15 @@ function corruptionCheckEntryActions(
   // The producing effect's own modifier (e.g. Barrow-wight's -2)
   let totalModifier = modifier;
 
-  // Add one-shot `check-modifier` constraints targeting this character and
-  // keyed to corruption checks (e.g. Halfling Strength +4).
-  for (const constraint of state.activeConstraints) {
-    if (constraint.kind.type !== 'check-modifier') continue;
-    if (constraint.kind.check !== 'corruption') continue;
-    if (constraint.target.kind !== 'character') continue;
-    if (constraint.target.characterId !== characterId) continue;
+  // Corruption `check-modifier` constraints on this check (see
+  // `corruptionCheckModifierScope`): one-shot ones on the character (Halfling
+  // Strength +4), company-wide ones (Ren the Ringwraith le-56, Shifter of
+  // Hues wh-115) and player-wide ones (Nenya tw-291). `autoPass` constraints
+  // contribute their 0 here — the unconditional-success override is applied
+  // after the roll, in the corruption-check resolver.
+  for (const constraint of matchingCheckModifiers(state, 'corruption', corruptionCheckModifierScope(state, player, characterId))) {
     totalModifier += constraint.kind.value;
-    logDetail(`One-shot check-modifier ${formatSignedNumber(constraint.kind.value)} from constraint ${constraint.id}`);
-  }
-
-  // Company-scoped corruption check-modifier constraints: applied to every
-  // matching corruption check by a character in the *targeted* company, and
-  // NOT consumed — they persist for the constraint's scope. The checked
-  // character's own company must match the constraint's companyId.
-  //
-  // The constraint's optional `when` narrows which of the company's characters
-  // benefit, evaluated against the checking character. Ren the Ringwraith
-  // (le-56) modifies checks "by minions in any one of your companies" and so
-  // carries a `minion-character` gate; Shifter of Hues (wh-115) aids "the
-  // characters in one company" wholesale and carries none.
-  const checkCompany = findCharacterCompany(player.companies, characterId);
-  if (checkCompany && isCharacterCard(charDef)) {
-    const targetCtx = {
-      target: {
-        cardType: charDef.cardType,
-        race: charDef.race,
-        name: charDef.name,
-      },
-    } as Record<string, unknown>;
-    for (const constraint of state.activeConstraints) {
-      if (constraint.kind.type !== 'check-modifier') continue;
-      if (constraint.kind.check !== 'corruption') continue;
-      if (constraint.target.kind !== 'company') continue;
-      if (constraint.target.companyId !== checkCompany.id) continue;
-      if (constraint.kind.when && !matchesCondition(constraint.kind.when, targetCtx)) {
-        logDetail(`Company-wide corruption check-modifier from constraint ${constraint.id} does not apply to ${charDef.name}`);
-        continue;
-      }
-      totalModifier += constraint.kind.value;
-      logDetail(`Company-wide corruption check-modifier ${formatSignedNumber(constraint.kind.value)} from constraint ${constraint.id}`);
-    }
-  }
-
-  // Player-scoped corruption check-modifier constraints (Nenya tw-291: "Any
-  // one corruption check made by a character not in a Shadow-hold [{S}] or
-  // Dark-hold [{D}] is automatically successful"): applies to any corruption
-  // check by a character of the targeted player. The `when` (constraintWhen)
-  // narrows by the checking character's current site type. `autoPass`
-  // constraints contribute 0 here — the unconditional-success override is
-  // applied after the roll, in the corruption-check resolver.
-  {
-    const siteDef = checkCompany?.currentSite ? defById(state, checkCompany.currentSite.definitionId) : undefined;
-    const siteCtx = { target: { siteType: (siteDef as { siteType?: string } | undefined)?.siteType } } as Record<string, unknown>;
-    for (const constraint of state.activeConstraints) {
-      if (constraint.kind.type !== 'check-modifier') continue;
-      if (constraint.kind.check !== 'corruption') continue;
-      if (constraint.target.kind !== 'player') continue;
-      if (constraint.target.playerId !== playerId) continue;
-      if (constraint.kind.when && !matchesCondition(constraint.kind.when, siteCtx)) {
-        logDetail(`Player-wide corruption check-modifier from constraint ${constraint.id} does not apply to ${charName} (site condition not met)`);
-        continue;
-      }
-      totalModifier += constraint.kind.value;
-      logDetail(`Player-wide corruption check-modifier ${formatSignedNumber(constraint.kind.value)}${constraint.kind.autoPass ? ' (auto-pass)' : ''} from constraint ${constraint.id}`);
-    }
+    logDetail(`${constraint.target.kind}-scoped corruption check-modifier ${formatSignedNumber(constraint.kind.value)}${constraint.kind.autoPass ? ' (auto-pass)' : ''} from constraint ${constraint.id}`);
   }
 
   // Build the source-card keyword list so item check-modifiers can gate
@@ -1730,19 +1357,16 @@ function corruptionCheckEntryActions(
   if (totalModifier !== 0) parts.push(`modifier ${formatSignedNumber(totalModifier)}`);
   logDetail(`Pending corruption check for ${charName} (${reason}: CP ${cp}, modifier ${formatSignedNumber(totalModifier)}, ${possessions.length} possession(s))`);
 
-  const rollAction: EvaluatedAction = {
-    action: {
-      type: 'corruption-check',
-      player: playerId,
-      characterId,
-      corruptionPoints: cp,
-      corruptionModifier: totalModifier,
-      possessions,
-      need: ccNeed,
-      explanation: `${reason}: need roll > ${cp - totalModifier} (${parts.join(', ')})`,
-    },
-    viable: true,
-  };
+  const rollAction: EvaluatedAction = viableAction({
+    type: 'corruption-check',
+    player: playerId,
+    characterId,
+    corruptionPoints: cp,
+    corruptionModifier: totalModifier,
+    possessions,
+    need: ccNeed,
+    explanation: `${reason}: need roll > ${cp - totalModifier} (${parts.join(', ')})`,
+  });
 
   // Scan the actor's hand for reactive short-event plays whose DSL
   // declares itself relevant to this corruption check. Halfling Strength's
@@ -1785,15 +1409,12 @@ function corruptionCheckEntryActions(
         const supporter = player.characters[cid];
         if (!supporter || supporter.status !== CardStatus.Untapped) continue;
         logDetail(`Support available: ${defNamesOf(state, [supporter])[0] ?? (cid as string)} can tap for +1 to ${charName}'s corruption check`);
-        supportActions.push({
-          action: {
-            type: 'support-corruption-check',
-            player: playerId,
-            supportingCharacterId: cid,
-            targetCharacterId: characterId,
-          },
-          viable: true,
-        });
+        supportActions.push(viableAction({
+          type: 'support-corruption-check',
+          player: playerId,
+          supportingCharacterId: cid,
+          targetCharacterId: characterId,
+        }));
       }
     }
   }
@@ -1808,15 +1429,12 @@ function corruptionCheckEntryActions(
     const boostEffect = findCardEffect(itemDef, 'corruption-check-boost');
     if (!boostEffect) continue;
     logDetail(`Support available: ${itemDef?.name ?? (item.definitionId as string)} can tap for a bonus to ${charName}'s corruption check`);
-    supportActions.push({
-      action: {
-        type: 'support-corruption-check',
-        player: playerId,
-        supportingItemInstanceId: item.instanceId,
-        targetCharacterId: characterId,
-      },
-      viable: true,
-    });
+    supportActions.push(viableAction({
+      type: 'support-corruption-check',
+      player: playerId,
+      supportingItemInstanceId: item.instanceId,
+      targetCharacterId: characterId,
+    }));
   }
 
   return [rollAction, ...reactivePlays, ...modifierGrants, ...autoPassGrants, ...supportActions];
@@ -1843,7 +1461,7 @@ function corruptionCheckEntryActions(
  * lets each option's own `when` decide relevance. That lets it double as the
  * reactive-play window for `riddling-attempt` resolutions too (Wit td-168,
  * gated by `pending.riddlingAttemptTargetsMe`) — see
- * {@link riddlingAttemptRollActions}.
+ * {@link attemptRollActions}.
  *
  * Exported so the Free Council corruption-check window
  * ({@link module:legal-actions/free-council}) can offer the same reactive
@@ -1942,34 +1560,28 @@ export function reactiveCorruptionCheckPlays(
             if (mateId === item.holderId) continue;
             if (!player.characters[mateId]) continue;
             logDetail(`Reactive corruption-check play available: ${shortDef.name} option "${opt.id}" transferring ${itemDef.name} from ${item.holderId as string} to ${mateId as string}`);
-            actions.push({
-              action: {
-                type: 'play-short-event',
-                player: playerId,
-                cardInstanceId: handCard.instanceId,
-                targetCharacterId: targetChar.instanceId,
-                optionId: opt.id,
-                transferItemInstanceId: item.instanceId,
-                transferToCharacterId: mateId,
-              },
-              viable: true,
-            });
+            actions.push(viableAction({
+              type: 'play-short-event',
+              player: playerId,
+              cardInstanceId: handCard.instanceId,
+              targetCharacterId: targetChar.instanceId,
+              optionId: opt.id,
+              transferItemInstanceId: item.instanceId,
+              transferToCharacterId: mateId,
+            }));
           }
         }
         continue;
       }
 
       logDetail(`Reactive corruption-check play available: ${shortDef.name} option "${opt.id}" on ${targetChar.instanceId as string}`);
-      actions.push({
-        action: {
-          type: 'play-short-event',
-          player: playerId,
-          cardInstanceId: handCard.instanceId,
-          targetCharacterId: targetChar.instanceId,
-          optionId: opt.id,
-        },
-        viable: true,
-      });
+      actions.push(viableAction({
+        type: 'play-short-event',
+        player: playerId,
+        cardInstanceId: handCard.instanceId,
+        targetCharacterId: targetChar.instanceId,
+        optionId: opt.id,
+      }));
     }
   }
 
@@ -2017,55 +1629,14 @@ function applyOneConstraint(
       return applyOnlyRevealedHazardsOnCompany(state, playerId, base, constraint);
     case 'only-creatures-keyed-to-site':
       return applyOnlyCreaturesKeyedToSite(state, playerId, base, constraint);
-    case 'only-creatures-keyed-to-site-at-ruins-lairs':
-      return applyOnlyCreaturesKeyedToSiteAtRuinsLairs(state, playerId, base, constraint);
-    case 'only-creatures-keyed-to-site-if-safe-path':
-      return applyOnlyCreaturesKeyedToSiteIfSafePath(state, playerId, base, constraint);
     case 'only-race-creatures-on-company':
       return applyOnlyRaceCreaturesOnCompany(state, playerId, base, constraint);
-    case 'extra-mh-phase':
-      // Master of Esgaroth (td-135): consumed directly by
-      // `advanceAfterCompanyMH` (mh-hazard-play.ts) once the company's
-      // movement/hazard phase ends — no broad legal-action filtering here.
-      return base;
-    case 'end-of-mh-heal-and-untap':
-      // Healing of Nimrodel (dm-135): applied directly by
-      // `fireEndOfMHHealAndUntap` (mh-hazard-play.ts) when the company's
-      // movement/hazard phase ends — no legal-action filtering.
-      return base;
-    case 'untap-on-site-reveal':
-      // Washed and Refreshed (td-164): consumed directly by
-      // `fireUntapOnSiteReveal` (mh-steps.ts) when the company's new site is
-      // revealed — no legal-action filtering.
-      return base;
-    case 'keyed-attacks-normal':
-      // World Gnawed by the Nameless (as-110): consulted directly at
-      // hazard-creature combat initiation (`normalAttackOverride`
-      // → `isDetainmentAttack`) — no broad legal-action filtering here.
-      return base;
     case 'no-creatures-keyed-to-site':
       return applyNoCreaturesKeyedToSite(state, playerId, base, constraint);
     case 'no-creatures-keyed-to-region-type':
       return applyNoCreaturesKeyedToRegionType(state, playerId, base, constraint);
-    case 'company-cannot-move':
-      // Enforced directly by the org-phase `plan-movement` emitter
-      // (`planMovementActions`) and reducer (`handlePlanMovement`) — no broad
-      // legal-action filtering needed here. Used by Hide in Dark Places (le-192).
-      return base;
-    case 'check-modifier':
-      return base;
-    case 'site-path-reduction':
-      // Roam the Waste (ba-73): consulted directly when a moving company's
-      // resolved site path is built (`applySitePathReduction` in mh-steps.ts) —
-      // no broad legal-action filtering needed here.
-      return base;
     case 'deny-scout-resources':
       return applyDenyScoutResources(state, playerId, base, constraint);
-    case 'attribute-modifier':
-      // Consulted directly by the combat / keying / haven-lookup code
-      // paths (see `engine/effective.ts` and `legal-actions/
-      // movement-hazard.ts`) — no legal-action filtering needed here.
-      return base;
     case 'granted-action':
       // Cards whose `when` references window-specific context fields
       // (e.g. Great Ship's `path` + `chain.hazardCount`) rely on the
@@ -2077,303 +1648,247 @@ function applyOneConstraint(
       // River's ranger-cancel (per-character filter on `actor`) runs
       // through this path in both Site and M/H phases.
       return applyGrantedActionConstraint(state, playerId, base, constraint);
+    // Pass-through kinds: each is consulted directly by the code path that
+    // owns its behaviour, so no broad legal-action filtering is needed here.
+
+    // Master of Esgaroth (td-135): consumed directly by
+    // `advanceAfterCompanyMH` (mh-hazard-play.ts) once the company's
+    // movement/hazard phase ends — no broad legal-action filtering here.
+    case 'extra-mh-phase':
+    // Healing of Nimrodel (dm-135): applied directly by
+    // `fireEndOfMHHealAndUntap` (mh-hazard-play.ts) when the company's
+    // movement/hazard phase ends — no legal-action filtering.
+    case 'end-of-mh-heal-and-untap':
+    // Washed and Refreshed (td-164): consumed directly by
+    // `fireUntapOnSiteReveal` (mh-steps.ts) when the company's new site is
+    // revealed — no legal-action filtering.
+    case 'untap-on-site-reveal':
+    // World Gnawed by the Nameless (as-110): consulted directly at
+    // hazard-creature combat initiation (`normalAttackOverride`
+    // → `isDetainmentAttack`) — no broad legal-action filtering here.
+    case 'keyed-attacks-normal':
+    // Enforced directly by the org-phase `plan-movement` emitter
+    // (`planMovementActions`) and reducer (`handlePlanMovement`) — no broad
+    // legal-action filtering needed here. Used by Hide in Dark Places (le-192).
+    case 'company-cannot-move':
+    case 'check-modifier':
+    // Roam the Waste (ba-73): consulted directly when a moving company's
+    // resolved site path is built (`applySitePathReduction` in mh-steps.ts) —
+    // no broad legal-action filtering needed here.
+    case 'site-path-reduction':
+    // Consulted directly by the combat / keying / haven-lookup code
+    // paths (see `engine/effective.ts` and `legal-actions/
+    // movement-hazard.ts`) — no legal-action filtering needed here.
+    case 'attribute-modifier':
     case 'creature-type-no-hazard-limit':
-      return base;
+    // Consulted directly by the M/H creature-play emitter
+    // (see `legal-actions/movement-hazard.ts` `hasCreatureKeyingBypass`)
+    // — no broad legal-action filtering needed here.
     case 'creature-keying-bypass':
-      // Consulted directly by the M/H creature-play emitter
-      // (see `legal-actions/movement-hazard.ts` `hasCreatureKeyingBypass`)
-      // — no broad legal-action filtering needed here.
-      return base;
+    // Consulted directly by the creature-keying matchers (Withered Lands)
+    // via `collectRegionKeyingBoosts` — no broad legal-action filtering
+    // needed here.
     case 'region-keying-boost':
-      // Consulted directly by the creature-keying matchers (Withered Lands)
-      // via `collectRegionKeyingBoosts` — no broad legal-action filtering
-      // needed here.
-      return base;
     case 'auto-attack-duplicate':
-      return base;
     case 'auto-attack-race-duplicate':
-      return base;
     case 'hazard-limit-modifier':
     case 'stage-points-modifier':
-      return base;
+    // Lost in Dark-domains (tw-52): consulted directly by
+    // `effectiveHazardLimit` (hazard-limit.ts) — no broad legal-action
+    // filtering needed here.
     case 'hazard-limit-multiplier':
-      // Lost in Dark-domains (tw-52): consulted directly by
-      // `effectiveHazardLimit` (hazard-limit.ts) — no broad legal-action
-      // filtering needed here.
-      return base;
-    case 'hazard-limit-region-count':
-      // Consulted directly by `snapshotHazardLimit` (mh-steps.ts) against the
-      // resolved site path — no broad legal-action filtering needed here.
-      return base;
-    case 'hazard-limit-region-name-match':
-      // Consulted directly by `snapshotHazardLimit` (mh-steps.ts) against the
-      // destination site's region — no broad legal-action filtering needed here.
-      return base;
+    // Consulted directly by `planMovementActions` (organization-companies.ts)
+    // and the M/H declare-path region-path search (movement-hazard.ts) via
+    // `withExtraRegionAdjacency` — no broad legal-action filtering needed here.
     case 'region-adjacency-shortcut':
-      // Consulted directly by `planMovementActions` (organization-companies.ts)
-      // and the M/H declare-path region-path search (movement-hazard.ts) via
-      // `withExtraRegionAdjacency` — no broad legal-action filtering needed here.
-      return base;
+    // Consulted directly: `companyRegionShortcutPairs`
+    // (legal-actions/movement-hazard.ts) widens declare-path region
+    // enumeration, `checkRegionShortcutUsage`/`snapshotHazardLimit`
+    // (mh-steps.ts) apply its attack/hazard-limit payoffs — no broad
+    // legal-action filtering needed here.
     case 'region-shortcut':
-      // Consulted directly: `companyRegionShortcutPairs`
-      // (legal-actions/movement-hazard.ts) widens declare-path region
-      // enumeration, `checkRegionShortcutUsage`/`snapshotHazardLimit`
-      // (mh-steps.ts) apply its attack/hazard-limit payoffs — no broad
-      // legal-action filtering needed here.
-      return base;
     case 'cancel-return-and-site-tap':
     case 'storage-as-darkhaven':
-      return base;
     case 'cancel-character-discard':
-      return base;
+    // Every site-flag marker is consulted directly by the code path that
+    // owns its behaviour (skip/cancel/replace automatic-attacks in
+    // `reducer-site.ts`; nothing-playable / cross-alignment / technology /
+    // site-protected in `legal-actions/site.ts`; wizardhaven-conversion in
+    // `isHavenForPlayer`) — no broad legal-action filtering needed here.
     case 'site-flag':
-      // Every site-flag marker is consulted directly by the code path that
-      // owns its behaviour (skip/cancel/replace automatic-attacks in
-      // `reducer-site.ts`; nothing-playable / cross-alignment / technology /
-      // site-protected in `legal-actions/site.ts`; wizardhaven-conversion in
-      // `isHavenForPlayer`) — no broad legal-action filtering needed here.
-      return base;
+    // Consumed directly by `manifestations.ts` `getActiveAutoAttacks` —
+    // no broad legal-action filtering needed here.
     case 'replace-automatic-attacks':
-      // Consumed directly by `manifestations.ts` `getActiveAutoAttacks` —
-      // no broad legal-action filtering needed here.
-      return base;
+    // FEAR! FIRE! FOES! (as-29) Mode A — consumed directly by
+    // `manifestations.ts` `getActiveAutoAttacks`; no filtering needed here.
     case 'extra-automatic-attack':
-      // FEAR! FIRE! FOES! (as-29) Mode A — consumed directly by
-      // `manifestations.ts` `getActiveAutoAttacks`; no filtering needed here.
-      return base;
+    // Whole Villages Roused (wh-31) — consumed directly by
+    // `manifestations.ts` `getActiveAutoAttacks`; no filtering needed here.
     case 'mirror-automatic-attacks':
-      // Whole Villages Roused (wh-31) — consumed directly by
-      // `manifestations.ts` `getActiveAutoAttacks`; no filtering needed here.
-      return base;
+    // Consulted directly by the faction-influence emitter in
+    // `legal-actions/site.ts` — no broad legal-action filtering needed.
     case 'influence-at-site-modifier':
-      // Consulted directly by the faction-influence emitter in
-      // `legal-actions/site.ts` — no broad legal-action filtering needed.
-      return base;
+    // Consulted directly by the corruption-removal action emitter
+    // (see legal-actions/site.ts / organization.ts) — no broad
+    // legal-action filtering needed here.
     case 'corruption-removal-locked':
-      // Consulted directly by the corruption-removal action emitter
-      // (see legal-actions/site.ts / organization.ts) — no broad
-      // legal-action filtering needed here.
-      return base;
+    // Consulted directly by the corruption-removal action emitter
+    // (see organization.ts) to withhold the no-tap variant once a
+    // tap-and-roll attempt has already been made this turn — no
+    // broad legal-action filtering needed here.
     case 'corruption-removal-attempted':
-      // Consulted directly by the corruption-removal action emitter
-      // (see organization.ts) to withhold the no-tap variant once a
-      // tap-and-roll attempt has already been made this turn — no
-      // broad legal-action filtering needed here.
-      return base;
+    // Once-per-turn grant-action lock, consulted directly by the
+    // grant-action scanner (grantedActionActivations) — no broad
+    // legal-action filtering needed here. Used by Strangling Coils (ba-76).
     case 'granted-action-used':
-      // Once-per-turn grant-action lock, consulted directly by the
-      // grant-action scanner (grantedActionActivations) — no broad
-      // legal-action filtering needed here. Used by Strangling Coils (ba-76).
-      return base;
+    // Consumed directly by the effects resolver via
+    // `collectCharacterEffects` — no legal-action filtering needed.
     case 'company-stat-modifier':
-      // Consumed directly by the effects resolver via
-      // `collectCharacterEffects` — no legal-action filtering needed.
-      return base;
+    // Consumed directly by the effects resolver via
+    // `collectCharacterEffects` — no legal-action filtering needed.
     case 'character-stat-modifier':
-      // Consumed directly by the effects resolver via
-      // `collectCharacterEffects` — no legal-action filtering needed.
-      return base;
+    // Consumed directly by `controlCostOf` (`control-cost.ts`) — no
+    // legal-action filtering needed here.
     case 'control-cost-override':
-      // Consumed directly by `controlCostOf` (`control-cost.ts`) — no
-      // legal-action filtering needed here.
-      return base;
+    // Consumed directly by `handleBodyCheckRoll`'s creature body-check
+    // branch — no legal-action filtering needed.
     case 'character-creature-body-modifier':
-      // Consumed directly by `handleBodyCheckRoll`'s creature body-check
-      // branch — no legal-action filtering needed.
-      return base;
+    // Consumed directly by `resolveHandSize` — no legal-action filtering needed.
     case 'hand-size-modifier':
-      // Consumed directly by `resolveHandSize` — no legal-action filtering needed.
-      return base;
+    // Consumed directly by strike assignment, `finalizeCombat` and the
+    // end-of-turn transition (Skin-changer td-152) — no filtering here.
     case 'multi-strike-allowance':
     case 'post-attack-check':
     case 'return-to-hand-at-end-of-turn':
-      // Consumed directly by strike assignment, `finalizeCombat` and the
-      // end-of-turn transition (Skin-changer td-152) — no filtering here.
-      return base;
+    // Consumed directly by `buildGrantActionContext` (Palantír of Elostirion
+    // le-332) when gating the source Palantír's own granted ability — no
+    // broad legal-action filtering needed here.
     case 'can-use-palantir':
-      // Consumed directly by `buildGrantActionContext` (Palantír of Elostirion
-      // le-332) when gating the source Palantír's own granted ability — no
-      // broad legal-action filtering needed here.
-      return base;
+    // Consumed directly by `resolveAttackProwess`/`resolveAttackStrikes` —
+    // no legal-action filtering needed here.
     case 'creature-attack-boost':
-      // Consumed directly by `resolveAttackProwess`/`resolveAttackStrikes` —
-      // no legal-action filtering needed here.
-      return base;
+    // Enforced directly by `reducer-untap.ts` `performUntap` —
+    // no legal-action filtering needed here.
     case 'bearer-cannot-untap':
-      // Enforced directly by `reducer-untap.ts` `performUntap` —
-      // no legal-action filtering needed here.
-      return base;
+    // Fled into Darkness (ba-18) / Fireworks (dm-130): consumed directly by
+    // `reducer-untap.ts` `performUntap` for the untap-phase sweep, and by
+    // `interceptSkipNextUntap` for any other code path that sets a
+    // character's status to untapped directly (e.g. And Forth He Hastened
+    // td-98) — no broad legal-action filtering needed here.
     case 'skip-next-untap':
-      // Fled into Darkness (ba-18) / Fireworks (dm-130): consumed directly by
-      // `reducer-untap.ts` `performUntap` for the untap-phase sweep, and by
-      // `interceptSkipNextUntap` for any other code path that sets a
-      // character's status to untapped directly (e.g. And Forth He Hastened
-      // td-98) — no broad legal-action filtering needed here.
-      return base;
+    // Pure marker for the duplication-limit mechanism; consulted directly
+    // by `modifyAttackFromHandActions` — no broad legal-action filtering.
     case 'attack-card-played':
-      // Pure marker for the duplication-limit mechanism; consulted directly
-      // by `modifyAttackFromHandActions` — no broad legal-action filtering.
-      return base;
+    // Consulted directly by `playResourcesActions` in `legal-actions/site.ts`
+    // to allow major and hoard items — no broad legal-action filtering here.
     case 'major-item-unlocked':
-      // Consulted directly by `playResourcesActions` in `legal-actions/site.ts`
-      // to allow major and hoard items — no broad legal-action filtering here.
-      return base;
+    // Consulted directly by `playResourcesActions` in `legal-actions/site.ts`
+    // to allow one gold ring regardless of its text restrictions (Hermit's
+    // Hill le-382) — no broad legal-action filtering needed here.
     case 'gold-ring-item-unlocked':
-      // Consulted directly by `playResourcesActions` in `legal-actions/site.ts`
-      // to allow one gold ring regardless of its text restrictions (Hermit's
-      // Hill le-382) — no broad legal-action filtering needed here.
-      return base;
+    // Consulted directly by `fireDragonAmbushWindow` in `reducer-site.ts`
+    // when a major/greater item successfully attaches (Rumor of Wealth
+    // td-58) — no broad legal-action filtering needed here.
     case 'dragon-ambush-window':
-      // Consulted directly by `fireDragonAmbushWindow` in `reducer-site.ts`
-      // when a major/greater item successfully attaches (Rumor of Wealth
-      // td-58) — no broad legal-action filtering needed here.
-      return base;
+    // Consulted directly by `playResourceShortEventActions` in
+    // `legal-actions/organization.ts` (Records Unread: Information at any
+    // Shadow-hold) — no broad legal-action filtering needed here.
     case 'site-resource-unlocked':
-      // Consulted directly by `playResourceShortEventActions` in
-      // `legal-actions/organization.ts` (Records Unread: Information at any
-      // Shadow-hold) — no broad legal-action filtering needed here.
-      return base;
+    // Applied in `transitionToDrawCards` when computing hazardDrawMax —
+    // no broad legal-action filtering needed here.
     case 'hazard-draw-multiplier':
-      // Applied in `transitionToDrawCards` when computing hazardDrawMax —
-      // no broad legal-action filtering needed here.
-      return base;
+    // Consumed by `havenReturnActions` in `legal-actions/end-of-turn.ts` —
+    // no broad legal-action filtering needed here.
     case 'haven-return-option':
-      // Consumed by `havenReturnActions` in `legal-actions/end-of-turn.ts` —
-      // no broad legal-action filtering needed here.
-      return base;
+    // Enforced by `reducer-untap.ts` (blocks untap/heal), `recompute-derived.ts`
+    // (negative MP, 0 GI), and checked by any action computer that requires
+    // the acting character to be free — no broad legal-action filtering here.
     case 'character-is-prisoner':
-      // Enforced by `reducer-untap.ts` (blocks untap/heal), `recompute-derived.ts`
-      // (negative MP, 0 GI), and checked by any action computer that requires
-      // the acting character to be free — no broad legal-action filtering here.
-      return base;
+    // Press-gang (ba-22): the held character is off to the side in no company,
+    // so it never surfaces in company-driven action menus. Its negative MP / 0
+    // GI / no-untap are enforced in `recompute-derived.ts` / `reducer-untap.ts`.
     case 'character-pressed':
-      // Press-gang (ba-22): the held character is off to the side in no company,
-      // so it never surfaces in company-driven action menus. Its negative MP / 0
-      // GI / no-untap are enforced in `recompute-derived.ts` / `reducer-untap.ts`.
-      return base;
+    // No Better Use (ba-41): same off-to-the-side shape as `character-pressed`
+    // (see that case) — the held character is in no company, so it never
+    // surfaces in company-driven action menus.
     case 'character-captured-by-bearer':
-      // No Better Use (ba-41): same off-to-the-side shape as `character-pressed`
-      // (see that case) — the held character is in no company, so it never
-      // surfaces in company-driven action menus.
-      return base;
+    // Consumed directly by `finalizeCombat` in `reducer-combat.ts` to
+    // chain successive Tidings of Bold Spies attacks — no broad legal-action
+    // filtering needed here.
     case 'tidings-attacks-queue':
-      // Consumed directly by `finalizeCombat` in `reducer-combat.ts` to
-      // chain successive Tidings of Bold Spies attacks — no broad legal-action
-      // filtering needed here.
-      return base;
+    // Traitor (tw-105): consumed by `initiateQueuedTraitorAttack`
+    // (combat-finalize.ts) when the combat that was active during the failed
+    // corruption check ends — no broad legal-action filtering needed here.
     case 'traitor-attack-queued':
-      // Traitor (tw-105): consumed by `initiateQueuedTraitorAttack`
-      // (combat-finalize.ts) when the combat that was active during the failed
-      // corruption check ends — no broad legal-action filtering needed here.
-      return base;
+    // The Great Hunt (wh-91) state holders: the reveal queue is consumed by
+    // combat finalization and the discard tracker by the post-reduce sweep —
+    // neither restricts legal actions here.
     case 'great-hunt-reveal':
     case 'great-hunt-active':
-      // The Great Hunt (wh-91) state holders: the reveal queue is consumed by
-      // combat finalization and the discard tracker by the post-reduce sweep —
-      // neither restricts legal actions here.
-      return base;
+    // Greed (le-113 / tw-42): consumed directly by the site-phase item-play
+    // handler (`fireItemPlayCorruptionChecks` in `reducer-site.ts`), which
+    // enqueues the corruption checks when an item is played at the bound
+    // site — no broad legal-action filtering needed here.
     case 'item-play-corruption-check':
-      // Greed (le-113 / tw-42): consumed directly by the site-phase item-play
-      // handler (`fireItemPlayCorruptionChecks` in `reducer-site.ts`), which
-      // enqueues the corruption checks when an item is played at the bound
-      // site — no broad legal-action filtering needed here.
-      return base;
+    // Sudden Fury (dm-91): consumed by the agent-attack builders through
+    // `agentAttackSiteBoost` when an agent attacks at the bound site — no
+    // broad legal-action filtering needed here.
     case 'agent-attack-boost':
-      // Sudden Fury (dm-91): consumed by the agent-attack builders through
-      // `agentAttackSiteBoost` when an agent attacks at the bound site — no
-      // broad legal-action filtering needed here.
-      return base;
+    // King under the Mountain (td-126): consumed directly by the item-play
+    // candidate-character filter in `legal-actions/site.ts` — no broad
+    // legal-action filtering needed here.
     case 'item-play-race-restriction':
-      // King under the Mountain (td-126): consumed directly by the item-play
-      // candidate-character filter in `legal-actions/site.ts` — no broad
-      // legal-action filtering needed here.
-      return base;
+    // Darkness Wielded (ba-55): the deferred free-cancel grant is offered
+    // directly by `cancelAttackActions` (combat.ts) and consumed by
+    // `handleCancelAttack` — no broad legal-action filtering needed here.
     case 'free-attack-cancel':
-      // Darkness Wielded (ba-55): the deferred free-cancel grant is offered
-      // directly by `cancelAttackActions` (combat.ts) and consumed by
-      // `handleCancelAttack` — no broad legal-action filtering needed here.
-      return base;
+    // Dragon-feuds (td-107): offered directly by `cancelAttackActions`
+    // (combat.ts) and paid by `handleCancelAttack` — no broad legal-action
+    // filtering needed here.
     case 'discard-to-cancel-attack':
-      // Dragon-feuds (td-107): offered directly by `cancelAttackActions`
-      // (combat.ts) and paid by `handleCancelAttack` — no broad legal-action
-      // filtering needed here.
-      return base;
+    // Arouse Defenders (le-101): consumed directly by the site auto-attack
+    // initiation in `reducer-site.ts` (adds prowess / marks the attack
+    // uncancelable) — no broad legal-action filtering needed here.
     case 'auto-attack-boost':
-      // Arouse Defenders (le-101): consumed directly by the site auto-attack
-      // initiation in `reducer-site.ts` (adds prowess / marks the attack
-      // uncancelable) — no broad legal-action filtering needed here.
-      return base;
+    // Unabated in Malice (ba-26): consumed directly by the site auto-attack
+    // initiation in `reducer-site.ts`, and by Tidings of Bold Spies's
+    // immediate M/H-phase duplicate attack in `chain-reducer.ts` — no
+    // broad legal-action filtering needed here.
     case 'pending-attack-modifier':
-      // Unabated in Malice (ba-26): consumed directly by the site auto-attack
-      // initiation in `reducer-site.ts`, and by Tidings of Bold Spies's
-      // immediate M/H-phase duplicate attack in `chain-reducer.ts` — no
-      // broad legal-action filtering needed here.
-      return base;
+    // Quiet Lands (tw-309): read directly by the site auto-attack
+    // initiation in `reducer-site.ts` — no legal-action filtering.
     case 'auto-attack-strikes-halved':
-      // Quiet Lands (tw-309): read directly by the site auto-attack
-      // initiation in `reducer-site.ts` — no legal-action filtering.
-      return base;
+    // Veils of Shadow (le-249): read directly by the site auto-attack
+    // initiation in `reducer-site.ts` — no legal-action filtering.
     case 'auto-attack-strikes-set':
-      // Veils of Shadow (le-249): read directly by the site auto-attack
-      // initiation in `reducer-site.ts` — no legal-action filtering.
-      return base;
+    // Liquid Fire (wh-52): consumed directly by the site auto-attack
+    // initiation in `reducer-site.ts` (forces every strike of a qualifying
+    // attack to fail) — no broad legal-action filtering needed here.
     case 'defeat-attack-strikes':
-      // Liquid Fire (wh-52): consumed directly by the site auto-attack
-      // initiation in `reducer-site.ts` (forces every strike of a qualifying
-      // attack to fail) — no broad legal-action filtering needed here.
-      return base;
+    // Tookish Blood (tw-104) resource mode: consulted directly by the
+    // central return/discard helpers in `pending-reducers.ts` via
+    // `isCharacterRemovalProtected` — no broad legal-action filtering here.
     case 'character-removal-protected':
-      // Tookish Blood (tw-104) resource mode: consulted directly by the
-      // central return/discard helpers in `pending-reducers.ts` via
-      // `isCharacterRemovalProtected` — no broad legal-action filtering here.
-      return base;
+    // Fifteen Birds in Five Firtrees (dm-129): consumed directly by
+    // `applyTapOnStrikeAssignment` in `reducer-combat.ts`'s `assign-strike`
+    // handler — no broad legal-action filtering needed here.
     case 'tap-on-strike-assignment':
-      // Fifteen Birds in Five Firtrees (dm-129): consumed directly by
-      // `applyTapOnStrikeAssignment` in `reducer-combat.ts`'s `assign-strike`
-      // handler — no broad legal-action filtering needed here.
-      return base;
+    // Morgul-knife (tw-64) / The Pale Sword (tw-97): consumed directly by
+    // `performUntap` in `reducer-untap.ts` — no broad legal-action
+    // filtering needed here.
     case 'skip-untap-and-heal':
-      // Morgul-knife (tw-64) / The Pale Sword (tw-97): consumed directly by
-      // `performUntap` in `reducer-untap.ts` — no broad legal-action
-      // filtering needed here.
-      return base;
+    // Fell Beast (tw-33): consulted directly by `findCreatureKeyingMatches`/
+    // `checkCreatureKeying` (extra keying grant) and consumed by the
+    // creature-play handler in `mh-hazard-play.ts` (strikes/prowess/
+    // attacker-chooses-defenders bonus) — no broad legal-action filtering
+    // needed here.
     case 'nazgul-boost-pending':
-      // Fell Beast (tw-33): consulted directly by `findCreatureKeyingMatches`/
-      // `checkCreatureKeying` (extra keying grant) and consumed by the
-      // creature-play handler in `mh-hazard-play.ts` (strikes/prowess/
-      // attacker-chooses-defenders bonus) — no broad legal-action filtering
-      // needed here.
-      return base;
+    // Fell Beast (tw-33): a permanent marker consulted directly by
+    // `hasNazgulBoostBeenUsed` wherever the pending boost above is offered
+    // or consumed — no broad legal-action filtering needed here.
     case 'nazgul-boost-used':
-      // Fell Beast (tw-33): a permanent marker consulted directly by
-      // `hasNazgulBoostBeenUsed` wherever the pending boost above is offered
-      // or consumed — no broad legal-action filtering needed here.
       return base;
   }
-}
-
-/**
- * Find the active company for the given player in the current site or
- * MH phase. Returns null if the phase has no active company concept or
- * the constraint's target is not the active company.
- */
-function activeCompanyId(state: GameState): CompanyId | null {
-  const ps = state.phaseState;
-  if (ps.phase === Phase.Site) {
-    const sps = ps;
-    if (state.activePlayer === null) return null;
-    const player = activePlayerState(state);
-    if (!player) return null;
-    return player.companies[sps.activeCompanyIndex]?.id ?? null;
-  }
-  if (ps.phase === Phase.MovementHazard) {
-    const mps = ps;
-    if (state.activePlayer === null) return null;
-    const player = activePlayerState(state);
-    if (!player) return null;
-    return player.companies[mps.activeCompanyIndex]?.id ?? null;
-  }
-  return null;
 }
 
 /**
@@ -2476,7 +1991,7 @@ function applySitePhaseDoNothing(
   if (constraint.kind.type !== 'site-phase-do-nothing') return base;
   if (state.activePlayer !== playerId) return base;
   const targetCompanyId = constraint.target.companyId;
-  if (activeCompanyId(state) !== targetCompanyId) return base;
+  if (activeCompany(state)?.id !== targetCompanyId) return base;
 
   // The restriction only fires during the company's enter-or-skip
   // step — M/H and other phases leave `base` unchanged. Any cancel
@@ -2619,11 +2134,20 @@ function applyOnlyRevealedHazardsOnCompany(
 }
 
 /**
- * Secret Passage (tw-325): drop every play-hazard action whose target company
- * matches the constraint *and* whose card is a hazard creature that is NOT
- * keyed to the company's destination site (by site-type or site-name). Only
- * site-keyed creatures survive; region-keyed creatures are blocked. Other
- * hazard categories and plays against other companies are unaffected.
+ * Secret Passage (tw-325), Down Down to Goblin-town (le-181), Elf-path
+ * (td-111): drop every play-hazard action whose target company matches the
+ * constraint *and* whose card is a hazard creature that is NOT keyed to the
+ * company's destination site (by site-type or site-name). Only site-keyed
+ * creatures survive; region-keyed creatures are blocked. Other hazard
+ * categories and plays against other companies are unaffected.
+ *
+ * The constraint's optional gates turn the restriction off entirely unless
+ * they all hold: `requiresDestinationSiteType` (tw-325, le-181: the company moves to
+ * a Ruins & Lairs), `maxPathRegions` (td-111: the resolved site path has one
+ * to that many regions) and `excludePathRegionTypes` (td-111: the path has no
+ * Dark-domains or Shadow-lands). Destination and path are read from the M/H
+ * phase state, which reflects the active moving company — the only company
+ * for which `play-hazard` actions are generated.
  */
 function applyOnlyCreaturesKeyedToSite(
   state: GameState,
@@ -2632,10 +2156,29 @@ function applyOnlyCreaturesKeyedToSite(
   constraint: ActiveConstraint,
 ): EvaluatedAction[] {
   if (constraint.target.kind !== 'company') return base;
+  if (constraint.kind.type !== 'only-creatures-keyed-to-site') return base;
   const protectedCompany = constraint.target.companyId;
+  const { requiresDestinationSiteType, maxPathRegions, excludePathRegionTypes } = constraint.kind;
+  const label = 'only-creatures-keyed-to-site';
 
-  return filterCreaturePlaysAgainstCompany(state, base, constraint, protectedCompany, 'only-creatures-keyed-to-site', def => {
-    if (isCreatureKeyedToDestinationSite(state, def)) {
+  if (requiresDestinationSiteType !== undefined || maxPathRegions !== undefined || excludePathRegionTypes !== undefined) {
+    const ps = state.phaseState;
+    if (ps.phase !== Phase.MovementHazard) return base;
+    if (requiresDestinationSiteType !== undefined && ps.destinationSiteType !== requiresDestinationSiteType) {
+      logDetail(`Constraint ${constraint.id as string} (${label}): destination is ${ps.destinationSiteType ?? 'unknown'}, not ${requiresDestinationSiteType} — no restriction`);
+      return base;
+    }
+    const path = ps.resolvedSitePath;
+    const pathTooLong = maxPathRegions !== undefined && (path.length < 1 || path.length > maxPathRegions);
+    const pathExcluded = excludePathRegionTypes?.some(rt => path.includes(rt)) ?? false;
+    if (pathTooLong || pathExcluded) {
+      logDetail(`Constraint ${constraint.id as string} (${label}): site path ${JSON.stringify(path)} fails the path gate (max ${maxPathRegions ?? '-'} regions, none of ${JSON.stringify(excludePathRegionTypes ?? [])}) — no restriction`);
+      return base;
+    }
+  }
+
+  return filterCreaturePlaysAgainstCompany(state, base, constraint, protectedCompany, label, def => {
+    if (isCreatureKeyedToDestinationSite(state, protectedCompany, def)) {
       return { allow: true, note: `"${def.name}" is site-keyed — allowed` };
     }
     return { allow: false, note: `dropping non-site-keyed creature "${def.name}" against company ${protectedCompany as string}` };
@@ -2664,79 +2207,6 @@ function applyOnlyRaceCreaturesOnCompany(
       return { allow: true, note: `"${def.name}" is ${race} — allowed` };
     }
     return { allow: false, note: `dropping non-${race} creature "${def.name}" against company ${protectedCompany as string}` };
-  });
-}
-
-/**
- * Down Down to Goblin-town (le-181): like `applyOnlyCreaturesKeyedToSite`, but
- * the restriction is gated on the target company moving to a Ruins & Lairs
- * [{R}]. When the company's destination is a Ruins & Lairs, drop every
- * hazard-creature play against it that is not keyed to that site (region-keyed
- * creatures, "by type or name"); site-keyed creatures survive. When the company
- * moves anywhere else the card is inert and every hazard is allowed. The
- * destination type is read from the M/H phase state (the same source the
- * creature-keying matchers use), which reflects the active moving company — the
- * only company for which `play-hazard` actions are generated.
- */
-function applyOnlyCreaturesKeyedToSiteAtRuinsLairs(
-  state: GameState,
-  _playerId: PlayerId,
-  base: EvaluatedAction[],
-  constraint: ActiveConstraint,
-): EvaluatedAction[] {
-  if (constraint.target.kind !== 'company') return base;
-  const protectedCompany = constraint.target.companyId;
-
-  // R&L gate: the restriction only bites if the company moves to a Ruins &
-  // Lairs. Otherwise the card imposes nothing.
-  const ps = state.phaseState;
-  if (ps.phase !== Phase.MovementHazard || ps.destinationSiteType !== SiteType.RuinsAndLairs) {
-    logDetail(`Constraint ${constraint.id as string} (only-creatures-keyed-to-site-at-ruins-lairs): destination is not a Ruins & Lairs — no restriction`);
-    return base;
-  }
-
-  return filterCreaturePlaysAgainstCompany(state, base, constraint, protectedCompany, 'only-creatures-keyed-to-site-at-ruins-lairs', def => {
-    if (isCreatureKeyedToDestinationSite(state, def)) {
-      return { allow: true, note: `"${def.name}" is site-keyed — allowed` };
-    }
-    return { allow: false, note: `dropping region-keyed creature "${def.name}" against company ${protectedCompany as string}` };
-  });
-}
-
-/**
- * Elf-path (td-111): like {@link applyOnlyCreaturesKeyedToSiteAtRuinsLairs},
- * but the gate is the target company's resolved site path rather than its
- * destination site type. "If his company's site path only has one or two
- * regions with no Dark-domains [{d}] and no Shadow-lands [{s}]" — when the
- * path is exactly one or two regions and contains neither region type, the
- * opponent may only play hazard creatures keyed to the company's new site
- * (by site-type or site-name); region-keyed creatures are dropped. Otherwise
- * the card imposes nothing.
- */
-function applyOnlyCreaturesKeyedToSiteIfSafePath(
-  state: GameState,
-  _playerId: PlayerId,
-  base: EvaluatedAction[],
-  constraint: ActiveConstraint,
-): EvaluatedAction[] {
-  if (constraint.target.kind !== 'company') return base;
-  const protectedCompany = constraint.target.companyId;
-
-  const ps = state.phaseState;
-  if (ps.phase !== Phase.MovementHazard) return base;
-  const path = ps.resolvedSitePath;
-  const counts = regionTypeCounts(path);
-  const isSafePath = (path.length === 1 || path.length === 2) && counts.darkCount === 0 && counts.shadowCount === 0;
-  if (!isSafePath) {
-    logDetail(`Constraint ${constraint.id as string} (only-creatures-keyed-to-site-if-safe-path): site path ${JSON.stringify(path)} is not a safe one/two-region path — no restriction`);
-    return base;
-  }
-
-  return filterCreaturePlaysAgainstCompany(state, base, constraint, protectedCompany, 'only-creatures-keyed-to-site-if-safe-path', def => {
-    if (isCreatureKeyedToDestinationSite(state, def)) {
-      return { allow: true, note: `"${def.name}" is site-keyed — allowed` };
-    }
-    return { allow: false, note: `dropping non-site-keyed creature "${def.name}" against company ${protectedCompany as string}` };
   });
 }
 
@@ -2837,23 +2307,28 @@ function destinationSiteRegionType(
 
 /**
  * Whether the given creature is keyed to the target company's destination site
- * by site-type or site-name. Reads the M/H phase state's `destinationSiteType`
- * / `destinationSiteName` — the same source the creature-keying matchers use —
- * so the whitelist agrees with normal keying. Used to decide which creatures
- * survive Secret Passage's `only-creatures-keyed-to-site` restriction.
+ * by site-type or site-name. Delegates to {@link findCreatureKeyingMatches} —
+ * the same matcher the normal creature-play offer uses — so the whitelist
+ * honours every keying rule that path does, notably a keying entry's `when`
+ * condition (Huorn tw-45 is keyed to Ruins & Lairs only in Mirkwood regions)
+ * and active site-type overrides. Used to decide which creatures survive the
+ * `only-creatures-keyed-to-site` restriction (Secret Passage tw-325, Down Down
+ * to Goblin-town le-181, Elf-path td-111).
  */
 function isCreatureKeyedToDestinationSite(
   state: GameState,
+  companyId: CompanyId,
   def: import('../../types/cards-hazards.js').CreatureCard,
 ): boolean {
   const ps = state.phaseState;
   if (ps.phase !== Phase.MovementHazard) return false;
-  const destType = ps.destinationSiteType;
-  const destName = ps.destinationSiteName;
-  return def.keyedTo.some(k =>
-    (k.siteTypes && destType !== null && k.siteTypes.includes(destType))
-    || (k.siteNames && destName !== null && k.siteNames.includes(destName)),
-  );
+  for (const player of state.players) {
+    const company = companyById(player.companies, companyId);
+    if (!company) continue;
+    return findCreatureKeyingMatches(def, ps, state, company)
+      .some(m => m.method === 'site-type' || m.method === 'site-name');
+  }
+  return false;
 }
 
 /**
@@ -2880,7 +2355,8 @@ function constraintSuppressedByCancelEffect(
 /**
  * Check whether the target company's destination site carries the
  * `creatures-always-keyed-to-site` rule and the given creature is
- * keyed to the site's original type or name. Used to bypass the
+ * keyed to the site's original type or name (honouring the keying entry's
+ * `when` condition via {@link creatureKeyingWhenContext}). Used to bypass the
  * `no-creature-hazards-on-company` constraint at Mount Doom.
  */
 function isCreatureSiteKeyedBypassed(
@@ -2898,9 +2374,19 @@ function isCreatureSiteKeyedBypassed(
     if (!(siteDef.effects ?? []).some(e => e.type === 'site-rule' && e.rule === 'creatures-always-keyed-to-site')) return false;
     const siteType = siteDef.siteType;
     const siteName = siteDef.name;
+    // The creature's own keying `when` gates still apply (Huorn tw-45 is
+    // keyed to Shadow-holds only in Mirkwood) — evaluated against the same
+    // context the normal keying matcher uses. Other cards' site-type
+    // overrides deliberately do not: the site rule keys "regardless of any
+    // other cards played", so the printed type/name is matched.
+    const ps = state.phaseState;
+    const whenCtx = ps.phase === Phase.MovementHazard
+      ? creatureKeyingWhenContext(ps, siteDef, buildInPlayNames(state))
+      : undefined;
     return def.keyedTo.some(k =>
-      (k.siteTypes && k.siteTypes.includes(siteType))
-      || (k.siteNames && k.siteNames.includes(siteName)),
+      (!k.when || (whenCtx !== undefined && matchesCondition(k.when, whenCtx)))
+      && ((k.siteTypes && k.siteTypes.includes(siteType))
+        || (k.siteNames && k.siteNames.includes(siteName))),
     );
   }
   return false;
@@ -2966,7 +2452,7 @@ function applyDenyScoutResources(
 ): EvaluatedAction[] {
   if (constraint.target.kind !== 'company') return base;
   const targetCompanyId = constraint.target.companyId;
-  if (activeCompanyId(state) !== targetCompanyId) return base;
+  if (activeCompany(state)?.id !== targetCompanyId) return base;
 
   return base.filter(ea => {
     const actionType = ea.action.type;
@@ -3013,7 +2499,7 @@ export function selectCardBearerActions(
     // actions would deadlock the game outright: this resolution heads the
     // queue and nothing else can act until it is consumed.
     logDetail(`select-card-bearer: company ${companyId as string} no longer exists — only the decline (pass) is offered`);
-    return [{ action: { type: 'pass', player: actor }, viable: true }];
+    return [passAction(actor)];
   }
 
   const cardDefId = resolveInstanceId(state, cardInstanceId);
@@ -3053,15 +2539,12 @@ export function selectCardBearerActions(
       }
     }
     logDetail(`select-card-bearer: offering ${charId as string} as bearer for "${cardLabel}"`);
-    actions.push({
-      action: {
-        type: 'select-card-bearer',
-        player: actor,
-        cardInstanceId,
-        characterId: charId,
-      },
-      viable: true,
-    });
+    actions.push(viableAction({
+      type: 'select-card-bearer',
+      player: actor,
+      cardInstanceId,
+      characterId: charId,
+    }));
   }
 
   // Offer a pass so the player can decline and discard the card ("you may
@@ -3075,7 +2558,7 @@ export function selectCardBearerActions(
   if (keepMandatory && actions.length > 0) {
     logDetail(`select-card-bearer: "${cardLabel}" keep is mandatory — no decline offered (${actions.length} eligible bearer(s))`);
   } else {
-    actions.push({ action: { type: 'pass', player: actor }, viable: true });
+    actions.push(passAction(actor));
   }
 
   return actions;
@@ -3104,14 +2587,11 @@ export function discardOneCompanyItemActions(
 ): EvaluatedAction[] {
   if (top.kind.type !== 'discard-one-company-item') return [];
 
-  const actions: EvaluatedAction[] = eligibleCompanyDiscardItems(state, top.kind).map(instanceId => ({
-    action: {
-      type: 'discard-item-from-company' as const,
-      player: actor,
-      itemInstanceId: instanceId,
-    },
-    viable: true,
-  }));
+  const actions: EvaluatedAction[] = eligibleCompanyDiscardItems(state, top.kind).map(instanceId => (viableAction({
+    type: 'discard-item-from-company',
+    player: actor,
+    itemInstanceId: instanceId,
+  })));
 
   if (actions.length === 0) {
     // The forced discard is unsatisfiable: the company is gone (every member
@@ -3123,7 +2603,7 @@ export function discardOneCompanyItemActions(
     // nothing else can act until it is consumed — so offer a pass instead.
     // The reducer accepts that pass only while no eligible item exists.
     logDetail('discard-one-company-item: no eligible item in the company — only pass is offered');
-    actions.push({ action: { type: 'pass', player: actor }, viable: true });
+    actions.push(passAction(actor));
   }
 
   return actions;
@@ -3206,15 +2686,12 @@ export function itemOrWoundChoiceActions(
     type: 'discard-one-company-item',
     companyId,
     itemFilter,
-  }).map(itemInstanceId => ({
-    action: {
-      type: 'choose-item-or-wound' as const,
-      player: actor,
-      choice: 'discard-item' as const,
-      itemInstanceId,
-    },
-    viable: true,
-  }));
+  }).map(itemInstanceId => (viableAction({
+    type: 'choose-item-or-wound',
+    player: actor,
+    choice: 'discard-item' as const,
+    itemInstanceId,
+  })));
 
   const defPlayer = state.players.find(p => p.companies.some(co => co.id === companyId));
   const company = defPlayer ? companyById(defPlayer.companies, companyId) : undefined;
@@ -3223,21 +2700,18 @@ export function itemOrWoundChoiceActions(
       const ch = defPlayer.characters[charId];
       if (!ch || ch.status === CardStatus.Inverted) continue;
       logDetail(`item-or-wound-choice: offering to wound ${cardName(state, ch.definitionId)}`);
-      actions.push({
-        action: {
-          type: 'choose-item-or-wound' as const,
-          player: actor,
-          choice: 'wound-character' as const,
-          characterInstanceId: charId,
-        },
-        viable: true,
-      });
+      actions.push(viableAction({
+        type: 'choose-item-or-wound',
+        player: actor,
+        choice: 'wound-character' as const,
+        characterInstanceId: charId,
+      }));
     }
   }
 
   if (actions.length === 0) {
     logDetail('item-or-wound-choice: no eligible item or unwounded character — only pass is offered');
-    actions.push({ action: { type: 'pass', player: actor }, viable: true });
+    actions.push(passAction(actor));
   }
 
   return actions;
@@ -3276,16 +2750,13 @@ export function discardSubstituteOfferActions(
         const doomedDef = defById(state, item.definitionId);
         if (!substituteCovers(substitute, doomedDef)) continue;
         logDetail(`discard-substitute-offer: ${substitute.name} may be discarded instead of ${doomedDef?.name ?? (item.definitionId as string)}`);
-        actions.push({
-          action: { type: 'use-discard-substitute' as const, player: actor, itemInstanceId: item.instanceId },
-          viable: true,
-        });
+        actions.push(viableAction({ type: 'use-discard-substitute', player: actor, itemInstanceId: item.instanceId }));
       }
     }
   }
 
   // Declining is always available — the substitution is a "may".
-  actions.push({ action: { type: 'use-discard-substitute' as const, player: actor }, viable: true });
+  actions.push(viableAction({ type: 'use-discard-substitute', player: actor }));
   return actions;
 }
 
@@ -3316,14 +2787,11 @@ export function forceDiscardCardActions(
       const cardDef = defById(state, c.definitionId);
       const cardName = cardDef?.name ?? (c.instanceId as string);
       logDetail(`force-discard-card: offering hand card "${cardName}" (${c.instanceId as string}) — ${remaining} left to discard`);
-      actions.push({
-        action: {
-          type: 'force-discard-card' as const,
-          player: actor,
-          cardInstanceId: c.instanceId,
-        },
-        viable: true,
-      });
+      actions.push(viableAction({
+        type: 'force-discard-card',
+        player: actor,
+        cardInstanceId: c.instanceId,
+      }));
     }
     return actions;
   }
@@ -3333,14 +2801,11 @@ export function forceDiscardCardActions(
     const cardDef = defId ? defById(state, defId) : undefined;
     const cardName = cardDef?.name ?? (instanceId as string);
     logDetail(`force-discard-card: offering candidate "${cardName}" (${instanceId as string})`);
-    actions.push({
-      action: {
-        type: 'force-discard-card' as const,
-        player: actor,
-        cardInstanceId: instanceId,
-      },
-      viable: true,
-    });
+    actions.push(viableAction({
+      type: 'force-discard-card',
+      player: actor,
+      cardInstanceId: instanceId,
+    }));
   }
   return actions;
 }
@@ -3406,7 +2871,7 @@ export function removeCorruptionOfferActions(
   if (!owner || owner.id !== actor || !char) return [];
 
   const actions: EvaluatedAction[] = [
-    { action: { type: 'remove-corruption-offer', player: actor }, viable: true },
+    viableAction({ type: 'remove-corruption-offer', player: actor }),
   ];
 
   for (const hazard of char.hazards) {
@@ -3418,10 +2883,7 @@ export function removeCorruptionOfferActions(
     if (!isCorruption) continue;
     const name = hazardDef?.name ?? (hazard.instanceId as string);
     logDetail(`remove-corruption-offer: offering removal of "${name}" from ${characterId as string}`);
-    actions.push({
-      action: { type: 'remove-corruption-offer', player: actor, corruptionInstanceId: hazard.instanceId },
-      viable: true,
-    });
+    actions.push(viableAction({ type: 'remove-corruption-offer', player: actor, corruptionInstanceId: hazard.instanceId }));
   }
   return actions;
 }
@@ -3464,16 +2926,13 @@ export function eventMaintenanceActions(
   if (remainingToPay === stageCount) {
     const paymentType = stage === 'upkeep' ? 'discard-self' as const : 'decline' as const;
     logDetail(`event-maintenance (${stage}): offering ${paymentType} to ${actor as string}`);
-    actions.push({
-      action: {
-        type: 'pay-event-maintenance' as const,
-        player: actor,
-        paymentType,
-        cardInstanceId: sourceInstanceId,
-        sourceInstanceId,
-      },
-      viable: true,
-    });
+    actions.push(viableAction({
+      type: 'pay-event-maintenance',
+      player: actor,
+      paymentType,
+      cardInstanceId: sourceInstanceId,
+      sourceInstanceId,
+    }));
   }
 
   // Offer each matching hand card as a payment towards this stage.
@@ -3488,16 +2947,13 @@ export function eventMaintenanceActions(
           `event-maintenance (${stage}): offering hand card ${handCard.definitionId as string} as payment `
           + `(${remainingToPay} of ${stageCount} still due)`,
         );
-        actions.push({
-          action: {
-            type: 'pay-event-maintenance' as const,
-            player: actor,
-            paymentType: 'discard-from-hand' as const,
-            cardInstanceId: handCard.instanceId,
-            sourceInstanceId,
-          },
-          viable: true,
-        });
+        actions.push(viableAction({
+          type: 'pay-event-maintenance',
+          player: actor,
+          paymentType: 'discard-from-hand' as const,
+          cardInstanceId: handCard.instanceId,
+          sourceInstanceId,
+        }));
       }
     }
   }
@@ -3524,6 +2980,43 @@ function isUniqueRingAlreadyInPlay(state: GameState, def: { readonly name?: stri
 }
 
 /**
+ * Decide whether `def` is a special ring that may be offered after a gold-ring
+ * test, returning the matched ring category or `null`.
+ *
+ * The card must be a special ring (subtype `special`, keyword `ring`) whose
+ * category keyword is one of `categories`. "Unique." rings (The One Ring
+ * tw-347/le-326, the Dwarven rings) are refused while a card of the same name
+ * is already in play — the same rule the site item-play path enforces, applied
+ * to the ring-test route. A character-scoped duplication limit ("Cannot be
+ * duplicated on a given character") is checked against the copies already
+ * borne by `targetChar`.
+ */
+function eligibleSpecialRing(
+  state: GameState,
+  def: CardDefinition,
+  categories: readonly string[],
+  targetChar: CharacterInPlay | undefined,
+): RingCategory | null {
+  if (!('subtype' in def) || (def as { subtype?: string }).subtype !== 'special') return null;
+  const keywords: readonly string[] = ('keywords' in def && Array.isArray((def as { keywords?: unknown }).keywords))
+    ? (def as unknown as { keywords: readonly string[] }).keywords
+    : [];
+  if (!keywords.includes('ring')) return null;
+  const category = categories.find(cat => keywords.includes(cat)) as RingCategory | undefined;
+  if (!category) return null;
+  if (isUniqueRingAlreadyInPlay(state, def)) return null;
+  const charDupLimit = findDuplicationLimitEffect(def, 'character');
+  if (charDupLimit) {
+    const copiesOnChar = copiesOnCharacter(state, targetChar, def, 'items');
+    if (copiesOnChar >= charDupLimit.max) {
+      logDetail(`ring-play-offer: ${def.name} blocked by duplication-limit on character (${copiesOnChar}/${charDupLimit.max})`);
+      return null;
+    }
+  }
+  return category;
+}
+
+/**
  * Compute the legal actions for a queued `ring-play-offer` resolution
  * (Rule 9.21). The player may play one special ring card from hand whose
  * category keyword matches an entry in `eligibleCategories`, or pass.
@@ -3539,58 +3032,28 @@ export function ringPlayOfferActions(
 ): EvaluatedAction[] {
   if (top.kind.type !== 'ring-play-offer') return [];
 
-  const { eligibleCategories } = top.kind;
-  const actions: EvaluatedAction[] = [{ action: { type: 'pass', player: actor }, viable: true }];
+  const { eligibleCategories, searchCategories, characterInstanceId } = top.kind;
+  const actions: EvaluatedAction[] = [passAction(actor)];
 
   const player = playerById(state, actor);
   if (!player) return actions;
+  const targetChar = player.characters[characterInstanceId];
 
   for (const card of player.hand) {
     const def = defById(state, card.definitionId);
     if (!def) continue;
-    // Must be a special ring (subtype 'special', keyword 'ring')
-    if (!('subtype' in def) || (def as { subtype?: string }).subtype !== 'special') continue;
-    const keywords: readonly string[] = ('keywords' in def && Array.isArray((def as { keywords?: unknown }).keywords))
-      ? (def as unknown as { keywords: readonly string[] }).keywords
-      : [];
-    if (!keywords.includes('ring')) continue;
-    // Find the ring's category from its keywords
-    const category = (eligibleCategories as readonly string[]).find(cat => keywords.includes(cat)) as RingCategory | undefined;
+    const category = eligibleSpecialRing(state, def, eligibleCategories, targetChar);
     if (!category) continue;
-    // "Unique." (The One Ring tw-347/le-326, the Dwarven rings): a unique ring
-    // cannot enter play while a card of the same name is already in play — the
-    // same rule the site item-play path enforces, applied to the ring-test route.
-    if (isUniqueRingAlreadyInPlay(state, def)) continue;
-    // Duplication-limit scope "character": skip if the target character already
-    // holds the maximum number of copies of this ring (Rule text "Cannot be
-    // duplicated on a given character").
-    const charDupLimit = findDuplicationLimitEffect(def, 'character');
-    if (charDupLimit) {
-      const { characterInstanceId } = top.kind as { characterInstanceId: CardInstanceId };
-      const targetChar = player.characters[characterInstanceId];
-      const copiesOnChar = targetChar?.items.filter(item => {
-        const iDef = defById(state, item.definitionId);
-        return iDef?.name === def.name;
-      }).length ?? 0;
-      if (copiesOnChar >= charDupLimit.max) {
-        logDetail(`ring-play-offer: ${def.name} blocked by duplication-limit on character (${copiesOnChar}/${charDupLimit.max})`);
-        continue;
-      }
-    }
     logDetail(`ring-play-offer: offering ${def.name} (${card.instanceId as string}) — category ${category}`);
-    actions.push({
-      action: {
-        type: 'play-ring-after-test' as const,
-        player: actor,
-        ringInstanceId: card.instanceId,
-      },
-      viable: true,
-    });
+    actions.push(viableAction({
+      type: 'play-ring-after-test',
+      player: actor,
+      ringInstanceId: card.instanceId,
+    }));
   }
 
   // ring-test-search: also offer cards from play deck and discard pile for
   // categories that the gold ring's ring-test-search effect covers.
-  const { searchCategories } = top.kind;
   if (searchCategories && searchCategories.length > 0) {
     const searchSources: Array<{ pile: typeof player.hand; source: 'play-deck' | 'discard-pile' }> = [
       { pile: player.playDeck, source: 'play-deck' },
@@ -3600,37 +3063,15 @@ export function ringPlayOfferActions(
       for (const card of pile) {
         const def = defById(state, card.definitionId);
         if (!def) continue;
-        if (!('subtype' in def) || (def as { subtype?: string }).subtype !== 'special') continue;
-        const keywords: readonly string[] = ('keywords' in def && Array.isArray((def as { keywords?: unknown }).keywords))
-          ? (def as unknown as { keywords: readonly string[] }).keywords
-          : [];
-        if (!keywords.includes('ring')) continue;
-        const category = (searchCategories as readonly string[]).find(cat => keywords.includes(cat)) as RingCategory | undefined;
+        const category = eligibleSpecialRing(state, def, searchCategories, targetChar);
         if (!category) continue;
-        if (isUniqueRingAlreadyInPlay(state, def)) continue;
-        const charDupLimit = findDuplicationLimitEffect(def, 'character');
-        if (charDupLimit) {
-          const { characterInstanceId } = top.kind as { characterInstanceId: CardInstanceId };
-          const targetChar = player.characters[characterInstanceId];
-          const copiesOnChar = targetChar?.items.filter(item => {
-            const iDef = defById(state, item.definitionId);
-            return iDef?.name === def.name;
-          }).length ?? 0;
-          if (copiesOnChar >= charDupLimit.max) {
-            logDetail(`ring-play-offer (search): ${def.name} blocked by duplication-limit (${copiesOnChar}/${charDupLimit.max})`);
-            continue;
-          }
-        }
         logDetail(`ring-play-offer: offering ${def.name} (${card.instanceId as string}) from ${source} — category ${category} (ring-test-search)`);
-        actions.push({
-          action: {
-            type: 'play-ring-after-test' as const,
-            player: actor,
-            ringInstanceId: card.instanceId,
-            source,
-          },
-          viable: true,
-        });
+        actions.push(viableAction({
+          type: 'play-ring-after-test',
+          player: actor,
+          ringInstanceId: card.instanceId,
+          source,
+        }));
       }
     }
   }
@@ -3642,39 +3083,17 @@ export function ringPlayOfferActions(
     if (!isSetAsideCard(card)) continue;
     const def = defById(state, card.definitionId);
     if (!def) continue;
-    if (!('subtype' in def) || (def as { subtype?: string }).subtype !== 'special') continue;
-    const keywords: readonly string[] = ('keywords' in def && Array.isArray((def as { keywords?: unknown }).keywords))
-      ? (def as unknown as { keywords: readonly string[] }).keywords
-      : [];
-    if (!keywords.includes('ring')) continue;
-    const category = (eligibleCategories as readonly string[]).find(cat => keywords.includes(cat)) as RingCategory | undefined;
-    if (!category) continue;
     const hostDef = defById(state, player.cardsInPlay.find(c => c.instanceId === card.setAsideHost)?.definitionId as CardDefinitionId);
     if (!hasCardEffect(hostDef, 'ring-cache-play-source')) continue;
-    if (isUniqueRingAlreadyInPlay(state, def)) continue;
-    const charDupLimit = findDuplicationLimitEffect(def, 'character');
-    if (charDupLimit) {
-      const { characterInstanceId } = top.kind as { characterInstanceId: CardInstanceId };
-      const targetChar = player.characters[characterInstanceId];
-      const copiesOnChar = targetChar?.items.filter(item => {
-        const iDef = defById(state, item.definitionId);
-        return iDef?.name === def.name;
-      }).length ?? 0;
-      if (copiesOnChar >= charDupLimit.max) {
-        logDetail(`ring-play-offer (set-aside): ${def.name} blocked by duplication-limit (${copiesOnChar}/${charDupLimit.max})`);
-        continue;
-      }
-    }
+    const category = eligibleSpecialRing(state, def, eligibleCategories, targetChar);
+    if (!category) continue;
     logDetail(`ring-play-offer: offering ${def.name} (${card.instanceId as string}) from set-aside cache — category ${category}`);
-    actions.push({
-      action: {
-        type: 'play-ring-after-test' as const,
-        player: actor,
-        ringInstanceId: card.instanceId,
-        source: 'set-aside' as const,
-      },
-      viable: true,
-    });
+    actions.push(viableAction({
+      type: 'play-ring-after-test',
+      player: actor,
+      ringInstanceId: card.instanceId,
+      source: 'set-aside' as const,
+    }));
   }
 
   return actions;
@@ -3694,7 +3113,7 @@ export function dragonAmbushOfferActions(
   if (top.kind.type !== 'dragon-ambush-offer') return [];
 
   const { creatureFilter } = top.kind;
-  const actions: EvaluatedAction[] = [{ action: { type: 'pass', player: actor }, viable: true }];
+  const actions: EvaluatedAction[] = [passAction(actor)];
 
   const player = playerById(state, actor);
   if (!player) return actions;
@@ -3704,14 +3123,11 @@ export function dragonAmbushOfferActions(
     if (!def || def.cardType !== 'hazard-creature') continue;
     if (creatureFilter && !matchesCondition(creatureFilter, def as unknown as Record<string, unknown>)) continue;
     logDetail(`dragon-ambush-offer: offering ${def.name} (${card.instanceId as string})`);
-    actions.push({
-      action: {
-        type: 'play-dragon-ambush-creature',
-        player: actor,
-        cardInstanceId: card.instanceId,
-      },
-      viable: true,
-    });
+    actions.push(viableAction({
+      type: 'play-dragon-ambush-creature',
+      player: actor,
+      cardInstanceId: card.instanceId,
+    }));
   }
 
   return actions;
@@ -3731,7 +3147,7 @@ export function itemPlacementOfferActions(
   if (top.kind.type !== 'item-placement-offer') return [];
   const { filter, companyId } = top.kind;
 
-  const actions: EvaluatedAction[] = [{ action: { type: 'pass', player: actor }, viable: true }];
+  const actions: EvaluatedAction[] = [passAction(actor)];
 
   const player = playerById(state, actor);
   if (!player) return actions;
@@ -3754,10 +3170,7 @@ export function itemPlacementOfferActions(
     for (const itemInstId of itemIds) {
       for (const ch of recipients) {
         logDetail(`item-placement-offer: offering ${nameOf(itemInstId)} onto ${ch.instanceId as string} (taps)`);
-        actions.push({
-          action: { type: 'play-item-placement-offer' as const, player: actor, cardInstanceId: itemInstId, characterId: ch.instanceId },
-          viable: true,
-        });
+        actions.push(viableAction({ type: 'play-item-placement-offer', player: actor, cardInstanceId: itemInstId, characterId: ch.instanceId }));
       }
     }
     return actions;
@@ -3765,10 +3178,7 @@ export function itemPlacementOfferActions(
 
   for (const itemInstId of itemIds) {
     logDetail(`item-placement-offer: offering ${nameOf(itemInstId)} onto ${top.kind.characterInstanceId as string}`);
-    actions.push({
-      action: { type: 'play-item-placement-offer' as const, player: actor, cardInstanceId: itemInstId },
-      viable: true,
-    });
+    actions.push(viableAction({ type: 'play-item-placement-offer', player: actor, cardInstanceId: itemInstId }));
   }
 
   return actions;
@@ -3788,7 +3198,7 @@ export function namedCardPlayOfferActions(
   if (top.kind.type !== 'named-card-play-offer') return [];
   const { cardName: offerCardName, companyId } = top.kind;
 
-  const actions: EvaluatedAction[] = [{ action: { type: 'pass', player: actor }, viable: true }];
+  const actions: EvaluatedAction[] = [passAction(actor)];
 
   const player = playerById(state, actor);
   if (!player) return actions;
@@ -3813,15 +3223,12 @@ export function namedCardPlayOfferActions(
       const charData = player.characters[charId];
       if (!charData) continue;
       logDetail(`named-card-play-offer: offering ${offerCardName} onto ${defById(state, charData.definitionId)?.name ?? (charId as string)}`);
-      actions.push({
-        action: {
-          type: 'play-named-card-offer' as const,
-          player: actor,
-          cardInstanceId: card.instanceId,
-          targetCharacterId: charId,
-        },
-        viable: true,
-      });
+      actions.push(viableAction({
+        type: 'play-named-card-offer',
+        player: actor,
+        cardInstanceId: card.instanceId,
+        targetCharacterId: charId,
+      }));
     }
   }
 
@@ -3906,20 +3313,17 @@ export function tapOneCharacterActions(
     const ch = ownerPlayer?.characters[charId];
     const charName = (ch ? defById(state, ch.definitionId)?.name : undefined) ?? (charId as string);
     logDetail(`tap-one-character: offering ${charName} to tap`);
-    actions.push({
-      action: {
-        type: 'tap-character-by-effect' as const,
-        player: actor,
-        characterInstanceId: charId,
-      },
-      viable: true,
-    });
+    actions.push(viableAction({
+      type: 'tap-character-by-effect',
+      player: actor,
+      characterInstanceId: charId,
+    }));
   }
 
   // pass is only legal when no eligible untapped character exists — the tap
   // is mandatory ("must tap one untapped character if available")
   if (actions.length === 0) {
-    actions.push({ action: { type: 'pass' as const, player: actor }, viable: true });
+    actions.push(passAction(actor));
   }
 
   return actions;
@@ -4004,18 +3408,15 @@ export function havenRestoreCharacterActions(
     }
     const verb = ch.status === CardStatus.Tapped ? 'untap' : 'heal';
     logDetail(`haven-restore-character: offering to ${verb} ${charName}`);
-    actions.push({
-      action: {
-        type: 'restore-character-by-effect' as const,
-        player: actor,
-        characterInstanceId: ch.instanceId,
-      },
-      viable: true,
-    });
+    actions.push(viableAction({
+      type: 'restore-character-by-effect',
+      player: actor,
+      characterInstanceId: ch.instanceId,
+    }));
   }
 
   // "may choose" — pass is always available.
-  actions.push({ action: { type: 'pass' as const, player: actor }, viable: true });
+  actions.push(passAction(actor));
 
   return actions;
 }
@@ -4049,18 +3450,15 @@ export function untapCompanyCharactersActions(
       continue;
     }
     logDetail(`untap-company-characters: offering to untap ${charName} (${remaining} untap(s) left)`);
-    actions.push({
-      action: {
-        type: 'restore-character-by-effect' as const,
-        player: actor,
-        characterInstanceId: ch.instanceId,
-      },
-      viable: true,
-    });
+    actions.push(viableAction({
+      type: 'restore-character-by-effect',
+      player: actor,
+      characterInstanceId: ch.instanceId,
+    }));
   }
 
   // "may untap" — pass is always available.
-  actions.push({ action: { type: 'pass' as const, player: actor }, viable: true });
+  actions.push(passAction(actor));
   return actions;
 }
 
@@ -4087,14 +3485,11 @@ export function leftBehindRejoinActions(
   if (company && origin && company.currentSite && origin.currentSite
     && company.currentSite.instanceId === origin.currentSite.instanceId) {
     logDetail(`left-behind-rejoin: offering to rejoin ${companyId as string} into ${originCompanyId as string}`);
-    actions.push({
-      action: { type: 'left-behind-rejoin' as const, player: actor, companyId },
-      viable: true,
-    });
+    actions.push(viableAction({ type: 'left-behind-rejoin', player: actor, companyId }));
   }
 
   // "may rejoin" — pass is always available (keeps the company separate).
-  actions.push({ action: { type: 'pass' as const, player: actor }, viable: true });
+  actions.push(passAction(actor));
 
   return actions;
 }
@@ -4116,12 +3511,9 @@ export function handDiscardRecycleOfferActions(
   const ownerPlayer = state.players.find(p => p.id === actor);
   const actions: EvaluatedAction[] = [];
   if (ownerPlayer && ownerPlayer.discardPile.some(c => c.instanceId === instanceId)) {
-    actions.push({
-      action: { type: 'recycle-hand-discard' as const, player: actor, cardInstanceId: instanceId },
-      viable: true,
-    });
+    actions.push(viableAction({ type: 'recycle-hand-discard', player: actor, cardInstanceId: instanceId }));
   }
-  actions.push({ action: { type: 'pass' as const, player: actor }, viable: true });
+  actions.push(passAction(actor));
 
   return actions;
 }
@@ -4150,14 +3542,11 @@ export function arrangeDeckTopActions(
     if (chosen.has(c.instanceId)) continue;
     const name = cardName(state, c.definitionId);
     logDetail(`arrange-deck-top: offering to place "${name}" next (position ${orderedInstanceIds.length + 1}/${count})`);
-    actions.push({
-      action: {
-        type: 'arrange-deck-top-card' as const,
-        player: actor,
-        cardInstanceId: c.instanceId,
-      },
-      viable: true,
-    });
+    actions.push(viableAction({
+      type: 'arrange-deck-top-card',
+      player: actor,
+      cardInstanceId: c.instanceId,
+    }));
   }
   return actions;
 }
@@ -4185,92 +3574,56 @@ export function rearrangeDefenderDeckActions(
     const name = card ? cardName(state, card.definitionId) : (instanceId as string);
     for (const destination of ['top', 'bottom'] as const) {
       logDetail(`rearrange-defender-deck: offering to place "${name}" on the ${destination}`);
-      actions.push({
-        action: {
-          type: 'rearrange-defender-deck-card' as const,
-          player: actor,
-          cardInstanceId: instanceId,
-          destination,
-        },
-        viable: true,
-      });
+      actions.push(viableAction({
+        type: 'rearrange-defender-deck-card',
+        player: actor,
+        cardInstanceId: instanceId,
+        destination,
+      }));
     }
   }
   return actions;
 }
 
 /**
- * Legal actions while a `reveal-choose-to-hand` resolution is pending (Eyes of
- * Mandos, dm-126): the player must choose exactly one of the revealed
- * top-of-deck cards to put into their hand. One `choose-revealed-card` action
- * per revealed card; the choice is mandatory (no pass).
+ * The choice action each `reveal-choose` destination is answered with. The
+ * per-destination action types predate the unified pending kind and are part
+ * of the `ACTION_TYPES` serialization format, so they are kept as-is.
  */
-export function revealChooseToHandActions(
-  state: GameState,
-  actor: PlayerId,
-  top: PendingResolution,
-): EvaluatedAction[] {
-  if (top.kind.type !== 'reveal-choose-to-hand') return [];
-  const { revealedInstanceIds } = top.kind;
-  const player = playerById(state, actor);
-  if (!player) return [];
-
-  // The revealed cards are still on top of the play deck; offer each as a pick.
-  const onDeck = new Set(player.playDeck.map(c => c.instanceId as string));
-  const actions: EvaluatedAction[] = [];
-  for (const id of revealedInstanceIds) {
-    if (!onDeck.has(id as string)) continue;
-    const card = player.playDeck.find(c => c.instanceId === id)!;
-    const name = cardName(state, card.definitionId);
-    logDetail(`reveal-choose-to-hand: offering to take "${name}" into hand`);
-    actions.push({
-      action: {
-        type: 'choose-revealed-card' as const,
-        player: actor,
-        cardInstanceId: id,
-      },
-      viable: true,
-    });
-  }
-  return actions;
-}
+export const REVEAL_CHOOSE_ACTION_TYPES = {
+  'hand': 'choose-revealed-card',
+  'out-of-play': 'remove-revealed-card',
+  'set-aside-under-source': 'choose-set-aside-item',
+  'show-then-penalty': 'desire-choose-shown-card',
+} as const;
 
 /**
- * Legal actions while a `reveal-remove-from-discard` resolution is pending
- * (Aware of their Ways, dm-46): the card-player may choose one of the revealed
- * non-unique cards in the opponent's discard pile to remove from the game, or
- * `pass` to remove none ("You may choose…"). One `remove-revealed-card` action
- * per removable card, plus a pass.
+ * Legal actions while a `reveal-choose` resolution is pending (Eyes of Mandos
+ * dm-126, Aware of their Ways dm-46, Great Secrets Buried There dm-63, Desire
+ * All for Thy Belly ba-16 step 1): one choice action (type per `chosenTo`, see
+ * {@link REVEAL_CHOOSE_ACTION_TYPES}) per eligible card still in the revealed
+ * pile, plus a `pass` when the choice is optional.
  */
-export function revealRemoveFromDiscardActions(
+export function revealChooseActions(
   state: GameState,
   actor: PlayerId,
   top: PendingResolution,
 ): EvaluatedAction[] {
-  if (top.kind.type !== 'reveal-remove-from-discard') return [];
-  const { removableInstanceIds, opponentId } = top.kind;
-  const opponent = playerById(state, opponentId);
-  if (!opponent) return [];
-
-  // The removable cards are still in the opponent's discard pile; offer each.
-  const inPile = new Set(opponent.discardPile.map(c => c.instanceId as string));
+  if (top.kind.type !== 'reveal-choose') return [];
+  const { pile, pileOwnerId, eligibleInstanceIds, optional, chosenTo } = top.kind;
+  const owner = playerById(state, pileOwnerId);
+  if (!owner) return [];
+  const type = REVEAL_CHOOSE_ACTION_TYPES[chosenTo];
+  const inPile = new Map(owner[pile === 'play-deck' ? 'playDeck' : 'discardPile']
+    .map(c => [c.instanceId as string, c.definitionId]));
   const actions: EvaluatedAction[] = [];
-  for (const id of removableInstanceIds) {
-    if (!inPile.has(id as string)) continue;
-    const card = opponent.discardPile.find(c => c.instanceId === id)!;
-    const name = cardName(state, card.definitionId);
-    logDetail(`reveal-remove-from-discard: offering to remove "${name}" from play`);
-    actions.push({
-      action: {
-        type: 'remove-revealed-card' as const,
-        player: actor,
-        cardInstanceId: id,
-      },
-      viable: true,
-    });
+  for (const id of eligibleInstanceIds) {
+    const definitionId = inPile.get(id as string);
+    if (!definitionId) continue;
+    logDetail(`reveal-choose (${chosenTo}): offering "${cardName(state, definitionId)}"`);
+    actions.push(viableAction({ type, player: actor, cardInstanceId: id }));
   }
-  // "You may" — declining is always allowed.
-  actions.push({ action: { type: 'pass' as const, player: actor }, viable: true });
+  if (optional) actions.push(passAction(actor));
   return actions;
 }
 
@@ -4304,10 +3657,7 @@ export function revealHazardsChoiceActions(
       if (revealedIds.includes(handCard.instanceId)) continue;
       const def = defById(state, handCard.definitionId);
       if (!def || (def.cardType !== 'hazard-creature' && def.cardType !== 'hazard-event')) continue;
-      actions.push({
-        action: { type: 'reveal-hazard-for-snake', player: actor, cardInstanceId: handCard.instanceId },
-        viable: true,
-      });
+      actions.push(viableAction({ type: 'reveal-hazard-for-snake', player: actor, cardInstanceId: handCard.instanceId }));
     }
 
     if (revealedIds.length === 0 && !top.kind.noAgentAlternative) {
@@ -4315,20 +3665,17 @@ export function revealHazardsChoiceActions(
         const ra = ea.action as RevealAgentAction;
         const agent = player.agents.find(a => a.id === ra.agentId);
         if (!agent || agent.character.status !== CardStatus.Untapped) continue;
-        actions.push({
-          action: {
-            type: 'tap-reveal-agent-for-snake',
-            player: actor,
-            agentId: ra.agentId,
-            ...(ra.homeSiteInstanceId ? { homeSiteInstanceId: ra.homeSiteInstanceId } : {}),
-          },
-          viable: true,
-        });
+        actions.push(viableAction({
+          type: 'tap-reveal-agent-for-snake',
+          player: actor,
+          agentId: ra.agentId,
+          ...(ra.homeSiteInstanceId ? { homeSiteInstanceId: ra.homeSiteInstanceId } : {}),
+        }));
       }
     }
   }
 
-  actions.push({ action: { type: 'pass', player: actor }, viable: true });
+  actions.push(passAction(actor));
   return actions;
 }
 
@@ -4354,10 +3701,7 @@ export function returnToHandMindThresholdActions(
   const actions: EvaluatedAction[] = [];
 
   for (const characterInstanceId of candidateInstanceIds) {
-    actions.push({
-      action: { type: 'select-return-to-hand-character', player: actor, characterInstanceId },
-      viable: true,
-    });
+    actions.push(viableAction({ type: 'select-return-to-hand-character', player: actor, characterInstanceId }));
   }
 
   const selectedMind = player
@@ -4369,7 +3713,7 @@ export function returnToHandMindThresholdActions(
     }, 0)
     : 0;
   if (selectedMind >= threshold) {
-    actions.push({ action: { type: 'pass', player: actor }, viable: true });
+    actions.push(passAction(actor));
   }
 
   return actions;
@@ -4405,37 +3749,7 @@ export function playOrDiscardFetchedItemActions(
     actions.push(...playActions);
   }
 
-  actions.push({ action: { type: 'discard-card', player: actor, cardInstanceId }, viable: true });
-  return actions;
-}
-
-/**
- * Legal actions while a `desire-belly-choose-card` resolution is pending
- * (Desire All for Thy Belly, ba-16, step 1): the card-player must choose one of
- * the revealed top-of-deck cards to show to the opponent. One
- * `desire-choose-shown-card` action per revealed card; the choice is mandatory
- * (no pass).
- */
-export function desireBellyChooseCardActions(
-  state: GameState,
-  actor: PlayerId,
-  top: PendingResolution,
-): EvaluatedAction[] {
-  if (top.kind.type !== 'desire-belly-choose-card') return [];
-  const { revealedInstanceIds, opponentId } = top.kind;
-  const opponent = playerById(state, opponentId);
-  if (!opponent) return [];
-  const inDeck = new Set(opponent.playDeck.map(c => c.instanceId as string));
-  const actions: EvaluatedAction[] = [];
-  for (const id of revealedInstanceIds) {
-    if (!inDeck.has(id as string)) continue;
-    const card = opponent.playDeck.find(c => c.instanceId === id)!;
-    logDetail(`Desire All for Thy Belly: offering to show "${cardName(state, card.definitionId)}"`);
-    actions.push({
-      action: { type: 'desire-choose-shown-card' as const, player: actor, cardInstanceId: id },
-      viable: true,
-    });
-  }
+  actions.push(viableAction({ type: 'discard-card', player: actor, cardInstanceId }));
   return actions;
 }
 
@@ -4453,14 +3767,8 @@ export function desireBellyChoosePenaltyActions(
   if (top.kind.type !== 'desire-belly-choose-penalty') return [];
   void state;
   return [
-    {
-      action: { type: 'desire-choose-penalty' as const, player: actor, penalty: 'remove-from-game' as const },
-      viable: true,
-    },
-    {
-      action: { type: 'desire-choose-penalty' as const, player: actor, penalty: 'reduce-hand-size' as const },
-      viable: true,
-    },
+    viableAction({ type: 'desire-choose-penalty', player: actor, penalty: 'remove-from-game' as const }),
+    viableAction({ type: 'desire-choose-penalty', player: actor, penalty: 'reduce-hand-size' as const }),
   ];
 }
 
@@ -4487,40 +3795,7 @@ export function revealDeckChooseAttackerActions(
     const definitionId = inDeck.get(id as string);
     if (!definitionId) continue;
     logDetail(`Long Dark Reach: offering to attack with "${cardName(state, definitionId)}"`);
-    actions.push({
-      action: { type: 'choose-long-dark-reach-attacker' as const, player: actor, cardInstanceId: id, definitionId },
-      viable: true,
-    });
-  }
-  return actions;
-}
-
-/**
- * Legal actions while a `great-secrets-choose-item` resolution is pending
- * (Great Secrets Buried There, dm-63): the deck owner must choose one of the
- * revealed eligible items to place off to the side under the host card. One
- * `choose-set-aside-item` action per eligible item; the choice is mandatory
- * (no pass).
- */
-export function greatSecretsChooseItemActions(
-  state: GameState,
-  actor: PlayerId,
-  top: PendingResolution,
-): EvaluatedAction[] {
-  if (top.kind.type !== 'great-secrets-choose-item') return [];
-  const { eligibleInstanceIds, deckOwnerId } = top.kind;
-  const deckOwner = playerById(state, deckOwnerId);
-  if (!deckOwner) return [];
-  const inDeck = new Set(deckOwner.playDeck.map(c => c.instanceId as string));
-  const actions: EvaluatedAction[] = [];
-  for (const id of eligibleInstanceIds) {
-    if (!inDeck.has(id as string)) continue;
-    const card = deckOwner.playDeck.find(c => c.instanceId === id)!;
-    logDetail(`Great Secrets Buried There: offering to set aside "${cardName(state, card.definitionId)}"`);
-    actions.push({
-      action: { type: 'choose-set-aside-item' as const, player: actor, cardInstanceId: id },
-      viable: true,
-    });
+    actions.push(viableAction({ type: 'choose-long-dark-reach-attacker', player: actor, cardInstanceId: id, definitionId }));
   }
   return actions;
 }
@@ -4544,27 +3819,18 @@ export function tapOrRollChoiceActions(
   const character = state.players[ownerIndex].characters[characterInstanceId];
 
   const actions: EvaluatedAction[] = [
-    {
-      action: { type: 'choose-tap-or-roll' as const, player: actor, choice: 'tap-character' as const },
-      viable: true,
-    },
+    viableAction({ type: 'choose-tap-or-roll', player: actor, choice: 'tap-character' as const }),
   ];
   for (const ally of character.allies) {
     if (ally.status !== CardStatus.Untapped) continue;
-    actions.push({
-      action: {
-        type: 'choose-tap-or-roll' as const,
-        player: actor,
-        choice: 'tap-ally' as const,
-        allyInstanceId: ally.instanceId,
-      },
-      viable: true,
-    });
+    actions.push(viableAction({
+      type: 'choose-tap-or-roll',
+      player: actor,
+      choice: 'tap-ally' as const,
+      allyInstanceId: ally.instanceId,
+    }));
   }
-  actions.push({
-    action: { type: 'choose-tap-or-roll' as const, player: actor, choice: 'roll' as const },
-    viable: true,
-  });
+  actions.push(viableAction({ type: 'choose-tap-or-roll', player: actor, choice: 'roll' as const }));
   return actions;
 }
 
@@ -4590,20 +3856,17 @@ export function agentPlayManifestationActions(
       for (const charId of company.characters) {
         const ch = actorPlayer.characters[charId];
         if (!ch || ch.status !== CardStatus.Untapped) continue;
-        actions.push({
-          action: {
-            type: 'play-agent-manifestation' as const,
-            player: actor,
-            agentId,
-            characterId: ch.instanceId,
-            manifestationCardInstanceId: gollum.instanceId,
-          },
-          viable: true,
-        });
+        actions.push(viableAction({
+          type: 'play-agent-manifestation',
+          player: actor,
+          agentId,
+          characterId: ch.instanceId,
+          manifestationCardInstanceId: gollum.instanceId,
+        }));
       }
     }
   }
-  actions.push({ action: { type: 'pass' as const, player: actor }, viable: true });
+  actions.push(passAction(actor));
   return actions;
 }
 
@@ -4637,15 +3900,15 @@ export function choosePeekDeckActions(
   }
   if (deckChoice !== 'opponent' && !ownDeckCanceller && player.playDeck.length > 0) {
     logDetail(`choose-peek-deck: offering ${actor as string}'s own play deck (${player.playDeck.length} card(s))`);
-    actions.push({ action: { type: 'choose-peek-deck' as const, player: actor, deckOwner: 'self' }, viable: true });
+    actions.push(viableAction({ type: 'choose-peek-deck', player: actor, deckOwner: 'self' }));
   }
   if (deckChoice !== 'self' && opponent.playDeck.length > 0) {
     logDetail(`choose-peek-deck: offering ${opponent.id as string}'s play deck (${opponent.playDeck.length} card(s))`);
-    actions.push({ action: { type: 'choose-peek-deck' as const, player: actor, deckOwner: 'opponent' }, viable: true });
+    actions.push(viableAction({ type: 'choose-peek-deck', player: actor, deckOwner: 'opponent' }));
   }
   // The look is optional ("You may …"), and passing is also the escape hatch
   // if both decks emptied between the play and the choice.
-  actions.push({ action: { type: 'pass' as const, player: actor }, viable: true });
+  actions.push(passAction(actor));
   return actions;
 }
 
@@ -4668,16 +3931,16 @@ export function greatHuntSourceActions(
   // Only offer piles that actually have cards to reveal.
   if (opponent.playDeck.length > 0) {
     logDetail(`great-hunt-source: offering to reveal ${opponentId as string}'s play deck`);
-    actions.push({ action: { type: 'choose-great-hunt-source' as const, player: actor, source: 'deck' }, viable: true });
+    actions.push(viableAction({ type: 'choose-great-hunt-source', player: actor, source: 'deck' }));
   }
   if (opponent.discardPile.length > 0) {
     logDetail(`great-hunt-source: offering to reveal ${opponentId as string}'s discard pile`);
-    actions.push({ action: { type: 'choose-great-hunt-source' as const, player: actor, source: 'discard' }, viable: true });
+    actions.push(viableAction({ type: 'choose-great-hunt-source', player: actor, source: 'discard' }));
   }
   // If both piles are empty there is nothing to reveal — allow a pass so the
   // resolution can clear.
   if (actions.length === 0) {
-    actions.push({ action: { type: 'pass' as const, player: actor }, viable: true });
+    actions.push(passAction(actor));
   }
   return actions;
 }
@@ -4697,8 +3960,8 @@ export function greatHuntDiscardAttackActions(
   const defId = resolveInstanceId(state, creatureInstanceId);
   logDetail(`great-hunt-discard-attack: offering to attack with ${defId ? cardName(state, defId, '?') : '?'}`);
   return [
-    { action: { type: 'great-hunt-attack-with-creature' as const, player: actor, creatureInstanceId }, viable: true },
-    { action: { type: 'pass' as const, player: actor }, viable: true },
+    viableAction({ type: 'great-hunt-attack-with-creature', player: actor, creatureInstanceId }),
+    passAction(actor),
   ];
 }
 
@@ -4721,14 +3984,11 @@ export function huntTargetChoiceActions(
   const candidates = findHuntCandidates(state, opponentId);
   if (candidates.length === 0) {
     logDetail(`hunt-target-choice: no hazard creature ${opponentId as string} has revealed and still holds — mandatory pass`);
-    return [{ action: { type: 'pass' as const, player: actor }, viable: true }];
+    return [passAction(actor)];
   }
   return candidates.map(c => {
     logDetail(`hunt-target-choice: offering ${cardName(state, c.definitionId, '?')} (${c.source} — ${opponentId as string})`);
-    return {
-      action: { type: 'choose-hunt-target' as const, player: actor, creatureInstanceId: c.instanceId, definitionId: c.definitionId },
-      viable: true,
-    };
+    return viableAction({ type: 'choose-hunt-target', player: actor, creatureInstanceId: c.instanceId, definitionId: c.definitionId });
   });
 }
 
@@ -4763,34 +4023,28 @@ export function postAttackPlayOfferActions(
       if (afterAttackCharacterPlayTarget(def)) {
         for (const charId of afterAttackPlayTargets(state, player, company, def)) {
           logDetail(`post-attack-play-offer: ${def.name ?? handCard.definitionId as string} playable on ${cardName(state, player.characters[charId].definitionId, '?')}`);
-          actions.push({
-            action: {
-              type: 'play-permanent-event' as const,
-              player: actor,
-              cardInstanceId,
-              targetCharacterId: charId,
-            },
-            viable: true,
-          });
+          actions.push(viableAction({
+            type: 'play-permanent-event',
+            player: actor,
+            cardInstanceId,
+            targetCharacterId: charId,
+          }));
         }
       } else {
         // No character play-target (e.g. Mount Slain as-50): the card resolves
         // against a programmatically-found target, not a chosen bearer.
         logDetail(`post-attack-play-offer: ${def.name ?? handCard.definitionId as string} playable (no bearer required)`);
-        actions.push({
-          action: {
-            type: 'play-permanent-event' as const,
-            player: actor,
-            cardInstanceId,
-          },
-          viable: true,
-        });
+        actions.push(viableAction({
+          type: 'play-permanent-event',
+          player: actor,
+          cardInstanceId,
+        }));
       }
     }
   }
 
   // "Playable on …" — the window is optional and always declinable.
-  actions.push({ action: { type: 'pass' as const, player: actor }, viable: true });
+  actions.push(passAction(actor));
   return actions;
 }
 
@@ -4841,10 +4095,7 @@ export function influenceRevealPlayOfferActions(
       const remainingGI = generalInfluenceControlLimit(state, actor) - player.generalInfluenceUsed;
       if (remainingGI >= mind) {
         logDetail(`influence-reveal-play-offer: ${name} playable under general influence (${remainingGI} left ≥ mind ${mind})`);
-        actions.push({
-          action: { type: 'play-revealed-card' as const, player: actor, cardInstanceId: revealedInstanceId, controlledBy: 'general' as const },
-          viable: true,
-        });
+        actions.push(viableAction({ type: 'play-revealed-card', player: actor, cardInstanceId: revealedInstanceId, controlledBy: 'general' as const }));
       }
       for (const controllerId of company?.characters ?? []) {
         const controller = player.characters[controllerId];
@@ -4852,24 +4103,18 @@ export function influenceRevealPlayOfferActions(
         const di = availableDI(state, controllerId, player, def);
         if (di < mind) continue;
         logDetail(`influence-reveal-play-offer: ${name} playable under ${cardName(state, controller.definitionId, '?')}'s direct influence (${di} ≥ mind ${mind})`);
-        actions.push({
-          action: { type: 'play-revealed-card' as const, player: actor, cardInstanceId: revealedInstanceId, controlledBy: controllerId },
-          viable: true,
-        });
+        actions.push(viableAction({ type: 'play-revealed-card', player: actor, cardInstanceId: revealedInstanceId, controlledBy: controllerId }));
       }
       if (actions.length === 0) {
         logDetail(`influence-reveal-play-offer: ${name} (mind ${mind}) cannot be controlled by any available influence — play not offered`);
       }
     } else {
       logDetail(`influence-reveal-play-offer: ${name} playable with ${cardName(state, influencer.definitionId, '?')}`);
-      actions.push({
-        action: { type: 'play-revealed-card' as const, player: actor, cardInstanceId: revealedInstanceId },
-        viable: true,
-      });
+      actions.push(viableAction({ type: 'play-revealed-card', player: actor, cardInstanceId: revealedInstanceId }));
     }
   }
 
   // "May immediately play" — always declinable, which leaves the card in hand.
-  actions.push({ action: { type: 'pass' as const, player: actor }, viable: true });
+  actions.push(passAction(actor));
   return actions;
 }

@@ -25,16 +25,39 @@ import { enqueueCorruptionCheck } from './pending.js';
 import { logDetail } from './legal-actions/log.js';
 
 /**
+ * Instance ids of every card currently sitting on the chain of effects
+ * (including suspended parent chains). The engine parks a played short event
+ * in its owner's discard pile as soon as it is declared, so without this set
+ * the act of *playing* a card from hand would look like a hand discard.
+ */
+export function cardsOnChain(state: GameState): ReadonlySet<CardInstanceId> {
+  const ids = new Set<CardInstanceId>();
+  for (let chain = state.chain; chain; chain = chain.parentChain) {
+    for (const entry of chain.entries) {
+      if (entry.card) ids.add(entry.card.instanceId);
+    }
+  }
+  return ids;
+}
+
+/**
  * Instance ids of the cards `before` → `after` discarded from hand this
  * step: in `before.hand`, gone from `after.hand`, and now in
  * `after.discardPile`. Landing in the discard pile is what tells a discard
- * apart from a card leaving the hand to be played. Shared with
- * {@link module:hand-discard-recycle-trigger}.
+ * apart from a card leaving the hand to be played — except for a played
+ * short event, which the engine also parks in the discard pile while it is
+ * on the chain; those (`onChain`, see {@link cardsOnChain}) are excluded.
+ * Shared with {@link module:hand-discard-recycle-trigger}.
  */
-export function cardsDiscardedFromHand(before: PlayerState, after: PlayerState): CardInstanceId[] {
+export function cardsDiscardedFromHand(
+  before: PlayerState,
+  after: PlayerState,
+  onChain: ReadonlySet<CardInstanceId>,
+): CardInstanceId[] {
   const stillInHand = new Set(after.hand.map(c => c.instanceId));
   const inDiscard = new Set(after.discardPile.map(c => c.instanceId));
-  return before.hand.map(c => c.instanceId).filter(id => !stillInHand.has(id) && inDiscard.has(id));
+  return before.hand.map(c => c.instanceId)
+    .filter(id => !stillInHand.has(id) && inDiscard.has(id) && !onChain.has(id));
 }
 
 /**
@@ -48,11 +71,12 @@ export function applyHandDiscardCorruptionChecks(prev: GameState, next: GameStat
   if (next.phaseState.phase === Phase.Setup || !next.activePlayer) return next;
 
   let state = next;
+  const onChain = cardsOnChain(next);
   for (let pi = 0; pi < next.players.length; pi++) {
     const player = next.players[pi];
     if (player.id !== next.activePlayer) continue;
 
-    const discardedFromHand = cardsDiscardedFromHand(prev.players[pi], player);
+    const discardedFromHand = cardsDiscardedFromHand(prev.players[pi], player, onChain);
     if (discardedFromHand.length === 0) continue;
 
     for (const [charId, char] of Object.entries(player.characters)) {

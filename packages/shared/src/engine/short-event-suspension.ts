@@ -36,19 +36,11 @@ import { isResourceEventCard } from '../types/cards.js';
 import type { RegionType } from '../types/common.js';
 import { Phase } from '../types/state-phases.js';
 import { logDetail } from './legal-actions/log.js';
-import { defById, findPlayerAndCompany, getCardEffects } from './reducer-utils.js';
+import { defById, findPlayerAndCompany, getCardEffects, inPlayEffects } from './reducer-utils.js';
 
 /** Every `suspend-short-event-effects` effect on a card in either player's play area. */
 function collectSuspendEffects(state: GameState): SuspendShortEventEffectsEffect[] {
-  const found: SuspendShortEventEffectsEffect[] = [];
-  for (const p of state.players) {
-    for (const card of p.cardsInPlay) {
-      for (const eff of getCardEffects(defById(state, card.definitionId))) {
-        if (eff.type === 'suspend-short-event-effects') found.push(eff);
-      }
-    }
-  }
-  return found;
+  return Array.from(inPlayEffects(state, 'suspend-short-event-effects'), e => e.effect);
 }
 
 /**

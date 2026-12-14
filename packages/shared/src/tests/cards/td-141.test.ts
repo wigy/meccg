@@ -27,7 +27,7 @@
  *     grant-action can grant a turn-scoped mind bonus the same way an
  *     on-event `self-enters-play` effect (Vilya, Heart of Dark Fire) grants
  *     prowess/body/direct-influence.
- *   - `grant-action-apply.ts`'s `buildPayloadConstraintKind` gained a
+ *   - `constraint-kind.ts`'s `buildConstraintKind` gained a
  *     `character-stat-modifier` branch (previously only reachable via the
  *     on-event path) and a new `control-cost-override` constraint kind,
  *     consumed by `control-cost.ts`'s `controlCostOf` exactly like an

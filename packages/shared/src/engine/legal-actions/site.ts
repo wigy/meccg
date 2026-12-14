@@ -22,8 +22,9 @@ import { Phase } from '../../types/state-phases.js';
 import { resolveInstanceId, ownerOf } from '../../types/state.js';
 import { isSetAsideCard } from '../set-aside.js';
 import { companyAllyInstances, sameSiteOpponentHeroRaces as sameSiteOpponentHeroRaces_ } from '../site-entry-progress.js';
-import { itemPlaySitePlayerContext, collectFactionCardEffects, raceForCardTextFilter, hasSiteFlag, hasSiteFlagForPlayer, isSiteProtectedForPlayer, isWizardhavenConversionFor, canAttackAlignment, companyAttemptSupportBonus, cvccAttackPermitted, siteDeniesCompanyAttack, matchesDefinition, siteRuleAllowsCreatureByRace, siteRegionTypeOf, playerById, defById, getCardEffects, getLeaderControlEffect, leaderControlEligibility, collectFactionInfluenceRestriction, collectPlayerInPlayInfluenceEffects, collectGlobalCheckModifier, countCopiesInPlay, countCopiesDeclaredInChain, countPlayerHeldCopies, countAttachedInCompany, countPermanentEventCopiesAtSite, countPermanentEventCopiesDeclaredInChainAtSite, countItemAttachedCopies, defNamesOf, isCardNameInPlayOrCharacters, isCardNameInPlayForPlayer, isCovertCompany, companyBlocksJoins, companyHasNoAllyRestriction, findDuplicationLimitEffect, countCompanyBoundCopies, countCompanyBoundCopiesDeclaredInChain, findAllyPlayGrant, allyPlayGrantAllowsAlly, findPlayerAllyPlayGrant, grantedActionUsedThisTurn, isHavenForPlayer, findPlayConditionEffect, findPlayConditionEffects, namedDiscardCandidates, companyKeywordDiscardCandidates, keywordDiscardCandidates, companyItemDiscardCandidates, siteHasTechnologyItemUnlock, siteHasWarForgesItemUnlock, siteEddyLock, siteFactionInfluenceModifier, effectiveGeneralInfluence, rescuablePrisonersAtSite, selectCompanyActions, parseHomesiteNames, matchesCompanyContextCondition, getOpponentInfluenceOverride, siteFactionLockedByAgentHomeSite, influenceModificationsNullified, activePlayerDeckSize, siteMatchesEntry, siteHasDragonAtHomeVictory, characterHomeSiteRegions, buildFactionCheckContext, buildFactionControllerContext, regionTypeCounts, agentAttackIsMandatory, companySkipsSiteOnGuardCards, onGuardEventDuplicationBlocked, hasCardEffect, findCardEffect } from '../reducer-utils.js';
-import { collectCharacterEffects, collectCompanyAllyEffects, checkConditionalEffects, resolveCheckModifier, resolveAutoInfluenceFaction, resolveStatModifiers, normalizeCreatureRace, getEffectiveSkills, resolveDef } from '../effects/index.js';
+import { openBonusItemUnlocks, unlocksForItem } from '../bonus-item-unlock.js';
+import { activeCompany, itemPlaySitePlayerContext, raceForCardTextFilter, hasSiteFlag, hasSiteFlagForPlayer, isSiteProtectedForPlayer, isWizardhavenConversionFor, canAttackAlignment, companyAttemptSupportBonus, cvccAttackPermitted, siteDeniesCompanyAttack, matchesDefinition, siteRuleAllowsCreatureByRace, siteRegionTypeOf, playerById, defById, getCardEffects, getLeaderControlEffect, leaderControlEligibility, countCopiesInPlay, countCopiesDeclaredInChain, countPlayerHeldCopies, countAttachedInCompany, countPermanentEventCopiesAtSite, countPermanentEventCopiesDeclaredInChainAtSite, countItemAttachedCopies, defNamesOf, isCardNameInPlayOrCharacters, isCardNameInPlayForPlayer, isCovertCompany, companyBlocksJoins, companyHasNoAllyRestriction, findDuplicationLimitEffect, countCompanyBoundCopies, countCompanyBoundCopiesDeclaredInChain, findAllyPlayGrant, allyPlayGrantAllowsAlly, findPlayerAllyPlayGrant, grantedActionUsedThisTurn, isHavenForPlayer, findPlayConditionEffect, findPlayConditionEffects, namedDiscardCandidates, companyKeywordDiscardCandidates, keywordDiscardCandidates, companyItemDiscardCandidates, siteEddyLock, effectiveGeneralInfluence, rescuablePrisonersAtSite, selectCompanyActions, parseHomesiteNames, matchesCompanyContextCondition, getOpponentInfluenceOverride, siteFactionLockedByAgentHomeSite, influenceModificationsNullified, activePlayerDeckSize, siteMatchesEntry, siteHasDragonAtHomeVictory, regionTypeCounts, agentAttackIsMandatory, companySkipsSiteOnGuardCards, onGuardEventDuplicationBlocked, hasCardEffect, findCardEffect } from '../reducer-utils.js';
+import { collectCharacterEffects, checkConditionalEffects, resolveStatModifiers, normalizeCreatureRace, getEffectiveSkills, resolveDef } from '../effects/index.js';
 import type { ResolverContext } from '../effects/index.js';
 import { logDetail, logHeading } from './log.js';
 import { notPlayable } from './action-builders.js';
@@ -36,11 +37,12 @@ import { discardToRecruitActions } from './discard-to-recruit.js';
 import { wizardSpecificName } from '../fallen-wizard-specific.js';
 import { isUnderDeepsSurfaceSite, isDeepMinesSite, isUnderDeepsAdjacent, storeItemActions } from './organization-companies.js';
 import { companyStoresAsDarkhaven } from '../pending.js';
+import { factionInfluenceModifier } from '../faction-influence-modifier.js';
 import { buildInPlayNames } from '../recompute-derived.js';
 import { crossAlignmentInfluencePenalty } from '../../alignment-rules.js';
 import { getActiveAutoAttacks, manifestationOfEntityInPlay, manifestationInCardsInPlay, manifestIdOf } from '../manifestations.js';
 import { buildControllerInPlayNames, sitePlayTargetContext } from '../recompute-derived.js';
-import { asViable as viable } from './evaluated.js';
+import { asViable as viable, viableAction, passAction } from './evaluated.js';
 import { grantedAction } from './granted-action-emit.js';
 
 /**
@@ -175,7 +177,7 @@ export function siteActions(state: GameState, playerId: PlayerId): EvaluatedActi
     // player can close the site phase instead of deadlocking.
     if (isActive && base.length === 0) {
       logDetail('Site select-company: no companies left to select — offering pass to end the phase');
-      base.push({ action: { type: 'pass', player: playerId }, viable: true });
+      base.push(passAction(playerId));
     }
     // Rule 2.1.1: resource player may play resource short-events and
     // resource permanent-events during any phase of their turn, including
@@ -245,7 +247,7 @@ export function siteActions(state: GameState, playerId: PlayerId): EvaluatedActi
   }
 
   if (siteState.step === 'forewarned-select-attack') {
-    return viable(forewarnedSelectAttackActions(state, playerId, siteState));
+    return viable(forewarnedSelectAttackActions(state, playerId));
   }
 
   if (siteState.step === 'play-site-auto-attack') {
@@ -591,15 +593,13 @@ function revealOnGuardAttacksActions(
 function forewarnedSelectAttackActions(
   state: GameState,
   playerId: PlayerId,
-  siteState: SitePhaseState,
 ): GameAction[] {
   const isActive = state.activePlayer === playerId;
   if (isActive) {
     logDetail(`Forewarned-select-attack: resource player waits for hazard player's selection`);
     return [];
   }
-  const activeIndex = getPlayerIndex(state, state.activePlayer!);
-  const company = state.players[activeIndex].companies[siteState.activeCompanyIndex];
+  const company = activeCompany(state);
   if (!company?.currentSite) return [];
   const siteDef = defById(state, company.currentSite.definitionId);
   if (!siteDef || !isSiteCard(siteDef)) return [];
@@ -844,9 +844,7 @@ function declareAgentAttackActions(
     return [];
   }
 
-  const siteState = requirePhaseState(state, Phase.Site);
-  const activePlayerIndex = getPlayerIndex(state, state.activePlayer!);
-  const company = state.players[activePlayerIndex].companies[siteState.activeCompanyIndex];
+  const company = activeCompany(state);
   const currentSiteDef = company?.currentSite
     ? defById(state, company.currentSite.definitionId)
     : undefined;
@@ -1185,22 +1183,9 @@ export function playResourcesActions(
   // (minor-item bonus window, War-forges, etc.) still open to a minor item.
   const minorItemPlayBlocked = hasSiteFlag(state.activeConstraints, 'minor-item-play-blocked', siteDefId);
 
-  // Check for major-item-unlocked constraint (Hermit's Hill dm-32 special ability)
-  const majorItemUnlocked = state.activeConstraints.some(
-    c => c.kind.type === 'major-item-unlocked'
-      && c.target.kind === 'company'
-      && c.target.companyId === company.id,
-  );
-
-  // Check for gold-ring-item-unlocked constraint (Hermit's Hill le-382
-  // special ability): a covert company discarded two minor items to make one
-  // gold ring playable at this untapped site, regardless of the ring's text
-  // restrictions.
-  const goldRingItemUnlocked = state.activeConstraints.some(
-    c => c.kind.type === 'gold-ring-item-unlocked'
-      && c.target.kind === 'company'
-      && c.target.companyId === company.id,
-  );
+  // `bonus-item-unlocked` effects (Saruman's Machinery, War-forges, Thing
+  // Stolen, Hermit's Hill) whose unlock is open for this company at this site.
+  const bonusUnlocks = openBonusItemUnlocks(state, siteState, siteDefId, company.id, playerId);
 
   // Find untapped characters in this company for item attachment
   const untappedCharacters = company.characters
@@ -1311,10 +1296,7 @@ export function playResourcesActions(
         }
       }
       logDetail(`${def.name}: playable as a resource on yourself`);
-      actions.push({
-        action: { type: 'play-permanent-event', player: playerId, cardInstanceId },
-        viable: true,
-      });
+      actions.push(viableAction({ type: 'play-permanent-event', player: playerId, cardInstanceId }));
       continue;
     }
 
@@ -1469,10 +1451,7 @@ export function playResourcesActions(
             continue;
           }
           logDetail(`Permanent event ${eventDef.name}: playable on company ${company.id as string} at ${siteName}`);
-          actions.push({
-            action: { type: 'play-permanent-event', player: playerId, cardInstanceId, targetCompanyId: company.id },
-            viable: true,
-          });
+          actions.push(viableAction({ type: 'play-permanent-event', player: playerId, cardInstanceId, targetCompanyId: company.id }));
           continue;
         }
         evaluatedInstances.add(cardInstanceId as string);
@@ -1708,15 +1687,11 @@ export function playResourcesActions(
         // When a discard-named-card condition is also present, the character
         // filter is a gate only; action generation is deferred to the discard block.
         // play-condition: company-context — a generic DSL condition on the
-        // active company (To Fealty Sworn ba-33). During the site phase the
-        // `playedUniqueHeroFactionAtFreeHold` flag reflects whether this company
-        // has already played a unique hero faction at a Free-hold (not Bag End)
-        // this site phase, satisfying the "during the same site phase …"
-        // alternative; the "in the same company as <named card>" alternative is
-        // checked against the company's aggregate item names.
+        // active company (To Fealty Sworn ba-33), with this site phase's
+        // `uniqueFactionPlayedAtSite` folded into the `company` context.
         const companyContextCond = findPlayConditionEffect(eventDef, 'company-context');
         if (companyContextCond?.condition
-          && !matchesCompanyContextCondition(state, player, company, companyContextCond.condition, siteState.uniqueHeroFactionPlayedAtFreeHold ?? false)) {
+          && !matchesCompanyContextCondition(state, player, company, companyContextCond.condition, { uniqueFactionPlayedAtSite: siteState.uniqueFactionPlayedAtSite })) {
           logDetail(`Permanent event ${eventDef.name}: company-context play-condition not satisfied at ${siteName}`);
           actions.push(notPlayable(playerId, cardInstanceId, `${eventDef.name}: play condition not met`));
           continue;
@@ -1771,13 +1746,10 @@ export function playResourcesActions(
               }
               anyItemTarget = true;
               logDetail(`Permanent event ${eventDef.name}: playable at ${siteName} on item ${itemDef.name} (${item.instanceId as string})`);
-              actions.push({
-                action: {
-                  type: 'play-permanent-event', player: playerId, cardInstanceId,
-                  targetItemInstanceId: item.instanceId,
-                },
-                viable: true,
-              });
+              actions.push(viableAction({
+                type: 'play-permanent-event', player: playerId, cardInstanceId,
+                targetItemInstanceId: item.instanceId,
+              }));
             }
           }
           if (!anyItemTarget) {
@@ -1922,27 +1894,21 @@ export function playResourcesActions(
           // bearer assignment after the attack resolves.
           if (hasTriggerAttack && !hasDiscardCondition) {
             logDetail(`Permanent event ${eventDef.name}: playable at ${siteName} (bearer selected post-attack)`);
-            actions.push({
-              action: {
-                type: 'play-permanent-event', player: playerId, cardInstanceId,
-                ...(sitePlayTarget && siteDefId ? { targetSiteDefinitionId: siteDefId } : {}),
-              },
-              viable: true,
-            });
+            actions.push(viableAction({
+              type: 'play-permanent-event', player: playerId, cardInstanceId,
+              ...(sitePlayTarget && siteDefId ? { targetSiteDefinitionId: siteDefId } : {}),
+            }));
             continue;
           }
           // No discard condition: emit one action per eligible character (attachment target)
           if (!hasDiscardCondition) {
             for (const charId of eligibleCharIds) {
               logDetail(`Permanent event ${eventDef.name}: playable at ${siteName} (character target ${charId as string})`);
-              actions.push({
-                action: {
-                  type: 'play-permanent-event', player: playerId, cardInstanceId,
-                  targetCharacterId: charId,
-                  ...(sitePlayTarget && siteDefId ? { targetSiteDefinitionId: siteDefId } : {}),
-                },
-                viable: true,
-              });
+              actions.push(viableAction({
+                type: 'play-permanent-event', player: playerId, cardInstanceId,
+                targetCharacterId: charId,
+                ...(sitePlayTarget && siteDefId ? { targetSiteDefinitionId: siteDefId } : {}),
+              }));
             }
             continue;
           }
@@ -1988,26 +1954,20 @@ export function playResourcesActions(
           for (const dc of cardChoices) {
             for (const ic of itemChoices) {
               logDetail(`Permanent event ${eventDef.name}: playable${dc ? ` (discard ${dc.name} ${dc.instanceId as string} from ${dc.source})` : ''}${ic ? ` (discard item ${ic.name} ${ic.instanceId as string})` : ''}`);
-              actions.push({
-                action: {
-                  type: 'play-permanent-event', player: playerId, cardInstanceId,
-                  ...(sitePlayTarget && siteDefId ? { targetSiteDefinitionId: siteDefId } : {}),
-                  ...(dc ? { discardCardInstanceId: dc.instanceId } : {}),
-                  ...(ic ? { discardItemInstanceId: ic.instanceId } : {}),
-                },
-                viable: true,
-              });
+              actions.push(viableAction({
+                type: 'play-permanent-event', player: playerId, cardInstanceId,
+                ...(sitePlayTarget && siteDefId ? { targetSiteDefinitionId: siteDefId } : {}),
+                ...(dc ? { discardCardInstanceId: dc.instanceId } : {}),
+                ...(ic ? { discardItemInstanceId: ic.instanceId } : {}),
+              }));
             }
           }
         } else {
           logDetail(`Permanent event ${eventDef.name}: playable at ${siteName}`);
-          actions.push({
-            action: {
-              type: 'play-permanent-event', player: playerId, cardInstanceId,
-              ...(sitePlayTarget && siteDefId ? { targetSiteDefinitionId: siteDefId } : {}),
-            },
-            viable: true,
-          });
+          actions.push(viableAction({
+            type: 'play-permanent-event', player: playerId, cardInstanceId,
+            ...(sitePlayTarget && siteDefId ? { targetSiteDefinitionId: siteDefId } : {}),
+          }));
         }
         continue;
       }
@@ -2050,8 +2010,8 @@ export function playResourcesActions(
       // outright (e.g. Sapling of the White Tree tw-322: "Not playable in a
       // Shadow-hold or Dark-hold"), on top of — not instead of — the normal
       // `playableResources` tier gate below. Checked unconditionally: none of
-      // the bypass mechanisms further down (major/gold-ring/War-forges/
-      // Saruman's Machinery unlocks) claim to override a card's own printed
+      // the bypass mechanisms further down (`bonus-item-unlocked`
+      // unlocks) claim to override a card's own printed
       // site exclusion.
       const itemDenyRestriction = itemDef.effects?.find(
         (e): e is ItemPlaySiteEffect => e.type === 'item-play-site' && e.deny === true,
@@ -2138,64 +2098,16 @@ export function playResourcesActions(
       const thoroughSearchBonus = siteState.thoroughSearchAvailable
         && (itemDef.subtype === 'minor' || itemDef.subtype === 'major' || itemDef.subtype === 'gold-ring');
 
-      // Saruman's Machinery (wh-120): while a `technology-item-unlocked`
-      // constraint binds the active site for this player, one Technology-keyword
-      // item may be played at the site this site phase "whether the site is
-      // tapped or untapped". The unlock bypasses both the site-tap precondition
-      // (below) and the item's own `item-play-site` restriction (which targets
-      // Shadow/Dark-holds and so would never match a Wizardhaven). The
-      // one-per-site-phase limit is tracked by `SitePhaseState.technologyItemPlayed`.
-      const isTechnologyItem = (itemDef.keywords as readonly string[] | undefined)?.includes('technology') === true;
-      const technologyUnlockActive = isTechnologyItem
-        && siteState.technologyItemPlayed !== true
-        && siteHasTechnologyItemUnlock(state, siteDefId, playerId);
-      if (technologyUnlockActive) {
-        logDetail(`Item ${itemDef.name}: Technology item unlocked at ${siteName} (Saruman's Machinery) — tap state and site restriction bypassed`);
-      }
-
-      // War-forges (wh-83): while a `war-forges-item-unlocked` constraint binds
-      // the active site for this player, one non-hoard, non-unique minor item
-      // may be played at the site this site phase "whether the site is tapped
-      // or untapped". Unlike Saruman's Machinery this hand-item path is just
-      // one of three sources for the bonus play — the discard-pile/sideboard
-      // sources are offered separately below. The one-per-site-phase limit is
-      // tracked by `SitePhaseState.warForgesItemPlayed`.
-      const isWarForgesEligibleItem = itemDef.subtype === 'minor'
-        && itemDef.unique !== true
-        && (itemDef.keywords as readonly string[] | undefined)?.includes('hoard') !== true;
-      const warForgesUnlockActive = isWarForgesEligibleItem
-        && siteState.warForgesItemPlayed !== true
-        && siteHasWarForgesItemUnlock(state, siteDefId, playerId);
-      if (warForgesUnlockActive) {
-        logDetail(`Item ${itemDef.name}: bonus item unlocked at ${siteName} (War-forges) — tap state bypassed`);
-      }
-
-      // Thing Stolen (le-243): "Playable after a faction is successfully
-      // played at a Shadow-hold or Dark-hold. Tap a character at the site to
-      // play a non-unique, non-hoard minor or major item (even if the item is
-      // not normally playable there)." Sets `stolenItemUnlocked` on resolving;
-      // the one bonus item it allows bypasses both the `playableResources`
-      // tier gate and the tapped-site gate (the qualifying faction play
-      // already tapped the site), mirroring War-forges but widened to major.
-      const isStolenEligibleItem = itemDef.subtype === 'minor' || itemDef.subtype === 'major';
-      const stolenItemUnlockActive = isStolenEligibleItem
-        && itemDef.unique !== true
-        && (itemDef.keywords as readonly string[] | undefined)?.includes('hoard') !== true
-        && siteState.stolenItemPlayed !== true
-        && siteState.stolenItemUnlocked === true;
-      if (stolenItemUnlockActive) {
-        logDetail(`Item ${itemDef.name}: bonus item unlocked at ${siteName} (Thing Stolen) — site restriction and tap state bypassed`);
-      }
-
-      // Hermit's Hill (le-382): while a `gold-ring-item-unlocked` constraint
-      // binds this company, a gold ring item is playable at the (untapped)
-      // site "regardless of its text restrictions" — both the site's
-      // `playableResources` gate and the ring's own `item-play-site`
-      // restriction are bypassed. The site tapping on the ring's play limits
-      // the unlock to one gold ring.
-      const goldRingUnlockActive = goldRingItemUnlocked && itemDef.subtype === 'gold-ring';
-      if (goldRingUnlockActive) {
-        logDetail(`Item ${itemDef.name}: gold ring unlocked at ${siteName} (Hermit's Hill) — site restriction and playable-resources gate bypassed`);
+      // `bonus-item-unlocked` (Saruman's Machinery wh-120, War-forges wh-83,
+      // Thing Stolen le-243, Hermit's Hill dm-32/le-382): an open unlock whose
+      // `itemFilter` matches this item bypasses the site's `playableResources`
+      // gate and the item's own `item-play-site` restriction, and — with
+      // `evenIfSiteTapped` — the tapped-site gate too.
+      const itemBonusUnlocks = unlocksForItem(bonusUnlocks, itemDef);
+      const bonusUnlockActive = itemBonusUnlocks.length > 0;
+      const bonusUnlockBypassesTapped = itemBonusUnlocks.some(u => u.effect.evenIfSiteTapped === true);
+      for (const u of itemBonusUnlocks) {
+        logDetail(`Item ${itemDef.name}: bonus item unlocked at ${siteName} (${u.sourceName}) — site restriction${u.effect.evenIfSiteTapped ? ' and tap state' : ''} bypassed`);
       }
 
       // Burglary (td-103): a successful attempt tapped the site itself, so the
@@ -2215,7 +2127,7 @@ export function playResourcesActions(
         logDetail(`Item ${itemDef.name}: Dragon-lore fetch unlocked ${siteName} — site-tapped gate bypassed`);
       }
 
-      if (siteIsTapped && !minorItemBonus && !allowWhenTapped && !hoardBountyBonus && !thoroughSearchBonus && !itemAllowsTapped && !technologyUnlockActive && !warForgesUnlockActive && !stolenItemUnlockActive && !burglaryUnlockActive && !tappedSiteFetchUnlockActive) {
+      if (siteIsTapped && !minorItemBonus && !allowWhenTapped && !hoardBountyBonus && !thoroughSearchBonus && !itemAllowsTapped && !bonusUnlockBypassesTapped && !burglaryUnlockActive && !tappedSiteFetchUnlockActive) {
         logDetail(`Item ${itemDef.name}: site is already tapped`);
         actions.push(notPlayable(playerId, cardInstanceId, `${itemDef.name}: site is already tapped`));
         continue;
@@ -2227,15 +2139,13 @@ export function playResourcesActions(
         continue;
       }
 
-      const siteRestriction = technologyUnlockActive || goldRingUnlockActive || warForgesUnlockActive || stolenItemUnlockActive ? undefined : itemSiteRestriction;
+      const siteRestriction = bonusUnlockActive ? undefined : itemSiteRestriction;
       if (siteRestriction) {
         // Either the site-list or filter form satisfying is captured by
         // `itemOwnSiteRestrictionMatches`, computed once above; if both are
         // absent the restriction is empty and trivially fails (a malformed
         // effect).
         const allowed = itemOwnSiteRestrictionMatches;
-        // major-item-unlocked also allows hoard items (items with keyword "hoard"
-        // that have an item-play-site restriction requiring a hoard site)
         const isHoardItem = (itemDef.keywords as readonly string[] | undefined)?.includes('hoard') === true;
         // A hoard item is still an item of its own minor/major/greater/gold-ring
         // subtype (rule 2.V.4) — the "hoard" keyword (glossary: "a type of item
@@ -2248,7 +2158,7 @@ export function playResourcesActions(
         // item-play-site restriction is its whole playability (Necklace of
         // Girion as-128: hoard item "Playable at The Lonely Mountain").
         const hoardTierAllowed = !isHoardItem || itemDef.subtype === 'special' || playableTypes.has(itemDef.subtype);
-        if ((!allowed || !hoardTierAllowed) && !(majorItemUnlocked && isHoardItem)) {
+        if (!allowed || !hoardTierAllowed) {
           const reason = siteRestriction.sites
             ? `only playable at ${siteRestriction.sites.join(', ')}`
             : !hoardTierAllowed
@@ -2258,15 +2168,10 @@ export function playResourcesActions(
           actions.push(notPlayable(playerId, cardInstanceId, siteRestriction.sites ? `${itemDef.name}: ${reason}` : reason));
           continue;
         }
-      } else if (!playableTypes.has(itemDef.subtype) && !minorItemBonus && !technologyUnlockActive && !goldRingUnlockActive && !warForgesUnlockActive && !stolenItemUnlockActive) {
-        // major-item-unlocked allows major items (subtype "major") at the site
-        if (majorItemUnlocked && itemDef.subtype === 'major') {
-          logDetail(`Item ${itemDef.name} (major): allowed via major-item-unlocked constraint`);
-        } else {
-          logDetail(`Item ${itemDef.name} (${itemDef.subtype}): not playable at ${siteName}`);
-          actions.push(notPlayable(playerId, cardInstanceId, `${itemDef.name}: ${itemDef.subtype} items cannot be played at ${siteName}`));
-          continue;
-        }
+      } else if (!playableTypes.has(itemDef.subtype) && !minorItemBonus && !bonusUnlockActive) {
+        logDetail(`Item ${itemDef.name} (${itemDef.subtype}): not playable at ${siteName}`);
+        actions.push(notPlayable(playerId, cardInstanceId, `${itemDef.name}: ${itemDef.subtype} items cannot be played at ${siteName}`));
+        continue;
       }
 
       const siteEffects = siteDef && isSiteCard(siteDef) ? siteDef.effects : undefined;
@@ -2500,19 +2405,16 @@ export function playResourcesActions(
         for (const costCard of costCandidates) {
           const costDef = costCard ? defById(state, costCard.definitionId) : undefined;
           logDetail(`Item ${itemDef.name}: playable on ${charName}${isFromSetAside ? ' (from set-aside, as though in hand)' : ''}${costCard ? ` (removing ${costDef?.name ?? costCard.instanceId} from play — Ireful Flames)` : ''}`);
-          actions.push({
-            action: {
-              type: 'play-hero-resource',
-              player: playerId,
-              cardInstanceId,
-              companyId: company.id,
-              attachToCharacterId: ch.instanceId,
-              ...(isFromSetAside ? { fromSetAside: true } : {}),
-              ...(replaceCompanionId !== undefined ? { companionCharacterId: replaceCompanionId } : {}),
-              ...(costCard ? { costRemoveInstanceId: costCard.instanceId } : {}),
-            },
-            viable: true,
-          });
+          actions.push(viableAction({
+            type: 'play-hero-resource',
+            player: playerId,
+            cardInstanceId,
+            companyId: company.id,
+            attachToCharacterId: ch.instanceId,
+            ...(isFromSetAside ? { fromSetAside: true } : {}),
+            ...(replaceCompanionId !== undefined ? { companionCharacterId: replaceCompanionId } : {}),
+            ...(costCard ? { costRemoveInstanceId: costCard.instanceId } : {}),
+          }));
         }
       }
       continue;
@@ -2738,19 +2640,16 @@ export function playResourcesActions(
         const charDef = defById(state, ch.definitionId);
         const charName = charDef?.name ?? ch.instanceId;
         logDetail(`Ally ${allyDef.name}: playable under ${charName}`);
-        actions.push({
-          action: {
-            type: 'play-hero-resource',
-            player: playerId,
-            cardInstanceId,
-            companyId: company.id,
-            attachToCharacterId: ch.instanceId,
-            // wh-62: mark the play as consuming the Wizardhaven grant so the
-            // reducer records its once-per-site-phase lock.
-            ...(usesWizardhavenGrant ? { viaWizardhavenAllyGrant: wizGrant.sourceId } : {}),
-          },
-          viable: true,
-        });
+        actions.push(viableAction({
+          type: 'play-hero-resource',
+          player: playerId,
+          cardInstanceId,
+          companyId: company.id,
+          attachToCharacterId: ch.instanceId,
+          // wh-62: mark the play as consuming the Wizardhaven grant so the
+          // reducer records its once-per-site-phase lock.
+          ...(usesWizardhavenGrant ? { viaWizardhavenAllyGrant: wizGrant.sourceId } : {}),
+        }));
       }
       continue;
     }
@@ -2912,236 +2811,32 @@ export function playResourcesActions(
         const charDef = defById(state, ch.definitionId);
         const charName = charDef?.name ?? ch.instanceId;
 
-        // Compute modifier for this influencer
-        let infModifier = 0;
+        // The same computation as the pending roll (legal-actions/pending.ts)
+        // and the roll itself (reducer-site.ts), so the need shown here is
+        // the need the roll uses.
+        const influence = factionInfluenceModifier(
+          state, player, factionDef, cardInstanceId, ch.instanceId, company.currentSite?.definitionId,
+        );
+        if (!influence) continue;
+        const infModifier = influence.modifier;
         // Red Arrow (tw-312): auto-influence grant → no check needed for this faction.
-        let autoInf = false;
-        const infParts: string[] = [`influence # ${factionDef.influenceNumber}`];
+        const autoInf = influence.autoInfluence;
+        const infParts = [`influence # ${factionDef.influenceNumber}`, ...influence.parts];
         const fullCharacter = player.characters[ch.instanceId];
-        if (fullCharacter && charDef && isCharacterCard(charDef)) {
-          // DSL effects
-          const resolverCtx: ResolverContext = {
-            ...buildFactionCheckContext(state, factionDef),
-            bearer: {
-              race: charDef.race, skills: getEffectiveSkills(state, fullCharacter, charDef),
-              baseProwess: charDef.prowess, baseBody: charDef.body,
-              baseDirectInfluence: charDef.directInfluence, name: charDef.name,
-              // Character subgrouping keywords (e.g. "leader"), so a faction's
-              // printed modification can target the influencing character by
-              // keyword — A Few Recruits (ba-80): "leader (+2)".
-              keywords: (charDef as { keywords?: readonly string[] }).keywords ?? [],
-              // The controller's MEWH §1 stage-point total, for modifiers that
-              // scale with a Fallen-wizard's progress (Fool's Bane wh-19).
-              stagePoints: player.stagePoints,
-              // Named regions of the influencer's home site(s), for faction
-              // standard modifications keyed to home region (Wild Horses wh-39).
-              homesiteRegions: characterHomeSiteRegions(state, charDef),
-              // Names of items borne by the influencer — including character-
-              // attached permanent events, which are stored in `items` (there
-              // is no separate attached-event zone; see `keyword-replaced.ts`).
-              // Lets a faction's printed modification target a named card
-              // holder, e.g. Returned Exiles (td-146): "King under the
-              // Mountain Dwarf (+5)" via `bearer.itemNames`.
-              itemNames: fullCharacter.items
-                .map(it => defById(state, it.definitionId)?.name)
-                .filter((n): n is string => n !== undefined),
-            },
-            controller: buildFactionControllerContext(state, playerId),
-          };
-          const ownEffects = collectCharacterEffects(state, fullCharacter, resolverCtx);
-          const charEffects = [...ownEffects];
-          charEffects.push(...collectCompanyAllyEffects(state, fullCharacter, resolverCtx));
-          // Player-scoped ongoing influence bonuses from bare in-play
-          // permanent-events (Great Army of the North ba-38).
-          charEffects.push(...collectPlayerInPlayInfluenceEffects(state, playerId, resolverCtx));
-          charEffects.push(...collectFactionCardEffects(state, factionDef, resolverCtx, cardInstanceId));
-          // Under nullification only the influencer's OWN card text survives;
-          // items, attached hazards, allies, other in-play events and the
-          // faction's own printed modifications all contribute zero.
-          const ownCardEffects = charEffects.filter(e => e.sourceInstance === ch.instanceId);
-
-          // Unused direct influence. Normally the effective value (DI granted
-          // by rings and other cards included); under nullification the
-          // *normal* one — printed DI plus his own card-text modifications.
-          const freeDI = nullifyMods
-            ? normalUnusedDI(state, ch.instanceId, player, ownCardEffects, resolverCtx)
-            : availableDI(state, ch.instanceId, player);
-          infModifier += freeDI;
-          infParts.push(nullifyMods ? `normal DI ${freeDI}` : `DI ${freeDI}`);
-
-          const dslMod = resolveCheckModifier(nullifyMods ? ownCardEffects : charEffects, 'influence');
-          if (dslMod !== 0) {
-            infModifier += dslMod;
-            infParts.push(`check bonus ${formatSignedNumber(dslMod)}`);
-          }
-
-          // Resolve stat-modifier effects on direct-influence (e.g. Glorfindel
-          // +1 DI vs elf factions). `freeDI` above already carries every
-          // modifier baked into the influencer's effective DI, so only the
-          // faction-conditional ones borne by the character are folded in here
-          // (see `checkConditionalEffects`); ally / player-scoped / faction-card
-          // effects are never in effective DI and pass through unfiltered.
-          // Under nullification the influencer's own ones are already inside
-          // `freeDI` and everyone else's are zeroed.
-          const diEffects = [
-            ...checkConditionalEffects(ownEffects),
-            ...charEffects.slice(ownEffects.length),
-          ];
-          const dslDI = nullifyMods
-            ? 0
-            : resolveStatModifiers(diEffects, 'direct-influence', 0, resolverCtx)
-              - conditionalDISpentOnFollowers(state, ch.instanceId, player, diEffects, resolverCtx);
-          if (dslDI !== 0) {
-            infModifier += dslDI;
-            infParts.push(`DI bonus ${formatSignedNumber(dslDI)}`);
-          }
-
-          // Auto-influence grant (Red Arrow tw-312): no 2d6 check for this faction.
-          autoInf = resolveAutoInfluenceFaction(charEffects, factionDef.name);
-          if (autoInf) {
-            infParts.push('automatic');
-          }
-
-          // Faction-influence-restriction environment (e.g. Mordor in Arms
-          // dm-72): penalise influence at sites in named regions and suppress
-          // specific card boosts ("cannot be done with Muster"). No effect on a
-          // minion (Ringwraith) influencer when so flagged.
-          const influencerIsMinion = player.alignment === 'ringwraith';
-          const { modifier: restrictionMod, blockedCardNames: blockedBoosts } =
-            collectFactionInfluenceRestriction(state, siteDefForFaction.region, influencerIsMinion, factionDef);
-          if (restrictionMod !== 0 && !nullifyMods) {
-            infModifier += restrictionMod;
-            infParts.push(`region restriction ${formatSignedNumber(restrictionMod)}`);
-          }
-          // Self-restriction printed on the faction card itself (e.g.
-          // Angmarim as-58): "Muster has no effect on this attempt".
-          for (const effect of factionDef.effects ?? []) {
-            if (effect.type !== 'block-influence-boost') continue;
-            for (const name of effect.blockCards) blockedBoosts.add(name);
-          }
-
-          // One-shot check-modifier constraints for influence (e.g. Muster).
-          // Nullified ones are still listed as "will be consumed" by the roll,
-          // but change the need by nothing.
-          for (const constraint of nullifyMods ? [] : state.activeConstraints) {
-            if (constraint.kind.type !== 'check-modifier') continue;
-            if (constraint.kind.check !== 'influence') continue;
-            if (constraint.target.kind !== 'character') continue;
-            if (constraint.target.characterId !== ch.instanceId) continue;
-            const boostSourceName = defById(state, constraint.sourceDefinitionId)?.name;
-            if (boostSourceName && blockedBoosts.has(boostSourceName)) continue; // suppressed
-            if (constraint.kind.prowessSubstitution) {
-              // Threats (le-244): unused DI is replaced by min(prowess, max).
-              const effectiveProwess = fullCharacter.effectiveStats.prowess;
-              const substituted = Math.min(constraint.kind.prowessSubstitution.max, effectiveProwess);
-              infModifier += substituted - freeDI - dslDI;
-              infParts.push(`prowess ${substituted} replaces DI ${freeDI + dslDI}`);
-              continue;
-            }
-            infModifier += constraint.kind.value;
-            infParts.push(`constraint bonus ${formatSignedNumber(constraint.kind.value)}`);
-          }
-
-          // Player-scoped influence check-modifier (Terror Heralds Doom ba-78:
-          // "+2 to all influence attempts this turn by any of your characters").
-          // Applies to every influence check by any character of the targeted
-          // player; not consumed.
-          for (const constraint of nullifyMods ? [] : state.activeConstraints) {
-            if (constraint.kind.type !== 'check-modifier') continue;
-            if (constraint.kind.check !== 'influence') continue;
-            if (constraint.target.kind !== 'player') continue;
-            if (constraint.target.playerId !== playerId) continue;
-            infModifier += constraint.kind.value;
-            infParts.push(`player-wide bonus ${formatSignedNumber(constraint.kind.value)}`);
-          }
-
-          // Site-wide influence modifiers (Blasting Fire wh-51): every
-          // influence attempt against a faction at the company's current
-          // site is modified for the rest of the turn.
-          const currentSiteDefId = nullifyMods ? undefined : company.currentSite?.definitionId;
-          if (currentSiteDefId) {
-            for (const constraint of state.activeConstraints) {
-              if (constraint.kind.type !== 'influence-at-site-modifier') continue;
-              if (constraint.kind.siteDefinitionId !== currentSiteDefId) continue;
-              infModifier += constraint.kind.value;
-              infParts.push(`site influence bonus ${formatSignedNumber(constraint.kind.value)}`);
-            }
-            // People Diminished (ba-72): a bound `site-lock` card applies its
-            // `factionInfluenceModifier` (-5) to every faction-influence attempt
-            // at any version of this site, for either player.
-            const siteLockMod = siteFactionInfluenceModifier(state, currentSiteDefId);
-            if (siteLockMod !== 0) {
-              infModifier += siteLockMod;
-              infParts.push(`site lock ${formatSignedNumber(siteLockMod)}`);
-            }
-          }
-        } else if (charDef && isAllyCard(charDef)) {
-          // Ally influencing "as if a character" (Radagast's Black Bird wh-114):
-          // its printed direct influence, plus the player-/site-scoped influence
-          // modifiers that apply to any influencer (not per-character DSL bonuses,
-          // which an ally does not carry).
-          // Its printed DI is its "normal" direct influence, so it survives
-          // nullification; the surrounding modifiers do not.
-          const allyDI = charDef.directInfluence ?? 0;
-          infModifier += allyDI;
-          infParts.push(`DI ${allyDI}`);
-
-          for (const constraint of nullifyMods ? [] : state.activeConstraints) {
-            if (constraint.kind.type !== 'check-modifier') continue;
-            if (constraint.kind.check !== 'influence') continue;
-            if (constraint.target.kind !== 'player') continue;
-            if (constraint.target.playerId !== playerId) continue;
-            infModifier += constraint.kind.value;
-            infParts.push(`player-wide bonus ${formatSignedNumber(constraint.kind.value)}`);
-          }
-
-          const allySiteDefId = nullifyMods ? undefined : company.currentSite?.definitionId;
-          if (allySiteDefId) {
-            for (const constraint of state.activeConstraints) {
-              if (constraint.kind.type !== 'influence-at-site-modifier') continue;
-              if (constraint.kind.siteDefinitionId !== allySiteDefId) continue;
-              infModifier += constraint.kind.value;
-              infParts.push(`site influence bonus ${formatSignedNumber(constraint.kind.value)}`);
-            }
-            const siteLockMod = siteFactionInfluenceModifier(state, allySiteDefId);
-            if (siteLockMod !== 0) {
-              infModifier += siteLockMod;
-              infParts.push(`site lock ${formatSignedNumber(siteLockMod)}`);
-            }
-          }
-        }
-
-        // Game-wide ongoing influence modifier from a bare in-play event owned
-        // by either player (Times Are Evil td-76: "All … influence attempts are
-        // modified by -3"). Applies to every influence attempt.
-        // The context carries the faction being influenced so a game-wide
-        // modifier can be race-gated (Lord of the Carrock as-14). Webs of Fear
-        // & Treachery (le-150) nullifies card-sourced modifications entirely.
-        const globalInfMod = nullifyMods
-          ? 0
-          : collectGlobalCheckModifier(state, 'influence', buildFactionCheckContext(state, factionDef));
-        if (globalInfMod !== 0) {
-          infModifier += globalInfMod;
-          infParts.push(`game-wide ${formatSignedNumber(globalInfMod)}`);
-        }
-        if (nullifyMods) infParts.push('all other modifications nullified');
 
         const infNeed = autoInf ? 0 : factionDef.influenceNumber - infModifier;
 
         logDetail(`Faction ${factionDef.name}: influenceable by ${charName} (${autoInf ? 'automatic' : `need ${infNeed}`})`);
-        actions.push({
-          action: {
-            type: 'influence-attempt',
-            player: playerId,
-            factionInstanceId: cardInstanceId,
-            influencingCharacterId: ch.instanceId,
-            need: infNeed,
-            explanation: autoInf
-              ? `Automatic influence (${infParts.join(', ')})`
-              : `Need roll >= ${infNeed} (${infParts.join(', ')})`,
-          },
-          viable: true,
-        });
+        actions.push(viableAction({
+          type: 'influence-attempt',
+          player: playerId,
+          factionInstanceId: cardInstanceId,
+          influencingCharacterId: ch.instanceId,
+          need: infNeed,
+          explanation: autoInf
+            ? `Automatic influence (${infParts.join(', ')})`
+            : `Need roll >= ${infNeed} (${infParts.join(', ')})`,
+        }));
 
         // Palm to Palm (dm-153) `grant-attempt-support`: an untapped
         // company-mate (other than the influencer) may tap in support, one
@@ -3157,18 +2852,15 @@ export function playResourcesActions(
               const companionDef = defById(state, companion.definitionId);
               const supportedNeed = infNeed - supportBonus;
               logDetail(`Faction ${factionDef.name}: ${companionDef?.name ?? '?'} may tap in support of ${charName} (+${supportBonus}, need ${supportedNeed})`);
-              actions.push({
-                action: {
-                  type: 'influence-attempt',
-                  player: playerId,
-                  factionInstanceId: cardInstanceId,
-                  influencingCharacterId: ch.instanceId,
-                  need: supportedNeed,
-                  explanation: `Need roll >= ${supportedNeed} — ${companionDef?.name ?? '?'} taps in support (${infParts.join(', ')})`,
-                  supportCharacterId: companionId,
-                },
-                viable: true,
-              });
+              actions.push(viableAction({
+                type: 'influence-attempt',
+                player: playerId,
+                factionInstanceId: cardInstanceId,
+                influencingCharacterId: ch.instanceId,
+                need: supportedNeed,
+                explanation: `Need roll >= ${supportedNeed} — ${companionDef?.name ?? '?'} taps in support (${infParts.join(', ')})`,
+                supportCharacterId: companionId,
+              }));
             }
           }
         }
@@ -3192,18 +2884,15 @@ export function playResourcesActions(
               const itemName = itemDef?.name ?? (item.definitionId as string);
               const bonusNeed = infNeed - option.value;
               logDetail(`Faction ${factionDef.name}: ${charName} may discard ${option.discardItemSubtype} item "${itemName}" for ${formatSignedNumber(option.value)} (need ${bonusNeed})`);
-              actions.push({
-                action: {
-                  type: 'influence-attempt',
-                  player: playerId,
-                  factionInstanceId: cardInstanceId,
-                  influencingCharacterId: ch.instanceId,
-                  need: bonusNeed,
-                  explanation: `Need roll >= ${bonusNeed} — discard ${option.discardItemSubtype} item "${itemName}" for ${formatSignedNumber(option.value)} (${infParts.join(', ')})`,
-                  discardForBonus: { itemInstanceId: item.instanceId, value: option.value },
-                },
-                viable: true,
-              });
+              actions.push(viableAction({
+                type: 'influence-attempt',
+                player: playerId,
+                factionInstanceId: cardInstanceId,
+                influencingCharacterId: ch.instanceId,
+                need: bonusNeed,
+                explanation: `Need roll >= ${bonusNeed} — discard ${option.discardItemSubtype} item "${itemName}" for ${formatSignedNumber(option.value)} (${infParts.join(', ')})`,
+                discardForBonus: { itemInstanceId: item.instanceId, value: option.value },
+              }));
             }
           }
         }
@@ -3214,18 +2903,15 @@ export function playResourcesActions(
         // variant so the player decides ("you may").
         if (getLeaderControlEffect(factionDef) && charDef && isCharacterCard(charDef) && leaderControlEligibility(factionDef, charDef)) {
           logDetail(`Faction ${factionDef.name}: ${charName} may take it under leader control (site not tapped)`);
-          actions.push({
-            action: {
-              type: 'influence-attempt',
-              player: playerId,
-              factionInstanceId: cardInstanceId,
-              influencingCharacterId: ch.instanceId,
-              need: infNeed,
-              explanation: `Need roll >= ${infNeed} — place under ${charName}'s control, site not tapped (${infParts.join(', ')})`,
-              placeUnderLeaderControl: true,
-            },
-            viable: true,
-          });
+          actions.push(viableAction({
+            type: 'influence-attempt',
+            player: playerId,
+            factionInstanceId: cardInstanceId,
+            influencingCharacterId: ch.instanceId,
+            need: infNeed,
+            explanation: `Need roll >= ${infNeed} — place under ${charName}'s control, site not tapped (${infParts.join(', ')})`,
+            placeUnderLeaderControl: true,
+          }));
         }
       }
       continue;
@@ -3296,58 +2982,42 @@ export function playResourcesActions(
       for (const ch of untappedCharacters) {
         const charName = defById(state, ch.definitionId)?.name ?? ch.instanceId;
         logDetail(`Discard ally ${allyDef.name}: playable from discard under ${charName} (Glove of Radagast)`);
-        actions.push({
-          action: {
-            type: 'play-hero-resource',
-            player: playerId,
-            cardInstanceId: discardCard.instanceId,
-            companyId: company.id,
-            attachToCharacterId: ch.instanceId,
-            fromDiscard: true,
-          },
-          viable: true,
-        });
+        actions.push(viableAction({
+          type: 'play-hero-resource',
+          player: playerId,
+          cardInstanceId: discardCard.instanceId,
+          companyId: company.id,
+          attachToCharacterId: ch.instanceId,
+          fromDiscard: true,
+        }));
       }
     }
   }
 
-  // War-forges (wh-83): while a `war-forges-item-unlocked` constraint binds
-  // this site for this player, one non-hoard, non-unique minor item may be
-  // played here this site phase from the discard pile or the sideboard (in
-  // addition to the hand-item path handled in the loop above), "whether the
-  // site is tapped or untapped". Only one such bonus item total — the
-  // discard-pile and sideboard sources share the same `warForgesItemPlayed`
-  // lock as the hand-item bypass.
-  if (siteState.warForgesItemPlayed !== true
-      && siteHasWarForgesItemUnlock(state, siteDefId, playerId)
-      && !eddyTaxUnpaid
-      && untappedCharacters.length > 0) {
-    const warForgesSources = [
-      { pile: player.discardPile, sideboard: false },
-      { pile: player.sideboard, sideboard: true },
-    ];
-    for (const { pile, sideboard } of warForgesSources) {
-      for (const pileCard of pile) {
+  // `bonus-item-unlocked` with `fromPiles` (War-forges wh-83: "The item may
+  // be taken from your discard pile or sideboard"): matching items in those
+  // piles are offered too, in addition to the hand-item path in the loop
+  // above. They share that path's once-per-site-phase allowance.
+  if (!eddyTaxUnpaid && untappedCharacters.length > 0) {
+    for (const source of ['discard-pile', 'sideboard'] as const) {
+      const pileUnlocks = bonusUnlocks.filter(u => u.effect.fromPiles?.includes(source));
+      if (pileUnlocks.length === 0) continue;
+      for (const pileCard of source === 'sideboard' ? player.sideboard : player.discardPile) {
         const pileItemDef = defById(state, pileCard.definitionId);
         if (!pileItemDef || !isItemCard(pileItemDef)) continue;
-        if (pileItemDef.subtype !== 'minor') continue;
-        if (pileItemDef.unique === true) continue;
-        if ((pileItemDef.keywords as readonly string[] | undefined)?.includes('hoard') === true) continue;
-
+        const unlock = unlocksForItem(pileUnlocks, pileItemDef)[0];
+        if (!unlock) continue;
         for (const ch of untappedCharacters) {
           const charName = defById(state, ch.definitionId)?.name ?? ch.instanceId;
-          logDetail(`${sideboard ? 'Sideboard' : 'Discard'} item ${pileItemDef.name}: playable at ${siteName} under ${charName} (War-forges)`);
-          actions.push({
-            action: {
-              type: 'play-hero-resource',
-              player: playerId,
-              cardInstanceId: pileCard.instanceId,
-              companyId: company.id,
-              attachToCharacterId: ch.instanceId,
-              ...(sideboard ? { fromSideboard: true } : { fromDiscard: true }),
-            },
-            viable: true,
-          });
+          logDetail(`${source} item ${pileItemDef.name}: playable at ${siteName} under ${charName} (${unlock.sourceName})`);
+          actions.push(viableAction({
+            type: 'play-hero-resource',
+            player: playerId,
+            cardInstanceId: pileCard.instanceId,
+            companyId: company.id,
+            attachToCharacterId: ch.instanceId,
+            ...(source === 'sideboard' ? { fromSideboard: true } : { fromDiscard: true }),
+          }));
         }
       }
     }
@@ -3416,10 +3086,7 @@ export function playResourcesActions(
     for (const ch of untappedCharacters) {
       const charName = defById(state, ch.definitionId)?.name ?? ch.instanceId;
       logDetail(`Eddy in Fate's Tide: offering to tap ${charName} toward the site tax`);
-      actions.push({
-        action: { type: 'pay-site-tax', player: playerId, characterId: ch.instanceId },
-        viable: true,
-      });
+      actions.push(viableAction({ type: 'pay-site-tax', player: playerId, characterId: ch.instanceId }));
     }
   }
 
@@ -3428,7 +3095,7 @@ export function playResourcesActions(
   actions.push(...oppInfluence);
 
   // Pass to end this company's site phase
-  actions.push({ action: { type: 'pass', player: playerId }, viable: true });
+  actions.push(passAction(playerId));
 
   return actions;
 }
@@ -3742,18 +3409,15 @@ function opponentInfluenceActions(
 
         logDetail(`Opponent influence: ${charDef.name} can target ${oppCharDef.name} (${explanation})`);
         // Base action (no reveal)
-        actions.push({
-          action: {
-            type: 'opponent-influence-attempt',
-            player: playerId,
-            influencingCharacterId: ch.instanceId,
-            targetPlayer: opponent.id,
-            targetInstanceId: oppCharId,
-            targetKind: 'character',
-            explanation,
-          },
-          viable: true,
-        });
+        actions.push(viableAction({
+          type: 'opponent-influence-attempt',
+          player: playerId,
+          influencingCharacterId: ch.instanceId,
+          targetPlayer: opponent.id,
+          targetInstanceId: oppCharId,
+          targetKind: 'character',
+          explanation,
+        }));
 
         // Identical card reveal variant (rule 10.11): same name, any alignment
         const identicalInHand = player.hand.find(h => {
@@ -3763,19 +3427,16 @@ function opponentInfluenceActions(
         if (identicalInHand) {
           const revealExplanation = `${explanation} (reveal identical → mind treated as 0)`;
           logDetail(`Opponent influence: ${charDef.name} can reveal identical ${oppCharDef.name} from hand`);
-          actions.push({
-            action: {
-              type: 'opponent-influence-attempt',
-              player: playerId,
-              influencingCharacterId: ch.instanceId,
-              targetPlayer: opponent.id,
-              targetInstanceId: oppCharId,
-              targetKind: 'character',
-              revealedCardInstanceId: identicalInHand.instanceId,
-              explanation: revealExplanation,
-            },
-            viable: true,
-          });
+          actions.push(viableAction({
+            type: 'opponent-influence-attempt',
+            player: playerId,
+            influencingCharacterId: ch.instanceId,
+            targetPlayer: opponent.id,
+            targetInstanceId: oppCharId,
+            targetKind: 'character',
+            revealedCardInstanceId: identicalInHand.instanceId,
+            explanation: revealExplanation,
+          }));
         }
       }
 
@@ -3798,18 +3459,15 @@ function opponentInfluenceActions(
 
           logDetail(`Opponent influence: ${charDef.name} can target ally ${allyDef.name} (${explanation})`);
           // Base action (no reveal)
-          actions.push({
-            action: {
-              type: 'opponent-influence-attempt',
-              player: playerId,
-              influencingCharacterId: ch.instanceId,
-              targetPlayer: opponent.id,
-              targetInstanceId: allyInst.instanceId,
-              targetKind: 'ally',
-              explanation,
-            },
-            viable: true,
-          });
+          actions.push(viableAction({
+            type: 'opponent-influence-attempt',
+            player: playerId,
+            influencingCharacterId: ch.instanceId,
+            targetPlayer: opponent.id,
+            targetInstanceId: allyInst.instanceId,
+            targetKind: 'ally',
+            explanation,
+          }));
 
           // Identical card reveal variant
           const identicalAllyInHand = player.hand.find(h => {
@@ -3819,19 +3477,16 @@ function opponentInfluenceActions(
           if (identicalAllyInHand) {
             const revealExplanation = `${explanation} (reveal identical → mind treated as 0)`;
             logDetail(`Opponent influence: ${charDef.name} can reveal identical ${allyDef.name} from hand`);
-            actions.push({
-              action: {
-                type: 'opponent-influence-attempt',
-                player: playerId,
-                influencingCharacterId: ch.instanceId,
-                targetPlayer: opponent.id,
-                targetInstanceId: allyInst.instanceId,
-                targetKind: 'ally',
-                revealedCardInstanceId: identicalAllyInHand.instanceId,
-                explanation: revealExplanation,
-              },
-              viable: true,
-            });
+            actions.push(viableAction({
+              type: 'opponent-influence-attempt',
+              player: playerId,
+              influencingCharacterId: ch.instanceId,
+              targetPlayer: opponent.id,
+              targetInstanceId: allyInst.instanceId,
+              targetKind: 'ally',
+              revealedCardInstanceId: identicalAllyInHand.instanceId,
+              explanation: revealExplanation,
+            }));
           }
         }
       }
@@ -3868,19 +3523,16 @@ function opponentInfluenceActions(
           const influencerDI = unusedDIFor(player, ch.instanceId, { kind: 'item', name: itemDef.name });
           const explanation = `Influencer DI: ${influencerDI}, opponent GI: ${opponentGI}, target mind (controller): ${itemControllerMind}, controller DI: ${itemControllerDI}${crossAlignmentSuffix}${nullifySuffix} (reveal identical ${itemDef.name})`;
           logDetail(`Opponent influence: ${charDef.name} can target item ${itemDef.name} (${explanation})`);
-          actions.push({
-            action: {
-              type: 'opponent-influence-attempt',
-              player: playerId,
-              influencingCharacterId: ch.instanceId,
-              targetPlayer: opponent.id,
-              targetInstanceId: itemInst.instanceId,
-              targetKind: 'item',
-              revealedCardInstanceId: identicalItemInHand.instanceId,
-              explanation,
-            },
-            viable: true,
-          });
+          actions.push(viableAction({
+            type: 'opponent-influence-attempt',
+            player: playerId,
+            influencingCharacterId: ch.instanceId,
+            targetPlayer: opponent.id,
+            targetInstanceId: itemInst.instanceId,
+            targetKind: 'item',
+            revealedCardInstanceId: identicalItemInHand.instanceId,
+            explanation,
+          }));
         }
       }
     }
@@ -3925,18 +3577,15 @@ function opponentInfluenceActions(
       const explanation = `Influencer DI: ${influencerDI}, opponent GI: ${opponentGI}, faction in-play influence #: ${targetValue}${crossAlignmentSuffix}${nullifySuffix}`;
 
       logDetail(`Opponent influence: ${charDef.name} can re-influence faction ${factionDef.name} (${explanation})`);
-      actions.push({
-        action: {
-          type: 'opponent-influence-attempt',
-          player: playerId,
-          influencingCharacterId: ch.instanceId,
-          targetPlayer: opponent.id,
-          targetInstanceId: factionInPlay.instanceId,
-          targetKind: 'faction',
-          explanation,
-        },
-        viable: true,
-      });
+      actions.push(viableAction({
+        type: 'opponent-influence-attempt',
+        player: playerId,
+        influencingCharacterId: ch.instanceId,
+        targetPlayer: opponent.id,
+        targetInstanceId: factionInPlay.instanceId,
+        targetKind: 'faction',
+        explanation,
+      }));
 
       // CoE rule 8.2: identical card reveal is allowed for factions too.
       const identicalFactionInHand = player.hand.find(h => {
@@ -3946,19 +3595,16 @@ function opponentInfluenceActions(
       if (identicalFactionInHand) {
         const revealExplanation = `${explanation} (reveal identical → target treated as 0)`;
         logDetail(`Opponent influence: ${charDef.name} can reveal identical ${factionDef.name} from hand`);
-        actions.push({
-          action: {
-            type: 'opponent-influence-attempt',
-            player: playerId,
-            influencingCharacterId: ch.instanceId,
-            targetPlayer: opponent.id,
-            targetInstanceId: factionInPlay.instanceId,
-            targetKind: 'faction',
-            revealedCardInstanceId: identicalFactionInHand.instanceId,
-            explanation: revealExplanation,
-          },
-          viable: true,
-        });
+        actions.push(viableAction({
+          type: 'opponent-influence-attempt',
+          player: playerId,
+          influencingCharacterId: ch.instanceId,
+          targetPlayer: opponent.id,
+          targetInstanceId: factionInPlay.instanceId,
+          targetKind: 'faction',
+          revealedCardInstanceId: identicalFactionInHand.instanceId,
+          explanation: revealExplanation,
+        }));
       }
     }
   }

@@ -8,19 +8,18 @@
  *      phase — end-of-org cards do not lock the phase, CoE 2.II.7)
  *   2. play-target company, DSL filter { company.moving: true }
  *   3. on-event self-enters-play → add-constraint
- *      only-creatures-keyed-to-site-at-ruins-lairs, scope:turn,
- *      target:target-company
+ *      only-creatures-keyed-to-site { requiresDestinationSiteType:
+ *      ruins-and-lairs }, scope:turn, target:target-company
  *
  * Text:
  *   "Playable during the organization phase on a moving company. If the company
  *    moves to a Ruins & Lairs [{R}], no hazard creatures may be played (by type
  *    or name) keyed to regions against his company."
  *
- * This is the minion twin of Secret Passage (tw-325). Unlike Secret Passage's
- * ungated `only-creatures-keyed-to-site` constraint (which drops region-keyed
- * creatures at any destination — enshrined by the dm-98 test), le-181 uses the
- * R&L-gated variant: the restriction only bites when the protected company
- * actually moves to a Ruins & Lairs. Region-keyed creatures ("by type or name")
+ * This is the minion twin of Secret Passage (tw-325): both use the
+ * `only-creatures-keyed-to-site` constraint with a `requiresDestinationSiteType`
+ * R&L gate, so the restriction only bites when the protected company actually
+ * moves to a Ruins & Lairs. Region-keyed creatures ("by type or name")
  * are dropped there; creatures keyed to the R&L site survive. When the company
  * moves anywhere else the card is inert.
  *
@@ -29,7 +28,7 @@
  * |---|------------------------------------------------------|-------------|-------------------------------------------------------|
  * | 1 | Playable during the organization phase               | IMPLEMENTED | play-window phase:organization                        |
  * | 2 | on a moving company                                  | IMPLEMENTED | play-target company filter { company.moving: true }   |
- * | 3 | If company moves to a Ruins & Lairs: region-keyed    | IMPLEMENTED | only-creatures-keyed-to-site-at-ruins-lairs (R&L gate)|
+ * | 3 | If company moves to a Ruins & Lairs: region-keyed    | IMPLEMENTED | only-creatures-keyed-to-site requiresDestinationSiteType|
  * |   |   creatures may not be played against it             |             |                                                       |
  * | 4 | (site-keyed creatures survive)                       | IMPLEMENTED | isCreatureKeyedToDestinationSite allow-list           |
  * | 5 | (inert when moving to a non-R&L site)                | IMPLEMENTED | R&L gate returns base at any other destination        |
@@ -59,6 +58,9 @@ const LAGDUF = 'le-18' as CardDefinitionId;   // warrior, orc
 // Region-only keyed creature ({w}{w}) — NOT keyed to any site.
 const HOBGOBLINS = 'le-77' as CardDefinitionId;
 // CAVE_DRAKE (tw-020) keys to Ruins & Lairs by site-type (also {w}{w}).
+// Huorn (tw-45) keys to {w}, and to Ruins & Lairs / Shadow-holds only when the
+// site is in a Mirkwood region (a `when` on its site-type keying entry).
+const HUORN = 'tw-45' as CardDefinitionId;
 // Minion sites.
 const DOL_GULDUR = 'le-367' as CardDefinitionId;   // haven (origin)
 const ETTENMOORS = 'le-373' as CardDefinitionId;   // ruins-and-lairs (destination)
@@ -147,7 +149,7 @@ describe('Down Down to Goblin-town (le-181)', () => {
 
     expect(next.activeConstraints).toHaveLength(1);
     const constraint = next.activeConstraints[0];
-    expect(constraint.kind.type).toBe('only-creatures-keyed-to-site-at-ruins-lairs');
+    expect(constraint.kind).toEqual({ type: 'only-creatures-keyed-to-site', requiresDestinationSiteType: SiteType.RuinsAndLairs });
     expect(constraint.scope.kind).toBe('turn');
     expect(constraint.target).toEqual({ kind: 'company', companyId });
   });
@@ -175,7 +177,7 @@ describe('Down Down to Goblin-town (le-181)', () => {
       sourceDefinitionId: DOWN_DOWN,
       scope: { kind: 'turn' },
       target: { kind: 'company', companyId },
-      kind: { type: 'only-creatures-keyed-to-site-at-ruins-lairs' },
+      kind: { type: 'only-creatures-keyed-to-site', requiresDestinationSiteType: SiteType.RuinsAndLairs },
     });
     const after = viableActions(constrained, PLAYER_2, 'play-hazard')
       .map(ea => ea.action as PlayHazardAction)
@@ -183,6 +185,57 @@ describe('Down Down to Goblin-town (le-181)', () => {
     const afterIds = new Set(after.map(a => a.cardInstanceId));
     expect(afterIds.has(hobId)).toBe(false);
     expect(afterIds.has(drakeId)).toBe(true);
+  });
+
+  test('a creature keyed to R&L only under a `when` condition that fails is not treated as site-keyed', () => {
+    // Ettenmoors is a Ruins & Lairs in Rhudaur — not a Mirkwood region — so
+    // Huorn's R&L keying entry (gated on destinationSite.region in Mirkwood)
+    // does not apply; Huorn is keyable here only via the {w} terrain.
+    const base = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.Organization,
+      recompute: true,
+      players: [
+        {
+          id: PLAYER_1,
+          alignment: Alignment.Ringwraith,
+          companies: [{ site: DOL_GULDUR, characters: [LAGDUF], destinationSite: ETTENMOORS }],
+          hand: [DOWN_DOWN],
+          siteDeck: [MINAS_MORGUL],
+        },
+        {
+          id: PLAYER_2,
+          alignment: Alignment.Wizard,
+          companies: [{ site: DOL_GULDUR, characters: [LAGDUF] }],
+          hand: [HUORN],
+          siteDeck: [MINAS_MORGUL],
+        },
+      ],
+    });
+    const companyId = companyIdAt(base, RESOURCE_PLAYER);
+    const atRuins = { ...base, phaseState: mhAt(SiteType.RuinsAndLairs, 'Ettenmoors') };
+    const huornId = findHandCardId(atRuins, HAZARD_PLAYER, HUORN);
+
+    // Baseline: Huorn is playable via {w} terrain, but none of its offered
+    // keyings is the R&L site type (the `when` fails outside Mirkwood).
+    const before = viableActions(atRuins, PLAYER_2, 'play-hazard')
+      .map(ea => ea.action as PlayHazardAction)
+      .filter(a => a.targetCompanyId === companyId && a.cardInstanceId === huornId);
+    expect(before.length).toBeGreaterThan(0);
+    expect(before.some(a => a.keyedBy?.method === 'site-type')).toBe(false);
+
+    // With the constraint Huorn is region-keyed only, so it is dropped.
+    const constrained = addConstraint(atRuins, {
+      source: mint(),
+      sourceDefinitionId: DOWN_DOWN,
+      scope: { kind: 'turn' },
+      target: { kind: 'company', companyId },
+      kind: { type: 'only-creatures-keyed-to-site', requiresDestinationSiteType: SiteType.RuinsAndLairs },
+    });
+    const after = viableActions(constrained, PLAYER_2, 'play-hazard')
+      .map(ea => ea.action as PlayHazardAction)
+      .filter(a => a.targetCompanyId === companyId && a.cardInstanceId === huornId);
+    expect(after).toHaveLength(0);
   });
 
   test('moving to a non-Ruins & Lairs site: the card is inert and region-keyed creatures are still allowed', () => {
@@ -198,14 +251,13 @@ describe('Down Down to Goblin-town (le-181)', () => {
     expect(before.length).toBeGreaterThan(0);
 
     // With the constraint present but the destination NOT a Ruins & Lairs, the
-    // card imposes nothing — Hobgoblins is still allowed. (This is the point of
-    // difference from Secret Passage's ungated only-creatures-keyed-to-site.)
+    // card imposes nothing — Hobgoblins is still allowed.
     const constrained = addConstraint(atDarkHold, {
       source: mint(),
       sourceDefinitionId: DOWN_DOWN,
       scope: { kind: 'turn' },
       target: { kind: 'company', companyId },
-      kind: { type: 'only-creatures-keyed-to-site-at-ruins-lairs' },
+      kind: { type: 'only-creatures-keyed-to-site', requiresDestinationSiteType: SiteType.RuinsAndLairs },
     });
     const after = viableActions(constrained, PLAYER_2, 'play-hazard')
       .map(ea => ea.action as PlayHazardAction)
@@ -249,7 +301,7 @@ describe('Down Down to Goblin-town (le-181)', () => {
       sourceDefinitionId: DOWN_DOWN,
       scope: { kind: 'turn' },
       target: { kind: 'company', companyId: protectedCompanyId },
-      kind: { type: 'only-creatures-keyed-to-site-at-ruins-lairs' },
+      kind: { type: 'only-creatures-keyed-to-site', requiresDestinationSiteType: SiteType.RuinsAndLairs },
     });
 
     // Protected company at the R&L → Hobgoblins dropped.

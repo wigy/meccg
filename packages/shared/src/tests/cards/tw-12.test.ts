@@ -199,6 +199,42 @@ describe('Balrog of Moria (tw-12)', () => {
     expect(inHazardKillPile).toBeUndefined();
   });
 
+  test('bug regression: defeating the Balrog awards its 5 kill MPs to the defending player', () => {
+    // Bug report (game mxfr6wfi-24p12r): Thranduil defeated the Balrog of
+    // Moria auto-attack and the card landed in the defender's kill pile, but
+    // the defender's kill MP stayed at 0 because the card data carried its
+    // points as `marshallingPoints` instead of `killMarshallingPoints`.
+    const opponentBalrog: CardInPlay = {
+      ...balrogInPlay,
+      instanceId: `${PLAYER_2 as string}-45` as CardInstanceId,
+    };
+    const base = setupAutoAttackStep(
+      attachItemToChar(
+        addP2CardsInPlay(buildSitePhaseState({ site: MORIA, characters: [ARAGORN] }), [opponentBalrog]),
+        0,
+        ARAGORN,
+        SWORD_OF_GONDOLIN,
+      ),
+    );
+    const state = {
+      ...base,
+      phaseState: { ...(base.phaseState), automaticAttacksResolved: 1 },
+    } as GameState;
+
+    const aragornId = findCharInstanceId(state, 0, ARAGORN);
+    let next = dispatch(state, { type: 'pass', player: PLAYER_1 });
+    next = dispatch(next, { type: 'assign-strike', player: PLAYER_1, characterId: aragornId });
+
+    const resolveActions = viableActions({ ...next, cheatRollTotal: 12 } as GameState, PLAYER_1, 'resolve-strike');
+    const tapAction = resolveActions.find(a => 'tapToFight' in a.action && (a.action as { tapToFight: boolean }).tapToFight)?.action
+      ?? resolveActions[0].action;
+    const result = reduce({ ...next, cheatRollTotal: 12 } as GameState, tapAction);
+    expect(result.error).toBeUndefined();
+
+    expect(findInPile(result.state, 0, 'killPile', opponentBalrog.instanceId)).toBeDefined();
+    expect(result.state.players[0].marshallingPoints.kill).toBe(5);
+  });
+
   test('bug regression: defeating the Balrog is removed from play even when its owner is the defending player', () => {
     // Bug report: a player played Balrog of Moria against their opponent
     // (permanent-event, sits in the player's own cardsInPlay). Later, that

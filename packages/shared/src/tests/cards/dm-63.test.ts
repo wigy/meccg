@@ -111,17 +111,17 @@ describe('Great Secrets Buried There (dm-63)', () => {
     // The host entered P2's cardsInPlay (general permanent-event placement).
     expect(played.players[HAZARD_PLAYER].cardsInPlay.some(c => c.definitionId === GREAT_SECRETS)).toBe(true);
 
-    // A great-secrets-choose-item resolution awaits P1 (the deck owner), not P2.
-    const pending = played.pendingResolutions.find(r => r.kind.type === 'great-secrets-choose-item');
+    // A reveal-choose resolution awaits P1 (the deck owner), not P2.
+    const pending = played.pendingResolutions.find(r => r.kind.type === 'reveal-choose');
     expect(pending).toBeDefined();
     expect(pending!.actor).toBe(PLAYER_1);
     const kind = pending!.kind as {
       revealedInstanceIds: readonly CardInstanceId[];
       eligibleInstanceIds: readonly CardInstanceId[];
-      deckOwnerId: string;
+      pileOwnerId: string;
     };
     expect(kind.revealedInstanceIds).toEqual(top10);
-    expect(kind.deckOwnerId).toBe(PLAYER_1);
+    expect(kind.pileOwnerId).toBe(PLAYER_1);
     // 8 eligible items (everything except the special Palantír and Bilbo the character).
     expect(kind.eligibleInstanceIds).toHaveLength(8);
 
@@ -141,7 +141,7 @@ describe('Great Secrets Buried There (dm-63)', () => {
     const played = playHazardAndResolve(state, PLAYER_2, cardId, companyId);
 
     const hostId = played.players[HAZARD_PLAYER].cardsInPlay.find(c => c.definitionId === GREAT_SECRETS)!.instanceId;
-    const pending = played.pendingResolutions.find(r => r.kind.type === 'great-secrets-choose-item')!;
+    const pending = played.pendingResolutions.find(r => r.kind.type === 'reveal-choose')!;
     const { eligibleInstanceIds, revealedInstanceIds } = pending.kind as {
       eligibleInstanceIds: readonly CardInstanceId[];
       revealedInstanceIds: readonly CardInstanceId[];
@@ -170,7 +170,7 @@ describe('Great Secrets Buried There (dm-63)', () => {
     expect(resolved.players[RESOURCE_PLAYER].marshallingPoints.item).toBe(0);
     expect(resolved.players[HAZARD_PLAYER].marshallingPoints.item).toBe(0);
 
-    expect(resolved.pendingResolutions.some(r => r.kind.type === 'great-secrets-choose-item')).toBe(false);
+    expect(resolved.pendingResolutions.some(r => r.kind.type === 'reveal-choose')).toBe(false);
     assertEveryInstanceReachable(resolved);
   });
 
@@ -188,7 +188,7 @@ describe('Great Secrets Buried There (dm-63)', () => {
 
     // Revealed to both, but nothing set aside — no pending resolution at all.
     for (const id of allTwo) expect(played.revealedInstances[id]).toBeDefined();
-    expect(played.pendingResolutions.some(r => r.kind.type === 'great-secrets-choose-item')).toBe(false);
+    expect(played.pendingResolutions.some(r => r.kind.type === 'reveal-choose')).toBe(false);
 
     // Both cards are still in P1's deck (shuffled, not lost) and nothing is set aside.
     expect(played.players[RESOURCE_PLAYER].playDeck).toHaveLength(2);
@@ -221,10 +221,10 @@ describe('Great Secrets Buried There (dm-63)', () => {
 
     // Roles reversed: P1 (the caster) is now the deck owner who reveals and chooses.
     for (const id of top10) expect(played.revealedInstances[id]).toBeDefined();
-    const pending = played.pendingResolutions.find(r => r.kind.type === 'great-secrets-choose-item');
+    const pending = played.pendingResolutions.find(r => r.kind.type === 'reveal-choose');
     expect(pending).toBeDefined();
     expect(pending!.actor).toBe(PLAYER_1);
-    expect((pending!.kind as { deckOwnerId: string }).deckOwnerId).toBe(PLAYER_1);
+    expect((pending!.kind as { pileOwnerId: string }).pileOwnerId).toBe(PLAYER_1);
 
     // The host is in P1's own cardsInPlay this time.
     expect(played.players[RESOURCE_PLAYER].cardsInPlay.some(c => c.definitionId === GREAT_SECRETS)).toBe(true);

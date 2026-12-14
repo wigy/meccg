@@ -8,7 +8,7 @@
  * handleTapItemForStrike, handleTapAllyCombatBoost, handleModifyAttack,
  * handleAgentStrikeRoll), salvage (handleSalvageItem, finishSalvage,
  * handleDiscardItemFromCompany), trophy resolution (handleTakeTrophy,
- * finalizeCombatFromTrophyOffer), creature-to-ally conversion, and haven-join.
+ * declineCombatOffer), creature-to-ally conversion, and haven-join.
  * Extracted from reducer-combat.ts as the provably-closed transitive closure of
  * these handlers (call-graph fixpoint) — it calls no other reducer-combat
  * function. reducer-combat imports the handlers it dispatches one-way from here;
@@ -19,13 +19,13 @@
  */
 
 import { recordAttackChanges } from './attack-log.js';
-import type { GameState, CombatState, StrikeAssignment, GameAction, GameEffect, CardInstanceId, CardDefinitionId, Company, DiceRollEffect, RollBreakdown, RollTerm } from '../index.js';
+import type { GameState, CombatState, StrikeAssignment, GameAction, GameEffect, CardInstanceId, CardDefinitionId, Company, DiceRollEffect, RollBreakdown, RollTerm, MovementHazardPhaseState } from '../index.js';
 import type { CardDefinition } from '../types/cards.js';
 import type { PlayerState } from '../types/state-player.js';
-import type { CardInstance, CharacterInPlay } from '../types/state-cards.js';
+import type { AllyInPlay, CardInstance, CharacterInPlay } from '../types/state-cards.js';
 import { formatSignedNumber } from '../format-helpers.js';
 import { getPlayerIndex } from '../state-utils.js';
-import { isCharacterCard, isItemCard, isSiteCard } from '../types/cards.js';
+import { isCharacterCard, isSiteCard } from '../types/cards.js';
 import { Alignment, CardStatus, Race } from '../types/common.js';
 import type { ModifyAttackEffect, StrikeModifierEffect, CombatTapCompanyBoostEffect, TargetCharacterStatModifierEffect } from '../types/effects.js';
 import { matchesCondition } from '../effects/condition-matcher.js';
@@ -37,7 +37,7 @@ import { findAllyInCompany, findItemInCompany, buildPlayedModifyAttackContext } 
 import { allyEffectiveBody } from './ally-stats.js';
 import { resolveInstanceId } from '../types/state.js';
 import type { ReducerResult } from './reducer-utils.js';
-import { attackSourceCreatureInstanceId, cardName, cleanupEmptyCompanies, clonePlayers, companyById, companyShadowMagicUsers, companySubphaseScope, countNazgulPermanentEventsInPlay, defById, diceRollEffect, discardOrRecyclePlayedEvent, findAttachment, findById, findCharacterCompany, getCardEffects, getOnEventEffects, partitionLeavingAllies, removeAttachment, removeById, resolveCreatureBodyForCheck, ringwraithReclaimMark, roll2d6, rollDiceForPlayer, toCardInstance, updateAttachment, updateCharacter, updatePlayer, wrongActionType, findCardEffect, hasCardEffect } from './reducer-utils.js';
+import { removeCharacterFromPlay, discardEventCard, applyCompanyMemberWoundedConstraints, attackSourceCreatureInstanceId, cardName, cleanupEmptyCompanies, clonePlayers, companyById, companyShadowMagicUsers, companySubphaseScope, countNazgulPermanentEventsInPlay, defById, diceRollEffect, discardOrRecyclePlayedEvent, findAttachment, findById, findCharacterCompany, getCardEffects, getOnEventEffects, removeAttachment, removeById, resolveCreatureBodyForCheck, roll2d6, rollDiceForPlayer, toCardInstance, updateAttachment, updateCharacter, updatePlayer, wrongActionType, findCardEffect, hasCardEffect, inPlayEffects } from './reducer-utils.js';
 import { evaluateExpr } from './effects/expression-eval.js';
 import { resolveEnemyBody, resolveDef } from './effects/index.js';
 import { buildInPlayNames } from './recompute-derived.js';
@@ -46,11 +46,10 @@ import { initiateOrPushChain } from './chain-reducer.js';
 import { applyCost } from './cost-evaluator.js';
 import { getAttackSourceCard, findTakePrisonerHazard, applyTakePrisoner, applyTakePrisonerAtSite, applyTakePrisonerAtAgentHome } from './combat-hazard-play.js';
 import { applyRule8_22AfterTrophyDecision, recordHazardEncountered, completeCombat, creatureKillMpMatchesAlignment } from './combat-finalize.js';
-import { partitionLeavingTrophies } from './trophy-dispersal.js';
 import { findCapturingPressGang, capturePressGang } from './press-gang.js';
 import { captureCharacterInLieuOfBodyCheck, noBetterUseAlreadyUsed } from './no-better-use.js';
 import { findEliminateInsteadOfDiscardHost, consumeEliminateInsteadOfDiscardHost } from './eliminate-instead-of-discard.js';
-import { pruneLeaderFollowers, nextStrikePhase, advanceStrikeOrFinalize, eliminateCombatantFromStrike } from './combat-strike.js';
+import { nextStrikePhase, advanceStrikeOrFinalize, eliminateCombatantFromStrike, salvageLeavingCharacterItems } from './combat-strike.js';
 import { resolveChainStrikeModifier } from './combat-cancel.js';
 
 /**
@@ -587,18 +586,11 @@ function bodyCheckRollModifier(state: GameState, charData: CharacterInPlay): num
 function globalBodyCheckRollModifier(state: GameState, targetRace: Race | undefined, creatureRace: Race | undefined): number {
   let total = 0;
   const ctx = { attack: { creatureRace }, target: { race: targetRace } };
-  for (const player of state.players) {
-    for (const card of player.cardsInPlay) {
-      const def = defById(state, card.definitionId);
-      if (!def) continue;
-      for (const effect of getCardEffects(def)) {
-        if (effect.type !== 'body-check-modifier') continue;
-        if (effect.scope !== 'all-attacks') continue;
-        if (effect.when && !matchesCondition(effect.when, ctx)) continue;
-        logDetail(`Global body-check modifier ${formatSignedNumber(effect.value)} from ${def.name ?? (card.definitionId as string)} (attack race ${creatureRace ?? '?'}, target race ${targetRace ?? '?'})`);
-        total += effect.value;
-      }
-    }
+  for (const { card, def, effect } of inPlayEffects(state, 'body-check-modifier')) {
+    if (effect.scope !== 'all-attacks') continue;
+    if (effect.when && !matchesCondition(effect.when, ctx)) continue;
+    logDetail(`Global body-check modifier ${formatSignedNumber(effect.value)} from ${def.name ?? (card.definitionId as string)} (attack race ${creatureRace ?? '?'}, target race ${targetRace ?? '?'})`);
+    total += effect.value;
   }
   return total;
 }
@@ -767,11 +759,27 @@ function bearerCombatBodyCheckModifier(state: GameState, combat: CombatState, st
 }
 
 /**
+ * The strike assignments after the current strike's defending combatant left
+ * play: the current strike is marked `'eliminated'`, and per CoE 3.i.5 every
+ * other still-unresolved strike against the same combatant auto-resolves as
+ * successful.
+ */
+function removedCombatantAssignments(combat: CombatState, combatantId: CardInstanceId, reason: string): StrikeAssignment[] {
+  return combat.strikeAssignments.map((a, i) => {
+    if (i === combat.currentStrikeIndex) return { ...a, resolved: true, result: 'eliminated' as const };
+    if (!a.resolved && a.characterId === combatantId) {
+      logDetail(`Strike ${i} auto-resolved (${reason}, CoE 3.i.5)`);
+      return { ...a, resolved: true, result: 'success' as const };
+    }
+    return a;
+  });
+}
+
+/**
  * Discard a character defeated by a body check: mark its strike eliminated
- * (auto-resolving its other unresolved strikes, CoE 3.i.5), remove it from
- * its company, move it plus its allies/items to the defender's discard and
- * its hazards to the hazard player's discard, revert its followers to general
- * influence, and advance to the next strike (or finalize). Shared by the
+ * (auto-resolving its other unresolved strikes, CoE 3.i.5), take it out of
+ * play ({@link removeCharacterFromPlay}), offer its items for salvage
+ * (CoE 3.I.2), and advance to the next strike (or finalize). Shared by the
  * `discardBodyCheck` (roll matches) and `character-body-check-equals-body`
  * (roll equals body) paths.
  */
@@ -781,20 +789,11 @@ function discardCharacterAfterBodyCheck(
   combat: CombatState,
   strike: StrikeAssignment,
   charData: CharacterInPlay,
-  defPlayer: PlayerState,
   defPlayerIndex: number,
   company: Company | undefined,
   effects: GameEffect[],
 ): ReducerResult {
-  const assignments = combat.strikeAssignments.map((a, i) => {
-    if (i === combat.currentStrikeIndex) return { ...a, resolved: true, result: 'eliminated' as const };
-    if (!a.resolved && a.characterId === strike.characterId) {
-      logDetail(`Strike ${i} auto-resolved (discarded combatant, CoE 3.i.5)`);
-      return { ...a, resolved: true, result: 'success' as const };
-    }
-    return a;
-  });
-  const combatWithDiscard = { ...combat, strikeAssignments: assignments };
+  const combatWithDiscard = { ...combat, strikeAssignments: removedCombatantAssignments(combat, strike.characterId, 'discarded combatant') };
 
   // Press-gang (ba-22): a character discarded by a body check is instead held
   // off to the side by the attacking (opponent's) Press-gang. The combat state
@@ -808,107 +807,24 @@ function discardCharacterAfterBodyCheck(
   // Pallando the Soul-keeper (as-17): a character that would be discarded from
   // play is instead *eliminated* — the character card goes to its owner's
   // out-of-play pile. Everything else about the removal is unchanged, so this
-  // only redirects the character card's destination.
+  // only redirects the character card's destination. In CvCC the player
+  // rolling the body check (the attacker) receives the kill points instead
+  // (CRF 22: "If a minion character would be discarded during CvCC due to a
+  // body check and Pallando the Soul-Keeper is in play, the character is
+  // instead eliminated and the player rolling the body check receives kill
+  // points."), mirroring the attacking-character side in handleBodyCheckRoll.
   const elimHost = findEliminateInsteadOfDiscardHost(stateWithRoll, defById(state, charData.definitionId));
-
-  const newPlayers = clonePlayers(stateWithRoll);
-  const newPlayerData = { ...defPlayer };
-  if (company) {
-    newPlayerData.companies = newPlayerData.companies.map(c =>
-      c.id === combat.companyId
-        ? { ...c, characters: c.characters.filter(ch => ch !== strike.characterId) }
-        : c,
-    );
+  if (elimHost && combat.isCvCC) {
+    logDetail(`${cardName(state, charData.definitionId)} eliminated instead of discarded in CvCC — kill points to the attacking player`);
   }
-  const discardedCharDefId = resolveInstanceId(state, strike.characterId);
-  const removedCharCard = { instanceId: strike.characterId, definitionId: discardedCharDefId! };
-  if (elimHost) {
-    newPlayerData.outOfPlayPile = [...newPlayerData.outOfPlayPile, removedCharCard];
-  } else {
-    newPlayerData.discardPile = [...newPlayerData.discardPile, removedCharCard];
-  }
-  // An ally that returns to hand when its controller leaves play (Radagast's
-  // Black Bird wh-114) is preserved to the owner's hand; the rest are discarded.
-  {
-    const { toHand, toDiscard } = partitionLeavingAllies(state, charData.allies);
-    if (toHand.length > 0) logDetail(`${toHand.length} ally(ies) return to hand from discarded character`);
-    newPlayerData.hand = [...newPlayerData.hand, ...toHand];
-    newPlayerData.discardPile = [...newPlayerData.discardPile, ...toDiscard];
-  }
-  let hazardDiscard = [...newPlayers[1 - defPlayerIndex].discardPile];
-  for (const hazard of charData.hazards) {
-    logDetail(`Discarding hazard ${hazard.instanceId as string} from discarded character`);
-    hazardDiscard = [...hazardDiscard, toCardInstance(hazard)];
-  }
-  newPlayers[1 - defPlayerIndex] = { ...newPlayers[1 - defPlayerIndex], discardPile: hazardDiscard };
-  // Relocate trophies per CoE 3.IV.4 — worth MP → the holder's marshalling-
-  // point pile, otherwise removed from play — or the creature CardInstance
-  // would vanish with the deleted character.
-  {
-    const { toKillPile, toOutOfPlay } = partitionLeavingTrophies(state, charData, 'discarded character');
-    newPlayerData.killPile = [...newPlayerData.killPile, ...toKillPile];
-    newPlayerData.outOfPlayPile = [...newPlayerData.outOfPlayPile, ...toOutOfPlay];
-  }
-  const { [strike.characterId]: _removed, ...remainingChars } = newPlayerData.characters;
-  const updatedChars = { ...remainingChars };
-  for (const followerId of charData.followers) {
-    const follower = updatedChars[followerId];
-    // Combat never happens during the controlling player's organization
-    // phase, so the follower's mind subtraction from general influence is
-    // deferred to that player's next organization phase (CoE rule 3.13).
-    if (follower) updatedChars[followerId] = { ...follower, controlledBy: 'general', influenceUnsubtracted: true, ...ringwraithReclaimMark(stateWithRoll, follower) };
-  }
-  newPlayerData.characters = pruneLeaderFollowers(updatedChars, strike.characterId, charData.controlledBy);
-
-  // Per CoE rule 3.I.2: a failed body check still triggers item salvage even
-  // when 3.I.3 (Orc/Troll) redirects the character to the discard pile
-  // instead of eliminating it — 3.I.3 only changes the character's own
-  // destination, not the item-transfer step. For each unwounded character in
-  // the same company, an item the discarded character controlled may be
-  // transferred (one per recipient); non-item permanent events attached to
-  // the character (e.g. Align Palantír tw-190) are not salvageable and go
-  // straight to the discard pile.
-  const salvageItems = charData.items.filter(item => isItemCard(defById(state, item.definitionId)));
-  const nonItemPermanentEvents = charData.items.filter(item => !isItemCard(defById(state, item.definitionId)));
-  for (const item of nonItemPermanentEvents) {
-    const itemDef = defById(state, item.definitionId);
-    logDetail(`Discarding non-item permanent event "${itemDef?.name ?? item.instanceId as string}" from discarded character (not salvageable, CoE 3.I.2)`);
-  }
-  if (nonItemPermanentEvents.length > 0) {
-    newPlayerData.discardPile = [...newPlayerData.discardPile, ...nonItemPermanentEvents.map(toCardInstance)];
-  }
-  const unwoundedRecipients: CardInstanceId[] = company
-    ? company.characters
-      .filter(ch => ch !== strike.characterId)
-      .filter(ch => {
-        const cd = newPlayerData.characters[ch];
-        return cd && cd.status !== CardStatus.Inverted;
-      })
-    : [];
-
-  if (salvageItems.length > 0 && unwoundedRecipients.length > 0) {
-    logDetail(`Entering item-salvage phase: ${salvageItems.length} item(s) available, ${unwoundedRecipients.length} unwounded recipient(s)`);
-    newPlayers[defPlayerIndex] = newPlayerData;
-    let afterRemoval: GameState = { ...stateWithRoll, players: newPlayers };
-    if (elimHost) afterRemoval = consumeEliminateInsteadOfDiscardHost(afterRemoval, elimHost);
-    const combatWithSalvage: CombatState = {
-      ...combatWithDiscard,
-      phase: 'item-salvage',
-      salvageItems,
-      salvageRecipients: unwoundedRecipients,
-    };
-    return { state: { ...afterRemoval, combat: combatWithSalvage }, effects };
-  }
-
-  // No items or no recipients — discard all items immediately
-  for (const item of salvageItems) {
-    logDetail(`Discarding item ${item.instanceId as string} (no salvage possible)`);
-    newPlayerData.discardPile = [...newPlayerData.discardPile, toCardInstance(item)];
-  }
-  newPlayers[defPlayerIndex] = newPlayerData;
-  let afterRemoval: GameState = { ...stateWithRoll, players: newPlayers };
+  const destination = !elimHost ? 'discard' : combat.isCvCC ? 'kill' : 'out-of-play';
+  // Items stay with the caller: a failed body check still triggers item
+  // salvage (CoE 3.I.2) even when 3.I.3 (Orc/Troll) redirects the character to
+  // the discard pile instead of eliminating it — 3.I.3 only changes the
+  // character's own destination, not the item-transfer step.
+  let afterRemoval = removeCharacterFromPlay(stateWithRoll, defPlayerIndex, strike.characterId, { destination, items: 'keep', logPrefix: 'Body check discard' });
   if (elimHost) afterRemoval = consumeEliminateInsteadOfDiscardHost(afterRemoval, elimHost);
-  return advanceStrikeOrFinalize(afterRemoval, combatWithDiscard, effects);
+  return salvageLeavingCharacterItems(afterRemoval, combatWithDiscard, defPlayerIndex, company, charData, effects);
 }
 
 /** Drop zero-valued terms from a roll breakdown term list. */
@@ -968,6 +884,269 @@ function removeDefeatedAgent(state: GameState, combat: CombatState, agentInstId:
   return next;
 }
 
+/**
+ * The non-zero roll modifiers of a body check against a creature or agent
+ * whose strike was defeated (CoE 3.iv.7 / 3.v): +1 when the striking agent
+ * was already wounded (CoE 3.I.1), the parrying bearer's bearer-combat
+ * modifier (Flame of Udûn ba-58: a failed strike against its bearer raises
+ * the striker's body check) and a forced-defeat attack's modifier (Liquid
+ * Fire wh-52: "resulting body checks for the creature are modified by -2").
+ * Shared by the resolver and the `body-check-roll` legal action's quoted
+ * `need`.
+ */
+export function creatureBodyCheckTerms(state: GameState, combat: CombatState, strike: StrikeAssignment | undefined): RollTerm[] {
+  const agentInstId = combat.attackSource.type === 'agent' ? combat.attackSource.instanceId : null;
+  const agent = agentInstId
+    ? state.players[getPlayerIndex(state, combat.attackingPlayerId)].agents.find(a => a.character.instanceId === agentInstId)
+    : undefined;
+  return nonZeroTerms([
+    { label: 'wounded', value: agent?.character.status === CardStatus.Inverted ? 1 : 0 },
+    { label: 'bearer', value: bearerCombatBodyCheckModifier(state, combat, strike) },
+    { label: 'forced defeat', value: combat.forcedDefeatBodyCheckModifier ?? 0 },
+  ]);
+}
+
+/**
+ * The character (or, on the defending side only, the ally) making a body
+ * check after losing a strike. In CvCC (CoE 3.V.viii) either side can lose
+ * the dual roll, so the check is described by which side the checked
+ * character fights on plus everything that differs between the two sides.
+ */
+export interface BodyCheckSubject {
+  /** Which side of the combat the checked character fights on. */
+  readonly side: 'defender' | 'attacker';
+  /** Index of the player controlling the checked character. */
+  readonly playerIndex: number;
+  /** The checked character's company (absent if it no longer exists). */
+  readonly company: Company | undefined;
+  /** Instance id of the checked character or ally. */
+  readonly charId: CardInstanceId;
+  /** The checked character; undefined when the target is an ally. */
+  readonly charData: CharacterInPlay | undefined;
+  /** The checked ally and its host character, for a defending ally target. */
+  readonly allyMatch: { readonly ally: AllyInPlay; readonly hostCharId: CardInstanceId } | undefined;
+  /** Display name of the checked character or ally. */
+  readonly name: string;
+  /**
+   * The CvCC character on the other side of the strike, whose weapon
+   * `enemy-modifier` body effects lower the checked character's body
+   * (Ancient Black Axe as-122: "-1 to strike's body"). Both sides face
+   * strikes in CvCC (CoE 3.V.5), so this applies to either side.
+   */
+  readonly opponent: CharacterInPlay | undefined;
+}
+
+/**
+ * Identify the character making the current body check: the defending
+ * character or ally struck by the strike (`side: 'defender'`), or the CvCC
+ * attacking character whose strike failed (`side: 'attacker'`). Returns an
+ * error message when the combatant cannot be found.
+ */
+export function bodyCheckSubject(state: GameState, combat: CombatState, strike: StrikeAssignment, side: 'defender' | 'attacker'): BodyCheckSubject | string {
+  const atkIdx = getPlayerIndex(state, combat.attackingPlayerId);
+  const defIdx = getPlayerIndex(state, combat.defendingPlayerId);
+  const atkChar = strike.attackingCharacterId ? state.players[atkIdx].characters[strike.attackingCharacterId] : undefined;
+  const defChar = state.players[defIdx].characters[strike.characterId];
+  if (side === 'attacker') {
+    if (!strike.attackingCharacterId) return 'CvCC body check: no attacking character';
+    if (!atkChar) return 'CvCC body check: attacking character not found';
+    if (combat.attackSource.type !== 'company-attack') return 'Not a company attack';
+    return {
+      side,
+      playerIndex: atkIdx,
+      company: companyById(state.players[atkIdx].companies, combat.attackSource.attackingCompanyId),
+      charId: strike.attackingCharacterId,
+      charData: atkChar,
+      allyMatch: undefined,
+      name: cardName(state, atkChar.definitionId),
+      opponent: defChar,
+    };
+  }
+  const defPlayer = state.players[defIdx];
+  const company = companyById(defPlayer.companies, combat.companyId);
+  const allyMatch = !defChar && company ? findAllyInCompany(defPlayer, company.characters, strike.characterId) : undefined;
+  if (!defChar && !allyMatch) return 'Character not found for body check';
+  const defId = defChar?.definitionId ?? allyMatch!.ally.definitionId;
+  return {
+    side,
+    playerIndex: defIdx,
+    company,
+    charId: strike.characterId,
+    charData: defChar,
+    allyMatch,
+    name: cardName(state, defId, allyMatch ? 'ally' : 'character'),
+    opponent: combat.isCvCC ? atkChar : undefined,
+  };
+}
+
+/**
+ * The body a character body check is made against and every modifier added
+ * to its roll: everything about the check except the dice themselves.
+ * Shared by the resolver and the `body-check-roll` legal action's quoted
+ * `need`, so the number shown always matches how the roll resolves.
+ */
+export interface CharacterBodyCheckBasis {
+  /** The checked entity's body before combat-specific modifications. */
+  readonly printedBody: number;
+  /** The body the modified roll is compared against. */
+  readonly body: number;
+  /** The non-zero roll modifiers, for the client's roll breakdown. */
+  readonly terms: RollTerm[];
+}
+
+/** A resolved character body check: its basis plus the modified roll. */
+interface CharacterBodyCheck extends CharacterBodyCheckBasis {
+  /** The 2d6 roll plus every roll modifier. */
+  readonly effectiveRoll: number;
+}
+
+/**
+ * The basis of a character body check (CoE 3.I.1), identical for both sides of
+ * a combat. A character checks against its *effective* body: item body
+ * modifiers (The Mithril-coat tw-345) and `character-stat-modifier`
+ * constraints (Akhôrahil tw-4, Glance of Arien ba-19) are already folded into
+ * `effectiveStats.body` by recomputeDerived; allies bear no items and keep
+ * their printed/override body. The opposing CvCC character's weapon then
+ * lowers the body. Roll modifiers: +1 if already wounded before the strike,
+ * the attack-level modifier (Cruel Caradhras td-9), item `body-check-modifier`s
+ * (Helm of Fear), in-play global modifiers (Spawn of Ungoliant ba-24) and
+ * bearer-combat modifiers (Flame of Udûn ba-58). Dodge / strike-event body
+ * penalties, Host of Bats' additional checks and Dragon's Blood's forced
+ * check are recorded on the strike for the defending character only.
+ */
+export function characterBodyCheckBasis(
+  state: GameState,
+  combat: CombatState,
+  strike: StrikeAssignment,
+  subject: BodyCheckSubject,
+): CharacterBodyCheckBasis {
+  const { charData, allyMatch } = subject;
+  const isDefender = subject.side === 'defender';
+  const charDef = charData ? defById(state, charData.definitionId) : undefined;
+  const race = isCharacterCard(charDef) ? charDef.race : undefined;
+  const printedBody = allyMatch ? allyEffectiveBody(state, allyMatch.ally) ?? 9 : charData!.effectiveStats.body;
+  let body = printedBody;
+  if (charData && race !== undefined && subject.opponent) {
+    const enemyCtx = { race, name: subject.name, prowess: 0, body };
+    const modifiedBody = resolveEnemyBody(state, subject.opponent, enemyCtx, body, buildInPlayNames(state));
+    if (modifiedBody !== body) {
+      logDetail(`CvCC opposing weapon modified ${subject.side} ${subject.name}'s body: ${body} → ${modifiedBody}`);
+      body = modifiedBody;
+    }
+  }
+  if (isDefender && strike.dodged && strike.dodgeBodyPenalty) {
+    logDetail(`Dodge body penalty: body ${body} + (${strike.dodgeBodyPenalty}) = ${body + strike.dodgeBodyPenalty}`);
+    body += strike.dodgeBodyPenalty;
+  }
+  if (isDefender && strike.strikeBodyPenalty) {
+    logDetail(`Strike event body penalty: body ${body} + (${strike.strikeBodyPenalty}) = ${body + strike.strikeBodyPenalty}`);
+    body += strike.strikeBodyPenalty;
+  }
+  const wasAlreadyWounded = isDefender ? strike.wasAlreadyWounded : strike.attackerWasAlreadyWounded;
+  const terms = nonZeroTerms([
+    { label: 'already wounded', value: wasAlreadyWounded ? 1 : 0 },
+    { label: 'attack', value: combat.bodyCheckModifier ?? 0 },
+    { label: 'items', value: charData ? bodyCheckRollModifier(state, charData) : 0 },
+    { label: 'in play', value: globalBodyCheckRollModifier(state, race, combat.creatureRace) },
+    { label: 'bearer', value: bearerCombatBodyCheckModifier(state, combat, strike) },
+    { label: 'additional check', value: isDefender ? combat.pendingAdditionalBodyChecks?.[0] ?? 0 : 0 },
+    { label: 'forced check', value: isDefender ? strike.forcedBodyCheckModifier ?? 0 : 0 },
+  ]);
+  return { printedBody, body, terms };
+}
+
+/** Apply a rolled 2d6 total to a character body check's basis. */
+function computeCharacterBodyCheck(
+  state: GameState,
+  combat: CombatState,
+  strike: StrikeAssignment,
+  subject: BodyCheckSubject,
+  rollTotal: number,
+): CharacterBodyCheck {
+  const basis = characterBodyCheckBasis(state, combat, strike, subject);
+  const effectiveRoll = basis.terms.reduce((sum, t) => sum + t.value, rollTotal);
+  logDetail(`Body check vs ${subject.side} ${subject.allyMatch ? 'ally' : 'character'} ${subject.name}: roll ${rollTotal}${basis.terms.map(t => ` ${formatSignedNumber(t.value)}(${t.label})`).join('')} = ${effectiveRoll} vs body ${basis.body}`);
+  return { ...basis, effectiveRoll };
+}
+
+/** How a character body check resolves, before the side-specific disposal. */
+type CharacterBodyCheckOutcome = 'returned-to-hand' | 'discarded' | 'protected' | 'eliminated' | 'survived';
+
+/**
+ * Classify a character body check per CoE 3.I, identically for both sides:
+ * - `returned-to-hand` — MELE §8.R1 / CoE 3.I.1.R1: an *unmodified* roll of
+ *   exactly 7 or 8 against a Ringwraith returns it to its player's hand.
+ * - `discarded` — the modified roll hits a minion character's printed discard
+ *   number ("Discard on a body check result of 7 or 8", Orc Brawler le-30),
+ *   shifted by the body's delta from its printed value (CoE 8.31); or it
+ *   equals the body and the attack source discards on that (Giant Spiders).
+ * - `protected` — a printed discard was suppressed by a `protect-from-body-check`
+ *   item; the character survives wounded.
+ * - `eliminated` — the modified roll exceeds the body.
+ * - `survived` — otherwise.
+ */
+function characterBodyCheckOutcome(
+  state: GameState,
+  combat: CombatState,
+  subject: BodyCheckSubject,
+  check: CharacterBodyCheck,
+  rollTotal: number,
+): CharacterBodyCheckOutcome {
+  const { charData } = subject;
+  const exceeds = check.effectiveRoll > check.body;
+  if (!charData) return exceeds ? 'eliminated' : 'survived';
+  const charDef = defById(state, charData.definitionId);
+  if (!isCharacterCard(charDef)) return exceeds ? 'eliminated' : 'survived';
+  if ((rollTotal === 7 || rollTotal === 8) && charDef.race === Race.Ringwraith) {
+    logDetail(`Ringwraith body check roll is ${rollTotal} (7 or 8 unmodified) — Ringwraith returned to hand (MELE §8.R1)`);
+    return 'returned-to-hand';
+  }
+  const discardValues = charDef.cardType === 'minion-character'
+    ? (charDef.discardBodyCheck ?? []).map(v => v + check.body - check.printedBody)
+    : [];
+  if (discardValues.includes(check.effectiveRoll)) {
+    if (charData.items.some(item => hasCardEffect(state.cardPool[item.definitionId], 'protect-from-body-check'))) {
+      logDetail(`Body check roll ${check.effectiveRoll} matches discardBodyCheck — discard suppressed by protect-from-body-check; character survives wounded`);
+      return 'protected';
+    }
+    logDetail(`Body check roll ${check.effectiveRoll} matches discardBodyCheck — character discarded`);
+    return 'discarded';
+  }
+  if (exceeds) {
+    logDetail(`Character eliminated (body check roll ${check.effectiveRoll} > body ${check.body})`);
+    return 'eliminated';
+  }
+  if (check.effectiveRoll === check.body) {
+    const equalsBodyEvent = getOnEventEffects(getAttackSourceCard(state, combat), 'character-body-check-equals-body')[0];
+    if (equalsBodyEvent?.apply.type === 'discard-character'
+      && (!equalsBodyEvent.when || matchesCondition(equalsBodyEvent.when, { target: { race: charDef.race } }))) {
+      logDetail(`Body check equals body — character discarded (not eliminated)`);
+      return 'discarded';
+    }
+  }
+  logDetail(`Character survives body check (roll ${check.effectiveRoll} <= body ${check.body})`);
+  return 'survived';
+}
+
+/**
+ * Take a body-checked character out of play without the item-salvage offer:
+ * a CvCC attacking character that is eliminated (`'kill'`: its card goes to
+ * the opposing player's kill pile, CoE 3.v) or discarded (`'discard'`), or a
+ * Ringwraith returned to its player's hand (`'hand'`, MELE §8.R1). Everything
+ * it controlled is dispersed by {@link removeCharacterFromPlay}; a returned
+ * Ringwraith is also recorded for reveal restrictions until re-played.
+ */
+function removeBodyCheckedCharacter(
+  state: GameState,
+  subject: BodyCheckSubject,
+  destination: 'kill' | 'discard' | 'hand',
+): GameState {
+  const removed = removeCharacterFromPlay(state, subject.playerIndex, subject.charId, { destination, logPrefix: subject.name });
+  if (destination !== 'hand' || !subject.charData) return removed;
+  const ringwraithReturnedToHand = subject.charData.definitionId;
+  return updatePlayer(removed, subject.playerIndex, p => ({ ...p, ringwraithReturnedToHand }));
+}
+
 export function handleBodyCheckRoll(state: GameState, action: GameAction, combat: CombatState): ReducerResult {
   if (action.type !== 'body-check-roll') return wrongActionType(state, action, 'body-check-roll');
 
@@ -1004,28 +1183,12 @@ export function handleBodyCheckRoll(state: GameState, action: GameAction, combat
     // play but wounded.
     const isAgent = combat.attackSource.type === 'agent';
     const agentInstId = isAgent ? combat.attackSource.instanceId : null;
-    const agentBefore = agentInstId
-      ? stateWithRoll.players[getPlayerIndex(stateWithRoll, combat.attackingPlayerId)]
-          .agents.find(a => a.character.instanceId === agentInstId)
-      : undefined;
-    const agentAlreadyWounded = agentBefore?.character.status === CardStatus.Inverted;
-    const woundedBonus = agentAlreadyWounded ? 1 : 0;
-    // bearer-combat body-check modifier (Flame of Udûn ba-58): a failed strike
-    // against the parrying character raises the striker's body check.
-    const bearerMod = bearerCombatBodyCheckModifier(stateWithRoll, combat, strike2);
-    // Liquid Fire (wh-52): "resulting body checks for the creature are
-    // modified by -2" — applies to every creature body check this
-    // forced-defeat attack produces (see `forcedStrikeDefeat` in combat-strike.ts).
-    const forcedMod = combat.forcedDefeatBodyCheckModifier ?? 0;
-    const effectiveRoll = rollTotal + woundedBonus + bearerMod + forcedMod;
+    const terms = creatureBodyCheckTerms(stateWithRoll, combat, strike2);
+    const effectiveRoll = terms.reduce((sum, t) => sum + t.value, rollTotal);
     const entityLabel = isAgent ? 'agent' : 'creature';
-    logDetail(`Body check vs ${entityLabel}: roll ${rollTotal}${woundedBonus ? '+1(wounded)' : ''}${bearerMod ? `${formatSignedNumber(bearerMod)}(bearer)` : ''}${forcedMod ? `${formatSignedNumber(forcedMod)}(forced defeat)` : ''} = ${effectiveRoll} vs body ${body}`);
+    logDetail(`Body check vs ${entityLabel}: roll ${rollTotal}${terms.map(t => ` ${formatSignedNumber(t.value)}(${t.label})`).join('')} = ${effectiveRoll} vs body ${body}`);
     effects[0] = withRollBreakdown(rollEffect, effectiveRoll, {
-      character: nonZeroTerms([
-        { label: 'wounded', value: woundedBonus },
-        { label: 'bearer', value: bearerMod },
-        { label: 'forced defeat', value: forcedMod },
-      ]),
+      character: terms,
       opponent: bodyTerms(combat.creatureBody ?? body, body),
       outcome: effectiveRoll > body ? 'eliminated' : 'failed',
     });
@@ -1093,355 +1256,78 @@ export function handleBodyCheckRoll(state: GameState, action: GameAction, combat
     return advanceStrikeOrFinalize(stateAfterOutcome, combatAfterBodyCheck, effects);
   }
 
-  if (combat.bodyCheckTarget === 'character') {
-    // Body check against character or ally (CoE rule 2.V.2.2)
-    const strike = combat.strikeAssignments[combat.currentStrikeIndex];
-    const defPlayerIndex = getPlayerIndex(stateWithRoll, combat.defendingPlayerId);
-    const defPlayer = stateWithRoll.players[defPlayerIndex];
-    const charData = defPlayer.characters[strike.characterId];
-    const company = companyById(defPlayer.companies, combat.companyId);
-    const allyMatch = !charData && company
-      ? findAllyInCompany(defPlayer, company.characters, strike.characterId)
-      : undefined;
-    if (!charData && !allyMatch) return { state, error: 'Character not found for body check' };
+  // Body check against a character or ally (CoE rule 2.V.2.2). CoE 3.I treats
+  // every character body check alike, and CvCC (CoE 3.V.viii) wounds and
+  // body-checks whichever side loses the dual roll — so the struck defending
+  // character ('character') and the CvCC attacking character whose strike
+  // failed ('attacker-character') share one computation; only the disposal of
+  // a character that leaves play differs by side.
+  const side = combat.bodyCheckTarget === 'character' ? 'defender'
+    : combat.bodyCheckTarget === 'attacker-character' ? 'attacker'
+      : null;
+  if (side === null) return { state, error: 'Invalid body check target' };
+  const strike = combat.strikeAssignments[combat.currentStrikeIndex];
+  const subject = bodyCheckSubject(stateWithRoll, combat, strike, side);
+  if (typeof subject === 'string') return { state, error: subject };
+  const check = computeCharacterBodyCheck(stateWithRoll, combat, strike, subject, rollTotal);
+  effects[0] = withRollBreakdown(rollEffect, check.effectiveRoll, {
+    character: check.terms,
+    opponent: bodyTerms(check.printedBody, check.body),
+    outcome: check.effectiveRoll > check.body ? 'eliminated' : 'wounded',
+  });
+  const outcome = characterBodyCheckOutcome(stateWithRoll, combat, subject, check, rollTotal);
+  const rolled = `(rolled ${check.effectiveRoll}, body ${check.body})`;
+  noteOutcome({
+    'returned-to-hand': `${subject.name} returns to hand instead of being eliminated (body check ${rollTotal})`,
+    discarded: `${subject.name} is discarded by the body check ${rolled}`,
+    eliminated: `${subject.name} is eliminated by the body check ${rolled}`,
+    protected: `${subject.name} survives the body check ${rolled}`,
+    survived: `${subject.name} survives the body check ${rolled}`,
+  }[outcome]);
+  const charData = subject.charData;
 
-    const targetDefId = charData?.definitionId ?? allyMatch!.ally.definitionId;
-    const targetName = cardName(stateWithRoll, targetDefId, allyMatch ? 'ally' : 'character');
-    const charDef2 = stateWithRoll.cardPool[targetDefId] as { body?: number } | undefined;
-    // Allies with an instance stat override (e.g. a creature converted by
-    // Ready to His Will) use that body; otherwise fall back to the definition.
-    const allyOverrideBody = allyMatch ? allyEffectiveBody(stateWithRoll, allyMatch.ally) : undefined;
-    // A character checks against its *effective* body, not the printed value:
-    // body modifiers from items and from `character-stat-modifier` constraints
-    // (Akhôrahil tw-4's on-tap "-1 to any one character's body", Glance of Arien
-    // ba-19, Vilya) are folded into `effectiveStats.body` by recomputeDerived,
-    // which the reducer runs after every action. Allies bear no items and have
-    // no effectiveStats, so they keep the printed/override value.
-    const printedBody = allyOverrideBody
-      ?? (charData && !allyMatch ? charData.effectiveStats.body : undefined)
-      ?? charDef2?.body ?? 9;
-    let body = printedBody; // Default body if not specified
-    // CvCC weapon effects: the attacking character's `enemy-modifier` (body,
-    // subtract/halve) effects reduce the defending character's body-check
-    // target, mirroring how the same DSL effect reduces a hazard creature's
-    // body. Used by Ancient Black Axe (as-122): "Warrior only: -1 to strike's
-    // body."
-    if (combat.isCvCC && strike.attackingCharacterId && charData && !allyMatch) {
-      const atkPlayerIdxCvCC = getPlayerIndex(stateWithRoll, combat.attackingPlayerId);
-      const attackerCharData = stateWithRoll.players[atkPlayerIdxCvCC].characters[strike.attackingCharacterId];
-      if (attackerCharData) {
-        const targetCharDef = defById(stateWithRoll, charData.definitionId);
-        if (isCharacterCard(targetCharDef)) {
-          const inPlayNamesAtk = buildInPlayNames(stateWithRoll);
-          const enemyCtx = { race: targetCharDef.race, name: targetName, prowess: 0, body };
-          const modifiedBody = resolveEnemyBody(stateWithRoll, attackerCharData, enemyCtx, body, inPlayNamesAtk);
-          if (modifiedBody !== body) {
-            logDetail(`CvCC attacker weapon modified defender body: ${body} → ${modifiedBody}`);
-            body = modifiedBody;
-          }
-        }
-      }
-    }
-    // Dodge body penalty: if the character was dodging and got wounded, apply body modifier
-    if (strike.dodged && strike.dodgeBodyPenalty) {
-      logDetail(`Dodge body penalty: body ${body} + (${strike.dodgeBodyPenalty}) = ${body + strike.dodgeBodyPenalty}`);
-      body = body + strike.dodgeBodyPenalty;
-    }
-    // Modify-strike body penalty (e.g. Risky Blow's -1).
-    if (strike.strikeBodyPenalty) {
-      logDetail(`Strike event body penalty: body ${body} + (${strike.strikeBodyPenalty}) = ${body + strike.strikeBodyPenalty}`);
-      body = body + strike.strikeBodyPenalty;
-    }
-    const woundedBonus = strike.wasAlreadyWounded ? 1 : 0;
-    // Attack-level body-check modifier (e.g. Cruel Caradhras td-9: +1 to any
-    // resulting body check). Positive values make elimination more likely.
-    const attackBodyCheckModifier = combat.bodyCheckModifier ?? 0;
-    // Item-granted body-check modifiers (e.g. Helm of Fear -1) only apply to
-    // characters (allies do not bear items).
-    const itemBodyMod = charData && !allyMatch ? bodyCheckRollModifier(stateWithRoll, charData) : 0;
-    // Global body-check modifiers from in-play permanent-events (e.g. Spawn of
-    // Ungoliant ba-24: +1 to certain races' body checks from Spider attacks).
-    const targetRaceForBody = charData && !allyMatch && isCharacterCard(defById(stateWithRoll, charData.definitionId))
-      ? (defById(stateWithRoll, charData.definitionId) as { race?: Race }).race
-      : undefined;
-    const globalBodyMod = globalBodyCheckRollModifier(stateWithRoll, targetRaceForBody, combat.creatureRace);
-    // bearer-combat body-check modifier (Flame of Udûn ba-58): a successful CvCC
-    // strike by the bearer raises the defending character's body check.
-    const bearerMod = bearerCombatBodyCheckModifier(stateWithRoll, combat, strike);
-    // Host of Bats (td-31): the first queued `wound-additional-body-check`
-    // modifier, when this roll is a follow-up check on a wound that already
-    // survived once this strike (see the "survives" branch below, which
-    // enqueues `pendingAdditionalBodyChecks` and re-requests this same roll).
-    const additionalCheckMod = combat.pendingAdditionalBodyChecks?.[0] ?? 0;
-    // Dragon's Blood (td-14): the forced check computed in resolveStrikeCore
-    // when this strike failed to wound the character (item-keyword modifier
-    // from armor/shield/helmet the character bears — negative values protect
-    // him). Only present on a strike Dragon's Blood was played on.
-    const forcedCheckMod = strike.forcedBodyCheckModifier ?? 0;
-    const effectiveRoll = rollTotal + woundedBonus + attackBodyCheckModifier + itemBodyMod + globalBodyMod + bearerMod + additionalCheckMod + forcedCheckMod;
+  if (side === 'attacker') {
+    const resolvedCombat: CombatState = {
+      ...combat,
+      bodyCheckTarget: null,
+      strikeAssignments: combat.strikeAssignments.map((a, i) => i === combat.currentStrikeIndex ? { ...a, resolved: true } : a),
+    };
+    if (outcome === 'survived' || outcome === 'protected' || !charData) return advanceStrikeOrFinalize(stateWithRoll, resolvedCombat, effects);
+    // Pallando the Soul-keeper (as-17): a CvCC character that would be
+    // discarded by a body check is eliminated instead, and the player rolling
+    // the body check receives the kill points (CRF 22 ruling, CoE 2025).
+    const elimHost = outcome === 'discarded' ? findEliminateInsteadOfDiscardHost(stateWithRoll, defById(state, charData.definitionId)) : null;
+    const destination = outcome === 'returned-to-hand' ? 'hand' : outcome === 'discarded' && !elimHost ? 'discard' : 'kill';
+    let removed = removeBodyCheckedCharacter(stateWithRoll, subject, destination);
+    if (elimHost) removed = consumeEliminateInsteadOfDiscardHost(removed, elimHost);
+    return advanceStrikeOrFinalize(removed, {
+      ...resolvedCombat,
+      strikeAssignments: resolvedCombat.strikeAssignments.map((a, i) => i === combat.currentStrikeIndex ? { ...a, attackerResult: 'eliminated' as const } : a),
+    }, effects);
+  }
 
-    logDetail(`Body check vs ${allyMatch ? 'ally' : 'character'}: roll ${rollTotal}${woundedBonus ? '+1(wounded)' : ''}${attackBodyCheckModifier ? ` ${formatSignedNumber(attackBodyCheckModifier)}(attack)` : ''}${itemBodyMod ? `${formatSignedNumber(itemBodyMod)}(item)` : ''}${globalBodyMod ? `${formatSignedNumber(globalBodyMod)}(global)` : ''}${bearerMod ? `${formatSignedNumber(bearerMod)}(bearer)` : ''}${additionalCheckMod ? `${formatSignedNumber(additionalCheckMod)}(additional check)` : ''}${forcedCheckMod ? `${formatSignedNumber(forcedCheckMod)}(Dragon's Blood)` : ''} = ${effectiveRoll} vs body ${body}`);
-    effects[0] = withRollBreakdown(rollEffect, effectiveRoll, {
-      character: nonZeroTerms([
-        { label: 'already wounded', value: woundedBonus },
-        { label: 'attack', value: attackBodyCheckModifier },
-        { label: 'items', value: itemBodyMod },
-        { label: 'in play', value: globalBodyMod },
-        { label: 'bearer', value: bearerMod },
-        { label: 'additional check', value: additionalCheckMod },
-        { label: 'forced check', value: forcedCheckMod },
-      ]),
-      opponent: bodyTerms(printedBody, body),
-      outcome: effectiveRoll > body ? 'eliminated' : 'wounded',
-    });
-
-    // MELE §8.R1: if the *unmodified* roll is exactly 7 or 8 and the target is a
-    // Ringwraith avatar, the Ringwraith returns to hand instead of being eliminated.
-    if (charData && !allyMatch && (rollTotal === 7 || rollTotal === 8)) {
-      const rwDef = defById(stateWithRoll, charData.definitionId);
-      if (rwDef && isCharacterCard(rwDef) && rwDef.race === Race.Ringwraith) {
-        logDetail(`Ringwraith body check roll is ${rollTotal} (7 or 8 unmodified) — Ringwraith returned to hand (MELE §8.R1)`);
-        noteOutcome(`${targetName} returns to hand instead of being eliminated (body check ${rollTotal})`);
-        const newAssignmentsRW = combat.strikeAssignments.map((a, i) => {
-          if (i === combat.currentStrikeIndex) return { ...a, resolved: true, result: 'eliminated' as const };
-          if (!a.resolved && a.characterId === strike.characterId) {
-            logDetail(`Strike ${i} auto-resolved (Ringwraith returned to hand, CoE 3.i.5)`);
-            return { ...a, resolved: true, result: 'success' as const };
-          }
-          return a;
-        });
-        const newPlayersRW = clonePlayers(stateWithRoll);
-        const newPlayerDataRW = { ...defPlayer };
-        const combatWithRW = { ...combat, strikeAssignments: newAssignmentsRW };
-
-        // Remove from company
-        if (company) {
-          newPlayerDataRW.companies = newPlayerDataRW.companies.map(c =>
-            c.id === combat.companyId
-              ? { ...c, characters: c.characters.filter(ch => ch !== strike.characterId) }
-              : c,
-          );
-        }
-        // Move the Ringwraith card instance to the player's hand (not eliminated)
-        const rwInstance = toCardInstance(charData);
-        newPlayerDataRW.hand = [...newPlayerDataRW.hand, rwInstance];
-        // Discard allies, items, and hazards on the returned Ringwraith
-        for (const ally of charData.allies) {
-          logDetail(`Discarding ally ${ally.instanceId as string} from returned Ringwraith`);
-          newPlayerDataRW.discardPile = [...newPlayerDataRW.discardPile, toCardInstance(ally)];
-        }
-        for (const item of charData.items) {
-          logDetail(`Discarding item ${item.instanceId as string} from returned Ringwraith`);
-          newPlayerDataRW.discardPile = [...newPlayerDataRW.discardPile, toCardInstance(item)];
-        }
-        const hazardPlayerRW = newPlayersRW[1 - defPlayerIndex];
-        let hazardDiscardRW = [...hazardPlayerRW.discardPile];
-        for (const hazard of charData.hazards) {
-          logDetail(`Discarding hazard ${hazard.instanceId as string} from returned Ringwraith`);
-          hazardDiscardRW = [...hazardDiscardRW, toCardInstance(hazard)];
-        }
-        newPlayersRW[1 - defPlayerIndex] = { ...hazardPlayerRW, discardPile: hazardDiscardRW };
-        const { [strike.characterId]: _rw, ...remainingCharsRW } = newPlayerDataRW.characters;
-        // Revert followers to general influence with the mind subtraction
-        // deferred to the player's next organization phase (CoE rule 3.13 —
-        // combat never happens during the controller's organization phase).
-        const updatedCharsRW = { ...remainingCharsRW };
-        for (const followerId of charData.followers) {
-          const follower = updatedCharsRW[followerId];
-          if (follower) updatedCharsRW[followerId] = { ...follower, controlledBy: 'general', influenceUnsubtracted: true, ...ringwraithReclaimMark(stateWithRoll, follower) };
-        }
-        newPlayerDataRW.characters = pruneLeaderFollowers(updatedCharsRW, strike.characterId, charData.controlledBy);
-        // Record the returned Ringwraith's definition ID for reveal restrictions
-        newPlayerDataRW.ringwraithReturnedToHand = charData.definitionId;
-        newPlayersRW[defPlayerIndex] = newPlayerDataRW;
-
-        return advanceStrikeOrFinalize({ ...stateWithRoll, players: newPlayersRW }, combatWithRW, effects);
-      }
-    }
-
-    // Check if the character's printed discard number (discardBodyCheck) is triggered.
-    // When the body check roll matches a value in the character's discardBodyCheck array,
-    // the character is discarded to the discard pile (not eliminated).
-    // protect-from-body-check on an attached item suppresses this discard, leaving the character wounded.
-    // Allies cannot benefit from this protection.
-    if (!allyMatch && charData) {
-      const charDefForDiscard = defById(stateWithRoll, charData.definitionId);
-      const printedDiscardBodyCheckValues = isCharacterCard(charDefForDiscard) && charDefForDiscard.cardType === 'minion-character' && charDefForDiscard.discardBodyCheck != null
-        ? charDefForDiscard.discardBodyCheck
-        : [];
-      // CoE rule 8.31: effects that modify the character's body (e.g. a dodge
-      // or strike-event body penalty) shift the discard number by the same
-      // amount, so the printed values track `body`'s delta from its printed value.
-      const bodyDelta = body - printedBody;
-      const discardBodyCheckValues = printedDiscardBodyCheckValues.map(v => v + bodyDelta);
-      if ((discardBodyCheckValues).includes(effectiveRoll)) {
-        const isProtected = charData.items.some(item => {
-          const itemDef = state.cardPool[item.definitionId];
-          return hasCardEffect(itemDef, 'protect-from-body-check');
-        });
-        if (isProtected) {
-          logDetail(`Body check roll ${effectiveRoll} matches discardBodyCheck — discard suppressed by protect-from-body-check; character survives wounded`);
-          noteOutcome(`${targetName} survives the body check (rolled ${effectiveRoll}, body ${body})`);
-          return advanceOrQueueAdditionalBodyCheck(stateWithRoll, combat, effects, assignments =>
-            assignments.map((a, i) => i === combat.currentStrikeIndex ? { ...a, resolved: true, result: 'wounded' as const } : a));
-        }
-        logDetail(`Body check roll ${effectiveRoll} matches discardBodyCheck — character discarded to discard pile`);
-        noteOutcome(`${targetName} is discarded by the body check (rolled ${effectiveRoll})`);
-        return discardCharacterAfterBodyCheck(stateWithRoll, state, combat, strike, charData, defPlayer, defPlayerIndex, company, effects);
-      }
-    }
-
-    if (effectiveRoll > body) {
-      logDetail(`${allyMatch ? 'Ally' : 'Character'} eliminated (body check roll ${effectiveRoll} > body ${body})`);
-      noteOutcome(`${targetName} is eliminated by the body check (rolled ${effectiveRoll}, body ${body})`);
-      return eliminateCombatantFromStrike(stateWithRoll, combat, effects);
-    }
-
-    // Check for on-event: character-body-check-equals-body on the attack source.
-    // Example: Giant Spiders discards non-Wizard/non-Ringwraith characters when
-    // the body check roll exactly equals (not exceeds) the character's body.
-    if (effectiveRoll === body && charData && !allyMatch) {
-      const sourceCard = getAttackSourceCard(stateWithRoll, combat);
-      const equalsBodyEvent = getOnEventEffects(sourceCard, 'character-body-check-equals-body')[0];
-      if (equalsBodyEvent) {
-        const targetCharDef = defById(stateWithRoll, targetDefId);
-        const targetRace = isCharacterCard(targetCharDef) ? targetCharDef.race : undefined;
-        const condContext: Record<string, unknown> = { target: { race: targetRace } };
-        const conditionMet = !equalsBodyEvent.when || matchesCondition(equalsBodyEvent.when, condContext);
-        if (conditionMet && equalsBodyEvent.apply.type === 'discard-character') {
-          logDetail(`Body check equals body — character discarded to discard pile (not eliminated)`);
-          noteOutcome(`${targetName} is discarded by the body check (rolled ${effectiveRoll}, body ${body})`);
-          return discardCharacterAfterBodyCheck(stateWithRoll, state, combat, strike, charData, defPlayer, defPlayerIndex, company, effects);
-        }
-      }
-    }
-
-    logDetail(`${allyMatch ? 'Ally' : 'Character'} survives body check`);
-    noteOutcome(`${targetName} survives the body check (rolled ${effectiveRoll}, body ${body})`);
-    // CvCC strikes (resolveStrikeCvCC) leave `resolved: false` on the pending
-    // body check so it can be finalized here; mark it resolved now or
-    // `nextStrikePhase` will treat this strike as still pending and re-enter
-    // resolve-strike for the same character (CvCC combat would loop forever).
-    // (Deferred to `advanceOrQueueAdditionalBodyCheck`, which only marks the
-    // strike resolved once no `wound-additional-body-check` follow-up is owed.)
+  if (outcome === 'eliminated') return eliminateCombatantFromStrike(stateWithRoll, combat, effects);
+  // CvCC strikes (resolveStrikeCvCC) leave `resolved: false` on the pending
+  // body check so it can be finalized here; mark it resolved now or
+  // `nextStrikePhase` will treat this strike as still pending and re-enter
+  // resolve-strike for the same character (CvCC combat would loop forever).
+  // (Deferred to `advanceOrQueueAdditionalBodyCheck`, which only marks the
+  // strike resolved once no `wound-additional-body-check` follow-up is owed.)
+  // A discard suppressed by protect-from-body-check leaves the character wounded.
+  if (outcome === 'survived' || outcome === 'protected' || !charData) {
     return advanceOrQueueAdditionalBodyCheck(stateWithRoll, combat, effects, assignments =>
-      assignments.map((a, i) => i === combat.currentStrikeIndex ? { ...a, resolved: true } : a));
+      assignments.map((a, i) => i !== combat.currentStrikeIndex ? a
+        : outcome === 'protected' ? { ...a, resolved: true, result: 'wounded' as const } : { ...a, resolved: true }));
   }
-
-  if (combat.bodyCheckTarget === 'attacker-character') {
-    // CvCC: defender won; roll body check for the attacking character
-    const strike = combat.strikeAssignments[combat.currentStrikeIndex];
-    if (!strike?.attackingCharacterId) return { state, error: 'CvCC body check: no attacking character' };
-
-    const atkPlayerIdx = getPlayerIndex(stateWithRoll, combat.attackingPlayerId);
-    const atkPlayer = stateWithRoll.players[atkPlayerIdx];
-    const charData = atkPlayer.characters[strike.attackingCharacterId];
-    if (!charData) return { state, error: 'CvCC body check: attacking character not found' };
-
-    const charDef = defById(stateWithRoll, charData.definitionId);
-    // Like the defending-character branch above, check against the *effective*
-    // body: item body modifiers (The Mithril-coat tw-345) and
-    // `character-stat-modifier` constraints are folded into
-    // `effectiveStats.body` by recomputeDerived; the printed value ignores
-    // them, so the two sides of one CvCC would be checked under different
-    // rules.
-    const body = charData.effectiveStats.body;
-    const charName = charDef?.name ?? (strike.attackingCharacterId as string);
-
-    // Item-granted body-check modifiers (e.g. Helm of Fear -1) apply to the
-    // bearer regardless of whether they are attacking or defending in CvCC.
-    const itemBodyMod = bodyCheckRollModifier(stateWithRoll, charData);
-    // bearer-combat body-check modifier (Flame of Udûn ba-58): the CvCC defender
-    // parried this attacking character's strike, so a failed strike against the
-    // defender raises the attacker's body check.
-    const bearerMod = bearerCombatBodyCheckModifier(stateWithRoll, combat, strike);
-    // CoE rule 3.I: +1 to the body check roll if the character was already
-    // wounded before whatever caused the check — the attacker's pre-strike
-    // status is recorded on the assignment by resolveStrikeCvCC (the character
-    // is Inverted by the lost strike itself, so it cannot be read from status
-    // here).
-    const woundedBonus = strike.attackerWasAlreadyWounded ? 1 : 0;
-    const effectiveRoll = rollTotal + woundedBonus + itemBodyMod + bearerMod;
-    logDetail(`CvCC body check vs attacking character ${charName} (body ${body}): roll ${rollTotal}${woundedBonus ? '+1(wounded)' : ''}${itemBodyMod ? `${formatSignedNumber(itemBodyMod)}(item)` : ''}${bearerMod ? `${formatSignedNumber(bearerMod)}(bearer)` : ''} = ${effectiveRoll}`);
-
-    const newAssignments = combat.strikeAssignments.map((a, i) =>
-      i === combat.currentStrikeIndex ? { ...a, resolved: true } : a,
-    );
-    const newCombat = { ...combat, strikeAssignments: newAssignments, bodyCheckTarget: null };
-
-    if (effectiveRoll > body) {
-      logDetail(`CvCC: ${charName} eliminated (roll ${effectiveRoll} > body ${body})`);
-      noteOutcome(`${charName} is eliminated by the body check (rolled ${effectiveRoll}, body ${body})`);
-      // Eliminate the attacking character
-      const newPlayers = clonePlayers(stateWithRoll);
-      const charInstance = toCardInstance(charData);
-      const atkCompanySource = combat.attackSource;
-      if (atkCompanySource.type !== 'company-attack') return { state, error: 'Not a company attack' };
-      const defIdx = getPlayerIndex(stateWithRoll, combat.defendingPlayerId);
-
-      // Find attacker's company to remove character from
-      const atkCompany = newPlayers[atkPlayerIdx].companies.find(c => c.id === atkCompanySource.attackingCompanyId);
-      if (atkCompany) {
-        const updatedCompany = { ...atkCompany, characters: atkCompany.characters.filter(id => id !== strike.attackingCharacterId) };
-        // Disperse the eliminated character's attached cards — they live only
-        // on this CharacterInPlay record, so deleting it without moving them
-        // drops the instances from the game (no-card-disappears invariant).
-        // Mirrors the defender-side eliminateCombatantFromStrike, with the
-        // attacking player as owner:
-        //  - allies to the attacker's hand (Radagast's Black Bird wh-114) or
-        //    discard;
-        //  - items (and non-item permanent events borne alongside them) to the
-        //    attacker's discard pile;
-        //  - hazards to the opposing (defending) player's discard;
-        //  - followers revert to general influence, mind subtraction deferred
-        //    to the controller's next org phase (CoE 3.13).
-        // (The optional CoE 3.I.2 salvage-to-company-mate offer is not made on
-        // the attacker side — the item-salvage phase is defender-scoped; a
-        // separate change would be needed to offer it here.)
-        const { toHand, toDiscard } = partitionLeavingAllies(stateWithRoll, charData.allies);
-        const atkItemsToDiscard = charData.items.map(toCardInstance);
-        const atkRemaining: Record<string, CharacterInPlay> = Object.fromEntries(
-          Object.entries(newPlayers[atkPlayerIdx].characters).filter(([id]) => id !== (strike.attackingCharacterId as string)),
-        );
-        for (const followerId of charData.followers) {
-          const follower = atkRemaining[followerId];
-          if (follower) atkRemaining[followerId] = { ...follower, controlledBy: 'general', influenceUnsubtracted: true, ...ringwraithReclaimMark(stateWithRoll, follower) };
-        }
-        // Trophies borne by the eliminated attacker are relocated per CoE
-        // 3.IV.4 — worth MP → the attacker's marshalling-point pile, otherwise
-        // removed from play — or the creature CardInstance would disappear.
-        const { toKillPile: atkTrophyKill, toOutOfPlay: atkTrophyOop } =
-          partitionLeavingTrophies(stateWithRoll, charData, 'eliminated attacker');
-        newPlayers[atkPlayerIdx] = {
-          ...newPlayers[atkPlayerIdx],
-          characters: pruneLeaderFollowers(atkRemaining, strike.attackingCharacterId, charData.controlledBy),
-          companies: newPlayers[atkPlayerIdx].companies.map(c => c.id === atkCompany.id ? updatedCompany : c),
-          hand: [...newPlayers[atkPlayerIdx].hand, ...toHand],
-          discardPile: [...newPlayers[atkPlayerIdx].discardPile, ...toDiscard, ...atkItemsToDiscard],
-          killPile: [...newPlayers[atkPlayerIdx].killPile, ...atkTrophyKill],
-          outOfPlayPile: [...newPlayers[atkPlayerIdx].outOfPlayPile, ...atkTrophyOop],
-        };
-        // Defender gets kill MP (character card) and the eliminated character's
-        // hazards (owned by the opposing/hazard player) return to their discard.
-        newPlayers[defIdx] = {
-          ...newPlayers[defIdx],
-          killPile: [...newPlayers[defIdx].killPile, charInstance],
-          discardPile: [...newPlayers[defIdx].discardPile, ...charData.hazards.map(toCardInstance)],
-        };
-      }
-
-      const combatWithElim = { ...newCombat, strikeAssignments: newAssignments.map((a, i) =>
-        i === combat.currentStrikeIndex ? { ...a, attackerResult: 'eliminated' as const } : a,
-      ) };
-      return advanceStrikeOrFinalize({ ...stateWithRoll, players: newPlayers }, combatWithElim, effects);
-    } else {
-      logDetail(`CvCC: ${charName} survives body check (roll ${effectiveRoll} <= body ${body})`);
-      noteOutcome(`${charName} survives the body check (rolled ${effectiveRoll}, body ${body})`);
-      return advanceStrikeOrFinalize(stateWithRoll, newCombat, effects);
-    }
+  if (outcome === 'discarded') {
+    return discardCharacterAfterBodyCheck(stateWithRoll, state, combat, strike, charData, subject.playerIndex, subject.company, effects);
   }
-
-  return { state, error: 'Invalid body check target' };
+  // MELE §8.R1: the Ringwraith returns to its player's hand.
+  return advanceStrikeOrFinalize(
+    removeBodyCheckedCharacter(stateWithRoll, subject, 'hand'),
+    { ...combat, strikeAssignments: removedCombatantAssignments(combat, strike.characterId, 'Ringwraith returned to hand') },
+    effects,
+  );
 }
 
 /**
@@ -2203,17 +2089,13 @@ export function handleCombatTapAltPermanentEvent(state: GameState, action: GameA
   if (!bypassesLimit) {
     const charge = chargeHazardLimit(state, state.phaseState, combat.companyId, 'tap-alt-permanent-event');
     if ('error' in charge) return { state, error: charge.error };
-    phaseState = { ...state.phaseState, hazardsPlayedThisCompany: charge.newHazardCount };
+    phaseState = charge.phaseState;
   }
 
   const targetId = strike.characterId;
   logDetail(`${def.name} tapped during body check → short-event: ${targetId as string} body ${formatSignedNumber(statMod.value)} for the rest of the turn`);
   const afterDiscard: GameState = {
-    ...updatePlayer(state, playerIndex, p => ({
-      ...p,
-      cardsInPlay: p.cardsInPlay.filter(c => c.instanceId !== card.instanceId),
-      discardPile: [...p.discardPile, toCardInstance(card)],
-    })),
+    ...discardEventCard(state, card.instanceId, playerIndex),
     phaseState,
   };
   return {
@@ -2457,6 +2339,8 @@ export function handleModifyAttack(state: GameState, action: GameAction, combat:
     });
     if (!effect) return { state, error: `Card has no modify-attack (${altPermanentEvent ? 'fromAltPermanentEvent' : 'fromHand'}) effect` };
 
+    // Hazard-limit charge, validated up front and stored once the card has moved.
+    let chargedPhaseState: MovementHazardPhaseState | undefined;
     if (altPermanentEvent) {
       const altEvent = findCardEffect(cardDef, 'creature-alt-event');
       if (!altEvent || altEvent.mode !== 'permanent-event' || altEvent.persistent) {
@@ -2469,6 +2353,7 @@ export function handleModifyAttack(state: GameState, action: GameAction, combat:
       if (!('effects' in cardDef && hasPlayFlag(cardDef, 'no-hazard-limit'))) {
         const charge = chargeHazardLimit(state, state.phaseState, combat.companyId, 'modify-attack');
         if ('error' in charge) return { state, error: charge.error };
+        chargedPhaseState = charge.phaseState;
       }
     }
 
@@ -2507,6 +2392,7 @@ export function handleModifyAttack(state: GameState, action: GameAction, combat:
       && !('effects' in cardDef && hasPlayFlag(cardDef, 'no-hazard-limit'))) {
       const charge = chargeHazardLimit(state, state.phaseState, combat.companyId, 'modify-attack');
       if ('error' in charge) return { state, error: charge.error };
+      chargedPhaseState = charge.phaseState;
     }
 
     // Prior copies of this exact card definition already played on this
@@ -2569,14 +2455,6 @@ export function handleModifyAttack(state: GameState, action: GameAction, combat:
         cardsInPlay: p.cardsInPlay.filter(c => c.instanceId !== handCard.instanceId),
         discardPile: [...p.discardPile, discarded],
       }));
-      // Tapping counts one against the company's hazard limit (printed rule;
-      // CoE 8.12 for combat-window hazard actions).
-      if (baseState.phaseState.phase === Phase.MovementHazard && !('effects' in cardDef && hasPlayFlag(cardDef, 'no-hazard-limit'))) {
-        const mhState = baseState.phaseState;
-        const played = (mhState.hazardsPlayedThisCompany ?? 0) + 1;
-        logDetail(`${cardDef.name}: permanent-event tapped in combat — counts against hazard limit (${played})`);
-        baseState = { ...baseState, phaseState: { ...mhState, hazardsPlayedThisCompany: played } };
-      }
     } else if (onGuard) {
       const og = onGuard;
       const withoutOnGuard = updatePlayer(state, og.defenderIndex, p => {
@@ -2598,15 +2476,13 @@ export function handleModifyAttack(state: GameState, action: GameAction, combat:
       baseState = effect.player === 'defender'
         ? discardOrRecyclePlayedEvent(removed, playerIndex, discarded)
         : updatePlayer(removed, playerIndex, p => ({ ...p, discardPile: [...p.discardPile, discarded] }));
-      // CoE rule 8.12: charge the hazard limit for the attacker's own plain
-      // from-hand play (mirroring the fromAltPermanentEvent charge above).
-      if (effect.player === 'attacker' && baseState.phaseState.phase === Phase.MovementHazard
-        && !('effects' in cardDef && hasPlayFlag(cardDef, 'no-hazard-limit'))) {
-        const mhState = baseState.phaseState;
-        const played = (mhState.hazardsPlayedThisCompany ?? 0) + 1;
-        logDetail(`${cardDef.name}: from-hand modify-attack played in combat — counts against hazard limit (${played})`);
-        baseState = { ...baseState, phaseState: { ...mhState, hazardsPlayedThisCompany: played } };
-      }
+    }
+    // Store the hazard-limit charge validated above (a tapped
+    // creature-permanent-event, or the attacker's own plain from-hand play):
+    // CoE 8.12 counts combat-window hazard actions against the company's limit.
+    if (chargedPhaseState) {
+      logDetail(`${cardDef.name}: modify-attack ${altPermanentEvent ? 'permanent-event tapped' : 'played from hand'} in combat — counts against hazard limit (${chargedPhaseState.hazardsPlayedThisCompany})`);
+      baseState = { ...baseState, phaseState: chargedPhaseState };
     }
 
     // Adûnaphel Unleashed (le-161) Mode B: "You choose defending characters."
@@ -3021,6 +2897,7 @@ export function handleCancelPrisonerTaking(state: GameState, action: GameAction,
 
   logDetail(`cancel-prisoner-taking: discarding ${action.cardInstanceId as string} — ${removed.charId as string} is wounded instead of taken prisoner`);
 
+  const wasAlreadyWounded = removed.player.characters[removed.charId]?.status === CardStatus.Inverted;
   const woundedChar = { ...removed.player.characters[removed.charId], status: CardStatus.Inverted };
   const newPlayers = clonePlayers(state);
   newPlayers[defIdx] = {
@@ -3030,7 +2907,11 @@ export function handleCancelPrisonerTaking(state: GameState, action: GameAction,
   };
 
   const newCombat: CombatState = { ...combat, phase: 'body-check', bodyCheckTarget: 'character', cancelPrisonerTakingOffer: undefined };
-  return { state: { ...state, players: newPlayers, combat: newCombat } };
+  let next: GameState = { ...state, players: newPlayers, combat: newCombat };
+  // company-member-wounded (Something Has Slipped le-139): the character now
+  // becomes wounded, so the company's turn-long penalty fires.
+  if (!wasAlreadyWounded) next = applyCompanyMemberWoundedConstraints(next, defIdx, removed.charId);
+  return { state: next };
 }
 
 /**
@@ -3073,32 +2954,41 @@ export function finalizeCombatFromCancelPrisonerTakingOffer(state: GameState, co
 }
 
 /**
- * Remove a card-triggered-attack card from cardsInPlay and send it to the
- * defending player's discard pile. Used when no untapped characters survive
- * the attack (or the attack is cancelled) so the card cannot be assigned.
+ * Pull the creature card offered in a `trophy-offer` /
+ * `creature-storage-offer` combat phase out of its resting place: the
+ * defender's kill pile (non-detainment attack, kill MP already counted
+ * there) or, when `allowAttackerDiscard` is set, the ATTACKING player's
+ * discard pile (a detainment attack, CoE 3.II.3). Returns the card, whether
+ * it came from the kill pile, and the players with it removed.
  */
+function takeOfferedCreature(
+  state: GameState,
+  combat: CombatState,
+  creatureInstanceId: CardInstanceId,
+  allowAttackerDiscard: boolean,
+): { card: CardInstance; fromKillPile: boolean; players: [PlayerState, PlayerState] } | undefined {
+  const defIdx = getPlayerIndex(state, combat.defendingPlayerId);
+  const atkIdx = getPlayerIndex(state, combat.attackingPlayerId);
+  const players = clonePlayers(state);
+  const inKillPile = findById(players[defIdx].killPile, creatureInstanceId);
+  if (inKillPile) {
+    players[defIdx] = { ...players[defIdx], killPile: removeById(players[defIdx].killPile, creatureInstanceId) };
+    return { card: inKillPile, fromKillPile: true, players };
+  }
+  const inAtkDiscard = allowAttackerDiscard ? findById(players[atkIdx].discardPile, creatureInstanceId) : undefined;
+  if (!inAtkDiscard) return undefined;
+  players[atkIdx] = { ...players[atkIdx], discardPile: removeById(players[atkIdx].discardPile, creatureInstanceId) };
+  return { card: inAtkDiscard, fromKillPile: false, players };
+}
 
-/**
- * Finalize combat after all strikes are resolved.
- *
- * If all strikes were defeated (result === 'success' — the character won the
- * roll and any creature body check failed), the creature card moves to the
- * defending player's marshalling point pile. If any strike was not defeated
- * (e.g. a creature that passed its body check, result === 'survived'), the
- * creature stays in the hazard player's discard pile.
- */
 /**
  * Handle a `take-trophy` action during the `trophy-offer` combat phase.
  *
  * The chosen Orc/Troll character receives the defeated creature card as a
- * trophy (placed under the character). For a non-detainment attack the
- * creature was moved to the defender's kill pile in `finalizeCombat`
- * (kill-MP already counted there); for a detainment attack (CoE 3.II.3) it
- * instead sits in the ATTACKING player's discard pile, since a detainment
- * kill never scores MP even when taken as a trophy (CoE 3.IV.2). Either way
- * the card is pulled from wherever it rests and stored on the character
- * instead. After taking a trophy the phase returns to normal (removes the
- * combat state).
+ * trophy (placed under the character), pulled from the defender's kill pile
+ * or — for a detainment attack — the attacker's discard pile (see
+ * {@link takeOfferedCreature}). A detainment kill never scores MP even when
+ * taken as a trophy (CoE 3.IV.2). Taking the trophy completes the combat.
  */
 export function handleTakeTrophy(state: GameState, action: GameAction, combat: CombatState): ReducerResult {
   if (action.type !== 'take-trophy') return wrongActionType(state, action, 'take-trophy');
@@ -3109,57 +2999,26 @@ export function handleTakeTrophy(state: GameState, action: GameAction, combat: C
   const char = defPlayer.characters[action.characterId];
   if (!char) return { state, error: 'Trophy character not found' };
 
-  const atkPlayerIndex = getPlayerIndex(state, combat.attackingPlayerId);
-  const atkPlayer = state.players[atkPlayerIndex];
-  const creatureInKillPile = findById(defPlayer.killPile, action.creatureInstanceId);
-  const creatureInAtkDiscard = creatureInKillPile
-    ? undefined
-    : findById(atkPlayer.discardPile, action.creatureInstanceId);
-  const creatureCard = creatureInKillPile ?? creatureInAtkDiscard;
-  if (!creatureCard) return { state, error: 'Creature not found for trophy' };
+  const taken = takeOfferedCreature(state, combat, action.creatureInstanceId, true);
+  if (!taken) return { state, error: 'Creature not found for trophy' };
+  const { card, fromKillPile, players: newPlayers } = taken;
 
-  logDetail(`Trophy: ${action.characterId as string} takes ${action.creatureInstanceId as string} as a trophy${creatureInAtkDiscard ? ' (detainment — 0 kill MP)' : ''} (MELE §8.37)`);
+  logDetail(`Trophy: ${action.characterId as string} takes ${action.creatureInstanceId as string} as a trophy${fromKillPile ? '' : ' (detainment — 0 kill MP)'} (MELE §8.37)`);
 
-  const newPlayers = clonePlayers(state);
-  if (creatureInKillPile) {
-    newPlayers[defPlayerIndex] = { ...newPlayers[defPlayerIndex], killPile: removeById(defPlayer.killPile, action.creatureInstanceId) };
-  } else {
-    newPlayers[atkPlayerIndex] = { ...newPlayers[atkPlayerIndex], discardPile: removeById(atkPlayer.discardPile, action.creatureInstanceId) };
-  }
   // CoE 3.IV.2: a trophy provides the kill MP the creature would have given
   // the defender had it not been taken — none for a detainment attack (it sat
   // in the attacker's discard pile) or a CoE 8.22 starred/alignment mismatch.
-  const worthMp = creatureInKillPile !== undefined
-    && creatureKillMpMatchesAlignment(resolveDef(state, creatureCard.instanceId) as { starredKillMarshallingPoints?: boolean } | undefined, defPlayer.alignment);
+  const worthMp = fromKillPile
+    && creatureKillMpMatchesAlignment(resolveDef(state, card.instanceId) as { starredKillMarshallingPoints?: boolean } | undefined, defPlayer.alignment);
   const trophyCard: CardInstance = worthMp
-    ? { instanceId: creatureCard.instanceId, definitionId: creatureCard.definitionId }
-    : { instanceId: creatureCard.instanceId, definitionId: creatureCard.definitionId, trophyWorthNoMarshallingPoints: true };
-  const newTrophies = [...(char.trophies ?? []), trophyCard];
-  newPlayers[defPlayerIndex] = {
-    ...newPlayers[defPlayerIndex],
-    characters: {
-      ...newPlayers[defPlayerIndex].characters,
-      [action.characterId as string]: { ...char, trophies: newTrophies },
-    },
-  };
+    ? { instanceId: card.instanceId, definitionId: card.definitionId }
+    : { instanceId: card.instanceId, definitionId: card.definitionId, trophyWorthNoMarshallingPoints: true };
+  newPlayers[defPlayerIndex] = updateCharacter(newPlayers[defPlayerIndex], action.characterId, c => ({
+    ...c, trophies: [...(c.trophies ?? []), trophyCard],
+  }));
 
   // Clear combat and return (a Traitor attack queued mid-combat starts now)
   return { state: completeCombat({ ...state, players: newPlayers, combat: null }) };
-}
-
-/**
- * Handle a `pass` action during the `trophy-offer` combat phase.
- * The defending player declines to take any trophy; combat ends normally.
- * Applies rule 8.22: if the defeated creature is in the defender's kill pile
- * but alignment-mismatched, move it to out-of-play instead. For a detainment
- * attack the creature already sits in the attacker's discard pile with no
- * kill MP (CoE 3.II.3) — `applyRule8_22AfterTrophyDecision` is a no-op for
- * `combat.detainment`, so declining leaves it there untouched.
- */
-export function finalizeCombatFromTrophyOffer(state: GameState, combat: CombatState): ReducerResult {
-  logDetail('Trophy offer declined — combat finalized without trophy');
-  const finalState = applyRule8_22AfterTrophyDecision(state, combat);
-  return { state: completeCombat({ ...finalState, combat: null }) };
 }
 
 /**
@@ -3169,8 +3028,8 @@ export function finalizeCombatFromTrophyOffer(state: GameState, combat: CombatSt
  * The chosen item receives the defeated creature card, attached as
  * `ItemInPlay.storedCreature`. The creature is removed from the kill pile
  * (like `handleTakeTrophy`, rule 8.22's alignment-based kill-pile/out-of-play
- * routing never applies — the creature isn't left in the kill pile). After
- * storing, the phase returns to normal (removes the combat state).
+ * routing never applies — the creature isn't left in the kill pile). Storing
+ * completes the combat.
  */
 export function handleStoreCreatureInItem(state: GameState, action: GameAction, combat: CombatState): ReducerResult {
   if (action.type !== 'store-creature-in-item') return wrongActionType(state, action, 'store-creature-in-item');
@@ -3184,42 +3043,35 @@ export function handleStoreCreatureInItem(state: GameState, action: GameAction, 
   const found = findItemInCompany(defPlayer, company.characters, action.itemInstanceId);
   if (!found) return { state, error: 'Storage item not found in defending company' };
 
-  const creatureInKillPile = findById(defPlayer.killPile, action.creatureInstanceId);
-  if (!creatureInKillPile) return { state, error: 'Creature not found in kill pile for storage' };
+  const taken = takeOfferedCreature(state, combat, action.creatureInstanceId, false);
+  if (!taken) return { state, error: 'Creature not found in kill pile for storage' };
+  const { card, players: newPlayers } = taken;
 
-  const { item, hostCharId } = found;
-  const itemDef = defById(state, item.definitionId);
-  const itemName = itemDef?.name ?? (item.definitionId as string);
-
+  const itemName = cardName(state, found.item.definitionId);
   logDetail(`Creature storage: ${itemName} stores ${action.creatureInstanceId as string} instead of scoring kill MP (Elven Rope ba-34)`);
 
-  const newKillPile = removeById(defPlayer.killPile, action.creatureInstanceId);
-  const newPlayers = clonePlayers(state);
-  const hostChar = newPlayers[defPlayerIndex].characters[hostCharId];
-  newPlayers[defPlayerIndex] = {
-    ...newPlayers[defPlayerIndex],
-    killPile: newKillPile,
-    characters: {
-      ...newPlayers[defPlayerIndex].characters,
-      [hostCharId as string]: {
-        ...hostChar,
-        items: hostChar.items.map(i =>
-          i.instanceId === action.itemInstanceId ? { ...i, storedCreature: creatureInKillPile } : i),
-      },
-    },
-  };
+  newPlayers[defPlayerIndex] = updateCharacter(newPlayers[defPlayerIndex], found.hostCharId, c => ({
+    ...c,
+    items: c.items.map(i => i.instanceId === action.itemInstanceId ? { ...i, storedCreature: card } : i),
+  }));
 
   return { state: completeCombat({ ...state, players: newPlayers, combat: null }) };
 }
 
 /**
- * Handle a `pass` action during the `creature-storage-offer` combat phase.
- * The defending player declines to store the creature; combat ends normally,
- * with the creature already scored via the kill pile. Applies rule 8.22 the
- * same as a declined trophy offer.
+ * Handle a `pass` action during the `trophy-offer` or
+ * `creature-storage-offer` combat phase: the defending player declines the
+ * offer and combat ends normally. Applies rule 8.22 — a defeated creature in
+ * the defender's kill pile that is alignment-mismatched moves to
+ * out-of-play instead. For a detainment attack the creature already sits in
+ * the attacker's discard pile with no kill MP (CoE 3.II.3) —
+ * `applyRule8_22AfterTrophyDecision` is a no-op for `combat.detainment`, so
+ * declining leaves it there untouched.
  */
-export function finalizeCombatFromCreatureStorageOffer(state: GameState, combat: CombatState): ReducerResult {
-  logDetail('Creature storage offer declined — combat finalized without storage (Elven Rope ba-34)');
+export function declineCombatOffer(state: GameState, combat: CombatState): ReducerResult {
+  logDetail(combat.phase === 'trophy-offer'
+    ? 'Trophy offer declined — combat finalized without trophy'
+    : 'Creature storage offer declined — combat finalized without storage (Elven Rope ba-34)');
   const finalState = applyRule8_22AfterTrophyDecision(state, combat);
   return { state: completeCombat({ ...finalState, combat: null }) };
 }

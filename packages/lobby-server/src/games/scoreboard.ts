@@ -14,19 +14,13 @@ import * as path from 'path';
 import { readJsonDir } from '../json-store.js';
 import { loadRatingHistory, loadRatings } from './ratings.js';
 import type { PlayerRatingSummary, StoredRatingHistoryEntry } from './ratings.js';
+import type { GameMp, PlayerGame, PlayerGameSide, ScoreboardRow } from '@meccg/shared';
 
 /**
  * Marshalling points by category, as the game-server records them.
  * Structural for the same reason as {@link ScoreboardGameRecord}.
  */
-export interface ScoreboardMp {
-  readonly character?: number;
-  readonly item?: number;
-  readonly faction?: number;
-  readonly ally?: number;
-  readonly kill?: number;
-  readonly misc?: number;
-}
+export type ScoreboardMp = Partial<GameMp>;
 
 /** One player's slice of a completed-game record, as read off disk. */
 export interface ScoreboardRecordPlayer {
@@ -62,27 +56,6 @@ export interface ScoreboardGameRecord {
   readonly winReason?: string;
   readonly winCard?: string | null;
   readonly players?: readonly ScoreboardRecordPlayer[];
-}
-
-/** One scoreboard row: a player and their completed-game tally. */
-export interface ScoreboardRow {
-  readonly name: string;
-  readonly human: boolean;
-  readonly games: number;
-  readonly wins: number;
-  readonly losses: number;
-  readonly draws: number;
-  /**
-   * Elo rating, or null for a player whose games predate the rating files and
-   * have not been replayed yet (`bin/ratings rebuild` fixes that).
-   */
-  readonly rating: number | null;
-  /** Highest rating ever held. Null alongside a null {@link rating}. */
-  readonly peak: number | null;
-  /** True while the rating rests on too few games to be trusted. */
-  readonly provisional: boolean;
-  /** `endedAt` of the player's most recent game, ISO timestamp. */
-  readonly lastPlayed: string | null;
 }
 
 /** Where the game-server writes completed-game records. */
@@ -139,50 +112,11 @@ export function aggregateScoreboard(
     || a.name.localeCompare(b.name));
 }
 
-/** One side of a game as shown on the player detail page. */
-export interface PlayerGameSide {
-  readonly name: string;
-  readonly human: boolean;
-  readonly alignment: string | null;
-  readonly avatar: string | null;
-  readonly deckName: string | null;
-  readonly gameLength: string | null;
-  readonly startingPlayer: boolean;
-  readonly finalScore: number | null;
-  readonly mp: Required<ScoreboardMp> | null;
-  readonly tournamentMp: Required<ScoreboardMp> | null;
-  readonly stagePoints: number | null;
-}
-
-/**
- * One completed game from a single player's point of view: the outcome
- * plus both sides' scoring detail. `self` is always the requested player.
- */
-export interface PlayerGame {
-  readonly gameId: string | null;
-  readonly startedAt: string | null;
-  readonly endedAt: string | null;
-  readonly durationSeconds: number | null;
-  readonly turns: number | null;
-  readonly result: 'win' | 'loss' | 'draw';
-  readonly winner: string | null;
-  readonly winReason: string | null;
-  readonly winCard: string | null;
-  readonly self: PlayerGameSide;
-  readonly opponent: PlayerGameSide | null;
-  /** The requested player's rating before this game, null if it was unrated. */
-  readonly ratingBefore: number | null;
-  /** Their rating after it. */
-  readonly ratingAfter: number | null;
-  /** `ratingAfter - ratingBefore`, the swing this game caused. */
-  readonly ratingDelta: number | null;
-}
-
-const ZERO_MP: Required<ScoreboardMp> =
+const ZERO_MP: GameMp =
   { character: 0, item: 0, faction: 0, ally: 0, kill: 0, misc: 0 };
 
 /** Fill in missing categories so the client can render a fixed table. */
-function normalizeMp(mp: ScoreboardMp | undefined): Required<ScoreboardMp> | null {
+function normalizeMp(mp: ScoreboardMp | undefined): GameMp | null {
   return mp ? { ...ZERO_MP, ...mp } : null;
 }
 

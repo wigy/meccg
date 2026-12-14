@@ -22,20 +22,22 @@ import type { ReducerResult } from './reducer-utils.js';
 import { formatSignedNumber } from '../format-helpers.js';
 import { shuffle } from '../rng.js';
 import { getPlayerIndex } from '../state-utils.js';
-import { CardStatus, cardStatusFromName } from '../types/common.js';
+import { CardStatus } from '../types/common.js';
 import { Phase } from '../types/state-phases.js';
 import { logDetail } from './legal-actions/log.js';
 import { resolveInstanceId, ownerOf } from '../types/state.js';
-import { gateDeckSearchFetch, characterHasCannotUntapConstraint, roll2d6, diceRollEffect, clonePlayers, companyAttemptSupportBonus, drawCardsExhausting, toCardInstance, removeAttachment, companyKeywordDiscardCandidates, updatePlayer, updateCharacter, findCharacterCompany, getCardEffects, defById, discardCardsInPlayWhere, collectGlobalCheckModifier, globalCheckExtraRollSource, roll2d6KeepBetter, influenceModificationsNullified, playedAfterFactionMpPin, factionContainerHost, collectFactionInfluenceRestriction, buildFactionCheckContext, extendHealingToCompany } from './reducer-utils.js';
+import { gateDeckSearchFetch, roll2d6, diceRollEffect, clonePlayers, companyAttemptSupportBonus, drawCardsExhausting, toCardInstance, removeAttachment, companyKeywordDiscardCandidates, updatePlayer, updateCharacter, findCharacterCompany, specialMovementCompanyFields, getCardEffects, defById, discardCardsInPlayWhere, globalCheckExtraRollSource, roll2d6KeepBetter, playedAfterFactionMpPin, factionContainerHost, buildFactionCheckContext, isCardNameEffectCanceled, setCompaniesSiteStatus } from './reducer-utils.js';
 import { isFactionCard } from '../types/cards.js';
 import { enqueueCorruptionCheck, enqueueResolution, addConstraint, removeConstraint } from './pending.js';
 import { revealInstances } from './visibility.js';
 import { recomputeDerived } from './recompute-derived.js';
-import { collectCharacterEffects, resolveCheckModifier, resolveDef } from './effects/index.js';
+import { resolveDef } from './effects/index.js';
+import { factionInfluenceModifier } from './faction-influence-modifier.js';
 import { applyMove as applyMoveLocal } from './reducer-move.js';
 import { applyCost } from './cost-evaluator.js';
 import { noBetterUseHeldCharacter, removeCharacterPressedConstraint } from './no-better-use.js';
-import { hasSkipNextUntap, interceptSkipNextUntap } from './skip-next-untap.js';
+import { applyCharacterStatusChange } from './character-status.js';
+import { buildConstraintKind, parseConstraintScope } from './constraint-kind.js';
 
 /**
  * Context for executing a grant-action apply: everything the inner
@@ -179,90 +181,40 @@ function runGrantApply(
     return { updatedChar: { ...char, items: updatedItems }, effects: [], stateOps: [] };
   }
 
+  // bearer: Cram td-105, Waybread td-165, Jewel of Beleriand as-70, Gandalf,
+  // Strangling Coils' "tap The Balrog". Untapping is not healing, and the
+  // bearer-cannot-untap / skip-next-untap locks apply (shared status rules).
   if (apply.type === 'set-character-status' && apply.target === 'bearer') {
     if (apply.status === undefined) {
       return { error: `set-character-status apply missing status on ${ctx.sourceName}` };
     }
-    const statusEnum = cardStatusFromName(apply.status);
-    // bearer-cannot-untap (e.g. Reforging tw-314, stored/unstored hoard items):
-    // a granted-action untap (Jewel of Beleriand as-70's tap-roll-untap-bearer)
-    // must respect the same lock the organization-phase untap sweep honours —
-    // it cannot bypass it just because the untap comes from a different source.
-    // Also covers a borne `bearer-never-untaps` card (Endless Whispers dm-54).
-    if (statusEnum === CardStatus.Untapped && characterHasCannotUntapConstraint(state, char.instanceId)) {
-      logDetail(`Grant-action ${ctx.action.actionId}: ${ctx.charName} is locked by bearer-cannot-untap — untap has no effect`);
-      return { updatedChar: char, effects: [], stateOps: [] };
-    }
-    // skip-next-untap (Fireworks dm-130, Fled into Darkness ba-18): "The next
-    // time the sage would otherwise become untapped make him tapped instead
-    // and discard this card." A granted-action untap (Cram td-105's
-    // untap-bearer) is such an untap — the character stays tapped and the
-    // constraint's source card is discarded.
-    if (statusEnum === CardStatus.Untapped && char.status === CardStatus.Tapped && hasSkipNextUntap(state, char.instanceId)) {
-      logDetail(`Grant-action ${ctx.action.actionId}: ${ctx.charName} has skip-next-untap — stays tapped instead`);
-      return { updatedChar: char, effects: [], stateOps: [s => interceptSkipNextUntap(s, char.instanceId).state] };
-    }
-    logDetail(`Grant-action ${ctx.action.actionId}: ${ctx.charName} → status ${apply.status}`);
-    return { updatedChar: { ...char, status: statusEnum }, effects: [], stateOps: [] };
+    const status = apply.status;
+    const label = `Grant-action ${ctx.action.actionId} (${ctx.charName})`;
+    return { updatedChar: char, effects: [], stateOps: [s => applyCharacterStatusChange(s, char.instanceId, status, { label })] };
   }
 
+  // target-character: a character in the bearer's company chosen by the
+  // action (Healing Herbs tw-255, Athelas tw-195, Foul-smelling Paste le-310,
+  // The Arkenstone tw-341, Waybread td-165). These heal: the grant's target
+  // scope picks a wounded character for a heal mode, a tapped one otherwise.
   if (apply.type === 'set-character-status' && apply.target === 'target-character') {
     if (apply.status === undefined) {
       return { error: `set-character-status apply missing status on ${ctx.sourceName}` };
     }
+    const status = apply.status;
     const targetCardId = ctx.action.targetCardId;
     if (!targetCardId) {
       return { error: `set-character-status target-character: action has no targetCardId on ${ctx.sourceName}` };
     }
-    const bearerPlayer = newPlayers[ctx.playerIndex];
-    const company = findCharacterCompany(bearerPlayer.companies, ctx.action.characterId);
+    const company = findCharacterCompany(newPlayers[ctx.playerIndex].companies, ctx.action.characterId);
     if (!company) {
       return { error: `${ctx.charName} is not in any company` };
     }
     if (!company.characters.includes(targetCardId)) {
       return { error: `set-character-status target-character: target ${targetCardId as string} not in ${ctx.charName}'s company` };
     }
-    const targetChar = bearerPlayer.characters[targetCardId];
-    if (!targetChar) {
-      return { error: `set-character-status target-character: target ${targetCardId as string} not found` };
-    }
-    let statusEnum = cardStatusFromName(apply.status);
-    const targetDef = defById(state, targetChar.definitionId);
-    const targetName = targetDef?.name ?? '?';
-    // bearer-cannot-untap (Vein of Arda dm-162 etc.): Healing Herbs' untap
-    // cannot bypass the lock; a heal still makes the character well but
-    // leaves him tapped.
-    if (statusEnum === CardStatus.Untapped && characterHasCannotUntapConstraint(state, targetCardId)) {
-      if (targetChar.status !== CardStatus.Inverted) {
-        return { error: `${targetName} cannot untap while a bearer-cannot-untap constraint is active` };
-      }
-      logDetail(`Grant-action ${ctx.action.actionId}: ${targetName} is locked by bearer-cannot-untap — healed to tapped`);
-      statusEnum = CardStatus.Tapped;
-    }
-    // skip-next-untap (Fireworks dm-130): a tapped target that would untap
-    // stays tapped instead and the constraint's source card is discarded.
-    if (statusEnum === CardStatus.Untapped && targetChar.status === CardStatus.Tapped && hasSkipNextUntap(state, targetCardId)) {
-      logDetail(`Grant-action ${ctx.action.actionId}: ${targetName} has skip-next-untap — stays tapped instead`);
-      return { updatedChar: char, effects: [], stateOps: [s => interceptSkipNextUntap(s, targetCardId).state] };
-    }
-    logDetail(`Grant-action ${ctx.action.actionId}: ${targetName} → status ${apply.status}`);
-    const isHeal = targetChar.status === CardStatus.Inverted && statusEnum !== CardStatus.Inverted;
-    newPlayers[ctx.playerIndex] = {
-      ...bearerPlayer,
-      characters: {
-        ...bearerPlayer.characters,
-        [targetCardId as string]: { ...targetChar, status: statusEnum },
-      },
-    };
-    const updatedChar = targetCardId === ctx.action.characterId
-      ? { ...char, status: statusEnum }
-      : char;
-    // healing-affects-all (Ioreth td-93 / site-rule): a heal (wounded → well)
-    // targeting one company member extends to every other wounded member.
-    const stateOps: Array<(s: GameState) => GameState> = isHeal
-      ? [s => extendHealingToCompany(s, ctx.playerIndex, targetCardId, statusEnum)]
-      : [];
-    return { updatedChar, effects: [], stateOps };
+    const label = `Grant-action ${ctx.action.actionId}`;
+    return { updatedChar: char, effects: [], stateOps: [s => applyCharacterStatusChange(s, targetCardId, status, { label, heal: true })] };
   }
 
   // target-instance: apply a status change to any character in any company/player
@@ -271,57 +223,39 @@ function runGrantApply(
     if (apply.status === undefined) {
       return { error: `set-character-status apply missing status on ${ctx.sourceName}` };
     }
+    const status = apply.status;
     const targetCardId = ctx.action.targetCardId;
     if (!targetCardId) {
       return { error: `set-character-status target-instance: action has no targetCardId on ${ctx.sourceName}` };
     }
-    const statusEnum = cardStatusFromName(apply.status);
-    // Find the target across all players
-    for (let pi = 0; pi < newPlayers.length; pi++) {
-      const p = newPlayers[pi];
-      const targetChar = p.characters[targetCardId];
-      if (!targetChar) continue;
-      const targetDef = defById(state, targetChar.definitionId);
-      const targetName = targetDef?.name ?? '?';
-      logDetail(`Grant-action ${ctx.action.actionId}: ${targetName} (player ${p.id as string}) → status ${apply.status}`);
-      newPlayers[pi] = {
-        ...p,
-        characters: {
-          ...p.characters,
-          [targetCardId as string]: { ...targetChar, status: statusEnum },
-        },
-      };
-      const updatedChar2 = targetCardId === ctx.action.characterId
-        ? { ...char, status: statusEnum }
-        : char;
-      return { updatedChar: updatedChar2, effects: [], stateOps: [] };
+    if (!newPlayers.some(p => (targetCardId as string) in p.characters)) {
+      return { error: `set-character-status target-instance: target ${targetCardId as string} not found` };
     }
-    return { error: `set-character-status target-instance: target ${targetCardId as string} not found` };
+    const label = `Grant-action ${ctx.action.actionId}`;
+    return { updatedChar: char, effects: [], stateOps: [s => applyCharacterStatusChange(s, targetCardId, status, { label })] };
   }
 
   // company: set the given status on every character in the bearer's company
   // (Strangling Coils ba-76: "untap all tapped characters in The Balrog's
-  // company"). Untapping is idempotent for already-untapped members.
+  // company"; Herb-lore dm-136 heals the wounded and untaps the tapped).
+  // Each member goes through the shared status rules, so locked members
+  // (bearer-cannot-untap, skip-next-untap) stay tapped.
   if (apply.type === 'set-character-status' && apply.target === 'company') {
     if (apply.status === undefined) {
       return { error: `set-character-status apply missing status on ${ctx.sourceName}` };
     }
-    const bearerPlayer = newPlayers[ctx.playerIndex];
-    const company = findCharacterCompany(bearerPlayer.companies, ctx.action.characterId);
+    const status = apply.status;
+    const company = findCharacterCompany(newPlayers[ctx.playerIndex].companies, ctx.action.characterId);
     if (!company) {
       return { error: `${ctx.charName} is not in any company` };
     }
-    const statusEnum = cardStatusFromName(apply.status);
-    logDetail(`Grant-action ${ctx.action.actionId}: setting all ${company.characters.length} character(s) in company ${company.id as string} → status ${apply.status}`);
-    const updatedChars = { ...bearerPlayer.characters };
-    for (const memberId of company.characters) {
-      const member = updatedChars[memberId];
-      if (!member) continue;
-      updatedChars[memberId] = { ...member, status: statusEnum };
-    }
-    newPlayers[ctx.playerIndex] = { ...bearerPlayer, characters: updatedChars };
-    const updatedChar = updatedChars[ctx.action.characterId] ?? char;
-    return { updatedChar, effects: [], stateOps: [] };
+    logDetail(`Grant-action ${ctx.action.actionId}: setting all ${company.characters.length} character(s) in company ${company.id as string} → status ${status}`);
+    const opts = { label: `Grant-action ${ctx.action.actionId}`, heal: true, ...(apply.when ? { when: apply.when } : {}) };
+    return {
+      updatedChar: char,
+      effects: [],
+      stateOps: company.characters.map(memberId => (s: GameState) => applyCharacterStatusChange(s, memberId, status, opts)),
+    };
   }
 
   if (apply.type === 'increment-company-extra-region-distance') {
@@ -352,18 +286,10 @@ function runGrantApply(
       return { error: `${ctx.charName} is not in any company` };
     }
     logDetail(`Grant-action ${ctx.action.actionId}: company ${company.id as string} → specialMovement=${apply.specialMovement}`);
-    const crossingFields = apply.specialMovement === 'named-region-crossing'
-      ? {
-          crossingRegions: apply.crossingRegions,
-          crossingSitePath: apply.crossingSitePath,
-          crossingHazardLimitDelta: apply.crossingHazardLimitDelta,
-          crossingHazardLimitFloor: apply.crossingHazardLimitFloor,
-        }
-      : {};
     newPlayers[ctx.playerIndex] = {
       ...bearerPlayer,
       companies: bearerPlayer.companies.map(c =>
-        c.id === company.id ? { ...c, specialMovement: apply.specialMovement, ...crossingFields } : c,
+        c.id === company.id ? { ...c, ...specialMovementCompanyFields(apply) } : c,
       ),
     };
     return { updatedChar: char, effects: [], stateOps: [] };
@@ -374,33 +300,21 @@ function runGrantApply(
     if (!constraintKind) {
       return { error: `add-constraint missing constraint kind on ${ctx.sourceName}` };
     }
-    // Most constraint kinds added via grant-action carry no payload
-    // (see {@link constraintKindWithoutPayload}). A small set of
-    // payload-carrying kinds — currently only `company-stat-modifier`
-    // used by discard-to-boost items (Orc-draughts et al.) — read their
-    // fields off the apply clause.
-    let kind = buildPayloadConstraintKind(constraintKind, apply, { state, characterId: ctx.action.characterId })
-      ?? constraintKindWithoutPayload(constraintKind);
-    // Site-bound constraint kinds resolve their `siteDefinitionId` from the
-    // bearer's company's current site (e.g. Blasting Fire wh-51, discarded
-    // during the site phase to act on the site the company is facing).
-    if (!kind && (constraintKind === 'skip-automatic-attacks' || constraintKind === 'influence-at-site-modifier')) {
-      const bearerCompany = findCharacterCompany(newPlayers[ctx.playerIndex].companies, ctx.action.characterId);
-      const siteDefId = bearerCompany?.currentSite?.definitionId;
-      if (!siteDefId) {
+    // Site-bound kinds resolve their `siteDefinitionId` from the bearer's
+    // company's current site (e.g. Blasting Fire wh-51, discarded during the
+    // site phase to act on the site the company is facing).
+    let explicitSiteDefId: import('../types/common.js').CardDefinitionId | undefined;
+    if (constraintKind === 'skip-automatic-attacks' || constraintKind === 'influence-at-site-modifier') {
+      explicitSiteDefId = findCharacterCompany(newPlayers[ctx.playerIndex].companies, ctx.action.characterId)?.currentSite?.definitionId;
+      if (!explicitSiteDefId) {
         return { error: `add-constraint: ${constraintKind} requires the bearer's company to be at a site (${ctx.sourceName})` };
       }
-      if (constraintKind === 'skip-automatic-attacks') {
-        kind = { type: 'site-flag', flag: 'skip-automatic-attacks', siteDefinitionId: siteDefId };
-      } else {
-        const value = typeof apply.value === 'number' ? apply.value : 0;
-        kind = { type: 'influence-at-site-modifier', siteDefinitionId: siteDefId, value };
-      }
     }
+    const kind = buildConstraintKind(state, apply, constraintKind, { explicitSiteDefId, characterId: ctx.action.characterId });
     if (!kind) {
       return { error: `add-constraint: unsupported constraint kind "${constraintKind}" from grant-action (${ctx.sourceName})` };
     }
-    const scope = parseConstraintScope(apply.scope, newPlayers[ctx.playerIndex], ctx.action.characterId, ctx.action.player, state.turnNumber);
+    const scope = grantConstraintScope(apply.scope, newPlayers[ctx.playerIndex], ctx.action.characterId, ctx.action.player, state.turnNumber);
     if (!scope) {
       return { error: `add-constraint: unknown or unresolved scope "${apply.scope ?? ''}" on ${ctx.sourceName}` };
     }
@@ -563,61 +477,6 @@ function runGrantApply(
         }),
       ],
     };
-  }
-
-  if (apply.type === 'roll-check') {
-    const checkName = apply.check;
-    if (!checkName) {
-      return { error: `roll-check missing check on ${ctx.sourceName}` };
-    }
-    const bearerPlayer = newPlayers[ctx.playerIndex];
-    const company = findCharacterCompany(bearerPlayer.companies, ctx.action.characterId);
-    if (!company) {
-      return { error: `${ctx.charName} is not in any company` };
-    }
-    const { roll, rng, cheatRollTotal } = roll2d6({ ...state, rng: rngRef.rng, cheatRollTotal: rngRef.cheatRollTotal });
-    rngRef.rng = rng;
-    rngRef.cheatRollTotal = cheatRollTotal;
-    const base = roll.die1 + roll.die2;
-
-    let modifier = 0;
-    const checkContext = { reason: checkName };
-    for (const compCharId of company.characters) {
-      const compChar = bearerPlayer.characters[compCharId];
-      if (!compChar) continue;
-      const charEffects = collectCharacterEffects(state, compChar, checkContext);
-      modifier += resolveCheckModifier(charEffects, checkName);
-    }
-    const total = base + modifier;
-
-    let targetName = '';
-    if (ctx.action.targetCardId) {
-      for (const compCharId of company.characters) {
-        const compChar = bearerPlayer.characters[compCharId];
-        if (!compChar) continue;
-        const targetItem = compChar.items.find(i => i.instanceId === ctx.action.targetCardId);
-        if (targetItem) {
-          const targetDef = defById(state, targetItem.definitionId);
-          targetName = targetDef?.name ?? '';
-          break;
-        }
-      }
-    }
-
-    const baseLabel = apply.label ?? checkName;
-    const labelSuffix = targetName
-      ? `${ctx.charName} tests ${targetName}`
-      : ctx.charName;
-    const label = `${baseLabel}: ${labelSuffix}`;
-    if (modifier !== 0) {
-      logDetail(`Grant-action ${ctx.action.actionId}: ${ctx.charName} rolls ${roll.die1} + ${roll.die2} = ${base}, modifier ${formatSignedNumber(modifier)} → ${total} (${checkName})`);
-    } else {
-      logDetail(`Grant-action ${ctx.action.actionId}: ${ctx.charName} rolls ${roll.die1} + ${roll.die2} = ${total} (${checkName})`);
-    }
-
-    const rollEffect = diceRollEffect(bearerPlayer.name, roll, label);
-    newPlayers[ctx.playerIndex] = { ...newPlayers[ctx.playerIndex], lastDiceRoll: roll };
-    return { updatedChar: char, effects: [rollEffect], stateOps: [] };
   }
 
   if (apply.type === 'cancel-chain-entry') {
@@ -977,41 +836,19 @@ function runGrantApply(
       return { error: `faction-influence-untethered: ${handCard.definitionId as string} is not a faction` };
     }
 
-    const nullifyMods = influenceModificationsNullified(state);
-
-    // Roäc's own printed direct influence (unprinted — treated as 0 per CoE
-    // rules glossary: "direct influence … or zero for characters without a
-    // listed value"), mirroring the ally branch of resolveInfluenceAttemptRoll
-    // (Radagast's Black Bird wh-114).
-    const sourceAllyDef = defById(state, ctx.sourceCardDefinitionId);
-    const allyDI = (sourceAllyDef && 'directInfluence' in sourceAllyDef
-      ? (sourceAllyDef as { directInfluence?: number }).directInfluence
-      : undefined) ?? 0;
-
-    let modifier = allyDI;
-    if (!nullifyMods) {
-      for (const constraint of state.activeConstraints) {
-        if (constraint.kind.type !== 'check-modifier') continue;
-        if (constraint.kind.check !== 'influence') continue;
-        if (constraint.target.kind !== 'player') continue;
-        if (constraint.target.playerId !== bearerPlayer.id) continue;
-        modifier += constraint.kind.value;
-        logDetail(`Grant-action ${ctx.action.actionId}: influence player-wide constraint ${formatSignedNumber(constraint.kind.value)} from ${constraint.sourceDefinitionId as string}`);
-      }
-      const globalMod = collectGlobalCheckModifier(state, 'influence', buildFactionCheckContext(state, factionDef));
-      if (globalMod !== 0) {
-        modifier += globalMod;
-        logDetail(`Grant-action ${ctx.action.actionId}: game-wide influence check-modifier ${formatSignedNumber(globalMod)}`);
-      }
-      // Faction-influence-restriction matched by the faction's playable-site
-      // regions (Sentinels of Númenor dm-158) applies even away from the site.
-      const { modifier: restrictionMod } = collectFactionInfluenceRestriction(
-        state, undefined, bearerPlayer.alignment === 'ringwraith', factionDef);
-      if (restrictionMod !== 0) {
-        modifier += restrictionMod;
-        logDetail(`Grant-action ${ctx.action.actionId}: faction-influence-restriction ${formatSignedNumber(restrictionMod)}`);
-      }
+    // The same modifier as any other faction influence attempt by an ally
+    // influencer (Radagast's Black Bird wh-114): Roäc's printed DI (none, so
+    // 0), player-wide and game-wide influence modifiers, and the
+    // faction-influence-restriction matched by the faction's own playable
+    // regions (Sentinels of Númenor dm-158). No site is passed — the card
+    // detaches the check from the company's site, so site-bound modifiers
+    // never apply. `state` predates the cost, so Roäc is still attached.
+    const influence = factionInfluenceModifier(
+      state, state.players[ctx.playerIndex], factionDef, handCard.instanceId, ctx.action.sourceCardId, undefined);
+    if (!influence) {
+      return { error: `faction-influence-untethered: ${ctx.sourceName} is not in play` };
     }
+    const modifier = influence.modifier;
 
     // Tidings of Death (le-245): a game-wide `check-extra-roll` makes an
     // additional roll; the better total is kept.
@@ -1073,11 +910,7 @@ function runGrantApply(
     logDetail(`Grant-action ${ctx.action.actionId}: untapping site ${siteName}`);
     newPlayers[ctx.playerIndex] = {
       ...bearerPlayer,
-      companies: bearerPlayer.companies.map(c =>
-        c.id === company.id
-          ? { ...c, currentSite: { ...siteInstance, status: CardStatus.Untapped } }
-          : c,
-      ),
+      companies: setCompaniesSiteStatus(bearerPlayer.companies, siteInstance.instanceId, CardStatus.Untapped),
     };
     return { updatedChar: char, effects: [], stateOps: [] };
   }
@@ -1383,170 +1216,19 @@ function runGrantApply(
 }
 
 /**
- * Build an ActiveConstraint.kind for constraint names that carry no
- * payload. Returns null for kinds that need additional fields (those go
- * through the on-event path which knows how to read them from state).
+ * Resolve a grant-action's DSL scope via {@link parseConstraintScope}: the
+ * company-bound scopes use the activating character's company and the
+ * `next-*-phase` scopes are stamped with the activating player and turn.
  */
-function constraintKindWithoutPayload(
-  name: string,
-): import('../types/pending.js').ActiveConstraint['kind'] | null {
-  switch (name) {
-    case 'cancel-return-and-site-tap':
-      return { type: 'cancel-return-and-site-tap' };
-    case 'cancel-character-discard':
-      return { type: 'cancel-character-discard' };
-    case 'deny-scout-resources':
-      return { type: 'deny-scout-resources' };
-    case 'no-creature-hazards-on-company':
-      return { type: 'no-creature-hazards-on-company' };
-    case 'auto-attack-duplicate':
-      return { type: 'auto-attack-duplicate' };
-    case 'can-use-palantir':
-      return { type: 'can-use-palantir' };
-    case 'skip-untap-and-heal':
-      return { type: 'skip-untap-and-heal' };
-    default:
-      return null;
-  }
-}
-
-/**
- * Build an ActiveConstraint.kind for constraint names whose payload is
- * read directly off the grant-action `apply` clause. Returns null for
- * kinds not handled here (fall back to {@link constraintKindWithoutPayload}).
- */
-function buildPayloadConstraintKind(
-  name: string,
-  apply: import('../types/effects.js').TriggeredAction,
-  ctx?: { readonly state: GameState; readonly characterId: CardInstanceId },
-): import('../types/pending.js').ActiveConstraint['kind'] | null {
-  // These payload kinds are only built for add-constraint applies; narrowing
-  // here makes the Legacy payload fields (stat/value/siteType/subtype/check)
-  // available without a cast.
-  if (apply.type !== 'add-constraint') return null;
-  if (name === 'character-stat-modifier') {
-    // Necklace of Silver and Pearls (td-141): "+3 direct influence and +5
-    // mind to bearer until the end of the turn" — a single named character
-    // gets a turn-scoped bonus, mirroring the `on-event: self-enters-play`
-    // path (§6a) but sourced from a discard-triggered grant-action instead.
-    if (apply.stat !== 'prowess' && apply.stat !== 'body' && apply.stat !== 'direct-influence' && apply.stat !== 'mind') return null;
-    if (typeof apply.value !== 'number') return null;
-    if (!ctx) return null;
-    return {
-      type: 'character-stat-modifier',
-      stat: apply.stat,
-      value: apply.value,
-      characterId: ctx.characterId,
-      ...(typeof apply.max === 'number' ? { max: apply.max } : {}),
-    };
-  }
-  if (name === 'control-cost-override') {
-    // Necklace of Silver and Pearls (td-141): "The bearer's additional mind
-    // does not use any controlling influence" — freezes the influence-to-
-    // control cost at the bearer's own printed mind, so the card's own +5
-    // mind bonus (added alongside this in the same `sequence`) never
-    // inflates it. No JSON value is read: the cost is always the bearer's
-    // base mind, resolved here at activation time.
-    if (!ctx) return null;
-    const charDef = resolveDef(ctx.state, ctx.characterId) as { mind?: number | null } | undefined;
-    if (typeof charDef?.mind !== 'number') return null;
-    return { type: 'control-cost-override', characterId: ctx.characterId, cost: charDef.mind };
-  }
-  if (name === 'company-stat-modifier') {
-    if (apply.stat !== 'prowess' && apply.stat !== 'body') return null;
-    if (typeof apply.value !== 'number') return null;
-    return {
-      type: 'company-stat-modifier',
-      stat: apply.stat,
-      value: apply.value,
-      ...(typeof apply.max === 'number' ? { max: apply.max } : {}),
-    };
-  }
-  if (name === 'hand-size-modifier') {
-    if (typeof apply.value !== 'number') return null;
-    return { type: 'hand-size-modifier', value: apply.value };
-  }
-  if (name === 'site-resource-unlocked') {
-    if (typeof apply.subtype !== 'string') return null;
-    // Either a fixed site type (Records Unread as-130: Information at any
-    // Shadow-hold) or a compound site condition (A Panoply of Wings wh-37:
-    // Information at any non-Haven/non-Shadow-hold/non-Dark-hold Wilderness site).
-    if (typeof apply.siteType === 'string') {
-      return { type: 'site-resource-unlocked', siteType: apply.siteType, subtype: apply.subtype };
-    }
-    if (apply.siteCondition) {
-      return { type: 'site-resource-unlocked', siteCondition: apply.siteCondition, subtype: apply.subtype };
-    }
-    return null;
-  }
-  if (name === 'defeat-attack-strikes') {
-    // Liquid Fire (wh-52): discard to make all strikes of the next
-    // qualifying automatic-attack the bearer's company faces automatically
-    // fail, with `value` (negative) penalizing the resulting creature body
-    // checks. `excludeRaces` lists the races this does not apply to
-    // (Dragon, Ringwraith/Nazgûl, Balrog); reducer-site.ts leaves the
-    // constraint in place for such an attack so it can still apply to a
-    // later qualifying one at the same site visit.
-    if (typeof apply.value !== 'number') return null;
-    return {
-      type: 'defeat-attack-strikes',
-      bodyCheckModifier: apply.value,
-      excludeRaces: apply.excludeRaces ?? [],
-    };
-  }
-  if (name === 'check-modifier') {
-    // A one-shot roll modifier the engine collects when the targeted
-    // character makes a matching check. Consumed the first time the targeted
-    // character makes a check of the matching kind — e.g. When You Know More
-    // (dm-163) taps a sage to add +2 to one influence attempt by a company-
-    // mate, and When I Know Anything (td-166) adds +3 to one corruption check
-    // by a character in the sage's company.
-    if (typeof apply.check !== 'string') return null;
-    if (typeof apply.value !== 'number') return null;
-    return {
-      type: 'check-modifier',
-      check: apply.check,
-      value: apply.value,
-      ...(apply.autoPass ? { autoPass: true } : {}),
-      ...(apply.lasting ? { lasting: true } : {}),
-      ...(apply.constraintWhen ? { when: apply.constraintWhen } : {}),
-    };
-  }
-  return null;
-}
-
-/** Map a DSL scope string to a ConstraintScope. */
-function parseConstraintScope(
+function grantConstraintScope(
   scopeName: string | undefined,
   player: import('../types/state.js').PlayerState,
   characterId: CardInstanceId,
   playerId: import('../types/common.js').PlayerId,
   turnNumber: number,
 ): import('../types/pending.js').ConstraintScope | null {
-  switch (scopeName) {
-    case 'turn':
-      return { kind: 'turn' };
-    case 'until-cleared':
-      return { kind: 'until-cleared' };
-    case 'next-organization-phase':
-      // Stamped with the current turn so the organization phase this was
-      // activated in does not immediately sweep it (Shifter of Hues wh-115).
-      return { kind: 'next-organization-phase', playerId, afterTurn: turnNumber };
-    case 'next-untap-phase':
-      // Stamped with the current turn — mirrors next-organization-phase.
-      // Book of Mazarbul (tw-201) is tapped during the organization phase to
-      // raise hand size "until your next untap phase", which must survive
-      // the rest of this turn plus the opponent's whole next turn.
-      return { kind: 'next-untap-phase', playerId, afterTurn: turnNumber };
-    case 'company-site-phase':
-    case 'company-mh-phase': {
-      const company = findCharacterCompany(player.companies, characterId);
-      if (!company) return null;
-      return { kind: scopeName, companyId: company.id };
-    }
-    default:
-      return null;
-  }
+  const companyId = findCharacterCompany(player.companies, characterId)?.id ?? null;
+  return parseConstraintScope(scopeName, companyId, { playerId, turnNumber });
 }
 
 /** Resolve a DSL target selector to a ConstraintTarget. */
@@ -1866,20 +1548,18 @@ function handleInPlayCardGrantAction(
   }
 
   const constraintKind = apply.constraint ?? '';
-  let kind = buildPayloadConstraintKind(constraintKind, apply) ?? constraintKindWithoutPayload(constraintKind);
   // War-forges (wh-83): the source card is itself bound to a site
   // (`attachedToSite`, from its own `play-target: "site"` play) rather than to
   // a bearer character, so its `war-forges-item-unlocked` site-flag resolves
   // the bound site from there instead of from a bearer's company.
-  if (!kind && constraintKind === 'war-forges-item-unlocked') {
-    const siteDefId = source.attachedToSite;
-    if (!siteDefId) {
-      return { state, error: `in-play grant-action: ${constraintKind} requires ${sourceName} to be attached to a site` };
-    }
-    kind = { type: 'site-flag', flag: 'war-forges-item-unlocked', siteDefinitionId: siteDefId };
+  if (constraintKind === 'war-forges-item-unlocked' && !source.attachedToSite) {
+    return { state, error: `in-play grant-action: ${constraintKind} requires ${sourceName} to be attached to a site` };
   }
+  const kind = buildConstraintKind(state, apply, constraintKind, {
+    ...(constraintKind === 'war-forges-item-unlocked' ? { explicitSiteDefId: source.attachedToSite } : {}),
+  });
   if (!kind) return { state, error: `in-play grant-action: unsupported constraint kind "${constraintKind}" on ${sourceName}` };
-  const scope = parseConstraintScope(apply.scope, newPlayers[playerIndex], action.characterId, action.player, state.turnNumber);
+  const scope = grantConstraintScope(apply.scope, newPlayers[playerIndex], action.characterId, action.player, state.turnNumber);
   if (!scope) return { state, error: `in-play grant-action: unknown scope "${apply.scope ?? ''}" on ${sourceName}` };
   const target = resolveConstraintTarget(apply.target, newPlayers[playerIndex], action.characterId, action.player, action);
   if (!target) return { state, error: `in-play grant-action: cannot resolve target "${apply.target ?? ''}" on ${sourceName}` };
@@ -2044,6 +1724,11 @@ export function handleGrantActionApply(state: GameState, action: GameAction): Re
     && c.kind.type === 'granted-action'
     && c.kind.action === action.actionId,
   );
+  if (constraintGrant && isCardNameEffectCanceled(state, defById(state, constraintGrant.sourceDefinitionId)?.name)) {
+    // The Reach of Ulmo (dm-82) "cancels the effects of Great Ship": the
+    // granted action is suppressed while a cancel-card-effects card names it.
+    return { state, error: `grant-action ${action.actionId} on ${sourceName} is canceled by a card in play` };
+  }
   const constraintKind = constraintGrant?.kind.type === 'granted-action' ? constraintGrant.kind : null;
 
   interface ResolvedGrant {

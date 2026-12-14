@@ -8,8 +8,7 @@
 
 import { describe, test, expect } from 'vitest';
 import { annotateOpenRequests, requestPriority } from './store.js';
-import type { UnhandledRequest } from './store.js';
-import type { MailStatus, MailTopic } from './types.js';
+import type { MailStatus, MailTopic, UnhandledRequest } from '@meccg/shared';
 
 /** Build a global queue entry as listUnhandledRequests returns it (oldest first). */
 function request(id: string, topic: MailTopic, status: MailStatus = 'new'): UnhandledRequest {

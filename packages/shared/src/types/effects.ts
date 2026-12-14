@@ -19,7 +19,7 @@
  * See `docs/card-effects-dsl.md` for the full design document with examples.
  */
 
-import type { CardDefinitionId, CompanyId, Keyword, MarshallingCategory, PlayerId, Race, RegionType, SiteType, Skill } from './common.js';
+import type { CardDefinitionId, CardInstanceId, CompanyId, Keyword, MarshallingCategory, PlayerId, Race, RegionType, SiteType, Skill } from './common.js';
 import type { SiteRuleEffect } from './effects/site-rules.js';
 import type { AutomaticAttack, PlayableResourceType } from './cards-sites.js';
 
@@ -1371,6 +1371,20 @@ export interface HandSizeModifierEffect extends EffectBase {
 }
 
 /**
+ * The controlling player sees the top (most recently discarded) card of the
+ * opponent's discard pile — "Opponent must discard his cards face-up", which
+ * CRF 22 narrows to "can only see the top card of an opponent's discard pile"
+ * (discards happen one at a time, so each card is seen as it is discarded).
+ * Read by the game server's view projection from the viewing player's
+ * characters in play; carries no engine-side state.
+ *
+ * Example: Pallando (tw-175).
+ */
+export interface RevealOpponentDiscardTopEffect extends EffectBase {
+  readonly type: 'reveal-opponent-discard-top';
+}
+
+/**
  * Modifies the number of cards drawn during the movement/hazard draw step.
  *
  * Example: Alatar reduces the opponent's hazard draws by 1 for his company.
@@ -1680,7 +1694,7 @@ export interface CycleHandEffect extends EffectBase {
  *    (recorded in {@link GameState.revealedInstances}). They remain physically
  *    on top of the play deck the entire time, so no instance ever floats.
  * 2. When at least one card is revealed, a {@link PendingResolution} of kind
- *    `reveal-choose-to-hand` is enqueued (actor = the playing player). The
+ *    `reveal-choose` is enqueued (actor = the playing player). The
  *    choice is mandatory: the player picks one revealed card via a
  *    `choose-revealed-card` action; it moves to their hand and the whole
  *    remaining play deck is shuffled (folding the un-chosen revealed cards back
@@ -1782,7 +1796,7 @@ export interface RevealRemoveFromDiscardEffect extends EffectBase {
  * `cardsInPlay`.
  *
  * The interaction is a two-step pending resolution: first a
- * `desire-belly-choose-card` (actor = card-player) to pick the shown card, then
+ * `reveal-choose` (actor = card-player) to pick the shown card, then
  * a `desire-belly-choose-penalty` (actor = opponent) to pick the penalty.
  *
  * Used by *Desire All for Thy Belly* (ba-16): "Reveal to yourself a number of
@@ -1821,7 +1835,7 @@ export interface RevealDeckChoosePenaltyEffect extends EffectBase {
  * GameState.revealedInstances}) and nothing more happens. Either way, every
  * revealed card except the one set aside is shuffled back into the deck.
  *
- * Resolved via a `great-secrets-choose-item` pending resolution (actor = the
+ * Resolved via a `reveal-choose` pending resolution (actor = the
  * deck owner) when at least one eligible item is revealed; resolves
  * synchronously (no pending resolution) when none is.
  */
@@ -1852,7 +1866,7 @@ export interface RevealDeckChooseSetAsideEffect extends EffectBase {
  *
  * The choice is mandatory once at least one candidate exists ("must
  * immediately attack") — mirrors `reveal-deck-choose-penalty`'s
- * `desire-belly-choose-card` mandatory, no-pass shape. With no eligible
+ * `reveal-choose` mandatory, no-pass shape. With no eligible
  * candidate the reveal fizzles and every revealed card is immediately
  * shuffled back to the top of the deck (no pending resolution).
  *
@@ -2091,12 +2105,6 @@ export interface GrantActionEffect extends EffectBase {
    */
   readonly targets?: GrantActionTargets;
   /**
-   * For `action: "untap-companion-at-site"`: the definition IDs of characters
-   * that may be untapped by this ability. One activation is emitted per tapped
-   * companion in the bearer's company whose definition ID is in this list.
-   */
-  readonly companionIds?: readonly string[];
-  /**
    * When true, activating this ability claims a **game-wide, permanent lock
    * keyed by the source card's name**: no other copy of the same card — in
    * either player's play area, for the rest of the game — may ever activate
@@ -2118,11 +2126,14 @@ export interface GrantActionEffect extends EffectBase {
  *   (unlike `"company-items"`, never a company-mate's item). Used by Magic
  *   Ring of Lore (tw-272): "he may tap to use a Palantír" — "he" (the ring's
  *   own bearer) must bear the Palantír, not just anyone in his company.
- * - `"characters-at-site"` — characters at the same site as the bearer.
- *   Optionally restricted to specific definition IDs via `definitionIds`.
+ * - `"characters-at-site"` — characters (of either player, including the
+ *   bearer unless `excludeBearer`) whose company is at a site with the same
+ *   NAME as the bearer's — names, not definition ids, so hero and minion
+ *   printings of one location match. Optionally restricted to specific
+ *   definition IDs via `definitionIds`. Default `status`: `"tapped"`.
  * - `"company-characters"` — characters in the bearer's own company
- *   (including the bearer). Excludes already-untapped characters, since
- *   untapping one is pointless — mirroring `"characters-at-site"`. Used by
+ *   (including the bearer unless `excludeBearer`). By default excludes only
+ *   already-untapped characters (admitting tapped and wounded ones). Used by
  *   The Arkenstone (tw-341): "tapped to untap a Dwarf character in the same
  *   company" (`filter: { "race": "dwarf" }`).
  * - `"player-companies"` — all companies owned by the bearer's player.
@@ -2156,7 +2167,9 @@ export interface GrantActionEffect extends EffectBase {
  *   `Tapped` (unwounded) character is never a legal heal target. Backs
  *   Warm Now Be Heart and Limb (td-163): "each sage in company that taps
  *   may heal one character (from wounded to tapped)" — the healing sage
- *   themselves may be a valid target if they are wounded.
+ *   themselves may be a valid target if they are wounded. Also backs the
+ *   healing items (Athelas tw-195, Healing Herbs tw-255, Foul-smelling Paste
+ *   le-310).
  *
  * `filter` is a DSL condition matched against each candidate card's
  * definition; candidates that fail the filter are skipped.
@@ -2167,13 +2180,27 @@ export interface GrantActionTargets {
   /** For scope `'characters-at-site'`: definition IDs of eligible characters. */
   readonly definitionIds?: readonly string[];
   /**
-   * For scope `'company-characters'`: excludes the bearer from the enumerated
-   * candidates, leaving only the bearer's company-mates. Used by Waybread
-   * (td-165) — "untap bearer and one other character in his company" pairs
-   * this with a `sequence` apply that separately untaps `"bearer"`, so the
-   * target-selection loop must offer only the *other* company members.
+   * For the character scopes (`'characters-at-site'`, `'company-characters'`,
+   * `'company-wounded-characters'`): excludes the bearer from the enumerated
+   * candidates. Used by Waybread (td-165) — "untap bearer and one other
+   * character in his company" pairs this with a `sequence` apply that
+   * separately untaps `"bearer"`, so only the *other* company members are
+   * offered — and by Ancient Black Axe (as-122) and When You Know More
+   * (dm-163), whose tap cost leaves the bearer unable to benefit.
    */
   readonly excludeBearer?: boolean;
+  /**
+   * For the character scopes: overrides the scope's default status
+   * requirement on candidates.
+   * - `"tapped"` — a legal untap target: tapped (not wounded) and not locked
+   *   by a bearer-cannot-untap constraint (Healing Herbs tw-255).
+   * - `"wounded"` — wounded (Inverted) only.
+   * - `"untapped"` — untapped only, e.g. a character that is to make an
+   *   influence attempt (When You Know More dm-163, Dark Numbers dm-123).
+   * - `"any"` — every status (The Arkenstone le-418's forced discard,
+   *   Ancient Black Axe as-122's corruption-check shield).
+   */
+  readonly status?: 'tapped' | 'wounded' | 'untapped' | 'any';
   /**
    * For scope `'player-companies'`: restrict the enumerated companies to those
    * that have declared movement this organization phase **and** whose declared
@@ -2409,7 +2436,7 @@ export type TriggeredActionType =
   | 'enqueue-body-check'
   | 'enqueue-item-placement-offer'
   | 'enqueue-store-item-play-offer'
-  | 'enqueue-corruption-check-all-in-play'
+  | 'force-check-all-in-play'
   | 'whip-discipline'
   | 'enqueue-site-wound-rolls'
   | 'malady-without-healing'
@@ -2418,7 +2445,6 @@ export type TriggeredActionType =
   | 'enqueue-ring-play-offer'
   | 'enqueue-gold-ring-test'
   | 'enqueue-reveal-hazards-choice'
-  | 'heal-target-character'
   | 'return-character-to-hand'
   | 'increment-company-extra-region-distance'
   | 'modify-current-strike-prowess'
@@ -2439,7 +2465,6 @@ export type TriggeredActionType =
   | 'reveal-opponent-hand'
   | 'discard-target-corruption-card'
   | 'offer-corruption-removal-at-site'
-  | 'roll-check'
   | 'roll-then-apply'
   | 'faction-influence-untethered'
   | 'un-eliminate-creature'
@@ -2448,6 +2473,10 @@ export type TriggeredActionType =
   | 'lock-company-movement'
   | 'split-into-own-company'
   | 'cancel-current-attack'
+  | 'reduce-hazard-limit'
+  | 'skip-automatic-attacks'
+  | 'face-automatic-attacks-alone'
+  | 'split-to-site-of-origin'
   | 'traitor-attack'
   | 'site-entry-attack'
   | 'win-condition-roll'
@@ -2663,20 +2692,16 @@ export interface EnqueueItemPlacementOfferAction extends TriggeredActionBase {
 }
 
 /**
- * `enqueue-corruption-check-all-in-play` — every character in play (both
- * players') whose card definition matches {@link filter} must make a
- * corruption check modified by {@link modifier}. One `corruption-check`
- * pending resolution per matching character, actor = its controller; the
- * triggering player's checks come first. Used by Mithril (dm-173) under
- * `on-event: self-stored`: "When Mithril is stored, each Dwarf in play must
- * immediately make a corruption check modified by -3."
+ * `force-check-all-in-play` as a triggered apply — the
+ * {@link ForceCheckAllInPlayEffect} sweep fired from an `on-event` trigger.
+ * The triggering player's checks come first (the opponent's carry
+ * `blockedBy`), and that player is the "declarer" for
+ * `declarerMayTapSupport` / `declarerNoResourceAid`. Used by Mithril (dm-173)
+ * under `on-event: self-stored`: "When Mithril is stored, each Dwarf in play
+ * must immediately make a corruption check modified by -3."
  */
-export interface EnqueueCorruptionCheckAllInPlayAction extends TriggeredActionBase {
-  readonly type: 'enqueue-corruption-check-all-in-play';
-  /** Roll modifier applied to every check (default 0). */
-  readonly modifier?: number;
-  /** Condition matched against each character's definition (absent = every character). */
-  readonly filter?: Condition;
+export interface ForceCheckAllInPlayAction extends TriggeredActionBase, ForceCheckAllInPlayFields {
+  readonly type: 'force-check-all-in-play';
 }
 
 /**
@@ -2769,15 +2794,6 @@ export interface MountSlainAction extends TriggeredActionBase {
   readonly type: 'mount-slain';
 }
 
-/** `roll-check` — roll 2d6, sum check modifiers, emit a labelled dice GameEffect. */
-export interface RollCheckAction extends TriggeredActionBase {
-  readonly type: 'roll-check';
-  /** Which check's modifiers are summed into the roll. */
-  readonly check: string;
-  /** Human-readable dice label; defaults to the check name. */
-  readonly label?: string;
-}
-
 /**
  * `roll-then-apply` — roll 2d6; run `onSuccess` when the total ≥ `threshold`,
  * else `onFailure`. Recursive (the branches are themselves triggered actions).
@@ -2804,13 +2820,14 @@ export interface RollThenApplyAction extends TriggeredActionBase {
  * if his company is at a tapped site."
  *
  * The grant-action's `targets` descriptor (scope `"own-hand-factions"`)
- * supplies the chosen faction on `action.targetCardId`. Resolution mirrors
- * the ally branch of {@link resolveInfluenceAttemptRoll} (Radagast's Black
- * Bird wh-114) — the source ally's printed `directInfluence` (0 if unprinted)
- * plus player-wide `check-modifier` constraints and the game-wide influence
- * check-modifier — but omits every *site*-tied modifier (region-based
- * faction-influence-restriction, site-bound influence modifiers), since the
- * card text detaches the check from any real site. No on-guard/chain window
+ * supplies the chosen faction on `action.targetCardId`. The modifier comes
+ * from `factionInfluenceModifier` with the source ally as influencer (as for
+ * Radagast's Black Bird wh-114) and no site — the source ally's printed
+ * `directInfluence` (0 if unprinted), player-wide `check-modifier`
+ * constraints, the game-wide influence check-modifier and any
+ * faction-influence-restriction matched by the faction's own playable regions
+ * (Sentinels of Númenor dm-158) — but no modifier bound to the company's
+ * site, since the card text detaches the check from any real site. No on-guard/chain window
  * is opened: CoE 2.V.6 only opens on-guard for a resource "that would tap
  * the site if successfully played", and this one never does. Resolves
  * synchronously — no chain — moving the faction card straight from hand into
@@ -3090,8 +3107,23 @@ export interface AddConstraintAction extends TriggeredActionBase {
    * somewhere other than a Border-hold. Omit for an unconditional grant.
    * Also gates an `end-of-mh-heal-and-untap` constraint (Healing of Nimrodel
    * dm-135: "If the company moves to another Haven") the same way.
+   * Also gates an `only-creatures-keyed-to-site` constraint (Down Down to
+   * Goblin-town le-181: "If the company moves to a Ruins & Lairs"), checked
+   * whenever hazard plays are computed.
    */
   readonly requiresDestinationSiteType?: string;
+  /**
+   * For an `only-creatures-keyed-to-site` constraint: the restriction only
+   * applies while the target company's resolved site path has between one and
+   * this many regions (Elf-path td-111: "only has one or two regions" → 2).
+   */
+  readonly maxPathRegions?: number;
+  /**
+   * For an `only-creatures-keyed-to-site` constraint: the restriction only
+   * applies while the target company's resolved site path contains none of
+   * these region types (Elf-path td-111: `["dark", "shadow"]`).
+   */
+  readonly excludePathRegionTypes?: readonly RegionType[];
   /**
    * For a `haven-return-option` constraint (Ancient Stair dm-115): only offer
    * the end-of-turn return option when the target company's site at end of
@@ -3162,28 +3194,24 @@ export interface AddConstraintAction extends TriggeredActionBase {
    */
   readonly discardFilter?: Condition;
   /**
-   * For a `hazard-limit-region-count` constraint (Fair Sailing tw-232): the
-   * region type counted in the target company's resolved site path. For a
+   * For a `hazard-limit-modifier` constraint (Fair Sailing tw-232, "Lost in
+   * X" tw-51): apply {@link value} once per region of this type in the target
+   * company's resolved site path. For a
    * `no-creatures-keyed-to-region-type` constraint (Ford tw-242): the region
    * type hazard creatures may no longer be keyed to by type.
    */
   readonly regionType?: RegionType;
   /**
-   * For a `hazard-limit-region-count` constraint: the floor the hazard
-   * limit is never reduced below ("to a minimum of two"). {@link value}
-   * carries the per-region delta.
-   *
-   * Also doubles as the floor for a `hazard-limit-region-name-match`
-   * constraint (Anduin River tw-191 and the "mountain-crossing" family), and
-   * for a `stage-points-modifier` constraint (Poison of his Voice wh-48: "-6
+   * For a `hazard-limit-modifier` constraint: the floor the hazard limit is
+   * never reduced below ("to a minimum of two"). Also the floor for a
+   * `stage-points-modifier` constraint (Poison of his Voice wh-48: "-6
    * to his stage points (to a minimum of 3)").
    */
   readonly floor?: number;
   /**
-   * For a `hazard-limit-region-name-match` constraint (Anduin River tw-191
-   * and the "mountain-crossing" family): the region names that trigger the
-   * flat {@link value} reduction when the target company's destination lies
-   * within one of them.
+   * For a `hazard-limit-modifier` constraint (Anduin River tw-191 and the
+   * "mountain-crossing" family's no-tap mode): apply {@link value} only when
+   * the target company's destination site lies in one of these regions.
    */
   readonly regionNames?: readonly string[];
   /**
@@ -3410,11 +3438,6 @@ export interface SetCharacterStatusAction extends TriggeredActionBase {
   readonly status?: 'untapped' | 'tapped' | 'inverted';
   /** Selector for which character (`'bearer'` / `'target-character'` / `'target-instance'`). */
   readonly target?: string;
-}
-
-/** `heal-target-character` — heal the target character one step (wounded → tapped); type-only marker. */
-export interface HealTargetCharacterAction extends TriggeredActionBase {
-  readonly type: 'heal-target-character';
 }
 
 /** `return-character-to-hand` — return the target character to its owner's hand (Call of Home onFail). */
@@ -3964,19 +3987,20 @@ export interface SiteEntryAttackAction extends TriggeredActionBase {
   readonly attack: SiteEntryAttackSpec;
 }
 
-/** `set-company-special-movement` — flag a special-movement mode (Gwaihir flight, Eagle-mounts flight, Paths of the Dead, Belegaer sea-crossing, or a generic named-region crossing) on the target company. */
+/** `set-company-special-movement` — flag a special-movement mode (Gwaihir flight, Eagle-mounts flight, Paths of the Dead, or a named-region crossing such as Belegaer's sea-crossing) on the target company. */
 export interface SetCompanySpecialMovementAction extends TriggeredActionBase {
   readonly type: 'set-company-special-movement';
   /** The special-movement mode. */
-  readonly specialMovement?: 'gwaihir' | 'eagle-mounts' | 'paths-of-the-dead' | 'belegaer' | 'named-region-crossing';
+  readonly specialMovement?: 'gwaihir' | 'eagle-mounts' | 'paths-of-the-dead' | 'named-region-crossing';
   /**
-   * For `specialMovement: 'named-region-crossing'` only: the card-specific
-   * data generalizing the Belegaer (td-100) mechanic — see
+   * Card-specific movement data copied onto the company — see
    * {@link Company.crossingRegions} et al. for what each field means. Forod
    * (td-117): `crossingRegions` the 7 printed regions, `crossingSitePath`
    * `['wilderness', 'wilderness', 'wilderness']`, `crossingHazardLimitDelta`
-   * `-2`, `crossingHazardLimitFloor` `2`.
+   * `-2`, `crossingHazardLimitFloor` `2`. `destinationFilter` restricts the
+   * reachable sites (see {@link Company.specialMovementDestinationFilter}).
    */
+  readonly destinationFilter?: Condition;
   readonly crossingRegions?: readonly string[];
   readonly crossingSitePath?: readonly RegionType[];
   readonly crossingHazardLimitDelta?: number;
@@ -4149,6 +4173,58 @@ export interface SplitIntoOwnCompanyAction extends TriggeredActionBase {
 }
 
 /**
+ * `reduce-hazard-limit` — lower the moving company's hazard-limit snapshot
+ * (`hazardLimitAtReveal`, floored at 0) by `amount`; a no-op outside the M/H
+ * phase. The `onPass` verb of the Flatter a Foe (td-116) flattery
+ * `dice-check`, after `cancel-current-attack`.
+ */
+export interface ReduceHazardLimitAction extends TriggeredActionBase {
+  readonly type: 'reduce-hazard-limit';
+  /** How much to lower the hazard limit by. */
+  readonly amount: number;
+}
+
+/**
+ * `skip-automatic-attacks` — the active company's automatic-attacks are not
+ * faced this site-phase slot (`SitePhaseState.autoAttacksSkipped`); with
+ * `unlockItemPlay`, an item normally playable at the site may also be played
+ * with `ctx.targetCharacterId` despite the tapped site
+ * (`SitePhaseState.burglaryItemUnlock`). The `onPass` verb of the Burglary
+ * (td-103) `dice-check`; a no-op outside the site phase.
+ */
+export interface SkipAutomaticAttacksAction extends TriggeredActionBase {
+  readonly type: 'skip-automatic-attacks';
+  /** Also unlock one item play with the target character. */
+  readonly unlockItemPlay?: boolean;
+}
+
+/**
+ * `face-automatic-attacks-alone` — `ctx.targetCharacterId` must face all of
+ * the site's automatic-attacks alone, with no combat support from his
+ * company (`SitePhaseState.soloAutoAttackCharacterId`). The `onFail` verb of
+ * the Burglary (td-103) `dice-check`; a no-op outside the site phase.
+ */
+export interface FaceAutomaticAttacksAloneAction extends TriggeredActionBase {
+  readonly type: 'face-automatic-attacks-alone';
+}
+
+/**
+ * `split-to-site-of-origin` — the `onFail` verb of the Seized by Terror
+ * (dm-57/dm-88) mind-roll `dice-check`: `ctx.targetCharacterId` splits off
+ * into a new company at `originSiteInstanceId` (or, if alone, his whole
+ * company stays there) whose site phase is blocked by a
+ * `site-phase-do-nothing` constraint sourced from `sourceDefinitionId`.
+ * Built by the engine at enqueue time (instance-specific fields).
+ */
+export interface SplitToSiteOfOriginAction extends TriggeredActionBase {
+  readonly type: 'split-to-site-of-origin';
+  /** The moving company's site of origin. */
+  readonly originSiteInstanceId: CardInstanceId;
+  /** The hazard card whose roll this is (constraint provenance). */
+  readonly sourceDefinitionId: CardDefinitionId;
+}
+
+/**
  * `cancel-current-attack` — cancel the combat currently in `state.combat`
  * (delegates to the shared `resolveCancelAttackEntry`). Used as the `onPass`
  * verb of a `dice-check` enqueued by a roll-to-cancel ability (Going Ever
@@ -4284,13 +4360,12 @@ export type TriggeredAction =
   | EnqueueBodyCheckAction
   | EnqueueItemPlacementOfferAction
   | EnqueueStoreItemPlayOfferAction
-  | EnqueueCorruptionCheckAllInPlayAction
+  | ForceCheckAllInPlayAction
   | WhipDisciplineAction
   | EnqueueGoodwillAttemptAction
   | EnqueueSiteWoundRollsAction
   | MaladyWithoutHealingAction
   | MountSlainAction
-  | RollCheckAction
   | RollThenApplyAction
   | FactionInfluenceUntetheredAction
   | FactionInfluenceRegionPenaltyAction
@@ -4311,7 +4386,6 @@ export type TriggeredAction =
   | ForceDiscardOneCompanyItemAction
   | RandomDiscardHandAction
   | SetCharacterStatusAction
-  | HealTargetCharacterAction
   | ReturnCharacterToHandAction
   | TapOneCharacterAction
   | PlaceItemOnCharacterAction
@@ -4358,6 +4432,10 @@ export type TriggeredAction =
   | LockCompanyMovementAction
   | SplitIntoOwnCompanyAction
   | CancelCurrentAttackAction
+  | ReduceHazardLimitAction
+  | SkipAutomaticAttacksAction
+  | FaceAutomaticAttacksAloneAction
+  | SplitToSiteOfOriginAction
   | TraitorAttackAction
   | TransferItemFreeAction
   | ReattachToItemAction
@@ -4533,29 +4611,6 @@ export interface FleeFromStrikeEffect extends EffectBase {
  */
 export interface SacrificeOfFormEffect extends EffectBase {
   readonly type: 'sacrifice-of-form';
-}
-
-/**
- * On-play roll that untaps the target character's company's current site.
- *
- * Carried by a resource permanent-event played on a character at a site. When
- * the card enters play (`resolvePermanentEvent`), a generic {@link
- * PendingResolution} `dice-check` is enqueued: the card player rolls 2d6, adds
- * the target character's effective mind, plus {@link wizardBonus} when the
- * character is a Wizard. If the modified total is strictly greater than {@link
- * threshold}, the `untap-site` onPass verb untaps the site the character's
- * company occupies. The roll surfaces as its own explicit `resolve-dice-check`
- * action so the die roll is a distinct, replayable step.
- *
- * Used by Fireworks (dm-130): "Make a roll and add the mind of the sage (+10 if
- * a Wizard) — if the result is greater than 12, the site untaps."
- */
-export interface RollUntapSiteEffect extends EffectBase {
-  readonly type: 'roll-untap-site';
-  /** The modified 2d6 total must be strictly greater than this to untap the site. */
-  readonly threshold: number;
-  /** Bonus added to the roll when the target character is a Wizard. */
-  readonly wizardBonus: number;
 }
 
 /**
@@ -6165,37 +6220,57 @@ export interface AutoAttackStrikeHalvingEffect extends EffectBase {
 }
 
 /**
- * A resource short-event that lets the player untap one currently-tapped
- * site in play, chosen at play time from every company's `currentSite`
- * matching {@link filter}. The sibling of {@link RegionTransformEffect} for a
- * one-shot site-state change rather than a permanent region retype — nothing
- * is installed, the site instance simply flips back to `Untapped`.
+ * Untap one chosen tapped site or item. Shared by three cards:
  *
- * Combined with a `play-target` tap-cost effect naming the sage who pays the
- * ritual's cost, exactly like `region-transform`. Resolved as a top-level
- * effect when the carrying short-event resolves on the chain of effects (CoE
- * 9.4/9.5): `handlePlayResourceShortEvent` (`reducer-events.ts`) pushes the
- * chosen site instance onto the chain entry payload (`siteUntapInstanceId`);
- * on un-negated resolution `applyShortEventSiteUntap`
- * (`short-event-discard.ts`) untaps the site and enqueues the sage's
- * follow-up corruption check (rule 7.4: skipped when the tap-cost payer is
- * an ally).
+ * - **Short-event site mode** (`target: "site"`, no {@link roll}) — Look More
+ *   Closely Later (td-128): "Tap a sage to untap a site at which Information
+ *   is playable. Sage makes a corruption check." The site is chosen at play
+ *   time from every company's (either player's) tapped `currentSite`
+ *   matching {@link filter} (evaluated via `buildSiteFilterContext`).
+ * - **Short-event item mode** (`target: "item"`) — Wielded Twice (td-167):
+ *   "Tap a sage to untap an item in his company. Sage makes a corruption
+ *   check." The item is chosen at play time from the tapped items borne in
+ *   the tapping sage's own company whose definition matches {@link filter}
+ *   (evaluated via `matchesDefinition`).
+ * - **Permanent-event roll mode** (`target: "site"` with {@link roll}) —
+ *   Fireworks (dm-130): "Make a roll and add the mind of the sage (+10 if a
+ *   Wizard) — if the result is greater than 12, the site untaps." When the
+ *   card enters play a `dice-check` pending resolution is enqueued whose
+ *   `untap-site` onPass verb untaps the target character's company's site.
  *
- * Used by: *Look More Closely Later* (td-128) — "Tap a sage to untap a site
- * at which Information is playable. Sage makes a corruption check."
+ * In the short-event modes the effect pairs with a `play-target` tap-cost
+ * naming the sage. The event rides the chain of effects (CoE 9.4/9.5):
+ * `handlePlayResourceShortEvent` (`reducer-events.ts`) pushes the chosen
+ * instance onto the chain payload (`untapTargetInstanceId`); on un-negated
+ * resolution `applyShortEventUntapTarget` (`short-event-discard.ts`) untaps
+ * it and enqueues the sage's follow-up corruption check (rule 7.4: skipped
+ * when the tap-cost payer is an ally).
  */
-export interface SiteUntapEffect extends EffectBase {
-  readonly type: 'site-untap';
+export interface UntapTargetEffect extends EffectBase {
+  readonly type: 'untap-target';
+  /** What the effect untaps. */
+  readonly target: 'site' | 'item';
   /**
-   * Condition evaluated against the site's {@link buildSiteFilterContext}
-   * fields (e.g. `{ "playableResources": { "$includes": "information" } }`).
-   * A site qualifies only while its `currentSite.status` is `Tapped`
-   * (untapping an already-untapped site is not offered) AND this filter
-   * (when present) matches.
+   * Optional condition a candidate must match (site: its site filter
+   * context; item: its card definition). Only currently-`Tapped` candidates
+   * are ever offered.
    */
   readonly filter?: Condition;
   /** Modifier applied to the sage's follow-up corruption check (default 0). */
   readonly corruptionCheck?: { readonly modifier: number };
+  /**
+   * When present, the untap is not automatic: the card player rolls 2d6 and
+   * the target untaps only when the modified total is strictly greater than
+   * `threshold`.
+   */
+  readonly roll?: {
+    /** The modified 2d6 total must be strictly greater than this. */
+    readonly threshold: number;
+    /** Add the target character's effective mind to the roll. */
+    readonly addMind?: boolean;
+    /** Extra bonus added when the target character is of the given race. */
+    readonly bonus?: { readonly race: Race; readonly value: number };
+  };
 }
 
 /**
@@ -6226,42 +6301,6 @@ export interface RollPlayAllyEffect extends EffectBase {
   readonly threshold: number;
   /** When `true`, playing an ally taps the company's site. */
   readonly tapSite?: boolean;
-}
-
-/**
- * A resource short-event that lets the player untap one currently-tapped
- * item borne by a character in the tapping sage's **own company**, chosen at
- * play time (Wielded Twice, td-167). The company-scoped sibling of
- * {@link SiteUntapEffect} — instead of scanning every company on the map for
- * a matching site, this scans only the characters of the sage's own company
- * for a `Tapped` item.
- *
- * Combined with a `play-target` tap-cost effect naming the sage who pays the
- * ritual's cost, exactly like `site-untap`/`region-transform`. Resolved as a
- * top-level effect when the carrying short-event resolves on the chain of
- * effects (CoE 9.4/9.5): `handlePlayResourceShortEvent` (`reducer-events.ts`)
- * pushes the chosen item instance onto the chain entry payload
- * (`itemUntapInstanceId`); on un-negated resolution `applyShortEventItemUntap`
- * (`short-event-discard.ts`) untaps the item and enqueues the sage's
- * follow-up corruption check (rule 7.4: skipped when the tap-cost payer is
- * an ally).
- *
- * Used by: *Wielded Twice* (td-167) — "Sage only. Ritual. Tap a sage to
- * untap an item in his company. Sage makes a corruption check."
- */
-export interface ItemUntapEffect extends EffectBase {
-  readonly type: 'item-untap';
-  /**
-   * Optional condition evaluated against the item's card definition (via
-   * {@link matchesDefinition}) — e.g. `{ "subtype": "major" }`. An item
-   * qualifies only while its instance `status` is `Tapped` (untapping an
-   * already-untapped item is not offered) AND this filter (when present)
-   * matches. Omitted entirely by Wielded Twice, which imposes no restriction
-   * beyond "an item in his company".
-   */
-  readonly filter?: Condition;
-  /** Modifier applied to the sage's follow-up corruption check (default 0). */
-  readonly corruptionCheck?: { readonly modifier: number };
 }
 
 /**
@@ -6352,7 +6391,15 @@ export interface PlayWindowEffect extends EffectBase {
   readonly type: 'play-window';
   /** The phase in which this card may be played. */
   readonly phase: string;
-  /** The sub-step within the phase. Absent when the card is playable throughout the phase. */
+  /**
+   * The sub-step within the phase. Absent when the card is playable throughout the phase.
+   *
+   * `phase: "movement-hazard", step: "under-deeps-roll"` on a hazard event is
+   * an *additional* window, not a restriction: the hazard player may also play
+   * the card when an Under-deeps site is revealed as a company's new site,
+   * before the movement roll (The Reach of Ulmo dm-82); it remains playable in
+   * the ordinary play-hazards step.
+   */
   readonly step?: string;
   /**
    * Optional site-type restriction: when present, the card may only be played
@@ -6472,6 +6519,43 @@ export interface SiteItemRemovalCostEffect extends EffectBase {
   readonly type: 'site-item-removal-cost';
   /** Site names (matched against the company's current site) this tax applies at. */
   readonly siteNames: readonly string[];
+}
+
+/**
+ * Makes an item playable at the active site that the site (and the item's own
+ * text) would not otherwise allow. While the unlock is open, an item matching
+ * {@link itemFilter} bypasses the site's printed `playableResources` tier gate
+ * and the item's own `item-play-site` restriction (never an `item-play-site`
+ * `deny`). Declared on the card that grants the unlock; the engine discovers
+ * every such declaration in the card pool and checks {@link unlockedBy}
+ * against the current state.
+ *
+ * Used by Saruman's Machinery (wh-120), War-forges (wh-83), Thing Stolen
+ * (le-243) and both Hermit's Hills (dm-32, le-382).
+ */
+export interface BonusItemUnlockedEffect extends EffectBase {
+  readonly type: 'bonus-item-unlocked';
+  /**
+   * The state marker that opens the unlock: an active constraint (a
+   * player-owned `site-flag` bound to the active site, or a company-targeted
+   * constraint of that kind on the active company), or a `SitePhaseState`
+   * flag set by `set-site-phase-flag`.
+   */
+  readonly unlockedBy:
+    | { readonly constraint: 'technology-item-unlocked' | 'war-forges-item-unlocked' | 'major-item-unlocked' | 'gold-ring-item-unlocked' }
+    | { readonly sitePhaseFlag: 'stolenItemUnlocked' };
+  /** Which items the unlock applies to, matched against the item's card definition. */
+  readonly itemFilter: Condition;
+  /** The item is playable even when the site is already tapped. */
+  readonly evenIfSiteTapped?: boolean;
+  /**
+   * One bonus item per site phase, tracked by this `SitePhaseState` flag. Such
+   * a bonus play neither taps the site nor counts as the site's resource play.
+   * Absent: the play is ordinary (it taps the site, which ends the unlock).
+   */
+  readonly oncePerSitePhase?: 'technologyItemPlayed' | 'warForgesItemPlayed' | 'stolenItemPlayed';
+  /** Extra piles the bonus item may be played from, besides the hand. */
+  readonly fromPiles?: readonly ('discard-pile' | 'sideboard')[];
 }
 
 /**
@@ -8618,18 +8702,17 @@ export interface PlayConditionEffect extends EffectBase {
    * For `requires: 'company-context'`: a generic DSL condition evaluated
    * against the **play-target character's company** (for a character-targeting
    * permanent event), exposing `{ site: { name, type, isOwnWizardhaven },
-   * company: { characterNames, itemNames, allyNames,
-   * playedUniqueHeroFactionAtFreeHold } }`. `itemNames` aggregates every item /
+   * company: { characterNames, itemNames, allyNames, playedFactionHere,
+   * uniqueFactionPlayedAtSite } }`. `itemNames` aggregates every item /
    * attached permanent event borne by any character in the company, so a card
    * can gate on "in the same company as <named card>" (the named card being
    * attached to a company-mate). `site.isOwnWizardhaven` is `true` when the
    * company's current site is one of the player's own Wizardhavens (a
    * Fallen-wizard haven, or a Hidden-Haven-converted site), the meaning of "at
    * one of your Wizardhavens [{H}]" — distinct from a generic haven that merely
-   * shares `type: "haven"`. `playedUniqueHeroFactionAtFreeHold` is `true` only
-   * during the site phase and only for the active company once it has, this site
-   * phase, successfully played a unique hero faction at a Free-hold that is not
-   * Bag End. Unlike `active-company` (evaluated against the site-phase active
+   * shares `type: "haven"`. `uniqueFactionPlayedAtSite` is the card type of a
+   * unique faction the active company played at its site this site phase (site
+   * phase only; combine with `site.type`/`site.name` for site gates). Unlike `active-company` (evaluated against the site-phase active
    * company for short-events), this condition is evaluated per target company in
    * the character-target permanent-event play paths (organization + site phases).
    * Used by To Fealty Sworn (ba-33): "Playable on a Hobbit: in the same company
@@ -8985,20 +9068,41 @@ export interface ForceCheckAllCompanyTopEffect extends EffectBase {
 }
 
 /**
- * When this hazard short-event resolves, **every character in play — both
- * players'** — must make a check. Enqueued as one `corruption-check`
- * {@link PendingResolution} per character, actor = the character's
- * controller, honouring the sequencing printed on the source card:
- *
- *  - The moving player (the active player whose M/H phase this is) makes
- *    their checks first — the declaring player's checks carry `blockedBy`
- *    referencing the moving player's resolution IDs.
- *  - Each player decides the order of their own characters' checks —
- *    every enqueued check carries `selectableOrder: true`.
- *  - `declarerMayTapSupport` grants the declaring player's checks
- *    `allowSupport` (company mates tap for +1, the Free Council mechanic).
- *  - `declarerNoResourceAid` marks the declaring player's checks
- *    `noResourceAid` (no reactive resource plays from hand to aid them).
+ * Shared fields of the `force-check-all-in-play` sweep — **every character in
+ * play, both players'**, whose definition matches {@link filter} must make a
+ * check. Enqueued as one `corruption-check` {@link PendingResolution} per
+ * character, actor = the character's controller. One player's checks come
+ * first — the other player's checks carry `blockedBy` referencing every
+ * first-player resolution ID. Who goes first depends on the carrier: the
+ * moving (active) player for the {@link ForceCheckAllInPlayEffect}
+ * short-event form, the triggering player for the
+ * {@link ForceCheckAllInPlayAction} `on-event` form.
+ */
+export interface ForceCheckAllInPlayFields {
+  /** Which check every matching character in play must make (`"corruption"`). */
+  readonly check: 'corruption';
+  /** Roll modifier applied to every check (default 0). */
+  readonly modifier?: number;
+  /** Condition matched against each character's definition (absent = every character). */
+  readonly filter?: Condition;
+  /**
+   * Each player decides the order of their own characters' checks — every
+   * enqueued check carries `selectableOrder: true`.
+   */
+  readonly selectableOrder?: boolean;
+  /** The declaring player's characters' checks allow tap-in-support (+1 each). */
+  readonly declarerMayTapSupport?: boolean;
+  /** The declaring player may not play resources from hand to aid their checks. */
+  readonly declarerNoResourceAid?: boolean;
+}
+
+/**
+ * When this hazard short-event resolves, every character in play must make a
+ * check ({@link ForceCheckAllInPlayFields}); the moving player (the active
+ * player whose M/H phase this is) checks first. `declarerMayTapSupport` grants
+ * the declaring player's checks `allowSupport` (company mates tap for +1, the
+ * Free Council mechanic); `declarerNoResourceAid` marks them `noResourceAid`
+ * (no reactive resource plays from hand to aid them).
  *
  * Used by Ren the Unclean (tw-83) as the on-tap short-event conversion of
  * its permanent-event mode: "each character in play must make a corruption
@@ -9007,16 +9111,8 @@ export interface ForceCheckAllCompanyTopEffect extends EffectBase {
  * The moving player makes corruption checks first. Each player decides the
  * order of the corruption checks for their characters."
  */
-export interface ForceCheckAllInPlayEffect extends EffectBase {
+export interface ForceCheckAllInPlayEffect extends EffectBase, ForceCheckAllInPlayFields {
   readonly type: 'force-check-all-in-play';
-  /** Which check every character in play must make (`"corruption"`). */
-  readonly check: 'corruption';
-  /** Roll modifier applied to every check (default 0). */
-  readonly modifier?: number;
-  /** The declaring player's characters' checks allow tap-in-support (+1 each). */
-  readonly declarerMayTapSupport?: boolean;
-  /** The declaring player may not play resources from hand to aid their checks. */
-  readonly declarerNoResourceAid?: boolean;
 }
 
 /**
@@ -10063,6 +10159,14 @@ export interface DragonAtHomeEffect extends EffectBase {
     /** Absent means no body check. Each "At Home" card prints one (e.g. Scorba at Home "13/8"). */
     readonly body?: number;
   };
+  /**
+   * When `false`, defeating this augmented attack does not stamp
+   * `CharacterInPlay.dragonAtHomeVictorySiteId` on the defending company, so
+   * it never satisfies King under the Mountain (td-126: "...other than
+   * Eärcaraxë at Home"). Absent means the victory is recorded. The
+   * site-scoped `GameState.dragonAtHomeVictorySiteIds` record is unaffected.
+   */
+  readonly recordsCompanyVictory?: boolean;
 }
 
 /**
@@ -11146,6 +11250,7 @@ export type CardEffect =
   | GrantAttemptSupportEffect
   | EnemyModifierEffect
   | HandSizeModifierEffect
+  | RevealOpponentDiscardTopEffect
   | DrawModifierEffect
   | DrawCardsEffect
   | ReshuffleFromDiscardEffect
@@ -11190,7 +11295,6 @@ export type CardEffect =
   | ProtectFromStrikeAssignmentEffect
   | FleeFromStrikeEffect
   | SacrificeOfFormEffect
-  | RollUntapSiteEffect
   | UntapMindRollEffect
   | SkipNextUntapOnPlayEffect
   | ReturnToHandEffect
@@ -11219,9 +11323,8 @@ export type CardEffect =
   | RegionTransformEffect
   | SiteTransformEffect
   | AutoAttackStrikeHalvingEffect
-  | SiteUntapEffect
+  | UntapTargetEffect
   | RollPlayAllyEffect
-  | ItemUntapEffect
   | ItemPlayCorruptionCheckEffect
   | AgentAttackBoostEffect
   | TapAtSiteEffect
@@ -11313,8 +11416,7 @@ export type CardEffect =
   | ExtraUnderDeepsMhPhaseEffect
   | GrantExtraMHPhaseEffect
   | KeyedAttacksNormalEffect
-  | AllyTapExtraMHPhaseEffect
-  | CharacterTapExtraMHPhaseEffect
+  | TapSelfExtraMHPhaseEffect
   | RegionMovementLimitEffect
   | FwSiteAlignmentRestrictionEffect
   | DenyOpponentWizardhavenEffect
@@ -11404,7 +11506,6 @@ export type CardEffect =
   | AgentTapOpponentInfluenceEffect
   | OpponentInfluenceOverrideEffect
   | DiscardSelfWhenEffect
-  | ReturnSelfToHandWhenEffect
   | DiscardSelfWhenCompanyEffect
   | CompanySizeUnlimitedEffect
   | CompanyInfluenceExemptEffect
@@ -11440,7 +11541,8 @@ export type CardEffect =
   | SwapNewSiteEffect
   | ActsAsSiteEffect
   | RollThenSwapNewSiteEffect
-  | SiteItemRemovalCostEffect;
+  | SiteItemRemovalCostEffect
+  | BonusItemUnlockedEffect;
 
 /**
  * One consequence of an {@link OpposedRollEffect} contest, run against one of
@@ -12004,7 +12106,12 @@ export interface PassiveMovementBonusEffect extends EffectBase {
  */
 export interface UnderDeepsRollModifierEffect extends EffectBase {
   readonly type: 'under-deeps-roll-modifier';
-  /** Bonus added to the roll (equivalently subtracted from the required roll). */
+  /**
+   * Bonus added to the roll (equivalently subtracted from the required roll).
+   * Negative for a penalty — The Reach of Ulmo (dm-82): "The roll required
+   * to move between adjacent Under-deeps sites is increased by 2" is
+   * `value: -2` with `scope: 'all-companies'`.
+   */
   readonly value: number;
   /**
    * Where the modifier applies.
@@ -12193,49 +12300,52 @@ export interface KeyedAttacksNormalEffect extends EffectBase {
 }
 
 /**
- * Ally-carried ability offered at the same `advanceAfterCompanyMH` decision
- * point as {@link GrantExtraMHPhaseEffect}: when the bearer's company matches
- * {@link condition} (evaluated against the {@link CompanyCharacterCount}-style
- * composition context — `company.characterCount` plus one `count.<as>` per
- * declared {@link counts} entry) at the end of its movement/hazard phase, the
- * active player may tap the untapped ally carrying this effect to send the
- * company on another movement to an additional site — a fresh movement/hazard
- * phase, via the shared `extra-mh-move-offer` step.
- *
- * Used by Shadowfax (tw-326): "If his company has only one character or one
- * character and a Hobbit at the end of the movement/hazard phase, tap
- * Shadowfax to allow his company to immediately move again" —
- * `counts: [{ "as": "hobbit", "filter": { "character.race": "hobbit" } }]`,
- * `condition: { "$or": [{ "company.characterCount": 1 }, { "$and": [{ "company.characterCount": 2 }, { "count.hobbit": 1 }] }] }`.
+ * Which in-play card carries a {@link TapSelfExtraMHPhaseEffect} and is tapped
+ * to pay for it: an ally attached to one of the company's characters, or a
+ * character in the company itself.
  */
-export interface AllyTapExtraMHPhaseEffect extends EffectBase {
-  readonly type: 'ally-tap-extra-mh-phase';
-  /** Named filtered headcounts published to {@link condition} as `count.<as>`. */
-  readonly counts?: readonly CompanyCharacterCount[];
-  /** Condition against the company-composition context gating the offer. */
-  readonly condition: Condition;
-}
+export type TapSelfExtraMHPhaseSource = 'ally' | 'character';
 
 /**
- * Character-carried counterpart to {@link AllyTapExtraMHPhaseEffect}: the
- * bearer (a character in the company, not an attached ally) may itself be
- * tapped, at the same end-of-M/H-phase decision point, to send its own
- * company on another movement to an additional site — a fresh
- * movement/hazard phase, via the shared `extra-mh-move-offer` step. There is
- * no company-composition condition; any company containing an untapped
- * bearer qualifies.
+ * In-play ability offered at the same end-of-movement/hazard-phase decision
+ * point as {@link GrantExtraMHPhaseEffect}: the active player may tap the
+ * untapped card carrying this effect to send its company on another movement
+ * to an additional site — a fresh movement/hazard phase, via the shared
+ * `extra-mh-move-offer` step.
  *
- * {@link requiresDestinationSitePathIncludes}, if set, additionally restricts
- * the extra move's destination to a site whose static `sitePath` (region
- * types) includes at least one of the listed types.
+ * {@link source} selects the carrier and its offer step/action:
+ * - `"ally"` — an ally attached to a company character; offered through the
+ *   `ally-tap-mh-offer` step (`ally-tap-extra-mh-phase` action) after the
+ *   end-of-phase hand reset.
+ * - `"character"` — the bearer character itself; offered through the
+ *   `character-tap-mh-offer` step (`character-tap-extra-mh-phase` action),
+ *   before the hand reset when one is due, and never when an ally source in
+ *   the same company was offered first (even if declined).
  *
- * Used by Carambor (le-5): "May tap at the end of his company's
- * movement/hazard phase to allow it to move to an additional site on the
- * same turn... The new site path must contain at least one Wilderness
+ * Used by Shadowfax (tw-326, `source: "ally"`): "If his company has only one
+ * character or one character and a Hobbit at the end of the movement/hazard
+ * phase, tap Shadowfax to allow his company to immediately move again" —
+ * `counts: [{ "as": "hobbit", "filter": { "character.race": "hobbit" } }]`,
+ * `condition: { "$or": [{ "company.characterCount": 1 }, { "$and": [{ "company.characterCount": 2 }, { "count.hobbit": 1 }] }] }`.
+ *
+ * Used by Carambor (le-5, `source: "character"`): "May tap at the end of his
+ * company's movement/hazard phase to allow it to move to an additional site
+ * on the same turn... The new site path must contain at least one Wilderness
  * [{w}]." — `requiresDestinationSitePathIncludes: ["wilderness"]`.
  */
-export interface CharacterTapExtraMHPhaseEffect extends EffectBase {
-  readonly type: 'character-tap-extra-mh-phase';
+export interface TapSelfExtraMHPhaseEffect extends EffectBase {
+  readonly type: 'tap-self-extra-mh-phase';
+  /** Whether the carrier is an attached ally or a company character. */
+  readonly source: TapSelfExtraMHPhaseSource;
+  /** Named filtered headcounts published to {@link condition} as `count.<as>`. */
+  readonly counts?: readonly CompanyCharacterCount[];
+  /**
+   * Condition against the company-composition context
+   * (`company.characterCount` plus one `count.<as>` per {@link counts} entry)
+   * gating the offer. Omitted: any company containing the untapped carrier
+   * qualifies.
+   */
+  readonly condition?: Condition;
   /** Destination site's `sitePath` must include at least one of these region types. */
   readonly requiresDestinationSitePathIncludes?: readonly RegionType[];
 }
@@ -13202,7 +13312,8 @@ export interface HazardLimitSwapEffect extends EffectBase {
  * no way to recover it. The added hazard limit is scoped to the target
  * company's current movement/hazard phase.
  *
- * Used by the 9 Dragon "At Home" permanent-events (METD §4), whose second
+ * Used by Daelomin at Home (td-11) — so far the only one of the nine Dragon
+ * "At Home" permanent-events (METD §4) to carry it — whose second
  * sentence reads "you may discard this card from play during opponent's
  * movement/hazard phase (not counting against the hazard limit) to increase
  * the hazard limit against one company by two."
@@ -14111,7 +14222,8 @@ export interface AgentInfluenceBoostEffect extends EffectBase {
  * the agent, or an ally is playable at one of the agent's home sites), on
  * top of which this card layers {@link attemptBonus} (or
  * {@link diplomatAttemptBonus}) plus {@link homeSiteBonus} under that same
- * shared-home-site condition.
+ * shared-home-site condition. The card names no location, so the rule-10.14
+ * default applies: the agent must be at the target company's site.
  */
 export interface AgentTapOpponentInfluenceEffect extends EffectBase {
   readonly type: 'agent-tap-opponent-influence';
@@ -14183,7 +14295,8 @@ export interface OpponentInfluenceOverrideEffect extends EffectBase {
 }
 
 /**
- * Discards the carrying in-play card the moment a player-state condition holds.
+ * Discards the carrying in-play card the moment a player-state condition holds
+ * (or, with `to: "hand"`, returns it to its controller's hand).
  * Evaluated as post-action housekeeping against the card controller's
  * player-state context (the same context used by `play-condition`
  * `requires: "player-state"`: `player.avatar`, `player.stagePoints`,
@@ -14198,31 +14311,18 @@ export interface OpponentInfluenceOverrideEffect extends EffectBase {
  * on a manifestation sister also satisfies g.man.1's "unless the current
  * manifestation would leave play" clause, so the named character stays playable
  * (see `blockingManifestationForCharacterPlay` in `manifestations.ts`).
+ *
+ * Used with `to: "hand"` by Last Child of Ungoliant (le-153): "Return her to
+ * your hand if Shelob is played." — `{ "inPlayAnywhere": "Shelob" }`. The
+ * sweep reaches cards in `cardsInPlay` and items and allies attached to a
+ * character.
  */
 export interface DiscardSelfWhenEffect extends EffectBase {
   readonly type: 'discard-self-when';
-  /** Condition (against the player-state context) that forces the discard. */
+  /** Condition (against the player-state context) that forces the card out of play. */
   readonly condition: Condition;
-}
-
-/**
- * The return-to-hand sibling of {@link DiscardSelfWhenEffect}: the carrying
- * card leaves play for its controller's **hand** the moment a player-state
- * condition holds, rather than for the discard pile. Same context, same
- * post-action sweep, and — unlike `discard-self-when` — it also reaches a card
- * held as an **ally attached to a character**, since that is where the
- * manifestation cards using it live.
- *
- * Used by Last Child of Ungoliant (le-153): "Return her to your hand if Shelob
- * is played." — `{ "inPlayAnywhere": "Shelob" }`. Last Child is a
- * manifestation of Shelob (`manifestId: tw-86`), so g.man.1 would otherwise
- * have the two competing for one slot; the rule resolves it in the ally's
- * favour by giving her back rather than discarding her.
- */
-export interface ReturnSelfToHandWhenEffect extends EffectBase {
-  readonly type: 'return-self-to-hand-when';
-  /** Condition (against the player-state context) that forces the return. */
-  readonly condition: Condition;
+  /** Where the card goes: its controller's discard pile (default) or hand. */
+  readonly to?: 'discard' | 'hand';
 }
 
 /**

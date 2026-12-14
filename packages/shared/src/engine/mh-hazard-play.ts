@@ -16,11 +16,11 @@
  * Pure relocation: the logic is unchanged from its previous home.
  */
 
-import type { GameState, MovementHazardPhaseState, Company, CreatureCard, GameAction, CharacterInPlay, AgentInPlay, SiteCard, CardDefinition, PlayerState } from '../index.js';
-import type { AgentInfluenceBoostEffect, AgentTapFactionInfluenceEffect, AgentTapMultiInfluenceEffect, AgentTapOpponentInfluenceEffect, AgentTapReturnCharacterEffect, CallCouncilEffect, CardEffect, CharacterTapExtraMHPhaseEffect, Condition, CreatureAltEventEffect, HazardLimitRaceGrantEffect, PlayDiscardCostEffect, RegionKeyingBoostEffect, SwapNewSiteEffect, TapAgentEffect } from '../types/effects.js';
+import type { GameState, MovementHazardPhaseState, Company, CreatureCard, GameAction, AgentInPlay, SiteCard, CardDefinition, PlayerState } from '../index.js';
+import type { AgentInfluenceBoostEffect, AgentTapFactionInfluenceEffect, AgentTapMultiInfluenceEffect, AgentTapOpponentInfluenceEffect, AgentTapReturnCharacterEffect, CallCouncilEffect, CardEffect, Condition, CreatureAltEventEffect, HazardLimitRaceGrantEffect, PlayDiscardCostEffect, RegionKeyingBoostEffect, SwapNewSiteEffect, TapAgentEffect, TapSelfExtraMHPhaseEffect, TapSelfExtraMHPhaseSource } from '../types/effects.js';
 import type { CardInstance, ChainEntryPayload, PlayHazardAction } from '../index.js';
 import { revealInstances } from './visibility.js';
-import type { TapHazardCardForLimitAction, PayHazardLimitToUntapCardAction, TapAllyDiscardHazardAction } from '../types/actions-movement-hazard.js';
+import type { TapHazardCardForLimitAction, PayHazardLimitToUntapCardAction, DiscardCardForHazardLimitAction, TapAllyDiscardHazardAction } from '../types/actions-movement-hazard.js';
 import { flagCouncilCall } from './reducer-end-of-turn.js';
 import type { CompanyId, CardDefinitionId, CardInstanceId, PlayerId } from '../types/common.js';
 import { hasPlayFlag } from '../effects/play-flags.js';
@@ -30,7 +30,6 @@ import { resetCompanyMHFields } from './mh-phase-state.js';
 import { getPlayerIndex, isMinionOrBalrog, companyContainsRingwraithAvatar } from '../state-utils.js';
 import { isCharacterCard, isSiteCard, isResourceEventCard } from '../types/cards.js';
 import { CardStatus, Skill, SiteType, Alignment, Race, RegionType } from '../types/common.js';
-import { ZERO_EFFECTIVE_STATS } from '../types/state-cards.js';
 import { Phase } from '../types/state-phases.js';
 import { resolveHandSize } from './effects/index.js';
 import { getEffectiveSkills } from './effects/resolver.js';
@@ -38,11 +37,12 @@ import { matchesCondition } from '../effects/condition-matcher.js';
 import { logDetail } from './legal-actions/log.js';
 import { resolveForcedJoinConflicts } from './forced-join.js';
 import { initiateChain, initiateOrPushChain } from './chain-reducer.js';
-import { currentHazardLimit, chargeHazardLimit } from './hazard-limit.js';
+import { currentHazardLimit, chargeHazardLimit, chargeHazardSlot } from './hazard-limit.js';
 import { buildConstraintKind, parseConstraintScope } from './constraint-kind.js';
 import { resolveInstanceId, ownerOf } from '../types/state.js';
 import type { ReducerResult } from './reducer-utils.js';
-import { autoMergeNonHavenCompanies, companiesAwaitingForcedJoinChoice, companyHasRingwraith, cardKeepsBoundSitePermanent, companyMovesUnderDeeps, isNazgulPermanentEvent, cleanupEmptyCompanies, clonePlayers, companyById, companySiteDef, defById, deriveFacedRaces, matchesFollowsAttackKeyedTo, findById, getCardEffects, getOnEventEffects, hasSiteFlag, isDarkhavenSiteDef, isHavenForPlayer, characterHasCannotUntapConstraint, isSelfDiscardMove, matchesDefinition, moveSideboardCard, startDeckExhaust, playerById, playerHasExtraUnderDeepsMH, regionTypeCounts, regionTypesMatch, removeById, siteNeverUntapsForOwner, toCardInstance, updateAttachment, updateCharacter, updatePlayer, wrongActionType, hazardPlayer as hazardPlayerOf, hasCardEffect, findCardEffect } from './reducer-utils.js';
+import { applyCharacterStatusChange } from './character-status.js';
+import { discardEventCard, activeCompany, activeCompanyAt, autoMergeNonHavenCompanies, companiesAwaitingForcedJoinChoice, companyHasRingwraith, cardKeepsBoundSitePermanent, companyMovesUnderDeeps, isNazgulPermanentEvent, cleanupEmptyCompanies, clonePlayers, companyById, companySiteDef, defById, deriveFacedRaces, matchesFollowsAttackKeyedTo, findById, getCardEffects, getOnEventEffects, hasSiteFlag, isDarkhavenSiteDef, isHavenForPlayer, isSelfDiscardMove, matchesDefinition, moveSideboardCard, startDeckExhaust, playerById, playerHasExtraUnderDeepsMH, regionTypeCounts, regionTypesMatch, removeById, siteNeverUntapsForOwner, toCardInstance, updateAttachment, updateCharacter, updatePlayer, wrongActionType, hazardPlayer as hazardPlayerOf, hasCardEffect, findCardEffect, discardCardsInPlayWhere , inPlayEffects } from './reducer-utils.js';
 import { buildCompanyCompositionContext } from './company-composition.js';
 import { handlePlayShortEvent, handlePlayResourceShortEvent, handlePlayPermanentEvent } from './reducer-events.js';
 import { handlePlayCharacter, handleManifestationSwap, handleDiscardToRecruit } from './reducer-organization.js';
@@ -53,7 +53,8 @@ import { resolveAdjacency, isUnderDeepsAdjacent, getUnderDeepsReachable, ringwra
 import { buildInPlayNames } from './recompute-derived.js';
 import { collectRegionNameKeyingGrants, computeCandidateRegionPaths, extraKeyedToFromRegionNameGrants } from './region-keying.js';
 import { resolveCreatureKeyingSiteType, resolveCreatureKeyingSiteInstanceId } from './effective.js';
-import { handleAgentMove, handleAgentMoveBack, handleAgentReturnHome, handleAgentHeal, handleAgentUntap, handleAgentTurnFaceDown, handleAgentKeyCreatures, handleAgentInfluenceAttempt, handleAgentTapAttack, handleAgentTapGrantCreatureKeying, handleTapAgentAtSite, handleAgentTapReturnCharacter, handleAgentTapFactionInfluence, handleAgentTapMultiInfluence, handleAgentInfluenceBoost, handleAgentTapOpponentInfluence, chargeHazardSlot, commitHazardEventPlay } from './mh-agents.js';
+import { handleAgentMove, handleAgentMoveBack, handleAgentReturnHome, handleAgentHeal, handleAgentUntap, handleAgentTurnFaceDown, handleAgentKeyCreatures, handleAgentInfluenceAttempt, handleAgentTapAttack, handleAgentTapGrantCreatureKeying, handleTapAgentAtSite, handleAgentTapReturnCharacter, handleAgentGrantedInfluence, handleAgentInfluenceBoost, commitHazardEventPlay } from './mh-agents.js';
+import { freshEndOfTurnPhaseState, freshSitePhaseState, freshCharacterInPlay } from './state-factories.js';
 
 /**
  * Handle actions during the play-hazards step (CoE step 7).
@@ -100,8 +101,7 @@ export function handlePlayHazards(
       // The active company may have dissolved during this M/H phase (all its
       // characters eliminated). Skip the company-scoped end-of-phase hooks —
       // they dereference the company — and finalize the slot directly.
-      const passActiveIdx = getPlayerIndex(state, state.activePlayer!);
-      if (!state.players[passActiveIdx].companies[newMhState.activeCompanyIndex]) {
+      if (!activeCompanyAt(state, newMhState.activeCompanyIndex).company) {
         logDetail('Play-hazards: active company dissolved during M/H — finalizing its slot');
         return advanceAfterCompanyMH(state, newMhState);
       }
@@ -286,19 +286,19 @@ function handleSideboardWithNazgul(
     return { state, error: 'Play deck must have at least 5 cards to fetch a hazard to it' };
   }
 
-  logDetail(`Rule 5.24: ${player.name} taps and discards Nazgûl "${def?.name ?? (card.definitionId as string)}" to access sideboard (${action.destination})`);
-  const afterDiscard = updatePlayer(state, playerIndex, p => ({
-    ...p,
-    cardsInPlay: p.cardsInPlay.filter(c => c.instanceId !== action.cardInstanceId),
-    discardPile: [...p.discardPile, toCardInstance(card)],
-  }));
+  const targetCompany = activeCompany(state);
+  if (!targetCompany) return { state, error: 'sideboard-with-nazgul: no active company' };
+  const charge = chargeHazardLimit(state, mhState, targetCompany.id, 'sideboard-with-nazgul');
+  if ('error' in charge) return { state, error: charge.error };
+
+  logDetail(`Rule 5.24: ${player.name} taps and discards Nazgûl "${def?.name ?? (card.definitionId as string)}" to access sideboard (${action.destination}) — counts against hazard limit (${charge.phaseState.hazardsPlayedThisCompany}/${charge.limit})`);
+  const afterDiscard = discardEventCard(state, action.cardInstanceId, playerIndex);
 
   return {
     state: {
       ...afterDiscard,
       phaseState: {
-        ...mhState,
-        hazardsPlayedThisCompany: mhState.hazardsPlayedThisCompany + 1,
+        ...charge.phaseState,
         nazgulSideboardDestination: action.destination,
         nazgulSideboardFetched: 0,
       },
@@ -379,17 +379,7 @@ export function handlePlayAgentHazard(
 
   logDetail(`Play agent hazard: "${agentDef.name}" (${agentHandCard.instanceId as string}) — placed face-down, site chosen at reveal (${mhState.hazardsPlayedThisCompany + 1} hazards played)`);
 
-  const agentChar: CharacterInPlay = {
-    instanceId: agentHandCard.instanceId,
-    definitionId: agentHandCard.definitionId,
-    status: CardStatus.Untapped,
-    items: [],
-    allies: [],
-    hazards: [],
-    followers: [],
-    controlledBy: 'general',
-    effectiveStats: ZERO_EFFECTIVE_STATS,
-  };
+  const agentChar = freshCharacterInPlay(agentHandCard);
 
   const agentInPlay: AgentInPlay = {
     id: nextAgentId(hazardPlayer),
@@ -408,16 +398,7 @@ export function handlePlayAgentHazard(
     agents: [...p.agents, agentInPlay],
   }));
 
-  return {
-    state: {
-      ...newState,
-      phaseState: {
-        ...mhState,
-        hazardsPlayedThisCompany: mhState.hazardsPlayedThisCompany + 1,
-        resourcePlayerPassed: false,
-      },
-    },
-  };
+  return { state: { ...newState, phaseState: chargeHazardSlot(mhState, false) } };
 }
 
 /**
@@ -916,25 +897,19 @@ export function handlePlayHazardCard(
       return handleAgentTapReturnCharacter(state, action, mhState, hazardPlayer, hazardIndex, handCard, def, pilferEff);
     }
 
-    // Twisted Tales (dm-96): tap an untapped diplomat agent to make a rule-10.14
-    // influence attempt against an opponent faction playable at the agent's site.
-    const agentFactionInfluenceEff = def.effects?.find(
-      (e): e is AgentTapFactionInfluenceEffect => e.type === 'agent-tap-faction-influence',
-    );
-    if (agentFactionInfluenceEff && action.type === 'play-hazard' && action.agentInstanceId && action.targetFactionInstanceId) {
-      return handleAgentTapFactionInfluence(state, action, mhState, hazardPlayer, hazardIndex, handCard, def, agentFactionInfluenceEff);
-    }
-
-    // Good Sense Revolts (dm-61, mode A): tap an untapped agent (any) to make
-    // a rule-10.14 influence attempt against an ally, faction, or character.
-    const multiInfluenceGrantEff = def.effects?.find(
-      (e): e is AgentTapMultiInfluenceEffect => e.type === 'agent-tap-multi-influence',
+    // Agent-granted rule-10.14 influence attempts: Twisted Tales (dm-96),
+    // Good Sense Revolts (dm-61, mode A), Will not Come Down (dm-101) and Your
+    // Welcome Is Doubtful (dm-104) tap an untapped agent to influence an
+    // opponent's character, ally or faction.
+    const grantedInfluenceEff = def.effects?.find(
+      (e): e is AgentTapFactionInfluenceEffect | AgentTapMultiInfluenceEffect | AgentTapOpponentInfluenceEffect =>
+        e.type === 'agent-tap-faction-influence' || e.type === 'agent-tap-multi-influence' || e.type === 'agent-tap-opponent-influence',
     );
     if (
-      multiInfluenceGrantEff && action.type === 'play-hazard' && action.agentInstanceId
+      grantedInfluenceEff && action.type === 'play-hazard' && action.agentInstanceId
       && (action.targetCharacterId || action.targetAllyId || action.targetFactionInstanceId)
     ) {
-      return handleAgentTapMultiInfluence(state, action, mhState, hazardPlayer, hazardIndex, handCard, def, multiInfluenceGrantEff);
+      return handleAgentGrantedInfluence(state, action, mhState, hazardPlayer, hazardIndex, handCard, def, grantedInfluenceEff);
     }
 
     // Good Sense Revolts (dm-61, mode B): bank a one-shot influence
@@ -944,16 +919,6 @@ export function handlePlayHazardCard(
     );
     if (influenceBoostEff && action.type === 'play-hazard' && action.agentInstanceId) {
       return handleAgentInfluenceBoost(state, action, mhState, hazardPlayer, hazardIndex, handCard, def, influenceBoostEff);
-    }
-
-    // Your Welcome Is Doubtful (dm-104): tap an untapped agent to make a
-    // rule-10.14 influence attempt against an opponent character or ally.
-    const agentOpponentInfluenceEff = def.effects?.find(
-      (e): e is AgentTapOpponentInfluenceEffect => e.type === 'agent-tap-opponent-influence',
-    );
-    if (agentOpponentInfluenceEff && action.type === 'play-hazard' && action.agentInstanceId
-      && (action.targetCharacterId || action.targetAllyId)) {
-      return handleAgentTapOpponentInfluence(state, action, mhState, hazardPlayer, hazardIndex, handCard, def, agentOpponentInfluenceEff);
     }
 
     // Winds of Wrath (td-82): swap the moving company's destination site
@@ -1035,10 +1000,8 @@ export function handlePlayHazardCard(
       const raceChoice = def.effects.find(
         e => e.type === 'creature-race-choice',
       );
-      const activePlayerId = newState.activePlayer;
-      if (raceChoice && activePlayerId) {
-        const activeIndex = getPlayerIndex(newState, activePlayerId);
-        const targetCompany = newState.players[activeIndex].companies[mhState.activeCompanyIndex];
+      if (raceChoice && newState.activePlayer) {
+        const { company: targetCompany } = activeCompanyAt(newState, mhState.activeCompanyIndex);
         if (targetCompany) {
           const constraintName = raceChoice.apply.constraint;
           if (constraintName === 'creature-keying-bypass') {
@@ -1131,12 +1094,7 @@ export function handlePlayHazardCard(
       : mhState.corruptionCardsPlayedPerChar;
     let newState: GameState = {
       ...updatePlayer(state, hazardIndex, p => ({ ...p, hand: newHand })),
-      phaseState: {
-        ...mhState,
-        hazardsPlayedThisCompany: mhState.hazardsPlayedThisCompany + 1,
-        resourcePlayerPassed: false,
-        corruptionCardsPlayedPerChar: updatedCorruptionPerChar,
-      },
+      phaseState: { ...chargeHazardSlot(mhState, false), corruptionCardsPlayedPerChar: updatedCorruptionPerChar },
     };
     const payload: import('../index.js').ChainEntryPayload = {
       type: 'permanent-event',
@@ -1416,8 +1374,7 @@ export function handlePlaceOnGuard(
 
   const hazardIndex = getPlayerIndex(state, action.player);
   const hazardPlayer = state.players[hazardIndex];
-  const activeIdx = getPlayerIndex(state, state.activePlayer!);
-  const targetCompanyId = state.players[activeIdx].companies[mhState.activeCompanyIndex].id;
+  const targetCompanyId = activeCompany(state)!.id;
 
   const handCard = findById(hazardPlayer.hand, action.cardInstanceId);
   if (!handCard) return { state, error: 'Card not found in hand' };
@@ -1445,12 +1402,7 @@ export function handlePlaceOnGuard(
     state: {
       ...state,
       players: newPlayers,
-      phaseState: {
-        ...mhState,
-        hazardsPlayedThisCompany: mhState.hazardsPlayedThisCompany + 1,
-        onGuardPlacedThisCompany: true,
-        resourcePlayerPassed: false,
-      },
+      phaseState: { ...chargeHazardSlot(mhState, false), onGuardPlacedThisCompany: true },
     },
   };
 }
@@ -1544,8 +1496,7 @@ export function handleTapAllyDiscardHazard(
   if (action.player !== state.activePlayer) {
     return { state, error: 'tap-ally-discard-hazard: only the active player may activate this ability' };
   }
-  const activeIndex = getPlayerIndex(state, state.activePlayer);
-  const company = state.players[activeIndex].companies[mhState.activeCompanyIndex];
+  const { playerIndex: activeIndex, company } = activeCompanyAt(state, mhState.activeCompanyIndex);
   if (!company) return { state, error: 'tap-ally-discard-hazard: active company not found' };
 
   // Tap the ally (must be an untapped ally in the active company).
@@ -1663,22 +1614,16 @@ export function findForcingEnvironment(
     return null;
   }
 
-  for (const player of state.players) {
-    for (const card of player.cardsInPlay) {
-      const def = defById(state, card.definitionId);
-      for (const eff of getCardEffects(def)) {
-        if (eff.type !== 'force-return-to-origin') continue;
-        if (eff.rangerException && companyHasRanger) {
-          logDetail(`Rule 5.31: "${def?.name ?? card.definitionId as string}" exempts company ${company.id as string} — contains a ranger`);
-          continue;
-        }
-        if (eff.condition && !matchesCondition(eff.condition, context as unknown as Record<string, unknown>)) {
-          continue;
-        }
-        logDetail(`Rule 5.31: "${def?.name ?? card.definitionId as string}" forces company ${company.id as string} to return to origin (site path: ${path.join(',') || 'none'})`);
-        return card;
-      }
+  for (const { card, def, effect: eff } of inPlayEffects(state, 'force-return-to-origin')) {
+    if (eff.rangerException && companyHasRanger) {
+      logDetail(`Rule 5.31: "${def.name}" exempts company ${company.id as string} — contains a ranger`);
+      continue;
     }
+    if (eff.condition && !matchesCondition(eff.condition, context as unknown as Record<string, unknown>)) {
+      continue;
+    }
+    logDetail(`Rule 5.31: "${def.name}" forces company ${company.id as string} to return to origin (site path: ${path.join(',') || 'none'})`);
+    return card;
   }
   return null;
 }
@@ -1717,8 +1662,7 @@ export function handleAgentDiscardReturnToOrigin(
   const hasEffect = hasCardEffect(agentDef, 'agent-discard-return-to-origin');
   if (!hasEffect) return { state, error: 'Agent does not have agent-discard-return-to-origin effect' };
 
-  const resourceIndex = getPlayerIndex(state, state.activePlayer!);
-  const company = state.players[resourceIndex].companies[mhState.activeCompanyIndex];
+  const company = activeCompany(state);
   if (!company) return { state, error: 'No active company' };
   if (!company.destinationSite) return { state, error: 'Company is not moving to a new site' };
   if (mhState.returnedToOrigin) return { state, error: 'Company was already returned to its site of origin' };
@@ -1783,7 +1727,7 @@ export function endCompanyMH(state: GameState, mhState: MovementHazardPhaseState
   // base move completes. We compute the post-move state first, then run
   // the event hook on the resulting state so the destination is the
   // company's *current* site.
-  let companyArrivedAt: { companyId: typeof company.id; siteInstanceId: typeof company.destinationSite extends null ? never : NonNullable<typeof company.destinationSite>['instanceId'] } | null = null;
+  let companyArrivedAt: { companyId: typeof company.id; siteInstanceId: typeof company.destinationSite extends null ? never : NonNullable<typeof company.destinationSite>['instanceId']; originDefinitionId: import('../index.js').CardDefinitionId | undefined } | null = null;
 
   if (company.destinationSite && !mhStateLocal.returnedToOrigin) {
     const originSite = company.currentSite;
@@ -1969,6 +1913,7 @@ export function endCompanyMH(state: GameState, mhState: MovementHazardPhaseState
     companyArrivedAt = {
       companyId: company.id,
       siteInstanceId: company.destinationSite.instanceId as never,
+      originDefinitionId: originSite?.definitionId,
     };
   } else if (mhStateLocal.returnedToOrigin) {
     const updatedCompanies = [...resourcePlayer.companies];
@@ -2213,6 +2158,7 @@ export function endCompanyMH(state: GameState, mhState: MovementHazardPhaseState
       updatedState,
       companyArrivedAt.companyId,
       companyArrivedAt.siteInstanceId,
+      companyArrivedAt.originDefinitionId,
     );
   }
 
@@ -2278,9 +2224,11 @@ export function endCompanyMH(state: GameState, mhState: MovementHazardPhaseState
  * the constraint's `requiresDestinationSiteType` (Havens resolved through
  * {@link isHavenForPlayer}). On a match every tapped or wounded character
  * becomes untapped and the constraint is consumed; otherwise it stays inert
- * until swept at end of turn. A `bearer-cannot-untap` lock (Reforging tw-314
- * etc.) still binds — such a character stays tapped, and a wounded one heals
- * only as far as tapped.
+ * until swept at end of turn. Each character goes through
+ * {@link applyCharacterStatusChange}, so untap locks still bind: a
+ * `bearer-cannot-untap` lock (Reforging tw-314 etc.) or a one-shot
+ * `skip-next-untap` (Fireworks dm-130) keeps the character tapped, and a
+ * wounded one heals only as far as tapped.
  */
 export function fireEndOfMHHealAndUntap(
   state: GameState,
@@ -2312,17 +2260,10 @@ export function fireEndOfMHHealAndUntap(
       continue;
     }
     logDetail(`end-of-mh-heal-and-untap: company ${company.id as string} moved to ${siteDef.name} — healing and untapping its characters`);
-    result = updatePlayer(result, activeIndex, p => {
-      const characters = { ...p.characters };
-      for (const charId of company.characters) {
-        const ch = characters[charId];
-        if (!ch || ch.status === CardStatus.Untapped) continue;
-        const locked = characterHasCannotUntapConstraint(result, charId);
-        const next = locked ? CardStatus.Tapped : CardStatus.Untapped;
-        if (next !== ch.status) characters[charId] = { ...ch, status: next };
-      }
-      return { ...p, characters };
-    });
+    for (const charId of company.characters) {
+      if (result.players[activeIndex].characters[charId]?.status === CardStatus.Untapped) continue;
+      result = applyCharacterStatusChange(result, charId, CardStatus.Untapped, { label: 'end-of-mh-heal-and-untap', heal: true });
+    }
     result = removeConstraint(result, c.id);
   }
   return result;
@@ -2477,6 +2418,7 @@ export function fireCompanyArrivesAtSite(
   state: GameState,
   arrivingCompanyId: import('../index.js').CompanyId,
   siteInstanceId: import('../index.js').CardInstanceId,
+  originDefinitionId?: import('../index.js').CardDefinitionId,
 ): GameState {
   // Resolve the destination site's definition ID so we can match it
   // against any `attachedToSite` bindings on cards in play.
@@ -2498,7 +2440,7 @@ export function fireCompanyArrivesAtSite(
 
         const scope = parseConstraintScope(scopeName, arrivingCompanyId);
         if (!scope) continue;
-        const kind = buildConstraintKind(state, effect, constraintKind);
+        const kind = buildConstraintKind(state, effect.apply, constraintKind);
         if (!kind) continue;
         logDetail(`company-arrives-at-site: "${def?.name}" fires → adding constraint ${constraintKind} on company ${arrivingCompanyId as string}`);
         newState = addConstraint(newState, {
@@ -2512,10 +2454,42 @@ export function fireCompanyArrivesAtSite(
     }
   }
 
+  // Unattached in-play cards that discard themselves when a company reaches a
+  // site — The Reach of Ulmo (dm-82): "Discard … when an Under-deeps site is
+  // reached from another Under-deeps site". The `when` is matched against the
+  // arrival: `site` (the site reached) and `origin` (the site moved from).
+  newState = fireArrivalSelfDiscards(newState, arrivalSiteDefId, originDefinitionId);
+
   // Scan allies in the arriving company for self-discard move on-event effects.
   newState = fireAllyArrivalEffects(newState, arrivingCompanyId, siteInstanceId);
 
   return newState;
+}
+
+/**
+ * Discard every unattached in-play card carrying an `on-event:
+ * company-arrives-at-site` self-discard `move` whose `when` matches the
+ * arrival. Context: `site` / `origin` → `{ name, siteType, keywords }` of the
+ * site reached and the site moved from. Used by The Reach of Ulmo (dm-82),
+ * gated `{ origin.keywords $includes under-deeps, site.keywords $includes
+ * under-deeps }`.
+ */
+function fireArrivalSelfDiscards(
+  state: GameState,
+  arrivalSiteDefId: import('../index.js').CardDefinitionId | undefined,
+  originDefinitionId: import('../index.js').CardDefinitionId | undefined,
+): GameState {
+  const siteCtx = (defId: import('../index.js').CardDefinitionId | undefined): Record<string, unknown> => {
+    const d = defId ? defById(state, defId) : undefined;
+    return d && isSiteCard(d) ? { name: d.name, siteType: d.siteType, keywords: d.keywords ?? [] } : { keywords: [] };
+  };
+  const context: Record<string, unknown> = { site: siteCtx(arrivalSiteDefId), origin: siteCtx(originDefinitionId) };
+  return discardCardsInPlayWhere(
+    state,
+    card => !card.attachedToSite && getOnEventEffects(defById(state, card.definitionId), 'company-arrives-at-site')
+      .some(e => isSelfDiscardMove(e.apply) && (!e.when || matchesCondition(e.when, context))),
+    card => logDetail(`company-arrives-at-site: "${defById(state, card.definitionId)?.name ?? (card.definitionId as string)}" discards itself`),
+  ).state;
 }
 
 /**
@@ -2697,58 +2671,53 @@ function extraMHPhaseConstraint(
   return null;
 }
 
-/**
- * Find an untapped ally in `company`'s roster carrying an
- * `ally-tap-extra-mh-phase` effect (Shadowfax tw-326) whose company-composition
- * condition currently holds, or null.
- *
- * The ally attaches to one of the company's characters (`CharacterInPlay.allies`,
- * not a company-level list), but the condition is evaluated over the whole
- * company's roster the same way `discard-self-when-company` does
- * ({@link buildCompanyCompositionContext}) — the bearer does not have to be the
- * "one character" the effect counts.
- */
-function findAllyTapExtraMHPhase(
-  state: GameState,
-  player: PlayerState,
-  company: Company,
-): { readonly allyInstanceId: CardInstanceId; readonly allyName: string } | null {
-  for (const charId of company.characters) {
-    const char = player.characters[charId];
-    if (!char) continue;
-    for (const ally of char.allies) {
-      if (ally.status !== CardStatus.Untapped) continue;
-      const def = defById(state, ally.definitionId);
-      const effect = def && findCardEffect(def, 'ally-tap-extra-mh-phase');
-      if (!effect) continue;
-      const ctx = buildCompanyCompositionContext(state, player, company, effect.counts ?? []);
-      if (!matchesCondition(effect.condition, ctx)) continue;
-      return { allyInstanceId: ally.instanceId, allyName: def && 'name' in def ? (def as { name: string }).name : (ally.definitionId as string) };
-    }
-  }
-  return null;
+/** One untapped in-play card able to pay a `tap-self-extra-mh-phase` effect. */
+export interface TapSelfExtraMHPhaseSourceMatch {
+  /** The ally or character to tap. */
+  readonly instanceId: CardInstanceId;
+  /** Display name of that card, for logs. */
+  readonly name: string;
+  /** The carried effect. */
+  readonly effect: TapSelfExtraMHPhaseEffect;
 }
 
 /**
- * Find an untapped character in `company`'s roster carrying a
- * `character-tap-extra-mh-phase` effect (Carambor le-5), or null. Unlike
- * {@link findAllyTapExtraMHPhase}, there is no company-composition condition
- * to evaluate — the bearer's own untapped status is the only gate.
+ * Find every untapped card of kind `source` in `company`'s roster carrying a
+ * `tap-self-extra-mh-phase` effect for that source whose company-composition
+ * `condition` (if any) currently holds, in roster order: the allies attached
+ * to the company's characters (Shadowfax tw-326) or the characters themselves
+ * (Carambor le-5).
+ *
+ * The condition is evaluated over the whole company's roster the same way
+ * `discard-self-when-company` does ({@link buildCompanyCompositionContext}) —
+ * an ally's bearer does not have to be the "one character" the effect counts.
+ *
+ * Shared by the step-entry checks in `endCompanyMH`/`advanceAfterCompanyMH`,
+ * the `ally-tap-mh-offer`/`character-tap-mh-offer` legal-action generator
+ * (one action per source) and {@link tapSelfExtraMHOfferHandler} (which
+ * resolves the source the action names), so the offered and the accepted
+ * sources can never drift apart.
  */
-function findCharacterTapExtraMHPhase(
+export function findTapSelfExtraMHPhaseSources(
   state: GameState,
   player: PlayerState,
   company: Company,
-): { readonly characterInstanceId: CardInstanceId; readonly characterName: string; readonly effect: CharacterTapExtraMHPhaseEffect } | null {
+  source: TapSelfExtraMHPhaseSource,
+): readonly TapSelfExtraMHPhaseSourceMatch[] {
+  const sources: TapSelfExtraMHPhaseSourceMatch[] = [];
   for (const charId of company.characters) {
     const char = player.characters[charId];
-    if (!char || char.status !== CardStatus.Untapped) continue;
-    const def = defById(state, char.definitionId);
-    const effect = def && findCardEffect(def, 'character-tap-extra-mh-phase');
-    if (!effect) continue;
-    return { characterInstanceId: char.instanceId, characterName: def && 'name' in def ? (def as { name: string }).name : (char.definitionId as string), effect };
+    if (!char) continue;
+    for (const card of source === 'ally' ? char.allies : [char]) {
+      if (card.status !== CardStatus.Untapped) continue;
+      const def = defById(state, card.definitionId);
+      const effect = def && findCardEffect(def, 'tap-self-extra-mh-phase');
+      if (!effect || effect.source !== source) continue;
+      if (effect.condition && !matchesCondition(effect.condition, buildCompanyCompositionContext(state, player, company, effect.counts ?? []))) continue;
+      sources.push({ instanceId: card.instanceId, name: def && 'name' in def ? (def as { name: string }).name : (card.definitionId as string), effect });
+    }
   }
-  return null;
+  return sources;
 }
 
 /**
@@ -2783,8 +2752,8 @@ function characterTapOfferReachable(state: GameState, mhState: MovementHazardPha
   if (!company) return false;
   if (company.leftBehindExtraPhasePending || company.forcedSoloExtraPhasePending || company.extraMHPhasePending) return false;
   if (extraMHPhaseConstraint(state, company)) return false;
-  if (findAllyTapExtraMHPhase(state, player, company)) return false;
-  return findCharacterTapExtraMHPhase(state, player, company) !== null;
+  if (findTapSelfExtraMHPhaseSources(state, player, company, 'ally').length > 0) return false;
+  return findTapSelfExtraMHPhaseSources(state, player, company, 'character').length > 0;
 }
 
 function dropPendingSitePhaseConstraints(state: GameState, companyId: CompanyId): GameState {
@@ -2792,8 +2761,7 @@ function dropPendingSitePhaseConstraints(state: GameState, companyId: CompanyId)
 }
 
 export function advanceAfterCompanyMH(state: GameState, mhState: MovementHazardPhaseState): ReducerResult {
-  const activeIndex = getPlayerIndex(state, state.activePlayer!);
-  const currentCompany = state.players[activeIndex].companies[mhState.activeCompanyIndex];
+  const { playerIndex: activeIndex, company: currentCompany } = activeCompanyAt(state, mhState.activeCompanyIndex);
 
   // The active company may no longer exist — e.g. every character was
   // eliminated during this M/H phase and the empty company was cleaned up.
@@ -2873,12 +2841,13 @@ export function advanceAfterCompanyMH(state: GameState, mhState: MovementHazardP
     };
   }
 
-  // ally-tap-extra-mh-phase (Shadowfax tw-326): offer, don't force — the active
-  // player may tap the qualifying untapped ally to send the company through the
-  // shared extra-move offer step, or decline and finalize normally.
-  const allyTapMatch = findAllyTapExtraMHPhase(state, state.players[activeIndex], currentCompany);
+  // tap-self-extra-mh-phase, source "ally" (Shadowfax tw-326): offer, don't
+  // force — the active player may tap the qualifying untapped ally to send the
+  // company through the shared extra-move offer step, or decline and finalize
+  // normally.
+  const allyTapMatch = findTapSelfExtraMHPhaseSources(state, state.players[activeIndex], currentCompany, 'ally')[0];
   if (allyTapMatch) {
-    logDetail(`Ally-tap extra M/H phase: ${allyTapMatch.allyName} is untapped and company ${currentCompany.id as string}'s composition qualifies → ally-tap-mh-offer`);
+    logDetail(`Ally-tap extra M/H phase: ${allyTapMatch.name} is untapped and company ${currentCompany.id as string}'s composition qualifies → ally-tap-mh-offer`);
     return {
       state: {
         ...state,
@@ -2887,7 +2856,7 @@ export function advanceAfterCompanyMH(state: GameState, mhState: MovementHazardP
     };
   }
 
-  // character-tap-extra-mh-phase (Carambor le-5): offer, don't force — the
+  // tap-self-extra-mh-phase, source "character" (Carambor le-5): offer, don't force — the
   // active player may tap the qualifying untapped bearer character to send
   // the company through the shared extra-move offer step, or decline and
   // finalize normally.
@@ -2908,9 +2877,9 @@ export function advanceAfterCompanyMH(state: GameState, mhState: MovementHazardP
     logDetail(`Character-tap extra M/H phase: declined before the hand reset — not offering again`);
     mhState = { ...mhState, characterTapExtraMH: undefined };
   }
-  const characterTapMatch = characterTapDeclined ? null : findCharacterTapExtraMHPhase(state, state.players[activeIndex], currentCompany);
+  const characterTapMatch = characterTapDeclined ? undefined : findTapSelfExtraMHPhaseSources(state, state.players[activeIndex], currentCompany, 'character')[0];
   if (characterTapMatch) {
-    logDetail(`Character-tap extra M/H phase: ${characterTapMatch.characterName} is untapped in company ${currentCompany.id as string} → character-tap-mh-offer`);
+    logDetail(`Character-tap extra M/H phase: ${characterTapMatch.name} is untapped in company ${currentCompany.id as string} → character-tap-mh-offer`);
     return {
       state: {
         ...state,
@@ -3083,10 +3052,9 @@ function returnCardFromDiscardToHand(state: GameState, cardInstanceId: CardInsta
  * phase once every company is handled.
  */
 export function finalizeCompanyMH(state: GameState, mhState: MovementHazardPhaseState): ReducerResult {
-  const activeIndex = getPlayerIndex(state, state.activePlayer!);
   // The company may have dissolved during its own M/H phase (all characters
   // eliminated); finish the slot without the company-scoped bookkeeping.
-  const currentCompany = state.players[activeIndex].companies[mhState.activeCompanyIndex] as (typeof state.players)[number]['companies'][number] | undefined;
+  const { playerIndex: activeIndex, company: currentCompany } = activeCompanyAt(state, mhState.activeCompanyIndex);
   const updatedHandled = currentCompany ? [...mhState.handledCompanyIds, currentCompany.id] : mhState.handledCompanyIds;
 
   // Fell Beast (tw-33): "A Nazgûl must be played as the first declared action
@@ -3165,23 +3133,7 @@ export function finalizeCompanyMH(state: GameState, mhState: MovementHazardPhase
           arrivedFrom: awaitingJoinChoice.has(c.id as string) ? c.arrivedFrom : undefined,
         })),
       })),
-      phaseState: {
-        phase: Phase.Site,
-        step: 'select-company',
-        activeCompanyIndex: 0,
-        handledCompanyIds: [],
-        automaticAttacksResolved: 0,
-        siteEntered: false,
-        resourcePlayed: false,
-        minorItemAvailable: false,
-        hoardBountyAvailable: false,
-        thoroughSearchAvailable: false,
-        declaredAgentAttack: null,
-        awaitingOnGuardReveal: false,
-        pendingResourceAction: null,
-        opponentInteractionThisTurn: null,
-        pendingOpponentInfluence: null,
-      },
+      phaseState: freshSitePhaseState(),
     });
 
     // Rule 6.17: if the resource player has no companies, skip the site phase entirely
@@ -3190,7 +3142,7 @@ export function finalizeCompanyMH(state: GameState, mhState: MovementHazardPhase
       return {
         state: {
           ...cleanedState,
-          phaseState: { phase: Phase.EndOfTurn, step: 'discard' as const, discardDone: [false, false] as const, resetHandDone: [false, false] as const },
+          phaseState: freshEndOfTurnPhaseState(),
         },
       };
     }
@@ -3536,127 +3488,80 @@ export function handleExtraMHMoveOffer(
   };
 }
 
+/** Step, action type and log label of each `tap-self-extra-mh-phase` source kind. */
+const TAP_SELF_EXTRA_MH_KINDS = {
+  ally: { step: 'ally-tap-mh-offer', actionType: 'ally-tap-extra-mh-phase', label: 'Ally-tap' },
+  character: { step: 'character-tap-mh-offer', actionType: 'character-tap-extra-mh-phase', label: 'Character-tap' },
+} as const;
+
 /**
- * Handle the `ally-tap-mh-offer` step (`ally-tap-extra-mh-phase` — Shadowfax
- * tw-326): the active player either finishes the company (`pass` → finalize)
- * or taps the qualifying ally (`ally-tap-extra-mh-phase`) to advance to the
- * shared `extra-mh-move-offer` step, where the destination for the additional
+ * Build the handler for the `ally-tap-mh-offer` (Shadowfax tw-326) or
+ * `character-tap-mh-offer` (Carambor le-5) step of a `tap-self-extra-mh-phase`
+ * effect: the active player either finishes the company (`pass` → finalize)
+ * or taps the qualifying ally/character (`ally-tap-extra-mh-phase` /
+ * `character-tap-extra-mh-phase`) to advance to the shared
+ * `extra-mh-move-offer` step, where the destination for the additional
  * movement/hazard phase is chosen exactly as for `grant-extra-mh-phase`
- * resources (Forced March et al.) — the tap is the only thing this step adds.
- */
-export function handleAllyTapExtraMHOffer(
-  state: GameState,
-  action: GameAction,
-  mhState: MovementHazardPhaseState,
-): ReducerResult {
-  if (action.type === 'pass') {
-    logDetail(`Ally-tap extra M/H phase: active player declined — finalizing company`);
-    return finalizeCompanyMH(state, mhState);
-  }
-
-  if (action.type !== 'ally-tap-extra-mh-phase') {
-    return wrongActionType(state, action, 'ally-tap-extra-mh-phase', 'ally-tap-mh-offer step');
-  }
-
-  const activeIndex = getPlayerIndex(state, state.activePlayer!);
-  const player = state.players[activeIndex];
-  const companyIdx = player.companies.findIndex(c => c.id === action.companyId);
-  if (companyIdx !== mhState.activeCompanyIndex) {
-    return { state, error: 'Ally-tap extra M/H phase must target the company that just finished its M/H phase' };
-  }
-  const company = player.companies[companyIdx];
-  const match = findAllyTapExtraMHPhase(state, player, company);
-  if (!match || match.allyInstanceId !== action.allyInstanceId) {
-    return { state, error: 'Chosen ally is not a legal ally-tap-extra-mh-phase source' };
-  }
-
-  const updated = updateAttachment(player, 'allies', action.allyInstanceId, a => ({ ...a, status: CardStatus.Tapped }));
-  if (!updated) return { state, error: 'Ally to tap not found' };
-
-  logDetail(`Ally-tap extra M/H phase: tapping ${match.allyName} — company ${action.companyId as string} may move to an additional site → extra-mh-move-offer`);
-
-  return {
-    state: {
-      ...updatePlayer(state, activeIndex, () => updated.player),
-      phaseState: { ...mhState, step: 'extra-mh-move-offer' as const },
-    },
-  };
-}
-
-/**
- * Handle the `character-tap-mh-offer` step (`character-tap-extra-mh-phase` —
- * Carambor le-5): the active player either finishes the company (`pass` →
- * finalize) or taps the qualifying bearer character
- * (`character-tap-extra-mh-phase`) to advance to the shared
- * `extra-mh-move-offer` step. When the bearer's effect declares
- * `requiresDestinationSitePathIncludes`, that restriction is threaded onto
+ * resources (Forced March et al.). The effect's
+ * `requiresDestinationSitePathIncludes`, if any, is threaded onto
  * `extraMHMoveRequiresSitePathIncludes` so the destination offer (and its
  * resolution) only considers matching sites.
  *
- * When the offer was made before the end-of-phase hand reset
+ * When a character offer was made before the end-of-phase hand reset
  * (`characterTapExtraMH === 'pre-reset'`), either choice continues into the
  * `reset-hand` step and the remembered choice is acted on once it completes.
  */
-export function handleCharacterTapExtraMHOffer(
-  state: GameState,
-  action: GameAction,
-  mhState: MovementHazardPhaseState,
-): ReducerResult {
-  const preReset = mhState.characterTapExtraMH === 'pre-reset';
+export function tapSelfExtraMHOfferHandler(source: TapSelfExtraMHPhaseSource) {
+  const { step, actionType, label } = TAP_SELF_EXTRA_MH_KINDS[source];
+  return (state: GameState, action: GameAction, mhState: MovementHazardPhaseState): ReducerResult => {
+    const preReset = source === 'character' && mhState.characterTapExtraMH === 'pre-reset';
 
-  if (action.type === 'pass') {
-    if (preReset) {
-      logDetail(`Character-tap extra M/H phase: active player declined before the hand reset → reset-hand`);
-      return { state: { ...state, phaseState: { ...mhState, step: 'reset-hand' as const, characterTapExtraMH: 'declined' as const } } };
+    if (action.type === 'pass') {
+      if (preReset) {
+        logDetail(`${label} extra M/H phase: active player declined before the hand reset → reset-hand`);
+        return { state: { ...state, phaseState: { ...mhState, step: 'reset-hand' as const, characterTapExtraMH: 'declined' as const } } };
+      }
+      logDetail(`${label} extra M/H phase: active player declined — finalizing company`);
+      return finalizeCompanyMH(state, mhState);
     }
-    logDetail(`Character-tap extra M/H phase: active player declined — finalizing company`);
-    return finalizeCompanyMH(state, mhState);
-  }
 
-  if (action.type !== 'character-tap-extra-mh-phase') {
-    return wrongActionType(state, action, 'character-tap-extra-mh-phase', 'character-tap-mh-offer step');
-  }
+    if (action.type !== actionType || (action.type !== 'ally-tap-extra-mh-phase' && action.type !== 'character-tap-extra-mh-phase')) {
+      return wrongActionType(state, action, actionType, `${step} step`);
+    }
+    const instanceId = action.type === 'ally-tap-extra-mh-phase' ? action.allyInstanceId : action.characterInstanceId;
 
-  const activeIndex = getPlayerIndex(state, state.activePlayer!);
-  const player = state.players[activeIndex];
-  const companyIdx = player.companies.findIndex(c => c.id === action.companyId);
-  if (companyIdx !== mhState.activeCompanyIndex) {
-    return { state, error: 'Character-tap extra M/H phase must target the company that just finished its M/H phase' };
-  }
-  const company = player.companies[companyIdx];
-  const match = findCharacterTapExtraMHPhase(state, player, company);
-  if (!match || match.characterInstanceId !== action.characterInstanceId) {
-    return { state, error: 'Chosen character is not a legal character-tap-extra-mh-phase source' };
-  }
+    const activeIndex = getPlayerIndex(state, state.activePlayer!);
+    const player = state.players[activeIndex];
+    const companyIdx = player.companies.findIndex(c => c.id === action.companyId);
+    if (companyIdx !== mhState.activeCompanyIndex) {
+      return { state, error: `${label} extra M/H phase must target the company that just finished its M/H phase` };
+    }
+    const company = player.companies[companyIdx];
+    const match = findTapSelfExtraMHPhaseSources(state, player, company, source).find(m => m.instanceId === instanceId);
+    if (!match) {
+      return { state, error: `Chosen ${source} is not a legal ${actionType} source` };
+    }
 
-  const updatedPlayer = updateCharacter(player, match.characterInstanceId, c => ({ ...c, status: CardStatus.Tapped }));
+    const updatedPlayer = source === 'ally'
+      ? updateAttachment(player, 'allies', instanceId, a => ({ ...a, status: CardStatus.Tapped }))?.player
+      : updateCharacter(player, instanceId, c => ({ ...c, status: CardStatus.Tapped }));
+    if (!updatedPlayer) return { state, error: 'Ally to tap not found' };
 
-  if (preReset) {
-    logDetail(`Character-tap extra M/H phase: tapping ${match.characterName} before the hand reset → reset-hand, then extra-mh-move-offer`);
+    logDetail(preReset
+      ? `${label} extra M/H phase: tapping ${match.name} before the hand reset → reset-hand, then extra-mh-move-offer`
+      : `${label} extra M/H phase: tapping ${match.name} — company ${action.companyId as string} may move to an additional site → extra-mh-move-offer`);
+
     return {
       state: {
         ...updatePlayer(state, activeIndex, () => updatedPlayer),
         phaseState: {
           ...mhState,
-          step: 'reset-hand' as const,
-          characterTapExtraMH: 'tapped' as const,
+          step: preReset ? 'reset-hand' as const : 'extra-mh-move-offer' as const,
+          ...(preReset ? { characterTapExtraMH: 'tapped' as const } : {}),
           extraMHMoveRequiresSitePathIncludes: match.effect.requiresDestinationSitePathIncludes,
         },
       },
     };
-  }
-
-  logDetail(`Character-tap extra M/H phase: tapping ${match.characterName} — company ${action.companyId as string} may move to an additional site → extra-mh-move-offer`);
-
-  return {
-    state: {
-      ...updatePlayer(state, activeIndex, () => updatedPlayer),
-      phaseState: {
-        ...mhState,
-        step: 'extra-mh-move-offer' as const,
-        extraMHMoveRequiresSitePathIncludes: match.effect.requiresDestinationSitePathIncludes,
-      },
-    },
   };
 }
 
@@ -3968,10 +3873,8 @@ function resolveAltPermanentEventPlay(
   if (card.status === CardStatus.Tapped) return { error: `${actionName}: card is already tapped` };
   const def = defById(state, card.definitionId);
   const altEvent = findCardEffect(def, 'creature-alt-event');
-  const resourceIndex = getPlayerIndex(state, state.activePlayer!);
-  const activeCompany = state.players[resourceIndex].companies[mhState.activeCompanyIndex];
   const bypassesLimit = !!def && 'effects' in def && hasPlayFlag(def, 'no-hazard-limit');
-  return { hazardIndex, hazardPlayer, card, def, altEvent, activeCompany, bypassesLimit };
+  return { hazardIndex, hazardPlayer, card, def, altEvent, activeCompany: activeCompany(state), bypassesLimit };
 }
 
 /**
@@ -4089,14 +3992,14 @@ function handleReturnAltPermanentEvent(
     return { state, error: 'return-alt-permanent-event: this permanent-event has no return-to-hand option' };
   }
 
-  let newHazardCount = mhState.hazardsPlayedThisCompany;
+  let phaseState = chargeHazardSlot(mhState, true);
   if (activeCompany && !bypassesLimit) {
     const charge = chargeHazardLimit(state, mhState, activeCompany.id, 'return-alt-permanent-event');
     if ('error' in charge) return { state, error: charge.error };
-    newHazardCount = charge.newHazardCount;
+    phaseState = charge.phaseState;
   }
 
-  logDetail(`Creature-permanent-event "${def?.name ?? card.definitionId}" returned to hand during opponent M/H (${newHazardCount})`);
+  logDetail(`Creature-permanent-event "${def?.name ?? card.definitionId}" returned to hand during opponent M/H (${phaseState.hazardsPlayedThisCompany})`);
 
   const cardInstance = toCardInstance(card);
   const newState: GameState = {
@@ -4105,7 +4008,7 @@ function handleReturnAltPermanentEvent(
       cardsInPlay: p.cardsInPlay.filter(c => c.instanceId !== action.cardInstanceId),
       hand: [...p.hand, cardInstance],
     })),
-    phaseState: { ...mhState, hazardsPlayedThisCompany: newHazardCount, resourcePlayerPassed: false },
+    phaseState,
   };
   return { state: newState };
 }
@@ -4161,6 +4064,64 @@ function handleAttackFromAltPermanentEvent(
 }
 
 /**
+ * Shared front half of the in-play hazard-limit abilities (Power Built by
+ * Waiting as-34, Daelomin at Home td-11): locate the acting player's in-play
+ * card, check it is in `requiredStatus` (when given), and read the effect of
+ * `effectType` that grants the ability. Errors are prefixed with the
+ * action's type.
+ */
+function hazardLimitAbilityCard<K extends 'hazard-limit-swap' | 'discard-for-hazard-limit'>(
+  state: GameState,
+  action: TapHazardCardForLimitAction | PayHazardLimitToUntapCardAction | DiscardCardForHazardLimitAction,
+  effectType: K,
+  requiredStatus?: CardStatus,
+): { error: string } | {
+  playerIndex: number;
+  card: GameState['players'][number]['cardsInPlay'][number];
+  effect: Extract<CardEffect, { readonly type: K }>;
+  defName: string;
+} {
+  const playerIndex = getPlayerIndex(state, action.player);
+  const card = state.players[playerIndex].cardsInPlay.find(c => c.instanceId === action.cardInstanceId);
+  if (!card) return { error: `${action.type}: card ${action.cardInstanceId as string} not found in cardsInPlay` };
+  if (requiredStatus !== undefined && card.status !== requiredStatus) {
+    return { error: `${action.type}: card ${action.cardInstanceId as string} is ${card.status}, expected ${requiredStatus}` };
+  }
+  const def = defById(state, card.definitionId);
+  const effect = findCardEffect(def, effectType);
+  if (!effect) return { error: `${action.type}: no ${effectType} effect on ${card.definitionId as string}` };
+  return { playerIndex, card, effect, defName: def?.name ?? card.definitionId as string };
+}
+
+/** Set the status of one of `playerIndex`'s in-play cards. */
+function setInPlayCardStatus(state: GameState, playerIndex: number, instanceId: CardInstanceId, status: CardStatus): GameState {
+  return updatePlayer(state, playerIndex, p => ({
+    ...p,
+    cardsInPlay: p.cardsInPlay.map(c => c.instanceId === instanceId ? { ...c, status } : c),
+  }));
+}
+
+/**
+ * Raise the hazard limit against `companyId` by `value` for the rest of its
+ * current M/H phase, as a `hazard-limit-modifier` constraint sourced from the
+ * in-play card that paid for it.
+ */
+function addHazardLimitBoost(
+  state: GameState,
+  card: { readonly instanceId: CardInstanceId; readonly definitionId: CardDefinitionId },
+  companyId: CompanyId,
+  value: number,
+): GameState {
+  return addConstraint(state, {
+    source: card.instanceId,
+    sourceDefinitionId: card.definitionId,
+    target: { kind: 'company', companyId },
+    kind: { type: 'hazard-limit-modifier', value },
+    scope: { kind: 'company-mh-phase', companyId },
+  });
+}
+
+/**
  * Handle tap-hazard-card-for-limit: hazard player taps a cardsInPlay permanent
  * event (e.g. Power Built by Waiting) to increase the hazard limit against the
  * current target company by the card's HazardLimitSwapEffect.tapValue.
@@ -4172,39 +4133,12 @@ export function handleTapHazardCardForLimit(
   action: TapHazardCardForLimitAction,
   _mhState: MovementHazardPhaseState,
 ): ReducerResult {
-  const playerIndex = getPlayerIndex(state, action.player);
-  const player = state.players[playerIndex];
-
-  // Find the card in cardsInPlay
-  const cardIdx = player.cardsInPlay.findIndex(c => c.instanceId === action.cardInstanceId);
-  if (cardIdx < 0) return { state, error: `tap-hazard-card-for-limit: card ${action.cardInstanceId as string} not found in cardsInPlay` };
-
-  const card = player.cardsInPlay[cardIdx];
-  if (card.status !== CardStatus.Untapped) return { state, error: `tap-hazard-card-for-limit: card ${action.cardInstanceId as string} is already tapped` };
-
-  const def = defById(state, card.definitionId);
-  const effect = findCardEffect(def, 'hazard-limit-swap');
-  if (!effect) return { state, error: `tap-hazard-card-for-limit: no hazard-limit-swap effect on ${card.definitionId as string}` };
-
-  const defName = def?.name ?? card.definitionId as string;
+  const found = hazardLimitAbilityCard(state, action, 'hazard-limit-swap', CardStatus.Untapped);
+  if ('error' in found) return { state, error: found.error };
+  const { playerIndex, card, effect, defName } = found;
   logDetail(`Tap hazard card for limit: "${defName}" taps → +${effect.tapValue} hazard limit against company ${action.targetCompanyId as string}`);
-
-  // Tap the card
-  const newCardsInPlay = player.cardsInPlay.map((c, i) =>
-    i === cardIdx ? { ...c, status: CardStatus.Tapped } : c,
-  );
-  const stateAfterTap = updatePlayer(state, playerIndex, p => ({ ...p, cardsInPlay: newCardsInPlay }));
-
-  // Add hazard-limit-modifier constraint on the target company
-  const stateWithConstraint = addConstraint(stateAfterTap, {
-    source: action.cardInstanceId,
-    sourceDefinitionId: card.definitionId,
-    target: { kind: 'company', companyId: action.targetCompanyId },
-    kind: { type: 'hazard-limit-modifier', value: effect.tapValue },
-    scope: { kind: 'company-mh-phase', companyId: action.targetCompanyId },
-  });
-
-  return { state: stateWithConstraint };
+  const tapped = setInPlayCardStatus(state, playerIndex, card.instanceId, CardStatus.Tapped);
+  return { state: addHazardLimitBoost(tapped, card, action.targetCompanyId, effect.tapValue) };
 }
 
 /**
@@ -4217,36 +4151,13 @@ export function handlePayHazardLimitToUntapCard(
   action: PayHazardLimitToUntapCardAction,
   mhState: MovementHazardPhaseState,
 ): ReducerResult {
-  const playerIndex = getPlayerIndex(state, action.player);
-  const player = state.players[playerIndex];
-
-  // Find the card in cardsInPlay
-  const cardIdx = player.cardsInPlay.findIndex(c => c.instanceId === action.cardInstanceId);
-  if (cardIdx < 0) return { state, error: `pay-hazard-limit-to-untap-card: card ${action.cardInstanceId as string} not found in cardsInPlay` };
-
-  const card = player.cardsInPlay[cardIdx];
-  if (card.status !== CardStatus.Tapped) return { state, error: `pay-hazard-limit-to-untap-card: card ${action.cardInstanceId as string} is not tapped` };
-
-  const def = defById(state, card.definitionId);
-  const effect = findCardEffect(def, 'hazard-limit-swap');
-  if (!effect) return { state, error: `pay-hazard-limit-to-untap-card: no hazard-limit-swap effect on ${card.definitionId as string}` };
-
-  const defName = def?.name ?? card.definitionId as string;
+  const found = hazardLimitAbilityCard(state, action, 'hazard-limit-swap', CardStatus.Tapped);
+  if ('error' in found) return { state, error: found.error };
+  const { playerIndex, card, effect, defName } = found;
   const newHazardCount = mhState.hazardsPlayedThisCompany + effect.untapCost;
   logDetail(`Pay hazard limit to untap: "${defName}" costs ${effect.untapCost} hazard limit (${newHazardCount}/${currentHazardLimit(state, mhState, action.targetCompanyId)}) → card untaps`);
-
-  // Untap the card
-  const newCardsInPlay = player.cardsInPlay.map((c, i) =>
-    i === cardIdx ? { ...c, status: CardStatus.Untapped } : c,
-  );
-  const stateAfterUntap = updatePlayer(state, playerIndex, p => ({ ...p, cardsInPlay: newCardsInPlay }));
-
-  return {
-    state: {
-      ...stateAfterUntap,
-      phaseState: { ...mhState, hazardsPlayedThisCompany: newHazardCount },
-    },
-  };
+  const untapped = setInPlayCardStatus(state, playerIndex, card.instanceId, CardStatus.Untapped);
+  return { state: { ...untapped, phaseState: { ...mhState, hazardsPlayedThisCompany: newHazardCount } } };
 }
 
 /**
@@ -4257,45 +4168,20 @@ export function handlePayHazardLimitToUntapCard(
  *
  * The card moves from cardsInPlay to the owner's discard pile (a routine
  * discard — it does NOT break the Dragon manifestation chain, and it does NOT
- * count against the hazard limit). The boost is added as a
- * `hazard-limit-modifier` constraint scoped to the target company's current
- * M/H phase, exactly like {@link handleTapHazardCardForLimit}.
+ * count against the hazard limit). The boost is added exactly like
+ * {@link handleTapHazardCardForLimit}'s.
  */
 export function handleDiscardCardForHazardLimit(
   state: GameState,
-  action: import('../types/actions-movement-hazard.js').DiscardCardForHazardLimitAction,
+  action: DiscardCardForHazardLimitAction,
   _mhState: MovementHazardPhaseState,
 ): ReducerResult {
-  const playerIndex = getPlayerIndex(state, action.player);
-  const player = state.players[playerIndex];
-
-  const card = player.cardsInPlay.find(c => c.instanceId === action.cardInstanceId);
-  if (!card) return { state, error: `discard-card-for-hazard-limit: card ${action.cardInstanceId as string} not found in cardsInPlay` };
-
-  const def = defById(state, card.definitionId);
-  const effect = findCardEffect(def, 'discard-for-hazard-limit');
-  if (!effect) return { state, error: `discard-card-for-hazard-limit: no discard-for-hazard-limit effect on ${card.definitionId as string}` };
-
-  const defName = def?.name ?? card.definitionId as string;
+  const found = hazardLimitAbilityCard(state, action, 'discard-for-hazard-limit');
+  if ('error' in found) return { state, error: found.error };
+  const { playerIndex, card, effect, defName } = found;
   logDetail(`Discard for hazard limit: "${defName}" discarded from play → +${effect.value} hazard limit against company ${action.targetCompanyId as string}`);
-
-  // Discard the card from play (routine discard — chain is not broken).
-  const stateAfterDiscard = updatePlayer(state, playerIndex, p => ({
-    ...p,
-    cardsInPlay: p.cardsInPlay.filter(c => c.instanceId !== action.cardInstanceId),
-    discardPile: [...p.discardPile, toCardInstance(card)],
-  }));
-
-  // Add hazard-limit-modifier constraint on the target company.
-  const stateWithConstraint = addConstraint(stateAfterDiscard, {
-    source: action.cardInstanceId,
-    sourceDefinitionId: card.definitionId,
-    target: { kind: 'company', companyId: action.targetCompanyId },
-    kind: { type: 'hazard-limit-modifier', value: effect.value },
-    scope: { kind: 'company-mh-phase', companyId: action.targetCompanyId },
-  });
-
-  return { state: stateWithConstraint };
+  const discarded = discardEventCard(state, action.cardInstanceId, playerIndex);
+  return { state: addHazardLimitBoost(discarded, card, action.targetCompanyId, effect.value) };
 }
 
 /**
@@ -4390,7 +4276,7 @@ export function handlePlayReservedCreature(
     return { state, error: `play-reserved-creature: creatures must initiate a new chain` };
   }
 
-  logDetail(`Summons from Long Sleep: playing reserved creature "${(def).name}" (+2 prowess) against company ${action.targetCompanyId as string} (${charge.newHazardCount}/${charge.limit})`);
+  logDetail(`Summons from Long Sleep: playing reserved creature "${(def).name}" (+2 prowess) against company ${action.targetCompanyId as string} (${charge.phaseState.hazardsPlayedThisCompany}/${charge.limit})`);
 
   // Remove creature from reservation slot
   let newState = updatePlayer(state, hazardIdx, p => ({
@@ -4401,14 +4287,7 @@ export function handlePlayReservedCreature(
   }));
 
   // Increment hazard count
-  newState = {
-    ...newState,
-    phaseState: {
-      ...mhState,
-      hazardsPlayedThisCompany: charge.newHazardCount,
-      resourcePlayerPassed: false,
-    },
-  };
+  newState = { ...newState, phaseState: charge.phaseState };
 
   // Initiate chain with +2 prowess bonus and reservingCardInstanceId
   const payload: import('../index.js').ChainEntryPayload = {
@@ -4475,10 +4354,8 @@ export function handlePlayCreatureFromDiscard(
   }
 
   // The short-event itself counts against the hazard limit (CoE 2.IV.vii.3).
-  const hazardLimit = currentHazardLimit(state, mhState, action.targetCompanyId);
-  if (mhState.hazardsPlayedThisCompany >= hazardLimit) {
-    return { state, error: `play-creature-from-discard: hazard limit reached (${mhState.hazardsPlayedThisCompany}/${hazardLimit})` };
-  }
+  const charge = chargeHazardLimit(state, mhState, action.targetCompanyId, 'play-creature-from-discard');
+  if ('error' in charge) return { state, error: charge.error };
 
   const creatureName = creatureDef.name ?? (creatureCard.definitionId as string);
   const eventName = eventDef?.name ?? (eventCard.definitionId as string);
@@ -4486,7 +4363,7 @@ export function handlePlayCreatureFromDiscard(
   logDetail(
     `${eventName}: playing "${creatureName}" from discard pile (prowess ${effect.prowessModifier >= 0 ? '+' : ''}${effect.prowessModifier}`
     + `${bodyModifier !== 0 ? `, body ${bodyModifier >= 0 ? '+' : ''}${bodyModifier}` : ''}) against company ${action.targetCompanyId as string}`
-    + ` — event counts against hazard limit (${mhState.hazardsPlayedThisCompany + 1}/${hazardLimit}), attack does not`,
+    + ` — event counts against hazard limit (${charge.phaseState.hazardsPlayedThisCompany}/${charge.limit}), attack does not`,
   );
 
   // Remove the event card from hand → discard, and the creature from discard.
@@ -4500,14 +4377,7 @@ export function handlePlayCreatureFromDiscard(
   }));
 
   // Resume the resource player's window after this hazard play (rule 5.27).
-  newState = {
-    ...newState,
-    phaseState: {
-      ...mhState,
-      hazardsPlayedThisCompany: mhState.hazardsPlayedThisCompany + 1,
-      resourcePlayerPassed: false,
-    },
-  };
+  newState = { ...newState, phaseState: charge.phaseState };
 
   // Initiate the creature combat with the effect's prowess modifier. No
   // reservingCardInstanceId — the short event was already discarded.
@@ -4676,7 +4546,7 @@ export function handleSpawnReplayCreature(
   if ('error' in charge) return { state, error: charge.error };
 
   logDetail(
-    `Monstrosity of Diverse Shape: replaying "${creatureName}" from discard pile against company ${action.targetCompanyId as string} (${charge.newHazardCount}/${charge.limit} hazards)`,
+    `Monstrosity of Diverse Shape: replaying "${creatureName}" from discard pile against company ${action.targetCompanyId as string} (${charge.phaseState.hazardsPlayedThisCompany}/${charge.limit} hazards)`,
   );
 
   // Remove the creature from the discard pile; mark the source used; count the
@@ -4687,12 +4557,7 @@ export function handleSpawnReplayCreature(
   }));
   newState = {
     ...newState,
-    phaseState: {
-      ...mhState,
-      hazardsPlayedThisCompany: charge.newHazardCount,
-      spawnReplayUsedSources: [...usedSources, action.sourceInstanceId],
-      resourcePlayerPassed: false,
-    },
+    phaseState: { ...charge.phaseState, spawnReplayUsedSources: [...usedSources, action.sourceInstanceId] },
   };
 
   // Initiate the creature combat. No prowess modifier.
@@ -4757,13 +4622,8 @@ function findHazardLimitRaceGrant(state: GameState, def: CreatureCard): HazardLi
     e.type === 'hazard-limit-race-grant' && e.race === def.race
       && (!e.nonUniqueOnly || !def.unique) && (!e.uniqueOnly || def.unique);
 
-  for (const player of state.players) {
-    for (const card of player.cardsInPlay) {
-      const cardDef = defById(state, card.definitionId);
-      if (!cardDef) continue;
-      const grant = getCardEffects(cardDef).find((e): e is HazardLimitRaceGrantEffect => matches(e) && (e.source ?? 'in-play') === 'in-play');
-      if (grant) return grant;
-    }
+  for (const { effect } of inPlayEffects(state, 'hazard-limit-race-grant')) {
+    if (matches(effect) && (effect.source ?? 'in-play') === 'in-play') return effect;
   }
 
   if (state.phaseState.phase === Phase.MovementHazard) {

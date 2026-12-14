@@ -6,7 +6,7 @@
  * Effects: 3
  *   1. play-condition site-path, `destinationSiteType.$exists` (moving company)
  *   2. play-target company
- *   3. on-event self-enters-play → add-constraint `hazard-limit-region-count`,
+ *   3. on-event self-enters-play → add-constraint `hazard-limit-modifier` (`regionType`),
  *      scope:turn, target:target-company, regionType:border, value:1, floor:0
  *
  * Text:
@@ -23,7 +23,7 @@
  * target company's site path is already resolved. It resolves through the
  * chain's generic self-enters-play add-constraint path
  * (`applyAddConstraintFromOnEvent` / `buildConstraintKind` in
- * constraint-kind.ts), and the resulting `hazard-limit-region-count`
+ * constraint-kind.ts), and the resulting `hazard-limit-modifier` (`regionType`)
  * constraint (added *after* reveal) is read live by `effectiveHazardLimit` /
  * `currentHazardLimit` (hazard-limit.ts) against the company's already-known
  * `resolvedSitePath` (engine work added for tw-51).
@@ -38,7 +38,7 @@
  * | # | Rule (card text)                                    | Status      | Mechanism                                                        |
  * |---|------------------------------------------------------|-------------|-------------------------------------------------------------------|
  * | 1 | Playable on a moving company                         | IMPLEMENTED | play-condition site-path, destinationSiteType $exists             |
- * | 2 | hazard limit increases by one per Border-land in path | IMPLEMENTED | hazard-limit-region-count constraint, read live in currentHazardLimit |
+ * | 2 | hazard limit increases by one per Border-land in path | IMPLEMENTED | hazard-limit-modifier (perRegionType) constraint, read live in currentHazardLimit |
  *
  * Playable: YES
  * Certified: 2026-10-20
@@ -128,7 +128,7 @@ describe('Lost in Border-lands (le-118)', () => {
     expect(actions).toHaveLength(0);
   });
 
-  test('playing it through reduce adds a hazard-limit-region-count constraint to the target company', () => {
+  test('playing it through reduce adds a hazard-limit-modifier (perRegionType) constraint to the target company', () => {
     const state = mhStateWithPath([RegionType.Border, RegionType.Wilderness], SiteType.BorderHold);
     const targetCompanyId = companyIdAt(state, RESOURCE_PLAYER);
     const cardId = handCardId(state, HAZARD_PLAYER);
@@ -150,15 +150,15 @@ describe('Lost in Border-lands (le-118)', () => {
     expect(inDiscard!.definitionId).toBe(LOST_IN_BORDER_LANDS);
 
     const constraints = current.activeConstraints.filter(
-      c => c.kind.type === 'hazard-limit-region-count'
+      c => c.kind.type === 'hazard-limit-modifier'
         && c.target.kind === 'company'
         && c.target.companyId === targetCompanyId,
     );
     expect(constraints).toHaveLength(1);
     expect(constraints[0].kind).toEqual({
-      type: 'hazard-limit-region-count',
-      regionType: RegionType.Border,
-      perCount: 1,
+      type: 'hazard-limit-modifier',
+      perRegionType: RegionType.Border,
+      value: 1,
       floor: 0,
     });
     expect(constraints[0].scope).toEqual({ kind: 'turn' });

@@ -102,6 +102,8 @@ function parseMcOptions(param: string | undefined): McAgentOptions {
     allocation?: 'round-robin' | 'halving' | 'decomposed';
     rolloutPolicy?: { kind: 'uniform' | 'heuristic' | 'sample'; epsilon?: number };
   } = {};
+  let valuePath: string | undefined;
+  let lambda: number | undefined;
   // SIM_MC_JOBS parallelizes per-decision search without touching spec
   // strings (consistent with SIM_JOBS); an explicit jobs= key wins.
   const envJobs = Number(process.env.SIM_MC_JOBS ?? 1) || 1;
@@ -114,6 +116,17 @@ function parseMcOptions(param: string | undefined): McAgentOptions {
     if (value.length === 0) throw new Error('mc rank expects an agent spec, e.g. rank=apprentice:path/to/weights.json@8');
     options.ranker = resolveAgent(value);
     param = param.slice(0, rankAt);
+  }
+  // `value=<weights>.json` may contain '/' too: its value runs to the first
+  // ".json", so it can sit anywhere before `rank=`.
+  const valueAt = param.startsWith('value=') ? 0 : param.indexOf('/value=');
+  if (valueAt >= 0) {
+    const start = valueAt + (valueAt === 0 ? 'value='.length : '/value='.length);
+    const end = param.indexOf('.json', start);
+    if (end < 0) throw new Error('mc value expects an apprentice weights path ending in .json');
+    valuePath = param.slice(start, end + '.json'.length);
+    param = param.slice(0, valueAt) + param.slice(end + '.json'.length);
+    if (param.startsWith('/')) param = param.slice(1);
   }
   for (const part of param.length === 0 ? [] : param.split('/')) {
     const eq = part.indexOf('=');
@@ -159,9 +172,15 @@ function parseMcOptions(param: string | undefined): McAgentOptions {
       // Nested specs are not supported: the fallback is itself an agent
       // spec, and allowing commas inside it would break this parser.
       case 'fallback': options.fallback = resolveAgent(value); break;
-      default: throw new Error(`mc: unknown parameter "${key}" — expected rollouts, turns, decisions, candidates, ms, jobs, sites, alloc, policy, eps, fallback, rank (last)`);
+      case 'lambda':
+        lambda = asNumber();
+        if (lambda < 0 || lambda > 1) throw new Error(`mc lambda expects a number in [0, 1], got "${value}"`);
+        break;
+      default: throw new Error(`mc: unknown parameter "${key}" — expected rollouts, turns, decisions, candidates, ms, jobs, sites, alloc, policy, eps, fallback, value, lambda, rank (last)`);
     }
   }
+  if (lambda !== undefined && valuePath === undefined) throw new Error('mc lambda needs value=<apprentice weights>.json');
+  if (valuePath !== undefined) return { ...options, leafValue: { weightsPath: valuePath, lambda: lambda ?? 0.5 } };
   return options;
 }
 

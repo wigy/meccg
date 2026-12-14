@@ -20,8 +20,14 @@ import type { GameAction } from '@meccg/shared';
  * one, so the combat view has no character click target for it — the offer
  * was legal yet unreachable and the defender could only Pass
  * (game mwkct44x-yl1o5d, seq 769).
+ *
+ * `apply-attacker-attack-option` (Ungoliant's Progeny ba-27: "+1 prowess and
+ * detainment" on a Spider attack) is sourced from the hazard player's
+ * bearer-less permanent-event, which is hidden behind the combat arena — the
+ * engine offered it in the attacker's resolve-strike Step 1 window, but the
+ * only clickable control was Pass (game mxh3ox3i-jw32pt, seq 183).
  */
-const BUTTON_ACTION_TYPES = new Set(['resolve-strike', 'body-check-roll', 'agent-strike-roll', 'allocate-cvcc-excess', 'store-creature-in-item', 'haven-join-attack']);
+const BUTTON_ACTION_TYPES = new Set(['resolve-strike', 'body-check-roll', 'agent-strike-roll', 'allocate-cvcc-excess', 'store-creature-in-item', 'haven-join-attack', 'apply-attacker-attack-option']);
 
 /**
  * Whether a combat action belongs in the generic bottom-right button stack
@@ -73,6 +79,7 @@ export function combatButtonLabel(action: GameAction, hasStayUntappedOption: boo
   if (action.type === 'cancel-attack' && action.mode === 'free-later-cancel') return 'Cancel Attack (Free)';
   if (action.type === 'store-creature-in-item') return 'Store Creature';
   if (action.type === 'haven-join-attack') return 'Join Attack';
+  if (action.type === 'apply-attacker-attack-option') return '+1 Prowess & Detainment';
   if (action.type === 'pass') return 'Pass';
   return action.type;
 }

@@ -324,6 +324,64 @@ describe('Brigands (tw-17)', () => {
     expect(s.pendingResolutions.filter(r => r.actor === PLAYER_1)).toHaveLength(0);
   });
 
+  test('character wounded and then eliminated by the body check still triggers the company item discard', () => {
+    // Regression (game mxh3ox3i-jw32pt): Brigands wounded Ioreth, who then
+    // failed her body check. The wound happened (CoE 3.v.6 resolves passive
+    // conditions of a successful strike before the body check), so the
+    // company — still holding the surviving character's item — must discard.
+    // As in the game, the eliminated character (Bilbo here) carries no items.
+    const state = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.MovementHazard,
+      recompute: true,
+      players: [
+        {
+          id: PLAYER_1,
+          companies: [{
+            site: MORIA,
+            characters: [
+              { defId: ARAGORN, items: [GLAMDRING] },
+              BILBO,
+            ],
+          }],
+          hand: [],
+          siteDeck: [MINAS_TIRITH],
+        },
+        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand: [BRIGANDS], siteDeck: [RIVENDELL] },
+      ],
+    });
+    const ready = { ...state, phaseState: makeBorderMHState() };
+
+    const brigandId = handCardId(ready, HAZARD_PLAYER);
+    const companyId = companyIdAt(ready, RESOURCE_PLAYER);
+    let s = playCreatureHazardAndResolve(ready, PLAYER_2, brigandId, companyId, BORDER_KEYING);
+
+    const bilboId = Object.values(s.players[0].characters)
+      .find(c => resolveInstanceId(s, c.instanceId) === BILBO)!.instanceId;
+
+    s = executeAction(s, PLAYER_1, 'assign-strike');
+    s = executeAction(s, PLAYER_1, 'assign-strike');
+    // Bilbo resolves his strike first
+    const order = viableActions(s, PLAYER_1, 'choose-strike-order')
+      .find(a => (a.action as { characterId?: CardInstanceId }).characterId === bilboId);
+    expect(order).toBeDefined();
+    s = dispatch(s, order!.action);
+    s = executeAction(s, PLAYER_1, 'resolve-strike', 2);   // Bilbo wounded
+    s = executeAction(s, PLAYER_2, 'body-check-roll', 12); // fails body check → eliminated
+    s = executeAction(s, PLAYER_1, 'resolve-strike', 12);  // Aragorn wins
+
+    expect(s.combat).toBeNull();
+    expect(s.players[0].companies[0].characters).not.toContain(bilboId);
+
+    const pending = s.pendingResolutions.filter(r => r.actor === PLAYER_1);
+    expect(pending).toHaveLength(1);
+    expect(pending[0].kind.type).toBe('discard-one-company-item');
+
+    const viable = viableFor(s, PLAYER_1);
+    expect(viable.length).toBeGreaterThan(0);
+    expect(viable.every(a => a.action.type === 'discard-item-from-company')).toBe(true);
+  });
+
   test('effect fires once per attack even when two characters are wounded', () => {
     const state = buildTestState({
       activePlayer: PLAYER_1,

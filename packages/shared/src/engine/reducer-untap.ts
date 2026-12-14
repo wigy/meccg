@@ -17,7 +17,7 @@ import { ownerOf } from '../types/state.js';
 import { getEffectiveSiteType, resolveSiteInstanceTransform, siteConstraintFilterMatches } from './effective.js';
 import { logDetail } from './legal-actions/log.js';
 import type { ReducerResult } from './reducer-utils.js';
-import { defById, isBearerCannotUntapLive, bearsNeverUntapCard, findEventMaintenanceEffect, getCardEffects, hasSiteFlag, isHavenForPlayer, isSelfDiscardMove, moveSideboardCard, purgeCompanyFollowers, toCardInstance, updatePlayer, wrongActionType, findCardEffect } from './reducer-utils.js';
+import { defById, isBearerCannotUntapLive, bearsNeverUntapCard, findEventMaintenanceEffect, getCardEffects, hasSiteFlag, isHavenForPlayer, isSelfDiscardMove, moveSideboardCard, purgeCompanyFollowers, toCardInstance, updatePlayer, wrongActionType, findCardEffect, firstInPlayEffect } from './reducer-utils.js';
 import { enqueueCorruptionCheck, enqueueResolution, sweepExpired } from './pending.js';
 import { handleGrantActionApply } from './grant-action-apply.js';
 import { handlePlayResourceShortEvent } from './reducer-events.js';
@@ -25,6 +25,7 @@ import { handlePlayCharacter } from './reducer-organization.js';
 import { enqueueMaintenanceUpkeep } from './event-maintenance.js';
 import { countExtraAgentActions } from './mh-agents.js';
 import type { OnEventEffect, CardEffect, UntapMindRollEffect } from '../types/effects.js';
+import { freshUntapPhaseState } from './state-factories.js';
 
 
 /**
@@ -168,17 +169,8 @@ function handleFetchHazardFromSideboard(state: GameState, action: GameAction): R
 function findUntapMindRollEffect(
   state: GameState,
 ): { effect: UntapMindRollEffect; sourceInstanceId: CardInstanceId; sourceName: string } | undefined {
-  for (const p of state.players) {
-    for (const card of p.cardsInPlay) {
-      const def = defById(state, card.definitionId);
-      for (const effect of getCardEffects(def)) {
-        if (effect.type === 'untap-mind-roll') {
-          return { effect, sourceInstanceId: card.instanceId, sourceName: def?.name ?? 'Worn and Famished' };
-        }
-      }
-    }
-  }
-  return undefined;
+  const found = firstInPlayEffect(state, 'untap-mind-roll');
+  return found && { effect: found.effect, sourceInstanceId: found.card.instanceId, sourceName: found.def.name };
 }
 
 /**
@@ -692,7 +684,7 @@ export function enterUntapPhase(state: GameState): GameState {
   const withPhase: GameState = {
     ...state,
     players,
-    phaseState: { phase: Phase.Untap, untapped: false, hazardSideboardDestination: null, hazardSideboardFetched: 0, hazardSideboardAccessed: false, resourcePlayerPassed: false, hazardPlayerPassed: false },
+    phaseState: freshUntapPhaseState(),
   };
   return enqueuePrisonerUntapBodyChecks(withPhase);
 }
@@ -891,9 +883,10 @@ function advanceToOrganization(state: GameState): ReducerResult {
   // Enqueue the collected untap-phase-end corruption checks after the scan
   // loop, now that the batch size is known. When more than one check landed
   // in this pass, every entry gets `selectableOrder: true` (mirroring
-  // `applyForceCheckAllInPlay`'s pattern in chain-reducer.ts) so the player
-  // chooses which character checks first — e.g. tapping a character expected
-  // to fail first, freeing up a company-mate to support another check instead.
+  // `force-check-all-in-play` / `enqueueCorruptionChecksAllInPlay` in
+  // reducer-utils.ts) so the player chooses which character checks first —
+  // e.g. tapping a character expected to fail first, freeing up a
+  // company-mate to support another check instead.
   const orderable = untapEndCorruptionChecks.length > 1;
   for (const cc of untapEndCorruptionChecks) {
     advanced = enqueueCorruptionCheck(advanced, {

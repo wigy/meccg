@@ -30,7 +30,9 @@ import type {
   SiteCard,
   CompanyId,
   PlayerId,
+  ItemInPlay,
 } from '../../index.js';
+import type { ActiveConstraint } from '../../types/pending.js';
 import { Race, RegionType } from '../../types/common.js';
 import { HAND_SIZE } from '../../constants.js';
 import { matchesCondition, matchesContext, conditionPaths } from '../../effects/condition-matcher.js';
@@ -38,7 +40,7 @@ import { isCharacterCard } from '../../types/cards.js';
 import { resolveInstanceId } from '../../types/state.js';
 import { evaluateExpr } from './expression-eval.js';
 import { pickActiveItemsForCharacter } from '../item-slots.js';
-import { getCardEffects, findPlayerAndCompany, isCardNameInPlayForPlayer, isSkillSuppressedForCharacter } from '../reducer-utils.js';
+import { companyByIdInGame, getCardEffects, findPlayerAndCompany, isCardNameInPlayForPlayer, isSkillSuppressedForCharacter } from '../reducer-utils.js';
 import { logDetail } from '../legal-actions/log.js';
 
 /**
@@ -447,14 +449,18 @@ export function buildInfluenceTargetContext(
 
 /**
  * Collects effects from a single card definition, filtering by conditions.
+ * An optional `accept` predicate restricts which effects are considered at all
+ * (e.g. only `target: "company"` modifiers for the company-scoped walkers).
  */
 function collectFromDef(
   def: CardDefinition,
   instanceId: CardInstanceId,
   context: ResolverContext,
   results: CollectedEffect[],
+  accept?: (effect: CardEffect) => boolean,
 ): void {
   for (const effect of getCardEffects(def)) {
+    if (accept && !accept(effect)) continue;
     if (effect.when && !matchesContext(effect.when, context)) continue;
     results.push({ effect, sourceDef: def, sourceInstance: instanceId });
   }
@@ -820,9 +826,43 @@ function collectCompanyPermanentEventEffects(
 }
 
 /**
+ * Walks every member of `char`'s company (including `char` itself), resolves
+ * the definition of each card `pick` selects from that member, and hands it
+ * to `visit`. Shared skeleton of the company-scoped collectors below: they
+ * differ only in which attachments feed them (items / hazards / allies, self
+ * excluded or not) and which effects they keep.
+ */
+function forEachCompanyMemberSource(
+  state: GameState,
+  char: CharacterInPlay,
+  pick: (member: CharacterInPlay) => readonly { readonly instanceId: CardInstanceId }[],
+  visit: (sourceDef: CardDefinition, sourceInstance: CardInstanceId) => void,
+): void {
+  const found = findPlayerAndCompany(state, char.instanceId);
+  if (!found) return;
+  for (const memberId of found.company.characters) {
+    const member = found.player.characters[memberId];
+    if (!member) continue;
+    for (const source of pick(member)) {
+      const sourceDef = resolveDef(state, source.instanceId);
+      if (sourceDef) visit(sourceDef, source.instanceId);
+    }
+  }
+}
+
+/**
+ * The items `member` is currently using (rule 6.1: an item's effects are only
+ * implemented while it is in use), in carrying order.
+ */
+function itemsInUse(state: GameState, member: CharacterInPlay): readonly ItemInPlay[] {
+  const active = pickActiveItemsForCharacter(state, member);
+  return member.items.filter(item => active.has(item.instanceId as string));
+}
+
+/**
  * Collects `stat-modifier` effects with `target: "company-others"` from the
- * attached hazards and items of **every other** character in the same company
- * as `char`.
+ * attached hazards and in-use items (rule 6.1) of **every other** character in
+ * the same company as `char`.
  *
  * Unlike {@link collectCompanyItemEffects} (`target: "company"`, which applies
  * to the bearer too), a `company-others` modifier explicitly excludes its own
@@ -840,25 +880,14 @@ function collectCompanyOthersEffects(
   context: ResolverContext,
 ): CollectedEffect[] {
   const results: CollectedEffect[] = [];
-  const baseCtx = context as unknown as Record<string, unknown>;
-  const found = findPlayerAndCompany(state, char.instanceId);
-  if (!found) return results;
-  const { player, company } = found;
-  for (const companyCharId of company.characters) {
-    if (companyCharId === char.instanceId) continue; // "each *other* character"
-    const other = player.characters[companyCharId];
-    if (!other) continue;
-    const attached = [...other.hazards, ...other.items];
-    for (const card of attached) {
-      const def = resolveDef(state, card.instanceId);
-      if (!def) continue;
-      for (const effect of getCardEffects(def)) {
-        if (effect.type !== 'stat-modifier' || effect.target !== 'company-others') continue;
-        if (effect.when && !matchesCondition(effect.when, baseCtx)) continue;
-        results.push({ effect, sourceDef: def, sourceInstance: card.instanceId });
-      }
-    }
-  }
+  forEachCompanyMemberSource(
+    state,
+    char,
+    // "each *other* character"
+    other => (other.instanceId === char.instanceId ? [] : [...other.hazards, ...itemsInUse(state, other)]),
+    (def, id) => collectFromDef(def, id, context, results,
+      effect => effect.type === 'stat-modifier' && effect.target === 'company-others'),
+  );
   return results;
 }
 
@@ -872,7 +901,8 @@ function collectCompanyOthersEffects(
  * item bonus (e.g. The One Ring's +1 corruption, or I'll Be At Your Heels' +1
  * to company corruption checks), or a company-scoped hazard penalty (Diminish
  * and Depart ba-17: +1 mind to Elves/Hobbits, -1 direct influence to a Wizard).
- * Each effect's `when` is evaluated against the modified character's context.
+ * Only items in use contribute. Each effect's `when` is evaluated against the
+ * modified character's context.
  */
 function collectCompanyItemEffects(
   state: GameState,
@@ -880,42 +910,13 @@ function collectCompanyItemEffects(
   context: ResolverContext,
 ): CollectedEffect[] {
   const results: CollectedEffect[] = [];
-  const baseCtx = context as unknown as Record<string, unknown>;
-  const found = findPlayerAndCompany(state, char.instanceId);
-  if (!found) return results;
-  const { player, company } = found;
-  for (const companyCharId of company.characters) {
-    const companyChar = player.characters[companyCharId];
-    if (!companyChar) continue;
-    const active = pickActiveItemsForCharacter(state, companyChar);
-    // Company-scoped item modifiers (The One Ring, I'll Be At Your Heels).
-    for (const item of companyChar.items) {
-      if (!active.has(item.instanceId as string)) continue;
-      const itemDef = resolveDef(state, item.instanceId);
-      if (!itemDef) continue;
-      for (const effect of getCardEffects(itemDef)) {
-        const isCompanyStat = effect.type === 'stat-modifier' && effect.target === 'company';
-        const isCompanyCheck = effect.type === 'check-modifier' && effect.target === 'company';
-        if (!isCompanyStat && !isCompanyCheck) continue;
-        if (effect.when && !matchesCondition(effect.when, baseCtx)) continue;
-        results.push({ effect, sourceDef: itemDef, sourceInstance: item.instanceId });
-      }
-    }
-    // Company-scoped modifiers on an attached hazard (Diminish and Depart
-    // ba-17): the hazard raises the mind of every Elf/Hobbit and lowers a
-    // Wizard's direct influence throughout the target's whole company.
-    for (const hazard of companyChar.hazards) {
-      const hazardDef = resolveDef(state, hazard.instanceId);
-      if (!hazardDef) continue;
-      for (const effect of getCardEffects(hazardDef)) {
-        const isCompanyStat = effect.type === 'stat-modifier' && effect.target === 'company';
-        const isCompanyCheck = effect.type === 'check-modifier' && effect.target === 'company';
-        if (!isCompanyStat && !isCompanyCheck) continue;
-        if (effect.when && !matchesCondition(effect.when, baseCtx)) continue;
-        results.push({ effect, sourceDef: hazardDef, sourceInstance: hazard.instanceId });
-      }
-    }
-  }
+  forEachCompanyMemberSource(
+    state,
+    char,
+    member => [...itemsInUse(state, member), ...member.hazards],
+    (def, id) => collectFromDef(def, id, context, results,
+      effect => (effect.type === 'stat-modifier' || effect.type === 'check-modifier') && effect.target === 'company'),
+  );
   return results;
 }
 
@@ -936,18 +937,33 @@ export function collectCompanyAllyEffects(
   context: ResolverContext,
 ): CollectedEffect[] {
   const results: CollectedEffect[] = [];
-  const found = findPlayerAndCompany(state, char.instanceId);
-  if (!found) return results;
-  const { player, company } = found;
-  for (const companyCharId of company.characters) {
-    const companyChar = player.characters[companyCharId];
-    if (!companyChar) continue;
-    for (const ally of companyChar.allies) {
-      const allyDef = resolveDef(state, ally.instanceId);
-      if (allyDef) collectFromDef(allyDef, ally.instanceId, context, results);
-    }
-  }
+  forEachCompanyMemberSource(state, char, member => member.allies,
+    (def, id) => collectFromDef(def, id, context, results));
   return results;
+}
+
+/**
+ * Synthesise the {@link StatModifierEffect} that an active
+ * `company-stat-modifier` / `character-stat-modifier` constraint stands for,
+ * paired with its source card, so caps / overrides are evaluated uniformly
+ * with JSON-declared effects. Returns `undefined` for any other constraint
+ * kind, or when the source definition is missing from the card pool.
+ */
+function constraintStatModifier(
+  constraint: ActiveConstraint,
+  state: GameState,
+): CollectedEffect | undefined {
+  const kind = constraint.kind;
+  if (kind.type !== 'company-stat-modifier' && kind.type !== 'character-stat-modifier') return undefined;
+  const sourceDef = state.cardPool[constraint.sourceDefinitionId];
+  if (!sourceDef) return undefined;
+  const effect: StatModifierEffect = {
+    type: 'stat-modifier',
+    stat: kind.stat,
+    value: kind.value,
+    ...(kind.max !== undefined ? { max: kind.max } : {}),
+  };
+  return { effect, sourceDef, sourceInstance: constraint.source };
 }
 
 /**
@@ -980,25 +996,14 @@ function collectCompanyStatModifierEffects(
       const found = findPlayerAndCompany(state, char.instanceId);
       if (!found || found.player.id !== constraint.target.playerId) continue;
     } else if (constraint.target.kind === 'company') {
-      const company = findCompanyById(state, constraint.target.companyId);
+      const company = companyByIdInGame(state, constraint.target.companyId);
       if (!company || !company.characters.includes(char.instanceId)) continue;
     } else {
       continue;
     }
-    if (constraint.kind.when && !matchesCondition(constraint.kind.when, context as unknown as Record<string, unknown>)) continue;
-    const sourceDef = state.cardPool[constraint.sourceDefinitionId];
-    if (!sourceDef) continue;
-    const synthesized: StatModifierEffect = {
-      type: 'stat-modifier',
-      stat: constraint.kind.stat,
-      value: constraint.kind.value,
-      ...(constraint.kind.max !== undefined ? { max: constraint.kind.max } : {}),
-    };
-    results.push({
-      effect: synthesized,
-      sourceDef,
-      sourceInstance: constraint.source,
-    });
+    if (constraint.kind.when && !matchesContext(constraint.kind.when, context)) continue;
+    const collected = constraintStatModifier(constraint, state);
+    if (collected) results.push(collected);
   }
   return results;
 }
@@ -1035,34 +1040,10 @@ function collectCharacterStatModifierEffects(
         || char.hazards.some(h => h.instanceId === constraint.source);
       if (!borne) continue;
     }
-    const sourceDef = state.cardPool[constraint.sourceDefinitionId];
-    if (!sourceDef) continue;
-    const synthesized: StatModifierEffect = {
-      type: 'stat-modifier',
-      stat: constraint.kind.stat,
-      value: constraint.kind.value,
-      ...(constraint.kind.max !== undefined ? { max: constraint.kind.max } : {}),
-    };
-    results.push({
-      effect: synthesized,
-      sourceDef,
-      sourceInstance: constraint.source,
-    });
+    const collected = constraintStatModifier(constraint, state);
+    if (collected) results.push(collected);
   }
   return results;
-}
-
-/** Locate a company by ID across all players. */
-function findCompanyById(
-  state: GameState,
-  companyId: import('../../types/common.js').CompanyId,
-): import('../../types/state-cards.js').Company | undefined {
-  for (const player of state.players) {
-    for (const company of player.companies) {
-      if (company.id === companyId) return company;
-    }
-  }
-  return undefined;
 }
 
 /**
@@ -1099,7 +1080,7 @@ function withDefendingCompanyFacts(
   isAutomaticAttack: boolean,
 ): ResolverContext {
   if (!companyId) return context;
-  const company = findCompanyById(state, companyId);
+  const company = companyByIdInGame(state, companyId);
   if (!company) return context;
   const withAttack: ResolverContext = {
     ...context,
@@ -1254,11 +1235,20 @@ export function resolveStatModifiers(
   // next; multiplicative (`op: "multiply"`) effects run last so that
   // "doubled"-style modifiers (e.g. Plague of Wights doubling Undead strikes)
   // act on the already-modified total rather than the raw base.
+  //
+  // Within the additive pass, capped modifiers (those carrying a `max`, i.e.
+  // weapon/armor bonuses such as Wormsbane's "+2 to a maximum of 9") are
+  // applied before uncapped ones. CoE 6.1.4: "Prowess modifications and
+  // maximums from a character's weapon are applied before other effects", so
+  // a later bonus such as Thorin II's +3 vs. Orcs may push the total past the
+  // weapon's maximum instead of being swallowed by it.
   const exprContext = context as unknown as Record<string, unknown>;
   const setEffects = activeEffects.filter((e) => e.op === 'set');
+  const additiveEffects = activeEffects.filter((e) => e.op !== 'multiply' && e.op !== 'set');
   const orderedEffects = [
     ...setEffects,
-    ...activeEffects.filter((e) => e.op !== 'multiply' && e.op !== 'set'),
+    ...additiveEffects.filter((e) => e.max !== undefined),
+    ...additiveEffects.filter((e) => e.max === undefined),
     ...activeEffects.filter((e) => e.op === 'multiply'),
   ];
   let result = baseValue;
@@ -1667,6 +1657,28 @@ export function resolveAttackProwess(
   isAgentAttack = false,
   siteType?: string,
 ): number {
+  return resolveAttackStat(state, 'prowess', baseProwess, inPlayNames, creatureRace, isAutomaticAttack, creatureSelf, attackBoostCtx, isAgentAttack, siteType);
+}
+
+/**
+ * Shared body of {@link resolveAttackProwess} and {@link resolveAttackStrikes}:
+ * builds the attack context, gathers `all-attacks` (plus `all-automatic-attacks`
+ * for site automatic-attacks) globals, the creature's own untargeted
+ * `stat-modifier`s and any `creature-attack-boost` constraints, then resolves
+ * the requested stat from its base value.
+ */
+function resolveAttackStat(
+  state: GameState,
+  stat: 'prowess' | 'strikes',
+  baseValue: number,
+  inPlayNames: readonly string[],
+  creatureRace: Race | undefined,
+  isAutomaticAttack: boolean,
+  creatureSelf: CreatureSelfContext | undefined,
+  attackBoostCtx: CreatureAttackBoostContext | undefined,
+  isAgentAttack: boolean,
+  siteType: string | undefined,
+): number {
   const context = withDefendingCompanyFacts(
     state,
     buildAttackContext(inPlayNames, creatureRace, creatureSelf?.companyFacedRaces, creatureSelf?.defenderAlignment, siteType, isAgentAttack, isAutomaticAttack, creatureSelf?.attackKeying, creatureSelf?.companyFacedNames),
@@ -1688,9 +1700,9 @@ export function resolveAttackProwess(
     }
   }
   if (attackBoostCtx) {
-    globalEffects.push(...collectCreatureAttackBoostEffects(state, 'prowess', creatureRace, attackBoostCtx));
+    globalEffects.push(...collectCreatureAttackBoostEffects(state, stat, creatureRace, attackBoostCtx));
   }
-  return resolveStatModifiers(globalEffects, 'prowess', baseProwess, context);
+  return resolveStatModifiers(globalEffects, stat, baseValue, context);
 }
 
 /**
@@ -1735,30 +1747,7 @@ export function resolveAttackStrikes(
   isAgentAttack = false,
   creatureSelf?: CreatureSelfContext,
 ): number {
-  const context = withDefendingCompanyFacts(
-    state,
-    buildAttackContext(inPlayNames, creatureRace, creatureSelf?.companyFacedRaces, creatureSelf?.defenderAlignment, siteType, isAgentAttack, isAutomaticAttack, creatureSelf?.attackKeying, creatureSelf?.companyFacedNames),
-    attackBoostCtx?.companyId,
-    isAutomaticAttack,
-  );
-  const globalEffects = collectGlobalEffects(state, 'all-attacks', context, attackBoostCtx?.companyId);
-  if (isAutomaticAttack) {
-    globalEffects.push(...collectGlobalEffects(state, 'all-automatic-attacks', context, attackBoostCtx?.companyId));
-  }
-  if (creatureSelf) {
-    for (const effect of creatureSelf.effects) {
-      if (effect.type !== 'stat-modifier') continue;
-      if ('target' in effect && (effect as { target?: string }).target) continue;
-      if (effect.when && !matchesContext(effect.when, context)) {
-        continue;
-      }
-      globalEffects.push({ effect, sourceDef: {} as CardDefinition, sourceInstance: '' as CardInstanceId });
-    }
-  }
-  if (attackBoostCtx) {
-    globalEffects.push(...collectCreatureAttackBoostEffects(state, 'strikes', creatureRace, attackBoostCtx));
-  }
-  return resolveStatModifiers(globalEffects, 'strikes', baseStrikes, context);
+  return resolveAttackStat(state, 'strikes', baseStrikes, inPlayNames, creatureRace, isAutomaticAttack, creatureSelf, attackBoostCtx, isAgentAttack, siteType);
 }
 
 /**

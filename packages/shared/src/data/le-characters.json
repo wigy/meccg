@@ -1729,7 +1729,8 @@
     "homesite": "Carn Dûm",
     "effects": [
       {
-        "type": "character-tap-extra-mh-phase",
+        "type": "tap-self-extra-mh-phase",
+        "source": "character",
         "requiresDestinationSitePathIncludes": ["wilderness"]
       }
     ],

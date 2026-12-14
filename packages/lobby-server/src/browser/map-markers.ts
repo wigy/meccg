@@ -17,7 +17,10 @@ import type {
   PlayerView,
   CardDefinition,
   CardInstanceId,
+  Company,
+  OpponentCompanyView,
   AgentInPlay,
+  OpponentAgentView,
 } from '@meccg/shared';
 import { getCoordinates } from './map-coordinates.js';
 import { isOnCurrentLevel } from './map-mode.js';
@@ -197,4 +200,230 @@ export function appendSpreadDots<T extends { dot: HTMLElement; x: number; y: num
     }
     for (const { dot } of group) dotsLayer.appendChild(dot);
   }
+}
+
+/**
+ * Presentation variant of a marker: the compact minimap radar (bare `title`
+ * tooltips) or the full-screen overlay (`--full` class + hover tooltip element).
+ */
+export type MarkerVariant = 'radar' | 'full';
+
+/** Horizontal spacing between co-located company dots (dot width + gap). */
+const SPREAD_STEP_PX: Readonly<Record<MarkerVariant, number>> = {
+  radar: 10, // 8px dot + 2px gap
+  full: 14,
+};
+
+/** Place an absolutely positioned marker at surface-map coordinates (0-1 fractions). */
+export function positionAt(el: HTMLElement, [x, y]: readonly [number, number]): void {
+  el.style.left = `${x * 100}%`;
+  el.style.top = `${y * 100}%`;
+}
+
+/**
+ * Build the two-line hover tooltip used by every full-map marker: a bold-ish
+ * primary label over a dimmed secondary line (site name, destination, …).
+ */
+export function buildDotTooltip(primary: string, secondary: string): HTMLElement {
+  const tooltip = document.createElement('div');
+  tooltip.className = 'map-dot-tooltip';
+  const line1 = document.createElement('div');
+  line1.textContent = primary;
+  const line2 = document.createElement('div');
+  line2.textContent = secondary;
+  line2.style.opacity = '0.75';
+  tooltip.appendChild(line1);
+  tooltip.appendChild(line2);
+  return tooltip;
+}
+
+/**
+ * Create a positioned `map-dot` / `map-agent` marker with the given modifier
+ * class, plus the `--full` modifier on the full map.
+ */
+function createMarker(
+  base: 'map-dot' | 'map-agent',
+  modifier: string,
+  variant: MarkerVariant,
+  coords: readonly [number, number],
+): HTMLElement {
+  const el = document.createElement('div');
+  el.className = variant === 'full' ? `${base} ${modifier} ${base}--full` : `${base} ${modifier}`;
+  positionAt(el, coords);
+  return el;
+}
+
+/**
+ * Create a destination dot (own declared or opponent revealed destination).
+ * The radar shows `→ site` as a title; the full map shows it under the
+ * company label in a hover tooltip.
+ */
+function createDestinationDot(
+  modifier: string,
+  dest: { coords: [number, number]; name: string },
+  variant: MarkerVariant,
+  label: () => string,
+  dimmed: boolean,
+): HTMLElement {
+  const dot = createMarker('map-dot', modifier, variant, dest.coords);
+  if (variant === 'radar') dot.title = `→ ${dest.name}`;
+  if (dimmed) dot.classList.add(DIM_CLASS);
+  if (variant === 'full') dot.appendChild(buildDotTooltip(label(), `→ ${dest.name}`));
+  return dot;
+}
+
+/**
+ * Create an agent diamond labelled `agentName` / `siteName`, dimmed when
+ * `levelSiteName` is on the other map level.
+ */
+function createAgentDiamond(
+  modifier: string,
+  coords: readonly [number, number],
+  agentName: string,
+  siteName: string,
+  levelSiteName: string,
+  variant: MarkerVariant,
+): HTMLElement {
+  const diamond = createMarker('map-agent', modifier, variant, coords);
+  if (variant === 'radar') diamond.title = `${agentName} — ${siteName}`;
+  if (!isOnCurrentLevel(levelSiteName)) diamond.classList.add('map-agent--other-level');
+  if (variant === 'full') diamond.appendChild(buildDotTooltip(agentName, siteName));
+  return diamond;
+}
+
+/** Options for {@link appendMapMarkers}. */
+export interface MapMarkerOptions {
+  /** Which renderer the markers are for. */
+  readonly variant: MarkerVariant;
+  /** Index of the focused own company (drawn with the `active` role). */
+  readonly activeCompanyIndex: number;
+  /** Index of the focused opponent company, if any (`opponent-active` role). */
+  readonly activeOpponentIndex?: number;
+  /** Company label for full-map tooltips; not used on the radar. */
+  readonly labelOf?: (company: Company | OpponentCompanyView) => string;
+  /** Called with each own company's dot, e.g. to make it clickable. */
+  readonly onSelfDot?: (dot: HTMLElement, idx: number) => void;
+}
+
+/**
+ * Draw every company dot, destination dot, agent diamond and the CvCC combat
+ * marker into a dots layer. Co-located company dots are spread side by side;
+ * markers on the other map level get the dimmed classes.
+ */
+export function appendMapMarkers(
+  dotsLayer: HTMLElement,
+  view: PlayerView,
+  cardPool: Readonly<Record<string, CardDefinition>>,
+  opts: MapMarkerOptions,
+): void {
+  const { variant } = opts;
+  const pendingDots: Array<{ dot: HTMLElement; x: number; y: number }> = [];
+
+  /** Draw one company's dot and (if any) its destination dot; returns the company dot. */
+  const addCompany = (
+    company: Company | OpponentCompanyView,
+    role: string,
+    destSite: { readonly instanceId: CardInstanceId } | null | undefined,
+    destModifier: string,
+    skipDestWithoutDot: boolean,
+  ): HTMLElement | null => {
+    const label = (): string => opts.labelOf?.(company) ?? '';
+    const site = resolveSitePosition(company.currentSite, view, cardPool);
+    let dimmed = false;
+    let dot: HTMLElement | null = null;
+    if (site) {
+      const [x, y] = site.coords;
+      dot = createMarker('map-dot', `map-dot--${role}`, variant, site.coords);
+      if (variant === 'radar') {
+        dot.title = site.name;
+      } else {
+        const name = label();
+        dot.title = `${name} — ${site.name}`;
+        dot.appendChild(buildDotTooltip(name, site.name));
+      }
+      dimmed = !isOnCurrentLevel(site.name, site.def as { keywords?: readonly string[] });
+      if (dimmed) dot.classList.add(DIM_CLASS);
+      pendingDots.push({ dot, x, y });
+    } else if (skipDestWithoutDot) {
+      return null;
+    }
+
+    const dest = resolveSitePosition(destSite, view, cardPool);
+    if (dest) dotsLayer.appendChild(createDestinationDot(destModifier, dest, variant, label, dimmed));
+    return dot;
+  };
+
+  view.self.companies.forEach((company, idx) => {
+    const role = idx === opts.activeCompanyIndex ? 'active' : 'own';
+    // The full map draws no destination for an own company whose dot is off-map.
+    const dot = addCompany(company, role, company.destinationSite, 'map-dot--destination', variant === 'full');
+    if (dot) opts.onSelfDot?.(dot, idx);
+  });
+
+  view.opponent.companies.forEach((company, idx) => {
+    const role = idx === opts.activeOpponentIndex ? 'opponent-active' : 'opponent';
+    addCompany(company, role, company.revealedDestinationSite, 'map-dot--opponent-destination', false);
+  });
+
+  appendSpreadDots(dotsLayer, pendingDots, SPREAD_STEP_PX[variant]);
+
+  // Own agents are always shown (face-up or face-down): the player knows where they are.
+  for (const agent of view.self.agents) {
+    const { coords, siteName } = resolveAgentPosition(agent, view, cardPool);
+    if (!coords) continue;
+    const agentName = cardPool[agent.character.definitionId]?.name ?? 'Unknown agent';
+    const modifier = agent.revealed ? 'map-agent--own-revealed' : 'map-agent--own-hidden';
+    dotsLayer.appendChild(createAgentDiamond(modifier, coords, agentName, siteName, siteName, variant));
+  }
+
+  // Revealed opponent agents at their homesite; face-down ones have no known position.
+  for (const agent of view.opponent.agents) {
+    if (!agent.revealed || !agent.characterDefinitionId) continue;
+    const diamond = createOpponentAgentDiamond(agent, cardPool, variant);
+    if (diamond) dotsLayer.appendChild(diamond);
+  }
+
+  const combatMarker = createCombatMarker(view, cardPool, variant === 'full');
+  if (combatMarker) dotsLayer.appendChild(combatMarker);
+}
+
+/** Create a diamond for a revealed opponent agent at its homesite, or null if it has none. */
+function createOpponentAgentDiamond(
+  agent: OpponentAgentView,
+  cardPool: Readonly<Record<string, CardDefinition>>,
+  variant: MarkerVariant,
+): HTMLElement | null {
+  const agentDef = agent.characterDefinitionId ? cardPool[agent.characterDefinitionId as string] : undefined;
+  const home = resolveHomesitePosition(agentDef);
+  if (!home) return null;
+  const agentName = agentDef?.name ?? 'Agent';
+  return createAgentDiamond('map-agent--opponent-revealed', home.coords, agentName, `${home.name} (home)`, home.name, variant);
+}
+
+/**
+ * Create a ⚔ crossed-swords marker at the CvCC combat site.
+ * Returns null when there is no active CvCC combat or the site has no coordinates.
+ * @param fullMap - true for the full-screen map (larger icon), false for the radar.
+ */
+export function createCombatMarker(
+  view: PlayerView,
+  cardPool: Readonly<Record<string, CardDefinition>>,
+  fullMap: boolean,
+): HTMLElement | null {
+  if (!view.combat) return null;
+
+  const companyId = view.combat.companyId;
+
+  // Defending company may be ours or the opponent's depending on who is viewing.
+  const selfCompany = view.self.companies.find(c => c.id === companyId);
+  const oppCompany = view.opponent.companies.find(c => c.id === companyId);
+  const site = resolveSitePosition(selfCompany?.currentSite ?? oppCompany?.currentSite ?? null, view, cardPool);
+  if (!site) return null;
+
+  const marker = document.createElement('div');
+  marker.className = fullMap ? 'map-combat-marker map-combat-marker--full' : 'map-combat-marker';
+  positionAt(marker, site.coords);
+  marker.textContent = '⚔';
+  marker.title = `CvCC: ${site.name}`;
+  return marker;
 }

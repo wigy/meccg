@@ -19,6 +19,7 @@ import { Phase } from '../../types/state-phases.js';
 import { logDetail } from './log.js';
 import { sideboardFetchSubflowActions } from './sideboard-subflow.js';
 import { findPlayerAvatar, filterSideboardByDef, playerById, defById, selfSideboardToDeckMove } from '../reducer-utils.js';
+import { viableAction } from './evaluated.js';
 
 /**
  * Card-granted sideboard self-relocation actions during the organization phase.
@@ -35,10 +36,7 @@ export function cardSideboardToDeckActions(state: GameState, playerId: PlayerId)
     const def = defById(state, card.definitionId);
     if (!selfSideboardToDeckMove(def)) continue;
     logDetail(`Sideboard self-relocation: ${def?.name ?? card.definitionId} → play deck (viable)`);
-    actions.push({
-      action: { type: 'card-sideboard-to-deck', player: playerId, cardInstanceId: card.instanceId },
-      viable: true,
-    });
+    actions.push(viableAction({ type: 'card-sideboard-to-deck', player: playerId, cardInstanceId: card.instanceId }));
   }
   return actions;
 }
@@ -111,18 +109,12 @@ export function fetchFromSideboardActions(state: GameState, playerId: PlayerId):
 
   // Start-to-discard is always available with untapped avatar and eligible cards
   logDetail('Sideboard access: start-sideboard-to-discard available');
-  actions.push({
-    action: { type: 'start-sideboard-to-discard', player: playerId, characterInstanceId: avatarId },
-    viable: true,
-  });
+  actions.push(viableAction({ type: 'start-sideboard-to-discard', player: playerId, characterInstanceId: avatarId }));
 
   // Start-to-deck requires ≥5 cards in play deck
   if (player.playDeck.length >= MIN_DECK_SIZE_FOR_SIDEBOARD_TO_DECK) {
     logDetail('Sideboard access: start-sideboard-to-deck available');
-    actions.push({
-      action: { type: 'start-sideboard-to-deck', player: playerId, characterInstanceId: avatarId },
-      viable: true,
-    });
+    actions.push(viableAction({ type: 'start-sideboard-to-deck', player: playerId, characterInstanceId: avatarId }));
   }
 
   return actions;

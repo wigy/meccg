@@ -25,7 +25,7 @@
 
 import type { GameState, Company, PlayerState } from '../../index.js';
 import type { CompanyMovementRestrictionEffect, CompanyMovementTaxEffect } from '../../types/effects.js';
-import { defById, getCardEffects } from '../reducer-utils.js';
+import { defById, getCardEffects, inPlayEffects } from '../reducer-utils.js';
 
 /**
  * The aggregate movement/hazard restrictions imposed on `company` by every
@@ -92,17 +92,11 @@ export function companyMovementTax(
 ): { readonly taxTapCharacters: number } | null {
   let taxTapCharacters = 0;
   let found = false;
-  for (const player of state.players) {
-    for (const card of player.cardsInPlay) {
-      if (card.companyId !== company.id) continue;
-      const def = defById(state, card.definitionId);
-      for (const eff of getCardEffects(def)) {
-        if (eff.type !== 'company-movement-tax') continue;
-        const e: CompanyMovementTaxEffect = eff;
-        found = true;
-        taxTapCharacters = Math.max(taxTapCharacters, e.taxTapCharacters);
-      }
-    }
+  for (const { card, effect: eff } of inPlayEffects(state, 'company-movement-tax')) {
+    if (card.companyId !== company.id) continue;
+    const e: CompanyMovementTaxEffect = eff;
+    found = true;
+    taxTapCharacters = Math.max(taxTapCharacters, e.taxTapCharacters);
   }
   return found ? { taxTapCharacters } : null;
 }

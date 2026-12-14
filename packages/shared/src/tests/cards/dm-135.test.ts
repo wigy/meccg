@@ -32,6 +32,7 @@
  * | 4 | If the company moves to another Haven this turn     | IMPLEMENTED | end-of-mh-heal-and-untap requiresDestinationSiteType     |
  * | 5 | at the end of the M/H phase wounded heal to untapped| IMPLEMENTED | fireEndOfMHHealAndUntap (Inverted → Untapped)            |
  * | 6 | … and all tapped characters untap                   | IMPLEMENTED | fireEndOfMHHealAndUntap (Tapped → Untapped)              |
+ * | 7 | untap locks still apply (Fireworks dm-130)          | IMPLEMENTED | applyCharacterStatusChange (skip-next-untap)             |
  *
  * Playable: YES
  * Certified: 2026-10-01
@@ -46,12 +47,13 @@ import {
 } from '../test-helpers.js';
 import { Alignment, CardStatus, SiteType, ARAGORN, LEGOLAS, GIMLI, LORIEN, RIVENDELL } from '../../index.js';
 import type {
-  CardDefinitionId, GameState, PlayShortEventAction,
+  CardDefinitionId, CardInstanceId, GameState, PlayShortEventAction,
 } from '../../index.js';
 
 const HEALING_OF_NIMRODEL = 'dm-135' as CardDefinitionId;
 const BREE = 'tw-378' as CardDefinitionId;        // border-hold, nearest haven Rivendell
 const WEATHERTOP = 'tw-436' as CardDefinitionId;  // ruins-and-lairs — not a Haven
+const FIREWORKS = 'dm-130' as CardDefinitionId;   // skip-next-untap on its bearer
 
 /**
  * Organization-phase state: the hero company (Aragorn wounded, Legolas
@@ -216,5 +218,45 @@ describe('Healing of Nimrodel (dm-135)', () => {
 
     expect(state.players[0].companies[0].currentSite?.definitionId).toBe(RIVENDELL);
     expect(statuses(state)).toEqual({ aragorn: CardStatus.Inverted, legolas: CardStatus.Tapped, gimli: CardStatus.Untapped });
+  });
+
+  test('a tapped character under Fireworks stays tapped and Fireworks is discarded instead', () => {
+    // Fireworks (dm-130): "The next time the sage would otherwise become
+    // untapped, he stays tapped instead and this card is discarded." The
+    // Healing of Nimrodel untap must honour that one-shot lock.
+    const played = playOnMovingCompany(LORIEN);
+    const legolasId = findCharInstanceId(played, RESOURCE_PLAYER, LEGOLAS);
+    const fireworksId = 'p1-fireworks' as CardInstanceId;
+    const p1 = played.players[RESOURCE_PLAYER];
+    const legolas = p1.characters[legolasId];
+    let state: GameState = {
+      ...played,
+      players: [
+        {
+          ...p1,
+          characters: {
+            ...p1.characters,
+            [legolasId]: { ...legolas, items: [...legolas.items, { instanceId: fireworksId, definitionId: FIREWORKS, status: CardStatus.Untapped }] },
+          },
+        },
+        played.players[1],
+      ],
+      activeConstraints: [...played.activeConstraints, {
+        id: 'fireworks-lock' as unknown as GameState['activeConstraints'][number]['id'],
+        source: fireworksId,
+        sourceDefinitionId: FIREWORKS,
+        scope: { kind: 'until-cleared' },
+        target: { kind: 'character', characterId: legolasId },
+        kind: { type: 'skip-next-untap', cardInstanceId: fireworksId },
+      }],
+      phaseState: makeMHState({ activeCompanyIndex: 0 }),
+    };
+    state = dispatch(state, { type: 'pass', player: PLAYER_1 });
+    state = dispatch(state, { type: 'pass', player: PLAYER_2 });
+
+    expect(statuses(state)).toEqual({ aragorn: CardStatus.Untapped, legolas: CardStatus.Tapped, gimli: CardStatus.Untapped });
+    expect(state.activeConstraints.some(c => c.kind.type === 'skip-next-untap')).toBe(false);
+    expect(state.players[RESOURCE_PLAYER].characters[legolasId].items).toHaveLength(0);
+    expect(state.players[RESOURCE_PLAYER].discardPile.map(c => c.instanceId)).toContain(fireworksId);
   });
 });

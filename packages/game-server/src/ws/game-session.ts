@@ -905,11 +905,7 @@ export class GameSession {
     this.broadcastSpectators();
 
     this.serverLog.log('new-game', { gameId: this.state.gameId, player1: humanName, player2: mentorName, tutorial: true });
-    this.gameLog.open(this.state.gameId);
-    this.gameLog.writeStaticData(
-      this.state.cardPool as unknown as Record<string, unknown>,
-      this.state,
-    );
+    this.openGameLog(this.state);
     this.logState('new-game');
     this.broadcastStateWithLogs();
   }
@@ -921,20 +917,10 @@ export class GameSession {
    * the Mentor pump, so a save taken mid-Mentor-beat continues on its own.
    */
   private restoreTutorialGame(save: GameSave, p: PendingPlayer, humanName: string): void {
-    this.state = {
-      ...save.state,
-      chain: save.state.chain ?? null,
-      combat: save.state.combat ?? null,
-      players: save.state.players.map(pl => ({ ...pl, agents: pl.agents ?? [] })) as unknown as typeof save.state.players,
-    };
-    const normalizedMap: Record<string, string> = {};
-    for (const [k, v] of Object.entries(save.nameToPlayerId)) {
-      normalizedMap[k.toLowerCase()] = v;
-    }
-    this.nameToPlayerId = normalizedMap;
+    this.state = this.adoptSave(save);
 
-    const humanId = normalizedMap[humanName.toLowerCase()] as PlayerId;
-    const mentorId = normalizedMap['mentor'] as PlayerId;
+    const humanId = this.nameToPlayerId[humanName.toLowerCase()] as PlayerId;
+    const mentorId = this.nameToPlayerId['mentor'] as PlayerId;
     this.tutorial = new TutorialController(humanId, mentorId, save.tutorialCursor ?? 0);
     this.state = this.tutorial.armCheat(this.state);
 
@@ -947,11 +933,7 @@ export class GameSession {
       gameId: this.state.gameId, stateSeq: this.state.stateSeq,
       player1: humanName, player2: 'Mentor', tutorial: true, tutorialCursor: this.tutorial.cursorIndex,
     });
-    this.gameLog.open(this.state.gameId);
-    this.gameLog.writeStaticData(
-      this.state.cardPool as unknown as Record<string, unknown>,
-      this.state,
-    );
+    this.openGameLog(this.state);
     this.gameLog.truncateAfterSeq(this.state.stateSeq);
     this.gameLog.log('restore', { stateSeq: this.state.stateSeq, player1: humanName, player2: 'Mentor' });
 
@@ -981,11 +963,7 @@ export class GameSession {
     this.registerPlayers(p1, p1Id, name1, p2, p2Id, name2);
 
     this.serverLog.log('new-game', { gameId: this.state.gameId, player1: name1, player2: name2 });
-    this.gameLog.open(this.state.gameId);
-    this.gameLog.writeStaticData(
-      this.state.cardPool as unknown as Record<string, unknown>,
-      this.state,
-    );
+    this.openGameLog(this.state);
     this.logState('new-game');
 
     this.broadcastStateWithLogs();
@@ -1063,19 +1041,31 @@ export class GameSession {
       : { type: 'info', message: `${name} deck is not legal: ${messages.join('; ')}`, tone: 'error' });
   }
 
-  private restoreGame(save: GameSave, p1: PendingPlayer, p2: PendingPlayer, name1: string, name2: string): void {
-    this.state = {
+  /**
+   * Adopt a save's name-to-ID map (keys lowercased) and return its game state
+   * with fields that older saves may lack (`chain`, `combat`, per-player
+   * `agents`) filled with their empty defaults.
+   */
+  private adoptSave(save: GameSave): GameState {
+    this.nameToPlayerId = Object.fromEntries(
+      Object.entries(save.nameToPlayerId).map(([name, id]) => [name.toLowerCase(), id]),
+    );
+    return {
       ...save.state,
       chain: save.state.chain ?? null,
       combat: save.state.combat ?? null,
       players: save.state.players.map(p => ({ ...p, agents: p.agents ?? [] })) as unknown as typeof save.state.players,
     };
-    // Normalize saved name-to-ID map to lowercase keys
-    const normalizedMap: Record<string, string> = {};
-    for (const [k, v] of Object.entries(save.nameToPlayerId)) {
-      normalizedMap[k.toLowerCase()] = v;
-    }
-    this.nameToPlayerId = normalizedMap;
+  }
+
+  /** Open the per-game log for `state` and write its static data (card pool, initial state). */
+  private openGameLog(state: GameState): void {
+    this.gameLog.open(state.gameId);
+    this.gameLog.writeStaticData(state.cardPool as unknown as Record<string, unknown>, state);
+  }
+
+  private restoreGame(save: GameSave, p1: PendingPlayer, p2: PendingPlayer, name1: string, name2: string): void {
+    this.state = this.adoptSave(save);
     this.deckInfo = { ...(save.deckInfo ?? {}) };
     this.aiPlayers = new Set(save.aiPlayers ?? []);
     this.aiAgents = { ...(save.aiAgents ?? {}) };
@@ -1089,8 +1079,8 @@ export class GameSession {
       }
     }
 
-    const p1Id = normalizedMap[name1.toLowerCase()] as PlayerId;
-    const p2Id = normalizedMap[name2.toLowerCase()] as PlayerId;
+    const p1Id = this.nameToPlayerId[name1.toLowerCase()] as PlayerId;
+    const p2Id = this.nameToPlayerId[name2.toLowerCase()] as PlayerId;
 
     this.registerPlayers(p1, p1Id, name1, p2, p2Id, name2);
 
@@ -1102,11 +1092,7 @@ export class GameSession {
         && !fs.existsSync(path.join(GAME_RECORDS_DIR, `${this.state.gameId}.json`))) {
       this.recordCompletedGame();
     }
-    this.gameLog.open(this.state.gameId);
-    this.gameLog.writeStaticData(
-      this.state.cardPool as unknown as Record<string, unknown>,
-      this.state,
-    );
+    this.openGameLog(this.state);
     this.gameLog.truncateAfterSeq(this.state.stateSeq);
 
     // Repair null lastDiceRoll from saves written by old code that cleared dice on shutdown.

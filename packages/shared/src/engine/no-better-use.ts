@@ -41,15 +41,13 @@
  *   even once the bearer itself is gone.
  */
 
-import type { GameState, CardInstanceId, PlayerId, PlayerState, CardInstance, CharacterInPlay, Company, SiteInPlay } from '../index.js';
+import type { GameState, CardInstanceId, PlayerId, PlayerState, CharacterInPlay, Company, SiteInPlay } from '../index.js';
 import { CardStatus } from '../types/common.js';
 import { getPlayerIndex } from '../state-utils.js';
 import { addConstraint, removeConstraint } from './pending.js';
 import { resolveInstanceId } from '../types/state.js';
-import { toCardInstance, cleanupEmptyCompanies, nextCompanyId } from './reducer-utils.js';
+import { removeCharacterFromPlay, toCardInstance, cleanupEmptyCompanies, nextCompanyId } from './reducer-utils.js';
 import { logDetail } from './legal-actions/log.js';
-import { partitionLeavingTrophies } from './trophy-dispersal.js';
-import { freeOrDiscardFollowers } from './follower-dispersal.js';
 
 /** True when the No Better Use host `hostInstanceId` has already used its one-time capture ability. */
 export function noBetterUseAlreadyUsed(state: GameState, hostInstanceId: CardInstanceId): boolean {
@@ -85,18 +83,17 @@ export function removeCharacterPressedConstraint(state: GameState, hostInstanceI
  * Capture `characterId` (owned by `capturedOwnerIndex`) off to the side with
  * the No Better Use host `hostInstanceId`, in lieu of its body check.
  *
- * 1. Discards all items/allies on the character to its owner's discard pile
- *    and all attached hazards to their owners' discard piles ("discard all
- *    cards on opponent's character").
- * 2. Reverts the character's followers to general influence (CoE 2.II.2.2.3),
- *    mirroring Press-gang's capture.
- * 3. Removes the character from every company and strips its possessions,
- *    but keeps the bare card in its owner's `characters` map (off to the
- *    side).
- * 4. Adds a `character-captured-by-bearer` constraint tying it to the host, recording
+ * 1. "Discard all cards on opponent's character" via
+ *    {@link removeCharacterFromPlay} (`off-to-side`, as for Press-gang): items
+ *    and allies to its owner's discard pile, hazards to their owners',
+ *    trophies per CoE 3.IV.4; its followers revert to general influence (CoE
+ *    2.II.2.2.3). The bare card stays in its owner's `characters` map, in no
+ *    company and — like any character that left its leader — under general
+ *    influence, so a later release never names a stale controller.
+ * 2. Adds a `character-captured-by-bearer` constraint tying it to the host, recording
  *    the capturing character/owner/site so {@link sweepNoBetterUseCaptures}
  *    can watch it.
- * 5. Records the persistent one-time-use lock on the host.
+ * 3. Records the persistent one-time-use lock on the host.
  *
  * Returns the original state unchanged if the character is not in play.
  */
@@ -116,53 +113,7 @@ export function captureCharacterInLieuOfBodyCheck(
   }
   const charDefId = char.definitionId;
 
-  const ownerAdds: CardInstance[] = [...char.items.map(toCardInstance), ...char.allies.map(toCardInstance)];
-  const { toKillPile: trophyKill, toOutOfPlay: trophyOop } =
-    partitionLeavingTrophies(state, char, 'No Better Use capture');
-  const hazardAddsByOwner = new Map<string, CardInstance[]>();
-  for (const hazard of char.hazards) {
-    const hazOwnerId = state.players[1 - capturedOwnerIndex].id as string;
-    const list = hazardAddsByOwner.get(hazOwnerId) ?? [];
-    list.push(toCardInstance(hazard));
-    hazardAddsByOwner.set(hazOwnerId, list);
-  }
-  logDetail(`No Better Use: capturing ${characterId as string} — discarding ${char.items.length} item(s), ${char.allies.length} ally/allies, ${char.hazards.length} hazard(s); ${char.followers.length} follower(s) revert to GI`);
-
-  const players = state.players.map((p): PlayerState => {
-    let characters = p.characters;
-    let companies = p.companies;
-    let discardPile = p.discardPile;
-    let killPile = p.killPile;
-    let outOfPlayPile = p.outOfPlayPile;
-
-    if (p.characters[characterId]) {
-      const stripped: CharacterInPlay = { ...char, items: [], allies: [], hazards: [], followers: [], trophies: [] };
-      const next: Record<CardInstanceId, CharacterInPlay> = { ...p.characters, [characterId as string]: stripped };
-      freeOrDiscardFollowers(state, next, char, 'No Better Use capture');
-      for (const [cid, cdata] of Object.entries(next)) {
-        if (cid === (characterId as string)) continue;
-        if (cdata.followers.includes(characterId)) {
-          next[cid as CardInstanceId] = { ...cdata, followers: cdata.followers.filter(id => id !== characterId) };
-        }
-      }
-      characters = next;
-      companies = p.companies.map(c => ({ ...c, characters: c.characters.filter(id => id !== characterId) }));
-      discardPile = [...p.discardPile, ...ownerAdds];
-      killPile = [...p.killPile, ...trophyKill];
-      outOfPlayPile = [...p.outOfPlayPile, ...trophyOop];
-    }
-
-    const hazAdds = hazardAddsByOwner.get(p.id as string);
-    if (hazAdds && hazAdds.length > 0) {
-      discardPile = [...discardPile, ...hazAdds];
-    }
-
-    if (characters === p.characters && companies === p.companies && discardPile === p.discardPile
-        && killPile === p.killPile && outOfPlayPile === p.outOfPlayPile) return p;
-    return { ...p, characters, companies, discardPile, killPile, outOfPlayPile };
-  }) as [PlayerState, PlayerState];
-
-  let s: GameState = { ...state, players };
+  let s = removeCharacterFromPlay(state, capturedOwnerIndex, characterId, { destination: 'off-to-side', logPrefix: 'No Better Use capture' });
 
   s = addConstraint(s, {
     source: hostInstanceId,

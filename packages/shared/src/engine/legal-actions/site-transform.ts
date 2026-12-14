@@ -35,6 +35,7 @@ import { buildInPlayNames } from '../recompute-derived.js';
 import { collectRegionTransformTargets } from './organization.js';
 import { notPlayable } from './action-builders.js';
 import { logDetail } from './log.js';
+import { viableAction } from './evaluated.js';
 
 /** True when the card carries a mode this module emits. */
 export function hasSiteTransformModes(def: CardDefinition): boolean {
@@ -135,20 +136,14 @@ export function siteTransformShortEventActions(
   if (halving && gateMet(halving.when)) {
     for (const attackIndex of collectStrikeHalvingTargets(state, player, halving)) {
       logDetail(`${def.name}: playable — halve strikes of automatic-attack #${attackIndex + 1}`);
-      actions.push({
-        action: { type: 'play-short-event', player: playerId, cardInstanceId, targetAutoAttackIndex: attackIndex },
-        viable: true,
-      });
+      actions.push(viableAction({ type: 'play-short-event', player: playerId, cardInstanceId, targetAutoAttackIndex: attackIndex }));
     }
   }
 
   const regionTransform = effects.find((e): e is RegionTransformEffect => e.type === 'region-transform');
   if (regionTransform && gateMet(regionTransform.when)) {
     for (const { regionName, newRegionType } of collectRegionTransformTargets(state, regionTransform)) {
-      actions.push({
-        action: { type: 'play-short-event', player: playerId, cardInstanceId, targetRegionName: regionName, newRegionType },
-        viable: true,
-      });
+      actions.push(viableAction({ type: 'play-short-event', player: playerId, cardInstanceId, targetRegionName: regionName, newRegionType }));
     }
   }
 
@@ -156,10 +151,7 @@ export function siteTransformShortEventActions(
   if (siteTransform && gateMet(siteTransform.when)) {
     for (const { siteInstanceId, siteName, newSiteType } of collectSiteTransformTargets(state, siteTransform)) {
       logDetail(`${def.name}: playable — treat ${siteName} as ${newSiteType}`);
-      actions.push({
-        action: { type: 'play-short-event', player: playerId, cardInstanceId, targetSiteInstanceId: siteInstanceId, newSiteType },
-        viable: true,
-      });
+      actions.push(viableAction({ type: 'play-short-event', player: playerId, cardInstanceId, targetSiteInstanceId: siteInstanceId, newSiteType }));
     }
   }
 

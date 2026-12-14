@@ -12,7 +12,7 @@
  * 4. body-check: attacking player rolls body check
  */
 
-import type { GameState, PlayerId, EvaluatedAction, CombatState, CardInstanceId, CardDefinitionId } from '../../index.js';
+import type { GameState, PlayerId, EvaluatedAction, CombatState, CardInstanceId, CardDefinitionId, RollTerm } from '../../index.js';
 import type { CancelAttackEffect, FlatteryCancelAttackEffect, RiddlingAttemptEffect, ModifyAttackEffect, OnEventEffect, PlayTargetEffect, CompanyCombatBoostEffect, CombatTapCompanyBoostEffect, ForceOpponentDiscardEffect, TargetCharacterStatModifierEffect } from '../../types/effects.js';
 import type { AllyInPlay, Company } from '../../types/state-cards.js';
 import type { PlayerState } from '../../types/state-player.js';
@@ -30,10 +30,9 @@ import { resolveDef, enemyRaceContext, getEffectiveSkills } from '../effects/ind
 import { canPayCost } from '../cost-evaluator.js';
 import { heroResourceShortEventActions } from './long-event.js';
 import { buildPlayOptionContext, getPlayTargetEffect, grantedActionActivations, playerStateGateMet } from './organization.js';
-import { attackSourceCreatureInstanceId, isHazardCreatureOrEventDef, findCharacterCompany, playerById, getCardEffects, getOnEventEffects, companyById, defById, defNamesOf, itemKeywordsOf, isCovertCompany, findDuplicationLimitEffect, findPlayConditionEffect, inPlayNamesForPlayerDeep, isCardNameInPlayForPlayer, isCardNameInPlayOrCharacters, isCombatReactiveShortEvent, untappedAltPermanentEvents, countCopiesInPlay, companyShadowMagicUsers, resolveCreatureBodyForCheck, findCardEffect, hasCardEffect, characterHasRequiredRace, unpairedResourcePairingCards } from '../reducer-utils.js';
+import { attackSourceCreatureInstanceId, isHazardCreatureOrEventDef, findCharacterCompany, playerById, getCardEffects, getOnEventEffects, companyById, defById, defNamesOf, itemKeywordsOf, isCovertCompany, findDuplicationLimitEffect, findPlayConditionEffect, inPlayNamesForPlayerDeep, isCardNameInPlayForPlayer, isCardNameInPlayOrCharacters, isCombatReactiveShortEvent, untappedAltPermanentEvents, countCopiesInPlay, companyShadowMagicUsers, resolveCreatureBodyForCheck, findCardEffect, hasCardEffect, characterHasRequiredRace, unpairedResourcePairingCards, copiesOnCharacter } from '../reducer-utils.js';
 import { holdableAttackCreatureInstanceId } from '../held-creature.js';
 import { countConstraintsFromDefinition, constraintsOnCompany, multiStrikeAllowance } from '../pending.js';
-import { allyEffectiveBody } from '../ally-stats.js';
 import { Phase } from '../../types/state-phases.js';
 import { hazardLimitStatus } from '../hazard-limit.js';
 import { cvccSides } from '../cvcc-sides.js';
@@ -42,6 +41,8 @@ import { noBetterUseAlreadyUsed } from '../no-better-use.js';
 import { combatJoinCharacterActions } from './combat-join-character.js';
 import { isScoutResourceDeniedForCompany } from './pending.js';
 import { strikeProwessTerms } from '../strike-prowess.js';
+import { viableAction, passAction } from './evaluated.js';
+import { bodyCheckSubject, characterBodyCheckBasis, creatureBodyCheckTerms } from '../combat-actions.js';
 
 /**
  * Find all allies in a company by iterating over each character's allies array.
@@ -222,7 +223,10 @@ export function combatActions(state: GameState, playerId: PlayerId): EvaluatedAc
   switch (combat.phase) {
     case 'assign-strikes':
       if (combat.assignmentPhase === 'cancel-by-tap') {
+        // Between a multi-attack's attacks, ordinary cancel-attack effects
+        // are open too (see atLaterMultiAttackStart); empty otherwise.
         return [
+          ...cancelActions,
           ...cancelByTapActions(state, playerId, combat),
           ...cancelByTapWindowSelfCancelActions(state, playerId, combat),
         ];
@@ -250,7 +254,7 @@ export function combatActions(state: GameState, playerId: PlayerId): EvaluatedAc
           ...havenJoinAttackActions(state, playerId, combat),
           ...preAssignmentResourceEvents,
           ...preAssignmentGrantedActions,
-          { action: { type: 'pass' as const, player: playerId }, viable: true },
+          passAction(playerId),
         ];
       }
       // CoE rule 3.i / 8.02 (Pre-Assignment Actions): while the attacker holds
@@ -267,7 +271,7 @@ export function combatActions(state: GameState, playerId: PlayerId): EvaluatedAc
           const preAssignActions = [...cancelActions, ...cancelWeaponActs, ...discardOppItemActs, ...stormAtSiteActs, ...convertActions, ...halveActions, ...protectActions, ...multiStrikeOptionActs, ...modifyActions, ...companyCombatBoosts, ...attackRollStrikesFails, ...hazardCreatureForceDiscards, ...joinForceStrikes, ...allyCombatBoosts];
           if (playerId === combat.attackingPlayerId) {
             logDetail(`Pre-assignment window: attacker has ${attackerModifyOptions.length} modify-attack option(s) — defender waits`);
-            return [...preAssignActions, { action: { type: 'pass' as const, player: playerId }, viable: true }];
+            return [...preAssignActions, passAction(playerId)];
           }
           logDetail('Pre-assignment window: defender waits for attacker to reveal or decline a modify-attack option');
           return preAssignActions;
@@ -292,7 +296,7 @@ export function combatActions(state: GameState, playerId: PlayerId): EvaluatedAc
       if (combat.attackSource.type === 'agent' && combat.agentRollTotal === undefined) {
         if (playerId === combat.attackingPlayerId) {
           logDetail('Agent combat: attacker must roll for agent before defender can resolve');
-          return [{ action: { type: 'agent-strike-roll' as const, player: playerId }, viable: true }];
+          return [viableAction({ type: 'agent-strike-roll', player: playerId })];
         }
         logDetail('Agent combat: defender waits for attacker to roll for agent');
         return [];
@@ -322,7 +326,7 @@ export function combatActions(state: GameState, playerId: PlayerId): EvaluatedAc
               ...hazardPlays,
               ...leftBehindPlays,
               ...attackOptions,
-              { action: { type: 'pass' as const, player: playerId }, viable: true },
+              passAction(playerId),
             ];
           }
           logDetail('Strike sequence Step 1: defender waits for attacker to pass');
@@ -345,9 +349,8 @@ export function combatActions(state: GameState, playerId: PlayerId): EvaluatedAc
       ];
     }
     case 'trophy-offer':
-      return trophyOfferActions(state, playerId, combat);
     case 'creature-storage-offer':
-      return creatureStorageOfferActions(state, playerId, combat);
+      return creatureOfferActions(playerId, combat);
     case 'body-check':
       return [...altPermanentEventBodyModifierActions(state, playerId, combat), ...bodyCheckActions(state, playerId, combat), ...tapAllyBodyCheckBoostActions(state, playerId, combat), ...captureInLieuOfBodyCheckActions(state, playerId, combat)];
     case 'shield-discard-roll':
@@ -380,93 +383,47 @@ function cancelPrisonerTakingActions(
 
   logDetail(`cancel-prisoner-taking: defender may discard ${offer.allyId as string} to cancel prisoner-taking, or pass`);
   return [
-    { action: { type: 'cancel-prisoner-taking' as const, player: playerId, cardInstanceId: offer.allyId }, viable: true },
-    { action: { type: 'pass' as const, player: playerId }, viable: true },
+    viableAction({ type: 'cancel-prisoner-taking', player: playerId, cardInstanceId: offer.allyId }),
+    passAction(playerId),
   ];
 }
 
 /**
- * Legal actions during the `trophy-offer` combat phase (MELE §8.37 / CoE
- * 3.IV.1). After a creature defeat, the *defending* player may assign the
- * defeated creature (in their kill pile for a non-detainment attack, or in
- * the attacker's discard pile for a detainment attack — CoE 3.II.3/3.IV.2,
- * worth 0 kill MP either way as a detainment trophy) as a trophy to any
- * eligible Orc/Troll character that faced one of its strikes, or pass to
- * decline all trophies ("may take" — the offer is optional).
+ * Legal actions during the `trophy-offer` (MELE §8.37 / CoE 3.IV.1) and
+ * `creature-storage-offer` (Elven Rope ba-34) combat phases. After a
+ * creature defeat the *defending* player may assign the defeated creature
+ * as a trophy to an eligible Orc/Troll character that faced one of its
+ * strikes, or store it on an eligible `creature-storage` item in the
+ * defending company — or pass to decline (both offers are optional).
  *
  * Only the defending player acts here; the attacking player has no actions
- * during the trophy offer. Without this handler the combat sub-state machine
- * would produce no legal actions in `trophy-offer` and the game would stall
- * with "no valid actions".
+ * during the offer. Without this handler the combat sub-state machine would
+ * produce no legal actions in either phase and the game would stall with
+ * "no valid actions".
  */
-function trophyOfferActions(
-  state: GameState,
-  playerId: PlayerId,
-  combat: CombatState,
-): EvaluatedAction[] {
+function creatureOfferActions(playerId: PlayerId, combat: CombatState): EvaluatedAction[] {
   if (playerId !== combat.defendingPlayerId) return [];
 
   // The defeated creature instance — mirrors the derivation in finalizeCombat
-  // so the take-trophy handler can locate it (defender's kill pile, or the
-  // attacker's discard pile for a detainment attack).
+  // so the handlers can locate it (defender's kill pile, or the attacker's
+  // discard pile for a detainment trophy).
   const creatureInstanceId = attackSourceCreatureInstanceId(combat);
-
-  const eligible = combat.trophyEligibleCharacters ?? [];
+  const isTrophy = combat.phase === 'trophy-offer';
+  const label = isTrophy ? 'Trophy offer' : 'Creature storage offer';
+  const eligible = (isTrophy ? combat.trophyEligibleCharacters : combat.creatureStorageEligibleItems) ?? [];
   if (!creatureInstanceId || eligible.length === 0) {
-    // No creature or no eligible character: defender may only decline so the
-    // combat can finalize.
-    logDetail('Trophy offer: nothing to assign — defender may only pass');
-    return [{ action: { type: 'pass' as const, player: playerId }, viable: true }];
+    logDetail(`${label}: nothing to assign — defender may only pass`);
+    return [passAction(playerId)];
   }
 
-  const actions: EvaluatedAction[] = [];
-  for (const characterId of eligible) {
-    logDetail(`Trophy offer: ${characterId as string} may take ${creatureInstanceId as string} as a trophy (MELE §8.37)`);
-    actions.push({
-      action: { type: 'take-trophy' as const, player: playerId, characterId, creatureInstanceId },
-      viable: true,
-    });
-  }
-  // Defender may decline all trophies (CoE 3.IV.1 — "may take").
-  logDetail('Trophy offer: defender may also pass to decline all trophies');
-  actions.push({ action: { type: 'pass' as const, player: playerId }, viable: true });
-  return actions;
-}
-
-/**
- * Legal actions during the `creature-storage-offer` combat phase (Elven Rope
- * ba-34). After a non-detainment creature defeat, the *defending* player may
- * store the defeated creature (now in their kill pile) on any eligible
- * `creature-storage` item in the defending company, or pass to decline
- * ("Instead of eliminating a creature ... you may place the creature's card
- * with Elven Rope").
- *
- * Only the defending player acts here — mirrors `trophyOfferActions`.
- */
-function creatureStorageOfferActions(
-  state: GameState,
-  playerId: PlayerId,
-  combat: CombatState,
-): EvaluatedAction[] {
-  if (playerId !== combat.defendingPlayerId) return [];
-
-  const creatureInstanceId = attackSourceCreatureInstanceId(combat);
-  const eligible = combat.creatureStorageEligibleItems ?? [];
-  if (!creatureInstanceId || eligible.length === 0) {
-    logDetail('Creature storage offer: nothing to store — defender may only pass');
-    return [{ action: { type: 'pass' as const, player: playerId }, viable: true }];
-  }
-
-  const actions: EvaluatedAction[] = [];
-  for (const itemInstanceId of eligible) {
-    logDetail(`Creature storage offer: ${itemInstanceId as string} may store ${creatureInstanceId as string} instead of scoring kill MP (Elven Rope ba-34)`);
-    actions.push({
-      action: { type: 'store-creature-in-item' as const, player: playerId, itemInstanceId, creatureInstanceId },
-      viable: true,
-    });
-  }
-  logDetail('Creature storage offer: defender may also pass to decline all storage offers');
-  actions.push({ action: { type: 'pass' as const, player: playerId }, viable: true });
+  const actions = eligible.map(id => {
+    logDetail(`${label}: ${id as string} may take ${creatureInstanceId as string}`);
+    return viableAction(isTrophy
+      ? { type: 'take-trophy', player: playerId, characterId: id, creatureInstanceId }
+      : { type: 'store-creature-in-item', player: playerId, itemInstanceId: id, creatureInstanceId });
+  });
+  logDetail(`${label}: defender may also pass to decline`);
+  actions.push(passAction(playerId));
   return actions;
 }
 
@@ -506,10 +463,7 @@ function havenJoinAttackActions(
       continue;
     }
     logDetail(`Defender may accept haven-join for ${offer.characterId as string}`);
-    actions.push({
-      action: { type: 'haven-join-attack', player: playerId, characterId: offer.characterId },
-      viable: true,
-    });
+    actions.push(viableAction({ type: 'haven-join-attack', player: playerId, characterId: offer.characterId }));
   }
   return actions;
 }
@@ -536,7 +490,7 @@ export function assignStrikeActions(
     if (!rawCompany) {
       // The defending company dissolved mid-combat — pass to fizzle the attack.
       logDetail('Defender assignment: defending company no longer exists — pass to fizzle the attack');
-      actions.push({ action: { type: 'pass', player: playerId }, viable: true });
+      actions.push(passAction(playerId));
       return actions;
     }
     // Burglary (td-103) failure: restrict assignment to the solo defender —
@@ -558,7 +512,7 @@ export function assignStrikeActions(
     // deadlocks (heuristic self-play decks g/h, seed 2030024).
     if (combat.strikesTotal <= 0 && combat.strikeAssignments.length === 0) {
       logDetail('Defender assignment: attack has zero strikes — pass to fizzle the attack');
-      actions.push({ action: { type: 'pass', player: playerId }, viable: true });
+      actions.push(passAction(playerId));
       return actions;
     }
 
@@ -588,7 +542,7 @@ export function assignStrikeActions(
       if (unpairedAttackers.length === 0) {
         // All attackers already paired — pass only
         logDetail('CvCC defender phase: all attackers already paired, pass only');
-        actions.push({ action: { type: 'pass', player: playerId }, viable: true });
+        actions.push(passAction(playerId));
         return actions;
       }
 
@@ -615,7 +569,7 @@ export function assignStrikeActions(
 
       if (eligibleDefenders.length === 0) {
         logDetail('CvCC defender phase: no eligible defenders available, pass only');
-        actions.push({ action: { type: 'pass', player: playerId }, viable: true });
+        actions.push(passAction(playerId));
         return actions;
       }
 
@@ -623,21 +577,18 @@ export function assignStrikeActions(
       for (const defId of eligibleDefenders) {
         for (const atkId of unpairedAttackers) {
           logDetail(`CvCC defender phase: can pair defender ${defId as string} against attacker ${atkId as string}`);
-          actions.push({
-            action: {
-              type: 'assign-strike',
-              player: playerId,
-              characterId: defId,
-              attackingCharacterId: atkId,
-            },
-            viable: true,
-          });
+          actions.push(viableAction({
+            type: 'assign-strike',
+            player: playerId,
+            characterId: defId,
+            attackingCharacterId: atkId,
+          }));
         }
       }
 
       // Defender may pass to hand over to attacker phase
       logDetail('CvCC defender phase: defender can pass');
-      actions.push({ action: { type: 'pass', player: playerId }, viable: true });
+      actions.push(passAction(playerId));
 
       return actions;
     }
@@ -655,7 +606,7 @@ export function assignStrikeActions(
       && combat.strikeAssignments.length === 0
       && combat.strikesTotal >= company.characters.length) {
       logDetail(`Each character faces one strike — assignment is automatic; defender may only close the pre-assignment window`);
-      actions.push({ action: { type: 'pass', player: playerId }, viable: true });
+      actions.push(passAction(playerId));
       return actions;
     }
 
@@ -741,10 +692,7 @@ export function assignStrikeActions(
         }
       }
       logDetail(`Defender can assign strike to ${charId as string} (${charData.status})${restrictToForced ? ' [forced target]' : ''}${combat.defenderFreeStrikeAssignment ? ' [free strike assignment]' : ''}`);
-      actions.push({
-        action: { type: 'assign-strike', player: playerId, characterId: charId, tapped: false },
-        viable: true,
-      });
+      actions.push(viableAction({ type: 'assign-strike', player: playerId, characterId: charId, tapped: false }));
 
       // face-all-strikes-option (Horn of Defiance td-183): "If its bearer is
       // the first to face a strike, that character may choose to face all
@@ -756,10 +704,7 @@ export function assignStrikeActions(
           hasCardEffect(defById(state, i.definitionId), 'face-all-strikes-option'));
         if (bearsOption) {
           logDetail(`Defender can have ${charId as string} face all ${combat.strikesTotal} strikes (face-all-strikes-option)`);
-          actions.push({
-            action: { type: 'assign-strike', player: playerId, characterId: charId, tapped: false, allStrikes: true },
-            viable: true,
-          });
+          actions.push(viableAction({ type: 'assign-strike', player: playerId, characterId: charId, tapped: false, allStrikes: true }));
         }
       }
     }
@@ -797,10 +742,7 @@ export function assignStrikeActions(
           continue;
         }
         logDetail(`Defender can assign strike to ally ${ally.instanceId as string}${alwaysUntapped ? ' (alwaysCountsAsUntapped)' : ''}`);
-        actions.push({
-          action: { type: 'assign-strike', player: playerId, characterId: ally.instanceId, tapped: false },
-          viable: true,
-        });
+        actions.push(viableAction({ type: 'assign-strike', player: playerId, characterId: ally.instanceId, tapped: false }));
       }
     }
 
@@ -819,10 +761,7 @@ export function assignStrikeActions(
         if (!charDef || !isCharacterCard(charDef)
           || !charDef.skills.includes(combat.multiStrikeSkill as import('../../types/common.js').Skill)) continue;
         logDetail(`Multi-strike-option: ${charId as string} (${priorCount} strike(s) already faced) can face an additional strike (-${priorCount} prowess/body)`);
-        actions.push({
-          action: { type: 'assign-strike', player: playerId, characterId: charId, extraSequence: true, tapped: false },
-          viable: true,
-        });
+        actions.push(viableAction({ type: 'assign-strike', player: playerId, characterId: charId, extraSequence: true, tapped: false }));
       }
     }
 
@@ -839,10 +778,7 @@ export function assignStrikeActions(
         if (maxStrikes === null || priorCount >= maxStrikes) continue;
         if (actions.some(ea => ea.action.type === 'assign-strike' && ea.action.extraSequence && ea.action.characterId === charId)) continue;
         logDetail(`multi-strike-allowance: ${charId as string} faces ${priorCount}/${maxStrikes} strike(s) — may face another (separate strike sequence)`);
-        actions.push({
-          action: { type: 'assign-strike', player: playerId, characterId: charId, extraSequence: true, tapped: false },
-          viable: true,
-        });
+        actions.push(viableAction({ type: 'assign-strike', player: playerId, characterId: charId, extraSequence: true, tapped: false }));
       }
     }
 
@@ -862,15 +798,12 @@ export function assignStrikeActions(
           const hasFaceStrike = hasCardEffect(itemDef, 'face-strike-on-tap');
           if (!hasFaceStrike) continue;
           logDetail(`Defender may tap ${item.instanceId as string} to have ${charId as string} face a strike (Bow of Alatar)`);
-          actions.push({
-            action: {
-              type: 'face-strike-on-tap',
-              player: playerId,
-              cardInstanceId: item.instanceId,
-              characterInstanceId: charId,
-            },
-            viable: true,
-          });
+          actions.push(viableAction({
+            type: 'face-strike-on-tap',
+            player: playerId,
+            cardInstanceId: item.instanceId,
+            characterInstanceId: charId,
+          }));
         }
       }
     }
@@ -881,10 +814,10 @@ export function assignStrikeActions(
     // always offer something the reducer accepts.
     if (!restrictToForced) {
       logDetail(`Defender can pass (${strikesRemaining} strike(s) remaining)`);
-      actions.push({ action: { type: 'pass', player: playerId }, viable: true });
+      actions.push(passAction(playerId));
     } else if (actions.length === 0) {
       logDetail('Defender cannot assign the forced-strike target and has no other option — offering pass');
-      actions.push({ action: { type: 'pass', player: playerId }, viable: true });
+      actions.push(passAction(playerId));
     } else {
       logDetail(`Defender cannot pass: forced-strike target(s) still unassigned`);
     }
@@ -906,7 +839,7 @@ export function assignStrikeActions(
       // The defending company dissolved mid-combat — nothing to strike.
       // Offer pass so the attack can fizzle (see handleCombatPass).
       logDetail('Attacker assignment: defending company no longer exists — pass to fizzle the attack');
-      actions.push({ action: { type: 'pass', player: playerId }, viable: true });
+      actions.push(passAction(playerId));
       return actions;
     }
     // Burglary (td-103) failure: restrict assignment to the solo defender (see
@@ -997,7 +930,7 @@ export function assignStrikeActions(
       // Company still exists but no combatant can be struck (all eliminated
       // or excluded) — offer pass so the attack can fizzle.
       logDetail('Attacker assignment: no assignable combatants remain — pass to fizzle the attack');
-      actions.push({ action: { type: 'pass', player: playerId }, viable: true });
+      actions.push(passAction(playerId));
       return actions;
     }
 
@@ -1020,19 +953,13 @@ export function assignStrikeActions(
       // Still unassigned combatants — must assign to them first
       for (const { id, tapped } of restrictedUnassigned) {
         logDetail(`Attacker can assign strike to unassigned ${id as string} (${tapped ? 'tapped' : 'untapped'})`);
-        actions.push({
-          action: { type: 'assign-strike', player: playerId, characterId: id, tapped },
-          viable: true,
-        });
+        actions.push(viableAction({ type: 'assign-strike', player: playerId, characterId: id, tapped }));
       }
     } else {
       // All combatants have a strike — distribute excess as -1 prowess
       for (const { id, tapped } of allCombatantIds) {
         logDetail(`Attacker can assign excess strike to ${id as string} (${tapped ? 'tapped' : 'untapped'})`);
-        actions.push({
-          action: { type: 'assign-strike', player: playerId, characterId: id, excess: true, tapped },
-          viable: true,
-        });
+        actions.push(viableAction({ type: 'assign-strike', player: playerId, characterId: id, excess: true, tapped }));
       }
     }
 
@@ -1090,7 +1017,7 @@ function cvccAttackerAssignActions(
   if (availableAttackers.length === 0) {
     // No more untapped attackers — pass only
     logDetail('CvCC attacker: no more untapped attackers available, must pass');
-    actions.push({ action: { type: 'pass', player: playerId }, viable: true });
+    actions.push(passAction(playerId));
     return actions;
   }
 
@@ -1113,7 +1040,7 @@ function cvccAttackerAssignActions(
 
   if (validTargets.length === 0) {
     logDetail('CvCC attacker: no defender targets available, must pass');
-    actions.push({ action: { type: 'pass', player: playerId }, viable: true });
+    actions.push(passAction(playerId));
     return actions;
   }
 
@@ -1121,20 +1048,17 @@ function cvccAttackerAssignActions(
   for (const atkId of availableAttackers) {
     for (const defId of validTargets) {
       logDetail(`CvCC: attacker can pair ${atkId as string} → ${defId as string}`);
-      actions.push({
-        action: {
-          type: 'assign-strike',
-          player: playerId,
-          characterId: defId,
-          attackingCharacterId: atkId,
-        },
-        viable: true,
-      });
+      actions.push(viableAction({
+        type: 'assign-strike',
+        player: playerId,
+        characterId: defId,
+        attackingCharacterId: atkId,
+      }));
     }
   }
 
   // Attacker may pass once all untapped characters are committed or all targets filled
-  actions.push({ action: { type: 'pass', player: playerId }, viable: true });
+  actions.push(passAction(playerId));
   return actions;
 }
 
@@ -1174,7 +1098,7 @@ function cvccDefenderAnyAssignActions(
   // Nothing left to pair — an attacker left the company after the attack was
   // declared, taking its strike with it (CoE 3.V). Pass ends the assignment;
   // with no action offered at all the game would deadlock.
-  const pass: EvaluatedAction[] = [{ action: { type: 'pass', player: playerId }, viable: true }];
+  const pass: EvaluatedAction[] = [passAction(playerId)];
   if (unpairedAttackers.length === 0) {
     logDetail('CvCC defender-any: every remaining attacker is paired — pass to resolve');
     return pass;
@@ -1194,15 +1118,12 @@ function cvccDefenderAnyAssignActions(
   for (const atkId of unpairedAttackers) {
     for (const defId of unassignedDefs) {
       logDetail(`CvCC defender-any: can assign attacker ${atkId as string} to ${defId as string}`);
-      actions.push({
-        action: {
-          type: 'assign-strike',
-          player: playerId,
-          characterId: defId,
-          attackingCharacterId: atkId,
-        },
-        viable: true,
-      });
+      actions.push(viableAction({
+        type: 'assign-strike',
+        player: playerId,
+        characterId: defId,
+        attackingCharacterId: atkId,
+      }));
     }
   }
   return actions;
@@ -1240,10 +1161,7 @@ function chooseStrikeOrderActions(state: GameState, playerId: PlayerId, combat: 
     const targetStatus = charData?.status ?? allyMatch?.ally.status ?? CardStatus.Untapped;
     const isTapped = targetStatus !== CardStatus.Untapped;
     logDetail(`Defender can choose to resolve strike ${i} (combatant ${sa.characterId as string}, ${isTapped ? 'tapped' : 'untapped'})`);
-    actions.push({
-      action: { type: 'choose-strike-order', player: playerId, strikeIndex: i, characterId: sa.characterId, tapped: isTapped },
-      viable: true,
-    });
+    actions.push(viableAction({ type: 'choose-strike-order', player: playerId, strikeIndex: i, characterId: sa.characterId, tapped: isTapped }));
   }
 
   // Rule 3.iv: between strike sequences the resource player may take any
@@ -1372,15 +1290,12 @@ function selfCancelStrikeActions(
 
       const how = isCorruptionCost ? 'make a corruption check to cancel' : 'tap to cancel';
       logDetail(`Cancel-strike available: ${name} can ${how} strike against ${targetName}`);
-      actions.push({
-        action: {
-          type: 'cancel-strike',
-          player: playerId,
-          cancellerInstanceId: c.instanceId,
-          targetCharacterId,
-        },
-        viable: true,
-      });
+      actions.push(viableAction({
+        type: 'cancel-strike',
+        player: playerId,
+        cancellerInstanceId: c.instanceId,
+        targetCharacterId,
+      }));
     }
   }
   return actions;
@@ -1425,17 +1340,14 @@ function selfDodgeStrikeActions(
       }
 
       logDetail(`Dodge-strike available: ${name} can tap so ${targetName} dodges the strike (no tap unless wounded)`);
-      actions.push({
-        action: {
-          type: 'dodge-strike',
-          player: playerId,
-          cardInstanceId: c.instanceId,
-          characterInstanceId: targetCharacterId,
-          need,
-          explanation: `${name}: ${needDetail}`,
-        },
-        viable: true,
-      });
+      actions.push(viableAction({
+        type: 'dodge-strike',
+        player: playerId,
+        cardInstanceId: c.instanceId,
+        characterInstanceId: targetCharacterId,
+        need,
+        explanation: `${name}: ${needDetail}`,
+      }));
     }
   }
   return actions;
@@ -1491,10 +1403,7 @@ function fleeFromStrikeActions(
       continue;
     }
     logDetail(`Flee-from-strike available: ${def.name} can cancel strike (prowess ${strikeProwess}) against ${struckName}`);
-    actions.push({
-      action: { type: 'flee-from-strike', player: playerId, cardInstanceId: card.instanceId },
-      viable: true,
-    });
+    actions.push(viableAction({ type: 'flee-from-strike', player: playerId, cardInstanceId: card.instanceId }));
   }
   return actions;
 }
@@ -1541,10 +1450,7 @@ function sacrificeOfFormActions(
       continue;
     }
     logDetail(`${def.name}: playable — all strikes of the current attack against ${wizardId as string}'s company would fail`);
-    actions.push({
-      action: { type: 'play-sacrifice-of-form', player: playerId, cardInstanceId: card.instanceId, characterInstanceId: wizardId },
-      viable: true,
-    });
+    actions.push(viableAction({ type: 'play-sacrifice-of-form', player: playerId, cardInstanceId: card.instanceId, characterInstanceId: wizardId }));
   }
   return actions;
 }
@@ -1584,7 +1490,7 @@ function resolveStrikeActions(
   // pass so the reducer can skip it (see handleCombatPass).
   if (!charData && !allyMatch) {
     logDetail(`Resolve-strike: target ${currentStrike.characterId as string} no longer in play — pass to skip the strike`);
-    actions.push({ action: { type: 'pass', player: playerId }, viable: true });
+    actions.push(passAction(playerId));
     return actions;
   }
 
@@ -1623,15 +1529,9 @@ function resolveStrikeActions(
     : `Untapped: need ${untapNeed}+ (prowess ${untapProwess} vs ${strikeProwess})`;
 
   logDetail(`Defender can resolve strike against ${charName} (${isUntapped ? 'untapped' : 'tapped/wounded'})`);
-  actions.push({
-    action: { type: 'resolve-strike', player: playerId, tapToFight: true, need: tapNeed, explanation: tapExplanation },
-    viable: true,
-  });
+  actions.push(viableAction({ type: 'resolve-strike', player: playerId, tapToFight: true, need: tapNeed, explanation: tapExplanation }));
   if (isUntapped) {
-    actions.push({
-      action: { type: 'resolve-strike', player: playerId, tapToFight: false, need: untapNeed, explanation: untapExplanation },
-      viable: true,
-    });
+    actions.push(viableAction({ type: 'resolve-strike', player: playerId, tapToFight: false, need: untapNeed, explanation: untapExplanation }));
   }
 
   // strike-modifier short events: scan hand once for cards with a `strike-modifier`
@@ -1697,32 +1597,26 @@ function resolveStrikeActions(
       const rerollTapProwess = tapProwess + rerollBonus;
       const rerollTapNeed = Math.max(2, strikeProwess - rerollTapProwess + 1);
       logDetail(`Reroll strike available (tapped): ${handCard.definitionId as string} for ${charName}`);
-      actions.push({
-        action: {
-          type: 'play-strike-event',
-          player: playerId,
-          cardInstanceId: handCard.instanceId,
-          tapToFight: true,
-          need: rerollTapNeed,
-          explanation: `Reroll (tapped): need ${rerollTapNeed}+ (prowess ${rerollTapProwess} vs ${strikeProwess}, better of two rolls${rerollBonusNote})`,
-        },
-        viable: true,
-      });
+      actions.push(viableAction({
+        type: 'play-strike-event',
+        player: playerId,
+        cardInstanceId: handCard.instanceId,
+        tapToFight: true,
+        need: rerollTapNeed,
+        explanation: `Reroll (tapped): need ${rerollTapNeed}+ (prowess ${rerollTapProwess} vs ${strikeProwess}, better of two rolls${rerollBonusNote})`,
+      }));
       if (isUntapped) {
         const rerollUntapProwess = untapProwess + rerollBonus;
         const rerollUntapNeed = Math.max(2, strikeProwess - rerollUntapProwess + 1);
         logDetail(`Reroll strike available (stay untapped): ${handCard.definitionId as string} for ${charName}`);
-        actions.push({
-          action: {
-            type: 'play-strike-event',
-            player: playerId,
-            cardInstanceId: handCard.instanceId,
-            tapToFight: false,
-            need: rerollUntapNeed,
-            explanation: `Reroll (stay untapped): need ${rerollUntapNeed}+ (prowess ${rerollUntapProwess} vs ${strikeProwess}, better of two rolls${rerollBonusNote})`,
-          },
-          viable: true,
-        });
+        actions.push(viableAction({
+          type: 'play-strike-event',
+          player: playerId,
+          cardInstanceId: handCard.instanceId,
+          tapToFight: false,
+          need: rerollUntapNeed,
+          explanation: `Reroll (stay untapped): need ${rerollUntapNeed}+ (prowess ${rerollUntapProwess} vs ${strikeProwess}, better of two rolls${rerollBonusNote})`,
+        }));
       }
       continue;
     } else {
@@ -1744,16 +1638,13 @@ function resolveStrikeActions(
       logDetail(`Strike event available: ${cardDef?.name ?? handCard.definitionId as string} for ${charName} — ${explanation}`);
     }
 
-    actions.push({
-      action: {
-        type: 'play-strike-event',
-        player: playerId,
-        cardInstanceId: handCard.instanceId,
-        need,
-        explanation,
-      },
-      viable: true,
-    });
+    actions.push(viableAction({
+      type: 'play-strike-event',
+      player: playerId,
+      cardInstanceId: handCard.instanceId,
+      need,
+      explanation,
+    }));
   }
 
   // Support: any untapped character in the same company who hasn't been assigned a strike,
@@ -1770,15 +1661,12 @@ function resolveStrikeActions(
         const charData = player.characters[charId];
         if (charData && charData.status === CardStatus.Untapped) {
           logDetail(`Untapped character ${charId as string} can support (no strike assigned)`);
-          actions.push({
-            action: {
-              type: 'support-strike',
-              player: playerId,
-              supportingCharacterId: charId,
-              targetCharacterId: currentStrike.characterId,
-            },
-            viable: true,
-          });
+          actions.push(viableAction({
+            type: 'support-strike',
+            player: playerId,
+            supportingCharacterId: charId,
+            targetCharacterId: currentStrike.characterId,
+          }));
         }
       }
 
@@ -1793,15 +1681,12 @@ function resolveStrikeActions(
           if (ally.status !== CardStatus.Untapped) continue;
           if (assignedCharIds.has(ally.instanceId as string)) continue;
           logDetail(`Untapped ally ${ally.instanceId as string} can support`);
-          actions.push({
-            action: {
-              type: 'support-strike',
-              player: playerId,
-              supportingCharacterId: ally.instanceId,
-              targetCharacterId: currentStrike.characterId,
-            },
-            viable: true,
-          });
+          actions.push(viableAction({
+            type: 'support-strike',
+            player: playerId,
+            supportingCharacterId: ally.instanceId,
+            targetCharacterId: currentStrike.characterId,
+          }));
         }
       }
     }
@@ -1844,15 +1729,12 @@ function resolveStrikeActions(
 
         const cancellerName = compCharDef.name;
         logDetail(`Cancel-strike available: ${cancellerName} can tap to cancel strike against ${charName}`);
-        actions.push({
-          action: {
-            type: 'cancel-strike',
-            player: playerId,
-            cancellerInstanceId: compCharId,
-            targetCharacterId: currentStrike.characterId,
-          },
-          viable: true,
-        });
+        actions.push(viableAction({
+          type: 'cancel-strike',
+          player: playerId,
+          cancellerInstanceId: compCharId,
+          targetCharacterId: currentStrike.characterId,
+        }));
       }
     }
   }
@@ -1990,15 +1872,15 @@ function cvccResolveStrikeActions(
     const untapExplanation = `Attacker untapped: prowess ${untapProwess} (-${atkUntapPenalty})`;
 
     const acts: EvaluatedAction[] = [
-      { action: { type: 'resolve-strike', player: playerId, tapToFight: true, need: 2, explanation: tapExplanation }, viable: true },
+      viableAction({ type: 'resolve-strike', player: playerId, tapToFight: true, need: 2, explanation: tapExplanation }),
     ];
     if (atkStatus === CardStatus.Untapped) {
-      acts.push({ action: { type: 'resolve-strike', player: playerId, tapToFight: false, need: 2, explanation: untapExplanation }, viable: true });
+      acts.push(viableAction({ type: 'resolve-strike', player: playerId, tapToFight: false, need: 2, explanation: untapExplanation }));
     }
     // Rule 3.V.ii: attacker may allocate excess strikes as -1 modifiers before declaring tap choice
     if (combat.cvccExcessPool && combat.cvccExcessPool > 0) {
       logDetail(`CvCC excess pool: ${combat.cvccExcessPool} excess strike(s) available to allocate as -1`);
-      acts.push({ action: { type: 'allocate-cvcc-excess', player: playerId }, viable: true });
+      acts.push(viableAction({ type: 'allocate-cvcc-excess', player: playerId }));
     }
     return acts;
   }
@@ -2083,15 +1965,12 @@ function shortEventsAffectingStrike(
     }
 
     logDetail(`Combat step 5: ${def.name} targets strike character ${currentStrike.characterId as string} and affects prowess/body — playable`);
-    actions.push({
-      action: {
-        type: 'play-short-event',
-        player: playerId,
-        cardInstanceId: handCard.instanceId,
-        targetCharacterId: currentStrike.characterId,
-      },
-      viable: true,
-    });
+    actions.push(viableAction({
+      type: 'play-short-event',
+      player: playerId,
+      cardInstanceId: handCard.instanceId,
+      targetCharacterId: currentStrike.characterId,
+    }));
   }
 
   return actions;
@@ -2165,17 +2044,14 @@ function tapItemForStrikeActions(
     const itemName = itemDef?.name ?? (item.definitionId as string);
     const explanation = `${itemName}: need ${modifiedNeed}+ (prowess ${modifiedProwess} vs ${strikeProwess}, ${formatSignedNumber(bonus)})`;
     logDetail(`Tap-item-for-strike available: ${isDiscardCost ? 'discard' : 'tap'} ${itemName} on ${charDef.name ?? ''} — ${explanation}`);
-    actions.push({
-      action: {
-        type: 'tap-item-for-strike',
-        player: playerId,
-        cardInstanceId: item.instanceId,
-        characterInstanceId: currentStrike.characterId,
-        need: modifiedNeed,
-        explanation,
-      },
-      viable: true,
-    });
+    actions.push(viableAction({
+      type: 'tap-item-for-strike',
+      player: playerId,
+      cardInstanceId: item.instanceId,
+      characterInstanceId: currentStrike.characterId,
+      need: modifiedNeed,
+      explanation,
+    }));
   }
 
   return actions;
@@ -2201,103 +2077,40 @@ function bodyCheckActions(
     : combat.attackingPlayerId;
   if (playerId !== roller) return [];
 
+  // The quoted `need` comes from the very computation the resolver
+  // (`handleBodyCheckRoll`) applies, so display always equals resolution:
+  // the target's effective body plus every roll modifier (wounded, attack,
+  // items, in-play, bearer, opposing CvCC weapon, additional/forced checks).
+  const strike = combat.strikeAssignments[combat.currentStrikeIndex];
   let body: number;
   let targetLabel: string;
+  let terms: RollTerm[];
   if (combat.bodyCheckTarget === 'creature') {
-    // Effective body, not raw: matches the reducer's handleBodyCheckRoll,
-    // which reduces `combat.creatureBody` by the facing character's
-    // enemy-modifier effects (e.g. Wormsbane td-172's "-2 body vs Dragon/Drake")
-    // and other per-strike/constraint modifiers via resolveCreatureBodyForCheck
-    // — without this, the quoted `need` overstates the creature's body and
-    // misleads the player about whether the check will actually defeat it.
-    const strike = combat.strikeAssignments[combat.currentStrikeIndex];
     body = resolveCreatureBodyForCheck(state, combat, strike);
     targetLabel = 'creature';
-  } else if (combat.bodyCheckTarget === 'attacker-character') {
-    // CvCC: roll for the attacking character's body
-    const strike = combat.strikeAssignments[combat.currentStrikeIndex];
-    const atkPlayer = playerById(state, combat.attackingPlayerId);
-    const charData = atkPlayer?.characters[strike?.attackingCharacterId as CardInstanceId];
-    const charDef = charData ? defById(state, charData.definitionId) : undefined;
-    // Effective body, not printed: the reducer's handleBodyCheckRoll checks
-    // against `effectiveStats.body` (item body modifiers, character-stat-modifier
-    // constraints), so the quoted `need` must be computed from the same value.
-    body = charData?.effectiveStats.body ?? 9;
-    targetLabel = charDef?.name ?? 'attacker';
+    terms = creatureBodyCheckTerms(state, combat, strike);
   } else {
-    // The strike target may be a character or an ally (CoE rule 2.V.2.2) —
-    // allies are not in `defPlayer.characters`, they nest under their host
-    // character's `allies` array, so they need their own lookup with their
-    // own body value (allyEffectiveBody), matching resolveStrikeActions and
-    // the reducer's handleBodyCheckRoll. Without this, an ally target fell
-    // through to the generic `?? 9` default instead of its real body.
-    const strike = combat.strikeAssignments[combat.currentStrikeIndex];
-    const defPlayer = playerById(state, combat.defendingPlayerId);
-    const charData = defPlayer?.characters[strike?.characterId];
-    const company = defPlayer ? companyById(defPlayer.companies, combat.companyId) : undefined;
-    const allyMatch = !charData && defPlayer && company
-      ? findAllyInCompany(defPlayer, company.characters, strike?.characterId)
-      : undefined;
-    const charDef = charData ? defById(state, charData.definitionId) : undefined;
-    const allyDef = allyMatch ? defById(state, allyMatch.ally.definitionId) : undefined;
-    // Characters check against `effectiveStats.body` (item body modifiers,
-    // character-stat-modifier constraints) to match the reducer's
-    // handleBodyCheckRoll — the printed value would quote a wrong `need`
-    // whenever a body modifier applies.
-    body = allyMatch
-      ? allyEffectiveBody(state, allyMatch.ally) ?? 9
-      : charData?.effectiveStats.body ?? 9;
-    // Dodge body penalty
-    if (strike?.dodged && strike.dodgeBodyPenalty) {
-      body = body + strike.dodgeBodyPenalty;
+    const side = combat.bodyCheckTarget === 'attacker-character' ? 'attacker' : 'defender';
+    const subject = strike ? bodyCheckSubject(state, combat, strike, side) : 'No current strike';
+    if (typeof subject === 'string') {
+      logDetail(`Body check not offered: ${subject}`);
+      return [];
     }
-    // Modify-strike body penalty (e.g. Risky Blow's -1)
-    if (strike?.strikeBodyPenalty) {
-      body = body + strike.strikeBodyPenalty;
-    }
-    targetLabel = allyDef?.name ?? charDef?.name ?? 'character';
+    const basis = characterBodyCheckBasis(state, combat, strike, subject);
+    body = basis.body;
+    targetLabel = subject.name;
+    terms = basis.terms;
   }
-  // +1 to body check roll if the character was already wounded before this
-  // strike (CoE rule 3.I) — for a defending character via `wasAlreadyWounded`,
-  // for the CvCC attacking character via `attackerWasAlreadyWounded` (both
-  // recorded pre-strike, since the lost strike itself inverts the character).
-  const isWounded = (combat.bodyCheckTarget === 'character' &&
-    combat.strikeAssignments[combat.currentStrikeIndex]?.wasAlreadyWounded === true)
-    || (combat.bodyCheckTarget === 'attacker-character' &&
-      combat.strikeAssignments[combat.currentStrikeIndex]?.attackerWasAlreadyWounded === true);
-  const woundedBonus = isWounded ? 1 : 0;
-  // Attack-level body-check modifier (Traitor tw-105 +1, Cruel Caradhras td-9
-  // +1, ...). The resolver adds it to the roll, so it lowers the roll needed to
-  // eliminate the target by the same amount — the quoted `need` must match, or
-  // the player is told the target is safer than it is.
-  const attackBodyCheckModifier = combat.bodyCheckModifier ?? 0;
-  // Host of Bats (td-31): a queued `wound-additional-body-check` follow-up
-  // roll on this same strike (see `pendingAdditionalBodyChecks` in
-  // combat-actions.ts) — applies exactly like `attackBodyCheckModifier`.
-  const additionalCheckMod = combat.bodyCheckTarget === 'character' ? (combat.pendingAdditionalBodyChecks?.[0] ?? 0) : 0;
-  // Forced-defeat attacks (Sacrifice of Form tw-321 +3, Liquid Fire wh-52 -2):
-  // the reducer's handleBodyCheckRoll adds `forcedDefeatBodyCheckModifier` to
-  // every creature body check the attack produces, so the quoted `need` must
-  // reflect it too — otherwise the player is told the creature is safer (or
-  // more vulnerable) than it really is.
-  const forcedDefeatMod = combat.bodyCheckTarget === 'creature' ? (combat.forcedDefeatBodyCheckModifier ?? 0) : 0;
-  const bcNeed = body + 1 - woundedBonus - attackBodyCheckModifier - additionalCheckMod - forcedDefeatMod;
-  const bcParts = [`${targetLabel} body ${body}`];
-  if (woundedBonus) bcParts.push('+1 wounded');
-  if (attackBodyCheckModifier) bcParts.push(`${formatSignedNumber(attackBodyCheckModifier)} attack`);
-  if (additionalCheckMod) bcParts.push(`${formatSignedNumber(additionalCheckMod)} additional check`);
-  if (forcedDefeatMod) bcParts.push(`${formatSignedNumber(forcedDefeatMod)} forced defeat`);
+  const bcNeed = terms.reduce((need, t) => need - t.value, body + 1);
+  const bcParts = [`${targetLabel} body ${body}`, ...terms.map(t => `${formatSignedNumber(t.value)} ${t.label}`)];
 
-  logDetail(`${roller === combat.attackingPlayerId ? 'Attacker' : 'Defender'} rolls body check vs ${targetLabel} (body ${body}${isWounded ? ', wounded +1' : ''})`);
-  return [{
-    action: {
-      type: 'body-check-roll',
-      player: playerId,
-      need: bcNeed,
-      explanation: `Body check: need ${bcNeed}+ (${bcParts.join(', ')})`,
-    },
-    viable: true,
-  }];
+  logDetail(`${roller === combat.attackingPlayerId ? 'Attacker' : 'Defender'} rolls body check vs ${targetLabel}: need ${bcNeed}+ (${bcParts.join(', ')})`);
+  return [viableAction({
+    type: 'body-check-roll',
+    player: playerId,
+    need: bcNeed,
+    explanation: `Body check: need ${bcNeed}+ (${bcParts.join(', ')})`,
+  })];
 }
 
 /**
@@ -2348,7 +2161,7 @@ function altPermanentEventBodyModifierActions(
       continue;
     }
     logDetail(`Body-check permanent-event tap available: ${def.name} (body ${formatSignedNumber(statMod.value)} to ${strike.characterId as string})`);
-    actions.push({ action, viable: true });
+    actions.push(viableAction(action));
   }
   return actions;
 }
@@ -2388,10 +2201,7 @@ function tapAllyBodyCheckBoostActions(
     if (!boostEffect) continue;
     const allyName = allyDef?.name ?? (ally.definitionId as string);
     logDetail(`Tap-ally-body-check-boost available: ${allyName} (+${boostEffect.value} body to ${strike.characterId as string})`);
-    actions.push({
-      action: { type: 'tap-ally-body-check-boost', player: playerId, cardInstanceId: ally.instanceId },
-      viable: true,
-    });
+    actions.push(viableAction({ type: 'tap-ally-body-check-boost', player: playerId, cardInstanceId: ally.instanceId }));
   }
   return actions;
 }
@@ -2445,15 +2255,12 @@ function captureInLieuOfBodyCheckActions(
       if (!hasCardEffect(itemDef, 'cvcc-capture-in-lieu-of-body-check')) continue;
       if (noBetterUseAlreadyUsed(state, item.instanceId)) continue;
       logDetail(`No Better Use available: ${charId} may tap to capture ${targetCharacterId as string} in lieu of body check`);
-      actions.push({
-        action: {
-          type: 'capture-in-lieu-of-body-check',
-          player: playerId,
-          characterId: charId as CardInstanceId,
-          cardInstanceId: item.instanceId,
-        },
-        viable: true,
-      });
+      actions.push(viableAction({
+        type: 'capture-in-lieu-of-body-check',
+        player: playerId,
+        characterId: charId as CardInstanceId,
+        cardInstanceId: item.instanceId,
+      }));
     }
   }
   return actions;
@@ -2489,15 +2296,12 @@ function shieldDiscardRollActions(
   const threshold = absorbEffect?.rollThreshold ?? 6;
 
   logDetail(`Shield discard roll — attacker rolls; shield discarded if roll > ${threshold}`);
-  return [{
-    action: {
-      type: 'shield-discard-roll' as const,
-      player: playerId,
-      rollThreshold: threshold,
-      itemInstanceId: combat.shieldAbsorbItemId,
-    },
-    viable: true,
-  }];
+  return [viableAction({
+    type: 'shield-discard-roll',
+    player: playerId,
+    rollThreshold: threshold,
+    itemInstanceId: combat.shieldAbsorbItemId,
+  })];
 }
 
 /**
@@ -2572,15 +2376,12 @@ function convertCreatureToAllyActions(
     if (candidateChars.length === 0) continue;
     for (const charId of candidateChars) {
       logDetail(`Convert-creature-to-ally available: "${cardDef?.name ?? handCard.definitionId as string}" controlled by ${charId as string}`);
-      actions.push({
-        action: {
-          type: 'convert-creature-to-ally',
-          player: playerId,
-          cardInstanceId: handCard.instanceId,
-          controllingCharacterId: charId,
-        },
-        viable: true,
-      });
+      actions.push(viableAction({
+        type: 'convert-creature-to-ally',
+        player: playerId,
+        cardInstanceId: handCard.instanceId,
+        controllingCharacterId: charId,
+      }));
     }
   }
   return actions;
@@ -2619,6 +2420,37 @@ function inCancelWindow(combat: CombatState): boolean {
     && !combat.preAssignmentWindowClosed
     && (combat.phase === 'choose-strike-order' || combat.phase === 'resolve-strike')) {
     return combat.strikeAssignments.every(sa => !sa.resolved);
+  }
+  return false;
+}
+
+/**
+ * Whether a multi-attack creature (Assassin tw-8, Slayer le-90, Nameless Thing
+ * dm-109) is at the start of one of its *later* attacks.
+ *
+ * The engine assigns every attack's strike(s) in one go, but each attack is a
+ * separate attack with its own pre-assignment step (CoE 3.i), in which the
+ * defender may cancel it with an ordinary cancel-attack effect (e.g. Torque of
+ * Hues tw-351). Once the first attack has ended — faced (a resolved
+ * assignment) or canceled after assignment (Assassin's cancel-by-tap) — the
+ * next attack's strike sequence has not begun until none of its strikes has
+ * resolved or been supported, so cancel-attack actions are open again there.
+ */
+function atLaterMultiAttackStart(combat: CombatState): boolean {
+  if (!combat.forceSingleTarget || combat.strikesPerAttack === undefined) return false;
+  if (combat.strikeAssignments.length === 0) return false;
+  const resolvedCount = combat.strikeAssignments.filter(a => a.resolved).length;
+  const unresolvedCount = combat.strikeAssignments.length - resolvedCount;
+  if (unresolvedCount === 0) return false;
+  if (resolvedCount === 0 && !combat.attackCanceledAfterAssignment) return false;
+  if (resolvedCount % combat.strikesPerAttack !== 0) return false;
+  if (combat.phase === 'assign-strikes') return combat.assignmentPhase === 'cancel-by-tap';
+  if (combat.phase === 'choose-strike-order') return true;
+  if (combat.phase === 'resolve-strike') {
+    const current = combat.strikeAssignments[combat.currentStrikeIndex];
+    const open = !!current && !current.resolved && !current.supportCount;
+    logDetail(`Multi-attack later-attack start: current strike ${open ? 'not yet begun — cancel-attack allowed' : 'already in progress — no cancel-attack'}`);
+    return open;
   }
   return false;
 }
@@ -2672,15 +2504,12 @@ function siteSwapCancelActions(
     if (!siteDef || !isSiteCard(siteDef)) continue;
     if (!siteSwap.regions.includes(siteDef.region)) continue;
     logDetail(`Cancel-attack available: discard ${label} to replace ${currentDef?.name ?? '?'} with ${siteDef.name} (${siteDef.region})`);
-    actions.push({
-      action: {
-        type: 'cancel-attack',
-        player: playerId,
-        cardInstanceId: hostCard.instanceId,
-        replacementSiteInstanceId: siteInstance.instanceId,
-      },
-      viable: true,
-    });
+    actions.push(viableAction({
+      type: 'cancel-attack',
+      player: playerId,
+      cardInstanceId: hostCard.instanceId,
+      replacementSiteInstanceId: siteInstance.instanceId,
+    }));
   }
   if (actions.length === 0) {
     logDetail(`Cancel-attack ${label}: no site in [${siteSwap.regions.join(', ')}] left in the location deck`);
@@ -2731,15 +2560,12 @@ function raceThresholdCancelAttackActions(
     // One action per character in the company — player picks who makes the attempt
     for (const charId of company.characters) {
       logDetail(`${label} ${handCard.definitionId as string}: offering for character ${charId as string}`);
-      actions.push({
-        action: {
-          type: 'cancel-attack',
-          player: playerId,
-          cardInstanceId: handCard.instanceId,
-          targetCharacterId: charId,
-        },
-        viable: true,
-      });
+      actions.push(viableAction({
+        type: 'cancel-attack',
+        player: playerId,
+        cardInstanceId: handCard.instanceId,
+        targetCharacterId: charId,
+      }));
     }
   }
   return actions;
@@ -2755,7 +2581,7 @@ function cancelAttackActions(
   // directly at choose-strike-order/resolve-strike, so the window is not
   // limited to the `assign-strikes` phase.
   if (playerId !== combat.defendingPlayerId) return [];
-  if (!inCancelWindow(combat)) return [];
+  if (!inCancelWindow(combat) && !atLaterMultiAttackStart(combat)) return [];
   // Forewarned Is Forearmed: isolated attacks cannot be canceled
   if (combat.uncancelable) {
     logDetail(`Cancel-attack suppressed: attack is uncancelable (Forewarned Is Forearmed)`);
@@ -2815,7 +2641,10 @@ function cancelAttackActions(
   const creatureUnique = (enemyCreatureDef as { unique?: boolean } | undefined)?.unique;
 
   const whenContext = (): Record<string, unknown> => {
-    const ctx: Record<string, unknown> = {};
+    // `inPlay` is the game-wide list of card names in play (either player),
+    // for gates like "if Gates of Morning is in play" — an environment counts
+    // no matter who played it (Fifteen Birds in Five Firtrees dm-129).
+    const ctx: Record<string, unknown> = { inPlay: buildInPlayNames(state) };
     if (combat.creatureRace || creatureUnique !== undefined) {
       ctx['enemy'] = { race: combat.creatureRace, unique: creatureUnique };
     }
@@ -2940,14 +2769,11 @@ function cancelAttackActions(
         continue;
       }
       logDetail(`Cancel-attack available: tap ${charDef.name ?? charData.definitionId as string} (in-play character${isDefending ? '' : `, from ${ownCompany.id as string}`})`);
-      actions.push({
-        action: {
-          type: 'cancel-attack',
-          player: playerId,
-          cardInstanceId: charId,
-        },
-        viable: true,
-      });
+      actions.push(viableAction({
+        type: 'cancel-attack',
+        player: playerId,
+        cardInstanceId: charId,
+      }));
     }
   }
 
@@ -2968,14 +2794,11 @@ function cancelAttackActions(
       continue;
     }
     logDetail(`Cancel-attack available: tap ${allyDef.name ?? ally.definitionId as string} (in-play ally)`);
-    actions.push({
-      action: {
-        type: 'cancel-attack',
-        player: playerId,
-        cardInstanceId: ally.instanceId,
-      },
-      viable: true,
-    });
+    actions.push(viableAction({
+      type: 'cancel-attack',
+      player: playerId,
+      cardInstanceId: ally.instanceId,
+    }));
   }
 
   // In-play items attached to characters in the defending company with a
@@ -3027,14 +2850,11 @@ function cancelAttackActions(
         }
       }
       logDetail(`Cancel-attack available: tap ${tapCost === 'bearer' ? 'bearer via' : ''} ${itemName} (in-play item)`);
-      actions.push({
-        action: {
-          type: 'cancel-attack',
-          player: playerId,
-          cardInstanceId: item.instanceId,
-        },
-        viable: true,
-      });
+      actions.push(viableAction({
+        type: 'cancel-attack',
+        player: playerId,
+        cardInstanceId: item.instanceId,
+      }));
     }
   }
 
@@ -3090,10 +2910,7 @@ function cancelAttackActions(
       continue;
     }
     logDetail(`Cancel-attack available: ${tapCost ? 'tap' : 'discard'} ${def?.name ?? inPlayCard.definitionId as string} (in-play faction)`);
-    actions.push({
-      action: { type: 'cancel-attack', player: playerId, cardInstanceId: inPlayCard.instanceId },
-      viable: true,
-    });
+    actions.push(viableAction({ type: 'cancel-attack', player: playerId, cardInstanceId: inPlayCard.instanceId }));
   }
   // Stored cards discarded from the marshalling point pile to cancel (The
   // Names Among Them le-207: "Once stored, this card may be discarded to
@@ -3111,10 +2928,7 @@ function cancelAttackActions(
       continue;
     }
     logDetail(`Cancel-attack available: discard stored ${label}`);
-    actions.push({
-      action: { type: 'cancel-attack', player: playerId, cardInstanceId: stored.instanceId },
-      viable: true,
-    });
+    actions.push(viableAction({ type: 'cancel-attack', player: playerId, cardInstanceId: stored.instanceId }));
   }
   for (const handCard of player.hand) {
     const def = defById(state, handCard.definitionId);
@@ -3141,10 +2955,7 @@ function cancelAttackActions(
       continue;
     }
     logDetail(`Cancel-attack available: play ${def?.name ?? handCard.definitionId as string} from hand (minion resource, covert company)`);
-    actions.push({
-      action: { type: 'cancel-attack', player: playerId, cardInstanceId: handCard.instanceId },
-      viable: true,
-    });
+    actions.push(viableAction({ type: 'cancel-attack', player: playerId, cardInstanceId: handCard.instanceId }));
   }
 
   // Hand cancel-attack cards playable only "with" an unpaired Crown of
@@ -3155,10 +2966,16 @@ function cancelAttackActions(
   const resourcePairingCardSatisfyingWhen = (when: NonNullable<CancelAttackEffect['when']>): CardInstanceId | undefined => {
     for (const pairing of pairingCards) {
       const ctx = whenContext();
+      // Reinterpret both the game-wide `inPlay` list and the attachment-aware
+      // `defender.inPlay` list under the Crown's assumptions.
+      const reinterpret = (names: readonly string[]): string[] => {
+        const out = names.filter(n => !pairing.assumeNotInPlay.includes(n));
+        for (const n of pairing.assumeInPlay) if (!out.includes(n)) out.push(n);
+        return out;
+      };
       const defender = ctx['defender'] as { inPlay: readonly string[] } & Record<string, unknown>;
-      const inPlay = defender.inPlay.filter(n => !pairing.assumeNotInPlay.includes(n));
-      for (const n of pairing.assumeInPlay) if (!inPlay.includes(n)) inPlay.push(n);
-      ctx['defender'] = { ...defender, inPlay };
+      ctx['defender'] = { ...defender, inPlay: reinterpret(defender.inPlay) };
+      ctx['inPlay'] = reinterpret(ctx['inPlay'] as readonly string[]);
       if (matchesCondition(when, ctx)) return pairing.instanceId;
     }
     return undefined;
@@ -3231,7 +3048,7 @@ function cancelAttackActions(
       // Gates of Morning were in play and Doors of Night were not." A hand
       // resource whose gate fails as-is may still be played with an unpaired
       // Crown if the gate holds under the Crown's reinterpretation of
-      // `defender.inPlay` (Fifteen Birds in Five Firtrees dm-129).
+      // `inPlay` / `defender.inPlay` (Fifteen Birds in Five Firtrees dm-129).
       const cofId = resourcePairingCardSatisfyingWhen(cancelEffect.when);
       if (!cofId) {
         logDetail(`Cancel-attack ${handCard.definitionId as string}: when condition not met (creature race: ${combat.creatureRace ?? 'none'})`);
@@ -3258,15 +3075,12 @@ function cancelAttackActions(
           continue;
         }
         logDetail(`Cancel-attack (wound) ${handCard.definitionId as string}: targeting character ${charId as string}`);
-        actions.push({
-          action: {
-            type: 'cancel-attack',
-            player: playerId,
-            cardInstanceId: handCard.instanceId,
-            targetCharacterId: charId,
-          },
-          viable: true,
-        });
+        actions.push(viableAction({
+          type: 'cancel-attack',
+          player: playerId,
+          cardInstanceId: handCard.instanceId,
+          targetCharacterId: charId,
+        }));
       }
       continue;
     }
@@ -3277,14 +3091,11 @@ function cancelAttackActions(
     // below instead (e.g. Praise to Elbereth tw-305).
     if (!cancelEffect.requiredSkill && !cancelEffect.requiredRace && !cancelEffect.cost) {
       logDetail(`Cancel-attack available (no cost): ${handCard.definitionId as string}`);
-      actions.push({
-        action: {
-          type: 'cancel-attack',
-          player: playerId,
-          cardInstanceId: handCard.instanceId,
-        },
-        viable: true,
-      });
+      actions.push(viableAction({
+        type: 'cancel-attack',
+        player: playerId,
+        cardInstanceId: handCard.instanceId,
+      }));
       continue;
     }
 
@@ -3326,29 +3137,23 @@ function cancelAttackActions(
           if (charDef && isCharacterCard(charDef) && matchesRequirement(charDef)) {
             const costKind = cancelEffect.cost.tap ? 'tap' : 'check';
             logDetail(`Cancel-attack available: ${handCard.definitionId as string} via ${charData.definitionId as string} (${costKind} cost)`);
-            actions.push({
-              action: {
-                type: 'cancel-attack',
-                player: playerId,
-                cardInstanceId: handCard.instanceId,
-                scoutInstanceId: charId,
-              },
-              viable: true,
-            });
+            actions.push(viableAction({
+              type: 'cancel-attack',
+              player: playerId,
+              cardInstanceId: handCard.instanceId,
+              scoutInstanceId: charId,
+            }));
             // Dual-mode cards (e.g. The Tormented Earth) also offer a
             // "reduce attack prowess" variant paid by the same character.
             if (cancelEffect.prowessPenalty !== undefined) {
               logDetail(`Reduce-prowess (-${cancelEffect.prowessPenalty}) available: ${handCard.definitionId as string} via ${charData.definitionId as string}`);
-              actions.push({
-                action: {
-                  type: 'cancel-attack',
-                  player: playerId,
-                  cardInstanceId: handCard.instanceId,
-                  scoutInstanceId: charId,
-                  mode: 'reduce-prowess',
-                },
-                viable: true,
-              });
+              actions.push(viableAction({
+                type: 'cancel-attack',
+                player: playerId,
+                cardInstanceId: handCard.instanceId,
+                scoutInstanceId: charId,
+                mode: 'reduce-prowess',
+              }));
             }
           }
         }
@@ -3360,27 +3165,21 @@ function cancelAttackActions(
 
           const costKind = cancelEffect.cost.tap ? 'tap' : 'check';
           logDetail(`Cancel-attack available: ${handCard.definitionId as string} via ally ${ally.definitionId as string} (${costKind} cost)`);
-          actions.push({
-            action: {
+          actions.push(viableAction({
+            type: 'cancel-attack',
+            player: playerId,
+            cardInstanceId: handCard.instanceId,
+            scoutInstanceId: ally.instanceId,
+          }));
+          if (cancelEffect.prowessPenalty !== undefined) {
+            logDetail(`Reduce-prowess (-${cancelEffect.prowessPenalty}) available: ${handCard.definitionId as string} via ally ${ally.definitionId as string}`);
+            actions.push(viableAction({
               type: 'cancel-attack',
               player: playerId,
               cardInstanceId: handCard.instanceId,
               scoutInstanceId: ally.instanceId,
-            },
-            viable: true,
-          });
-          if (cancelEffect.prowessPenalty !== undefined) {
-            logDetail(`Reduce-prowess (-${cancelEffect.prowessPenalty}) available: ${handCard.definitionId as string} via ally ${ally.definitionId as string}`);
-            actions.push({
-              action: {
-                type: 'cancel-attack',
-                player: playerId,
-                cardInstanceId: handCard.instanceId,
-                scoutInstanceId: ally.instanceId,
-                mode: 'reduce-prowess',
-              },
-              viable: true,
-            });
+              mode: 'reduce-prowess',
+            }));
           }
         }
       }
@@ -3397,14 +3196,11 @@ function cancelAttackActions(
       });
       if (hasMatch) {
         logDetail(`Cancel-attack available (no tap cost): ${handCard.definitionId as string}`);
-        actions.push({
-          action: {
-            type: 'cancel-attack',
-            player: playerId,
-            cardInstanceId: handCard.instanceId,
-          },
-          viable: true,
-        });
+        actions.push(viableAction({
+          type: 'cancel-attack',
+          player: playerId,
+          cardInstanceId: handCard.instanceId,
+        }));
       }
     }
   }
@@ -3463,15 +3259,12 @@ function cancelAttackActions(
       const charDef = defById(state, charData.definitionId);
       if (!charDef || !isCharacterCard(charDef) || !charDef.skills.includes(Skill.Diplomat)) continue;
       logDetail(`Goodwill-cancel-attack ${handCard.definitionId as string}: offering for diplomat ${charId as string}`);
-      actions.push({
-        action: {
-          type: 'cancel-attack',
-          player: playerId,
-          cardInstanceId: handCard.instanceId,
-          targetCharacterId: charId,
-        },
-        viable: true,
-      });
+      actions.push(viableAction({
+        type: 'cancel-attack',
+        player: playerId,
+        cardInstanceId: handCard.instanceId,
+        targetCharacterId: charId,
+      }));
     }
   }
 
@@ -3496,15 +3289,12 @@ function cancelAttackActions(
       continue;
     }
     logDetail(`Free-later-cancel available: ${constraint.sourceDefinitionId as string} grants a free cancellation of this attack`);
-    actions.push({
-      action: {
-        type: 'cancel-attack',
-        player: playerId,
-        cardInstanceId: constraint.source,
-        mode: 'free-later-cancel',
-      },
-      viable: true,
-    });
+    actions.push(viableAction({
+      type: 'cancel-attack',
+      player: playerId,
+      cardInstanceId: constraint.source,
+      mode: 'free-later-cancel',
+    }));
   }
 
   // Discard-to-cancel grant (Dragon-feuds td-107): for the rest of the turn the
@@ -3523,15 +3313,12 @@ function cancelAttackActions(
       if (!handDef || !matchesCondition(constraint.kind.discardFilter, handDef as unknown as Record<string, unknown>)) continue;
       if (actions.some(a => a.action.type === 'cancel-attack' && a.action.mode === 'discard-from-hand' && a.action.cardInstanceId === handCard.instanceId)) continue;
       logDetail(`Discard-to-cancel available: discard ${handDef.name} (${constraint.sourceDefinitionId as string} grant)`);
-      actions.push({
-        action: {
-          type: 'cancel-attack',
-          player: playerId,
-          cardInstanceId: handCard.instanceId,
-          mode: 'discard-from-hand',
-        },
-        viable: true,
-      });
+      actions.push(viableAction({
+        type: 'cancel-attack',
+        player: playerId,
+        cardInstanceId: handCard.instanceId,
+        mode: 'discard-from-hand',
+      }));
     }
   }
 
@@ -3623,15 +3410,12 @@ function protectFromStrikeAssignmentActions(
         }
       }
       logDetail(`protect-from-assignment available: ${handCard.definitionId as string} can protect ${charDef.name ?? charId as string}`);
-      actions.push({
-        action: {
-          type: 'protect-from-assignment',
-          player: playerId,
-          cardInstanceId: handCard.instanceId,
-          targetCharacterId: charId,
-        },
-        viable: true,
-      });
+      actions.push(viableAction({
+        type: 'protect-from-assignment',
+        player: playerId,
+        cardInstanceId: handCard.instanceId,
+        targetCharacterId: charId,
+      }));
     }
 
     // More Sense than You (td-140): "on an untapped character or ally" —
@@ -3644,15 +3428,12 @@ function protectFromStrikeAssignmentActions(
           continue;
         }
         logDetail(`protect-from-assignment available: ${handCard.definitionId as string} can protect ally ${ally.instanceId as string}`);
-        actions.push({
-          action: {
-            type: 'protect-from-assignment',
-            player: playerId,
-            cardInstanceId: handCard.instanceId,
-            targetCharacterId: ally.instanceId,
-          },
-          viable: true,
-        });
+        actions.push(viableAction({
+          type: 'protect-from-assignment',
+          player: playerId,
+          cardInstanceId: handCard.instanceId,
+          targetCharacterId: ally.instanceId,
+        }));
       }
     }
   }
@@ -3700,14 +3481,11 @@ function halveStrikesActions(
     }
 
     logDetail(`Halve-strikes available: ${handCard.definitionId as string}`);
-    actions.push({
-      action: {
-        type: 'halve-strikes',
-        player: playerId,
-        cardInstanceId: handCard.instanceId,
-      },
-      viable: true,
-    });
+    actions.push(viableAction({
+      type: 'halve-strikes',
+      player: playerId,
+      cardInstanceId: handCard.instanceId,
+    }));
   }
 
   return actions;
@@ -3743,14 +3521,11 @@ function multiStrikeOptionActions(
     if (!effect) continue;
 
     logDetail(`Multi-strike-option available: ${handCard.definitionId as string}`);
-    actions.push({
-      action: {
-        type: 'enable-multi-strike-option',
-        player: playerId,
-        cardInstanceId: handCard.instanceId,
-      },
-      viable: true,
-    });
+    actions.push(viableAction({
+      type: 'enable-multi-strike-option',
+      player: playerId,
+      cardInstanceId: handCard.instanceId,
+    }));
   }
 
   return actions;
@@ -3861,15 +3636,12 @@ function cancelWeaponActions(
         : [];
       if (!keywords.includes('weapon')) continue;
       logDetail(`Cancel-weapon available: tap Whip to cancel ${itemDef?.name ?? item.definitionId as string} on ${charId as string}`);
-      actions.push({
-        action: {
-          type: 'cancel-weapon-effects',
-          player: playerId,
-          cardInstanceId: whipInstanceId,
-          weaponInstanceId: item.instanceId,
-        },
-        viable: true,
-      });
+      actions.push(viableAction({
+        type: 'cancel-weapon-effects',
+        player: playerId,
+        cardInstanceId: whipInstanceId,
+        weaponInstanceId: item.instanceId,
+      }));
     }
   }
   return actions;
@@ -3959,14 +3731,11 @@ function combatDiscardOpponentItemActions(
     }
 
     logDetail(`combat-discard-opponent-item available: ${def.name} may discard an item from the opposing company`);
-    actions.push({
-      action: {
-        type: 'play-short-event',
-        player: playerId,
-        cardInstanceId: handCard.instanceId,
-      },
-      viable: true,
-    });
+    actions.push(viableAction({
+      type: 'play-short-event',
+      player: playerId,
+      cardInstanceId: handCard.instanceId,
+    }));
   }
   return actions;
 }
@@ -4036,14 +3805,11 @@ function siteStormAtSiteActions(
     const def = defById(state, handCard.definitionId);
     if (!def) continue;
     logDetail(`site-storm-devastation available: ${def.name} may devastate everyone at the site`);
-    actions.push({
-      action: {
-        type: 'play-short-event',
-        player: playerId,
-        cardInstanceId: handCard.instanceId,
-      },
-      viable: true,
-    });
+    actions.push(viableAction({
+      type: 'play-short-event',
+      player: playerId,
+      cardInstanceId: handCard.instanceId,
+    }));
   }
   return actions;
 }
@@ -4116,10 +3882,7 @@ function modifyAttackActions(
 
           const itemName = itemDef?.name ?? item.definitionId as string;
           logDetail(`Modify-attack available: tap ${itemName} on ${charDef.name ?? ''} (prowess ${effect.prowessModifier ?? 0}, body ${effect.bodyModifier ?? 0})`);
-          actions.push({
-            action: { type: 'modify-attack', player: playerId, cardInstanceId: item.instanceId, characterInstanceId: charId },
-            viable: true,
-          });
+          actions.push(viableAction({ type: 'modify-attack', player: playerId, cardInstanceId: item.instanceId, characterInstanceId: charId }));
         }
       }
 
@@ -4144,10 +3907,7 @@ function modifyAttackActions(
           continue;
         }
         logDetail(`Modify-attack available: tap ${allyName} (in-play ally${effect.removeAttackerChoosesDefenders ? ', removes attacker-chooses-defenders' : ''})`);
-        actions.push({
-          action: { type: 'modify-attack', player: playerId, cardInstanceId: ally.instanceId, characterInstanceId: hostCharId },
-          viable: true,
-        });
+        actions.push(viableAction({ type: 'modify-attack', player: playerId, cardInstanceId: ally.instanceId, characterInstanceId: hostCharId }));
       }
     }
   }
@@ -4268,19 +4028,13 @@ function modifyAttackActions(
         const exempt = effect.costExemptRace !== undefined && charDef.race === effect.costExemptRace;
         if (effect.cost && !exempt && !canPayCost(effect.cost, charData)) continue;
         logDetail(`Modify-attack (from hand) available: ${handCard.definitionId as string} played on ${charDef.name}${exempt ? ' (cost-exempt race)' : ''}`);
-        actions.push({
-          action: { type: 'modify-attack', player: playerId, cardInstanceId: handCard.instanceId, casterInstanceId: charId },
-          viable: true,
-        });
+        actions.push(viableAction({ type: 'modify-attack', player: playerId, cardInstanceId: handCard.instanceId, casterInstanceId: charId }));
       }
       continue;
     }
 
     logDetail(`Modify-attack (from hand) available: ${handCard.definitionId as string} (prowess ${effect.prowessModifierExpr ?? effect.prowessModifier ?? 0}, body ${effect.bodyModifier ?? 0})`);
-    actions.push({
-      action: { type: 'modify-attack', player: playerId, cardInstanceId: handCard.instanceId },
-      viable: true,
-    });
+    actions.push(viableAction({ type: 'modify-attack', player: playerId, cardInstanceId: handCard.instanceId }));
   }
 
   // --- In-play dual-mode creature permanent-events (`fromAltPermanentEvent`) ---
@@ -4451,10 +4205,7 @@ function altPermanentEventModifyAttackActions(
     }
 
     logDetail(`Modify-attack (permanent-event tap) available: ${def.name} (strikes ${formatSignedNumber(effect.strikesModifier ?? 0)}, prowess ${formatSignedNumber(effect.prowessModifier ?? 0)})`);
-    actions.push({
-      action: { type: 'modify-attack', player: playerId, cardInstanceId: card.instanceId },
-      viable: true,
-    });
+    actions.push(viableAction({ type: 'modify-attack', player: playerId, cardInstanceId: card.instanceId }));
   }
   return actions;
 }
@@ -4611,15 +4362,12 @@ function companyCombatBoostActions(
         const exempt = costEffect.costExemptRace && charDef.race === costEffect.costExemptRace;
         if (!exempt && !canPayCost(cost, charData)) continue;
         logDetail(`Company-combat-boost available: ${cardDef.name} via ${charData.definitionId as string}${exempt ? ' (cost-exempt race)' : ''}`);
-        actions.push({
-          action: {
-            type: 'play-short-event',
-            player: playerId,
-            cardInstanceId: handCard.instanceId,
-            targetCharacterId: charId,
-          },
-          viable: true,
-        });
+        actions.push(viableAction({
+          type: 'play-short-event',
+          player: playerId,
+          cardInstanceId: handCard.instanceId,
+          targetCharacterId: charId,
+        }));
       }
       continue;
     }
@@ -4699,28 +4447,22 @@ function companyCombatBoostActions(
       }
       for (const combo of combinationsInRange(candidates, cost.minCount, cost.maxCount)) {
         logDetail(`Company-combat-boost available: ${cardDef.name} (discard ${combo.map(c => defById(state, c.definitionId)?.name ?? c.definitionId as string).join(', ')})`);
-        actions.push({
-          action: {
-            type: 'play-short-event',
-            player: playerId,
-            cardInstanceId: handCard.instanceId,
-            costDiscardInstanceIds: combo.map(c => c.instanceId),
-          },
-          viable: true,
-        });
+        actions.push(viableAction({
+          type: 'play-short-event',
+          player: playerId,
+          cardInstanceId: handCard.instanceId,
+          costDiscardInstanceIds: combo.map(c => c.instanceId),
+        }));
       }
       continue;
     }
 
     logDetail(`Company-combat-boost available: ${cardDef.name}`);
-    actions.push({
-      action: {
-        type: 'play-short-event',
-        player: playerId,
-        cardInstanceId: handCard.instanceId,
-      },
-      viable: true,
-    });
+    actions.push(viableAction({
+      type: 'play-short-event',
+      player: playerId,
+      cardInstanceId: handCard.instanceId,
+    }));
   }
 
   return actions;
@@ -4762,15 +4504,12 @@ function attackRollStrikesFailActions(
       if (effect.requiredRace && charDef.race !== effect.requiredRace) continue;
       if (effect.cost && !canPayCost(effect.cost, charData)) continue;
       logDetail(`Attack-roll-strikes-fail available: ${cardDef?.name ?? handCard.definitionId as string} cast by ${charDef.name}`);
-      actions.push({
-        action: {
-          type: 'play-short-event',
-          player: playerId,
-          cardInstanceId: handCard.instanceId,
-          targetCharacterId: charId,
-        },
-        viable: true,
-      });
+      actions.push(viableAction({
+        type: 'play-short-event',
+        player: playerId,
+        cardInstanceId: handCard.instanceId,
+        targetCharacterId: charId,
+      }));
     }
   }
   return actions;
@@ -4821,10 +4560,7 @@ function hazardCreatureForceDiscardActions(
       continue;
     }
     logDetail(`Force-opponent-discard (hazard-creature) available: ${cardDef?.name ?? handCard.definitionId as string}`);
-    actions.push({
-      action: { type: 'play-short-event', player: playerId, cardInstanceId: handCard.instanceId },
-      viable: true,
-    });
+    actions.push(viableAction({ type: 'play-short-event', player: playerId, cardInstanceId: handCard.instanceId }));
   }
   return actions;
 }
@@ -4892,14 +4628,11 @@ function joinCombatForceStrikeActions(
     }
 
     logDetail(`join-combat-force-strike available: ${cardDef?.name} (summon ${effect.characterName})`);
-    actions.push({
-      action: {
-        type: 'play-short-event',
-        player: playerId,
-        cardInstanceId: handCard.instanceId,
-      },
-      viable: true,
-    });
+    actions.push(viableAction({
+      type: 'play-short-event',
+      player: playerId,
+      cardInstanceId: handCard.instanceId,
+    }));
   }
 
   return actions;
@@ -4997,10 +4730,7 @@ function tapAllyCombatBoostActions(
       if (!hasMatch) continue;
 
       logDetail(`Tap-ally-combat-boost available: ${allyDef?.name ?? (ally.definitionId as string)}`);
-      actions.push({
-        action: { type: 'tap-ally-combat-boost', player: playerId, cardInstanceId: ally.instanceId },
-        viable: true,
-      });
+      actions.push(viableAction({ type: 'tap-ally-combat-boost', player: playerId, cardInstanceId: ally.instanceId }));
     }
 
     // Bearer-tap sources: items borne by this character (a resource
@@ -5027,15 +4757,12 @@ function tapAllyCombatBoostActions(
       if (!hasMatch) continue;
 
       logDetail(`Tap-ally-combat-boost available (bearer taps): ${sourceDef?.name ?? (source.definitionId as string)}`);
-      actions.push({
-        action: {
-          type: 'tap-ally-combat-boost',
-          player: playerId,
-          cardInstanceId: source.instanceId,
-          characterInstanceId: charId as CardInstanceId,
-        },
-        viable: true,
-      });
+      actions.push(viableAction({
+        type: 'tap-ally-combat-boost',
+        player: playerId,
+        cardInstanceId: source.instanceId,
+        characterInstanceId: charId as CardInstanceId,
+      }));
     }
   }
 
@@ -5152,19 +4879,16 @@ function cancelByTapActions(
       if (candidate.status !== CardStatus.Untapped) continue;
       for (const woundedId of remainingStrikeChars) {
         logDetail(`Cancel-strike-vs-wounded available: tap ${candidate.id as string} to cancel the strike against ${woundedId}`);
-        actions.push({
-          action: {
-            type: 'cancel-by-tap',
-            player: playerId,
-            characterId: candidate.id,
-            strikeCharacterId: woundedId as CardInstanceId,
-          },
-          viable: true,
-        });
+        actions.push(viableAction({
+          type: 'cancel-by-tap',
+          player: playerId,
+          characterId: candidate.id,
+          strikeCharacterId: woundedId as CardInstanceId,
+        }));
       }
     }
     logDetail(`Defender can pass cancel-strike-vs-wounded (${combat.cancelByTapRemaining} tap(s) remaining)`);
-    actions.push({ action: { type: 'pass', player: playerId }, viable: true });
+    actions.push(passAction(playerId));
     return actions;
   }
 
@@ -5180,18 +4904,12 @@ function cancelByTapActions(
     if (candidate.status !== CardStatus.Untapped) continue;
 
     logDetail(`Cancel-by-tap available: tap ${candidate.id as string} to cancel one attack`);
-    actions.push({
-      action: { type: 'cancel-by-tap', player: playerId, characterId: candidate.id },
-      viable: true,
-    });
+    actions.push(viableAction({ type: 'cancel-by-tap', player: playerId, characterId: candidate.id }));
   }
 
   // Defender can always pass (decline to cancel more attacks)
   logDetail(`Defender can pass cancel-by-tap (${combat.cancelByTapRemaining} cancel(s) remaining)`);
-  actions.push({
-    action: { type: 'pass', player: playerId },
-    viable: true,
-  });
+  actions.push(passAction(playerId));
 
   return actions;
 }
@@ -5250,24 +4968,18 @@ function itemSalvageActions(
       }
 
       logDetail(`Salvage available: ${itemName} → ${charName}`);
-      actions.push({
-        action: {
-          type: 'salvage-item',
-          player: playerId,
-          itemInstanceId: item.instanceId,
-          recipientCharacterId: recipientId,
-        },
-        viable: true,
-      });
+      actions.push(viableAction({
+        type: 'salvage-item',
+        player: playerId,
+        itemInstanceId: item.instanceId,
+        recipientCharacterId: recipientId,
+      }));
     }
   }
 
   // Player can always pass to skip remaining transfers
   logDetail('Defender can pass to discard remaining items');
-  actions.push({
-    action: { type: 'pass', player: playerId },
-    viable: true,
-  });
+  actions.push(passAction(playerId));
 
   return actions;
 }
@@ -5295,14 +5007,11 @@ function discardItemFromCompanyActions(
     const itemDef = defById(state, item.definitionId);
     const itemName = itemDef?.name ?? (item.instanceId as string);
     logDetail(`Discard-item available: ${itemName}`);
-    return {
-      action: {
-        type: 'discard-item-from-company' as const,
-        player: playerId,
-        itemInstanceId: item.instanceId,
-      },
-      viable: true,
-    };
+    return viableAction({
+      type: 'discard-item-from-company',
+      player: playerId,
+      itemInstanceId: item.instanceId,
+    });
   });
 }
 
@@ -5459,10 +5168,7 @@ function combatHazardPermanentPlays(
               c => c.target.kind === 'character' && c.target.characterId === targetCharId
                 && c.kind.type === 'attack-card-played' && defById(state, c.sourceDefinitionId)?.name === def.name,
             ).length
-          : targetChar.hazards.filter(h => {
-              const hDef = defById(state, h.definitionId);
-              return hDef && hDef.name === def.name;
-            }).length;
+          : copiesOnCharacter(state, targetChar, def, 'hazards');
         if (copies >= charDupLimit.max) {
           logDetail(`Combat play-hazard "${def.name}" already on ${targetDef.name} (${copies}/${charDupLimit.max})`);
           continue;
@@ -5489,16 +5195,13 @@ function combatHazardPermanentPlays(
       }
 
       logDetail(`Combat play-hazard "${def.name}" playable on ${targetDef.name}`);
-      results.push({
-        action: {
-          type: 'play-hazard',
-          player: playerId,
-          cardInstanceId: handCard.instanceId,
-          targetCompanyId: companyId,
-          targetCharacterId: targetCharId,
-        },
-        viable: true,
-      });
+      results.push(viableAction({
+        type: 'play-hazard',
+        player: playerId,
+        cardInstanceId: handCard.instanceId,
+        targetCompanyId: companyId,
+        targetCharacterId: targetCharId,
+      }));
     }
   }
   return results;
@@ -5559,16 +5262,13 @@ function leftBehindActions(
         if (!matchesCondition(playTarget.filter, ctx)) continue;
       }
       logDetail(`Left Behind "${def.name}" playable on ${charDef.name} (attack of ${attackStrikes} strikes)`);
-      results.push({
-        action: {
-          type: 'play-hazard',
-          player: playerId,
-          cardInstanceId: handCard.instanceId,
-          targetCompanyId: combat.companyId,
-          targetCharacterId: charId,
-        },
-        viable: true,
-      });
+      results.push(viableAction({
+        type: 'play-hazard',
+        player: playerId,
+        cardInstanceId: handCard.instanceId,
+        targetCompanyId: combat.companyId,
+        targetCharacterId: charId,
+      }));
     }
   }
   return results;
@@ -5616,10 +5316,7 @@ function attackerAttackOptionActions(
       logDetail(
         `Attacker-attack-option available from "${def.name}" for ${race} attack (${effect.prowessModifier ? `${formatSignedNumber(effect.prowessModifier)} prowess` : ''}${addsDetainment ? ' detainment' : ''})`,
       );
-      results.push({
-        action: { type: 'apply-attacker-attack-option' as const, player: playerId, cardInstanceId: card.instanceId },
-        viable: true,
-      });
+      results.push(viableAction({ type: 'apply-attacker-attack-option', player: playerId, cardInstanceId: card.instanceId }));
     }
   }
   return results;

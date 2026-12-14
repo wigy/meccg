@@ -789,6 +789,7 @@
         "action": "discard-boost-influence",
         "activeSitePhase": true,
         "cost": { "discard": "self" },
+        "targets": { "scope": "company-characters", "status": "untapped" },
         "apply": {
           "type": "add-constraint",
           "constraint": "check-modifier",
@@ -883,7 +884,7 @@
           "$and": [
             { "attack.source": { "$in": ["creature", "on-guard-creature", "played-auto-attack"] } },
             { "enemy.unique": { "$ne": true } },
-            { "defender.inPlay": { "$includes": "Gates of Morning" } }
+            { "inPlay": { "$includes": "Gates of Morning" } }
           ]
         }
       },
@@ -925,7 +926,7 @@
       },
       { "type": "play-flag", "flag": "tapped-site-only" },
       { "type": "play-flag", "flag": "tap-character-on-play" },
-      { "type": "roll-untap-site", "threshold": 12, "wizardBonus": 10 },
+      { "type": "untap-target", "target": "site", "roll": { "threshold": 12, "addMind": true, "bonus": { "race": "wizard", "value": 10 } } },
       { "type": "skip-next-untap-on-play" }
     ],
     "certified": "2026-08-19",
@@ -1851,6 +1852,7 @@
         "action": "boost-company-influence",
         "activeSitePhase": true,
         "cost": { "tap": "bearer" },
+        "targets": { "scope": "company-characters", "excludeBearer": true, "status": "untapped" },
         "apply": {
           "type": "sequence",
           "apps": [

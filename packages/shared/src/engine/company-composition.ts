@@ -27,7 +27,7 @@ import { Phase } from '../types/state-phases.js';
 import { matchesCondition } from '../effects/index.js';
 import { isCharacterCard } from '../types/cards.js';
 import { logDetail } from './legal-actions/log.js';
-import { defById, getCardEffects, discardCardsInPlayWhere, isHavenForPlayer, findCardEffect } from './reducer-utils.js';
+import { defById, discardCardsInPlayWhere, isHavenForPlayer, findCardEffect, inPlayEffects } from './reducer-utils.js';
 
 /**
  * The per-character context every company-composition filter is matched
@@ -81,17 +81,10 @@ function companyBoundEffects<T extends CardEffect>(
 ): { readonly name: string; readonly effect: T }[] {
   if (companyId === undefined) return [];
   const found: { name: string; effect: T }[] = [];
-  for (const player of state.players) {
-    for (const card of player.cardsInPlay) {
-      if ((card.companyId as string | undefined) !== (companyId as string)) continue;
-      if (card.setAsideHost !== undefined) continue;
-      const def = defById(state, card.definitionId);
-      for (const effect of getCardEffects(def)) {
-        if (effect.type === effectType) {
-          found.push({ name: def && 'name' in def ? (def as { name: string }).name : (card.definitionId as string), effect: effect as T });
-        }
-      }
-    }
+  for (const { card, def, effect } of inPlayEffects(state, effectType)) {
+    if ((card.companyId as string | undefined) !== (companyId as string)) continue;
+    if (card.setAsideHost !== undefined) continue;
+    found.push({ name: 'name' in def ? (def as { name: string }).name : (card.definitionId as string), effect: effect as unknown as T });
   }
   return found;
 }
@@ -185,7 +178,7 @@ export function companyAtSiteInstance(
 
 /**
  * Builds the condition context a {@link DiscardSelfWhenCompanyEffect} (or any
- * other company-composition-gated effect, e.g. {@link AllyTapExtraMHPhaseEffect})
+ * other company-composition-gated effect, e.g. {@link TapSelfExtraMHPhaseEffect})
  * is evaluated against: base company facts plus one `count.<as>` headcount per
  * declared filter.
  */

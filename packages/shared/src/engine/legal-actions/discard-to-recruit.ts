@@ -22,6 +22,7 @@ import { matchesCondition } from '../../effects/condition-matcher.js';
 import { logDetail } from './log.js';
 import { characterEntries, companySiteDef, defById, findCharacterCompany, isUniqueCharacterInPlay, playerById, findCardEffect } from '../reducer-utils.js';
 import { manifestationOfEntityInPlay } from '../manifestations.js';
+import { viableAction } from './evaluated.js';
 
 /**
  * One action per (in-play recruit-carrying character, matching hand card)
@@ -79,15 +80,12 @@ export function discardToRecruitActions(state: GameState, playerId: PlayerId): E
       }
 
       logDetail(`discard-to-recruit available: ${handDef.name} may be brought in for discarded ${def.name}`);
-      actions.push({
-        action: {
-          type: 'discard-to-recruit',
-          player: playerId,
-          characterId: charId,
-          cardInstanceId: handCard.instanceId,
-        },
-        viable: true,
-      });
+      actions.push(viableAction({
+        type: 'discard-to-recruit',
+        player: playerId,
+        characterId: charId,
+        cardInstanceId: handCard.instanceId,
+      }));
     }
   }
   return actions;

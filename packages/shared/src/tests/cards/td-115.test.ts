@@ -72,7 +72,7 @@ describe('Fast Asleep (td-115)', () => {
     const card = findHandCardId(after, RESOURCE_PLAYER, FAST_ASLEEP);
     const boosted = dispatch(after, shortEventPlaysOf(after, RESOURCE_PLAYER, FAST_ASLEEP)[0].action);
 
-    expect(boosted.pendingResolutions.filter(r => r.kind.type === 'burglary-attempt')).toHaveLength(1);
+    expect(boosted.pendingResolutions.filter(r => r.kind.type === 'dice-check' && r.kind.rollAction === 'burglary-attempt')).toHaveLength(1);
     expect(boosted.players[0].discardPile.some(c => c.instanceId === card)).toBe(true);
     const mods = boosted.activeConstraints.filter(
       c => c.kind.type === 'check-modifier' && c.kind.check === 'burglary'

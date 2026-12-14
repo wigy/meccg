@@ -7,7 +7,7 @@
  *   1. play-condition site-path, condition `{ moving: true }` (company is
  *      genuinely moving this turn)
  *   2. play-target company
- *   3. on-event self-enters-play -> add-constraint `hazard-limit-region-count`,
+ *   3. on-event self-enters-play -> add-constraint `hazard-limit-modifier` (`regionType`),
  *      scope:turn, target:target-company, regionType:wilderness, value:1,
  *      floor:0 (floor is inert for a positive `value`)
  *
@@ -20,7 +20,7 @@
  * known yet -- Lost in the Wilderness is a hazard short-event played during
  * the target company's own M/H phase, *after* its path is already resolved.
  * It therefore reuses verbatim the primitive Lost in Border-lands (tw-51)
- * introduced: the `hazard-limit-region-count` constraint installed through
+ * introduced: the `hazard-limit-modifier` (`regionType`) constraint installed through
  * the chain's generic self-enters-play add-constraint path
  * (`buildConstraintKind`, constraint-kind.ts) is read *live* by
  * `effectiveHazardLimit`/`currentHazardLimit` (hazard-limit.ts) against the
@@ -38,7 +38,7 @@
  * | # | Rule (card text)                                     | Status      | Mechanism |
  * |---|-------------------------------------------------------|-------------|-----------|
  * | 1 | Playable on a moving company                          | IMPLEMENTED | play-condition site-path, condition `{ moving: true }` |
- * | 2 | Hazard limit increases by one per Wilderness in path   | IMPLEMENTED | hazard-limit-region-count constraint, counted against resolvedSitePath |
+ * | 2 | Hazard limit increases by one per Wilderness in path   | IMPLEMENTED | hazard-limit-modifier (perRegionType) constraint, counted against resolvedSitePath |
  * | 3 | The increase is live for the rest of the company's M/H | IMPLEMENTED | effectiveHazardLimit (hazard-limit.ts) |
  *
  * Playable: YES
@@ -132,7 +132,7 @@ describe('Lost in the Wilderness (tw-55)', () => {
     expect(plays).toHaveLength(0);
   });
 
-  test('playing it through reduce adds a hazard-limit-region-count constraint to the target company', () => {
+  test('playing it through reduce adds a hazard-limit-modifier (perRegionType) constraint to the target company', () => {
     const base = baseState();
     const companyId = companyIdAt(base, RESOURCE_PLAYER);
     const cardId = handCardId(base, HAZARD_PLAYER);
@@ -154,15 +154,15 @@ describe('Lost in the Wilderness (tw-55)', () => {
     expect(discarded?.definitionId).toBe(LOST_IN_THE_WILDERNESS);
 
     const constraints = resolved.activeConstraints.filter(
-      c => c.kind.type === 'hazard-limit-region-count'
+      c => c.kind.type === 'hazard-limit-modifier'
         && c.target.kind === 'company'
         && c.target.companyId === companyId,
     );
     expect(constraints).toHaveLength(1);
     expect(constraints[0].kind).toEqual({
-      type: 'hazard-limit-region-count',
-      regionType: RegionType.Wilderness,
-      perCount: 1,
+      type: 'hazard-limit-modifier',
+      perRegionType: RegionType.Wilderness,
+      value: 1,
       floor: 0,
     });
     expect(constraints[0].source).toBe(cardId);
@@ -217,7 +217,7 @@ describe('Lost in the Wilderness (tw-55)', () => {
     const resolved = resolveChain(afterPlay);
 
     const constraints = resolved.activeConstraints.filter(
-      c => c.kind.type === 'hazard-limit-region-count' && c.target.kind === 'company' && c.target.companyId === companyId,
+      c => c.kind.type === 'hazard-limit-modifier' && c.target.kind === 'company' && c.target.companyId === companyId,
     );
     expect(constraints).toHaveLength(1);
 
@@ -240,9 +240,9 @@ describe('Lost in the Wilderness (tw-55)', () => {
       type: 'play-hazard', player: PLAYER_2, cardInstanceId: cardId, targetCompanyId: companyId,
     });
     const resolved = resolveChain(afterPlay);
-    expect(resolved.activeConstraints.filter(c => c.kind.type === 'hazard-limit-region-count')).toHaveLength(1);
+    expect(resolved.activeConstraints.filter(c => c.kind.type === 'hazard-limit-modifier')).toHaveLength(1);
 
     const swept = sweepExpired(resolved, { kind: 'turn-end' });
-    expect(swept.activeConstraints.filter(c => c.kind.type === 'hazard-limit-region-count')).toHaveLength(0);
+    expect(swept.activeConstraints.filter(c => c.kind.type === 'hazard-limit-modifier')).toHaveLength(0);
   });
 });

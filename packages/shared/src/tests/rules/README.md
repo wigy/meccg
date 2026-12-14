@@ -12,7 +12,7 @@
 
 | # | Section | Rules | Done | % |
 |:-:|:--------|:-----:|:----:|:-:|
-| 00 | [Engine](00-engine/) | 18 | 18 | 100.0% |
+| 00 | [Engine](00-engine/) | 19 | 19 | 100.0% |
 | 01 | [Deck Construction & Setup](01-deck-construction/) | 63 | 62 | 98.4% |
 | 02 | [Untap Phase](02-untap-phase/) | 13 | 13 | 100.0% |
 | 03 | [Organization Phase](03-organization-phase/) | 49 | 46 | 93.9% |
@@ -39,6 +39,7 @@
 | — | Engine | [Cleanup Empty Company Stale Constraints](00-engine/cleanup-empty-company-stale-constraints.test.ts) | ☑ |
 | — | Engine | [Combat Zero Strike Fizzle](00-engine/combat-zero-strike-fizzle.test.ts) | ☑ |
 | — | Engine | [Last Action Card Defs](00-engine/last-action-card-defs.test.ts) | ☑ |
+| — | Engine | [Movement Preview](00-engine/movement-preview.test.ts) | ☑ |
 | — | Engine | [Opponent Company Destination Format](00-engine/opponent-company-destination-format.test.ts) | ☑ |
 | — | Engine | [Ordered Decks](00-engine/ordered-decks.test.ts) | ☑ |
 | — | Engine | [Pending Resolutions](00-engine/pending-resolutions.test.ts) | ☑ |

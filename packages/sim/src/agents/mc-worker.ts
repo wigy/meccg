@@ -28,6 +28,8 @@ import { rollout } from '../search/rollout.js';
 import { createRandomStream } from '../random-stream.js';
 import { createRolloutPolicy } from '../search/rollout-policy.js';
 import type { RolloutPolicySpec } from '../search/rollout-policy.js';
+import { createLeafValue } from '../search/leaf-value.js';
+import type { LeafValueSpec } from '../search/leaf-value.js';
 
 /** Broadcast sent by the pool once per searched decision. */
 export interface McDecisionMessage {
@@ -43,6 +45,8 @@ export interface McDecisionMessage {
   readonly searcher: PlayerId;
   /** Playout policy; undefined = uniform. */
   readonly rolloutPolicy?: RolloutPolicySpec;
+  /** Value truncation; undefined = score truncated playouts by TSD alone. */
+  readonly leafValue?: LeafValueSpec;
   /** rounds × actions Float64 matrix, NaN-initialized. */
   readonly results: SharedArrayBuffer;
   /** [0] = done-worker counter, [1] = stop flag. */
@@ -61,6 +65,7 @@ parentPort?.on('message', (message: McDecisionMessage) => {
   const control = new Int32Array(message.control);
   const candidateCount = message.actions.length;
   const policy = createRolloutPolicy(message.rolloutPolicy, cardPool);
+  const leaf = createLeafValue(message.leafValue, cardPool);
 
   try {
     for (let round = workerIndex; round < message.roundCap; round += workerCount) {
@@ -91,6 +96,7 @@ parentPort?.on('message', (message: McDecisionMessage) => {
             maxDecisions: message.maxDecisions,
             random: createRandomStream(roundSeed ^ 0x2545f491),
             policy,
+            leaf,
           });
           results[round * candidateCount + i] = result.tsd;
         }

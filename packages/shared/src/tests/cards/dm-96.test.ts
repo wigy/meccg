@@ -20,7 +20,7 @@
  *     (untapped agent matching `agentFilter`, opponent in-play faction playable
  *     at that agent's current site). Gated off against a minion opponent
  *     (isMinionOrBalrog).
- *   - Reducer (mh-agents.ts handleAgentTapFactionInfluence): taps AND reveals
+ *   - Reducer (mh-agents.ts handleAgentGrantedInfluence): taps AND reveals
  *     the agent (declaring an influence attempt reveals it, rule 10.14),
  *     discards the event, counts the hazard, and enqueues the standard
  *     `opponent-influence-defend` resolution carrying the rule-10.14 bonuses
@@ -59,6 +59,7 @@ import type {
 } from '../../index.js';
 
 const TWISTED_TALES = 'dm-96' as CardDefinitionId;
+const GOOD_SENSE_REVOLTS = 'dm-61' as CardDefinitionId; // mode B banks a +4 agent influence boost
 const GERGELI = 'dm-12' as CardDefinitionId;          // diplomat agent, DI 2
 const BILL_FERNY = 'dm-3' as CardDefinitionId;        // agent, no diplomat skill
 const ELLADAN = 'tw-143' as CardDefinitionId;         // mind 4
@@ -66,6 +67,7 @@ const MEN_OF_DORWINION = 'tw-278' as CardDefinitionId; // hero faction @ Shrel-K
 const MEN_OF_ANORIEN = 'tw-277' as CardDefinitionId;   // hero faction @ Minas Tirith, influence 8
 const RANGERS_OF_THE_NORTH = 'tw-311' as CardDefinitionId; // hero faction @ Bree
 const MINAS_TIRITH_MINION = 'le-391' as CardDefinitionId;
+const SHREL_KAIN_MINION = 'le-403' as CardDefinitionId; // minion "Shrel-Kain" — Gergeli's first home site
 const MINION_LORIEN = 'le-388' as CardDefinitionId;
 
 /** The queued influence attempt, or undefined when none was enqueued. */
@@ -205,6 +207,34 @@ describe('Twisted Tales (dm-96)', () => {
     expect(after.players[HAZARD_PLAYER].discardPile.some(c => c.definitionId === TWISTED_TALES)).toBe(true);
   });
 
+  test('revealing a face-down agent at home binds its home site card from the site deck (rule 9.04)', () => {
+    // Gergeli is face-down with no site card, considered at his first home
+    // site Shrel-Kain; the reveal must declare that site (CoE 2.IV.vii.1).
+    const base = baseState();
+    const shrelKainId = mint();
+    const state: GameState = {
+      ...base,
+      players: [
+        base.players[RESOURCE_PLAYER],
+        { ...base.players[HAZARD_PLAYER], siteDeck: [{ instanceId: shrelKainId, definitionId: SHREL_KAIN_MINION }] },
+      ] as typeof base.players,
+    };
+    const after = play(state);
+    const agent = after.players[HAZARD_PLAYER].agents[0];
+    expect(agent.revealed).toBe(true);
+    expect(agent.siteStack.map(s => s.instanceId)).toEqual([shrelKainId]);
+    expect(after.players[HAZARD_PLAYER].siteDeck.some(s => s.instanceId === shrelKainId)).toBe(false);
+    expect(agent.discardAtEndOfTurn).toBeFalsy();
+  });
+
+  test('revealing a face-down agent with no home site card available dooms it at end of turn (rule 9.04)', () => {
+    const after = play(baseState());
+    const agent = after.players[HAZARD_PLAYER].agents[0];
+    expect(agent.revealed).toBe(true);
+    expect(agent.siteStack).toHaveLength(0);
+    expect(agent.discardAtEndOfTurn).toBe(true);
+  });
+
   test('the influence attempt is not an agent action (remainingActions untouched) and counts one hazard', () => {
     const state = baseState();
     const before = state.players[HAZARD_PLAYER].agents[0].remainingActions;
@@ -251,6 +281,35 @@ describe('Twisted Tales (dm-96)', () => {
     expect(attempt.targetMind).toBe(8);      // full influence value, not 0
     expect(attempt.influencerDI).toBe(2);    // no +2 home bonus
     expect(attempt.attackerRoll).toBe(9);    // rolled, with no +2 home bonus
+  });
+
+  test('a Good Sense Revolts boost banked on the agent stacks with the +6 and is consumed', () => {
+    // Good Sense Revolts (dm-61) mode B: "modify an influence attempt by an
+    // agent by +4" — any agent influence attempt, including this card's.
+    const base = baseState({ agentSite: MINAS_TIRITH_MINION, faction: MEN_OF_ANORIEN });
+    const gsrInstanceId = mint();
+    const state: GameState = {
+      ...base,
+      players: [
+        base.players[RESOURCE_PLAYER],
+        {
+          ...base.players[HAZARD_PLAYER],
+          hand: [...base.players[HAZARD_PLAYER].hand, { instanceId: gsrInstanceId, definitionId: GOOD_SENSE_REVOLTS }],
+        },
+      ] as typeof base.players,
+    };
+    const boostPlay = viableActions(state, PLAYER_2, 'play-hazard')
+      .map(p => p.action as PlayHazardAction)
+      .find(a => a.cardInstanceId === gsrInstanceId && !a.targetCharacterId && !a.targetAllyId && !a.targetFactionInstanceId)!;
+    expect(boostPlay).toBeDefined();
+    const boosted = dispatch(state, boostPlay);
+    expect(boosted.activeConstraints.some(c => c.kind.type === 'check-modifier')).toBe(true);
+
+    const played = play(boosted);
+    const attempt = queuedAttempt(played)!;
+    expect(attempt).toBeDefined();
+    expect(attempt.boostModifier).toBe(10); // +6 card bonus + banked +4
+    expect(played.activeConstraints.some(c => c.kind.type === 'check-modifier')).toBe(false);
   });
 
   test('the +6 is what carries a marginal attempt: 9 + 2 DI - 1 GI - 2 def - 5 cross + 6 = 9 > 8', () => {

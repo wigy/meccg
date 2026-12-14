@@ -309,7 +309,9 @@
         "type": "on-event",
         "event": "self-enters-play",
         "apply": {
-          "type": "heal-target-character"
+          "type": "set-character-status",
+          "status": "untapped",
+          "when": { "target.status": "inverted" }
         }
       },
       {

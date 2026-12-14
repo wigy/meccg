@@ -27,7 +27,7 @@ import type {
   CardDefinitionId, CardInstanceId, CompanyId, EvaluatedAction, GameAction, PlayerView, CharacterInPlay, Company,
 } from '@meccg/shared';
 import { renderCompanyBlock } from './company-block.js';
-import { setSelectedHazardForPlay, clearHazardPlaySelection } from './render-selection-state.js';
+import { hazardPlaySlot } from './render-selection-state.js';
 
 const pool = loadCardPool();
 
@@ -78,7 +78,7 @@ class StubEl {
 };
 
 afterEach(() => {
-  clearHazardPlaySelection();
+  hazardPlaySlot.clear();
 });
 
 // --- Fixtures ----------------------------------------------------------------
@@ -144,7 +144,7 @@ function characterImg(block: HTMLElement): StubEl | undefined {
 
 describe('character-targeting hazard on an opponent company (Lure of Expedience → Celeborn)', () => {
   test('with onAction wired (the fix), clicking the highlighted target dispatches play-hazard', () => {
-    setSelectedHazardForPlay(LURE_INSTANCE);
+    hazardPlaySlot.set(LURE_INSTANCE);
     const action = playHazardOnCeleborn();
     const view = viewWithLegalActions([action]);
     let dispatched: GameAction | undefined;
@@ -162,7 +162,7 @@ describe('character-targeting hazard on an opponent company (Lure of Expedience 
   });
 
   test('without onAction (the historical bug), the card is still highlighted but clicking does nothing', () => {
-    setSelectedHazardForPlay(LURE_INSTANCE);
+    hazardPlaySlot.set(LURE_INSTANCE);
     const view = viewWithLegalActions([playHazardOnCeleborn()]);
 
     const block = renderCompanyBlock(opponentCompany(), opponentCharacters(), view, pool, 'opponent', {});

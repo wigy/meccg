@@ -41,12 +41,26 @@ export type ConstraintId = string & { readonly __brand: 'ConstraintId' };
 /**
  * A modifier term summed into a {@link PendingResolution} `dice-check`'s 2d6
  * total at roll time (dynamic terms must be re-read at resolve, not snapshotted
- * at enqueue). `constant` covers pre-resolved values (printed mind, card roll
- * bonuses); `unused-gi` is a player's unused general influence.
+ * at enqueue). `constant` covers pre-resolved values (card roll bonuses);
+ * `unused-gi` is a player's unused general influence; `unused-di` a
+ * character's unused direct influence (Flatter a Foe td-116), including his
+ * conditional DI against `against` when set (Dáin II's +1 against Men when
+ * flattering a Men creature — CRF Flatter a Foe);
+ * `character-mind` a character's printed mind (Seized by Terror dm-57);
+ * `if-character` adds `value` when the character's `bearer` context
+ * (`bearer.skills`, `bearer.race`, …) matches `when` (the +2 diplomat bonus);
+ * `check-modifier-constraints` sums the `check-modifier` constraints keyed to
+ * `check` on the character (Fast Asleep td-115), removing the one-shot ones
+ * after the roll when `consume` is set. Character-stat terms contribute 0
+ * once the character has left play.
  */
 export type DiceCheckModifier =
   | { readonly kind: 'constant'; readonly value: number }
-  | { readonly kind: 'unused-gi'; readonly player: PlayerId };
+  | { readonly kind: 'unused-gi'; readonly player: PlayerId }
+  | { readonly kind: 'unused-di'; readonly character: CardInstanceId; readonly against?: { readonly name: string; readonly race: Race } }
+  | { readonly kind: 'character-mind'; readonly character: CardInstanceId }
+  | { readonly kind: 'if-character'; readonly character: CardInstanceId; readonly when: Condition; readonly value: number }
+  | { readonly kind: 'check-modifier-constraints'; readonly check: string; readonly character: CardInstanceId; readonly consume?: boolean };
 
 /**
  * What a `dice-check` resolver does AFTER running onPass/onFail and dequeuing.
@@ -373,14 +387,33 @@ export interface PendingResolution {
          * Collapses the former roll-vs-threshold family (muster, glamour,
          * cvcc-ally-discard, call-of-home, body-check). The `continuation`
          * carries the generic chain re-entry; bespoke roll resolutions
-         * (gold-ring table, seized-by-terror relocation, stay-her-appetite /
-         * flattery / faction-influence interaction windows) stay their own kinds.
+         * (gold-ring table, stay-her-appetite / faction-influence interaction
+         * windows) stay their own kinds.
          */
         readonly type: 'dice-check';
         /** UI/log banner. */
         readonly label: string;
         /** Who rolls; defaults to the resolution `actor`. */
         readonly roller?: PlayerId;
+        /**
+         * Legacy roll action this check is resolved by, instead of the generic
+         * `resolve-dice-check` (action types are a serialization format and
+         * never renamed): `flattery-attempt` (Flatter a Foe td-116) and
+         * `burglary-attempt` (Burglary td-103) carry `characterInstanceId`,
+         * `seized-by-terror-roll` (Seized by Terror dm-57/dm-88)
+         * `targetCharacterId` — all `targetCharacterId` here — plus the 2d6
+         * `need`. With `requireTargetPresent`, an absent target is still
+         * offered this action (need 13, or 0 for seized-by-terror) so the
+         * game never stalls.
+         */
+        readonly rollAction?: 'flattery-attempt' | 'seized-by-terror-roll' | 'burglary-attempt';
+        /**
+         * When true, reactive short events targeting `targetCharacterId` (gated
+         * by their own `when`, e.g. `pending.burglaryAttemptTargetsMe`) stay
+         * playable while the roll awaits resolution — Fast Asleep td-115: "+3
+         * to one burglary attempt". The roll stays queued meanwhile.
+         */
+        readonly reactiveWindow?: boolean;
         /** Terms summed into the 2d6 total at roll time. */
         readonly modifiers: readonly DiceCheckModifier[];
         /** Pre-resolved threshold the modified total is compared against. */
@@ -432,26 +465,6 @@ export interface PendingResolution {
       }
     | {
         /**
-         * Flattery attempt (td-116 Flatter a Foe): a resource short event has
-         * resolved against a creature attack. The defending player rolls 2d6;
-         * total = roll + unusedDI (+ diplomatBonus if the character is a diplomat).
-         * If total > threshold, the attack is cancelled and the hazard limit
-         * for the company is decreased by `hazardLimitReduction`.
-         */
-        readonly type: 'flattery-attempt';
-        /** The character making the flattery check. */
-        readonly characterInstanceId: CardInstanceId;
-        /** Race of the attacking creature. */
-        readonly creatureRace: Race;
-        /** Roll + modifiers must exceed this for success. */
-        readonly threshold: number;
-        /** Bonus added when the character has the diplomat skill. */
-        readonly diplomatBonus: number;
-        /** Reduction to the company hazard limit on success. */
-        readonly hazardLimitReduction: number;
-      }
-    | {
-        /**
          * Riddling attempt, roll stage (td-148 Riddling Talk): a resource short
          * event has resolved against a creature attack. The defending player
          * rolls 2d6; total = roll + `sageBonus` per Sage in the company +
@@ -488,32 +501,6 @@ export interface PendingResolution {
       }
     | {
         /**
-         * Burglary attempt (td-103 Burglary): a character and the site have
-         * been tapped "in lieu of facing" the site's automatic-attacks. The
-         * player rolls 2d6, modified by `scoutBonus` if the character has the
-         * Scout skill and `hobbitBonus` if he is a Hobbit. If the total is
-         * greater than `threshold`, the company's automatic-attacks are
-         * skipped entirely (`SitePhaseState.autoAttacksSkipped`) and an item
-         * normally playable at the site may be played with the character
-         * (`SitePhaseState.burglaryItemUnlock`). Otherwise the character must
-         * face all of the site's automatic-attacks alone
-         * (`SitePhaseState.soloAutoAttackCharacterId`), with no combat support
-         * from the rest of his company.
-         */
-        readonly type: 'burglary-attempt';
-        /** The character making the burglary attempt. */
-        readonly characterInstanceId: CardInstanceId;
-        /** The character's company. */
-        readonly companyId: CompanyId;
-        /** Roll + modifiers must exceed this for success. */
-        readonly threshold: number;
-        /** Bonus added to the roll if the character has the Scout skill. */
-        readonly scoutBonus: number;
-        /** Bonus added to the roll if the character is a Hobbit. */
-        readonly hobbitBonus: number;
-      }
-    | {
-        /**
          * Goodwill attempt (dm-160 Token of Goodwill): the diplomat passed his
          * corruption check and now discards one company item of `itemSubtype`
          * to make an influence roll (2d6 + unused DI). If the total exceeds
@@ -529,24 +516,6 @@ export interface PendingResolution {
         readonly itemSubtype: 'minor' | 'major' | 'greater';
         /** Roll + unused DI must exceed this for success. */
         readonly threshold: number;
-      }
-    | {
-        /**
-         * Seized by Terror roll: a hazard short event has resolved against a
-         * character moving through Shadow-land or Dark-domain. The character's
-         * player rolls 2d6 and adds the character's mind. If roll + mind < 12,
-         * the character splits off into a new company that returns to the
-         * original company's site of origin.
-         */
-        readonly type: 'seized-by-terror-roll';
-        /** The targeted character instance. */
-        readonly targetCharacterId: CardInstanceId;
-        /** The hazard card that caused this check. */
-        readonly hazardDefinitionId: CardDefinitionId;
-        /** Roll + mind must meet or exceed this to stay in the moving company. */
-        readonly threshold: number;
-        /** Instance ID of the site of origin (original company's currentSite). */
-        readonly originSiteInstanceId: CardInstanceId;
       }
     | {
         /**
@@ -1240,61 +1209,48 @@ export interface PendingResolution {
       }
     | {
         /**
-         * Eyes of Mandos (dm-126): the playing player has revealed the top
-         * cards of their play deck (a `reveal-choose-shuffle` effect) and must
-         * now choose exactly one to put into their hand. The revealed cards are
-         * still physically on top of the play deck; a `choose-revealed-card`
-         * action moves the chosen one to hand and shuffles the remaining play
-         * deck. The choice is mandatory (no pass).
+         * A reveal-and-choose effect has revealed cards from one pile (the top
+         * of a play deck, or a random slice of a discard pile) and the actor
+         * now picks one of the {@link eligibleInstanceIds}. The revealed cards
+         * stay physically in their pile while the choice is pending (no
+         * instance floats). One choice action per eligible card is offered —
+         * its action type is fixed per {@link chosenTo} (see
+         * `REVEAL_CHOOSE_ACTION_TYPES` in `legal-actions/pending.ts`) — plus a
+         * `pass` when {@link optional}. Resolution moves the chosen card to
+         * {@link chosenTo} and then disposes of the rest per {@link restTo}.
+         *
+         * Used by Eyes of Mandos (dm-126, `hand` / `shuffle-into-deck`), Aware
+         * of their Ways (dm-46, `out-of-play` / `stay`), Great Secrets Buried
+         * There (dm-63, `set-aside-under-source` / `shuffle-on-top`) and Desire
+         * All for Thy Belly step 1 (ba-16, `show-then-penalty` / `stay` — the
+         * rest is handled by the follow-up `desire-belly-choose-penalty`).
          */
-        readonly type: 'reveal-choose-to-hand';
-        /**
-         * Instance ids of the revealed top-of-deck cards the player may choose
-         * from (top-first). Exactly one is taken into hand on resolution.
-         */
+        readonly type: 'reveal-choose';
+        /** Which pile of {@link pileOwnerId} the revealed cards sit in. */
+        readonly pile: 'play-deck' | 'discard-pile';
+        /** The player whose pile was revealed. */
+        readonly pileOwnerId: PlayerId;
+        /** Instance ids of ALL revealed cards (top-first for a play deck). */
         readonly revealedInstanceIds: readonly CardInstanceId[];
-        /** Definition ID of the source card (for logging). */
-        readonly sourceDefinitionId: CardDefinitionId;
-      }
-    | {
+        /** The subset the actor may choose from. Never enqueued empty. */
+        readonly eligibleInstanceIds: readonly CardInstanceId[];
+        /** When true the actor may decline with `pass` ("You may choose…"). */
+        readonly optional: boolean;
         /**
-         * Aware of their Ways (dm-46): the card-player has revealed a random
-         * subset of the opponent's discard pile (a `reveal-remove-from-discard`
-         * effect) and may now choose at most one **non-unique** revealed card to
-         * remove from the game. A `remove-revealed-card` action moves the chosen
-         * card from the opponent's discard pile to their out-of-play pile; a
-         * `pass` declines. The un-chosen revealed cards stay in the discard pile.
+         * Where the chosen card goes: the pile owner's `hand` or out-of-play
+         * pile (`out-of-play`), off to the side under the resolution's source
+         * card (`set-aside-under-source`), or it is shown to the pile owner,
+         * who must then pick a penalty (`show-then-penalty`, ba-16 — the card
+         * stays in the deck and a `desire-belly-choose-penalty` is enqueued).
          */
-        readonly type: 'reveal-remove-from-discard';
+        readonly chosenTo: 'hand' | 'out-of-play' | 'set-aside-under-source' | 'show-then-penalty';
         /**
-         * Instance ids of the non-unique revealed cards the card-player may
-         * choose to remove from play (at most one). Empty is never enqueued.
+         * What happens to the other cards: the whole remaining play deck is
+         * shuffled (`shuffle-into-deck`), only the un-chosen revealed cards are
+         * shuffled and put back on top (`shuffle-on-top`), or nothing (`stay`).
          */
-        readonly removableInstanceIds: readonly CardInstanceId[];
-        /** The opponent whose discard pile the cards belong to. */
-        readonly opponentId: PlayerId;
-        /** Definition ID of the source card (for logging). */
-        readonly sourceDefinitionId: CardDefinitionId;
-      }
-    | {
-        /**
-         * Desire All for Thy Belly (ba-16), step 1: the card-player has revealed
-         * the top cards of the opponent's play deck and must choose exactly one
-         * (`desire-choose-shown-card`) to show to the opponent. The choice is
-         * mandatory (no pass). On resolution a `desire-belly-choose-penalty`
-         * resolution is enqueued for the opponent.
-         */
-        readonly type: 'desire-belly-choose-card';
-        /**
-         * Instance ids of the revealed top-of-deck cards (top-first). They stay
-         * on top of the opponent's play deck while the choice is pending.
-         */
-        readonly revealedInstanceIds: readonly CardInstanceId[];
-        /** The player whose play deck was revealed (the opponent). */
-        readonly opponentId: PlayerId;
-        /** The card-player who played the event. */
-        readonly cardPlayerId: PlayerId;
-        /** Definition ID of the source card (for logging). */
+        readonly restTo: 'shuffle-into-deck' | 'shuffle-on-top' | 'stay';
+        /** Definition ID of the source card (for logging / follow-up constraints). */
         readonly sourceDefinitionId: CardDefinitionId;
       }
     | {
@@ -1317,26 +1273,6 @@ export interface PendingResolution {
         readonly cardPlayerId: PlayerId;
         /** Definition ID of the source card (for logging). */
         readonly sourceDefinitionId: CardDefinitionId;
-      }
-    | {
-        /**
-         * Great Secrets Buried There (dm-63): the deck owner has had the top
-         * cards of their play deck revealed and at least one is an eligible
-         * (non-special, non-hoard) item. They must choose exactly one
-         * (`choose-set-aside-item`) to place off to the side under the host
-         * card. The choice is mandatory (no pass — the resolution is only
-         * enqueued when `eligibleInstanceIds` is non-empty). On resolution the
-         * remaining revealed cards are shuffled back into the deck.
-         */
-        readonly type: 'great-secrets-choose-item';
-        /** Instance ids of ALL revealed top-of-deck cards (top-first). */
-        readonly revealedInstanceIds: readonly CardInstanceId[];
-        /** Instance ids of the eligible (non-special, non-hoard item) subset. */
-        readonly eligibleInstanceIds: readonly CardInstanceId[];
-        /** The player whose deck was revealed and who is choosing. */
-        readonly deckOwnerId: PlayerId;
-        /** The host permanent-event instance the chosen item is set aside under. */
-        readonly hostInstanceId: CardInstanceId;
       }
     | {
         /**
@@ -1816,40 +1752,31 @@ export interface ActiveConstraint {
       }
     | {
         /**
-         * Secret Passage (tw-325): while active, the opponent may only play
-         * hazard creatures that are keyed to the target company's destination
-         * site (by site-type or site-name). Creatures keyable only via region
-         * terrain in the path are dropped. Suppressed while The Way is Shut
-         * (dm-98) is in play (see `cancel-card-effects`).
+         * While active, the opponent may only play hazard creatures against
+         * the target company that are keyed to its destination site (by
+         * site-type or site-name); creatures keyable only via region terrain
+         * in the path are dropped. The optional gates switch the restriction
+         * off (the constraint imposes nothing) unless every set gate holds:
+         *
+         * - Secret Passage (tw-325): `requiresDestinationSiteType`
+         *   Ruins & Lairs — "If the company ... moves to a Ruins & Lairs [{R}] site".
+         * - Down Down to Goblin-town (le-181): `requiresDestinationSiteType`
+         *   Ruins & Lairs — "If the company moves to a Ruins & Lairs [{R}]".
+         * - Elf-path (td-111): `maxPathRegions: 2` +
+         *   `excludePathRegionTypes: [dark, shadow]` — "If his company's site
+         *   path only has one or two regions with no Dark-domains [{d}] and
+         *   no Shadow-lands [{s}]".
+         *
+         * Suppressed while The Way is Shut (dm-98) is in play when its source
+         * is named there (see `cancel-card-effects`).
          */
         readonly type: 'only-creatures-keyed-to-site';
-      }
-    | {
-        /**
-         * Down Down to Goblin-town (le-181): like `only-creatures-keyed-to-site`,
-         * but the restriction applies **only if** the target company moves to a
-         * Ruins & Lairs [{R}] site. While active and the company's destination is
-         * a Ruins & Lairs, the opponent may only play hazard creatures keyed to
-         * that site (by site-type or site-name); region-keyed creatures ("by type
-         * or name") are dropped. When the company moves anywhere else the
-         * constraint imposes nothing. Kept distinct from
-         * `only-creatures-keyed-to-site` because that (ungated) kind blocks
-         * region-keyed creatures at any destination (Secret Passage tw-325).
-         */
-        readonly type: 'only-creatures-keyed-to-site-at-ruins-lairs';
-      }
-    | {
-        /**
-         * Elf-path (td-111): like `only-creatures-keyed-to-site-at-ruins-lairs`,
-         * but the restriction applies **only if** the target company's resolved
-         * site path is exactly one or two regions and contains no Dark-domain
-         * [{d}] or Shadow-land [{s}] regions. While active and the path is
-         * safe, the opponent may only play hazard creatures keyed to the
-         * company's new site (by site-type or site-name); region-keyed
-         * creatures are dropped. When the path is longer or crosses a
-         * Dark-domain/Shadow-land, the constraint imposes nothing.
-         */
-        readonly type: 'only-creatures-keyed-to-site-if-safe-path';
+        /** Gate: the company's destination site must have this type. */
+        readonly requiresDestinationSiteType?: import('./common.js').SiteType;
+        /** Gate: the resolved site path must have 1..N regions. */
+        readonly maxPathRegions?: number;
+        /** Gate: the resolved site path must contain none of these region types. */
+        readonly excludePathRegionTypes?: readonly import('./common.js').RegionType[];
       }
     | {
         /**
@@ -2455,14 +2382,33 @@ export interface ActiveConstraint {
       }
     | {
         /**
-         * Many Turns and Doublings: the hazard limit for the target
-         * company is modified by {@link value}. Applied after the base
-         * limit calculation in `computeHazardLimit`. The "no minimum"
-         * clause means the limit may drop below the standard floor of 2.
+         * A hazard-limit adjustment for the target company: Many Turns and
+         * Doublings, Dragon "At Home" discards, Power Built by Waiting taps,
+         * and — via the optional fields — the path-dependent family:
+         *
+         * - {@link perRegionType}: Fair Sailing (tw-232), the "Fair Travels
+         *   in X" and "Lost in X" families (tw-51/le-118): {@link value} is
+         *   applied once per region of that type in the resolved site path.
+         * - {@link whenDestinationRegionIn}: Anduin River (tw-191) and the
+         *   "mountain-crossing" family's no-tap mode: {@link value} is
+         *   applied once, only when the destination site's region is listed.
+         *
+         * Constraints present at reveal are folded into the snapshot by
+         * `snapshotHazardLimit` (mh-steps.ts); ones added later are read live
+         * by `effectiveHazardLimit` (hazard-limit.ts). Both evaluate it
+         * through `hazardLimitModifierDelta` and `applyFlooredHazardLimitDelta`.
+         * Without {@link floor} the limit may drop below the standard floor
+         * of 2 ("no minimum").
          */
         readonly type: 'hazard-limit-modifier';
-        /** The adjustment to the hazard limit (negative to decrease). */
+        /** The adjustment to the hazard limit (negative to decrease); per matching region when {@link perRegionType} is set. */
         readonly value: number;
+        /** A reduction never takes the limit below this, and never raises a limit already below it ("to a minimum of two"). */
+        readonly floor?: number;
+        /** Apply {@link value} once per region of this type in the company's resolved site path. */
+        readonly perRegionType?: import('./common.js').RegionType;
+        /** Apply {@link value} only when the company's destination site lies in one of these named regions. */
+        readonly whenDestinationRegionIn?: readonly string[];
       }
     | {
         /**
@@ -2485,8 +2431,8 @@ export interface ActiveConstraint {
          * [{d}] in its site path, its hazard limit is doubled until the end
          * of the turn." A hazard short-event played during the target
          * company's own movement/hazard phase, once the site path is already
-         * resolved (unlike `hazard-limit-region-count`/`hazard-limit-modifier`,
-         * which are added before `set-hazard-limit` runs). Applied in
+         * resolved (unlike most `hazard-limit-modifier` constraints, which are
+         * added before `set-hazard-limit` runs). Applied in
          * `effectiveHazardLimit` (hazard-limit.ts) as a multiplier over the
          * sum of `hazardLimitAtReveal` and every additive modifier, so it
          * doubles whatever the company's live limit already is rather than
@@ -2495,53 +2441,6 @@ export interface ActiveConstraint {
         readonly type: 'hazard-limit-multiplier';
         /** Factor the hazard limit is multiplied by (2 for "doubled"). */
         readonly value: number;
-      }
-    | {
-        /**
-         * Fair Sailing (tw-232) and the "Fair Travels in X" family: the
-         * hazard limit for the target company decreases by {@link perCount}
-         * for every region of {@link regionType} in its resolved site path,
-         * floored at {@link floor} ("to a minimum of two"). Added by an
-         * end-of-organization-phase resource short-event targeting a
-         * company that has declared movement (`company.moving`); the
-         * region-type count is only known once the company's site path is
-         * resolved during its own movement/hazard phase, so — unlike
-         * `hazard-limit-modifier` — this kind is read directly from
-         * `snapshotHazardLimit` (mh-steps.ts) against the resolved path
-         * rather than applied as a flat delta at play time.
-         */
-        readonly type: 'hazard-limit-region-count';
-        /** Region type counted in the company's resolved site path. */
-        readonly regionType: import('./common.js').RegionType;
-        /** Amount added to the hazard limit per matching region (negative to decrease). */
-        readonly perCount: number;
-        /** Floor the hazard limit is never reduced below by this constraint. */
-        readonly floor: number;
-      }
-    | {
-        /**
-         * Fair Sailing's named-region sibling: Anduin River (tw-191) and the
-         * "mountain-crossing" family (Ash Mountains tw-194, Misty Mountains
-         * tw-284, Mountains of Shadow tw-287, White Mountains tw-359) — "if the
-         * site moved to is in one of the regions listed above, the hazard limit
-         * is reduced by two (to a minimum of two)". Unlike
-         * `hazard-limit-region-count` (counts a region *type* across the whole
-         * path), this fires **once** — a flat {@link value} — when the
-         * company's final destination region *name* (last entry of the resolved
-         * site path, or the destination site's region for starter movement) is
-         * among {@link regionNames}. Read directly from `snapshotHazardLimit`
-         * (mh-steps.ts) once the destination is known, mirroring
-         * `hazard-limit-region-count`'s deferred-check timing. Added by the
-         * card's no-tap ("alternatively") mode — mutually exclusive with
-         * `region-adjacency-shortcut`, added by its ranger-tap mode.
-         */
-        readonly type: 'hazard-limit-region-name-match';
-        /** Region names that trigger the reduction when the company's destination lies within one. */
-        readonly regionNames: readonly string[];
-        /** The hazard-limit adjustment applied once when matched (negative to decrease). */
-        readonly value: number;
-        /** Floor the hazard limit is never reduced below by this constraint. */
-        readonly floor: number;
       }
     | {
         /**

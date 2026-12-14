@@ -29,10 +29,12 @@ import {
   RIVENDELL, LORIEN, MORIA, MINAS_TIRITH,
   CardStatus,
   handCardId, findCharInstanceId, dispatch, resolveChain,
-  expectCharStatus, RESOURCE_PLAYER,
+  expectCharStatus, RESOURCE_PLAYER, lockCharacterUntap,
 } from '../test-helpers.js';
-import type { PlayShortEventAction } from '../../index.js';
+import type { CardDefinitionId, PlayShortEventAction } from '../../index.js';
 import { computeLegalActions } from '../../engine/legal-actions/index.js';
+
+const REFORGING = 'tw-314' as CardDefinitionId; // "may not untap until this card is stored"
 
 describe('And Forth He Hastened (td-98)', () => {
   beforeEach(() => resetMint());
@@ -73,6 +75,31 @@ describe('And Forth He Hastened (td-98)', () => {
 
     const state = resolveChain(dispatch(base, untapAction!));
     expectCharStatus(state, RESOURCE_PLAYER, ARAGORN, CardStatus.Untapped);
+  });
+
+  test('a character whose untap is locked (Reforging) stays tapped', () => {
+    const base = lockCharacterUntap(buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.Organization,
+      players: [
+        {
+          id: PLAYER_1,
+          companies: [{ site: RIVENDELL, characters: [GANDALF, { defId: ARAGORN, status: CardStatus.Tapped }] }],
+          hand: [AND_FORTH_HE_HASTENED],
+          siteDeck: [MORIA],
+        },
+        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand: [], siteDeck: [MINAS_TIRITH] },
+      ],
+    }), RESOURCE_PLAYER, ARAGORN, REFORGING);
+    const aragornId = findCharInstanceId(base, RESOURCE_PLAYER, ARAGORN);
+    const untapAction = computeLegalActions(base, PLAYER_1)
+      .filter(ea => ea.viable && ea.action.type === 'play-short-event')
+      .map(ea => ea.action as PlayShortEventAction)
+      .find(a => a.targetCharacterId === aragornId);
+    expect(untapAction).toBeDefined();
+
+    const state = resolveChain(dispatch(base, untapAction!));
+    expectCharStatus(state, RESOURCE_PLAYER, ARAGORN, CardStatus.Tapped);
   });
 
   test('rides the chain of effects — opponent gets a response window before the untap resolves (bug ecb30307a9b1ae0d)', () => {

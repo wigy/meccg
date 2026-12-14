@@ -68,6 +68,7 @@ import { availableDI } from './organization.js';
 import { homesiteMatchesSite } from './organization-characters.js';
 import { isBalrogAvatarDef } from '../../state-utils.js';
 import { hasFollowerGrantPermission, hasPlayFlag } from '../../effects/play-flags.js';
+import { viableAction } from './evaluated.js';
 
 /** An in-hand event carrying a `recruit-character` effect. */
 interface RecruitEvent {
@@ -167,17 +168,14 @@ function ringwraithFollowerRecruits(
     logDetail(`${event.name}: Ringwraith follower ${recruitDef.name} joins ${avatarDef.name} at ${avatarCompany.currentSite!.definitionId as string} with no influence (${freeSlot ? `${avatarDef.name}'s slot` : 'self-granted'})`);
   }
 
-  return [{
-    action: {
-      type: 'play-character',
-      player: playerId,
-      characterInstanceId: recruitInstanceId,
-      atSite: avatarCompany.currentSite!.instanceId,
-      controlledBy: avatar.instanceId,
-      viaEventInstanceId: event.instanceId,
-    },
-    viable: true,
-  }];
+  return [viableAction({
+    type: 'play-character',
+    player: playerId,
+    characterInstanceId: recruitInstanceId,
+    atSite: avatarCompany.currentSite!.instanceId,
+    controlledBy: avatar.instanceId,
+    viaEventInstanceId: event.instanceId,
+  })];
 }
 
 /**
@@ -327,17 +325,14 @@ export function recruitViaEventActions(state: GameState, playerId: PlayerId): Ev
             `${event.name}: recruit ${recruitDef.name} (mind ${costMind}) at ${company.currentSite!.definitionId as string} ` +
             `under general influence (remaining GI ${remainingGI})`,
           );
-          results.push({
-            action: {
-              type: 'play-character',
-              player: playerId,
-              characterInstanceId: handCard.instanceId,
-              atSite: company.currentSite!.instanceId,
-              controlledBy: 'general',
-              viaEventInstanceId: event.instanceId,
-            },
-            viable: true,
-          });
+          results.push(viableAction({
+            type: 'play-character',
+            player: playerId,
+            characterInstanceId: handCard.instanceId,
+            atSite: company.currentSite!.instanceId,
+            controlledBy: 'general',
+            viaEventInstanceId: event.instanceId,
+          }));
         }
 
         if (!allowsDirectInfluence(event.effect)) continue;
@@ -359,17 +354,14 @@ export function recruitViaEventActions(state: GameState, playerId: PlayerId): Ev
             `${event.name}: recruit ${recruitDef.name} (mind ${costMind}) at ${company.currentSite!.definitionId as string} ` +
             `under ${ctrlDef.name}'s direct influence (avail DI ${avail})`,
           );
-          results.push({
-            action: {
-              type: 'play-character',
-              player: playerId,
-              characterInstanceId: handCard.instanceId,
-              atSite: company.currentSite!.instanceId,
-              controlledBy: key,
-              viaEventInstanceId: event.instanceId,
-            },
-            viable: true,
-          });
+          results.push(viableAction({
+            type: 'play-character',
+            player: playerId,
+            characterInstanceId: handCard.instanceId,
+            atSite: company.currentSite!.instanceId,
+            controlledBy: key,
+            viaEventInstanceId: event.instanceId,
+          }));
         }
       }
     }

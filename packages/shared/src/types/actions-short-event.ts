@@ -45,7 +45,7 @@ export interface PlayShortEventAction {
    * item matching the filter. One legal action is emitted per (character,
    * item) combination.
    *
-   * Reused by an `item-untap` card (Wielded Twice, td-167) to name the
+   * Reused by an `untap-target` item card (Wielded Twice, td-167) to name the
    * currently-tapped item, borne by any character in the tapping sage's
    * company, the card untaps on resolution.
    */
@@ -138,7 +138,7 @@ export interface PlayShortEventAction {
    */
   readonly newRegionType?: import('./common.js').RegionType;
   /**
-   * For a {@link SiteUntapEffect} card (Look More Closely Later, td-128), the
+   * For an `untap-target` site card (Look More Closely Later, td-128), the
    * site instance the event untaps. One legal action is emitted per (sage ×
    * eligible tapped site) pair.
    */

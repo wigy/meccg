@@ -15,6 +15,7 @@ import { hasPlayFlag } from '../../effects/play-flags.js';
 import { matchesCharacterPlayTarget } from '../../stage-resource-characters.js';
 import { logDetail } from './log.js';
 import { defById, countStartingMinorItems, hasAgentSummonsEffect, isAgentCharacter, hasUnassignedMandatoryStageResource, findDuplicationLimitEffect, getCardEffects } from '../reducer-utils.js';
+import { viableAction, passAction } from './evaluated.js';
 
 export function itemDraftActions(state: GameState, playerId: PlayerId): EvaluatedAction[] {
   const ctx = setupStepContext(state, playerId, SetupStep.ItemDraft);
@@ -41,7 +42,7 @@ export function itemDraftActions(state: GameState, playerId: PlayerId): Evaluate
     // immediately) — items cannot be assigned, but the player must still be
     // able to pass so the setup can proceed.
     logDetail('No characters in starting companies — only pass is available');
-    return [{ action: { type: 'pass', player: playerId }, viable: true }];
+    return [passAction(playerId)];
   }
 
   // Emit non-viable entries for already-assigned items (on characters)
@@ -82,10 +83,7 @@ export function itemDraftActions(state: GameState, playerId: PlayerId): Evaluate
       });
       logDetail(`Stage resource '${itemName}' can be assigned to ${eligibleCharIds.length}/${allCharIds.length} character(s) (CoE 1.9.F4)`);
       for (const charId of eligibleCharIds) {
-        evaluated.push({
-          action: { type: 'assign-starting-item', player: playerId, itemDefId: defId, characterInstanceId: charId },
-          viable: true,
-        });
+        evaluated.push(viableAction({ type: 'assign-starting-item', player: playerId, itemDefId: defId, characterInstanceId: charId }));
       }
       continue;
     }
@@ -133,10 +131,7 @@ export function itemDraftActions(state: GameState, playerId: PlayerId): Evaluate
 
     logDetail(`Item '${itemName}' can be assigned to ${eligibleCharIds.length}/${allCharIds.length} character(s)`);
     for (const charId of eligibleCharIds) {
-      evaluated.push({
-        action: { type: 'assign-starting-item', player: playerId, itemDefId: defId, characterInstanceId: charId },
-        viable: true,
-      });
+      evaluated.push(viableAction({ type: 'assign-starting-item', player: playerId, itemDefId: defId, characterInstanceId: charId }));
     }
   }
 
@@ -190,17 +185,11 @@ export function itemDraftActions(state: GameState, playerId: PlayerId): Evaluate
             return true;
           });
           for (const charId of eligibleChars) {
-            evaluated.push({
-              action: { type: 'place-starting-company-event', player: playerId, cardDefId: defId, companyId: company.id, targetCharacterInstanceId: charId },
-              viable: true,
-            });
+            evaluated.push(viableAction({ type: 'place-starting-company-event', player: playerId, cardDefId: defId, companyId: company.id, targetCharacterInstanceId: charId }));
           }
           logDetail(`Recruitment vehicle '${def?.name ?? defId as string}' offered for ${eligibleChars.length} character(s) in company ${company.id as string}${agentOnly ? ' (agents only)' : ''}`);
         } else {
-          evaluated.push({
-            action: { type: 'place-starting-company-event', player: playerId, cardDefId: defId, companyId: company.id },
-            viable: true,
-          });
+          evaluated.push(viableAction({ type: 'place-starting-company-event', player: playerId, cardDefId: defId, companyId: company.id }));
           logDetail(`Starting company event '${def?.name ?? defId as string}' offered for company ${company.id as string}`);
         }
       }
@@ -213,7 +202,7 @@ export function itemDraftActions(state: GameState, playerId: PlayerId): Evaluate
   if (hasUnassignedMandatoryStageResource(state, player, itemDraft)) {
     logDetail('Pass withheld — a mandatory Stage resource still needs a character (CoE 1.9.F4)');
   } else {
-    evaluated.push({ action: { type: 'pass', player: playerId }, viable: true });
+    evaluated.push(passAction(playerId));
   }
 
   return evaluated;

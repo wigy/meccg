@@ -7,7 +7,7 @@
 
 import { describe, test, expect } from 'vitest';
 import { consumptionSinceLastAddition, pendingTopUp } from './store.js';
-import type { CreditHistoryEntry } from './store.js';
+import type { CreditHistoryEntry } from '@meccg/shared';
 
 /** Build a history entry; balance is irrelevant to the calculation. */
 function entry(amount: number, explanation = 'test'): CreditHistoryEntry {

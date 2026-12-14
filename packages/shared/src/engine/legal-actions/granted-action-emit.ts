@@ -20,6 +20,7 @@ import type { CardDefinitionId, CardInstanceId, PlayerId } from '../../types/com
 import type { ActivateGrantedAction } from '../../types/actions-organization.js';
 import type { GrantActionEffect } from '../../types/effects.js';
 import type { EvaluatedAction } from '../../rules/types.js';
+import { viableAction } from './evaluated.js';
 
 /**
  * The card providing the ability. Both `CardInstance` and the in-play
@@ -58,19 +59,16 @@ export function grantedAction(
   rollThreshold: number,
   extras?: GrantedActionExtras,
 ): EvaluatedAction {
-  return {
-    action: {
-      type: 'activate-granted-action',
-      player: playerId,
-      characterId,
-      sourceCardId: source.instanceId,
-      sourceCardDefinitionId: source.definitionId,
-      actionId,
-      rollThreshold,
-      ...extras,
-    },
-    viable: true,
-  };
+  return viableAction({
+    type: 'activate-granted-action',
+    player: playerId,
+    characterId,
+    sourceCardId: source.instanceId,
+    sourceCardDefinitionId: source.definitionId,
+    actionId,
+    rollThreshold,
+    ...extras,
+  });
 }
 
 /**

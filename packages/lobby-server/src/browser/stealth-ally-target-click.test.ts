@@ -28,7 +28,7 @@ import type {
   CardDefinitionId, CardInstanceId, CharacterInPlay, Company, EvaluatedAction, GameAction, PlayerView,
 } from '@meccg/shared';
 import { renderCompanyBlock } from './company-block.js';
-import { setSelectedShortEvent, clearShortEventSelection } from './render-selection-state.js';
+import { shortEventSlot } from './render-selection-state.js';
 
 const pool = loadCardPool();
 
@@ -81,7 +81,7 @@ class StubEl {
 };
 
 afterEach(() => {
-  clearShortEventSelection();
+  shortEventSlot.clear();
 });
 
 // --- Fixtures ----------------------------------------------------------------
@@ -141,7 +141,7 @@ function gollumImg(block: HTMLElement): StubEl | undefined {
 
 describe('Stealth targeting a scout ally (Gollum) attached to a non-scout character', () => {
   test('Gollum is highlighted and clickable when Stealth is selected and targets him', () => {
-    setSelectedShortEvent(STEALTH_INSTANCE);
+    shortEventSlot.set(STEALTH_INSTANCE);
     const action = stealthOnGollumAction();
     const view = viewWithLegalActions([action]);
     let dispatched: GameAction | undefined;

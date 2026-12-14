@@ -28,10 +28,9 @@ import type { PlayerState } from '../types/state-player.js';
 import type { StatModifierEffect } from '../types/effects.js';
 import { CardStatus } from '../types/common.js';
 import { logDetail } from './legal-actions/log.js';
-import { cardName, cleanupEmptyCompanies, defById, getCardEffects, partitionLeavingAllies, toCardInstance } from './reducer-utils.js';
-import { freeOrDiscardFollowers } from './follower-dispersal.js';
+import { cardName, cleanupEmptyCompanies, defById, getCardEffects, removeCharacterFromPlay, toCardInstance, updatePlayer } from './reducer-utils.js';
 import { placeCardSetAside } from './set-aside.js';
-import { ownerOf, resolveInstanceId } from '../types/state.js';
+import { resolveInstanceId } from '../types/state.js';
 import { sameAttack } from './post-attack-play.js';
 import { addConstraint } from './pending.js';
 
@@ -58,48 +57,13 @@ function performSacrifice(
   const owner = state.players[ownerIdx];
   const char = owner.characters[characterInstanceId];
   const charName = cardName(state, char.definitionId, characterInstanceId as string);
-
-  const { toHand, toDiscard: allyDiscards } = partitionLeavingAllies(state, char.allies);
-
-  const newCharacters = { ...owner.characters };
-  freeOrDiscardFollowers(state, newCharacters, char, 'sacrifice-of-form');
-  delete newCharacters[characterInstanceId];
-
-  const newCompanies = owner.companies.map(c => ({
-    ...c,
-    characters: c.characters.filter(id => id !== characterInstanceId),
-  }));
-
-  logDetail(
-    `Sacrifice of Form: discarding ${charName} (he becomes unrevealed) — ${char.items.length} item(s) placed off to the side, ` +
-    `${allyDiscards.length} ally/allies discarded, ${char.hazards.length} hazard(s) discarded, ${char.followers.length} follower(s) revert to GI`,
-  );
-
-  let working: GameState = {
-    ...state,
-    players: state.players.map((p, idx): PlayerState => {
-      if (idx !== ownerIdx) return p;
-      return {
-        ...p,
-        characters: newCharacters,
-        companies: newCompanies,
-        hand: [...p.hand, ...toHand],
-        discardPile: [...p.discardPile, toCardInstance(char), ...allyDiscards],
-        wizardSacrificed: p.wizardSacrificed ?? char.definitionId,
-      };
-    }) as [PlayerState, PlayerState],
-  };
-
-  // Attached hazards (corruption cards, etc.) return to their own owners.
-  for (const hazard of char.hazards) {
-    const hazOwner = ownerOf(hazard.instanceId);
-    working = {
-      ...working,
-      players: working.players.map(p =>
-        p.id === hazOwner ? { ...p, discardPile: [...p.discardPile, toCardInstance(hazard)] } : p,
-      ) as [PlayerState, PlayerState],
-    };
-  }
+  logDetail(`Sacrifice of Form: discarding ${charName} (he becomes unrevealed) — ${char.items.length} item(s) placed off to the side`);
+  let working = removeCharacterFromPlay(state, ownerIdx, characterInstanceId, {
+    destination: 'discard',
+    items: 'keep',
+    logPrefix: 'sacrifice-of-form',
+  });
+  working = updatePlayer(working, ownerIdx, p => ({ ...p, wizardSacrificed: p.wizardSacrificed ?? char.definitionId }));
 
   // Items are placed "off to the side" with the host — still in play, kept
   // even if the host is later discarded (the card converts them, per the

@@ -8,7 +8,7 @@
  * decline), but nothing in the hand renderer looked for that action type, so
  * the Lesser Ring never highlighted and no button let the player play it.
  *
- * `findRingAfterTestAction` (extracted from `render-hand.ts`'s per-card
+ * `handCardActions().ringAfterTest` (extracted from `render-hand.ts`'s per-card
  * dispatch) now surfaces that action so the hand click handler can dispatch
  * it directly, the same way `findResourcePlayActions` does for ordinary
  * items.
@@ -17,7 +17,7 @@
 import './test-dom-bootstrap.js'; // must precede the render-hand import (load-time window access)
 import { describe, test, expect } from 'vitest';
 import type { CardInstanceId, GameAction } from '@meccg/shared';
-import { findRingAfterTestAction } from './render-hand.js';
+import { handCardActions } from './render-hand.js';
 
 const LESSER_RING_INSTANCE = 'p1-8' as CardInstanceId;
 const OTHER_HAND_CARD_INSTANCE = 'p1-175' as CardInstanceId;
@@ -29,23 +29,23 @@ const ringOfferActions: GameAction[] = [
 
 describe('play-ring-after-test hand click (Rule 9.21 ring-play-offer)', () => {
   test('surfaces the play-ring-after-test action for the offered ring card', () => {
-    const action = findRingAfterTestAction(LESSER_RING_INSTANCE, ringOfferActions);
+    const action = handCardActions(LESSER_RING_INSTANCE, ringOfferActions, {}).ringAfterTest;
     expect(action).not.toBeNull();
     expect(action?.type).toBe('play-ring-after-test');
   });
 
   test('ignores actions for a different hand card instance', () => {
-    const action = findRingAfterTestAction(OTHER_HAND_CARD_INSTANCE, ringOfferActions);
+    const action = handCardActions(OTHER_HAND_CARD_INSTANCE, ringOfferActions, {}).ringAfterTest;
     expect(action).toBeNull();
   });
 
   test('returns null when only pass is legal (no ring offered)', () => {
-    const action = findRingAfterTestAction(LESSER_RING_INSTANCE, [{ type: 'pass', player: 'p1' } as GameAction]);
+    const action = handCardActions(LESSER_RING_INSTANCE, [{ type: 'pass', player: 'p1' } as GameAction], {}).ringAfterTest;
     expect(action).toBeNull();
   });
 
   test('returns null when instanceId is null', () => {
-    const action = findRingAfterTestAction(null, ringOfferActions);
+    const action = handCardActions(null, ringOfferActions, {}).ringAfterTest;
     expect(action).toBeNull();
   });
 });

@@ -45,6 +45,8 @@ const FOROD = 'td-117' as CardDefinitionId;
 const IRON_HILL_DWARF_HOLD = 'tw-403' as CardDefinitionId; // Iron Hills
 const HUORN = 'tw-45' as CardDefinitionId; // keyed only to wilderness [{w}]
 const FELL_TURTLE = 'tw-34' as CardDefinitionId; // keyed only to coastal-sea [{c}]
+const THE_IRON_DEEPS = 'dm-33' as CardDefinitionId; // Under-deeps site whose card names Angmar (a listed region)
+const CARN_DUM = 'tw-380' as CardDefinitionId; // Angmar; surface site of The Iron-deeps (0)
 
 describe('Forod (td-117)', () => {
   beforeEach(() => resetMint());
@@ -141,6 +143,80 @@ describe('Forod (td-117)', () => {
     expect(moveDefIds).toContain(IRON_HILL_DWARF_HOLD);
     // Lórien is not on the list — never offered even though it's in the site deck.
     expect(moveDefIds).not.toContain(LORIEN);
+  });
+
+  test('an Under-deeps site in a listed region is never offered as a destination (Under-deeps sites need Under-deeps movement)', () => {
+    const base = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.Organization,
+      players: [
+        { id: PLAYER_1, alignment: Alignment.Wizard, companies: [{ site: GREY_HAVENS, characters: [ARAGORN] }], hand: [FOROD], siteDeck: [IRON_HILL_DWARF_HOLD, THE_IRON_DEEPS] },
+        { id: PLAYER_2, alignment: Alignment.Wizard, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand: [], siteDeck: [] },
+      ],
+    });
+    const afterPlay = dispatch(base, {
+      type: 'play-short-event',
+      player: PLAYER_1,
+      cardInstanceId: handCardId(base, RESOURCE_PLAYER),
+      targetScoutInstanceId: charIdAt(base, RESOURCE_PLAYER),
+    });
+
+    const moveDefIds = viableActions(afterPlay, PLAYER_1, 'plan-movement')
+      .map(ea => (ea.action as PlanMovementAction).destinationSite)
+      .map(instId => afterPlay.players[RESOURCE_PLAYER].siteDeck.find(c => c.instanceId === instId)?.definitionId);
+
+    expect(moveDefIds).toContain(IRON_HILL_DWARF_HOLD);
+    expect(moveDefIds).not.toContain(THE_IRON_DEEPS);
+  });
+
+  test('a company at an Under-deeps site in a listed region is offered no crossing destination', () => {
+    const base = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.Organization,
+      players: [
+        { id: PLAYER_1, alignment: Alignment.Wizard, companies: [{ site: THE_IRON_DEEPS, characters: [ARAGORN] }], hand: [FOROD], siteDeck: [IRON_HILL_DWARF_HOLD] },
+        { id: PLAYER_2, alignment: Alignment.Wizard, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand: [], siteDeck: [] },
+      ],
+    });
+    const afterPlay = dispatch(base, {
+      type: 'play-short-event',
+      player: PLAYER_1,
+      cardInstanceId: handCardId(base, RESOURCE_PLAYER),
+      targetScoutInstanceId: charIdAt(base, RESOURCE_PLAYER),
+    });
+
+    expect(afterPlay.players[RESOURCE_PLAYER].companies[0].specialMovement).toBe('named-region-crossing');
+    expect(viableActions(afterPlay, PLAYER_1, 'plan-movement')).toHaveLength(0);
+  });
+
+  test('a move to an Under-deeps site planned before the crossing was granted still declares Under-deeps movement, not Special, and keeps its full hazard limit', () => {
+    const base = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.Organization,
+      players: [
+        { id: PLAYER_1, alignment: Alignment.Wizard, companies: [{ site: CARN_DUM, characters: [ARAGORN, LEGOLAS, GIMLI, FARAMIR, EOWYN], destinationSite: THE_IRON_DEEPS }], hand: [FOROD], siteDeck: [] },
+        { id: PLAYER_2, alignment: Alignment.Wizard, companies: [{ site: LORIEN, characters: [] }], hand: [], siteDeck: [] },
+      ],
+    });
+    const afterPlay = dispatch(base, {
+      type: 'play-short-event',
+      player: PLAYER_1,
+      cardInstanceId: handCardId(base, RESOURCE_PLAYER),
+      targetScoutInstanceId: charIdAt(base, RESOURCE_PLAYER),
+    });
+    expect(afterPlay.players[RESOURCE_PLAYER].companies[0].specialMovement).toBe('named-region-crossing');
+
+    const revealState = {
+      ...afterPlay,
+      phaseState: makeMHState({ step: 'reveal-new-site', activeCompanyIndex: 0 }),
+    };
+    const declareActions = viableActions(revealState, PLAYER_1, 'declare-path')
+      .map(ea => ea.action as DeclarePathAction);
+    expect(declareActions.map(a => a.movementType)).toEqual(['under-deeps']);
+
+    // The crossing is not used, so its -2 does not apply: company of 5 → hazard limit 5, not 3.
+    const afterDeclare = dispatch(revealState, declareActions[0]);
+    expect((afterDeclare.phaseState as MovementHazardPhaseState).hazardLimitAtReveal).toBe(5);
   });
 
   test('declared path is Special with the site path treated as three wilderness regions, and the hazard limit drops by 2', () => {

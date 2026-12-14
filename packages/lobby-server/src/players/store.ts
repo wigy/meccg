@@ -11,7 +11,7 @@ import * as path from 'path';
 import { PLAYERS_DIR, REVIEWER_PLAYERS, DECK_CATALOG_DIR } from '../config.js';
 import { readJson, readJsonDir, writeJson } from '../json-store.js';
 import type { PlayerRecord } from './types.js';
-import type { DeckList } from '@meccg/shared';
+import type { CreditHistoryEntry, DeckList, PlayerProfile, PlayerSummary } from '@meccg/shared';
 
 /** Normalize a player name to a safe directory name (lowercase, alphanumeric + hyphens). */
 export function toDirName(name: string): string {
@@ -185,23 +185,6 @@ export function getCredits(name: string): number {
   return findPlayer(name)?.credits ?? DEFAULT_CREDITS;
 }
 
-/**
- * One entry in a player's credit history log. The file lives at
- * `~/.meccg/players/<dirname>/credits.json` as a JSON array of these
- * entries, written by `bin/credits` (the sole credit mutator) and read
- * by the lobby for the Credit Usage page.
- */
-export interface CreditHistoryEntry {
-  /** ISO 8601 timestamp of the change. */
-  readonly datetime: string;
-  /** Signed change in credits (positive = added, negative = deducted). */
-  readonly amount: number;
-  /** Resulting credits balance after the change was applied. */
-  readonly balance: number;
-  /** Human-readable reason (e.g. "Card request: Gandalf", "Manual top-up"). */
-  readonly explanation: string;
-}
-
 /** Path to a player's credit history file. */
 function creditsHistoryPath(name: string): string {
   return path.join(PLAYERS_DIR, toDirName(name), 'credits.json');
@@ -335,27 +318,6 @@ export function ensureSystemPlayers(): void {
 }
 
 // ---- Admin listings ----
-
-/** One row of the admin user list. */
-export interface PlayerSummary {
-  readonly name: string;
-  readonly displayName: string;
-  readonly email: string;
-  readonly credits: number;
-  readonly createdAt: string;
-  /** True for the auto-created accounts (ai, server, admin, reviewers). */
-  readonly system: boolean;
-}
-
-/**
- * A player's full account record for the admin detail view, with the
- * password hash replaced by a boolean — the admin needs to know whether a
- * password is set, never what it hashes to.
- */
-export interface PlayerProfile extends Omit<PlayerRecord, 'passwordHash'> {
-  readonly hasPassword: boolean;
-  readonly system: boolean;
-}
 
 /** Every account on disk, ordered by name. Unreadable records are skipped. */
 export function listPlayers(): PlayerSummary[] {

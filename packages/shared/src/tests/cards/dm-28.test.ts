@@ -15,14 +15,19 @@
  * `agent` keyword — so it deploys through the existing agent subsystem. Its
  * three special rules are implemented:
  *   - "+3 direct influence against Hobbits and Hobbit factions" — a conditional
- *     `stat-modifier direct-influence` applied at agent-influence time.
+ *     `stat-modifier direct-influence` applied at agent-influence time. The text
+ *     grants no influence attempt of its own: per CoE 8.5 an agent influences
+ *     only "if an effect allows" it (e.g. Good Sense Revolts dm-61), so she has
+ *     no native `agent-tap-influence` (unlike Golodhros dm-14, whose text says
+ *     "may tap to make an influence check"). The +3 applies to granted attempts.
  *   - "may not move to any site other than …" — `agent-move-restriction` with a
  *     named-site / region allow-list.
  *   - "Manifestation of Mistress Lobelia" — a `manifestId` linking to the ally
  *     dm-178; the shared manifestation rule (g.man.1) now spans allies + agents,
  *     so the two cannot be in play at once (blocked on both play paths).
  *
- * Tests drive the engine for all four behaviors.
+ * Tests drive the engine for all four behaviors, plus the absence of a native
+ * influence ability.
  */
 
 import { describe, test, expect, beforeEach } from 'vitest';
@@ -31,13 +36,14 @@ import {
   PLAYER_1, PLAYER_2,
   ARAGORN, FRODO, LORIEN, RIVENDELL, MORIA, MINAS_TIRITH,
 } from '../test-helpers.js';
-import type { CardDefinitionId, CardInstanceId, CompanyId, AgentInPlay, GameState } from '../../index.js';
+import type { CardDefinitionId, CardInstanceId, CompanyId, AgentInPlay, GameState, PlayHazardAction } from '../../index.js';
 import { Phase, CardStatus, Alignment, computeLegalActions } from '../../index.js';
 
 const LOBELIA = 'dm-28' as CardDefinitionId;
 const MISTRESS_LOBELIA = 'dm-178' as CardDefinitionId; // the ally manifestation of the same entity
 const BILL_FERNY = 'dm-3' as CardDefinitionId;         // a plain agent character (control)
 const A_MINION_CHAR = 'as-3' as CardDefinitionId;      // a minion Man, to give the RW company a character
+const GOOD_SENSE_REVOLTS = 'dm-61' as CardDefinitionId; // grants an untapped agent an influence attempt (+4)
 
 /** An in-play, revealed Lobelia agent for player 2, standing at `siteDef`. */
 function lobeliaAgentAt(siteDef: CardDefinitionId): AgentInPlay {
@@ -114,34 +120,51 @@ describe('Lobelia Sackville-Baggins (dm-28)', () => {
     expect(deploys.some(a => (a.action as { agentCardInstanceId?: string }).agentCardInstanceId === (lobeliaId as unknown as string))).toBe(false);
   });
 
-  // ─── "+3 direct influence against Hobbits" ─────────────────────────────────
+  // ─── No native influence ability: "Agent." grants no influence attempt ─────
 
-  test('applies +3 direct influence when influencing a Hobbit', () => {
+  test('has no native tap-to-influence ability (CoE 8.5: only an effect allows it)', () => {
+    // Lobelia stands at the company's site with an untapped Hobbit target, yet
+    // without a granting effect no agent-influence-attempt is offered.
     const state = buildTestState({
       activePlayer: PLAYER_1, phase: Phase.MovementHazard, recompute: true,
       players: [
-        { id: PLAYER_1, companies: [{ site: MORIA, characters: [FRODO] }], hand: [], siteDeck: [MINAS_TIRITH] },
-        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [] }], hand: [], siteDeck: [RIVENDELL] },
+        { id: PLAYER_1, companies: [{ site: LORIEN, characters: [FRODO] }], hand: [], siteDeck: [MINAS_TIRITH] },
+        { id: PLAYER_2, companies: [{ site: MORIA, characters: [] }], hand: [], siteDeck: [RIVENDELL] },
       ],
     });
-    // Lobelia agent standing at a NON-home site (Lórien) → no +2 home bonus.
     const withAgent: GameState = {
       ...state,
-      phaseState: makeMHState({ destinationSiteName: 'Some Site' }),
+      phaseState: makeMHState(),
+      players: [state.players[0], { ...state.players[1], agents: [lobeliaAgentAt(LORIEN)] }] as typeof state.players,
+    };
+    const attempts = computeLegalActions(withAgent, PLAYER_2).filter(a => a.action.type === 'agent-influence-attempt');
+    expect(attempts).toHaveLength(0);
+  });
+
+  // ─── "+3 direct influence against Hobbits" ─────────────────────────────────
+
+  test('applies +3 direct influence to a granted influence attempt against a Hobbit', () => {
+    // Good Sense Revolts (dm-61) grants the attempt; Lobelia stands at the
+    // (non-moving) company's site, Lórien — not one of her home sites, so no
+    // +2 home bonus.
+    const state = buildTestState({
+      activePlayer: PLAYER_1, phase: Phase.MovementHazard, recompute: true,
+      players: [
+        { id: PLAYER_1, companies: [{ site: LORIEN, characters: [FRODO] }], hand: [], siteDeck: [MINAS_TIRITH] },
+        { id: PLAYER_2, companies: [{ site: MORIA, characters: [] }], hand: [GOOD_SENSE_REVOLTS], siteDeck: [RIVENDELL] },
+      ],
+    });
+    const withAgent: GameState = {
+      ...state,
+      phaseState: makeMHState(),
       players: [state.players[0], { ...state.players[1], agents: [lobeliaAgentAt(LORIEN)] }] as typeof state.players,
     };
     const frodoId = withAgent.players[0].companies[0].characters[0];
+    const grant = viableActions(withAgent, PLAYER_2, 'play-hazard')
+      .find(a => (a.action as PlayHazardAction).targetCharacterId === frodoId);
+    expect(grant).toBeDefined();
 
-    const after = dispatch(withAgent, {
-      type: 'agent-influence-attempt',
-      player: PLAYER_2,
-      agentId: 'p2-lobelia' as CompanyId,
-      targetPlayer: PLAYER_1,
-      targetInstanceId: frodoId,
-      targetKind: 'character',
-      explanation: '',
-    });
-
+    const after = dispatch(withAgent, grant!.action);
     const pending = after.pendingResolutions.find(r => r.kind.type === 'opponent-influence-defend');
     expect(pending).toBeDefined();
     // Base DI 1 + 3 (vs Hobbit), no home bonus (agent is away from home).

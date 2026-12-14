@@ -3,9 +3,9 @@
  *
  * Regression test for bug report 3da4ff915bcdb80f (follow-up to
  * daa2be3a5a17bd7b, game msbonr8h-4h3go6, seq 188): playing *Aware of their
- * Ways* (dm-46) correctly enqueues a `reveal-remove-from-discard` pending
+ * Ways* (dm-46) correctly enqueues a `reveal-choose` pending
  * resolution with four `remove-revealed-card` legal actions plus a `pass` —
- * confirmed by the engine's `revealRemoveFromDiscardActions` — but the
+ * confirmed by the engine's `revealChooseActions` — but the
  * browser client never wired those actions to anything clickable. Every
  * other pile-picking sub-flow (`fetch-from-pile`, site selection) has a
  * `prepare*` function that highlights a pile and lets `populateBrowserGrid`'s

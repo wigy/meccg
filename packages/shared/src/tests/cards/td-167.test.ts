@@ -3,13 +3,13 @@
  *
  * Card test: Wielded Twice (td-167)
  * Type: hero-resource-event (short, ritual, sage-only)
- * Effects: 2 (play-target sage with tap cost, item-untap)
+ * Effects: 2 (play-target sage with tap cost, untap-target item)
  *
  * "Sage only. Ritual. Tap a sage to untap an item in his company. Sage makes
  *  a corruption check."
  *
  * The company-scoped sibling of Look More Closely Later (td-128,
- * `site-untap`): instead of scanning every company on the map for a matching
+ * `untap-target` site): instead of scanning every company on the map for a matching
  * tapped site, this scans only the characters of the tapping sage's OWN
  * company for a `Tapped` item (borne by any company member, not just the
  * sage himself) and offers it as a target. Playing the card is an action, so

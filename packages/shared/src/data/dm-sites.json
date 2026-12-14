@@ -74,6 +74,11 @@
         "type": "grant-action",
         "action": "discard-minors-for-major",
         "cost": {}
+      },
+      {
+        "type": "bonus-item-unlocked",
+        "unlockedBy": { "constraint": "major-item-unlocked" },
+        "itemFilter": { "$or": [{ "subtype": "major" }, { "keywords": { "$includes": "hoard" } }] }
       }
     ]
   },

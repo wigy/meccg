@@ -13,15 +13,15 @@
  * when clicking it), leaving the player unable to accept the offer before it
  * was implicitly declined by their next action.
  *
- * `findRevealedCardPlayActions` (added to `render-hand.ts`) now surfaces the
+ * `handCardActions().revealedCardPlay` (in `render-hand.ts`) now surfaces the
  * offer so the hand click handler can dispatch it directly, the same way
- * `findRingAfterTestAction` does for the analogous Rule 9.21 ring-play-offer.
+ * `handCardActions().ringAfterTest` does for the analogous Rule 9.21 ring-play-offer.
  */
 
 import './test-dom-bootstrap.js'; // must precede the render-hand import (load-time window access)
 import { describe, test, expect } from 'vitest';
 import type { CardInstanceId, GameAction } from '@meccg/shared';
-import { findRevealedCardPlayActions } from './render-hand.js';
+import { handCardActions } from './render-hand.js';
 
 const MEN_OF_ANORIEN_INSTANCE = 'p1-182' as CardInstanceId;
 const OTHER_HAND_CARD_INSTANCE = 'p1-183' as CardInstanceId;
@@ -33,7 +33,7 @@ const factionRevealOfferActions: GameAction[] = [
 
 describe('play-revealed-card hand click (Rule 10.13 influence-reveal-play-offer)', () => {
   test('surfaces the single play-revealed-card action for a faction/item/ally reveal', () => {
-    const actions = findRevealedCardPlayActions(MEN_OF_ANORIEN_INSTANCE, factionRevealOfferActions);
+    const actions = handCardActions(MEN_OF_ANORIEN_INSTANCE, factionRevealOfferActions, {}).revealedCardPlay;
     expect(actions).toHaveLength(1);
     expect(actions[0].type).toBe('play-revealed-card');
   });
@@ -45,22 +45,22 @@ describe('play-revealed-card hand click (Rule 10.13 influence-reveal-play-offer)
       { type: 'play-revealed-card', player: 'p1', cardInstanceId: CHARACTER_INSTANCE, controlledBy: 'general' } as GameAction,
       { type: 'play-revealed-card', player: 'p1', cardInstanceId: CHARACTER_INSTANCE, controlledBy: 'p1-189' as CardInstanceId } as GameAction,
     ];
-    const actions = findRevealedCardPlayActions(CHARACTER_INSTANCE, characterRevealOfferActions);
+    const actions = handCardActions(CHARACTER_INSTANCE, characterRevealOfferActions, {}).revealedCardPlay;
     expect(actions).toHaveLength(2);
   });
 
   test('ignores actions for a different hand card instance', () => {
-    const actions = findRevealedCardPlayActions(OTHER_HAND_CARD_INSTANCE, factionRevealOfferActions);
+    const actions = handCardActions(OTHER_HAND_CARD_INSTANCE, factionRevealOfferActions, {}).revealedCardPlay;
     expect(actions).toEqual([]);
   });
 
   test('returns empty when only pass is legal (no reveal-play offer)', () => {
-    const actions = findRevealedCardPlayActions(MEN_OF_ANORIEN_INSTANCE, [{ type: 'pass', player: 'p1' } as GameAction]);
+    const actions = handCardActions(MEN_OF_ANORIEN_INSTANCE, [{ type: 'pass', player: 'p1' } as GameAction], {}).revealedCardPlay;
     expect(actions).toEqual([]);
   });
 
   test('returns empty when instanceId is null', () => {
-    const actions = findRevealedCardPlayActions(null, factionRevealOfferActions);
+    const actions = handCardActions(null, factionRevealOfferActions, {}).revealedCardPlay;
     expect(actions).toEqual([]);
   });
 });

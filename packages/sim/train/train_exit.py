@@ -85,14 +85,21 @@ DIM_PRESETS = {
 class ExitNet(nn.Module):
     """Action-in Q network with value and auxiliary heads."""
 
-    def __init__(self, content, action_types, global_width, dims, prior_width=0):
+    def __init__(self, content, action_types, global_width, dims, prior_width=0, card_encoding="content"):
         super().__init__()
         self.prior_width = prior_width
+        self.card_encoding = card_encoding
         d_card, d_type, d_zone, d_ent, d_glob, d_state, d_cand, d_score = dims
         # The content table is data, not a parameter: the TS side rebuilds it
         # from the card pool, and the self-test proves the two agree.
         self.register_buffer("content", content)
-        self.card_lin = nn.Linear(content.shape[1], d_card)
+        # Card vectors: a linear map of the printed-content row, a learned
+        # vector per card id, or their sum ("both").
+        if card_encoding != "id":
+            self.card_lin = nn.Linear(content.shape[1], d_card)
+        if card_encoding != "content":
+            self.card_id = nn.Embedding(content.shape[0], d_card)
+            nn.init.normal_(self.card_id.weight, std=0.1)
         self.emb_type = nn.Embedding(action_types + 1, d_type)
         self.emb_zone = nn.Embedding(MAX_ZONE_ROWS, d_zone)
         self.ent_lin = nn.Linear(d_zone + 2 * d_card + len(ENTITY_NUMERIC_COLS), d_ent)
@@ -107,7 +114,13 @@ class ExitNet(nn.Module):
 
     def cards(self, index):
         """Vocabulary indices [...] -> card vectors [..., d_card]."""
-        return F.relu(self.card_lin(self.content[index.long()]))
+        index = index.long()
+        if self.card_encoding == "id":
+            return F.relu(self.card_id(index))
+        vector = self.card_lin(self.content[index])
+        if self.card_encoding == "both":
+            vector = vector + self.card_id(index)
+        return F.relu(vector)
 
     def encode_state(self, glob, entities, entity_mask):
         zone = self.emb_zone(entities[:, :, ENTITY_ZONE_COL].long())
@@ -321,6 +334,8 @@ def main():
     parser.add_argument("--aux-weight", type=float, default=0.1)
     parser.add_argument("--rank-weight", type=float, default=1.0)
     parser.add_argument("--weight-decay", type=float, default=0.0)
+    parser.add_argument("--card-encoding", choices=("content", "id", "both"), default="content",
+                        help="card vectors from printed content, a learned vector per card id, or both summed")
     args = parser.parse_args()
 
     random.seed(args.seed)
@@ -344,14 +359,14 @@ def main():
     prior_width = header.get("priorWidth", 0)
     content = torch.tensor(header["cardContent"], dtype=torch.float32)
     dims = DIM_PRESETS[args.dims]
-    net = ExitNet(content, header["actionTypeCount"], global_width, dims, prior_width)
+    net = ExitNet(content, header["actionTypeCount"], global_width, dims, prior_width, args.card_encoding)
     if args.init:
         load_init(net, args.init)
     params = sum(p.numel() for p in net.parameters())
     value_only = sum(1 for d, _, _ in examples if not d["q"])
     print(f"data: {len(examples)} decisions ({value_only} value-only) from {len(games)} games "
           f"({len(train)} train / {len(test)} holdout); net '{args.dims}', {params} parameters, "
-          f"prior width {prior_width}")
+          f"prior width {prior_width}, cards by {args.card_encoding}")
 
     optimizer = torch.optim.Adam(net.parameters(), lr=args.lr, weight_decay=args.weight_decay)
     for epoch in range(args.epochs):
@@ -408,6 +423,7 @@ def main():
         "actionTypeCount": header["actionTypeCount"],
         "globalWidth": global_width,
         "contentWidth": int(content.shape[1]),
+        "cardEncoding": args.card_encoding,
         "priorWidth": prior_width,
         "priorVersion": header.get("priorVersion"),
         "qScale": Q_SCALE,

@@ -218,7 +218,14 @@ describe('Master of the House (as-16)', () => {
 
   test('not keyable as a creature on a path that avoids all five regions', () => {
     // A generic wilderness is NOT enough — the keying is by region name only.
-    const ready = readyState(Alignment.Wizard, ARAGORN, pathThrough('Anduin Vales'));
+    // The destination (Mount Gram, Angmar) must also lie outside the listed
+    // regions, or the "at sites in these regions" clause keys it.
+    const ready = readyState(Alignment.Wizard, ARAGORN, makeMHState({
+      resolvedSitePath: [RegionType.Wilderness],
+      resolvedSitePathNames: ['Anduin Vales'],
+      destinationSiteType: SiteType.ShadowHold,
+      destinationSiteName: 'Mount Gram',
+    }));
     const plays = viableActions(ready, PLAYER_2, 'play-hazard');
     expect(plays.some(p => (p.action as { keyedBy?: unknown }).keyedBy !== undefined)).toBe(false);
   });

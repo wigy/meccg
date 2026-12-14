@@ -15,13 +15,12 @@ import type {
   Company,
   OpponentCompanyView,
   CharacterInPlay,
-  SelectCompanyAction,
   MoveToCompanyAction,
   MergeCompaniesAction,
   OpponentInfluenceAttemptAction,
 } from '@meccg/shared';
 import { viableActions } from '@meccg/shared';
-import { getSelectedCharacterForPlay, clearCharacterPlaySelection, getSelectedInfluencerForOpponent } from './render.js';
+import { characterPlaySlot, opponentInfluenceSlot } from './render.js';
 import {
   getFocusedCompanyId, setFocusedCompanyId,
   getSavedFocusedCompanyId, setSavedFocusedCompanyId,
@@ -58,6 +57,7 @@ import {
   getAgentMoveActions,
   getAgentOtherActions,
 } from './company-actions.js';
+import { indexViable } from './render-utils.js';
 import { renderAgentBlock, renderOpponentAgentBlock } from './company-agent.js';
 import { addOpponentInfluenceTargets } from './company-modals.js';
 import { setTargetingInstruction } from './render.js';
@@ -267,7 +267,7 @@ export function renderAllCompaniesView(
   overview.style.setProperty('--company-scale', String(initialScale));
 
   // Check if we're in character-play targeting mode
-  const selectedChar = getSelectedCharacterForPlay();
+  const selectedChar = characterPlaySlot.get();
   const targetActions = selectedChar
     ? getPlayCharacterActions(view, selectedChar)
     : null;
@@ -302,12 +302,7 @@ export function renderAllCompaniesView(
 
   // Select-company actions (M/H / Site company selection — also targets agents,
   // and opponent companies for the rule 2.IV.6.1 forced-join choice)
-  const selectCompanyActions = new Map<string, SelectCompanyAction>();
-  for (const a of viableActions(view.legalActions)) {
-    if (a.type === 'select-company') {
-      selectCompanyActions.set(a.companyId as string, a);
-    }
-  }
+  const selectCompanyActions = indexViable(view, 'select-company', a => a.companyId as string);
 
   // Agent action maps for self agents
   const revealAgentActs = getRevealAgentActions(view);
@@ -393,7 +388,7 @@ export function renderAllCompaniesView(
       const targetCompanyId = company.id;
       block.onclick = () => {
         // For now, use the first action (GI preferred, DI options come later)
-        clearCharacterPlaySelection();
+        characterPlaySlot.clear();
         setFocusedCompanyId(targetCompanyId);
         setAllCompaniesOverride(false);
         lastOnAction(actions[0]);
@@ -430,7 +425,7 @@ export function renderAllCompaniesView(
         // company at the chosen site — auto-focus on it so the player doesn't
         // have to find it in the overview.
         setPendingFocusCharacterId(actions[0].characterInstanceId);
-        clearCharacterPlaySelection();
+        characterPlaySlot.clear();
         setAllCompaniesOverride(false);
         lastOnAction(actions[0]);
       };
@@ -454,7 +449,7 @@ export function renderAllCompaniesView(
   }
 
   // Opponent companies — add click handlers when opponent influence targeting is active
-  const oppInfluencer = getSelectedInfluencerForOpponent();
+  const oppInfluencer = opponentInfluenceSlot.get();
   const oppInfluenceActions = oppInfluencer
     ? viableActions(view.legalActions).filter(
       (a): a is OpponentInfluenceAttemptAction =>

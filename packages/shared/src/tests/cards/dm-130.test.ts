@@ -17,7 +17,7 @@
  * | 1 | Playable on an untapped sage                              | play-target character (sage+untap)|
  * | 2 | at a tapped Border-hold or Free-hold                      | play-target site + tapped-site-only|
  * | 3 | Tap sage                                                  | play-flag tap-character-on-play   |
- * | 4 | Roll + mind (+10 if Wizard) > 12 → the site untaps        | roll-untap-site (dice-check verb)  |
+ * | 4 | Roll + mind (+10 if Wizard) > 12 → the site untaps        | untap-target roll (dice-check verb)|
  * | 5 | Next time the sage would untap, he stays tapped + discard | skip-next-untap-on-play           |
  *
  * The roll surfaces as its own `resolve-dice-check` action (2d6 + the sage's
@@ -351,7 +351,7 @@ describe('Fireworks (dm-130)', () => {
     // roll passed — the site untapped anyway. No Strangers at this Time's
     // `site-lock` reads "this site is never discarded and never untaps for
     // you", an absolute lock (ICE Rulings Digest #61 Query 7) that a passed
-    // roll-untap-site roll must not override.
+    // untap-target roll must not override.
     const base = fireworksState({ site: BREE, chars: [GANDALF] });
     const lockedSiteDefId = base.players[RESOURCE_PLAYER].companies[0].currentSite!.definitionId;
     const state = addP1CardsInPlay(base, [

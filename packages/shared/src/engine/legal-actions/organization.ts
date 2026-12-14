@@ -33,7 +33,7 @@ import { isCharacterCard, isResourceEventCard, isSiteCard, isAvatarCharacter, is
 import { requirePhaseState, companyContainsBalrogAvatar, canCallEndgameNow, isMinionOrBalrog } from '../../state-utils.js';
 import { CardStatus, cardStatusToName, Race, Skill, type RegionType } from '../../types/common.js';
 import { Phase } from '../../types/state-phases.js';
-import type { PlayTargetEffect, PlayOptionEffect, Condition, WithdrawAgentEffect, GrantActionEffect, RegionTransformEffect, SiteUntapEffect, ItemUntapEffect } from '../../types/effects.js';
+import type { PlayTargetEffect, PlayOptionEffect, Condition, WithdrawAgentEffect, GrantActionEffect, RegionTransformEffect, UntapTargetEffect } from '../../types/effects.js';
 import { matchesCondition } from '../../effects/condition-matcher.js';
 import { logDetail, logHeading } from './log.js';
 import { hasSiteTransformModes, siteTransformShortEventActions } from './site-transform.js';
@@ -44,6 +44,7 @@ import { buildSiteFilterContext, getEffectiveRegionType } from '../effective.js'
 import { controlCostOf } from '../control-cost.js';
 import { activePlayerState, companyMHPhaseOptionSpent, cardName, characterEntries, companyAttemptSupportBonus, companyEffectiveSize, companyEffectiveSizeOf, companySiteName, defById, defNamesOf, effectiveInPlayDef, findCharacterCompany, findPlayerAvatar, findFallenWizardAvatarName, getCardEffects, isCorruptionCardDef, itemKeywordsOf, itemsMatchingFilter, matchesDefinition, playerById, stagePointsOfCard, toCardInstance, findDuplicationLimitEffect, findPlayConditionEffect, playerHasProtectedWizardhaven, protectedWizardhavenCount, parseHomesiteNames, siteRegionTypeOf, isCardNameInPlayForPlayer, altShortEventReshuffleEffect, playerHasReshuffleMatch, playerPlaysAsSauron, findAttachment, findCardEffect, hasCardEffect } from '../reducer-utils.js';
 import { constraintFromCard, countConstraintsFromDefinition } from '../pending.js';
+import { isUntapLocked } from '../character-status.js';
 import { fetchZoneItemInstanceIds, hasSitePlayableFetchCandidate, isUniqueCharacterInPlay, hasSiteFlag, isUnderDeepsSiteRef, getOnEventEffects, collectTapTakeItemCandidates, characterHasCannotUntapConstraint } from '../reducer-utils.js';
 import { manifestationOfEntityInPlay, charactersInPlayNames } from '../manifestations.js';
 import { findMoveEffectByShape, moveToFetchToDeckPayload } from '../reducer-move.js';
@@ -72,6 +73,7 @@ import { fetchFromSideboardActions, cardSideboardToDeckActions } from './organiz
 import { canPayCost } from '../cost-evaluator.js';
 import { grantedAction, grantedActionFor } from './granted-action-emit.js';
 import { emitGrantedActionConstraintActions } from './granted-action-constraints.js';
+import { viableAction, passAction } from './evaluated.js';
 
 /**
  * Filter mode for {@link grantedActionActivations}. Selects which subset
@@ -188,13 +190,24 @@ export interface DirectInfluenceLedger {
 }
 
 /**
+ * The target of an influence check that a controller's target-conditional DI
+ * modifiers ("+1 direct influence against Men") are evaluated against. A
+ * character definition satisfies it; a non-character target — the attacking
+ * creature of a flattery attempt (Flatter a Foe td-116, CRF: "Dáin II does get
+ * to use his +1 against Men when flattering a Men creature") — supplies just
+ * its name and race.
+ */
+export type InfluenceTarget = Pick<CharacterCard, 'name' | 'race'>
+  & Partial<Pick<CharacterCard, 'homesite' | 'keywords' | 'mind' | 'prowess'>>;
+
+/**
  * Builds the `influence-check` resolver context a controller's conditional DI
  * modifiers are evaluated against for one prospective target.
  */
 function influenceCheckContext(
   controller: import('../../index.js').CharacterInPlay,
   ctrlDef: CharacterCard,
-  targetDef: CharacterCard,
+  targetDef: InfluenceTarget,
 ): ResolverContext {
   return {
     reason: 'influence-check',
@@ -209,8 +222,8 @@ function influenceCheckContext(
       keywords: targetDef.keywords ?? [],
       // Printed stats — the target is a definition, not yet in play here.
       // `mind` is omitted for avatars so "with a mind" gates fail (Whip le-348).
-      ...(targetDef.mind !== null ? { mind: targetDef.mind } : {}),
-      prowess: targetDef.prowess,
+      ...(targetDef.mind !== null && targetDef.mind !== undefined ? { mind: targetDef.mind } : {}),
+      ...(targetDef.prowess !== undefined ? { prowess: targetDef.prowess } : {}),
     },
   };
 }
@@ -234,7 +247,7 @@ function influenceCheckContext(
 function targetConditionalDIPools(
   state: GameState,
   controller: import('../../index.js').CharacterInPlay,
-  targetDef: CharacterCard,
+  targetDef: InfluenceTarget,
 ): Map<CardInstanceId, number> {
   const pools = new Map<CardInstanceId, number>();
   const ctrlDef = resolveDef(state, controller.instanceId);
@@ -419,7 +432,7 @@ export function availableDI(
   state: GameState,
   controllerInstanceId: CardInstanceId,
   player: { readonly characters: Readonly<Record<string, import('../../index.js').CharacterInPlay>> },
-  targetDef?: CharacterCard,
+  targetDef?: InfluenceTarget,
 ): number {
   const controller = player.characters[controllerInstanceId as string];
   if (!controller) return 0;
@@ -496,7 +509,7 @@ export function conditionalDISpentOnFollowers(
 export function targetConditionalDIBonus(
   state: GameState,
   controller: import('../../index.js').CharacterInPlay,
-  targetDef: CharacterCard,
+  targetDef: InfluenceTarget,
 ): number {
   const ctrlDef = resolveDef(state, controller.instanceId);
   if (!ctrlDef || !isCharacterCard(ctrlDef)) return 0;
@@ -536,10 +549,7 @@ export function discardStageResourceActions(state: GameState, playerId: PlayerId
       continue;
     }
     logDetail(`Discard-stage-resource: ${def.name} can be discarded (stage points ${player.stagePoints} → ${player.stagePoints - contribution})`);
-    actions.push({
-      action: { type: 'discard-stage-resource', player: playerId, cardInstanceId: card.instanceId },
-      viable: true,
-    });
+    actions.push(viableAction({ type: 'discard-stage-resource', player: playerId, cardInstanceId: card.instanceId }));
   }
   return actions;
 }
@@ -560,10 +570,7 @@ export function voluntaryDiscardInPlayActions(state: GameState, playerId: Player
     const eff = findCardEffect(def, 'voluntary-discard');
     if (!eff || (eff as { phase?: string }).phase !== 'organization') continue;
     logDetail(`Voluntary-discard: ${cardName(state, card.definitionId)} can be discarded during the organization phase`);
-    actions.push({
-      action: { type: 'voluntary-discard-in-play', player: playerId, cardInstanceId: card.instanceId },
-      viable: true,
-    });
+    actions.push(viableAction({ type: 'voluntary-discard-in-play', player: playerId, cardInstanceId: card.instanceId }));
   }
   return actions;
 }
@@ -588,10 +595,7 @@ export function payMovementTaxActions(state: GameState, playerId: PlayerId): Eva
       const char = player.characters[charId];
       if (!char || char.status !== CardStatus.Untapped) continue;
       logDetail(`Enchanted Stream: offering to tap ${cardName(state, char.definitionId)} toward company ${company.id as string}'s movement tax`);
-      actions.push({
-        action: { type: 'pay-movement-tax', player: playerId, companyId: company.id, characterId: charId },
-        viable: true,
-      });
+      actions.push(viableAction({ type: 'pay-movement-tax', player: playerId, companyId: company.id, characterId: charId }));
     }
   }
   return actions;
@@ -622,10 +626,7 @@ export function evilHourGrantMovementActions(state: GameState, playerId: PlayerI
         continue;
       }
       logDetail(`A More Evil Hour: ${cardName(state, card.definitionId)} may be discarded to grant company ${company.id as string} the region-movement bonus`);
-      actions.push({
-        action: { type: 'discard-for-evil-hour-movement', player: playerId, cardInstanceId: card.instanceId, companyId: company.id },
-        viable: true,
-      });
+      actions.push(viableAction({ type: 'discard-for-evil-hour-movement', player: playerId, cardInstanceId: card.instanceId, companyId: company.id }));
     }
   }
   return actions;
@@ -672,10 +673,7 @@ export function orgPhaseFetchActivations(state: GameState, playerId: PlayerId): 
         continue;
       }
       logDetail(`${def.name}: org-phase-fetch available (take one matching card to hand)`);
-      actions.push({
-        action: { type: 'activate-org-fetch', player: playerId, cardInstanceId: card.instanceId },
-        viable: true,
-      });
+      actions.push(viableAction({ type: 'activate-org-fetch', player: playerId, cardInstanceId: card.instanceId }));
     }
   }
   return actions;
@@ -703,10 +701,7 @@ export function itemCacheHandStoreActions(state: GameState, playerId: PlayerId):
       if (!itemDef || !isItemCard(itemDef)) continue;
       if (!cacheEffect.subtypes.includes(itemDef.subtype)) continue;
       logDetail(`${hostDef?.name ?? '?'}: ${itemDef.name} may be placed under it from hand`);
-      actions.push({
-        action: { type: 'store-item-in-cache', player: playerId, itemInstanceId: card.instanceId, hostInstanceId: host.instanceId },
-        viable: true,
-      });
+      actions.push(viableAction({ type: 'store-item-in-cache', player: playerId, itemInstanceId: card.instanceId, hostInstanceId: host.instanceId }));
     }
   }
   return actions;
@@ -794,15 +789,12 @@ export function cofPairResourceActions(state: GameState, playerId: PlayerId): Ev
       }
 
       logDetail(`${cofDef.name}: offering ${def.name} (${card.instanceId as string}) as pair`);
-      actions.push({
-        action: {
-          type: 'pair-resource-with-cof',
-          player: playerId,
-          cardInstanceId: card.instanceId,
-          cofInstanceId: cof.instanceId,
-        },
-        viable: true,
-      });
+      actions.push(viableAction({
+        type: 'pair-resource-with-cof',
+        player: playerId,
+        cardInstanceId: card.instanceId,
+        cofInstanceId: cof.instanceId,
+      }));
     }
   }
   return actions;
@@ -1183,7 +1175,7 @@ export function organizationActions(state: GameState, playerId: PlayerId): Evalu
   if (canStillDeclareMovement) {
     logDetail(`Organization: withholding pass — rule 2.II.3.6 requires ${pendingSplitMovement.length} more split company(ies) to declare movement`);
   } else {
-    cappedActions.push({ action: { type: 'pass', player: playerId }, viable: true });
+    cappedActions.push(passAction(playerId));
   }
   return cappedActions;
 }
@@ -1211,10 +1203,7 @@ export function returnAttachedToHandActions(state: GameState, playerId: PlayerId
       );
       if (!canReturn) continue;
       logDetail(`Return-to-hand available: ${def?.name ?? (attached.definitionId as string)} may return to hand`);
-      actions.push({
-        action: { type: 'return-attached-to-hand', player: playerId, cardInstanceId: attached.instanceId },
-        viable: true,
-      });
+      actions.push(viableAction({ type: 'return-attached-to-hand', player: playerId, cardInstanceId: attached.instanceId }));
     }
   }
   return actions;
@@ -1275,15 +1264,12 @@ export function siteSageRingTestActivations(state: GameState, playerId: PlayerId
       if (!skills.includes('sage')) continue;
       for (const ringInstanceId of ringInstanceIds) {
         logDetail(`sage-tap-ring-test at ${siteDef.name}: ${sageDef.name} may tap to test a gold ring (modifier ${formatSignedNumber((rule as { rollModifier: number }).rollModifier)})`);
-        actions.push({
-          action: {
-            type: 'test-ring-at-site',
-            player: playerId,
-            characterId: charInstId,
-            targetCardId: ringInstanceId,
-          },
-          viable: true,
-        });
+        actions.push(viableAction({
+          type: 'test-ring-at-site',
+          player: playerId,
+          characterId: charInstId,
+          targetCardId: ringInstanceId,
+        }));
       }
     }
   }
@@ -1351,16 +1337,13 @@ export function siteRingwraithReanimateActivations(state: GameState, playerId: P
         continue;
       }
       logDetail(`${siteDef.name}: Ringwraith may tap to reanimate ${cardDef.name} from the discard pile as a new company`);
-      actions.push({
-        action: {
-          type: 'reanimate-from-discard',
-          player: playerId,
-          ringwraithInstanceId: ringwraithId,
-          characterInstanceId: card.instanceId,
-          siteInstanceId: company.currentSite.instanceId,
-        },
-        viable: true,
-      });
+      actions.push(viableAction({
+        type: 'reanimate-from-discard',
+        player: playerId,
+        ringwraithInstanceId: ringwraithId,
+        characterInstanceId: card.instanceId,
+        siteInstanceId: company.currentSite.instanceId,
+      }));
     }
   }
   return actions;
@@ -1572,34 +1555,6 @@ export function grantedActionActivations(state: GameState, playerId: PlayerId, p
             }
           }
 
-          // untap-companion-at-site: enumerate tapped companions in the bearer's
-          // company whose definition ID appears in the effect's `companionIds` list.
-          // Only use this legacy path when `effect.targets` is absent (older data format).
-          if (effect.action === 'untap-companion-at-site' && !effect.targets) {
-            const companionIds = (effect as { companionIds?: readonly string[] }).companionIds ?? [];
-            const company = findCharacterCompany(player.companies, charId);
-            if (!company) {
-              logDetail(`Grant-action ${effect.action} on ${charDef.name}: bearer has no company`);
-              continue;
-            }
-            let emitted = 0;
-            for (const compId of company.characters) {
-              if (compId === charId) continue;
-              const companion = player.characters[compId];
-              if (!companion || companion.status !== CardStatus.Tapped) continue;
-              const compDef = defById(state, companion.definitionId);
-              if (!compDef || !isCharacterCard(compDef)) continue;
-              if (!companionIds.includes(compDef.id as string)) continue;
-              logDetail(`Grant-action ${effect.action} available: ${charDef.name} can tap to untap ${compDef.name}`);
-              actions.push(grantedActionFor(playerId, charId, char, effect, { targetCardId: companion.instanceId }));
-              emitted++;
-            }
-            if (emitted === 0) {
-              logDetail(`Grant-action ${effect.action} on ${charDef.name}: no tapped companions in company`);
-            }
-            continue;
-          }
-
           // Per-target enumeration: emit one activation per candidate in
           // the declared scope (e.g. Gandalf's gold-ring test).
           if (effect.targets) {
@@ -1617,7 +1572,7 @@ export function grantedActionActivations(state: GameState, playerId: PlayerId, p
               continue;
             }
 
-            const candidates = enumerateGrantActionTargets(state, player, charId, effect.targets);
+            const candidates = withoutLockedUntapTargets(state, player, effect, enumerateGrantActionTargets(state, player, charId, effect.targets));
             if (candidates.length === 0) {
               logDetail(`Grant-action ${effect.action} on ${charDef.name}: no targets in scope '${effect.targets.scope}'`);
               continue;
@@ -1800,221 +1755,6 @@ export function grantedActionActivations(state: GameState, playerId: PlayerId, p
           continue;
         }
 
-        // `heal-company-character` targets a wounded character in the bearer's
-        // company — emit one action per wounded (inverted) candidate, carrying
-        // the chosen target on `targetCardId`. If no one is wounded, the
-        // ability is not offered. Used by Foul-smelling Paste (le-310).
-        if (effect.action === 'heal-company-character') {
-          if (!company) {
-            logDetail(`Grant-action ${effect.action} on ${def?.name ?? '?'}: bearer not in any company`);
-            continue;
-          }
-          const wounded: import('../../index.js').CharacterInPlay[] = [];
-          for (const compCharId of company.characters) {
-            const compChar = player.characters[compCharId];
-            if (compChar && compChar.status === CardStatus.Inverted) wounded.push(compChar);
-          }
-          if (wounded.length === 0) {
-            logDetail(`Grant-action ${effect.action} on ${def?.name ?? '?'}: no wounded character in ${charDef?.name ?? '?'}'s company`);
-            continue;
-          }
-          for (const target of wounded) {
-            const targetDef = defById(state, target.definitionId);
-            logDetail(`Grant-action ${effect.action} available: ${charDef?.name ?? '?'} can ${costLabel} ${def?.name ?? '?'} to heal ${targetDef?.name ?? '?'}`);
-            actions.push(grantedActionFor(playerId, charId, item, effect, { targetCardId: target.instanceId }));
-          }
-          continue;
-        }
-
-        // `untap-company-character` targets a tapped, non-wounded character in
-        // the bearer's company — emit one action per tapped (and therefore, by
-        // definition, not-Inverted/not-wounded) candidate, carrying the chosen
-        // target on `targetCardId`. If no one is tapped, the ability is not
-        // offered. Used by Healing Herbs (tw-255): "untap a character in his
-        // company that is not wounded." A character locked by a
-        // bearer-cannot-untap constraint (Vein of Arda dm-162 until stored) is
-        // not a legal target.
-        if (effect.action === 'untap-company-character') {
-          if (!company) {
-            logDetail(`Grant-action ${effect.action} on ${def?.name ?? '?'}: bearer not in any company`);
-            continue;
-          }
-          const tapped: import('../../index.js').CharacterInPlay[] = [];
-          for (const compCharId of company.characters) {
-            const compChar = player.characters[compCharId];
-            if (!compChar || compChar.status !== CardStatus.Tapped) continue;
-            if (characterHasCannotUntapConstraint(state, compChar.instanceId)) {
-              logDetail(`Grant-action ${effect.action} on ${def?.name ?? '?'}: ${defById(state, compChar.definitionId)?.name ?? '?'} is locked by bearer-cannot-untap — not a target`);
-              continue;
-            }
-            tapped.push(compChar);
-          }
-          if (tapped.length === 0) {
-            logDetail(`Grant-action ${effect.action} on ${def?.name ?? '?'}: no tapped, non-wounded character in ${charDef?.name ?? '?'}'s company`);
-            continue;
-          }
-          for (const target of tapped) {
-            const targetDef = defById(state, target.definitionId);
-            logDetail(`Grant-action ${effect.action} available: ${charDef?.name ?? '?'} can ${costLabel} ${def?.name ?? '?'} to untap ${targetDef?.name ?? '?'}`);
-            actions.push(grantedActionFor(playerId, charId, item, effect, { targetCardId: target.instanceId }));
-          }
-          continue;
-        }
-
-        // `force-discard-dwarf-at-site` targets each Dwarf character at the
-        // bearer's current site (any company, any player). Emit one action per
-        // Dwarf. If there are no Dwarves at the same site, the ability is not
-        // offered. Used by The Arkenstone (le-418).
-        if (effect.action === 'force-discard-dwarf-at-site') {
-          if (!company) {
-            logDetail(`Grant-action ${effect.action} on ${def?.name ?? '?'}: bearer not in any company`);
-            continue;
-          }
-          const siteDef = company.currentSite
-            ? defById(state, company.currentSite.definitionId)
-            : undefined;
-          const siteName = siteDef?.name ?? '';
-          if (!siteName) {
-            logDetail(`Grant-action ${effect.action} on ${def?.name ?? '?'}: bearer has no current site`);
-            continue;
-          }
-          const dwarfTargets: { instanceId: import('../../index.js').CardInstanceId; name: string }[] = [];
-          for (const p of state.players) {
-            for (const co of p.companies) {
-              const coSiteDef = co.currentSite
-                ? defById(state, co.currentSite.definitionId)
-                : undefined;
-              const coSiteName = coSiteDef?.name ?? '';
-              if (coSiteName !== siteName) continue;
-              for (const coCharId of co.characters) {
-                const coChar = p.characters[coCharId];
-                if (!coChar) continue;
-                const coCharDef = defById(state, coChar.definitionId);
-                if (!coCharDef || !isCharacterCard(coCharDef)) continue;
-                if (coCharDef.race !== Race.Dwarf) continue;
-                dwarfTargets.push({ instanceId: coCharId, name: coCharDef.name });
-              }
-            }
-          }
-          if (dwarfTargets.length === 0) {
-            logDetail(`Grant-action ${effect.action} on ${def?.name ?? '?'}: no Dwarf at site ${siteName}`);
-            continue;
-          }
-          for (const { instanceId: targetId, name: targetName } of dwarfTargets) {
-            logDetail(`Grant-action ${effect.action} available: ${charDef?.name ?? '?'} can ${costLabel} ${def?.name ?? '?'} to discard ${targetName}`);
-            actions.push(grantedActionFor(playerId, charId, item, effect, { targetCardId: targetId }));
-          }
-          continue;
-        }
-
-        // `auto-pass-corruption-check` (Ancient Black Axe as-122): tap this
-        // item to grant a character at the bearer's current site (any
-        // company, any player, excluding the bearer) an auto-pass shield on
-        // its next corruption check. Emit one action per other character at
-        // the site. If nobody else is at the site, the ability is not
-        // offered.
-        if (effect.action === 'auto-pass-corruption-check') {
-          if (!company?.currentSite) {
-            logDetail(`Grant-action ${effect.action} on ${def?.name ?? '?'}: bearer not at a site`);
-            continue;
-          }
-          // Match "the same site" by NAME, not definition id: each location
-          // exists as alignment-specific site cards (hero Moria tw-413 vs
-          // minion Moria le-392), so an opponent's company at the same
-          // location carries a different definition id. Same convention as
-          // force-discard-dwarf-at-site above and eligibleMaladyTargets.
-          const axeSiteName = defById(state, company.currentSite.definitionId)?.name ?? '';
-          if (!axeSiteName) {
-            logDetail(`Grant-action ${effect.action} on ${def?.name ?? '?'}: bearer's site definition unresolvable`);
-            continue;
-          }
-          const siteTargets: { instanceId: import('../../index.js').CardInstanceId; name: string }[] = [];
-          for (const p of state.players) {
-            for (const co of p.companies) {
-              if (!co.currentSite) continue;
-              const coSiteName = defById(state, co.currentSite.definitionId)?.name ?? '';
-              if (coSiteName !== axeSiteName) continue;
-              for (const memberId of co.characters) {
-                if (memberId === charId) continue;
-                const member = p.characters[memberId];
-                if (!member) continue;
-                const memberDef = defById(state, member.definitionId);
-                siteTargets.push({ instanceId: memberId, name: memberDef?.name ?? (memberId as string) });
-              }
-            }
-          }
-          if (siteTargets.length === 0) {
-            logDetail(`Grant-action ${effect.action} on ${def?.name ?? '?'}: no other character at the bearer's site`);
-            continue;
-          }
-          for (const { instanceId: targetId, name: targetName } of siteTargets) {
-            logDetail(`Grant-action ${effect.action} available: ${charDef?.name ?? '?'} can ${costLabel} ${def?.name ?? '?'} to make ${targetName} automatically pass a corruption check`);
-            actions.push(grantedActionFor(playerId, charId, item, effect, { targetCardId: targetId }));
-          }
-          continue;
-        }
-
-        // `boost-company-influence` (When You Know More dm-163): tap the bearer
-        // (a sage carrying the enchantment) to grant +2 to one influence attempt
-        // by another untapped character in his company; the bearer then makes a
-        // corruption check. Emit one activation per eligible company-mate, carried
-        // on `targetCardId`. The bearer is excluded — paying the tap cost leaves
-        // it unable to make the boosted attempt — and tapped company-mates cannot
-        // make an influence attempt, so they are skipped too.
-        if (effect.action === 'boost-company-influence') {
-          if (!company) {
-            logDetail(`Grant-action ${effect.action} on ${def?.name ?? '?'}: bearer not in any company`);
-            continue;
-          }
-          const boostTargets: { instanceId: import('../../index.js').CardInstanceId; name: string }[] = [];
-          for (const compCharId of company.characters) {
-            if (compCharId === charId) continue;
-            const compChar = player.characters[compCharId];
-            if (!compChar || compChar.status !== CardStatus.Untapped) continue;
-            const compCharDef = defById(state, compChar.definitionId);
-            boostTargets.push({ instanceId: compCharId, name: compCharDef?.name ?? (compCharId as string) });
-          }
-          if (boostTargets.length === 0) {
-            logDetail(`Grant-action ${effect.action} on ${def?.name ?? '?'}: no other untapped character in ${charDef?.name ?? '?'}'s company to boost`);
-            continue;
-          }
-          for (const { instanceId: targetId, name: targetName } of boostTargets) {
-            logDetail(`Grant-action ${effect.action} available: ${charDef?.name ?? '?'} can tap ${def?.name ?? '?'} to give ${targetName} +2 to an influence attempt`);
-            actions.push(grantedActionFor(playerId, charId, item, effect, { targetCardId: targetId }));
-          }
-          continue;
-        }
-
-        // `discard-boost-influence` (Dark Numbers dm-123): discard the bearer
-        // (a permanent event attached to a scout) to give +3 to an influence
-        // attempt against a faction by a character in the bearer's company.
-        // Unlike `boost-company-influence`, the cost is discarding the source
-        // card rather than tapping the bearer, so the bearer itself remains a
-        // legal (untapped) target — the card text does not exclude it. Emit one
-        // activation per untapped company member, carried on `targetCardId`.
-        if (effect.action === 'discard-boost-influence') {
-          if (!company) {
-            logDetail(`Grant-action ${effect.action} on ${def?.name ?? '?'}: bearer not in any company`);
-            continue;
-          }
-          const boostTargets: { instanceId: import('../../index.js').CardInstanceId; name: string }[] = [];
-          for (const compCharId of company.characters) {
-            const compChar = player.characters[compCharId];
-            if (!compChar || compChar.status !== CardStatus.Untapped) continue;
-            const compCharDef = defById(state, compChar.definitionId);
-            boostTargets.push({ instanceId: compCharId, name: compCharDef?.name ?? (compCharId as string) });
-          }
-          if (boostTargets.length === 0) {
-            logDetail(`Grant-action ${effect.action} on ${def?.name ?? '?'}: no untapped character in ${charDef?.name ?? '?'}'s company to boost`);
-            continue;
-          }
-          for (const { instanceId: targetId, name: targetName } of boostTargets) {
-            logDetail(`Grant-action ${effect.action} available: ${charDef?.name ?? '?'} can discard ${def?.name ?? '?'} to give ${targetName} +3 to an influence attempt`);
-            actions.push(grantedActionFor(playerId, charId, item, effect, { targetCardId: targetId }));
-          }
-          continue;
-        }
-
         // `restore-item` (Reforging family of hoard items — Horn of Defiance
         // td-183, Ringil td-184, Belegennon td-185): "A stored Reforging may
         // be placed with this item to 'restore' it." Emit one activation per
@@ -2090,7 +1830,7 @@ export function grantedActionActivations(state: GameState, playerId: PlayerId, p
         // matching card in the declared scope, carried on `targetCardId`.
         // Mirrors the character-definition grant-action loop's fallback above.
         if (effect.targets) {
-          const candidates = enumerateGrantActionTargets(state, player, charId, effect.targets);
+          const candidates = withoutLockedUntapTargets(state, player, effect, enumerateGrantActionTargets(state, player, charId, effect.targets));
           if (candidates.length === 0) {
             logDetail(`Grant-action ${effect.action} on ${def?.name ?? '?'}: no targets in scope '${effect.targets.scope}'`);
             continue;
@@ -2755,6 +2495,77 @@ function isSiteResourceUnlocked(
 }
 
 /**
+ * Per-candidate gate shared by the character scopes of
+ * {@link enumerateGrantActionTargets}: the `excludeBearer` flag, the status
+ * requirement (`targets.status`, else the scope's `defaultStatus`) and the
+ * DSL `filter` (matched against the candidate's definition).
+ *
+ * `'tapped'` means "a legal untap target": tapped — an untapped character
+ * needs nothing and a wounded one may only be healed, never untapped (CoE
+ * glossary "untap") — and not locked by a bearer-cannot-untap constraint
+ * (Vein of Arda dm-162 until stored). `'not-untapped'` (the
+ * `company-characters` default) admits both tapped and wounded characters.
+ */
+function characterTargetMatches(
+  state: GameState,
+  member: import('../../index.js').CharacterInPlay,
+  bearerId: CardInstanceId,
+  targets: import('../../types/effects.js').GrantActionTargets,
+  defaultStatus: NonNullable<import('../../types/effects.js').GrantActionTargets['status']> | 'not-untapped',
+): boolean {
+  if (targets.excludeBearer && member.instanceId === bearerId) return false;
+  switch (targets.status ?? defaultStatus) {
+    case 'tapped':
+      if (member.status !== CardStatus.Tapped) return false;
+      if (characterHasCannotUntapConstraint(state, member.instanceId)) {
+        logDetail(`Grant-action target ${defById(state, member.definitionId)?.name ?? '?'} is locked by bearer-cannot-untap — not a target`);
+        return false;
+      }
+      break;
+    case 'wounded':
+      if (member.status !== CardStatus.Inverted) return false;
+      break;
+    case 'untapped':
+      if (member.status !== CardStatus.Untapped) return false;
+      break;
+    case 'not-untapped':
+      if (member.status === CardStatus.Untapped) return false;
+      break;
+    case 'any':
+      break;
+  }
+  if (!targets.filter) return true;
+  const memberDef = defById(state, member.definitionId);
+  return !!memberDef && matchesDefinition(memberDef, targets.filter);
+}
+
+/**
+ * Drop grant-action targets whose `target-character` untap
+ * (`set-character-status` untapped, possibly inside a `sequence`) would do
+ * nothing: a not-wounded character under an untap lock ({@link isUntapLocked}
+ * — The Arkenstone tw-341 on a Dwarf held by Reforging or Fireworks). A
+ * wounded target is kept: a heal still applies (to tapped under the lock).
+ */
+function withoutLockedUntapTargets<T extends { readonly instanceId: CardInstanceId }>(
+  state: GameState,
+  player: { readonly characters: { readonly [key: string]: import('../../index.js').CharacterInPlay } },
+  effect: { readonly apply?: import('../../types/effects.js').TriggeredAction },
+  candidates: readonly T[],
+): readonly T[] {
+  const untapsTarget = (a: import('../../types/effects.js').TriggeredAction | undefined): boolean =>
+    !!a && (a.type === 'sequence'
+      ? (a.apps ?? []).some(untapsTarget)
+      : a.type === 'set-character-status' && a.target === 'target-character' && a.status === 'untapped');
+  if (!untapsTarget(effect.apply)) return candidates;
+  return candidates.filter(c => {
+    const member = player.characters[c.instanceId as string];
+    if (!member || member.status === CardStatus.Inverted || !isUntapLocked(state, c.instanceId)) return true;
+    logDetail(`Grant-action target ${defById(state, member.definitionId)?.name ?? '?'} is untap-locked and not wounded — the untap would do nothing, not a target`);
+    return false;
+  });
+}
+
+/**
  * Enumerates candidate target cards for a grant-action's `targets`
  * descriptor. Walks the declared scope relative to the bearer character
  * and applies the optional DSL filter to each candidate's card
@@ -2797,77 +2608,50 @@ export function enumerateGrantActionTargets(
   }
 
   if (targets.scope === 'characters-at-site') {
-    // Find the bearer's current site
+    // Every character at the bearer's site, across both players' companies
+    // (The Arkenstone le-418, Ancient Black Axe as-122, the orc trio's
+    // untap-companion ability). "The same site" is matched by NAME, not
+    // definition id: each location exists as alignment-specific site cards
+    // (hero Moria tw-413 vs minion Moria le-392), so an opponent's company at
+    // the same location carries a different definition id.
     const bearerCompany = findCharacterCompany(player.companies, charId);
     if (!bearerCompany?.currentSite) return [];
-    const bearerSiteDefId = bearerCompany.currentSite.definitionId as string;
+    const bearerSiteName = defById(state, bearerCompany.currentSite.definitionId)?.name;
+    if (!bearerSiteName) return [];
     const allowedDefIds = targets.definitionIds ?? [];
-
-    // Scan all companies across both players for characters at the same site
     for (const p of state.players) {
       for (const company of p.companies) {
         if (!company.currentSite) continue;
-        if ((company.currentSite.definitionId as string) !== bearerSiteDefId) continue;
+        if (defById(state, company.currentSite.definitionId)?.name !== bearerSiteName) continue;
         for (const memberId of company.characters) {
-          // Exclude the bearer themselves
-          if (memberId === charId) continue;
           const member = p.characters[memberId];
           if (!member) continue;
-          // Restrict to specified definition IDs if given
           if (allowedDefIds.length > 0 && !allowedDefIds.includes(member.definitionId as string)) continue;
-          // Only tapped characters can be untapped — an untapped one needs
-          // nothing, and a wounded (inverted) one may only be healed, never
-          // untapped (CoE glossary "untap": requires the card be initially
-          // tapped, i.e. not wounded).
-          if (member.status !== CardStatus.Tapped) continue;
-          if (targets.filter) {
-            const memberDef = defById(state, member.definitionId);
-            if (!memberDef || !matchesDefinition(memberDef, targets.filter)) continue;
+          if (characterTargetMatches(state, member, charId, targets, 'tapped')) {
+            matches.push({ instanceId: member.instanceId, definitionId: member.definitionId });
           }
-          matches.push({ instanceId: member.instanceId, definitionId: member.definitionId });
         }
       }
     }
   }
 
-  if (targets.scope === 'company-characters') {
-    // The Arkenstone (tw-341): "tapped to untap a Dwarf character in the same
-    // company" — enumerate the bearer's own company (including the bearer),
-    // skipping already-untapped members (mirrors `characters-at-site`).
-    // `excludeBearer` (Waybread td-165) drops the bearer from the candidates
-    // when the ability separately untaps the bearer via its own `apply`.
+  if (targets.scope === 'company-characters' || targets.scope === 'company-wounded-characters') {
+    // The bearer's own company (including the bearer unless `excludeBearer`,
+    // e.g. Waybread td-165, whose `apply` untaps the bearer separately).
+    // `company-characters` defaults to every not-untapped member (The
+    // Arkenstone tw-341: "untap a Dwarf character in the same company");
+    // `company-wounded-characters` to wounded (Inverted) members only, since
+    // a merely tapped character is never a legal heal target (Warm Now Be
+    // Heart and Limb td-163, Athelas tw-195) — a wounded bearer may heal
+    // themselves.
     const company = findCharacterCompany(player.companies, charId);
     if (!company) return [];
-    for (const memberId of company.characters) {
-      if (targets.excludeBearer && memberId === charId) continue;
-      const member = player.characters[memberId];
-      if (!member) continue;
-      if (member.status === CardStatus.Untapped) continue;
-      if (targets.filter) {
-        const memberDef = defById(state, member.definitionId);
-        if (!memberDef || !matchesDefinition(memberDef, targets.filter)) continue;
-      }
-      matches.push({ instanceId: member.instanceId, definitionId: member.definitionId });
-    }
-  }
-
-  if (targets.scope === 'company-wounded-characters') {
-    // Warm Now Be Heart and Limb (td-163): "heal one character (from wounded
-    // to tapped)" — unlike `company-characters` (which admits both Tapped and
-    // Inverted candidates, correct for an *untap* ability), only a genuinely
-    // wounded (Inverted) company-mate is a legal heal target. The bearer
-    // (the tapping sage) is included — a wounded sage may heal themselves.
-    const company = findCharacterCompany(player.companies, charId);
-    if (!company) return [];
+    const defaultStatus = targets.scope === 'company-wounded-characters' ? 'wounded' : 'not-untapped';
     for (const memberId of company.characters) {
       const member = player.characters[memberId];
-      if (!member) continue;
-      if (member.status !== CardStatus.Inverted) continue;
-      if (targets.filter) {
-        const memberDef = defById(state, member.definitionId);
-        if (!memberDef || !matchesDefinition(memberDef, targets.filter)) continue;
+      if (member && characterTargetMatches(state, member, charId, targets, defaultStatus)) {
+        matches.push({ instanceId: member.instanceId, definitionId: member.definitionId });
       }
-      matches.push({ instanceId: member.instanceId, definitionId: member.definitionId });
     }
   }
 
@@ -3399,16 +3183,13 @@ export function companyHazardDiscardActions(
         const hDef = defById(state, haz.definitionId);
         if (!hDef || (move.filter && !matchesDefinition(hDef, move.filter))) continue;
         logDetail(`${def.name} playable: caster ${casterId as string} discards ${hDef.name} (${haz.instanceId as string}) from ${charId as string}`);
-        actions.push({
-          action: {
-            type: 'play-short-event',
-            player: playerId,
-            cardInstanceId,
-            targetScoutInstanceId: casterId,
-            discardTargetInstanceId: haz.instanceId,
-          },
-          viable: true,
-        });
+        actions.push(viableAction({
+          type: 'play-short-event',
+          player: playerId,
+          cardInstanceId,
+          targetScoutInstanceId: casterId,
+          discardTargetInstanceId: haz.instanceId,
+        }));
       }
     }
   }
@@ -3444,8 +3225,8 @@ export function collectRegionTransformTargets(
 }
 
 /**
- * Enumerates every tapped site a {@link SiteUntapEffect} (Look More Closely
- * Later, td-128) can currently untap: every company's (either player's)
+ * Enumerates every tapped site a site {@link UntapTargetEffect} (Look More
+ * Closely Later, td-128) can currently untap: every company's (either player's)
  * `currentSite` whose status is `Tapped` and whose card definition matches
  * `effect.filter` (evaluated via {@link buildSiteFilterContext}, the same
  * context every other site play-target matcher uses). A site instance is
@@ -3454,7 +3235,7 @@ export function collectRegionTransformTargets(
  */
 export function collectSiteUntapTargets(
   state: GameState,
-  effect: SiteUntapEffect,
+  effect: UntapTargetEffect,
 ): { siteInstanceId: CardInstanceId; siteName: string }[] {
   const out: { siteInstanceId: CardInstanceId; siteName: string }[] = [];
   const seen = new Set<CardInstanceId>();
@@ -3477,8 +3258,8 @@ export function collectSiteUntapTargets(
 }
 
 /**
- * Enumerates every currently-tapped item an {@link ItemUntapEffect} (Wielded
- * Twice, td-167) can untap for a given sage: every item borne by any
+ * Enumerates every currently-tapped item an item {@link UntapTargetEffect}
+ * (Wielded Twice, td-167) can untap for a given sage: every item borne by any
  * character in the sage's own company (found via {@link findCharacterCompany})
  * whose instance `status` is `Tapped` and whose card definition matches
  * `effect.filter` (evaluated via {@link matchesDefinition}), the same
@@ -3497,7 +3278,7 @@ export function collectItemUntapTargets(
   state: GameState,
   player: PlayerState,
   sageCharId: CardInstanceId,
-  effect: ItemUntapEffect,
+  effect: UntapTargetEffect,
 ): { itemInstanceId: CardInstanceId; itemName: string }[] {
   const out: { itemInstanceId: CardInstanceId; itemName: string }[] = [];
   const hostCharId = sageCharId in player.characters
@@ -3520,12 +3301,28 @@ export function collectItemUntapTargets(
   return out;
 }
 
+/**
+ * Effect types that only do something while an attack is being resolved
+ * (cancel/modify an attack or strike, boost the company against it, change
+ * how strikes are faced). A resource short-event whose effects are all of
+ * these types (plus neutral companions) has no immediate effect outside
+ * combat, so rule 5.1 keeps it out of the non-combat play emitters —
+ * `playResourceShortEventActions` here and `heroResourceShortEventActions`
+ * (`long-event.ts`). Its combat play is offered by `legal-actions/combat.ts`.
+ */
+export const COMBAT_ONLY_EFFECT_TYPES: ReadonlySet<string> = new Set([
+  'cancel-attack', 'cancel-chain-attack-cancel', 'cancel-strike', 'halve-strikes', 'strike-modifier',
+  'company-combat-boost', 'flattery-cancel-attack', 'goodwill-cancel-attack', 'riddling-attempt',
+  'join-combat-force-strike', 'force-opponent-discard', 'attack-roll-strikes-fail',
+  'protect-from-strike-assignment', 'multi-strike-option',
+]);
+
 /** The result of {@link collectShortEventTargetPools} for a playable card. */
 export interface ShortEventTargetPools {
   readonly discardTargetIds: CardInstanceId[] | null;
   readonly regionTransformTargets: { regionName: string; newRegionType: RegionType }[] | null;
   readonly siteUntapTargets: { siteInstanceId: CardInstanceId; siteName: string }[] | null;
-  readonly itemUntapEffect: ItemUntapEffect | undefined;
+  readonly itemUntapEffect: UntapTargetEffect | undefined;
 }
 
 /**
@@ -3598,19 +3395,114 @@ export function collectShortEventTargetPools(
     }
   }
 
-  // Site-untap (Look More Closely Later td-128).
-  const siteUntapEffect = findCardEffect(def, 'site-untap');
+  // Untap-target: a site (Look More Closely Later td-128) or an item in the
+  // sage's company (Wielded Twice td-167).
+  const untapEffect = findCardEffect(def, 'untap-target');
   let siteUntapTargets: { siteInstanceId: CardInstanceId; siteName: string }[] | null = null;
-  if (siteUntapEffect) {
-    siteUntapTargets = collectSiteUntapTargets(state, siteUntapEffect);
+  if (untapEffect?.target === 'site') {
+    siteUntapTargets = collectSiteUntapTargets(state, untapEffect);
     if (siteUntapTargets.length === 0) {
-      logDetail(`${def.name}: no tapped site currently matches the site-untap filter — not playable`);
+      logDetail(`${def.name}: no tapped site currently matches the untap-target filter — not playable`);
       return { blockedReason: `${def.name} has no eligible site to untap` };
     }
   }
 
-  const itemUntapEffect = findCardEffect(def, 'item-untap');
+  const itemUntapEffect = untapEffect?.target === 'item' ? untapEffect : undefined;
   return { discardTargetIds, regionTransformTargets, siteUntapTargets, itemUntapEffect };
+}
+
+/**
+ * Turns a resource short-event's {@link ShortEventTargetPools} into concrete
+ * `play-short-event` actions for one choice of tapped sage / play-target /
+ * gold ring. Shared by the organization/site emitter
+ * (`playResourceShortEventActions`) and the any-phase emitter
+ * (`heroResourceShortEventActions`) so both offer the same action shapes.
+ *
+ * At most one pool is crossed, in this priority: the sage's own items matching
+ * the play-target `itemFilter` (Use Palantír tw-355), the tapped items in the
+ * sage's company (Wielded Twice td-167), a discard-in-play target, a region to
+ * transform, a site to untap. With no pool a single plain action is emitted,
+ * carrying the play-target character and gold ring when given (Wizard's Test
+ * tw-365 / Test of Fire le-239). An empty item cross yields no action.
+ */
+export function shortEventPlayActions(
+  state: GameState,
+  player: PlayerState,
+  playerId: PlayerId,
+  cardInstanceId: CardInstanceId,
+  def: { name: string },
+  pools: ShortEventTargetPools,
+  itemFilter: PlayTargetEffect['itemFilter'],
+  choice: { tapTargetId?: CardInstanceId; playTargetId?: CardInstanceId; goldRingId?: CardInstanceId },
+): EvaluatedAction[] {
+  const { tapTargetId, playTargetId, goldRingId } = choice;
+  const base = {
+    type: 'play-short-event' as const,
+    player: playerId,
+    cardInstanceId,
+    ...(tapTargetId ? { targetScoutInstanceId: tapTargetId } : {}),
+  };
+  const sageChar = tapTargetId ? player.characters[tapTargetId] : undefined;
+  const label = `target ${String(tapTargetId)}`;
+  const out: EvaluatedAction[] = [];
+  if (itemFilter && sageChar) {
+    for (const itemId of itemsMatchingFilter(state, sageChar.items, itemFilter)) {
+      logDetail(`Resource short-event playable (${label}, item ${String(itemId)}): ${def.name}`);
+      out.push(viableAction({ ...base, targetItemInstanceId: itemId }));
+    }
+  } else if (pools.itemUntapEffect && tapTargetId) {
+    for (const { itemInstanceId, itemName } of collectItemUntapTargets(state, player, tapTargetId, pools.itemUntapEffect)) {
+      logDetail(`Resource short-event playable (${label}, untap item ${itemName}): ${def.name}`);
+      out.push(viableAction({ ...base, targetItemInstanceId: itemInstanceId }));
+    }
+  } else if (pools.discardTargetIds) {
+    for (const discardId of pools.discardTargetIds) {
+      logDetail(`Resource short-event playable (${label}, discard ${String(discardId)}): ${def.name}`);
+      out.push(viableAction({ ...base, discardTargetInstanceId: discardId }));
+    }
+  } else if (pools.regionTransformTargets) {
+    for (const { regionName, newRegionType } of pools.regionTransformTargets) {
+      logDetail(`Resource short-event playable (${label}, region ${regionName} → ${newRegionType}): ${def.name}`);
+      out.push(viableAction({ ...base, targetRegionName: regionName, newRegionType }));
+    }
+  } else if (pools.siteUntapTargets) {
+    for (const { siteInstanceId, siteName } of pools.siteUntapTargets) {
+      logDetail(`Resource short-event playable (${label}, untap site ${siteName}): ${def.name}`);
+      out.push(viableAction({ ...base, targetSiteInstanceId: siteInstanceId }));
+    }
+  } else {
+    logDetail(`Resource short-event playable${tapTargetId ? ` (${label})` : ''}${playTargetId ? ` (play-target ${String(playTargetId)})` : ''}${goldRingId ? ` (ring ${String(goldRingId)})` : ''}: ${def.name}`);
+    out.push(viableAction({
+      ...base,
+      ...(playTargetId ? { targetCharacterId: playTargetId } : {}),
+      ...(goldRingId ? { targetGoldRingInstanceId: goldRingId } : {}),
+    }));
+  }
+  if (out.length === 0) logDetail(`${def.name}: ${label} has no target to pair with — skipping`);
+  return out;
+}
+
+/**
+ * Instance IDs of the gold rings borne by any character in the company of
+ * `charId` — the ring choices of the "test a gold ring in his company" cards
+ * (Wizard's Test tw-365, Test of Fire le-239) and the ring-play offer.
+ */
+export function goldRingsInCompanyOf(
+  state: GameState,
+  player: PlayerState,
+  charId: CardInstanceId,
+): CardInstanceId[] {
+  const company = findCharacterCompany(player.companies, charId);
+  const rings: CardInstanceId[] = [];
+  for (const memberId of company?.characters ?? []) {
+    for (const item of player.characters[memberId]?.items ?? []) {
+      const itemDef = defById(state, item.definitionId);
+      if (itemDef && 'subtype' in itemDef && (itemDef as { subtype?: string }).subtype === 'gold-ring') {
+        rings.push(item.instanceId);
+      }
+    }
+  }
+  return rings;
 }
 
 /**
@@ -3700,7 +3592,16 @@ export function buildPlayOptionContext(
   // Same gate for the burglary-attempt window (Fast Asleep td-115: "+3 to
   // one burglary attempt").
   const burglaryAttemptTargetsMe = state.pendingResolutions.some(
-    r => r.kind.type === 'burglary-attempt' && r.kind.characterInstanceId === char.instanceId,
+    r => r.kind.type === 'dice-check' && r.kind.rollAction === 'burglary-attempt' && r.kind.targetCharacterId === char.instanceId,
+  );
+  // True while a pending `dice-check` that is an influence check by this
+  // character (one summing its `influence` check-modifier constraints — the
+  // flattery attempt of Flatter a Foe td-116) awaits its roll. Lets "+N to
+  // any one influence check" boosters (New Friendship tw-292) be played in
+  // response to it, not only to faction influence attempts.
+  const influenceCheckTargetsMe = state.pendingResolutions.some(
+    r => r.kind.type === 'dice-check' && r.kind.reactiveWindow === true
+      && r.kind.modifiers.some(m => m.kind === 'check-modifier-constraints' && m.check === 'influence' && m.character === char.instanceId),
   );
   const corruptionCheckTargetsMe = state.pendingResolutions.some(
     r => r.kind.type === 'corruption-check' && r.kind.characterId === char.instanceId,
@@ -3903,6 +3804,7 @@ export function buildPlayOptionContext(
       corruptionCheckTargetsMe,
       riddlingAttemptTargetsMe,
       burglaryAttemptTargetsMe,
+      influenceCheckTargetsMe,
     },
     player: {
       hasFactionInHand,
@@ -4153,14 +4055,36 @@ function buildTargetContext(
  * already-tapped characters are excluded — a tapped character cannot pay
  * the tap cost. Without this guard, cards like Marvels Told would be
  * offered with a tapped sage as the target.
+ *
+ * With `includeSkillAllies`, sage/scout allies satisfying a skill-only
+ * play-target are appended after the characters (CoE 2.V.2.2: allies count as
+ * characters for skill-only cards) — the any-phase emitter offers them, e.g.
+ * Marvels Told tapping a sage ally.
  */
-function eligiblePlayOptionTargets(
+export function eligiblePlayOptionTargets(
   state: GameState,
   player: PlayerState,
   playTarget: PlayTargetEffect,
+  includeSkillAllies = false,
 ): CardInstanceId[] {
   if (playTarget.target !== 'character') return [];
   const requiresUntapped = playTarget.cost?.tap === 'character';
+  // Enforce the optional company-size cap (e.g. Sneakin' / Stealth:
+  // "company size less than 3" → maxCompanySize 2). Both cards' text uses
+  // the CoE glossary term "size", which counts each Hobbit or Orc scout as
+  // half a character (rounded up) — the same rule that governs the hazard
+  // limit and the organizing max-of-seven (CoE 2.IV.iii / 3.24). This
+  // mirrors the end-of-org path so cards playable during the normal
+  // organization window respect the same size restriction.
+  const companyTooLarge = (charId: CardInstanceId, name: string): boolean => {
+    if (playTarget.maxCompanySize === undefined) return false;
+    const company = findCharacterCompany(player.companies, charId);
+    if (!company) return false;
+    const size = companyEffectiveSize(state, company);
+    if (size <= playTarget.maxCompanySize) return false;
+    logDetail(`Play-target rejects ${name} (${charId}): company size ${size} > max ${playTarget.maxCompanySize}`);
+    return true;
+  };
   const out: CardInstanceId[] = [];
   for (const [charId, char] of characterEntries(player)) {
     const charDef = defById(state, char.definitionId);
@@ -4173,24 +4097,14 @@ function eligiblePlayOptionTargets(
         && !matchesCondition(playTarget.filter, buildTargetContext(state, char, player))) {
       continue;
     }
-    // Enforce the optional company-size cap (e.g. Sneakin' / Stealth:
-    // "company size less than 3" → maxCompanySize 2). Both cards' text uses
-    // the CoE glossary term "size", which counts each Hobbit or Orc scout as
-    // half a character (rounded up) — the same rule that governs the hazard
-    // limit and the organizing max-of-seven (CoE 2.IV.iii / 3.24). This
-    // mirrors the end-of-org path so cards playable during the normal
-    // organization window respect the same size restriction.
-    if (playTarget.maxCompanySize !== undefined) {
-      const company = findCharacterCompany(player.companies, charId);
-      if (company) {
-        const size = companyEffectiveSize(state, company);
-        if (size > playTarget.maxCompanySize) {
-          logDetail(`Play-target rejects ${charDef.name} (${charId}): company size ${size} > max ${playTarget.maxCompanySize}`);
-          continue;
-        }
-      }
-    }
+    if (companyTooLarge(charId, charDef.name)) continue;
     out.push(charId);
+  }
+  if (includeSkillAllies) {
+    for (const [charId, char] of characterEntries(player)) {
+      if (companyTooLarge(charId, `allies of ${charId}`)) continue;
+      out.push(...eligibleSkillAllyTargetsForCharacter(state, player, char, playTarget, requiresUntapped));
+    }
   }
   return out;
 }
@@ -4248,9 +4162,14 @@ function eligibleMaladyTargets(
  * One action per (target, option) pair whose `when` (if any) matches the
  * target context. The chosen option is carried on the action via
  * `optionId` so the reducer can dispatch generically via the option's
- * `apply` clause.
+ * `apply` clause. With no options, one option-less action per eligible
+ * target is emitted instead (a plain character-targeted short event).
+ *
+ * Shared by the organization/site emitter and the any-phase emitter
+ * (`heroResourceShortEventActions`), so both honour the same target guards:
+ * tap cost, `maxCompanySize`, and the "active-check" duplication limit.
  */
-function playOptionActionsForCard(
+export function playOptionActionsForCard(
   state: GameState,
   player: PlayerState,
   playerId: PlayerId,
@@ -4289,6 +4208,17 @@ function playOptionActionsForCard(
       }
     }
 
+    if (options.length === 0) {
+      logDetail(`${def.name} playable on ${targetName} (no options)`);
+      actions.push(viableAction({
+        type: 'play-short-event',
+        player: playerId,
+        cardInstanceId,
+        targetCharacterId: targetId,
+        ...(hasTapCost ? { targetScoutInstanceId: targetId } : {}),
+      }));
+      continue;
+    }
     const ctx = buildTargetContext(state, char, player, currentPhase);
     for (const opt of options) {
       if (opt.when && !matchesCondition(opt.when, ctx)) {
@@ -4300,17 +4230,14 @@ function playOptionActionsForCard(
         continue;
       }
       logDetail(`${def.name} playable on ${targetName}: option "${opt.id}"`);
-      actions.push({
-        action: {
-          type: 'play-short-event',
-          player: playerId,
-          cardInstanceId,
-          targetCharacterId: targetId,
-          optionId: opt.id,
-          ...(hasTapCost ? { targetScoutInstanceId: targetId } : {}),
-        },
-        viable: true,
-      });
+      actions.push(viableAction({
+        type: 'play-short-event',
+        player: playerId,
+        cardInstanceId,
+        targetCharacterId: targetId,
+        optionId: opt.id,
+        ...(hasTapCost ? { targetScoutInstanceId: targetId } : {}),
+      }));
     }
   }
   return actions;
@@ -4344,10 +4271,7 @@ export function withdrawAgentTargetActions(
     const agentDef = defById(state, agent.character.definitionId);
     const agentName = agentDef?.name ?? (agent.character.definitionId as string);
     logDetail(`Withdrawn to Mordor: can target face-up agent ${agentName} (${agent.id as string})`);
-    actions.push({
-      action: { type: 'play-short-event', player: playerId, cardInstanceId, targetAgentId: agent.id },
-      viable: true,
-    });
+    actions.push(viableAction({ type: 'play-short-event', player: playerId, cardInstanceId, targetAgentId: agent.id }));
   }
 
   if (effect.alternativeDiscardOnGuard) {
@@ -4355,15 +4279,186 @@ export function withdrawAgentTargetActions(
       for (const og of company.onGuardCards) {
         if (og.revealed) continue;
         logDetail(`Withdrawn to Mordor: can discard unrevealed on-guard card (${og.instanceId as string}) at company ${company.id as string}`);
-        actions.push({
-          action: { type: 'play-short-event', player: playerId, cardInstanceId, discardTargetInstanceId: og.instanceId },
-          viable: true,
-        });
+        actions.push(viableAction({ type: 'play-short-event', player: playerId, cardInstanceId, discardTargetInstanceId: og.instanceId }));
       }
     }
   }
 
   return actions;
+}
+
+/**
+ * Gates every resource short-event enumerator applies before looking at the
+ * card's `play-window` (shared by {@link playResourceShortEventActions} and
+ * `heroResourceShortEventActions` in `long-event.ts`):
+ *
+ * - cards whose only effect is resolved by a dedicated action are skipped
+ *   silently: character recruitment (A Chance Meeting tw-188 — rule 5.1, via
+ *   `recruitViaEventActions`), Burglary (td-103, via `declare-burglary`) and
+ *   extra movement/hazard phase grants (Forced March le-185, Bridge tw-202 —
+ *   gated by `extraMHPhaseResourceActions`). Offering them here would discard
+ *   the card for no effect or bypass their window check;
+ * - cards whose every effect is `cancel-influence` (Wizard's Laughter tw-362,
+ *   Poisonous Despair le-219) only act in response to an opponent's influence
+ *   attempt, where `pending.ts` offers them as a `cancel-influence` action.
+ *   As a bare short-event they would be discarded for no effect (CoE 9.1);
+ * - non-short events are skipped, except a "Permanent-event/Short-event" card
+ *   (Great Army of the North ba-38) whose short-event reshuffle mode is
+ *   playable only while the discard pile holds a matching card.
+ *
+ * Returns the actions to emit for the card (empty = skip silently) when a
+ * gate decided it, or `null` when the caller should keep evaluating it.
+ */
+export function shortEventEntryGate(
+  state: GameState,
+  player: PlayerState,
+  playerId: PlayerId,
+  cardInstanceId: CardInstanceId,
+  def: ResourceEventCard,
+): EvaluatedAction[] | null {
+  if (hasCardEffect(def, 'recruit-character')) return [];
+  if (hasCardEffect(def, 'burglary-attempt')) return [];
+  if (hasCardEffect(def, 'grant-extra-mh-phase')) return [];
+  const effects = getCardEffects(def);
+  if (effects.length > 0 && effects.every(e => e.type === 'cancel-influence')) {
+    logDetail(`${def.name}: only cancels an opponent's influence check — offered via cancel-influence, not as a plain short-event`);
+    return [];
+  }
+  if (def.eventType === 'short') return null;
+  const altReshuffle = altShortEventReshuffleEffect(def);
+  if (!altReshuffle) return [];
+  if (!playerHasReshuffleMatch(state, player, altReshuffle)) {
+    logDetail(`${def.name}: short-event mode has no matching card in discard — not playable`);
+    return [notPlayable(playerId, cardInstanceId, `${def.name}: nothing to shuffle from your discard pile`)];
+  }
+  logDetail(`${def.name}: playable as alternative short-event (reshuffle from discard)`);
+  return [viableAction({ type: 'play-short-event', player: playerId, cardInstanceId })];
+}
+
+/**
+ * Gates every resource short-event enumerator applies once the card's
+ * `play-window` phase has been accepted:
+ *
+ * - a `play-window` site-type restriction (Lucky Search: Shadow-hold or
+ *   Dark-hold) is enforced against the active company's current site during
+ *   the site phase, once a company is selected (during `select-company` the
+ *   `activeCompanyIndex` still names the previously-handled company);
+ * - a `withdraw-agent` card (Withdrawn to Mordor dm-165) needs a concrete
+ *   target on the action — a face-up agent or an unrevealed on-guard card —
+ *   so it is offered once per target, or marked not-playable without one.
+ *
+ * Returns the actions to emit for the card when a gate decided it, or `null`
+ * when the caller should keep evaluating it.
+ */
+export function shortEventSiteAndAgentGate(
+  state: GameState,
+  player: PlayerState,
+  playerId: PlayerId,
+  cardInstanceId: CardInstanceId,
+  def: ResourceEventCard,
+  currentPhase: string,
+): EvaluatedAction[] | null {
+  const siteTypes = findCardEffect(def, 'play-window')?.siteTypes;
+  if (siteTypes && siteTypes.length > 0 && currentPhase === 'site') {
+    const siteState = state.phaseState as { activeCompanyIndex: number; step: string } | null;
+    if (siteState && siteState.step !== 'select-company') {
+      const site = player.companies[siteState.activeCompanyIndex]?.currentSite;
+      const siteDef = site ? defById(state, site.definitionId) : undefined;
+      if (siteDef && isSiteCard(siteDef) && !siteTypes.includes(siteDef.siteType)) {
+        logDetail(`${def.name}: play-window siteTypes [${siteTypes.join(', ')}] does not include active site type ${siteDef.siteType} (${siteDef.name}) — not playable`);
+        return [notPlayable(playerId, cardInstanceId, `${def.name} can only be played at ${siteTypes.map(s => s.replace(/-/g, ' ')).join(' or ')}`)];
+      }
+    }
+  }
+
+  const withdrawAgentEffect = findCardEffect(def, 'withdraw-agent');
+  if (!withdrawAgentEffect) return null;
+  const targeted = withdrawAgentTargetActions(state, playerId, player, cardInstanceId, withdrawAgentEffect);
+  if (targeted.length > 0) return targeted;
+  logDetail(`${def.name}: no face-up agent${withdrawAgentEffect.alternativeDiscardOnGuard ? ' or on-guard card' : ''} to target — not playable`);
+  return [notPlayable(playerId, cardInstanceId, `${def.name} has no valid target`)];
+}
+
+/**
+ * Effect types that never confer non-combat playability on a short event
+ * that otherwise only acts in combat: they describe how the combat effect
+ * applies (Escape's play-target + set-character-status), gate playing the
+ * card (play-condition — Eye Never Sleeping as-82, Hoarmûrath Unleashed
+ * le-193) or only constrain deck construction (deck-restriction).
+ */
+const COMBAT_SUPPORT_EFFECT_TYPES: ReadonlySet<string> = new Set([
+  ...COMBAT_ONLY_EFFECT_TYPES, 'modify-attack', 'play-target', 'set-character-status', 'play-condition', 'deck-restriction',
+]);
+
+/**
+ * Whether every effect of a short event only acts during combat (e.g.
+ * Concealment's cancel-attack), so the card has no immediate effect outside
+ * an attack. A `move` effect whose `when` gate is unmet counts as absent (The
+ * Cock Crows' Gates-of-Morning discard mode); one whose gate is met is a real
+ * non-combat mode. duplication-limit (The Dwarves Are upon You!, Not Slay
+ * Needlessly) and company-site-phase-do-nothing (Fifteen Birds in Five
+ * Firtrees dm-129) are companions of a combat effect, not independent modes.
+ */
+export function isCombatOnlyShortEvent(def: ResourceEventCard, inPlayNames: readonly string[]): boolean {
+  const effects = getCardEffects(def);
+  const hasCombatEffect = effects.some(
+    e => e.type === 'cancel-attack' || e.type === 'modify-attack' || e.type === 'company-combat-boost',
+  );
+  return effects.length > 0 && effects.every(e => {
+    if (COMBAT_SUPPORT_EFFECT_TYPES.has(e.type)) return true;
+    if (e.type === 'duplication-limit' && (e.scope === 'attack' || hasCombatEffect)) return true;
+    if (e.type === 'move' && e.when && !matchesCondition(e.when, { inPlay: inPlayNames })) return true;
+    return hasCombatEffect && e.type === 'company-site-phase-do-nothing';
+  });
+}
+
+/**
+ * Gates every resource short-event enumerator applies after its own
+ * targeting gates:
+ *
+ * - a combat-only short event ({@link isCombatOnlyShortEvent}) is never
+ *   offered here; outside combat it is marked not-playable when
+ *   `reportCombatOnly` is set, while during an attack the dedicated combat
+ *   generators (e.g. `cancelAttackActions`) are the authority — they know the
+ *   attack's keying and the defending company (Crept Along Cleverly wh-43:
+ *   "Ranger only"), so saying "only during combat" would mislead;
+ * - a resource-side `call-council` (Sudden Call le-235) is playable only when
+ *   the caller meets the end-of-game conditions (CoE 10.2) and nobody has
+ *   called the endgame yet.
+ *
+ * Returns the actions to emit for the card (empty = skip silently) when a
+ * gate decided it, or `null` when the caller should keep evaluating it.
+ */
+export function shortEventCombatAndCouncilGate(
+  state: GameState,
+  player: PlayerState,
+  playerId: PlayerId,
+  cardInstanceId: CardInstanceId,
+  def: ResourceEventCard,
+  inPlayNames: readonly string[],
+  reportCombatOnly: boolean,
+): EvaluatedAction[] | null {
+  if (isCombatOnlyShortEvent(def, inPlayNames)) {
+    if (state.combat) {
+      logDetail(`${def.name}: combat-only short-event, deferring to combat-specific legal actions (already in combat)`);
+      return [];
+    }
+    logDetail(`${def.name}: combat-only short-event, not playable outside combat`);
+    return reportCombatOnly ? [notPlayable(playerId, cardInstanceId, `${def.name} can only be played during combat`)] : [];
+  }
+
+  const callsCouncil = getCardEffects(def).some(e => e.type === 'call-council' && e.lastTurnFor === 'opponent');
+  if (!callsCouncil) return null;
+  if (!canCallEndgameNow(player, state.gameLength ?? 'short')) {
+    logDetail(`${def.name}: caller has not met end-of-game conditions`);
+    return [notPlayable(playerId, cardInstanceId, `${def.name}: end-of-game conditions not met`)];
+  }
+  if (player.freeCouncilCalled || state.lastTurnFor !== null) {
+    logDetail(`${def.name}: endgame already called`);
+    return [notPlayable(playerId, cardInstanceId, `${def.name}: endgame already called`)];
+  }
+  logDetail(`Resource short-event "${def.name}" playable — caller meets end-of-game conditions`);
+  return [viableAction({ type: 'play-short-event', player: playerId, cardInstanceId })];
 }
 
 /**
@@ -4392,53 +4487,15 @@ export function playResourceShortEventActions(
   if (!player) return [];
 
   const actions: EvaluatedAction[] = [];
-  const combatOnlyTypes = new Set(['cancel-attack', 'cancel-chain-attack-cancel', 'cancel-strike', 'halve-strikes', 'strike-modifier', 'company-combat-boost', 'flattery-cancel-attack', 'goodwill-cancel-attack', 'riddling-attempt', 'join-combat-force-strike', 'force-opponent-discard', 'attack-roll-strikes-fail', 'protect-from-strike-assignment']);
   const inPlayNames = buildInPlayNames(state);
 
   for (const handCard of player.hand) {
     const def = defById(state, handCard.definitionId);
     if (!isResourceEventCard(def)) continue;
     if (alreadyEvaluated.has(handCard.instanceId as string)) continue;
-    // Character-recruitment events (A Chance Meeting tw-188, We Have Come to
-    // Kill le-252): rule 5.1 — "Short-events can only be played if they would
-    // have an immediate effect on the game other than the play of the card
-    // itself". These cards' only effect is `recruit-character`, resolved
-    // exclusively via `recruitViaEventActions`'s paired `play-character`
-    // action. Falling through to the generic handling below would offer a
-    // bare no-op `play-short-event` (no recruit target) that discards the
-    // card for zero effect.
-    if (hasCardEffect(def, 'recruit-character')) continue;
-    // Burglary (td-103): its only effect is `burglary-attempt`, resolved
-    // exclusively via the dedicated `declare-burglary` action offered during
-    // the site phase's `automatic-attacks` step (see
-    // `automaticAttacksActions` in legal-actions/site.ts). Falling through to
-    // the generic handling below would offer a bare no-op `play-short-event`
-    // that silently discards the card for zero effect.
-    if (hasCardEffect(def, 'burglary-attempt')) continue;
-    // "Permanent-event/Short-event" card (Great Army of the North ba-38): admit
-    // its alternative short-event reshuffle mode during the organization phase
-    // (its permanent-event mode is offered separately by playPermanentEventActions).
-    const altReshuffle = altShortEventReshuffleEffect(def);
-    if (def.eventType !== 'short' && !altReshuffle) continue;
-    // grant-extra-mh-phase resources (World Gnawed by the Nameless as-110,
-    // Forced March le-185, Bridge tw-202, Leg It Double Quick le-202) are
-    // emitted by the movement/hazard-specific `extraMHPhaseResourceActions`,
-    // which enforces the "movement/hazard phase, on a company moving to the
-    // qualifying site" window. Skip them in this generic short-event path
-    // (mirrors the same exclusion in `heroResourceShortEventActions`) so
-    // they aren't offered ungated during the organization or site phase.
-    if ((def.effects ?? []).some(e => e.type === 'grant-extra-mh-phase')) continue;
-    if (def.eventType !== 'short' && altReshuffle) {
-      if (!playerHasReshuffleMatch(state, player, altReshuffle)) {
-        logDetail(`${def.name}: short-event mode has no matching card in discard — not playable`);
-        actions.push(notPlayable(playerId, handCard.instanceId, `${def.name}: nothing to shuffle from your discard pile`));
-        continue;
-      }
-      logDetail(`${def.name}: playable as alternative short-event (reshuffle from discard)`);
-      actions.push({
-        action: { type: 'play-short-event', player: playerId, cardInstanceId: handCard.instanceId },
-        viable: true,
-      });
+    const entry = shortEventEntryGate(state, player, playerId, handCard.instanceId, def);
+    if (entry) {
+      actions.push(...entry);
       continue;
     }
     const playWindow = findCardEffect(def, 'play-window');
@@ -4447,46 +4504,12 @@ export function playResourceShortEventActions(
     // catch-all loop (or by fillNotPlayable in legal-actions/index.ts).
     // This function only ever runs for the resource player's own turn, so a
     // `crossTurn` window (Sated Beast td-149) never restricts it here — the
-    // `phase` it carries gates only the opponent's-turn offering, handled
-    // separately by `heroResourceShortEventActions`.
+    // `phase` it carries gates only the opponent's-turn offering, which only
+    // the any-phase emitter (`heroResourceShortEventActions`) makes.
     if (playWindow && !playWindow.crossTurn && playWindow.phase !== currentPhase) continue;
-    // When play-window declares a site-type restriction (e.g. Lucky Search
-    // requires shadow-hold or dark-hold), enforce it against the active
-    // company's current site. Only applies during the site phase after a
-    // company has been selected (activeCompanyIndex is valid outside of the
-    // select-company step).
-    if (playWindow?.siteTypes && playWindow.siteTypes.length > 0 && currentPhase === 'site') {
-      const siteState = state.phaseState as { activeCompanyIndex: number; step: string } | null;
-      if (siteState && siteState.step !== 'select-company') {
-        const activePlayer = activePlayerState(state);
-        const activeCompany = activePlayer?.companies[siteState.activeCompanyIndex];
-        const siteDef = activeCompany?.currentSite
-          ? defById(state, activeCompany.currentSite.definitionId)
-          : undefined;
-        if (siteDef && isSiteCard(siteDef) && !playWindow.siteTypes.includes(siteDef.siteType)) {
-          logDetail(`${def.name}: play-window siteTypes [${playWindow.siteTypes.join(', ')}] does not include active site type ${siteDef.siteType} — not playable`);
-          actions.push(notPlayable(playerId, handCard.instanceId, `${def.name} can only be played at ${playWindow.siteTypes.map((s: string) => s.replace(/-/g, ' ')).join(' or ')}`));
-          continue;
-        }
-      }
-    }
-    // Withdrawn to Mordor (dm-165): a `withdraw-agent` short event targets an
-    // opponent's face-up agent (removed by mind) or, in its alternative mode,
-    // discards one of the player's unrevealed on-guard cards. Enumerate one
-    // action per eligible target; mark not-playable when neither exists.
-    const withdrawAgentEffect = def.effects?.find(
-      (e): e is WithdrawAgentEffect => e.type === 'withdraw-agent',
-    );
-    if (withdrawAgentEffect) {
-      const targeted = withdrawAgentTargetActions(
-        state, playerId, player, handCard.instanceId, withdrawAgentEffect,
-      );
-      if (targeted.length === 0) {
-        logDetail(`${def.name}: no face-up agent${withdrawAgentEffect.alternativeDiscardOnGuard ? ' or on-guard card' : ''} to target — not playable`);
-        actions.push(notPlayable(playerId, handCard.instanceId, `${def.name} has no valid target`));
-      } else {
-        actions.push(...targeted);
-      }
+    const siteOrAgent = shortEventSiteAndAgentGate(state, player, playerId, handCard.instanceId, def, currentPhase);
+    if (siteOrAgent) {
+      actions.push(...siteOrAgent);
       continue;
     }
 
@@ -4585,30 +4608,24 @@ export function playResourceShortEventActions(
               // playing a card without possible effect).
               for (const factionCard of handFactions) {
                 logDetail(`Resource short-event playable (end-of-org, diplomat ${targetId as string}, faction ${factionCard.instanceId as string}): ${def.name} (${handCard.instanceId as string})`);
-                actions.push({
-                  action: {
-                    type: 'play-short-event',
-                    player: playerId,
-                    cardInstanceId: handCard.instanceId,
-                    targetScoutInstanceId: targetId,
-                    targetFactionCardId: factionCard.instanceId,
-                  },
-                  viable: true,
-                });
+                actions.push(viableAction({
+                  type: 'play-short-event',
+                  player: playerId,
+                  cardInstanceId: handCard.instanceId,
+                  targetScoutInstanceId: targetId,
+                  targetFactionCardId: factionCard.instanceId,
+                }));
                 anyModeEmitted = true;
               }
               continue;
             }
             logDetail(`Resource short-event playable (end-of-org, target ${targetId as string}): ${def.name} (${handCard.instanceId as string})`);
-            actions.push({
-              action: {
-                type: 'play-short-event',
-                player: playerId,
-                cardInstanceId: handCard.instanceId,
-                targetScoutInstanceId: targetId,
-              },
-              viable: true,
-            });
+            actions.push(viableAction({
+              type: 'play-short-event',
+              player: playerId,
+              cardInstanceId: handCard.instanceId,
+              targetScoutInstanceId: targetId,
+            }));
             anyModeEmitted = true;
           }
         } else if (eoTarget && eligibility.eligibleTargets.length > 0 && eoTarget.target === 'company') {
@@ -4656,39 +4673,30 @@ export function playResourceShortEventActions(
               if (companyDiscardCostEffect) {
                 for (const costCard of companyDiscardCostCards) {
                   logDetail(`Resource short-event playable (end-of-org, company ${company.id as string}, discard cost "${defById(state, costCard.definitionId)?.name ?? costCard.definitionId}"): ${def.name} (${handCard.instanceId as string})`);
-                  actions.push({
-                    action: {
-                      type: 'play-short-event',
-                      player: playerId,
-                      cardInstanceId: handCard.instanceId,
-                      targetCompanyId: company.id,
-                      costDiscardInstanceId: costCard.instanceId,
-                    },
-                    viable: true,
-                  });
+                  actions.push(viableAction({
+                    type: 'play-short-event',
+                    player: playerId,
+                    cardInstanceId: handCard.instanceId,
+                    targetCompanyId: company.id,
+                    costDiscardInstanceId: costCard.instanceId,
+                  }));
                   anyModeEmitted = true;
                 }
                 continue;
               }
               logDetail(`Resource short-event playable (end-of-org, company ${company.id as string}): ${def.name} (${handCard.instanceId as string})`);
-              actions.push({
-                action: {
-                  type: 'play-short-event',
-                  player: playerId,
-                  cardInstanceId: handCard.instanceId,
-                  targetCompanyId: company.id,
-                },
-                viable: true,
-              });
+              actions.push(viableAction({
+                type: 'play-short-event',
+                player: playerId,
+                cardInstanceId: handCard.instanceId,
+                targetCompanyId: company.id,
+              }));
               anyModeEmitted = true;
             }
           }
         } else if (!eoTarget || (eoTarget.target !== 'character' && eoTarget.target !== 'company')) {
           logDetail(`Resource short-event playable (end-of-org): ${def.name} (${handCard.instanceId as string})`);
-          actions.push({
-            action: { type: 'play-short-event', player: playerId, cardInstanceId: handCard.instanceId },
-            viable: true,
-          });
+          actions.push(viableAction({ type: 'play-short-event', player: playerId, cardInstanceId: handCard.instanceId }));
           anyModeEmitted = true;
         }
       }
@@ -4699,73 +4707,13 @@ export function playResourceShortEventActions(
       continue;
     }
 
-    // Skip short events whose effects are only usable during combat
-    // (e.g. Concealment's cancel-attack). These require an active attack.
-    // Supporting effects like play-target and set-character-status do not
-    // confer non-combat playability on their own — they merely describe how
-    // the combat effect is applied (e.g. Escape: pick a character, cancel the
-    // attack, wound them via set-character-status{inverted}). A move
-    // (discard-in-play) effect whose `when` gate IS currently met represents a
-    // genuine non-combat mode and does allow the card to be played outside
-    // combat (e.g. The Cock Crows' GoM discard mode). A play-option effect
-    // with a met `when` also represents a non-combat mode (e.g. Many Turns
-    // and Doublings' hazard-limit reduction).
-    // play-condition is a gate on playing the card, never an independent
-    // effect — a gated combat-only card (Eye Never Sleeping as-82: "Playable
-    // if you are Sauron. Cancel one hazard creature attack.") stays
-    // combat-only. deck-restriction is a deck-construction-only marker (e.g.
-    // "excluded-from-deck") with no runtime effect, so it never confers
-    // non-combat playability either.
-    const combatSupportTypes = new Set([...combatOnlyTypes, 'modify-attack', 'play-target', 'set-character-status', 'play-condition', 'deck-restriction']);
-    const hasEffects = def.effects && def.effects.length > 0;
-    const hasCombatEffect = hasEffects && def.effects.some(
-      e => e.type === 'cancel-attack' || e.type === 'modify-attack' || e.type === 'company-combat-boost',
+    // Combat-only cards (offered by the combat generators; the caller's
+    // catch-all marks them not-playable) and Sudden Call (le-235).
+    const combatOrCouncil = shortEventCombatAndCouncilGate(
+      state, player, playerId, handCard.instanceId, def, inPlayNames, false,
     );
-    const allCombatOnly = hasEffects && def.effects.every(e => {
-      if (combatSupportTypes.has(e.type)) return true;
-      if (e.type === 'duplication-limit' && (e as { scope?: string }).scope === 'attack') return true;
-      // A turn/company/character-scoped duplication-limit is also a
-      // companion when the card's primary effect is combat-only (mirrors
-      // `heroResourceShortEventActions`'s any-scope handling).
-      if (hasCombatEffect && e.type === 'duplication-limit') return true;
-      if (e.type === 'move' && e.when && !matchesCondition(e.when, { inPlay: inPlayNames })) return true;
-      // company-site-phase-do-nothing is a downside companion to a
-      // cancel-attack effect (Fifteen Birds in Five Firtrees dm-129), not an
-      // independent non-combat mode — mirrors `heroResourceShortEventActions`.
-      if (hasCombatEffect && e.type === 'company-site-phase-do-nothing') return true;
-      return false;
-    });
-    if (allCombatOnly) {
-      logDetail(`${def.name}: combat-only short-event, not playable outside combat`);
-      continue;
-    }
-
-    // Resource-side `call-council` (e.g. Sudden Call, le-235): the caller
-    // must meet endgame conditions (CoE rule 10.2) and must not have already
-    // called. Mirrors the equivalent gate in `heroResourceShortEventActions`
-    // (long-event.ts) — this function is the organization/site-phase sibling
-    // of that one and must apply the same restriction, or a Ringwraith/Balrog
-    // player could end the game via Sudden Call without having exhausted
-    // their play deck or met the marshalling-point threshold.
-    const resourceCallCouncil = def.effects?.find(
-      (e): e is import('../../index.js').CallCouncilEffect => e.type === 'call-council' && e.lastTurnFor === 'opponent',
-    );
-    if (resourceCallCouncil) {
-      if (!canCallEndgameNow(player, state.gameLength ?? 'short')) {
-        logDetail(`${def.name}: caller has not met end-of-game conditions`);
-        actions.push(notPlayable(playerId, handCard.instanceId, `${def.name}: end-of-game conditions not met`));
-        continue;
-      }
-      if (player.freeCouncilCalled || state.lastTurnFor !== null) {
-        logDetail(`${def.name}: endgame already called`);
-        actions.push(notPlayable(playerId, handCard.instanceId, `${def.name}: endgame already called`));
-        continue;
-      }
-      logDetail(`Resource short-event "${def.name}" playable — caller meets end-of-game conditions`);
-      actions.push({
-        action: { type: 'play-short-event', player: playerId, cardInstanceId: handCard.instanceId },
-        viable: true,
-      });
+    if (combatOrCouncil) {
+      actions.push(...combatOrCouncil);
       continue;
     }
 
@@ -5007,25 +4955,19 @@ export function playResourceShortEventActions(
         });
         if (pileHasMatch) {
           logDetail(`Resource short-event playable (mode 1 fetch-to-deck): ${def.name}`);
-          actions.push({
-            action: { type: 'play-short-event', player: playerId, cardInstanceId: handCard.instanceId },
-            viable: true,
-          });
+          actions.push(viableAction({ type: 'play-short-event', player: playerId, cardInstanceId: handCard.instanceId }));
           anyMode = true;
         }
       }
       // Mode 2: roll to untap the player's own tapped revealed Ringwraith avatar.
       for (const targetId of eligiblePlayOptionTargets(state, player, playTarget)) {
         logDetail(`Resource short-event playable (mode 2 roll-to-untap, target ${String(targetId)}): ${def.name}`);
-        actions.push({
-          action: {
-            type: 'play-short-event',
-            player: playerId,
-            cardInstanceId: handCard.instanceId,
-            targetCharacterId: targetId,
-          },
-          viable: true,
-        });
+        actions.push(viableAction({
+          type: 'play-short-event',
+          player: playerId,
+          cardInstanceId: handCard.instanceId,
+          targetCharacterId: targetId,
+        }));
         anyMode = true;
       }
       if (!anyMode) {
@@ -5078,7 +5020,7 @@ export function playResourceShortEventActions(
       actions.push(notPlayable(playerId, handCard.instanceId, pools.blockedReason));
       continue;
     }
-    const { discardTargetIds, regionTransformTargets, siteUntapTargets, itemUntapEffect } = pools;
+    const { regionTransformTargets, itemUntapEffect } = pools;
 
     // duplication-limit: scope "turn" — cannot play if a copy was already
     // played this turn (tracked via active constraints sourced from this def).
@@ -5104,77 +5046,24 @@ export function playResourceShortEventActions(
     const hasGoldRingTest = def.effects?.some(e => selfEntersApplyType(e) === 'enqueue-gold-ring-test') ?? false;
     const crossesGoldRing = hasRingPlayOffer || hasGoldRingTest;
 
-    // Emit one play action per eligible target combination. When the card
-    // has a play-target with tap cost AND discard-in-play, emit the cross-
-    // product of (tap target × discard target). When the card has
-    // enqueue-ring-play-offer, also cross with gold rings in the sage's company.
-    // `playTargetId` names the play-target character when the card's target
-    // carries no tap cost (the tap-cost case travels as `targetScoutInstanceId`).
-    // The ring-test cards need it: Wizard's Test (tw-365) pairs the test with
-    // "Wizard makes a corruption check modified by -1", and the check is made by
-    // the play-target — the reducer reads it from `targetCharacterId`.
+    // Emit one play action per eligible target combination via the shared
+    // {@link shortEventPlayActions}. `playTargetId` names the play-target
+    // character when the card's target carries no tap cost (the tap-cost case
+    // travels as `targetScoutInstanceId`). The ring-test cards need it:
+    // Wizard's Test (tw-365) pairs the test with "Wizard makes a corruption
+    // check modified by -1", and the check is made by the play-target — the
+    // reducer reads it from `targetCharacterId`.
     const emitPlay = (
       tapTargetId: CardInstanceId | undefined,
       goldRingId?: CardInstanceId,
       playTargetId?: CardInstanceId,
-    ) => {
-      if (discardTargetIds) {
-        for (const discardId of discardTargetIds) {
-          logDetail(`Resource short-event playable (target ${String(tapTargetId)}, discard ${String(discardId)}): ${def.name}`);
-          actions.push({
-            action: {
-              type: 'play-short-event',
-              player: playerId,
-              cardInstanceId: handCard.instanceId,
-              ...(tapTargetId ? { targetScoutInstanceId: tapTargetId } : {}),
-              discardTargetInstanceId: discardId,
-            },
-            viable: true,
-          });
-        }
-      } else if (regionTransformTargets) {
-        for (const { regionName, newRegionType } of regionTransformTargets) {
-          logDetail(`Resource short-event playable (target ${String(tapTargetId)}, region ${regionName} → ${newRegionType}): ${def.name}`);
-          actions.push({
-            action: {
-              type: 'play-short-event',
-              player: playerId,
-              cardInstanceId: handCard.instanceId,
-              ...(tapTargetId ? { targetScoutInstanceId: tapTargetId } : {}),
-              targetRegionName: regionName,
-              newRegionType,
-            },
-            viable: true,
-          });
-        }
-      } else if (siteUntapTargets) {
-        for (const { siteInstanceId, siteName } of siteUntapTargets) {
-          logDetail(`Resource short-event playable (target ${String(tapTargetId)}, untap site ${siteName}): ${def.name}`);
-          actions.push({
-            action: {
-              type: 'play-short-event',
-              player: playerId,
-              cardInstanceId: handCard.instanceId,
-              ...(tapTargetId ? { targetScoutInstanceId: tapTargetId } : {}),
-              targetSiteInstanceId: siteInstanceId,
-            },
-            viable: true,
-          });
-        }
-      } else {
-        logDetail(`Resource short-event playable${tapTargetId ? ` (target ${String(tapTargetId)})` : ''}${playTargetId ? ` (target ${String(playTargetId)})` : ''}${goldRingId ? ` (ring ${String(goldRingId)})` : ''}: ${def.name}`);
-        actions.push({
-          action: {
-            type: 'play-short-event',
-            player: playerId,
-            cardInstanceId: handCard.instanceId,
-            ...(tapTargetId ? { targetScoutInstanceId: tapTargetId } : {}),
-            ...(playTargetId ? { targetCharacterId: playTargetId } : {}),
-            ...(goldRingId ? { targetGoldRingInstanceId: goldRingId } : {}),
-          },
-          viable: true,
-        });
-      }
+    ): number => {
+      const emitted = shortEventPlayActions(
+        state, player, playerId, handCard.instanceId, def, pools, playTarget?.itemFilter,
+        { tapTargetId, goldRingId, playTargetId },
+      );
+      actions.push(...emitted);
+      return emitted.length;
     };
 
     if (playTarget && playTarget.target === 'character' && playTarget.requiresControlledShadowMagicUserAtSite) {
@@ -5187,15 +5076,12 @@ export function playResourceShortEventActions(
       } else {
         for (const targetId of maladyTargets) {
           logDetail(`Resource short-event playable (malady target ${String(targetId)}): ${def.name}`);
-          actions.push({
-            action: {
-              type: 'play-short-event',
-              player: playerId,
-              cardInstanceId: handCard.instanceId,
-              targetCharacterId: targetId,
-            },
-            viable: true,
-          });
+          actions.push(viableAction({
+            type: 'play-short-event',
+            player: playerId,
+            cardInstanceId: handCard.instanceId,
+            targetCharacterId: targetId,
+          }));
         }
       }
     } else if (playTarget && playTarget.cost?.tap === 'character') {
@@ -5203,80 +5089,11 @@ export function playResourceShortEventActions(
       if (tapTargets.length === 0) {
         logDetail(`${def.name}: no eligible targets — not playable`);
         actions.push(notPlayable(playerId, handCard.instanceId, `No eligible ${playTarget.target} to target`));
-      } else if (playTarget.itemFilter) {
-        // Use Palantír (tw-355): "enable him to use one Palantír he bears" —
-        // cross each eligible sage with the item(s) on him matching
-        // itemFilter, emitting targetItemInstanceId so the player picks
-        // which one when he bears more than one.
-        let anyOffered = false;
-        for (const targetId of tapTargets) {
-          const targetChar = player.characters[targetId];
-          const itemIds = targetChar ? itemsMatchingFilter(state, targetChar.items, playTarget.itemFilter) : [];
-          for (const itemId of itemIds) {
-            logDetail(`Resource short-event playable (sage ${String(targetId)}, item ${String(itemId)}): ${def.name}`);
-            actions.push({
-              action: {
-                type: 'play-short-event',
-                player: playerId,
-                cardInstanceId: handCard.instanceId,
-                targetScoutInstanceId: targetId,
-                targetItemInstanceId: itemId,
-              },
-              viable: true,
-            });
-            anyOffered = true;
-          }
-        }
-        if (!anyOffered) {
-          logDetail(`${def.name}: no eligible (sage × item) pair — not playable`);
-          actions.push(notPlayable(playerId, handCard.instanceId, `${def.name} requires a sage bearing a matching item`));
-        }
-      } else if (itemUntapEffect) {
-        // Wielded Twice (td-167): cross each eligible sage with the
-        // currently-tapped item(s) in HIS company (any bearer, not just
-        // himself), emitting targetItemInstanceId so the player picks which
-        // one when more than one qualifies.
-        let anyOffered = false;
-        for (const targetId of tapTargets) {
-          const itemTargets = collectItemUntapTargets(state, player, targetId, itemUntapEffect);
-          for (const { itemInstanceId, itemName } of itemTargets) {
-            logDetail(`Resource short-event playable (sage ${String(targetId)}, untap item ${itemName}): ${def.name}`);
-            actions.push({
-              action: {
-                type: 'play-short-event',
-                player: playerId,
-                cardInstanceId: handCard.instanceId,
-                targetScoutInstanceId: targetId,
-                targetItemInstanceId: itemInstanceId,
-              },
-              viable: true,
-            });
-            anyOffered = true;
-          }
-        }
-        if (!anyOffered) {
-          logDetail(`${def.name}: no eligible (sage × tapped item) pair — not playable`);
-          actions.push(notPlayable(playerId, handCard.instanceId, `${def.name} requires a sage whose company has a tapped item`));
-        }
       } else if (crossesGoldRing) {
         // Cross sage targets with gold rings in each sage's company.
         let anyOffered = false;
         for (const targetId of tapTargets) {
-          const sageCompany = findCharacterCompany(player.companies, targetId);
-          const goldRings: CardInstanceId[] = [];
-          if (sageCompany) {
-            for (const charId of sageCompany.characters) {
-              const char = player.characters[charId];
-              if (!char) continue;
-              for (const item of char.items) {
-                const itemDef = defById(state, item.definitionId);
-                if (itemDef && 'subtype' in itemDef && (itemDef as { subtype?: string }).subtype === 'gold-ring') {
-                  goldRings.push(item.instanceId);
-                }
-              }
-            }
-          }
-          for (const ringId of goldRings) {
+          for (const ringId of goldRingsInCompanyOf(state, player, targetId)) {
             emitPlay(targetId, ringId);
             anyOffered = true;
           }
@@ -5286,7 +5103,18 @@ export function playResourceShortEventActions(
           actions.push(notPlayable(playerId, handCard.instanceId, `${def.name} requires a sage and a gold ring in the same company`));
         }
       } else {
-        for (const targetId of tapTargets) emitPlay(targetId);
+        // Use Palantír (tw-355) crosses each sage with the item(s) on him
+        // matching itemFilter; Wielded Twice (td-167) with the tapped items in
+        // his company. Either cross may come up empty for every sage. (An
+        // empty discard pool here means ba-36's sideboard mode below applies.)
+        let offered = 0;
+        for (const targetId of tapTargets) offered += emitPlay(targetId);
+        if (offered === 0 && (playTarget.itemFilter || itemUntapEffect)) {
+          logDetail(`${def.name}: no eligible (sage × item) pair — not playable`);
+          actions.push(notPlayable(playerId, handCard.instanceId, playTarget.itemFilter
+            ? `${def.name} requires a sage bearing a matching item`
+            : `${def.name} requires a sage whose company has a tapped item`));
+        }
       }
       // Alternative sideboard-fetch mode (ba-36 mode 2): one action per tap
       // target, carrying no discard target. The reducer routes it to the fetch
@@ -5294,16 +5122,13 @@ export function playResourceShortEventActions(
       if (sideboardModeAvailable) {
         for (const targetId of tapTargets) {
           logDetail(`Resource short-event playable (sideboard-fetch, target ${String(targetId)}): ${def.name}`);
-          actions.push({
-            action: {
-              type: 'play-short-event',
-              player: playerId,
-              cardInstanceId: handCard.instanceId,
-              targetScoutInstanceId: targetId,
-              optionId: 'sideboard-fetch',
-            },
-            viable: true,
-          });
+          actions.push(viableAction({
+            type: 'play-short-event',
+            player: playerId,
+            cardInstanceId: handCard.instanceId,
+            targetScoutInstanceId: targetId,
+            optionId: 'sideboard-fetch',
+          }));
         }
       }
     } else if (playTarget && playTarget.target === 'character' && playTarget.filter) {
@@ -5324,19 +5149,10 @@ export function playResourceShortEventActions(
         // first as the play-target (whose corruption check tw-365 needs).
         const offeredRings = new Set<CardInstanceId>();
         for (const sageId of filterTargets) {
-          const sageCompany = findCharacterCompany(player.companies, sageId);
-          if (!sageCompany) continue;
-          for (const charId of sageCompany.characters) {
-            const char = player.characters[charId];
-            if (!char) continue;
-            for (const item of char.items) {
-              if (offeredRings.has(item.instanceId)) continue;
-              const itemDef = defById(state, item.definitionId);
-              if (itemDef && 'subtype' in itemDef && (itemDef as { subtype?: string }).subtype === 'gold-ring') {
-                emitPlay(undefined, item.instanceId, sageId);
-                offeredRings.add(item.instanceId);
-              }
-            }
+          for (const ringId of goldRingsInCompanyOf(state, player, sageId)) {
+            if (offeredRings.has(ringId)) continue;
+            emitPlay(undefined, ringId, sageId);
+            offeredRings.add(ringId);
           }
         }
         if (offeredRings.size === 0) {
@@ -5365,15 +5181,12 @@ export function playResourceShortEventActions(
             }
           }
           logDetail(`Resource short-event playable (filter-target ${String(targetId)}): ${def.name}`);
-          actions.push({
-            action: {
-              type: 'play-short-event',
-              player: playerId,
-              cardInstanceId: handCard.instanceId,
-              targetCharacterId: targetId,
-            },
-            viable: true,
-          });
+          actions.push(viableAction({
+            type: 'play-short-event',
+            player: playerId,
+            cardInstanceId: handCard.instanceId,
+            targetCharacterId: targetId,
+          }));
           // The Evenstar (tw-343): "you may choose: one Wilderness ... or
           // one Border-land ..." — an optional region-transform layered on
           // top of the mandatory character target, offered as additional
@@ -5382,17 +5195,14 @@ export function playResourceShortEventActions(
           if (regionTransformTargets && regionTransformTargets.length > 0) {
             for (const { regionName, newRegionType } of regionTransformTargets) {
               logDetail(`Resource short-event playable (filter-target ${String(targetId)}, region ${regionName} → ${newRegionType}): ${def.name}`);
-              actions.push({
-                action: {
-                  type: 'play-short-event',
-                  player: playerId,
-                  cardInstanceId: handCard.instanceId,
-                  targetCharacterId: targetId,
-                  targetRegionName: regionName,
-                  newRegionType,
-                },
-                viable: true,
-              });
+              actions.push(viableAction({
+                type: 'play-short-event',
+                player: playerId,
+                cardInstanceId: handCard.instanceId,
+                targetCharacterId: targetId,
+                targetRegionName: regionName,
+                newRegionType,
+              }));
             }
           }
         }

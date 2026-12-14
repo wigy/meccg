@@ -51,7 +51,7 @@ import { strikeResultDisplay, strikeArrowStyle } from './strike-result-display.j
 import type { CardInstanceId, CardDefinitionId } from '@meccg/shared';
 import { createCardImage, createCardImageFromDefId, inPlayCardDefs, storedCardDefs, findIsolatingEventName } from './render-utils.js';
 import { showTooltipMenu, type TooltipMenuItem } from './tooltip-menu.js';
-import { getSelectedCancelAttack, clearCancelAttackSelection, getSelectedCvCCAttacker, setSelectedCvCCAttacker, clearSelectedCvCCAttacker, getSelectedCvCCDefender, setSelectedCvCCDefender, clearSelectedCvCCDefender } from './render-selection-state.js';
+import { cancelAttackSlot, cvccAttackerSlot, cvccDefenderSlot } from './render-selection-state.js';
 import { setAllCompaniesOverride, rerender } from './company-view-state.js';
 import { createRadar } from './map-radar.js';
 import { openFullMap } from './map-fullscreen.js';
@@ -199,8 +199,8 @@ export function renderCombatView(
     && combat.phase === 'assign-strikes'
     && ((combat.assignmentPhase === 'attacker' && view.self.id === combat.attackingPlayerId)
       || (combat.assignmentPhase === 'defender-any' && view.self.id === combat.defendingPlayerId));
-  if (!inCvCCTwoStepPhase) clearSelectedCvCCAttacker();
-  const selectedCvCCAttacker = getSelectedCvCCAttacker();
+  if (!inCvCCTwoStepPhase) cvccAttackerSlot.set(null);
+  const selectedCvCCAttacker = cvccAttackerSlot.get();
 
   // Two-step defender selection is used in the CvCC defender phase:
   // - 'defender': the defender (iAmDefender) picks one of their untapped chars first (golden),
@@ -210,8 +210,8 @@ export function renderCombatView(
     && iAmDefender
     && combat.phase === 'assign-strikes'
     && combat.assignmentPhase === 'defender';
-  if (!inCvCCDefenderPhase) clearSelectedCvCCDefender();
-  const selectedCvCCDefender = getSelectedCvCCDefender();
+  if (!inCvCCDefenderPhase) cvccDefenderSlot.set(null);
+  const selectedCvCCDefender = cvccDefenderSlot.get();
 
   // Build attacker row and defender row
   const attackerRow = renderAttackerRow(combat, view, cardPool, assignActions, selectedCvCCAttacker, selectedCvCCDefender, iAmDefender, onAction);
@@ -496,7 +496,7 @@ function renderAttackerRow(
   view: PlayerView,
   cardPool: Readonly<Record<string, CardDefinition>>,
   assignActions: AssignStrikeAction[],
-  selectedCvCCAttacker: ReturnType<typeof getSelectedCvCCAttacker>,
+  selectedCvCCAttacker: CardInstanceId | null,
   selectedCvCCDefender: CardInstanceId | null,
   iAmDefender: boolean,
   onAction: (action: GameAction) => void,
@@ -693,7 +693,7 @@ function renderDefenderRow(
   // Build a map of character ID → cancel-attack actions for the selected card:
   // the scout to tap (Concealment) or the named target character (Flatter a
   // Foe, Escape). Clicking the highlighted character commits that action.
-  const selectedCancelAttack = getSelectedCancelAttack();
+  const selectedCancelAttack = cancelAttackSlot.get();
   const cancelAttackScoutMap = selectedCancelAttack
     ? groupCancelAttackActionsByScout(cancelAttackActions, selectedCancelAttack)
     : new Map<string, CancelAttackAction[]>();
@@ -834,7 +834,7 @@ function renderCombatCharacterColumn(
       if (cancelAttackActionsForScout.length > 1) {
         showCancelAttackModeTooltip(img, cancelAttackActionsForScout, cardPool, onAction);
       } else {
-        clearCancelAttackSelection();
+        cancelAttackSlot.clear();
         onAction(cancelAttackActionsForScout[0]);
       }
     });
@@ -880,9 +880,9 @@ function renderCombatCharacterColumn(
     img.addEventListener('click', (e) => {
       e.stopPropagation();
       if (isThisDefSelected) {
-        clearSelectedCvCCDefender();
+        cvccDefenderSlot.set(null);
       } else {
-        setSelectedCvCCDefender(char.instanceId);
+        cvccDefenderSlot.set(char.instanceId);
       }
       rerender();
     });
@@ -901,7 +901,7 @@ function renderCombatCharacterColumn(
     if (choices.length > 0) {
       img.addEventListener('click', (e) => {
         e.stopPropagation();
-        clearSelectedCvCCAttacker();
+        cvccAttackerSlot.set(null);
         if (choices.length === 1) {
           onAction(choices[0].action);
         } else {
@@ -1033,7 +1033,7 @@ function renderCombatCharacterColumn(
           if (allyCancelAttackAsScout.length > 1) {
             showCancelAttackModeTooltip(itemEl, allyCancelAttackAsScout, cardPool, onAction);
           } else {
-            clearCancelAttackSelection();
+            cancelAttackSlot.clear();
             onAction(allyCancelAttackAsScout[0]);
           }
         });
@@ -1271,7 +1271,7 @@ function renderCvCCAttackerCharacterColumn(
           characterId: selectedCvCCDefender,
           attackingCharacterId: char.instanceId,
         };
-        clearSelectedCvCCDefender();
+        cvccDefenderSlot.set(null);
         onAction(assignAction);
       }
     });
@@ -1280,9 +1280,9 @@ function renderCvCCAttackerCharacterColumn(
     img.addEventListener('click', (e) => {
       e.stopPropagation();
       if (isSelected) {
-        clearSelectedCvCCAttacker();
+        cvccAttackerSlot.set(null);
       } else {
-        setSelectedCvCCAttacker(char.instanceId);
+        cvccAttackerSlot.set(char.instanceId);
       }
       rerender();
     });
@@ -1500,7 +1500,7 @@ function showCancelAttackModeTooltip(
       ? `Reduce attack prowess by ${cancelEffect?.prowessPenalty ?? '?'}`
       : 'Cancel attack',
     onClick: () => {
-      clearCancelAttackSelection();
+      cancelAttackSlot.clear();
       onAction(action);
     },
   }));

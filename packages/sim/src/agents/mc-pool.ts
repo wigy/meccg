@@ -26,6 +26,7 @@ import { Worker } from 'worker_threads';
 import type { GameAction, PlayerId, PlayerView } from '@meccg/shared';
 import type { McDecisionMessage } from './mc-worker.js';
 import type { RolloutPolicySpec } from '../search/rollout-policy.js';
+import type { LeafValueSpec } from '../search/leaf-value.js';
 
 /** One searched decision's inputs. */
 export interface McPoolDecision {
@@ -43,6 +44,8 @@ export interface McPoolDecision {
   readonly timeMs: number | undefined;
   /** Playout policy; undefined = uniform. */
   readonly rolloutPolicy?: RolloutPolicySpec;
+  /** Value truncation; undefined = score truncated playouts by TSD alone. */
+  readonly leafValue?: LeafValueSpec;
 }
 
 /**
@@ -152,6 +155,7 @@ export class McPool {
       playerIds: decision.playerIds,
       searcher: decision.searcher,
       rolloutPolicy: decision.rolloutPolicy,
+      leafValue: decision.leafValue,
       results: resultsSab,
       control: controlSab,
     };

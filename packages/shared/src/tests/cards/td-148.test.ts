@@ -378,6 +378,41 @@ describe('Riddling Talk (td-148)', () => {
     expect(guesses.some(ea => (ea.action as { guessedCardName: string }).guessedCardName === 'Orc-warband')).toBe(true);
   });
 
+  test('successful roll reports the dice roll to clients (dice-roll effect emitted)', () => {
+    // Regression: the success branch used to return no effects, so clients
+    // never saw a successful riddling roll. Gandalf (+2 sage) vs Dragon
+    // (threshold 8), roll 7 → 9 > 8 → success.
+    const base = buildTestState({
+      phase: Phase.MovementHazard,
+      activePlayer: PLAYER_1,
+      players: [
+        { id: PLAYER_1, companies: [{ site: MINAS_TIRITH, characters: [GANDALF] }], hand: [RIDDLING_TALK], siteDeck: [RIVENDELL] },
+        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [ARAGORN] }], hand: [ORC_WARBAND], siteDeck: [RIVENDELL] },
+      ],
+    });
+    const state = makeCancelWindowCombat(base, { creatureRace: Race.Dragon });
+
+    const card = findHandCardId(state, RESOURCE_PLAYER, RIDDLING_TALK);
+    const gandalfId = charIdAt(state, RESOURCE_PLAYER);
+    const s = resolveChain(dispatch(state, {
+      type: 'cancel-attack', player: PLAYER_1, cardInstanceId: card, targetCharacterId: gandalfId,
+    }));
+
+    const rollAction = computeLegalActions(s, PLAYER_1).find(
+      ea => ea.viable && ea.action.type === 'riddling-attempt',
+    )!;
+
+    const result = reduce({ ...s, cheatRollTotal: 7 }, rollAction.action);
+    expect(result.error).toBeUndefined();
+    expect(result.state.pendingResolutions.some(r => r.kind.type === 'riddling-guess')).toBe(true);
+
+    const rolls = (result.effects ?? []).filter(e => e.effect === 'dice-roll');
+    expect(rolls).toHaveLength(1);
+    const roll = rolls[0] as { die1: number; die2: number; label: string };
+    expect(roll.die1 + roll.die2).toBe(7);
+    expect(roll.label).toContain('Riddling attempt');
+  });
+
   // ── Guess resolution: correct guess ───────────────────────────────────────
 
   test('correct guess: attack canceled, hazard limit decreased by 3, hand revealed', () => {

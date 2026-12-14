@@ -21,7 +21,7 @@
  * | 3 | site-type          | OK     | shadow-hold/dark-hold restriction via filter       |
  * | 4 | deck-search        | OK     | reveal cards until non-special item or deck end    |
  * | 5 | dynamic-atk        | OK     | prowess = 3 + revealed count, uncancelable         |
- * | 6 | item-acquisition   | OK     | scout takes control of item if not wounded         |
+ * | 6 | item-acquisition   | OK     | scout takes control of item before the strike      |
  * | 7 | cond-discard       | OK     | item discarded if scout wounded                    |
  * | 8 | reshuffle          | OK     | non-item revealed cards reshuffled back to deck    |
  */
@@ -38,12 +38,15 @@ import {
   viableActions,
   runCardTriggeredAttackCombat,
   makeSitePhase,
+  dispatch,
 } from '../test-helpers.js';
 import { CardStatus, computeLegalActions, Phase, reduce } from '../../index.js';
 import type { CardDefinitionId } from '../../index.js';
 import { DAGGER_OF_WESTERNESSE, GLAMDRING, GOLLUM, SUN } from '../../card-ids.js';
 
 const LUCKY_SEARCH = 'tw-269' as CardDefinitionId;
+const THORIN_II = 'tw-183' as CardDefinitionId;
+const ENRUNED_SHIELD = 'td-114' as CardDefinitionId;
 
 describe('Lucky Search (tw-269)', () => {
   beforeEach(() => resetMint());
@@ -464,6 +467,48 @@ describe('Lucky Search (tw-269)', () => {
     expect(daggerInDiscard).toBe(true);
   });
 
+  // Regression (game mxgioc6i-0pin75): Thorin II played Lucky Search in a
+  // company with Fíli; the attacker assigned the strike to Fíli, who was
+  // wounded and eliminated, while Thorin kept the found item. The strike must
+  // always go to the scout — it is never assigned (CRF Lucky Search ruling).
+  test('strike goes straight to the scout, not to another company member', () => {
+    const state = {
+      ...buildTestState({
+        phase: Phase.Site,
+        activePlayer: PLAYER_1,
+        players: [
+          {
+            id: PLAYER_1,
+            companies: [{ site: MORIA, characters: [FRODO, ARAGORN] }],
+            hand: [LUCKY_SEARCH],
+            siteDeck: [MINAS_TIRITH],
+            playDeck: [DAGGER_OF_WESTERNESSE],
+          },
+          { id: PLAYER_2, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand: [], siteDeck: [RIVENDELL] },
+        ],
+      }),
+      phaseState: makeSitePhase(),
+    };
+
+    const frodoId = findCharInstanceId(state, RESOURCE_PLAYER, FRODO);
+    const playAction = viableActions(state, PLAYER_1, 'play-short-event').find(
+      ea => (ea.action as { targetScoutInstanceId?: unknown }).targetScoutInstanceId === frodoId,
+    )!;
+    let s = reduce(state, playAction.action).state;
+
+    // No strike-assignment window: the single strike is already on the scout.
+    expect(s.combat?.phase).toBe('resolve-strike');
+    expect(s.combat?.strikeAssignments.map(a => a.characterId)).toEqual([frodoId]);
+    expect(viableActions(s, PLAYER_1, 'assign-strike')).toHaveLength(0);
+    expect(viableActions(s, PLAYER_2, 'assign-strike')).toHaveLength(0);
+
+    // Frodo total = 2 + 1 = 3 < 4 → wounded; body roll 2 → survives
+    s = runCardTriggeredAttackCombat(s, [{ characterDefId: FRODO, roll: 2, bodyRoll: 2 }]);
+    expect(s.combat).toBeNull();
+    expect(s.players[RESOURCE_PLAYER].characters[frodoId].items).toHaveLength(0);
+    expect(s.players[RESOURCE_PLAYER].discardPile.some(c => c.definitionId === DAGGER_OF_WESTERNESSE)).toBe(true);
+  });
+
   test('all revealed non-item cards are reshuffled into the play deck', () => {
     // Deck: [SUN, SUN, DAGGER_OF_WESTERNESSE].
     // SUN (long-event, not an item) × 2 are revealed before the Dagger.
@@ -539,5 +584,91 @@ describe('Lucky Search (tw-269)', () => {
     expect(afterPlay.state.combat?.strikeProwess).toBe(5);
     const src = afterPlay.state.combat?.attackSource as { foundItemInstanceId: unknown };
     expect(src.foundItemInstanceId).not.toBeNull();
+  });
+
+  // Regression (game mxh3ox3i-jw32pt): Thorin II found Enruned Shield with
+  // Lucky Search but the Shield only reached him after the strike resolved,
+  // so he could not tap it against the strike. "If you reveal such an item,
+  // the scout takes control of it. In any case, the scout faces a single
+  // strike attack" — the scout controls the item while facing the strike.
+  test('scout controls the found item during the strike and can use it (Enruned Shield)', () => {
+    const state = {
+      ...buildTestState({
+        phase: Phase.Site,
+        activePlayer: PLAYER_1,
+        players: [
+          {
+            id: PLAYER_1,
+            companies: [{ site: MORIA, characters: [THORIN_II] }],
+            hand: [LUCKY_SEARCH],
+            siteDeck: [MINAS_TIRITH],
+            playDeck: [SUN, ENRUNED_SHIELD],
+          },
+          { id: PLAYER_2, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand: [], siteDeck: [RIVENDELL] },
+        ],
+      }),
+      phaseState: makeSitePhase(),
+    };
+
+    const thorinId = findCharInstanceId(state, RESOURCE_PLAYER, THORIN_II);
+    const playAction = viableActions(state, PLAYER_1, 'play-short-event').find(
+      ea => (ea.action as { targetScoutInstanceId?: unknown }).targetScoutInstanceId === thorinId,
+    )!;
+    const s = reduce(state, playAction.action).state;
+    expect(s.combat?.phase).toBe('resolve-strike');
+
+    // Thorin already controls the Shield while facing the strike
+    const items = s.players[RESOURCE_PLAYER].characters[thorinId].items;
+    expect(items.map(i => i.definitionId)).toEqual([ENRUNED_SHIELD]);
+    expect(s.players[RESOURCE_PLAYER].playDeck.some(c => c.definitionId === ENRUNED_SHIELD)).toBe(false);
+
+    // The Shield's tap-to-make-the-strike-ineffectual ability is offered
+    const cancel = computeLegalActions(s, PLAYER_1).find(
+      a => a.viable && a.action.type === 'cancel-strike',
+    );
+    expect(cancel).toBeDefined();
+    expect((cancel!.action as { cancellerInstanceId: unknown }).cancellerInstanceId).toBe(items[0].instanceId);
+
+    const after = dispatch(s, cancel!.action);
+    expect(after.combat).toBeNull();
+
+    // Thorin was not wounded, so he keeps the (now tapped) Shield; the
+    // revealed Sun is reshuffled back into the play deck.
+    const thorin = after.players[RESOURCE_PLAYER].characters[thorinId];
+    expect(thorin.items.map(i => i.definitionId)).toEqual([ENRUNED_SHIELD]);
+    expect(thorin.items[0].status).toBe(CardStatus.Tapped);
+    expect(after.players[RESOURCE_PLAYER].playDeck.map(c => c.definitionId)).toEqual([SUN]);
+    expect(after.players[RESOURCE_PLAYER].discardPile.some(c => c.definitionId === ENRUNED_SHIELD)).toBe(false);
+  });
+
+  test('a found weapon adds its prowess bonus against the Lucky Search strike', () => {
+    const state = {
+      ...buildTestState({
+        phase: Phase.Site,
+        activePlayer: PLAYER_1,
+        players: [
+          {
+            id: PLAYER_1,
+            companies: [{ site: MORIA, characters: [ARAGORN] }],
+            hand: [LUCKY_SEARCH],
+            siteDeck: [MINAS_TIRITH],
+            playDeck: [GLAMDRING],
+          },
+          { id: PLAYER_2, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand: [], siteDeck: [RIVENDELL] },
+        ],
+      }),
+      phaseState: makeSitePhase(),
+    };
+
+    const aragornId = findCharInstanceId(state, RESOURCE_PLAYER, ARAGORN);
+    const before = state.players[RESOURCE_PLAYER].characters[aragornId].effectiveStats.prowess;
+    const playAction = viableActions(state, PLAYER_1, 'play-short-event').find(
+      ea => (ea.action as { targetScoutInstanceId?: unknown }).targetScoutInstanceId === aragornId,
+    )!;
+    const s = reduce(state, playAction.action).state;
+    expect(s.combat?.phase).toBe('resolve-strike');
+    const aragorn = s.players[RESOURCE_PLAYER].characters[aragornId];
+    expect(aragorn.items.map(i => i.definitionId)).toEqual([GLAMDRING]);
+    expect(aragorn.effectiveStats.prowess).toBeGreaterThan(before);
   });
 });

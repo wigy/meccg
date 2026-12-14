@@ -22,6 +22,7 @@ import { hasPlayFlag } from '../../effects/play-flags.js';
 import { logDetail } from './log.js';
 import { defById, isStageResourceCard, isAgentCharacter, hasRecruitmentVehicleEffect, hasAgentSummonsEffect, getCardEffects, matchesDefinition, countAgentSummonsEnablersForDraft, countDraftedAgents, stageResourceDuplicationLimitReached } from '../reducer-utils.js';
 import { siteMatchesStageResourceTarget, unpairedSiteStageResources, blockingSiteStageResources } from '../stage-resource-sites.js';
+import { viableAction } from './evaluated.js';
 
 export function draftActions(state: GameState, playerId: PlayerId): EvaluatedAction[] {
   const ctx = setupStepContext(state, playerId, SetupStep.CharacterDraft);
@@ -246,15 +247,12 @@ function stageResourcePairingTail(
       if (!siteMatchesStageResourceTarget(state, stageResourceDef, siteCard)) continue;
       const siteName = defById(state, siteCard.definitionId)?.name ?? (siteCard.instanceId as string);
       logDetail(`  ${resName} can pair with site ${siteName}`);
-      evaluated.push({
-        action: {
-          type: 'select-stage-resource-site',
-          player: playerId,
-          stageResourceInstanceId: stageResource.instanceId,
-          siteInstanceId: siteCard.instanceId,
-        },
-        viable: true,
-      });
+      evaluated.push(viableAction({
+        type: 'select-stage-resource-site',
+        player: playerId,
+        stageResourceInstanceId: stageResource.instanceId,
+        siteInstanceId: siteCard.instanceId,
+      }));
     }
   }
 
@@ -280,7 +278,7 @@ function stageResourcePairingTail(
       reason: 'You must attempt to draft your remaining Stage resource(s) before stopping',
     });
   } else {
-    evaluated.push({ action: { type: 'draft-stop', player: playerId }, viable: true });
+    evaluated.push(viableAction({ type: 'draft-stop', player: playerId }));
   }
 
   return evaluated;

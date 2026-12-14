@@ -1,5 +1,303 @@
 # Changelog
 
+## 0.267.0 — 2026-12-11
+
+Seized by Terror Breaks the Fellowship
+
+### Game Engine
+
+- Seized by Terror splitting a character off a company now fires company departure checks, so company-bound events like Fellowship are discarded as they should be (#3709)
+
+### Tests
+
+- Regression test for Seized by Terror discarding Fellowship when it splits a character off
+
+## 0.266.0 — 2026-12-11
+
+Chain Panel Opens to Muster
+
+### Web Client
+
+- The chain-of-effects panel now lists character-targeted short-event responses (Muster, New Friendship, ...) as response buttons with a target menu, so they can be played even when the panel covers the target character (#3708)
+
+### Tests
+
+- Regression test for character-targeted short-event responses in the chain panel
+
+## 0.265.0 — 2026-12-10
+
+Assassins Meet Their Match
+
+### Game Engine
+
+- Cancel-attack effects (e.g. Torque of Hues) can now be played at the start of each later attack of a multi-attack creature (Assassin, Slayer, Nameless Thing), and canceling such an attack removes its unresolved strike assignment (#3705)
+- A played short event parked on the chain is no longer treated as a hand discard, so Enduring Tales no longer offers to recycle Desire All for Thy Belly as it is played (#3707)
+- Brigands now forces the company item discard when its strike wounds a character who is then eliminated by the body check (#3704)
+- A follower split off by Seized by Terror is released from its controller's direct influence and reverts to general influence (#3703)
+- Lucky Search's scout now takes control of the found item before facing the strike, so the item's abilities (Enruned Shield, weapon bonuses) can be used against it (#3700)
+
+### Card Data
+
+- The Arkenstone's untap-a-Dwarf ability is usable in any phase of the resource player's turn (#3702)
+- Nazgûl, Leucaruth and other creatures that "may also be played at sites in these regions" are now keyable to a non-moving company's site region (#3699)
+
+### Web Client
+
+- Enduring Tales' recycle-hand-discard choice is rendered as a "Put card on Play Deck" button in the action panel (#3706)
+- Ungoliant's Progeny's +1 prowess/detainment option is shown as a combat button (#3701)
+
+### Tests
+
+- Regression tests for Assassin later-attack cancels (tw-008), Enduring Tales with played short events (ba-16), Brigands on eliminated characters (tw-17), Seized by Terror follower release (dm-88), The Arkenstone in any phase (tw-341), Lucky Search item control (tw-269), and site-in-region keying (as-14, as-16, tw-107)
+
+## 0.264.0 — 2026-12-10
+
+Lucky Search Finds Its Scout
+
+### Game Engine
+
+- Lucky Search's deck-search attack now pre-assigns its single strike to the scout and starts combat at strike resolution, so the attacker can no longer redirect the strike to another company member (#3697)
+- Capped weapon prowess modifiers now apply before uncapped ones (CoE 6.1.4), so Thorin II bearing Wormsbane fights Orcs at prowess 10 instead of having his +3 vs Orcs swallowed by the weapon's maximum (#3698)
+
+### Tests
+
+- Regression test that Lucky Search's strike always goes to the scout (tw-269) (#3697)
+- Regression test for Thorin II's +3 vs Orcs applying after Wormsbane's weapon maximum (tw-183) (#3698)
+
+## 0.263.0 — 2026-12-09
+
+New Friendship Joins the Flattery
+
+### Game Engine
+
+- Flatter a Foe's flattery attempt now opens a reactive window and is treated as an influence check: the flatterer's influence check-modifiers are summed and consumed, and influence boosts played mid-chain apply inline instead of stalling the resolving chain (#3696)
+
+### Card Data
+
+- New Friendship (tw-292) can now boost a Flatter a Foe influence check, gated by the new `pending.influenceCheckTargetsMe` context flag (#3696)
+
+### Tests
+
+- Regression tests for New Friendship boosting a flattery attempt (td-116) (#3696)
+
+### Documentation
+
+- Card effects DSL reference documents New Friendship on flattery reactive windows (#3696)
+
+## 0.262.0 — 2026-12-09
+
+Kill Points Restored for Balrog and Spawn
+
+### Card Data
+
+- Balrog of Moria (tw-12) and the Spawn hazard events (ba-21, ba-24, ba-27, ba-28) now store their points as `killMarshallingPoints`, so defeating them awards kill MPs instead of 0 (#3694)
+
+### Game Engine
+
+- Wizard's Laughter (tw-362) and Poisonous Despair are no longer offered as plain short-events where they would be discarded for no effect; they are only playable as the reactive cancel-influence response (#3695)
+
+### Tests
+
+- Regression tests for tw-12 kill MPs (#3694) and tw-362 plain-play suppression (#3695)
+
+## 0.261.0 — 2026-12-09
+
+Untap Loopholes Closed
+
+### Game Engine
+
+- Where There's a Whip (le-254), Washed and Refreshed (td-164) and Healing of Nimrodel (dm-135) now untap characters through `applyCharacterStatusChange`, so bearer-cannot-untap locks (Seize Prisoners) and skip-next-untap effects (Fireworks, Fled into Darkness) are honoured (#3693)
+
+### Tests
+
+- Regression tests for untap locks on le-254, td-164 and dm-135 (#3693)
+
+## 0.260.0 — 2026-12-08
+
+Untap Locks Hold Firm
+
+### Game Engine
+
+- Every character status change now goes through one shared rule (`applyCharacterStatusChange`): untapping is not healing, and bearer-cannot-untap and skip-next-untap locks are honoured by company-wide grants (Strangling Coils, Herb-lore), short events (Hundreds of Butterflies, The Sun Unveiled, Narya), play options (And Forth He Hastened, Halfling Strength, Above the Abyss, Angband Revisited), The Ring Leaves Its Mark and untap-companion-at-site grants (Wûluag, Bûrat, Tûma) (#3689, #3691)
+- Grant-action untaps (The Arkenstone, Healing Herbs, Waybread) no longer offer untap-locked targets that would stay tapped (#3691)
+- Strangling Coils no longer heals wounded company members (#3689)
+- All character-leaves-play paths unified into `removeCharacterFromPlay`: Radagast's Black Bird returns to hand when its bearer fails a corruption or Free Council check, and a follower captured by No Better Use is released under general influence (#3690)
+- Sideboarding with a Nazgûl checks the hazard limit and gives the resource player a chance to respond (#3688)
+- Mine or No One's (ba-68) can no longer be stacked on The Balrog outside the organization/site windows; Hoarmurath Unleashed (le-193) is no longer offered as a no-effect short event outside combat (#3683, #3692)
+- Pallando the Soul-keeper: a defending minion eliminated in CvCC gives the roller kill points (#3682)
+- Body-check need numbers match the resolver, including item, global, bearer-combat and opposing-weapon modifiers; one side-agnostic CvCC body check serves attacker and defender (#3678, #3680)
+- Flatter a Foe applies DI bonuses against the attacking race (#3677)
+- Company departure events are swept before combat pauses for a trophy/storage offer; company-others modifiers read only items in use (#3672, #3674)
+- Successful riddling rolls are reported and seized-by-terror rolls are labelled by card name (#3668)
+
+### Card DSL
+
+- `heal-target-character` replaced with `set-character-status` plus `when`; Well-preserved (as-108) now untaps a wounded character (#3689)
+- New `reveal-opponent-discard-top` marker replaces Pallando's id check in projection (#3684)
+- Four reveal-and-choose pending kinds unified into one `reveal-choose` (#3670)
+- Ally/character tap extra-M/H-phase effects merged into `tap-self-extra-mh-phase` (#3669)
+- Dead `roll-check` grant-action apply type removed (#3685)
+
+### Web Client
+
+- Table-driven no-default choice buttons in the instruction renderer (#3686)
+
+### Lobby Server
+
+- One malformed mail file no longer empties the whole inbox or sent list; mail, my-games and ratings share the JSON store (#3687)
+- Scoreboard and admin pages share one win-reason formatter (#3679)
+- Declarative pattern-route tables and a single AI opponent table and game-launch skeleton (#3673, #3675)
+
+### AI / Simulator
+
+- Shared neural-net runtime (`nn-runtime.ts`); apprentice no longer crashes on unknown action types (#3671)
+
+### Refactoring
+
+- Engine: shared hazard-limit charging, resource short-event enumerator and gates, keyed-creature emitter for non-hand creature plays, end-of-turn helpers, combat-finalize disposals and resolver company walkers (#3672, #3674, #3676, #3681, #3683, #3688, #3692)
+
+## 0.259.0 — 2026-12-08
+
+Agent Influence Plays by the Rules
+
+### Game Engine
+
+- Agent influence attempts reworked: granted attempts run the full rule-9.04 reveal, previews and rolls share one modifier computation, home-site and faction checks honour region and site-type playability, and allies playable at the agent's home site count as sharing it (#3661, #3662, #3663, #3664)
+- Terror Heralds Doom's +2 applies to opponent-influence attempts; Twisted Tales and Your Welcome Is Doubtful honour a banked agent influence boost; Your Welcome Is Doubtful requires the agent at the company's site; Lobelia Sackville-Baggins has no native influence ability (#3664)
+- Tapping or untapping a shared site card now affects every company standing on it (#3667)
+- Eärcaraxë at Home (td-22) raises the hazard limit for coastal site paths (#3656)
+- Secret Passage (tw-325) only restricts creatures when moving to a Ruins & Lairs site (#3659)
+- Only-creatures-keyed-to-site restrictions (including Mount Doom's bypass) honour keying `when` conditions (#3660)
+- No special movement may reach or leave an Under-deeps site; named-region-crossing hazard-limit delta applies only to Special moves (#3643, #3653)
+- A leader failing a corruption check now fires leader-leaves-company; Free Council corruption checks honour player-scoped check-modifiers (#3648, #3655)
+- Press-gang capture sweeps the departed company's leave events (#3645)
+- Ally/character-tap extra movement/hazard phase handler accepts every offered source (#3652)
+- Spider of the Môrlat (dm-110) tagged with the spawn keyword (#3651)
+
+### Card DSL
+
+- Flattery, seized-by-terror and burglary rolls expressed as `dice-check` (#3665)
+- Eärcaraxë at Home victory exclusion moved into card data (#3666)
+- `site-untap`, `item-untap` and `roll-untap-site` unified into `untap-target` (#3657)
+- Region-count and name-match hazard limits folded into `hazard-limit-modifier` (#3658)
+- Only-creatures-keyed-to-site variants folded into one gated kind (#3654)
+
+### Refactoring
+
+- Engine: shared check-modifier matching, unified constraint-kind builders, state factories, `viableAction`/`passAction` builders, company departure sweeps, short-event resolver table and `activeCompanyAt()` helper (#3642, #3644, #3645, #3647, #3649, #3650, #3655)
+- Simulator: shared CLI job fan-out helpers and attack stat resolver (#3646)
+
+## 0.258.0 — 2026-12-08
+
+Card Effects Move Into Card Data
+
+### Game Engine
+
+- Arkenstone, Waybread and Jewel of Beleriand no longer untap (and thereby heal) wounded characters; untapping is not healing (#3640)
+- Spawn-replay of creatures (Monstrosity of Diverse Shape) now honours in-play creature keying grants such as A Pack at the Door (#3617)
+
+### Card DSL
+
+- Special-movement destinations (Gwaihir, Eagle-mounts, Paths of the Dead) expressed as card data via `destinationFilter` (#3637)
+- New generic `bonus-item-unlocked` effect for item-unlocking cards (wh-120, wh-83, le-243, dm-32, le-382) (#3638)
+- Belegaer (td-100) expressed as named-region-crossing data (#3628)
+- To Fealty Sworn's Free-hold/not-Bag-End site gate moved into card data with a generic unique-faction-played-at-site condition (#3629)
+- Hardcoded grant-action target lists moved into `targets` data (#3631)
+- `return-self-to-hand-when` folded into `discard-self-when` with `to: hand` (#3630)
+- `enqueue-corruption-check-all-in-play` merged into `force-check-all-in-play` (#3634)
+
+### Web Client
+
+- Riddling Talk now shows its Roll button and name picker (#3636)
+
+### Refactoring
+
+- Engine: shared in-play effects scan, `activeCompany()` helper, generic viable-action indexing, spent short-event mode helpers and agent hazard emitter helpers (#3616, #3618, #3619, #3620, #3621)
+- Web client: selection-slot factory, shared situation-banner and choice-list builders, company-block click closures, map-marker factories, hand-action finder, pile sub-flow and modal scaffolding (#3622, #3624, #3626, #3632, #3635, #3639)
+- Lobby: declarative route table, HTTP API wire types shared via `@meccg/shared`, deduplicated AI-launch handlers (#3625, #3627, #3641)
+- Simulator: deduplicated CLI deck cache, rate checks, save restore and alignment site ids (#3623)
+
+### Infrastructure
+
+- `pr-check` now auto-merges green, conflict-free PRs (#3633)
+
+## 0.257.0 — 2026-12-07
+
+Cards in Play Fit the Screen
+
+### Web Client
+
+- The cards-in-play row now scales down to fit the screen width (and wraps as a last resort) so large numbers of permanent events and set-aside items no longer run off the screen edges (#3615)
+
+## 0.256.0 — 2026-12-05
+
+Fallen-Wizard Stages Count Their Allies
+
+### Game Engine
+
+- Stage allies now count toward a Fallen-wizard's stage points (#3612)
+- Characters removed from the game (e.g. an undrafted Frodo or Bilbo) no longer incur the elimination marshalling-point penalty (#3613)
+
+### Web Client
+
+- Forced discards such as Echoes of the Song now offer one button per candidate card to discard (#3614)
+
+## 0.255.0 — 2026-12-05
+
+Final Score Stays on the Table
+
+### Web Client
+
+- Auto-pass no longer sends the game-over "finished" action, so the final scoring table stays visible instead of dropping straight back to the lobby (#3611)
+- Raised hand arc no longer flickers up and down when hovering cards at the screen edges (#3610)
+
+## 0.254.0 — 2026-12-04
+
+The Reach of Ulmo Runs Deep
+
+### Cards
+
+- The Reach of Ulmo (dm-82) certified: +2 to the Under-deeps movement roll, cancels Great Ship and Ford, may be played when an Under-deeps site is revealed (before the roll), discarded when the play deck is exhausted, when a company moves Under-deeps to Under-deeps, or at end of turn after Great Ship or Ford is played; cannot be duplicated (#3608)
+- Something Has Slipped (le-139) certified: whenever a character or ally in the target company becomes wounded, every character in the company gets -2 prowess for the rest of the turn, cumulative per wound; discarded at a Haven/Darkhaven at the start of the organization phase (#3607)
+
+### Game Engine
+
+- New hazard pre-roll play window in the Under-deeps roll step; the required roll is re-evaluated when it is made, and plays there count against the hazard limit set afterwards (#3608)
+- Great Ship's granted-action constraint is now suppressed by card-effect cancellation in both the legal-action emitter and the reducer (#3608)
+- New self-discard triggers for in-play cards: on company arrival with origin/site context, and at end of turn with a `playedThisTurn` context (#3608)
+- New `company-member-wounded` event: a company-bound permanent-event can install a turn-scoped company stat modifier each time a member is wounded, fired from strike resolution, wound-eliminates, both sides of CvCC and Noble Hound's prisoner-taking cancel (#3607)
+
+### AI/Simulation
+
+- Apprentice card encoding: `train_exit.py --card-encoding content|id|both` chooses whether a card becomes a vector by its printed content, a learned per-id vector, or their sum; the TypeScript forward pass reads all three (#3609)
+- Experiment record: no encoding is measurably better (means within 23 Elo against Heuristics 1, less than the spread between training seeds); content stays the default, and the best raw apprentice so far (`both`, seed 1) reaches -47 Elo (#3609)
+
+### Documentation
+
+- Card test progress refreshed
+
+## 0.253.0 — 2026-12-04
+
+The Value Head Falls Short
+
+### Cards
+
+- Fifteen Birds in Five Firtrees (dm-129): the Gates of Morning condition now counts Gates of Morning in play on either side of the table, not only the defender's (#3604)
+
+### Game Engine
+
+- Cancel-attack `when` conditions now receive a game-wide `inPlay` list of card names, and the Crown of Flowers pairing reinterprets it alongside `defender.inPlay` (#3604)
+
+### AI/Simulation
+
+- Value truncation: Monte Carlo playouts can be truncated and scored by blending in the apprentice's value head, with a new `value-calibration` tool to check value-head calibration (#3605)
+- Experiment records: the value head passes calibration but every blend weight gates below Heuristics 1 (λ gates at -73, -157, -215 Elo; even λ = 0.02 as a tie-breaker loses 129 Elo), so value truncation is a no-go (#3605)
+- C2 confirmation gate recorded: the Heuristics 1 tie-ordering ranker (`rank=heuristic`) scores +17 Elo, inconclusive at 599 pairs; pooled with the earlier control run it is about +20 Elo [+5, +36] (#3606)
+
+### Documentation
+
+- Card test progress refreshed
+
 ## 0.252.0 — 2026-12-03
 
 Known to an Ounce Sets Its Trap

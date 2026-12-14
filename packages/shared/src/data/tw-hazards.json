@@ -892,8 +892,7 @@
       "spawn"
     ],
     "manifestId": "tw-12",
-    "marshallingPoints": 5,
-    "marshallingPointsType": "kill",
+    "killMarshallingPoints": 5,
     "effects": [
       {
         "type": "deck-restriction",
@@ -956,6 +955,12 @@
       },
       {
         "regionNames": [
+          "Angmar",
+          "Gundabad",
+          "Gorgoroth",
+          "Imlad Morgul"
+        ],
+        "siteInRegionNames": [
           "Angmar",
           "Gundabad",
           "Gorgoroth",
@@ -1023,6 +1028,12 @@
       },
       {
         "regionNames": [
+          "Brown Lands",
+          "Heart of Mirkwood",
+          "Gorgoroth",
+          "Southern Mirkwood"
+        ],
+        "siteInRegionNames": [
           "Brown Lands",
           "Heart of Mirkwood",
           "Gorgoroth",
@@ -1095,6 +1106,12 @@
       },
       {
         "regionNames": [
+          "Brown Lands",
+          "Dagorlad",
+          "Gorgoroth",
+          "Western Mirkwood"
+        ],
+        "siteInRegionNames": [
           "Brown Lands",
           "Dagorlad",
           "Gorgoroth",
@@ -1779,7 +1796,7 @@
         "event": "self-enters-play",
         "apply": {
           "type": "add-constraint",
-          "constraint": "hazard-limit-region-count",
+          "constraint": "hazard-limit-modifier",
           "scope": "turn",
           "regionType": "border",
           "value": 1,
@@ -1843,7 +1860,7 @@
         "event": "self-enters-play",
         "apply": {
           "type": "add-constraint",
-          "constraint": "hazard-limit-region-count",
+          "constraint": "hazard-limit-modifier",
           "scope": "turn",
           "regionType": "shadow",
           "value": 1,
@@ -1879,7 +1896,7 @@
         "event": "self-enters-play",
         "apply": {
           "type": "add-constraint",
-          "constraint": "hazard-limit-region-count",
+          "constraint": "hazard-limit-modifier",
           "scope": "turn",
           "regionType": "wilderness",
           "value": 1,

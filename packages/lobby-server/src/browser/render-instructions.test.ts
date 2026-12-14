@@ -27,6 +27,11 @@ class StubEl {
   tagName: string;
   textContent = '';
   onclick: (() => void) | null = null;
+  onkeydown: ((ev: { key: string }) => void) | null = null;
+  value = '';
+  id = '';
+  placeholder = '';
+  attributes: Record<string, string> = {};
   parentElement: StubEl | null = null;
   children: StubEl[] = [];
   classList = {
@@ -42,6 +47,7 @@ class StubEl {
   constructor(tagName: string) { this.tagName = tagName; allCreated.push(this); }
   set className(value: string) { this.classList.classes = new Set(value.split(/\s+/).filter(Boolean)); }
   get className(): string { return [...this.classList.classes].join(' '); }
+  setAttribute(name: string, value: string): void { this.attributes[name] = value; }
   appendChild(child: StubEl): StubEl { child.parentElement = this; this.children.push(child); return child; }
   remove(): void {
     allCreated = allCreated.filter(e => e !== this);
@@ -1196,6 +1202,36 @@ describe('renderPassButton — choose-peek-deck (Mirror of Galadriel)', () => {
 });
 
 /**
+ * Regression test for bug report 9b1c1a91d30a9430 (game mxh3ox3i-jw32pt, seq
+ * 1223): with Enduring Tales (dm-125) in play, discarding Lesser Spiders from
+ * hand at end of turn enqueued a `hand-discard-recycle-offer` whose viable
+ * `recycle-hand-discard` action had no button — only Pass (leave it
+ * discarded) rendered. A recycle button now renders alongside Pass.
+ */
+const recycleHandDiscard: EvaluatedAction = {
+  action: { type: 'recycle-hand-discard', player: 'p1', cardInstanceId: 'p1-42' as CardInstanceId },
+  viable: true,
+} as EvaluatedAction;
+
+describe('renderPassButton — recycle-hand-discard (Enduring Tales)', () => {
+  test('renders a recycle button alongside the Pass button', () => {
+    renderPassButton(viewWith([passEval(), recycleHandDiscard]), () => { /* no-op */ });
+
+    expect(passBtn.classList.contains('hidden')).toBe(false);
+    expect(tierInPhasePass.children.map(c => c.textContent)).toEqual(['Put p1-42 on Play Deck']);
+  });
+
+  test('clicking the recycle button sends the recycle-hand-discard action', () => {
+    let sent: unknown = null;
+    renderPassButton(viewWith([passEval(), recycleHandDiscard]), action => { sent = action; });
+
+    tierInPhasePass.children[0].onclick?.();
+
+    expect(sent).toEqual(recycleHandDiscard.action);
+  });
+});
+
+/**
  * Regression test for bug report ce4387311a155b37 (game mvccfsbr-un4qu4, seq
  * 928): the hazard player held Cave-drake (tw-020) while the opponent's
  * company faced The Under-leas (dm-40), whose 2nd automatic-attack lets the
@@ -1358,5 +1394,117 @@ describe('renderPassButton — swap-new-site-choice (Chance of Being Lost)', () 
     tierInPhasePass.children[1].onclick?.();
 
     expect(sent).toEqual(offered[4].action);
+  });
+});
+
+/**
+ * Regression test for bug report 362df0456e01aa75 (game mxahfra8-6uedrd, seq
+ * 594): "When playing to remove Stage Card, we don't get anyway to remove
+ * one." Echoes of the Song (wh-17) resolved its discard-stage-card option,
+ * enqueueing a `force-discard-card` pending resolution for the opponent with
+ * one viable action per stage card (Great Patron, Legacy of Smiths, …).
+ * `force-discard-card` had no board affordance and was not a pass-like
+ * action, so the opponent saw no control at all. One "Discard <name>" button
+ * per candidate is now rendered.
+ */
+const forceDiscard = (cardInstanceId: string): EvaluatedAction => ({
+  action: {
+    type: 'force-discard-card',
+    player: 'p1',
+    cardInstanceId: cardInstanceId as CardInstanceId,
+  },
+  viable: true,
+} as EvaluatedAction);
+
+describe('renderPassButton — force-discard-card (Echoes of the Song)', () => {
+  const offered = [forceDiscard('p1-22'), forceDiscard('p1-21')];
+  const lookup = { 'p1-22': 'wh-72', 'p1-21': 'wh-76' }; // Great Patron, Legacy of Smiths
+
+  test('renders one Discard button per candidate instead of hiding the panel', () => {
+    appState.lastInstanceLookup = lookupOf(lookup);
+
+    renderPassButton(viewWith(offered), () => { /* no-op */ });
+
+    expect(passBtn.classList.contains('hidden')).toBe(true);
+    expect(waitingEl.classList.contains('hidden')).toBe(true);
+    expect(tierInPhasePass.children.map(c => c.textContent)).toEqual([
+      'Discard Great Patron',
+      'Discard Legacy of Smiths',
+    ]);
+  });
+
+  test('clicking a button sends that card\'s discard action', () => {
+    let sent: unknown = null;
+    appState.lastInstanceLookup = lookupOf(lookup);
+
+    renderPassButton(viewWith(offered), action => { sent = action; });
+    tierInPhasePass.children[1].onclick?.();
+
+    expect(sent).toEqual(offered[1].action);
+  });
+});
+
+/**
+ * Regression test for bug report ba0a081645567005 (game mxdv118k-mn4v96, seq
+ * 233): Riddling Talk (td-148) played against a Tidings of Bold Spies dragon
+ * attack. The engine correctly offered a single `riddling-attempt` action
+ * ("need roll >= 2"), but {@link renderPassButton}'s whitelist of pass-like
+ * action types omitted `riddling-attempt`, so no Roll button appeared and the
+ * game was stuck. The follow-up `riddling-guess` (name a card) step had no UI
+ * either. `riddling-attempt` is now whitelisted with a "Roll" label, and
+ * `riddling-guess` renders a name picker.
+ */
+const riddlingAttempt: EvaluatedAction = {
+  action: {
+    type: 'riddling-attempt',
+    player: 'p1',
+    characterInstanceId: 'p1-197' as CardInstanceId,
+    need: 2,
+    explanation: 'Bilbo riddling vs dragon: threshold 8, bonus +7 → need roll >= 2',
+  },
+  viable: true,
+} as EvaluatedAction;
+
+const riddlingGuesses: EvaluatedAction[] = ['Cave-drake', 'Smaug'].map(name => ({
+  action: { type: 'riddling-guess', player: 'p1', guessedCardName: name, explanation: `Name "${name}"` },
+  viable: true,
+}) as EvaluatedAction);
+
+describe('renderPassButton — Riddling Talk (td-148)', () => {
+  test('shows a Roll button for a pending riddling-attempt resolution', () => {
+    renderPassButton(viewWith([riddlingAttempt]), () => { /* no-op */ });
+
+    expect(passBtn.classList.contains('hidden')).toBe(false);
+    expect(passBtn.textContent).toBe('Roll');
+    expect(waitingEl.classList.contains('hidden')).toBe(true);
+  });
+
+  test('clicking the button sends the riddling-attempt action', () => {
+    let sent: unknown = null;
+    renderPassButton(viewWith([riddlingAttempt]), action => { sent = action; });
+
+    passBtn.onclick?.();
+
+    expect(sent).toEqual(riddlingAttempt.action);
+  });
+
+  test('riddling-guess renders a name picker that sends the matching guess', () => {
+    let sent: unknown = null;
+    renderPassButton(viewWith(riddlingGuesses), action => { sent = action; });
+
+    expect(passBtn.classList.contains('hidden')).toBe(true);
+    expect(waitingEl.classList.contains('hidden')).toBe(true);
+    const [datalist, input, nameBtn] = tierInPhasePass.children;
+    expect(datalist.children.map(o => o.value)).toEqual(['Cave-drake', 'Smaug']);
+    expect(input.attributes['list']).toBe(datalist.id);
+
+    input.value = 'nobody';
+    nameBtn.onclick?.();
+    expect(sent).toBeNull();
+    expect(input.classList.contains('invalid')).toBe(true);
+
+    input.value = 'smaug';
+    nameBtn.onclick?.();
+    expect(sent).toEqual(riddlingGuesses[1].action);
   });
 });

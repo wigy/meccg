@@ -27,12 +27,11 @@ import type { Agent, AgentContext, AgentDecision } from '../types.js';
 import { createHeuristicAgent } from '../agents/heuristic-agent.js';
 import { isDeterminizableView } from '../search/determinize.js';
 import { forwardActions } from '../ai/regress.js';
-import { loadDeck, listApprovedDecks } from '../decks.js';
-import type { LoadedDeck } from '../decks.js';
+import { cachedDeckLoader, listApprovedDecks } from '../decks.js';
 import { rotationPairs, deckPairForSeed } from '../deck-rotation.js';
 import { createRandomStream } from '../random-stream.js';
 import { parseCliArgs, numberFlag, stringFlag, resolveAgent } from './common.js';
-import { sliceGames, runChildren } from './jobs.js';
+import { sliceGames, runChildren, runJobsEntry, prefixedJson } from './jobs.js';
 import { compareRetest, emptyTotals, addRetest, mergeTotals } from '../target-noise.js';
 import type { RetestTotals } from '../target-noise.js';
 
@@ -55,15 +54,7 @@ const deckPairs = rotationPairs(pool, listApprovedDecks().map(d => d.id));
 function runSerial(): void {
   const cardPool = loadCardPool();
   const totals = specs.map(() => emptyTotals());
-  const deckCache = new Map<string, LoadedDeck>();
-  const deck = (id: string): LoadedDeck => {
-    let loaded = deckCache.get(id);
-    if (!loaded) {
-      loaded = loadDeck(id);
-      deckCache.set(id, loaded);
-    }
-    return loaded;
-  };
+  const deck = cachedDeckLoader();
 
   for (let g = 0; g < games; g++) {
     const seed = baseSeed + firstGame + g;
@@ -144,21 +135,9 @@ async function runParent(): Promise<void> {
   ]));
   const totals = specs.map(() => emptyTotals());
   for (const output of outputs) {
-    const line = output.split('\n').find(l => l.startsWith('TOTALS '));
-    if (!line) continue;
-    (JSON.parse(line.slice('TOTALS '.length)) as RetestTotals[]).forEach((t, s) => mergeTotals(totals[s], t));
+    prefixedJson<RetestTotals[]>(output, 'TOTALS ')?.forEach((t, s) => mergeTotals(totals[s], t));
   }
   report(totals);
 }
 
-if (require.main === module) {
-  if (jobs > 1) {
-    runParent().catch(err => {
-      console.error(err instanceof Error ? err.stack ?? err.message : String(err));
-      process.exitCode = 1;
-    });
-  } else {
-    runSerial();
-    process.exit(0);
-  }
-}
+if (require.main === module) runJobsEntry(jobs, runParent, runSerial);

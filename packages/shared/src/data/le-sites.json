@@ -2390,6 +2390,11 @@
         "type": "grant-action",
         "action": "discard-minors-for-gold-ring",
         "cost": {}
+      },
+      {
+        "type": "bonus-item-unlocked",
+        "unlockedBy": { "constraint": "gold-ring-item-unlocked" },
+        "itemFilter": { "subtype": "gold-ring" }
       }
     ]
   },

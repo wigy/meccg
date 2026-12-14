@@ -19,10 +19,13 @@
  * Engine support:
  *   - Legal actions (legal-actions/movement-hazard.ts): one `play-hazard` per
  *     (untapped agent matching the card's `agentFilter` — none here, so any
- *     untapped agent) x (opponent character not an avatar, or opponent ally),
- *     independent of the active company (mirrors Pilfer Anything Unwatched).
+ *     untapped agent) x (character not an avatar, or ally, of the active
+ *     company). The text names no location, so the rule-10.14 default applies
+ *     (CoE 8.5: "The agent must be at the company's new site for a target in
+ *     a moving company OR at the company's current site for a target in a
+ *     company that isn't moving"), the same as Good Sense Revolts (dm-61).
  *     Gated off against a minion opponent (isMinionOrBalrog).
- *   - Reducer (mh-agents.ts handleAgentTapOpponentInfluence): taps AND
+ *   - Reducer (mh-agents.ts handleAgentGrantedInfluence): taps AND
  *     reveals the agent (declaring an influence attempt reveals it, rule
  *     10.14), discards the event, counts the hazard, and enqueues the
  *     standard `opponent-influence-defend` resolution carrying the rule-10.14
@@ -40,7 +43,8 @@
  * Doubtful and a face-down untapped agent — either Bill Ferny (dm-3, no
  * diplomat skill, home sites Bree / Cameth Brin) or Gergeli (dm-12, diplomat,
  * DI 2, home sites Shrel-Kain / Lake-town / Easterling Camp). The hero
- * opponent (PLAYER_1, Wizard) fields a company whose members vary by test:
+ * opponent (PLAYER_1, Wizard) fields a company — at the agent's site unless a
+ * test checks the location rule — whose members vary by test:
  * Legolas (tw-143... actually tw-168, mind 6, home Thranduil's Halls — no
  * overlap with either agent's home sites) for the baseline cases, or Bard
  * Bowman (tw-124, mind 2, home Lake-town — shares a home site with Gergeli)
@@ -52,7 +56,7 @@
 import { describe, test, expect, beforeEach } from 'vitest';
 import {
   PLAYER_1, PLAYER_2,
-  LEGOLAS, LORIEN, BARD_BOWMAN,
+  LEGOLAS, LORIEN, BARD_BOWMAN, BREE, MINAS_TIRITH,
   buildTestState, resetMint, makeMHState, makeAgent, attachAllyToChar,
   dispatch, viableActions, mint, findCharInstanceId, getCharacter,
   RESOURCE_PLAYER, HAZARD_PLAYER,
@@ -65,10 +69,13 @@ import type {
 } from '../../index.js';
 
 const YOUR_WELCOME = 'dm-104' as CardDefinitionId;
+const GOOD_SENSE_REVOLTS = 'dm-61' as CardDefinitionId; // mode B banks a +4 agent influence boost
 const BILL_FERNY = 'dm-3' as CardDefinitionId;   // agent, no diplomat, home Bree / Cameth Brin
 const GERGELI = 'dm-12' as CardDefinitionId;     // diplomat agent, DI 2, home Shrel-Kain / Lake-town / Easterling Camp
 const BILL_THE_PONY = 'tw-198' as CardDefinitionId; // ally, mind 1, playable at Bree / Bag End
 const MINAS_TIRITH_MINION = 'le-391' as CardDefinitionId;
+const SHREL_KAIN = 'tw-425' as CardDefinitionId; // hero "Shrel-Kain" — Gergeli's first home site
+const MINION_BREE = 'le-356' as CardDefinitionId; // minion "Bree" — Bill Ferny's first home site
 const MINION_LORIEN = 'le-388' as CardDefinitionId;
 
 /** The queued influence attempt, or undefined when none was enqueued. */
@@ -91,6 +98,7 @@ describe('Your Welcome Is Doubtful (dm-104)', () => {
     agent?: CardDefinitionId;
     agentTapped?: boolean;
     agentSite?: CardDefinitionId;      // site placed on the agent's site stack
+    companySite?: CardDefinitionId;    // the opponent company's current site
     characters?: CardDefinitionId[];
     allyOn?: CardDefinitionId;         // character to attach Bill the Pony to
     opponentMinion?: boolean;
@@ -104,7 +112,7 @@ describe('Your Welcome Is Doubtful (dm-104)', () => {
         {
           id: PLAYER_1,
           alignment: opts?.opponentMinion ? Alignment.Ringwraith : Alignment.Wizard,
-          companies: [{ site: LORIEN, characters }],
+          companies: [{ site: opts?.companySite ?? LORIEN, characters }],
           hand: [],
           siteDeck: [],
         },
@@ -163,7 +171,7 @@ describe('Your Welcome Is Doubtful (dm-104)', () => {
   // ─── Playability: "on an untapped agent … against an ally or character" ──
 
   test('offers one play-hazard action per opponent character (non-avatar) and per ally', () => {
-    const state = baseState({ characters: [LEGOLAS], allyOn: LEGOLAS });
+    const state = baseState({ characters: [LEGOLAS], allyOn: LEGOLAS, companySite: BREE });
     const plays = viableActions(state, PLAYER_2, 'play-hazard');
     const legolasId = findCharInstanceId(state, RESOURCE_PLAYER, LEGOLAS);
     const allyId = getCharacter(state, RESOURCE_PLAYER, LEGOLAS).allies[0].instanceId;
@@ -177,7 +185,7 @@ describe('Your Welcome Is Doubtful (dm-104)', () => {
   });
 
   test('NOT playable — no untapped agent to pay the tap cost', () => {
-    const state = baseState({ agentTapped: true });
+    const state = baseState({ agentTapped: true, companySite: BREE });
     expect(viableActions(state, PLAYER_2, 'play-hazard')).toHaveLength(0);
   });
 
@@ -188,14 +196,46 @@ describe('Your Welcome Is Doubtful (dm-104)', () => {
 
   test('any agent may play it — no diplomat restriction on eligibility', () => {
     // Bill Ferny (warrior/scout, no diplomat) is still offered a play.
-    const state = baseState({ agent: BILL_FERNY });
+    const state = baseState({ agent: BILL_FERNY, companySite: BREE });
     expect(viableActions(state, PLAYER_2, 'play-hazard').length).toBeGreaterThan(0);
+  });
+
+  // ─── Rule-10.14 default location: the agent must be at the company's site ─
+
+  test('NOT playable when the agent is not at the company\'s site', () => {
+    // Bill Ferny face-up at Minas Tirith; Legolas' company sits in Lórien.
+    const state = baseState({ agent: BILL_FERNY, agentSite: MINAS_TIRITH_MINION, characters: [LEGOLAS], allyOn: LEGOLAS, companySite: LORIEN });
+    expect(viableActions(state, PLAYER_2, 'play-hazard')).toHaveLength(0);
+  });
+
+  test('playable against a company that is not moving at the agent\'s site', () => {
+    const state = baseState({ agent: BILL_FERNY, agentSite: MINAS_TIRITH_MINION, characters: [LEGOLAS], companySite: MINAS_TIRITH });
+    const legolasId = findCharInstanceId(state, RESOURCE_PLAYER, LEGOLAS);
+    const plays = viableActions(state, PLAYER_2, 'play-hazard');
+    expect(plays.map(p => (p.action as PlayHazardAction).targetCharacterId)).toEqual([legolasId]);
+  });
+
+  test('playable against a moving company whose new site is the agent\'s site', () => {
+    // Company sits in Lórien but is moving to Minas Tirith, where the agent is.
+    const base = baseState({ agent: BILL_FERNY, agentSite: MINAS_TIRITH_MINION, characters: [LEGOLAS], companySite: LORIEN });
+    const state: GameState = { ...base, phaseState: makeMHState({ destinationSiteName: 'Minas Tirith' }) };
+    const legolasId = findCharInstanceId(state, RESOURCE_PLAYER, LEGOLAS);
+    const plays = viableActions(state, PLAYER_2, 'play-hazard');
+    expect(plays.map(p => (p.action as PlayHazardAction).targetCharacterId)).toEqual([legolasId]);
+  });
+
+  test('NOT playable against a company moving away from the agent\'s site', () => {
+    // Company at Minas Tirith with the agent, but moving on to Lórien: the
+    // agent must be at a moving company's new site.
+    const base = baseState({ agent: BILL_FERNY, agentSite: MINAS_TIRITH_MINION, characters: [LEGOLAS], companySite: MINAS_TIRITH });
+    const state: GameState = { ...base, phaseState: makeMHState({ destinationSiteName: 'Lórien' }) };
+    expect(viableActions(state, PLAYER_2, 'play-hazard')).toHaveLength(0);
   });
 
   // ─── "Tap the agent" ──────────────────────────────────────────────────────
 
   test('playing the card taps and reveals the agent and discards the event', () => {
-    const state = baseState();
+    const state = baseState({ companySite: BREE });
     const legolasId = findCharInstanceId(state, RESOURCE_PLAYER, LEGOLAS);
     const after = playAgainst(state, { targetCharacterId: legolasId });
     const agent = after.players[HAZARD_PLAYER].agents[0];
@@ -205,8 +245,36 @@ describe('Your Welcome Is Doubtful (dm-104)', () => {
     expect(after.players[HAZARD_PLAYER].discardPile.some(c => c.definitionId === YOUR_WELCOME)).toBe(true);
   });
 
+  test('revealing a traveled face-down agent returns its earlier stack sites to the site deck (rule 9.04)', () => {
+    // Bill Ferny face-down after moving Bree → Minas Tirith: only the site he
+    // is at stays with him once revealed.
+    const base = baseState({ agentSite: MINAS_TIRITH_MINION, companySite: MINAS_TIRITH });
+    const breeId = mint();
+    const baseAgent = base.players[HAZARD_PLAYER].agents[0];
+    const state: GameState = {
+      ...base,
+      players: [
+        base.players[RESOURCE_PLAYER],
+        {
+          ...base.players[HAZARD_PLAYER],
+          agents: [{
+            ...baseAgent,
+            revealed: false,
+            siteStack: [{ instanceId: breeId, definitionId: MINION_BREE, status: CardStatus.Untapped }, ...baseAgent.siteStack],
+          }],
+        },
+      ] as typeof base.players,
+    };
+    const legolasId = findCharInstanceId(state, RESOURCE_PLAYER, LEGOLAS);
+    const after = playAgainst(state, { targetCharacterId: legolasId });
+    const agent = after.players[HAZARD_PLAYER].agents[0];
+    expect(agent.revealed).toBe(true);
+    expect(agent.siteStack.map(s => s.definitionId)).toEqual([MINAS_TIRITH_MINION]);
+    expect(after.players[HAZARD_PLAYER].siteDeck.some(s => s.instanceId === breeId)).toBe(true);
+  });
+
   test('the influence attempt is not an agent action and counts one hazard', () => {
-    const state = baseState();
+    const state = baseState({ companySite: BREE });
     const legolasId = findCharInstanceId(state, RESOURCE_PLAYER, LEGOLAS);
     const before = state.players[HAZARD_PLAYER].agents[0].remainingActions;
     const after = playAgainst(state, { targetCharacterId: legolasId });
@@ -218,7 +286,7 @@ describe('Your Welcome Is Doubtful (dm-104)', () => {
   // ─── "+6 to influence attempt (+10 if the agent is a diplomat)" ───────────
 
   test('a non-diplomat agent away from home gets +6, target keeps full mind', () => {
-    const state = baseState({ agent: BILL_FERNY, agentSite: MINAS_TIRITH_MINION, characters: [LEGOLAS] });
+    const state = baseState({ agent: BILL_FERNY, agentSite: MINAS_TIRITH_MINION, characters: [LEGOLAS], companySite: MINAS_TIRITH });
     const legolasId = findCharInstanceId(state, RESOURCE_PLAYER, LEGOLAS);
     const attempt = queuedAttempt(playAgainst(state, { targetCharacterId: legolasId }))!;
     expect(attempt).toBeDefined();
@@ -229,7 +297,7 @@ describe('Your Welcome Is Doubtful (dm-104)', () => {
   });
 
   test('a diplomat agent away from home gets +10 instead of +6', () => {
-    const state = baseState({ agent: GERGELI, agentSite: MINAS_TIRITH_MINION, characters: [LEGOLAS] });
+    const state = baseState({ agent: GERGELI, agentSite: MINAS_TIRITH_MINION, characters: [LEGOLAS], companySite: MINAS_TIRITH });
     const legolasId = findCharInstanceId(state, RESOURCE_PLAYER, LEGOLAS);
     const attempt = queuedAttempt(playAgainst(state, { targetCharacterId: legolasId }))!;
     expect(attempt).toBeDefined();
@@ -237,12 +305,42 @@ describe('Your Welcome Is Doubtful (dm-104)', () => {
     expect(attempt.influencerDI).toBe(2);   // Gergeli DI 2, away from home: no +2
   });
 
+  test('a Good Sense Revolts boost banked on the agent stacks with the card bonus and is consumed', () => {
+    // Good Sense Revolts (dm-61) mode B: "modify an influence attempt by an
+    // agent by +4" — any agent influence attempt, including this card's.
+    const base = baseState({ agent: BILL_FERNY, agentSite: MINAS_TIRITH_MINION, characters: [LEGOLAS], companySite: MINAS_TIRITH });
+    const gsrInstanceId = mint();
+    const state: GameState = {
+      ...base,
+      players: [
+        base.players[RESOURCE_PLAYER],
+        {
+          ...base.players[HAZARD_PLAYER],
+          hand: [...base.players[HAZARD_PLAYER].hand, { instanceId: gsrInstanceId, definitionId: GOOD_SENSE_REVOLTS }],
+        },
+      ] as typeof base.players,
+    };
+    const boostPlay = viableActions(state, PLAYER_2, 'play-hazard')
+      .map(p => p.action as PlayHazardAction)
+      .find(a => a.cardInstanceId === gsrInstanceId && !a.targetCharacterId && !a.targetAllyId && !a.targetFactionInstanceId)!;
+    expect(boostPlay).toBeDefined();
+    const boosted = dispatch(state, boostPlay);
+    expect(boosted.activeConstraints.some(c => c.kind.type === 'check-modifier')).toBe(true);
+
+    const legolasId = findCharInstanceId(boosted, RESOURCE_PLAYER, LEGOLAS);
+    const played = playAgainst(boosted, { targetCharacterId: legolasId });
+    const attempt = queuedAttempt(played)!;
+    expect(attempt).toBeDefined();
+    expect(attempt.boostModifier).toBe(10); // +6 card bonus + banked +4
+    expect(played.activeConstraints.some(c => c.kind.type === 'check-modifier')).toBe(false);
+  });
+
   // ─── "An additional +7 … target character has the same home site" ────────
 
   test('a shared home site adds +7 on top of the diplomat bonus, and zeroes the target mind', () => {
     // Gergeli (diplomat, home Shrel-Kain/Lake-town/Easterling Camp, defaults
     // to standing at his first home site) vs Bard Bowman (home Lake-town).
-    const state = baseState({ agent: GERGELI, characters: [BARD_BOWMAN] });
+    const state = baseState({ agent: GERGELI, characters: [BARD_BOWMAN], companySite: SHREL_KAIN });
     const bardId = findCharInstanceId(state, RESOURCE_PLAYER, BARD_BOWMAN);
     const attempt = queuedAttempt(playAgainst(state, { targetCharacterId: bardId }))!;
     expect(attempt).toBeDefined();
@@ -252,7 +350,7 @@ describe('Your Welcome Is Doubtful (dm-104)', () => {
   });
 
   test('the +2 rule-10.14 roll bonus rides alongside the card boost when home sites are shared', () => {
-    const state = baseState({ agent: GERGELI, characters: [BARD_BOWMAN] });
+    const state = baseState({ agent: GERGELI, characters: [BARD_BOWMAN], companySite: SHREL_KAIN });
     const bardId = findCharInstanceId(state, RESOURCE_PLAYER, BARD_BOWMAN);
     const attempt = queuedAttempt(playAgainst({ ...state, cheatRollTotal: 7 }, { targetCharacterId: bardId }))!;
     // Roll 7 (two dice summing to 7 via the cheat roll) + rule-10.14 +2 roll bonus = 9.
@@ -264,7 +362,7 @@ describe('Your Welcome Is Doubtful (dm-104)', () => {
   test('an ally playable at the agent home site adds +7 and zeroes its mind', () => {
     // Bill Ferny (home Bree/Cameth Brin, defaults to Bree) + Bill the Pony
     // (playable at Bree/Bag End).
-    const state = baseState({ agent: BILL_FERNY, characters: [LEGOLAS], allyOn: LEGOLAS });
+    const state = baseState({ agent: BILL_FERNY, characters: [LEGOLAS], allyOn: LEGOLAS, companySite: BREE });
     const allyId = getCharacter(state, RESOURCE_PLAYER, LEGOLAS).allies[0].instanceId;
     const attempt = queuedAttempt(playAgainst(state, { targetAllyId: allyId }))!;
     expect(attempt).toBeDefined();
@@ -277,7 +375,7 @@ describe('Your Welcome Is Doubtful (dm-104)', () => {
   // ─── Resolution: success discards the target ─────────────────────────────
 
   test('a successful attempt discards the target character from the opponent', () => {
-    const state = baseState({ agent: GERGELI, characters: [BARD_BOWMAN] });
+    const state = baseState({ agent: GERGELI, characters: [BARD_BOWMAN], companySite: SHREL_KAIN });
     const bardId = findCharInstanceId(state, RESOURCE_PLAYER, BARD_BOWMAN);
     const played = playAgainst({ ...state, cheatRollTotal: 9 }, { targetCharacterId: bardId });
 
@@ -291,7 +389,7 @@ describe('Your Welcome Is Doubtful (dm-104)', () => {
   });
 
   test('a failed attempt leaves the target in place', () => {
-    const state = baseState({ agent: BILL_FERNY, agentSite: MINAS_TIRITH_MINION, characters: [LEGOLAS] });
+    const state = baseState({ agent: BILL_FERNY, agentSite: MINAS_TIRITH_MINION, characters: [LEGOLAS], companySite: MINAS_TIRITH });
     const legolasId = findCharInstanceId(state, RESOURCE_PLAYER, LEGOLAS);
     const played = playAgainst({ ...state, cheatRollTotal: 2 }, { targetCharacterId: legolasId });
 

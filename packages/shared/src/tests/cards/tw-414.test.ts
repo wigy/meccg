@@ -57,8 +57,12 @@ import {
 import {
   isSiteCard, buildMovementMap, getReachableSites, Phase, SiteType, RegionType,
 } from '../../index.js';
-import type { SiteCard, MovementHazardPhaseState, PlayHazardAction } from '../../index.js';
+import type { SiteCard, MovementHazardPhaseState, PlayHazardAction, CardDefinitionId } from '../../index.js';
 import { addConstraint } from '../../engine/pending.js';
+
+// Huorn (tw-45): {w}, and Ruins & Lairs / Shadow-holds only when the site is in
+// a Mirkwood region (a `when` on its site-type keying entry).
+const HUORN = 'tw-45' as CardDefinitionId;
 
 describe('Mount Doom (tw-414)', () => {
   beforeEach(() => resetMint());
@@ -280,6 +284,64 @@ describe('Mount Doom (tw-414)', () => {
     });
 
     // After the constraint, Tom is NOT viable — no site-type keying means no bypass.
+    const afterConstraint = viableActions(constrained, PLAYER_2, 'play-hazard')
+      .map(ea => ea.action as PlayHazardAction)
+      .filter(a => a.targetCompanyId === targetCompanyId);
+    expect(afterConstraint.length).toBe(0);
+  });
+
+  test('creature keyed to shadow-hold only under a failing `when` does NOT bypass at Mount Doom', () => {
+    // Huorn's shadow-hold keying applies only in Mirkwood regions; Mount Doom
+    // is in Gorgoroth, so Huorn is not keyed to the site and the bypass must
+    // not apply. It stays keyable via the path's wildernesses, which the
+    // no-creature-hazards-on-company constraint still blocks.
+    const base = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.MovementHazard,
+      players: [
+        { id: PLAYER_1, companies: [{ site: LORIEN, characters: [ARAGORN] }], hand: [], siteDeck: [MINAS_TIRITH] },
+        { id: PLAYER_2, companies: [{ site: RIVENDELL, characters: [FARAMIR] }], hand: [HUORN], siteDeck: [MINAS_TIRITH] },
+      ],
+    });
+
+    const destInstId = mint();
+    const company = {
+      ...base.players[RESOURCE_PLAYER].companies[0],
+      destinationSite: { instanceId: destInstId, definitionId: MOUNT_DOOM, status: CardStatus.Untapped },
+    };
+    const players = [
+      { ...base.players[RESOURCE_PLAYER], companies: [company] },
+      base.players[1],
+    ] as typeof base.players;
+
+    const mhState = makeMHState({
+      activeCompanyIndex: 0,
+      resolvedSitePath: [RegionType.Wilderness, RegionType.Border, RegionType.Free, RegionType.Wilderness, RegionType.Shadow, RegionType.Dark],
+      resolvedSitePathNames: ['Gorgoroth', 'Noman-lands', 'Anórien', 'Brown Lands', 'Nurn', 'Gorgoroth'],
+      destinationSiteType: SiteType.ShadowHold,
+      destinationSiteName: 'Mount Doom',
+    });
+
+    const stateWithDest = { ...base, players, phaseState: mhState };
+    const targetCompanyId = companyIdAt(stateWithDest, RESOURCE_PLAYER);
+
+    // Without constraint: Huorn is viable via {w}, but never keyed to the site.
+    const withoutConstraint = viableActions(stateWithDest, PLAYER_2, 'play-hazard')
+      .map(ea => ea.action as PlayHazardAction)
+      .filter(a => a.targetCompanyId === targetCompanyId);
+    expect(withoutConstraint.length).toBeGreaterThan(0);
+    expect(withoutConstraint.some(a => a.keyedBy?.method === 'site-type')).toBe(false);
+
+    const constrained = addConstraint(stateWithDest, {
+      source: mint(),
+      sourceDefinitionId: STEALTH,
+      scope: { kind: 'turn' },
+      target: { kind: 'company', companyId: targetCompanyId },
+      kind: { type: 'no-creature-hazards-on-company' },
+    });
+
+    // After the constraint, Huorn is NOT viable — its shadow-hold keying's
+    // `when` fails outside Mirkwood, so there is no bypass.
     const afterConstraint = viableActions(constrained, PLAYER_2, 'play-hazard')
       .map(ea => ea.action as PlayHazardAction)
       .filter(a => a.targetCompanyId === targetCompanyId);

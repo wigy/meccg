@@ -8,7 +8,7 @@
  * Border-hold) pair — seven at seq 489 — but `findCardAction`'s generic loop
  * silently fired the first one.
  *
- * `findPermanentEventFactionTargetActions` now surfaces every candidate so
+ * `handCardActions().permanentEventFactionTarget` now surfaces every candidate so
  * the hand renderer can show a choice menu, labelled by
  * `factionTargetChoiceLabel`.
  */
@@ -16,7 +16,7 @@
 import './test-dom-bootstrap.js'; // must precede the render-hand import (load-time window access)
 import { describe, test, expect } from 'vitest';
 import type { CardInstanceId, GameAction } from '@meccg/shared';
-import { findPermanentEventFactionTargetActions, factionTargetChoiceLabel } from './render-hand.js';
+import { handCardActions, factionTargetChoiceLabel } from './render-hand.js';
 
 const SIEGE = 'p1-29' as CardInstanceId;
 const ORCS_OF_ANGMAR = 'p1-22' as CardInstanceId;
@@ -43,12 +43,12 @@ const siegeActions: GameAction[] = [
 describe('Long Grievous Siege faction / Border-hold choice', () => {
   test('surfaces every faction × Border-hold option for the played card', () => {
     const other = { type: 'play-permanent-event', player: 'p1', cardInstanceId: 'p1-30', targetFactionInstanceId: ICE_ORCS, besiegedSiteInstanceId: DALE } as GameAction;
-    const found = findPermanentEventFactionTargetActions(SIEGE, [...siegeActions, other]);
+    const found = handCardActions(SIEGE, [...siegeActions, other], {}).permanentEventFactionTarget;
     expect(found).toEqual(siegeActions);
   });
 
   test('labels each option with the faction and the besieged Border-hold', () => {
-    const labels = findPermanentEventFactionTargetActions(SIEGE, siegeActions).map(a => factionTargetChoiceLabel(a, nameOf));
+    const labels = handCardActions(SIEGE, siegeActions, {}).permanentEventFactionTarget.map(a => factionTargetChoiceLabel(a, nameOf));
     expect(labels).toEqual([
       'Orcs of Angmar — besiege Bree',
       'Ice-orcs — besiege Bree',
@@ -57,6 +57,6 @@ describe('Long Grievous Siege faction / Border-hold choice', () => {
   });
 
   test('returns empty when instanceId is null', () => {
-    expect(findPermanentEventFactionTargetActions(null, siegeActions)).toHaveLength(0);
+    expect(handCardActions(null, siegeActions, {}).permanentEventFactionTarget).toHaveLength(0);
   });
 });

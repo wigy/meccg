@@ -58,7 +58,10 @@ export type RolloutEnd = 'horizon' | 'game-over' | 'engine-error' | 'no-actions'
 
 /** Outcome of one playout. */
 export interface RolloutResult {
-  /** Tournament-score differential at the stopping point, searcher-oriented. */
+  /**
+   * Tournament-score differential at the stopping point, searcher-oriented
+   * (blended with a value estimate when the options carry a `leaf`).
+   */
   readonly tsd: number;
   /** Decisions actually stepped. */
   readonly decisions: number;
@@ -114,6 +117,12 @@ export interface RolloutOptions {
    * playouts never pay for view projection on the searcher's behalf.
    */
   readonly policy?: RolloutPolicy;
+  /**
+   * Scores a playout that stops before the game ends, given the TSD it
+   * reached (value truncation, `search/leaf-value`). Default: that TSD.
+   * A decided game keeps its ±{@link WIN_TSD}.
+   */
+  readonly leaf?: (state: GameState, searcher: PlayerId, tsd: number) => number;
 }
 
 /** The seat that owns a player id, or undefined when absent. */
@@ -227,7 +236,10 @@ export function rollout(start: GameState, opts: RolloutOptions): RolloutResult {
   let state = start;
   let decisions = 0;
 
-  const finish = (end: RolloutEnd): RolloutResult => ({ tsd: stateTsd(state, opts.searcher), decisions, end });
+  const finish = (end: RolloutEnd): RolloutResult => {
+    const tsd = stateTsd(state, opts.searcher);
+    return { tsd: opts.leaf ? opts.leaf(state, opts.searcher, tsd) : tsd, decisions, end };
+  };
 
   while (decisions < opts.maxDecisions) {
     if (state.phaseState.phase === Phase.GameOver) {
