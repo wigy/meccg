@@ -142,6 +142,7 @@ The sealed deck is a normal personal deck with the fixed id `<player>-sealed` an
 `DeckList.sealed?: { modeId: string; createdAt: string }` marker.
 
 Starting a new session (after confirmation):
+
 1. delete `sealed.json` and the `<player>-sealed` deck,
 2. if the deleted deck was `currentDeck`, clear `currentDeck`,
 3. write the new session.
