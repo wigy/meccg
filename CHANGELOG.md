@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.268.0 — 2026-12-14
+
+Sealed Deck Mode Drafted
+
+### Documentation
+
+- Implementation plan for a sealed deck mode (specs/2026-12-14-sealed-deck-mode.md)
+- Markdown lint fixes for the sealed deck mode spec (#3710)
+
 ## 0.267.0 — 2026-12-11
 
 Seized by Terror Breaks the Fellowship
