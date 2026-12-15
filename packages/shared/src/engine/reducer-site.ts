@@ -2685,8 +2685,21 @@ export function applyOnGuardRevealAtResource(
   // `fromOnGuard` marks the reveal origin so cancels that "cannot be used
   // against an on-guard card" (The Great Eye as-85) exclude this entry.
   const isPermanent = def && 'eventType' in def && def.eventType === 'permanent';
+  // A revealed site-targeting permanent event (Troll-purse dm-95) is played
+  // on the site it was placed on-guard at — bind it to the company's current
+  // site so its site effects (e.g. `site-item-trap`) find it once in play.
+  const sitePlayTarget = def && findCardEffect(def, 'play-target')?.target === 'site';
+  const targetSiteDefinitionId = isPermanent && sitePlayTarget ? company.currentSite?.definitionId : undefined;
+  if (targetSiteDefinitionId) {
+    logDetail(`Site: revealed "${def?.name ?? revealedCard.definitionId}" binds to site ${targetSiteDefinitionId as string}`);
+  }
   const payload = isPermanent
-    ? { type: 'permanent-event' as const, targetCharacterId: action.targetCharacterId, fromOnGuard: true }
+    ? {
+        type: 'permanent-event' as const,
+        targetCharacterId: action.targetCharacterId,
+        ...(targetSiteDefinitionId ? { targetSiteDefinitionId } : {}),
+        fromOnGuard: true,
+      }
     : { type: 'short-event' as const, fromOnGuard: true };
   const cardInstance: CardInstance = toCardInstance(revealedCard);
 

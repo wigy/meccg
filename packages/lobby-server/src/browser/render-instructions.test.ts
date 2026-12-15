@@ -1508,3 +1508,48 @@ describe('renderPassButton — Riddling Talk (td-148)', () => {
     expect(sent).toEqual(riddlingGuesses[1].action);
   });
 });
+
+/**
+ * Regression test for bug report c92eac4aa4c1c48b (game mxnnwf0n-x3y607, seq
+ * 836): with Monstrosity of Diverse Shape (ba-21) in play, Watcher in the
+ * Water (tw-110) attacked Beretar's company and was discarded. The engine
+ * offered `spawn-replay-creature` to replay it from the discard pile against
+ * the hazard limit, but no control rendered it — the action names a
+ * permanent-event in play and a discard-pile creature, never a hand card — so
+ * the player saw only Pass. A replay button now renders alongside Pass.
+ */
+const MONSTROSITY_INSTANCE = 'p1-46' as CardInstanceId;
+const WATCHER_INSTANCE = 'p1-58' as CardInstanceId;
+
+const spawnReplayEval: EvaluatedAction = {
+  action: {
+    type: 'spawn-replay-creature',
+    player: 'p1',
+    sourceInstanceId: MONSTROSITY_INSTANCE,
+    creatureInstanceId: WATCHER_INSTANCE,
+    targetCompanyId: 'company-p2-0',
+    keyedBy: { method: 'region-type', value: 'wilderness' },
+  },
+  viable: true,
+} as EvaluatedAction;
+
+describe('renderPassButton — spawn-replay-creature (Monstrosity of Diverse Shape)', () => {
+  test('renders a replay button naming the discard-pile creature alongside Pass', () => {
+    appState.lastInstanceLookup = (id: CardInstanceId) =>
+      ({ [WATCHER_INSTANCE]: 'tw-110', [MONSTROSITY_INSTANCE]: 'ba-21' } as Record<string, CardDefinitionId>)[id as string];
+    renderPassButton(viewWith([passEval(), spawnReplayEval]), () => { /* no-op */ });
+
+    expect(passBtn.classList.contains('hidden')).toBe(false);
+    expect(tierInPhasePass.children.map(c => c.textContent))
+      .toEqual(['Replay Watcher in the Water (keyed by region-type: wilderness)']);
+  });
+
+  test('clicking the replay button sends the spawn-replay-creature action', () => {
+    let sent: unknown = null;
+    renderPassButton(viewWith([passEval(), spawnReplayEval]), action => { sent = action; });
+
+    tierInPhasePass.children[0].onclick?.();
+
+    expect(sent).toEqual(spawnReplayEval.action);
+  });
+});

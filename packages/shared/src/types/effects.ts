@@ -3786,6 +3786,14 @@ export interface EnqueueRingPlayOfferAction extends TriggeredActionBase {
   readonly type: 'enqueue-ring-play-offer';
   /** Ring categories to exclude from the offered set. */
   readonly excludeCategories?: readonly string[];
+  /**
+   * Offer every ring category regardless of the gold ring's
+   * `ring-test-table` (Ringlore tw-318: "play any ring to replace it").
+   * When absent, only categories listed in the table are offered
+   * (Secrets of Their Forging le-226: "for which the gold ring could
+   * normally be tested").
+   */
+  readonly anyRing?: boolean;
 }
 
 /**
