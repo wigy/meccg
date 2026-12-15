@@ -8,8 +8,9 @@
 
 import { SEALED_MODES, PRODUCTS, cardImageProxyPath } from '@meccg/shared';
 import type { CardDefinitionId, ProductId, SealedModeId, SealedSessionView } from '@meccg/shared';
-import { cardPool, SEALED_EDITOR_ID, type FullDeck, type ScreenId } from './app-state.js';
+import { appState, cardPool, SEALED_EDITOR_ID, type FullDeck, type ScreenId } from './app-state.js';
 import { apiGet, apiSend } from './api.js';
+import { loadOpenCardRequests, requestCertification } from './card-requests.js';
 import { downloadDeck } from './deck-utils.js';
 import { showAlert, showConfirm, showDialog } from './dialog.js';
 import { escapeHtml } from './html-utils.js';
@@ -47,7 +48,10 @@ export async function openSealedPage(): Promise<void> {
   installListeners();
   changingMode = false;
   root().innerHTML = '<p class="lobby-empty">Loading...</p>';
-  const r = await apiGet<SealedSessionView>('/api/sealed');
+  const [r] = await Promise.all([
+    apiGet<SealedSessionView>('/api/sealed'),
+    loadOpenCardRequests(),
+  ]);
   if (!r.ok && r.error !== 'No sealed session') {
     root().innerHTML = `<p class="lobby-empty">${escapeHtml(r.error ?? 'Failed to load your sealed pool')}</p>`;
     return;
@@ -91,7 +95,9 @@ function renderPicker(): string {
 function cardThumb(id: CardDefinitionId): string {
   const def = cardPool[id];
   const uncertified = 'certified' in def && def.certified ? '' :
-    '<span class="sealed-thumb-warning" title="Not certified yet: this card may not work fully in play">!</span>';
+    '<span class="sealed-thumb-warning" title="Not certified yet: this card may not work fully in play">!</span>' +
+    `<button type="button" class="sealed-certify-btn" data-sealed-certify="${id}"${
+      appState.requestedCertifications.has(id) ? ' disabled>Requested' : '>Request Certification'}</button>`;
   return `<span class="sealed-thumb" tabindex="0" data-card-id="${id}" aria-label="${escapeHtml(def.name)}">
     <img src="${cardImageProxyPath(def) ?? '/images/card-back.jpg'}" alt="${escapeHtml(def.name)}" loading="lazy">${uncertified}
   </span>`;
@@ -239,6 +245,15 @@ async function exclusively(action: () => Promise<void>): Promise<void> {
   }
 }
 
+/** Update the certification buttons of every copy of a card, without redrawing the page. */
+function refreshCertifyButtons(cardId: string): void {
+  const requested = appState.requestedCertifications.has(cardId);
+  for (const button of root().querySelectorAll<HTMLButtonElement>(`[data-sealed-certify="${cardId}"]`)) {
+    button.textContent = requested ? 'Requested' : 'Request Certification';
+    button.disabled = requested;
+  }
+}
+
 // ---- Reveal ----
 
 /**
@@ -323,9 +338,10 @@ function installListeners(): void {
   el.addEventListener('click', event => {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>('button');
     if (!button) return;
-    const { sealedMode, sealedOpen, sealedAction } = button.dataset;
+    const { sealedMode, sealedOpen, sealedAction, sealedCertify } = button.dataset;
     if (sealedMode) void exclusively(() => chooseMode(sealedMode as SealedModeId));
     else if (sealedOpen) void exclusively(() => openOne(Number(sealedOpen)));
+    else if (sealedCertify) void requestCertification(sealedCertify, () => refreshCertifyButtons(sealedCertify));
     else if (sealedAction === 'open-all') void exclusively(openRest);
     else if (sealedAction === 'edit-deck') void exclusively(editDeck);
     else if (sealedAction === 'play-deck') void exclusively(playDeck);

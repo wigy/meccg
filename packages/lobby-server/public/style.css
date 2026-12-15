@@ -8922,6 +8922,32 @@ body.action-pending #actions {
   text-align: center;
 }
 
+.sealed-certify-btn {
+  display: block;
+  width: 100%;
+  margin-top: 0.25rem;
+  padding: 0.15rem 0.2rem;
+  background: transparent;
+  color: #d9822b;
+  border: 1px solid #d9822b;
+  border-radius: 3px;
+  font-size: 0.6rem;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.sealed-certify-btn:hover,
+.sealed-certify-btn:focus-visible {
+  background: rgba(217, 130, 43, 0.15);
+}
+
+.sealed-certify-btn:disabled {
+  color: #4caf50;
+  border-color: transparent;
+  background: transparent;
+  cursor: default;
+}
+
 /* Reveal: the cards of a newly opened pack, turned over one by one. */
 
 .sealed-reveal {
