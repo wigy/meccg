@@ -2945,8 +2945,61 @@
     "eventType": "short",
     "marshallingPoints": 0,
     "marshallingCategory": "misc",
-    "effects": [],
-    "text": "Playable at the end of the organization phase if target company plays a new site card. If the site path has at least one Shadow-land [{s}], the hazard limit for the target company decreases by one (or by two if Gates of Morning is in play) to a minimum of two. Cannot be duplicated on the same company."
+    "effects": [
+      {
+        "type": "play-window",
+        "phase": "organization",
+        "step": "end-of-org"
+      },
+      {
+        "type": "play-target",
+        "target": "company",
+        "filter": {
+          "company.moving": true
+        }
+      },
+      {
+        "type": "on-event",
+        "event": "self-enters-play",
+        "when": {
+          "$not": {
+            "inPlay": "Gates of Morning"
+          }
+        },
+        "apply": {
+          "type": "add-constraint",
+          "constraint": "hazard-limit-modifier",
+          "scope": "turn",
+          "ifPathHasRegionType": "shadow",
+          "value": -1,
+          "floor": 2
+        },
+        "target": "target-company"
+      },
+      {
+        "type": "on-event",
+        "event": "self-enters-play",
+        "when": {
+          "inPlay": "Gates of Morning"
+        },
+        "apply": {
+          "type": "add-constraint",
+          "constraint": "hazard-limit-modifier",
+          "scope": "turn",
+          "ifPathHasRegionType": "shadow",
+          "value": -2,
+          "floor": 2
+        },
+        "target": "target-company"
+      },
+      {
+        "type": "duplication-limit",
+        "scope": "company",
+        "max": 1
+      }
+    ],
+    "text": "Playable at the end of the organization phase if target company plays a new site card. If the site path has at least one Shadow-land [{s}], the hazard limit for the target company decreases by one (or by two if Gates of Morning is in play) to a minimum of two. Cannot be duplicated on the same company.",
+    "certified": "2026-12-16"
   },
   {
     "cardType": "hero-resource-event",

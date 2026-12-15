@@ -2396,6 +2396,9 @@ export interface ActiveConstraint {
          * - {@link perRegionType}: Fair Sailing (tw-232), the "Fair Travels
          *   in X" and "Lost in X" families (tw-51/le-118): {@link value} is
          *   applied once per region of that type in the resolved site path.
+         * - {@link whenPathHasRegionType}: Fair Travels in Shadow-lands
+         *   (tw-236): {@link value} is applied once if the resolved site path
+         *   has at least one region of that type.
          * - {@link whenDestinationRegionIn}: Anduin River (tw-191) and the
          *   "mountain-crossing" family's no-tap mode: {@link value} is
          *   applied once, only when the destination site's region is listed.
@@ -2414,6 +2417,8 @@ export interface ActiveConstraint {
         readonly floor?: number;
         /** Apply {@link value} once per region of this type in the company's resolved site path. */
         readonly perRegionType?: import('./common.js').RegionType;
+        /** Apply {@link value} once if the company's resolved site path has at least one region of this type (Fair Travels in Shadow-lands tw-236). */
+        readonly whenPathHasRegionType?: import('./common.js').RegionType;
         /** Apply {@link value} only when the company's destination site lies in one of these named regions. */
         readonly whenDestinationRegionIn?: readonly string[];
       }

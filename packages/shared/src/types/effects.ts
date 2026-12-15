@@ -3217,6 +3217,13 @@ export interface AddConstraintAction extends TriggeredActionBase {
    */
   readonly regionType?: RegionType;
   /**
+   * For a `hazard-limit-modifier` constraint (Fair Travels in Shadow-lands
+   * tw-236 / Dark-domains tw-234): apply {@link value} once — not per region
+   * — if the target company's resolved site path has at least one region of
+   * this type.
+   */
+  readonly ifPathHasRegionType?: RegionType;
+  /**
    * For a `hazard-limit-modifier` constraint: the floor the hazard limit is
    * never reduced below ("to a minimum of two"). Also the floor for a
    * `stage-points-modifier` constraint (Poison of his Voice wh-48: "-6

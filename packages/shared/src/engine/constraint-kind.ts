@@ -372,13 +372,16 @@ export function buildConstraintKind(
       // the site path) or `regionNames` (Anduin River tw-191's no-tap mode:
       // once, if the destination site's region is listed). Consumed by
       // `snapshotHazardLimit`/`effectiveHazardLimit`.
-      const { value, floor, regionType, regionNames } = apply;
+      // `ifPathHasRegionType` (Fair Travels in Shadow-lands tw-236) applies
+      // once if the site path has at least one region of that type.
+      const { value, floor, regionType, ifPathHasRegionType, regionNames } = apply;
       if (typeof value !== 'number') return null;
       return {
         type: 'hazard-limit-modifier',
         value,
         ...(typeof floor === 'number' ? { floor } : {}),
         ...(regionType ? { perRegionType: regionType } : {}),
+        ...(ifPathHasRegionType ? { whenPathHasRegionType: ifPathHasRegionType } : {}),
         ...(regionNames && regionNames.length > 0 ? { whenDestinationRegionIn: regionNames } : {}),
       };
     }
