@@ -1792,11 +1792,21 @@ export function renderInPlayCardImage(
     }
   }
 
+  // A hazard host (Troll-purse dm-95 and other take-prisoner permanents)
+  // holding prisoners: the captured characters leave their company but stay in
+  // play (CoE 8.35), so without a caption they would simply vanish from the
+  // board and look dead. Name them beneath the host card.
+  const prisonerNames = prisonerNamesOfHost(card.instanceId, view, cardPool);
+  const prisonerBadge = prisonerNames.length > 0 ? `Prisoner: ${prisonerNames.join(', ')}` : undefined;
+  if (prisonerBadge) img.dataset.prisonerNames = prisonerNames.join(', ');
+
   if (card.attachedToSite && options?.showSiteBadge !== false) {
     const siteName = cardPool[card.attachedToSite as string]?.name;
     if (siteName) {
       img.dataset.attachedSiteName = siteName;
-      return wrapWithBadge(img, siteName);
+      const wrapper = wrapWithBadge(img, siteName);
+      if (prisonerBadge) appendBadge(wrapper, prisonerBadge);
+      return wrapper;
     }
   }
 
@@ -1806,10 +1816,46 @@ export function renderInPlayCardImage(
   const factionName = attachedFactionName(card.attachedTo, cardPool);
   if (factionName) {
     img.dataset.attachedFactionName = factionName;
-    return wrapWithBadge(img, factionName);
+    const wrapper = wrapWithBadge(img, factionName);
+    if (prisonerBadge) appendBadge(wrapper, prisonerBadge);
+    return wrapper;
   }
 
+  if (prisonerBadge) return wrapWithBadge(img, prisonerBadge);
   return img;
+}
+
+/**
+ * Names of the characters held prisoner by the hazard host card
+ * `hostInstanceId`, read from the `character-is-prisoner` active constraints
+ * (which point back at their host). Prisoners stay in their owner's
+ * `characters` map, so either player's view of it resolves the name.
+ */
+export function prisonerNamesOfHost(
+  hostInstanceId: CardInstanceId,
+  view: PlayerView,
+  cardPool: Readonly<Record<string, CardDefinition>>,
+): string[] {
+  const names: string[] = [];
+  for (const c of view.activeConstraints ?? []) {
+    if (c.kind.type !== 'character-is-prisoner' || c.kind.hostInstanceId !== hostInstanceId) continue;
+    if (c.target.kind !== 'character') continue;
+    const id = c.target.characterId;
+    const ch = view.self.characters?.[id] ?? view.opponent.characters?.[id];
+    const defId = ch?.definitionId ?? getCachedInstanceLookup()(c.target.characterId);
+    const name = defId ? cardPool[defId as string]?.name : undefined;
+    if (name) names.push(name);
+  }
+  return names;
+}
+
+/** Append an extra caption badge to a wrapper built by {@link wrapWithBadge}. */
+function appendBadge(wrapper: HTMLElement, text: string): void {
+  const badge = document.createElement('div');
+  badge.className = 'company-card-site-badge';
+  badge.textContent = text;
+  badge.title = text;
+  wrapper.appendChild(badge);
 }
 
 /** Wrap an in-play card image with a caption badge beneath it. */
