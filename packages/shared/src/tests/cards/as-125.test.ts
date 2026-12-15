@@ -20,13 +20,14 @@ import { describe, test, expect, beforeEach } from 'vitest';
 import {
   Alignment,
   buildTestState, buildMinionSitePhaseState, resetMint, makeMHState,
-  reduce, findHandCardId,
+  reduce, findHandCardId, findCharInstanceId,
+  createGame, pool, runActions, draftInstId,
   PLAYER_1, PLAYER_2, RESOURCE_PLAYER,
   Phase,
 } from '../test-helpers.js';
 import { MovementType } from '../../types/common.js';
-import { computeLegalActions } from '../../index.js';
-import type { CardDefinitionId, MovementHazardPhaseState } from '../../index.js';
+import { computeLegalActions, SetupStep } from '../../index.js';
+import type { CardDefinitionId, GameConfig, MovementHazardPhaseState } from '../../index.js';
 
 const EARTH_PLUMB = 'as-125' as CardDefinitionId;
 const ORC_CAPTAIN = 'le-31' as CardDefinitionId; // minion, orc
@@ -99,6 +100,29 @@ describe('Goblin Earth-plumb (as-125)', () => {
   });
 
   // ─── Rule 2: +1 to rolls required to move to adjacent Under-deeps sites ───
+
+  test('as a starting item, it is offered only for the Orc', () => {
+    const config: GameConfig = {
+      players: [
+        { id: PLAYER_1, name: 'Alice', alignment: Alignment.Ringwraith, draftPool: [ORC_CAPTAIN, LUITPRAND, EARTH_PLUMB], playDeck: [], siteDeck: [], sideboard: [] },
+        { id: PLAYER_2, name: 'Bob', alignment: Alignment.Ringwraith, draftPool: [OLD_TROLL], playDeck: [], siteDeck: [], sideboard: [] },
+      ],
+      seed: 42,
+    };
+    let state = createGame(config, pool);
+    state = runActions(state, [
+      { type: 'draft-pick', player: PLAYER_1, characterInstanceId: draftInstId(state, 0, ORC_CAPTAIN) },
+      { type: 'draft-pick', player: PLAYER_2, characterInstanceId: draftInstId(state, 1, OLD_TROLL) },
+      { type: 'draft-pick', player: PLAYER_1, characterInstanceId: draftInstId(state, 0, LUITPRAND) },
+      { type: 'draft-stop', player: PLAYER_1 },
+    ]);
+    expect(state.phaseState).toMatchObject({ setupStep: { step: SetupStep.ItemDraft } });
+
+    const offered = computeLegalActions(state, PLAYER_1)
+      .filter(a => a.viable && a.action.type === 'assign-starting-item')
+      .map(a => (a.action as { characterInstanceId: string }).characterInstanceId);
+    expect(offered).toEqual([findCharInstanceId(state, RESOURCE_PLAYER, ORC_CAPTAIN)]);
+  });
 
   test('bearing the Goblin Earth-plumb reduces the required Under-deeps roll by 1 (8 → 7)', () => {
     const base = buildTestState({

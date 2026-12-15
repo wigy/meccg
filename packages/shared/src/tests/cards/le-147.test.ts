@@ -141,6 +141,9 @@ describe('Waiting Shadow (le-147)', () => {
     expectCharStatus(s, RESOURCE_PLAYER, CALENDAL, CardStatus.Untapped);
     expect(s.pendingResolutions).toHaveLength(0);
     expect(s.players[HAZARD_PLAYER].discardPile.map(c => c.instanceId)).toContain(wsId);
+    // The chain goes on after the choice, or neither player could act again.
+    expect(s.chain).toBeNull();
+    expect(computeLegalActions(s, PLAYER_1).concat(computeLegalActions(s, PLAYER_2)).some(e => e.viable)).toBe(true);
   });
 
   test('the reducer rejects tapping a non-Orc/Troll/Man character without Doors of Night', () => {

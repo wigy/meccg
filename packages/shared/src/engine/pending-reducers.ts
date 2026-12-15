@@ -4385,7 +4385,9 @@ export function applyEventMaintenanceResolution(
  *
  * The resource player selects one untapped character in the company to tap
  * via a `tap-character-by-effect` action, or passes if no untapped characters
- * are available. Used by *Stench of Mordor* (le-141).
+ * are available. Used by *Stench of Mordor* (le-141) and *Waiting Shadow*
+ * (le-147). The latter is a short event whose chain entry is still open, waiting
+ * for this choice: it is marked resolved so that the chain can go on.
  */
 export function applyTapOneCharacterResolution(
   state: GameState,
@@ -4393,9 +4395,12 @@ export function applyTapOneCharacterResolution(
   top: PendingResolution,
 ): ReducerResult | null {
   // pass: no untapped characters available (or player skips)
+  const isSource = (e: ChainEntry) => e.payload.type === 'short-event' && e.card?.instanceId === top.source;
   const g = guardResolutionOrPass(state, rawAction, top, 'tap-character-by-effect', 'tap-one-character',
     'tap-one-character: pass (no untapped character tapped)');
-  if (!g.ok) return g.result;
+  if (!g.ok) {
+    return g.result && !g.result.error ? resolveChainEntryAndContinue(g.result.state, isSource, []) : g.result;
+  }
   const { action, kind } = g;
 
   const { characterInstanceId } = action;
@@ -4426,7 +4431,7 @@ export function applyTapOneCharacterResolution(
     },
   }));
 
-  return { state: dequeueResolution(newState, top.id) };
+  return resolveChainEntryAndContinue(dequeueResolution(newState, top.id), isSource, []);
 }
 
 /**
