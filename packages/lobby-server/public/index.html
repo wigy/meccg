@@ -101,6 +101,7 @@
     <span class="lobby-nav-divider"></span>
     <button id="nav-lobby" class="lobby-nav-item lobby-nav-item--active">Lobby</button>
     <button id="nav-decks" class="lobby-nav-item">Decks</button>
+    <button id="nav-sealed" class="lobby-nav-item">Sealed</button>
     <button id="nav-mail" class="lobby-nav-item">Mail <span id="nav-mail-badge" class="lobby-nav-badge"></span></button>
     <button id="nav-scoreboard" class="lobby-nav-item">Scores</button>
     <button id="nav-my-games" class="lobby-nav-item">My Games</button>
@@ -293,6 +294,18 @@
       <div id="scoreboard-page-list" class="scoreboard-page-list">
         <p class="lobby-empty">Loading...</p>
       </div>
+    </div>
+  </div>
+
+  <!-- Sealed screen (lobby mode) -->
+  <div id="sealed-screen" class="hidden">
+    <div class="lobby-stage">
+      <header class="lobby-stage-header">
+        <h1 class="lobby-stage-title">The Sealed Hoard</h1>
+        <p class="lobby-stage-subtitle">Break the seals and make do with what you find.</p>
+      </header>
+      <div id="sealed-content"></div>
+      <div id="sealed-preview" class="deck-editor-preview"></div>
     </div>
   </div>
 

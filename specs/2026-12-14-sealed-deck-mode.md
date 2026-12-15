@@ -206,16 +206,24 @@ opened card, checks the deck by a *sealed profile*. The deck must declare
 `game-server` deck-legality announcement and the lobby join check both receive the pool
 for sealed decks, so a hand-edited JSON cannot smuggle cards in.
 
-### 5. Opening screen (browser, new `browser/sealed-page.ts`)
+### 5. Opening screen (implemented, `browser/sealed-page.ts`)
 
-- Grid of closed packs (pack art per product; starter shown larger).
-- Click → `POST /api/sealed/open/:i` → cards fly out face-down, flip one by one
-  (rare last, with a highlight); click to skip.
-- Opened product becomes a collapsible panel listing its cards (image hover preview via
-  the existing preview component; rarity badge C/U/R/F).
-- "Open all" opens remaining products without animation.
-- Bottom bar: pool summary by type, "Build deck" enabled when all products are open.
-- Reloading the page restores state from `GET /api/sealed`.
+- "Sealed" in the lobby navigation opens the page. Without a pool it shows the mode picker,
+  each mode with its packs; the mode can be changed until the first pack is opened.
+- Grid of closed packs, drawn in CSS in the colours of their set; starters are larger.
+- Click → `POST /api/sealed/open/:i` → the cards lie face down and flip one by one, rares
+  last and highlighted. A click or Escape shows all of them, the next one closes the reveal.
+  With reduced motion preferred they are shown at once.
+- An opened product becomes a collapsible panel with its cards grouped as rares, uncommons,
+  commons and fixed pack, which replaces a rarity badge per card. Hovering or focusing a card
+  shows the existing preview. Uncertified cards carry a warning badge.
+- "Open all" opens the remaining products without animation.
+- Above the panels: time left and the number of characters, resources, hazards, sites, regions
+  and cards of the other side.
+- Reloading the page restores the state from `GET /api/sealed`.
+- An expired pool stays readable below the mode picker; replacing it asks for confirmation.
+- Left for phase 5, as there is no deck before it: the "Build deck" button, enabled when all
+  products are open, and the offer to download the deck before an expired pool is replaced.
 
 ### 6. Deck editor sealed mode
 
@@ -353,8 +361,8 @@ still be picked. Accepted for the first version. Quality is judged by win rate i
 | 1 | Shared model | **Done**: products, modes, print sheets, fixed packs, `openProduct`; tests for sheet sizes, fixed packs vs. `F#` codes, contents, determinism and distribution. |
 | 2 | Sealed validation | **Done**: sealed profile in `validateDeck`, `sealed` game length (18 MP); tests for pool overflow, free sites, minimums, shortage exception and real pools of every mode. |
 | 3 | Lobby storage + API | **Done**: `sealed.json`, endpoints, 7-day lifetime, guards on `/api/my-decks`; tests for the lifetime, secrecy of unopened products, and protection of the sealed deck. |
-| 4 | Opening screen | Mode picker with time left, wipe confirmation, pack opening UI with animation + "open all". |
-| 5 | Deck editor sealed mode | Pool-restricted browser, owned counts, sealed save path. |
+| 4 | Opening screen | **Done**: mode picker, time left, wipe confirmation, pack opening with animation and "open all"; tests for grouping, pool summary, time left and reveal order. |
+| 5 | Deck editor sealed mode | Pool-restricted browser, owned counts, sealed save path, "Build deck" button, download offer before an expired pool is replaced. |
 | 6 | Play integration | Sealed-vs-sealed enforcement in lobby and game server, opened cards passed from lobby to game server for the legality check, expiry check at game start, sealed badge, game-record format tag. |
 | 6b | Sealed scoreboard | Per-format rating store, `format` filter in scoreboard aggregation + API, Constructed/Sealed tab; tests that sealed games never touch constructed Elo. |
 | 6c | Card popularity | Human deck lists in the game record, statistics script + `card-popularity.json`; tests for one-vote-per-player, exclusions, reprint merging, smoothing. |
