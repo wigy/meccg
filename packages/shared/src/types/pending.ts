@@ -2020,6 +2020,13 @@ export interface ActiveConstraint {
         readonly strikes: number;
         /** Prowess bonus applied to matching creature attacks. */
         readonly prowess: number;
+        /**
+         * When set, only attacks by hazard creatures *played* against the
+         * company receive the boost (the attack context's
+         * `hazardCreature` flag) — automatic-attacks, agent attacks and
+         * card-triggered attacks are untouched. Horses (tw-260).
+         */
+        readonly hazardCreaturesOnly?: boolean;
       }
     | {
         /**

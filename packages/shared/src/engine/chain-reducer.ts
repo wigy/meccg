@@ -4324,7 +4324,7 @@ function initiateCreatureCombat(state: GameState, entry: ChainEntry): GameState 
         attackKeying: attackKeying.length > 0 ? attackKeying : undefined,
       }
     : undefined;
-  const attackBoostCtx = { companyId: company.id, creatureInstanceId: entry.card!.instanceId };
+  const attackBoostCtx = { companyId: company.id, creatureInstanceId: entry.card!.instanceId, hazardCreature: true };
   const prowessBonus = entry.payload.type === 'creature' ? (entry.payload.prowessBonus ?? 0) : 0;
   const strikesBonus = entry.payload.type === 'creature' ? (entry.payload.strikesBonus ?? 0) : 0;
   const bodyBonus = entry.payload.type === 'creature' ? (entry.payload.bodyBonus ?? 0) : 0;

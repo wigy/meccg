@@ -2474,7 +2474,7 @@ function handleSitePlaySiteAutoAttack(
 
   const inPlayNames = buildInPlayNames(state);
   const creatureRace = creatureDef.race;
-  const sitePlayedBoostCtx = { companyId: company.id, creatureInstanceId: creatureCard.instanceId };
+  const sitePlayedBoostCtx = { companyId: company.id, creatureInstanceId: creatureCard.instanceId, hazardCreature: true };
   const effectiveProwess = resolveAttackProwess(state, creatureDef.prowess, inPlayNames, creatureRace, false, undefined, sitePlayedBoostCtx);
   const effectiveStrikes = resolveAttackStrikes(state, creatureDef.strikes, inPlayNames, creatureRace, false, sitePlayedBoostCtx);
   const effectiveSiteDynBody = resolveAttackBody(state, creatureDef.body, inPlayNames, creatureRace, sitePlayedBoostCtx);

@@ -1114,6 +1114,13 @@ export interface CreatureAttackBoostContext {
    * reduction for this combat. Mirrors `CombatState.spellsIneffective`.
    */
   readonly suppressSpellSources?: boolean;
+  /**
+   * True when the attack comes from a hazard creature *played* against the
+   * company (from hand via the chain, on-guard at the site, or played by a
+   * hazard such as Long Dark Reach). Gates `creature-attack-boost`
+   * constraints carrying `hazardCreaturesOnly` (Horses tw-260).
+   */
+  readonly hazardCreature?: boolean;
 }
 
 /**
@@ -1147,6 +1154,7 @@ function collectCreatureAttackBoostEffects(
       continue;
     }
     if (ctx.creatureInstanceId && constraint.source === ctx.creatureInstanceId) continue;
+    if (constraint.kind.hazardCreaturesOnly && !ctx.hazardCreature) continue;
     // An absent `race` on the CONSTRAINT (Wizard's Flame tw-361) matches
     // every attack. A race-restricted boost, however, never matches an
     // attack with no printed type (creatureRace undefined, e.g. the FEAR!
