@@ -668,7 +668,32 @@
     "prowessModifier": 0,
     "bodyModifier": 0,
     "playableAt": [],
-    "effects": [],
+    "keywords": ["palantir"],
+    "effects": [
+      { "type": "item-play-site", "sites": ["Barad-dûr"] },
+      {
+        "type": "item-play-roll",
+        "threshold": 9,
+        "comparison": "gt",
+        "perCompanySkill": { "skill": "scout", "value": 1 },
+        "onPass": { "type": "discard-named-in-play", "cardName": "Bane of the Ithil-stone" },
+        "onFail": {
+          "type": "sequence",
+          "apps": [
+            { "type": "move", "select": "target", "from": "in-play", "to": "out-of-play" },
+            { "type": "eliminate-character" }
+          ]
+        }
+      },
+      {
+        "type": "on-event",
+        "event": "untap-phase-end",
+        "apply": { "type": "force-check", "check": "corruption" },
+        "target": "bearer"
+      },
+      { "type": "hand-size-modifier", "value": -2, "playerWithCardInPlay": "The Lidless Eye" }
+    ],
+    "certified": "2026-12-15",
     "text": "Unique. Palantír. Playable at Barad-dûr. When a character taps to play Ithil-stone, make a roll. If the result plus the number of scouts in his company is greater than 9, The Ithil-stone is successfully played. Otherwise, the bearer is eliminated and The Ithil-stone is placed in your out-of-play pile. Bearer makes a corruption check at the end of each of his untap phases. Bane of the Ithil-stone is discarded and cannot be played. If The Lidless Eye is in play, its player’s hand size decreases by two."
   },
   {

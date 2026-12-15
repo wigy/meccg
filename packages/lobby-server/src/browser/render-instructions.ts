@@ -185,6 +185,24 @@ const RECYCLE_HAND_DISCARD_CHOICE = oneButtonPer(['recycle-hand-discard'], 'recy
   () => 'Enduring Tales: move the discarded card to the top of your play deck instead of the discard pile');
 
 /**
+ * Monstrosity of Diverse Shape (ba-21): once per turn the hazard player may
+ * replay a Wolf or Animal creature that already attacked the company from
+ * their discard pile (`spawn-replay-creature`). The source is a permanent-event
+ * in play and the creature sits in the discard pile, so no hand card or board
+ * click carried the action and only Pass rendered. One button per creature ×
+ * keying method now sits alongside Pass. Bug report c92eac4aa4c1c48b (game
+ * mxnnwf0n-x3y607, seq 836): Watcher in the Water could not be replayed.
+ */
+const SPAWN_REPLAY_CREATURE_CHOICE = oneButtonPer(['spawn-replay-creature'], 'spawn-replay-creature-btn',
+  action => {
+    const creature = instanceName(action.creatureInstanceId);
+    return action.keyedBy
+      ? `Replay ${creature} (keyed by ${action.keyedBy.method}: ${action.keyedBy.value})`
+      : `Replay ${creature}`;
+  },
+  action => `${instanceName(action.sourceInstanceId)}: play this creature again from your discard pile (counts against the hazard limit)`);
+
+/**
  * Mandatory choices with no safe default, tried in order while no pass-like
  * action is viable: the first one with a viable action is rendered and the
  * pass button and waiting indicator are hidden. Each is absent from the
@@ -499,6 +517,7 @@ export function renderPassButton(view: PlayerView, onAction: (action: GameAction
   renderChoice(PEEK_DECK_CHOICE, view, onAction, inPhaseTier);
   renderChoice(RETURN_TO_HAND_CHOICE, view, onAction, inPhaseTier);
   renderChoice(RECYCLE_HAND_DISCARD_CHOICE, view, onAction, inPhaseTier);
+  renderChoice(SPAWN_REPLAY_CREATURE_CHOICE, view, onAction, inPhaseTier);
 
   renderTapTakeItemButtons(view, onAction, inPhaseTier);
 

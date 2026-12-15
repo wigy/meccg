@@ -60,7 +60,7 @@ import {
   executeDeferredSiteAction,
   handleSitePlayHeroResource,
 } from './reducer-site.js';
-import { autoResolve, initiateChain } from './chain-reducer.js';
+import { autoResolve, initiateChain, discardNamedCardsInPlay } from './chain-reducer.js';
 import { recomputeDerived } from './recompute-derived.js';
 import { releaseFollowersSeparatedByCompanySplit } from './follower-dispersal.js';
 import { availableDI } from './legal-actions/organization.js';
@@ -1378,6 +1378,12 @@ function applyDiceCheckBranch(
     const charInPlay = state.players[ownerIndex].characters[ctx.targetCharacterId];
     const allowItemTransfer = branch.allowItemTransfer === true;
     return { state: returnCharacterToHand(state, ownerIndex, ctx.targetCharacterId, charInPlay, allowItemTransfer, ctx.source) };
+  }
+  if (branch.type === 'discard-named-in-play') {
+    // The Ithil-stone (as-69): a successful play roll discards every in-play
+    // Bane of the Ithil-stone, wherever it sits.
+    logDetail(`dice-check discard-named-in-play "${branch.cardName}"`);
+    return { state: discardNamedCardsInPlay(state, branch.cardName) };
   }
   if (branch.type === 'store-character-cards') {
     // Fealty Under Trial (as-28): store every item / storable event the

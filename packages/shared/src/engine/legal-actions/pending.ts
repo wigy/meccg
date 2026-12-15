@@ -58,6 +58,8 @@ import { findDiscardSubstitutes, substituteCovers } from '../discard-substitute.
 import { asViable as viable, viableAction, passAction } from './evaluated.js';
 import { influenceOverflowAmount, influenceOverflowStep } from '../influence-overflow.js';
 import { grantedAction } from './granted-action-emit.js';
+import { getActiveAutoAttacks } from '../manifestations.js';
+import { normalizeCreatureRace } from '../effects/resolver.js';
 import { sitePlayTargetContext, buildInPlayNames } from '../recompute-derived.js';
 import { revealAgentActions, findCreatureKeyingMatches, creatureKeyingWhenContext } from './movement-hazard.js';
 import type { RevealAgentAction } from '../../types/actions-movement-hazard.js';
@@ -338,6 +340,20 @@ export function onGuardWindowActions(
         // mirrors the site-entry reveal window's equivalent check
         // (`revealOnGuardAttacksActions`).
         const currentSiteDef = company.currentSite ? defById(state, company.currentSite.definitionId) : undefined;
+        // site-item-trap (Troll-purse dm-95): "Playable on a site with an Orc
+        // or Troll automatic-attack" — the same keying applies to a reveal.
+        const itemTrap = findCardEffect(def, 'site-item-trap');
+        if (itemTrap?.requiresOrcOrTrollAutoAttack) {
+          const hasOrcTrollAA = !!currentSiteDef && isSiteCard(currentSiteDef)
+            && getActiveAutoAttacks(state, currentSiteDef, company.currentSite?.instanceId).some(aa => {
+              const race = normalizeCreatureRace(aa.creatureType);
+              return race === Race.Orc || race === Race.Troll;
+            });
+          if (!hasOrcTrollAA) {
+            logDetail(`On-guard window: "${def.name}" requires an Orc or Troll automatic-attack at the company's site — not revealable`);
+            continue;
+          }
+        }
         if (!currentSiteDef || !isSiteCard(currentSiteDef) || !playTarget.filter
           || matchesContext(playTarget.filter, sitePlayTargetContext(state, currentSiteDef))) {
           actions.push(viableAction({

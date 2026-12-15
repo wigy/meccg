@@ -120,12 +120,14 @@ export function continueOrDisposeCardTriggeredAttack(
     const atkPlayer = state.players[1 - defIdx];
     const inPlayNames = buildInPlayNames(state);
     const creatureRace = normalizeCreatureRace(next.creatureType);
+    // Card-triggered attacks are not site automatic-attacks — exclude
+    // `all-automatic-attacks` modifiers (Redoubled Force dm-83).
     const effectiveProwess = resolveAttackProwess(
-      state, next.prowess, inPlayNames, creatureRace, true, undefined,
+      state, next.prowess, inPlayNames, creatureRace, false, undefined,
       { companyId: combat.companyId },
     );
     const effectiveStrikes = resolveAttackStrikes(
-      state, next.strikes, inPlayNames, creatureRace, true, { companyId: combat.companyId },
+      state, next.strikes, inPlayNames, creatureRace, false, { companyId: combat.companyId },
     );
     logDetail(
       `${label}: "${cardLabel}" triggering next attack — ${next.creatureType} ` +

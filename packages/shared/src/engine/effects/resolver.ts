@@ -2003,8 +2003,37 @@ export function resolveHandSize(state: GameState, playerIndex: number): number {
 
       // Sum hand-size-modifier values
       for (const { effect } of collected) {
-        if (effect.type === 'hand-size-modifier') {
+        // A `playerWithCardInPlay` modifier targets another player (see the
+        // board-wide pass below), never its bearer's controller.
+        if (effect.type === 'hand-size-modifier' && effect.playerWithCardInPlay === undefined) {
           total += typeof effect.value === 'number' ? effect.value : 0;
+        }
+      }
+    }
+  }
+
+  // Items carrying a `hand-size-modifier` with `playerWithCardInPlay` (The
+  // Ithil-stone as-69: "If The Lidless Eye is in play, its player's hand size
+  // decreases by two") — scanned on every character of both players; applies
+  // to this player when they have the named card in their own `cardsInPlay`.
+  const ownInPlayNames = new Set(
+    player.cardsInPlay
+      .filter(c => c.setAsideHost === undefined)
+      .map(c => resolveDef(state, c.instanceId)?.name)
+      .filter((n): n is string => n !== undefined),
+  );
+  if (ownInPlayNames.size > 0) {
+    for (const holder of state.players) {
+      for (const char of Object.values(holder.characters)) {
+        for (const item of char.items) {
+          const itemDef = state.cardPool[item.definitionId];
+          for (const effect of getCardEffects(itemDef)) {
+            if (effect.type !== 'hand-size-modifier' || effect.playerWithCardInPlay === undefined) continue;
+            if (!ownInPlayNames.has(effect.playerWithCardInPlay)) continue;
+            const delta = typeof effect.value === 'number' ? effect.value : 0;
+            logDetail(`Hand-size: ${delta >= 0 ? '+' : ''}${delta} from ${itemDef?.name ?? '?'} (${effect.playerWithCardInPlay} in play)`);
+            total += delta;
+          }
         }
       }
     }

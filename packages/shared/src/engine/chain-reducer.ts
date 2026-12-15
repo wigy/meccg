@@ -2358,9 +2358,11 @@ function resolveDiscardStoredPermanentEvent(
  * pushed onto exactly one discard pile.
  *
  * Backs the `discard-named-in-play` self-enters-play apply of The Lidless Eye
- * (le-203) / Sauron (ba-43): "Discards ... Bade to Rule."
+ * (le-203) / Sauron (ba-43): "Discards ... Bade to Rule.", and the same verb
+ * as a dice-check branch (The Ithil-stone as-69's successful play roll
+ * discards Bane of the Ithil-stone).
  */
-function discardNamedCardsInPlay(state: GameState, cardName: string): GameState {
+export function discardNamedCardsInPlay(state: GameState, cardName: string): GameState {
   const players: [PlayerState, PlayerState] = [state.players[0], state.players[1]];
   const nameMatches = (definitionId: CardDefinitionId): boolean =>
     defById(state, definitionId)?.name === cardName;
@@ -3467,12 +3469,15 @@ function resolvePermanentEvent(
         }
 
         const creatureRace = normalizeCreatureRace(firstAttack.creatureType);
+        // A card-triggered attack ("the company faces an Orc attack") is not a
+        // site automatic-attack, so `all-automatic-attacks` modifiers such as
+        // Redoubled Force (dm-83) must not reach it — only `all-attacks` ones.
         const effectiveProwess = resolveAttackProwess(
-          newState, firstAttack.prowess, inPlayNames, creatureRace, true, undefined,
+          newState, firstAttack.prowess, inPlayNames, creatureRace, false, undefined,
           { companyId },
         );
         const effectiveStrikes = resolveAttackStrikes(
-          newState, firstAttack.strikes, inPlayNames, creatureRace, true, { companyId },
+          newState, firstAttack.strikes, inPlayNames, creatureRace, false, { companyId },
         );
         logDetail(
           `"${def?.name ?? '?'}" entered play — triggering ${firstAttack.creatureType} auto-attack ` +
