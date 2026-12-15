@@ -173,7 +173,9 @@ meet the constructed rules and cannot be used in sealed games.
 
 ### 4. Sealed validation (`deck-validation.ts`)
 
-`validateDeck(deck, { sealedPool })` adds a *sealed profile*:
+Implemented: `validateDeck(deck, cardPool, { sealedPool })`, where `sealedPool` lists every
+opened card, checks the deck by a *sealed profile*. The deck must declare
+`gameLength: 'sealed'`, and a deck declaring it is illegal without its pool.
 
 - **Pool constraint**: every non-site card's quantity ≤ its quantity in the pool
   (starting pool + play deck + sideboard combined).
@@ -183,13 +185,17 @@ meet the constructed rules and cannot be used in sealed games.
   ≥ 10 creatures** (constructed: 30/30/12). Creature counting and the
   resources-equal-hazards rule are unchanged.
 - **Shortage exception** (Council of Lórien policy): if the pool holds fewer than 25
-  playable resources or hazards, the player uses all of them plus 25 of the other kind.
-  The same "use all you have" applies to a pool with fewer than 10 creatures.
-- **Sideboard**: all unused pool cards, no maximum.
-- The numbers live in a config table in the mode file so they can be tuned without code.
+  playable resources or hazards, the player uses all of them plus exactly 25 of the other
+  kind. The same "use all you have" applies to a pool with fewer than 10 creatures. Cards
+  left in the sideboard still count as available, so a shortage cannot be made up.
+- **Sideboard**: any unused pool cards, no maximum. The normal copy limits (1 of a unique
+  card, 3 of others) still apply to the whole deck, so surplus copies stay out.
+- The numbers are in `PLAY_DECK_MINIMUMS` (`constants.ts`), next to the constructed ones.
 - Everything else (uniqueness of the avatar, alignment legality, agent mind limit,
   starting company rules) is unchanged.
-- Opened cards of the wrong alignment (hero resources in a minion pool from DM/AS) are
+- As in constructed play, items of the other side are legal resources (minion items in a
+  hero deck and vice versa).
+- Other opened cards of the wrong alignment (hero resources in a minion pool from DM/AS) are
   simply unusable — they stay visible in the pool, greyed out with a tooltip.
 
 `game-server` deck-legality announcement and the lobby join check both receive the pool
@@ -223,8 +229,8 @@ for sealed decks, so a hand-edited JSON cannot smuggle cards in.
 
 ### 7. Playing
 
-- **Game length**: sealed games are one-deck games with a lower threshold. Add a `sealed`
-  entry to `GameLength` and `GAME_LENGTH_RULES` (`packages/shared/src/constants.ts`):
+- **Game length** (implemented): sealed games are one-deck games with a lower threshold, the
+  `sealed` entry of `GameLength` and `GAME_LENGTH_RULES` (`packages/shared/src/constants.ts`):
   `{ mpThreshold: 18, callExhaustions: 0, autoEndExhaustions: 1 }`. This is the existing
   `starter` rule with 18 MP instead of 20. Sealed decks are saved with
   `gameLength: 'sealed'`.
@@ -235,9 +241,7 @@ for sealed decks, so a hand-edited JSON cannot smuggle cards in.
   again when it is accepted, since either player may have changed deck in between, and
   explains a refusal. The game server refuses a mixed pair as well.
 - **Length reconciliation**: both decks in a sealed game declare `sealed`, so
-  `reconcileGameLength` (`game-session.ts`) only has to return it unchanged. It must be
-  handled explicitly, because the function ranks lengths in a fixed list that does not
-  know the new value.
+  `reconcileGameLength` (`game-session.ts`) returns it unchanged (implemented).
 - **vs AI**: always against the AI's current sealed deck (section 8). When the player's
   current deck is sealed there is no AI deck picker, and the server rejects any
   other `deckId`. Conversely, the AI's sealed deck is not offered to constructed decks. If
@@ -342,11 +346,11 @@ still be picked. Accepted for the first version. Quality is judged by win rate i
 |---|-------|-------------|
 | 0 | Research | Compositions and rarity codes: **done**, see section 1. All cards exist in our data and carry their rarity. |
 | 1 | Shared model | **Done**: products, modes, print sheets, fixed packs, `openProduct`; tests for sheet sizes, fixed packs vs. `F#` codes, contents, determinism and distribution. |
-| 2 | Sealed validation | Sealed profile in `validateDeck`; tests for pool overflow, free sites, 25/25/10 minimums, shortage exception, wrong-alignment cards. |
+| 2 | Sealed validation | **Done**: sealed profile in `validateDeck`, `sealed` game length (18 MP); tests for pool overflow, free sites, minimums, shortage exception and real pools of every mode. |
 | 3 | Lobby storage + API | `sealed.json`, endpoints, wipe semantics, guards on `/api/my-decks`; tests incl. "new session wipes old deck and clears currentDeck", "no new session within 7 days once a pack is opened", "mode can be changed before the first pack is opened", "expired session is read-only and unplayable" and "unopened contents never returned". |
 | 4 | Opening screen | Mode picker with time left, wipe confirmation, pack opening UI with animation + "open all". |
 | 5 | Deck editor sealed mode | Pool-restricted browser, owned counts, sealed save path. |
-| 6 | Play integration | `sealed` game length (18 MP), sealed-vs-sealed enforcement in lobby and game server, sealed badge, game-record format tag. |
+| 6 | Play integration | Sealed-vs-sealed enforcement in lobby and game server, sealed badge, game-record format tag. |
 | 6b | Sealed scoreboard | Per-format rating store, `format` filter in scoreboard aggregation + API, Constructed/Sealed tab; tests that sealed games never touch constructed Elo. |
 | 6c | Card popularity | Human deck lists in the game record, statistics script + `card-popularity.json`; tests for one-vote-per-player, exclusions, reprint merging, smoothing. |
 | 6d | AI weekly sealed deck | `buildSealedDeck`, Friday 00:00 UTC job with startup catch-up, sealed-vs-AI always uses it, editor "Auto-build"; tests over many seeds in every mode that the deck is legal; win-rate check in sim. |

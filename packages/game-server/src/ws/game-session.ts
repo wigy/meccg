@@ -979,9 +979,11 @@ export class GameSession {
    * taking the longer/more permissive of the two (Starter < Short < Long <
    * Campaign) — this way neither player is forced into a shorter game than
    * the deck they built for. Missing declarations default to `'short'`,
-   * matching the engine's own default.
+   * matching the engine's own default. A sealed deck is built for the one-deck
+   * sealed game only, so its length is never replaced by a longer one.
    */
   private reconcileGameLength(length1: GameLength | undefined, length2: GameLength | undefined): GameLength {
+    if (length1 === 'sealed' || length2 === 'sealed') return 'sealed';
     const order: readonly GameLength[] = ['starter', 'short', 'long', 'campaign'];
     const rank1 = order.indexOf(length1 ?? 'short');
     const rank2 = order.indexOf(length2 ?? 'short');

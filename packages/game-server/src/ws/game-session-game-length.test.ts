@@ -121,4 +121,12 @@ describe('GameSession reconciles declared deck game lengths at game creation', (
 
     expect(readAutosaveGameLength()).toBe('campaign');
   });
+
+  test('two sealed decks play a Sealed game', () => {
+    const session = new GameSession({ playerNames: ['Alice', 'Bob'] });
+    joinAs(session, 'Alice', 'sealed');
+    joinAs(session, 'Bob', 'sealed');
+
+    expect(readAutosaveGameLength()).toBe('sealed');
+  });
 });

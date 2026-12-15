@@ -36,8 +36,12 @@ export interface Deck {
  * Game length, determined by mutual agreement or the tournament organizer
  * (CoE rule 1.1). Governs the maximum sideboard size (rule 1.6.1): 30 cards
  * for Starter or Short, 35 for Long, 40 for Campaign.
+ *
+ * `sealed` is the one-deck game of sealed play. It is not a longer or shorter
+ * choice of the same format: it goes with a deck built from opened packs, which
+ * has its own deck-building minimums and no sideboard limit.
  */
-export type GameLength = 'starter' | 'short' | 'long' | 'campaign';
+export type GameLength = 'starter' | 'short' | 'long' | 'campaign' | 'sealed';
 
 /**
  * A single card entry in a deck list, referencing a card by display name
