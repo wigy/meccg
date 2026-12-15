@@ -6,13 +6,13 @@
 
 | Total Rules | Implemented | Remaining | Progress |
 |:-----------:|:-----------:|:---------:|:--------:|
-| 354 | 307 | 47 | 86.7% |
+| 355 | 308 | 47 | 86.8% |
 
 ## Section Breakdown
 
 | # | Section | Rules | Done | % |
 |:-:|:--------|:-----:|:----:|:-:|
-| 00 | [Engine](00-engine/) | 19 | 19 | 100.0% |
+| 00 | [Engine](00-engine/) | 20 | 20 | 100.0% |
 | 01 | [Deck Construction & Setup](01-deck-construction/) | 63 | 62 | 98.4% |
 | 02 | [Untap Phase](02-untap-phase/) | 13 | 13 | 100.0% |
 | 03 | [Organization Phase](03-organization-phase/) | 49 | 46 | 93.9% |
@@ -35,6 +35,7 @@
 | — | Engine | [Active Constraints](00-engine/active-constraints.test.ts) | ☑ |
 | — | Engine | [Bearer Cannot Untap Source Gone](00-engine/bearer-cannot-untap-source-gone.test.ts) | ☑ |
 | — | Engine | [Card Image Urls](00-engine/card-image-urls.test.ts) | ☑ |
+| — | Engine | [Card Rarity](00-engine/card-rarity.test.ts) | ☑ |
 | — | Engine | [Cleanup Empty Company Destination Site](00-engine/cleanup-empty-company-destination-site.test.ts) | ☑ |
 | — | Engine | [Cleanup Empty Company Stale Constraints](00-engine/cleanup-empty-company-stale-constraints.test.ts) | ☑ |
 | — | Engine | [Combat Zero Strike Fizzle](00-engine/combat-zero-strike-fizzle.test.ts) | ☑ |

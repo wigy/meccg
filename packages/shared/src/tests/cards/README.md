@@ -6,18 +6,18 @@
 
 | Total Cards | Certified | Remaining | Progress |
 |:-----------:|:---------:|:---------:|:--------:|
-| 1450 | 1450 | 0 | 100.0% |
+| 1454 | 1454 | 0 | 100.0% |
 
 ## Category Breakdown
 
 | Category | Cards | Done | % |
 |:---------|:-----:|:----:|:-:|
-| AS | 135 | 135 | 100.0% |
+| AS | 136 | 136 | 100.0% |
 | BA | 101 | 101 | 100.0% |
 | DM | 164 | 164 | 100.0% |
 | LE | 355 | 355 | 100.0% |
 | TD | 158 | 158 | 100.0% |
-| TW | 432 | 432 | 100.0% |
+| TW | 435 | 435 | 100.0% |
 | WH | 105 | 105 | 100.0% |
 
 ## Detailed Test Matrix
@@ -81,6 +81,7 @@
 | as-66 | Wain-easterlings | — | 8 | ☑ |
 | as-67 | Woses of the Eryn Vorn | — | 6 | ☑ |
 | as-68 | Bow of the Galadhrim | — | 5 | ☑ |
+| as-69 | The Ithil-stone | — | 18 | ☑ |
 | as-70 | Jewel of Beleriand | — | 12 | ☑ |
 | as-71 | The Balrog | — | 2 | ☑ |
 | as-72 | Black Horse | — | 15 | ☑ |
@@ -1153,6 +1154,8 @@
 | tw-215 | Dwarven Ring of Drúin’s Tribe | — | 16 | ☑ |
 | tw-216 | Dwarven Ring of Durin’s Tribe | — | 15 | ☑ |
 | tw-217 | Dwarven Ring of Dwálin’s Tribe | — | 16 | ☑ |
+| tw-218 | Dwarven Ring of Thélor’s Tribe | — | 8 | ☑ |
+| tw-219 | Dwarven Ring of Thrár’s Tribe | — | 9 | ☑ |
 | tw-220 | Eagle-mounts | — | 9 | ☑ |
 | tw-221 | Earth of Galadriel’s Orchard | — | 11 | ☑ |
 | tw-222 | Easterlings | — | 2 | ☑ |
@@ -1242,6 +1245,7 @@
 | tw-315 | Rescue Prisoners | — | 17 | ☑ |
 | tw-316 | Return of the King | — | 9 | ☑ |
 | tw-317 | Riders of Rohan | — | 4 | ☑ |
+| tw-318 | Ringlore | — | 13 | ☑ |
 | tw-319 | Risky Blow | — | 8 | ☑ |
 | tw-320 | Roäc the Raven | — | 8 | ☑ |
 | tw-321 | Sacrifice of Form | — | 21 | ☑ |

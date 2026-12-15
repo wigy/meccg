@@ -1,5 +1,43 @@
 # Changelog
 
+## 0.269.0 — 2026-12-15
+
+Sealed Deck Mode Opens Its Packs
+
+### Lobby & Sealed Play
+
+- New sealed deck mode: sealed products, print sheets and pack opening, with every card now carrying its print rarity (#3722)
+- Sealed page for choosing a mode and opening packs; sealed sessions and opened products are stored in the lobby (#3722)
+- Sealed decks are built in the deck editor, validated against the opened cards, and receive all sites of their starter's side (#3722)
+- Sealed decks play only against other sealed decks, with their own ratings and scoreboard (#3722)
+- The AI gets a new sealed deck every Friday, and the deck editor gains an Auto-build option (#3722)
+- Card popularity statistics count how often humans play each card, skipping malformed decks (#3722)
+
+### Game Engine
+
+- Waiting Shadow no longer freezes the game, and starting items are no longer placed on the wrong characters (#3722)
+- A character taken prisoner now discards its allies, and Noble Hound is discarded with its controlling character's capture (#3716)
+- Card-triggered attacks no longer receive automatic-attack modifiers (#3714)
+- Troll-purse can be revealed on-guard when an item is played (#3713)
+- Black Vapour is playable from hand to counter an attack cancel (#3712)
+- Lure of Expedience triggers when a scout gains an item via Lucky Search (#3711)
+
+### Cards
+
+- Certified as-69 The Ithil-stone (#3721), tw-218 Dwarven Ring of Thélor's Tribe (#3719), tw-219 Dwarven Ring of Thrár's Tribe (#3720), tw-318 Ringlore (#3718) and tw-325 Secret Passage (#3717)
+
+### Web Client
+
+- Prisoners held by hazard host cards are shown in the browser UI (#3723)
+- Replay button for Monstrosity of Diverse Shape's spawn-replay-creature effect (#3715)
+- The undo countdown shows plain card names (#3722)
+- Removed the Map button, which did the same as clicking the map (#3722)
+
+### Documentation
+
+- Sealed deck mode spec settled (real pack contents, sealed rules, 7-day pools, the AI's weekly deck) and player guide section on sealed play (#3722)
+- README project status, rules and card test coverage refreshed
+
 ## 0.268.0 — 2026-12-14
 
 Sealed Deck Mode Drafted
