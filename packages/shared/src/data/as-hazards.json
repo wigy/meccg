@@ -4,6 +4,7 @@
     "id": "as-24",
     "name": "Alone and Unadvised",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/AloneandUnadvised.jpg",
+    "rarity": "C3",
     "unique": false,
     "eventType": "permanent",
     "keywords": [
@@ -96,6 +97,7 @@
     "id": "as-39",
     "name": "Summons from Long Sleep",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/SummonsfromLongSleep.jpg",
+    "rarity": "C2",
     "unique": false,
     "eventType": "permanent",
     "effects": [
@@ -111,6 +113,7 @@
     "id": "as-30",
     "name": "Full of Froth and Rage",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/FullofFrothandRage.jpg",
+    "rarity": "C2",
     "text": "All Spider and Animal attacks receive +2 prowess. Discard if a Spider or Animal attack is defeated. Cannot be duplicated.",
     "unique": false,
     "eventType": "permanent",
@@ -160,6 +163,7 @@
     "id": "as-34",
     "name": "Power Built by Waiting",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/PowerBuiltbyWaiting.jpg",
+    "rarity": "C3",
     "text": "Tap during a company’s movement/hazard phase to increase the hazard limit against that company by one. This card does not untap during your untap phase. You may use two against a company’s hazard limit to untap this card.",
     "unique": false,
     "eventType": "permanent",
@@ -181,6 +185,7 @@
     "id": "as-23",
     "name": "A Lie in Your Eyes",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/ALieinYourEyes.jpg",
+    "rarity": "R2",
     "unique": false,
     "eventType": "short",
     "effects": [
@@ -208,6 +213,7 @@
     "id": "as-25",
     "name": "Come at Need",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/ComeatNeed.jpg",
+    "rarity": "C2",
     "unique": false,
     "eventType": "permanent",
     "effects": [],
@@ -218,6 +224,7 @@
     "id": "as-26",
     "name": "Early Harvest",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/EarlyHarvest.jpg",
+    "rarity": "C2",
     "unique": false,
     "eventType": "short",
     "effects": [],
@@ -228,6 +235,7 @@
     "id": "as-27",
     "name": "Enchanted Stream",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/EnchantedStream.jpg",
+    "rarity": "C3",
     "unique": false,
     "eventType": "permanent",
     "effects": [
@@ -260,6 +268,7 @@
     "id": "as-28",
     "name": "Fealty Under Trial",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/FealtyUnderTrial.jpg",
+    "rarity": "C2",
     "unique": false,
     "eventType": "short",
     "effects": [
@@ -283,6 +292,7 @@
     "id": "as-29",
     "name": "FEAR! FIRE! FOES!",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/FEARFIREFOES.jpg",
+    "rarity": "C3",
     "unique": false,
     "eventType": "short",
     "effects": [
@@ -312,6 +322,7 @@
     "id": "as-31",
     "name": "Near to Hear a Whisper",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/NeartoHearaWhisper.jpg",
+    "rarity": "R2",
     "unique": false,
     "eventType": "permanent",
     "effects": [
@@ -346,6 +357,7 @@
     "id": "as-32",
     "name": "One Foe to Breed a War",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/OneFoetoBreedaWar.jpg",
+    "rarity": "R2",
     "unique": false,
     "eventType": "permanent",
     "effects": [],
@@ -356,6 +368,7 @@
     "id": "as-33",
     "name": "Pilfer Anything Unwatched",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/PilferAnythingUnwatched.jpg",
+    "rarity": "U1",
     "unique": false,
     "eventType": "short",
     "effects": [
@@ -369,6 +382,7 @@
     "id": "as-35",
     "name": "Returned Beyond All Hope",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/ReturnedBeyondAllHope.jpg",
+    "rarity": "C2",
     "unique": false,
     "eventType": "short",
     "effects": [
@@ -438,6 +452,7 @@
     "id": "as-36",
     "name": "Ride Against the Enemy",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/RideAgainsttheEnemy.jpg",
+    "rarity": "C3",
     "unique": false,
     "eventType": "short",
     "effects": [],
@@ -448,6 +463,7 @@
     "id": "as-37",
     "name": "Short Legs Are Slow",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/ShortLegsAreSlow.jpg",
+    "rarity": "U3",
     "unique": false,
     "eventType": "permanent",
     "effects": [],
@@ -458,6 +474,7 @@
     "id": "as-38",
     "name": "Slip Treacherously",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/SlipTreacherously.jpg",
+    "rarity": "C3",
     "unique": false,
     "eventType": "short",
     "effects": [],
@@ -468,6 +485,7 @@
     "id": "as-40",
     "name": "Trouble on All Borders",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/TroubleonAllBorders.jpg",
+    "rarity": "C2",
     "unique": false,
     "eventType": "permanent",
     "effects": [
@@ -496,6 +514,7 @@
     "id": "as-41",
     "name": "Turning Hope to Despair",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/TurningHopetoDespair.jpg",
+    "rarity": "C3",
     "unique": false,
     "eventType": "short",
     "effects": [
@@ -519,6 +538,7 @@
     "id": "as-42",
     "name": "Unhappy Blows",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/UnhappyBlows.jpg",
+    "rarity": "R2",
     "unique": false,
     "eventType": "short",
     "effects": [
@@ -554,6 +574,7 @@
     "id": "as-43",
     "name": "Will Shaken",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/WillShaken.jpg",
+    "rarity": "R2",
     "unique": false,
     "eventType": "permanent",
     "effects": [],

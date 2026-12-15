@@ -41,6 +41,16 @@ vi.mock('../games/launcher.js', () => ({
 vi.mock('../games/models.js', () => ({ resolveModelFile: () => undefined }));
 vi.mock('../auth/jwt.js', () => ({ signGameToken: () => 'signed-token' }));
 vi.mock('../players/store.js', () => ({ getDisplayName: (n: string) => n, getCredits: () => 0 }));
+// Nobody in these tests plays a sealed deck; see `sealed/play.test.ts`.
+vi.mock('../sealed/play.js', () => ({
+  AI_SEALED_DECK: 'sealed',
+  aiGameProblem: () => null,
+  aiSealedSeat: () => null,
+  hasSealedDeckSelected: () => false,
+  isAiSealedDeckId: () => false,
+  pairPlayers: () => ({ ok: true }),
+  sealedPoolsOf: () => undefined,
+}));
 vi.mock('../mail/store.js', () => ({
   countUnread: () => 0,
   mailNotification: () => ({ type: 'mail-notification', unreadCount: 0, unreadAnnouncements: 0 }),

@@ -13,7 +13,7 @@
  */
 
 import { WebSocketServer } from 'ws';
-import { GameSession } from './game-session.js';
+import { GameSession, type GameSessionOptions } from './game-session.js';
 
 const args = process.argv.filter(a => !a.startsWith('--'));
 const PLAYER1_NAME = args[2];
@@ -26,6 +26,9 @@ if (!PLAYER1_NAME || !PLAYER2_NAME) {
 
 const PORT = parseInt(process.env.PORT ?? '3000', 10);
 const DEV = process.argv.includes('--dev') || process.env.DEV === '1';
+// Set by the lobby for a sealed game: the cards each player opened.
+const SEALED_POOLS = process.env.SEALED_POOLS
+  ? JSON.parse(process.env.SEALED_POOLS) as GameSessionOptions['sealedPools'] : undefined;
 const TUTORIAL = process.argv.includes('--tutorial');
 
 const wss = new WebSocketServer({ port: PORT });
@@ -33,6 +36,7 @@ const session = new GameSession({
   dev: DEV,
   tutorial: TUTORIAL,
   playerNames: [PLAYER1_NAME, PLAYER2_NAME],
+  ...(SEALED_POOLS ? { sealedPools: SEALED_POOLS } : {}),
   onIdle: () => {
     console.log('No human players connected — shutting down.');
     shutdown();

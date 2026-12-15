@@ -46,6 +46,16 @@ vi.mock('../players/store.js', () => ({
     deckId === 'bobs-custom-deck' ? null : { id: deckId, name: deckId, approved: true },
   listCatalogDecks: () => APPROVED_CATALOG_DECKS,
 }));
+// Nobody in these tests plays a sealed deck; see `sealed/play.test.ts`.
+vi.mock('../sealed/play.js', () => ({
+  AI_SEALED_DECK: 'sealed',
+  aiGameProblem: () => null,
+  aiSealedSeat: () => null,
+  hasSealedDeckSelected: () => false,
+  isAiSealedDeckId: () => false,
+  pairPlayers: () => ({ ok: true }),
+  sealedPoolsOf: () => undefined,
+}));
 vi.mock('../mail/store.js', () => ({
   countUnread: () => 0,
   mailNotification: () => ({ type: 'mail-notification', unreadCount: 0, unreadAnnouncements: 0 }),

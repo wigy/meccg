@@ -2,7 +2,7 @@
  * @module games/ratings
  *
  * Read side of the Elo ratings the game-server writes to
- * `~/.meccg/players/<name>/rating.json` (see `rating-store.ts` in
+ * `~/.meccg/players/<name>/rating.json`, or `rating-sealed.json` for sealed games (see `rating-store.ts` in
  * `@meccg/game-server`; the directory convention is shared via `PLAYERS_DIR`,
  * the same way `GAME_RECORDS_DIR` is). The lobby never writes these files —
  * `bin/ratings rebuild` is the only thing that touches them out of band.
@@ -17,6 +17,13 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { PLAYERS_DIR } from '../config.js';
 import { readJson } from '../json-store.js';
+import type { GameFormat } from '@meccg/shared';
+
+/** Mirrors `RATING_FILES` in the game-server's `rating-store.ts`. */
+const RATING_FILES: Readonly<Record<GameFormat, string>> = {
+  constructed: 'rating.json',
+  sealed: 'rating-sealed.json',
+};
 
 /** One rated game as stored in a player's rating history. */
 export interface StoredRatingHistoryEntry {
@@ -48,13 +55,13 @@ export interface PlayerRatingSummary {
 }
 
 /**
- * Every rating on disk, keyed by lowercase player name — the same key
+ * Every rating of one format on disk, keyed by lowercase player name — the same key
  * `aggregateScoreboard` and `playerGames` use. Unreadable or malformed files
  * are skipped: a corrupt rating must not take the scoreboard down.
  */
-export function loadRatings(): Map<string, PlayerRatingSummary> {
+export function loadRatings(format: GameFormat): Map<string, PlayerRatingSummary> {
   const ratings = new Map<string, PlayerRatingSummary>();
-  for (const stored of readRatingFiles()) {
+  for (const stored of readRatingFiles(format)) {
     if (!stored.name || typeof stored.rating !== 'number') continue;
     ratings.set(stored.name.toLowerCase(), {
       rating: stored.rating,
@@ -68,12 +75,12 @@ export function loadRatings(): Map<string, PlayerRatingSummary> {
 
 /**
  * One player's rating history keyed by game id, for annotating the games on
- * the player detail page. Empty when the player has no rating file yet.
+ * the player detail page. Games of both formats are included. Empty when the player has no rating file yet.
  */
 export function loadRatingHistory(playerName: string): Map<string, StoredRatingHistoryEntry> {
   const key = playerName.toLowerCase();
   const byGame = new Map<string, StoredRatingHistoryEntry>();
-  for (const stored of readRatingFiles()) {
+  for (const stored of [...readRatingFiles('constructed'), ...readRatingFiles('sealed')]) {
     if (stored.name?.toLowerCase() !== key) continue;
     for (const entry of stored.history ?? []) {
       if (entry.gameId) byGame.set(entry.gameId, entry);
@@ -83,10 +90,10 @@ export function loadRatingHistory(playerName: string): Map<string, StoredRatingH
 }
 
 /**
- * Read every `rating.json` under the players directory, skipping accounts
+ * Read every rating file of one format under the players directory, skipping accounts
  * with no rating file or a malformed one.
  */
-function readRatingFiles(): StoredRating[] {
+function readRatingFiles(format: GameFormat): StoredRating[] {
   let dirs: string[];
   try {
     dirs = fs.readdirSync(PLAYERS_DIR);
@@ -94,6 +101,6 @@ function readRatingFiles(): StoredRating[] {
     return [];
   }
   return dirs
-    .map(dir => readJson<StoredRating>(path.join(PLAYERS_DIR, dir, 'rating.json')))
+    .map(dir => readJson<StoredRating>(path.join(PLAYERS_DIR, dir, RATING_FILES[format])))
     .filter((stored): stored is StoredRating => stored !== null);
 }

@@ -58,7 +58,11 @@ class FakeSocket extends EventEmitter {
   readonly OPEN = 1;
   readyState = 1;
 
-  send(): void { /* frames are irrelevant to these tests */ }
+  readonly sent: { type: string; message?: string }[] = [];
+
+  send(raw: string): void { this.sent.push(JSON.parse(raw) as { type: string }); }
+
+  errors(): string[] { return this.sent.filter(m => m.type === 'error').map(m => m.message ?? ''); }
 
   join(name: string, gameLength: GameLength | undefined): void {
     this.emit('message', Buffer.from(JSON.stringify({
@@ -120,5 +124,34 @@ describe('GameSession reconciles declared deck game lengths at game creation', (
     joinAs(session, 'Bob', 'long');
 
     expect(readAutosaveGameLength()).toBe('campaign');
+  });
+
+  describe('sealed games', () => {
+    const OPENED = [BALIN, GANDALF, THRAIN];
+    const pools = (alice = OPENED) => ({ sealedPools: { Alice: alice, Bob: OPENED } });
+
+    test('two sealed decks of opened cards play a Sealed game', () => {
+      const session = new GameSession({ playerNames: ['Alice', 'Bob'], ...pools() });
+      joinAs(session, 'Alice', 'sealed');
+      joinAs(session, 'Bob', 'sealed');
+
+      expect(readAutosaveGameLength()).toBe('sealed');
+    });
+
+    test.each([
+      ['a constructed deck in a sealed game', pools(), 'short', 'sealed', 'Alice does not have a sealed deck'],
+      ['a sealed deck in a constructed game', {}, 'sealed', 'short', 'Alice has a sealed deck'],
+      ['two sealed decks whose opened cards are unknown', {}, 'sealed', 'sealed', 'Alice has a sealed deck'],
+      // The structured deck list is empty, so this is caught in the dealt cards.
+      ['a card that was not opened', pools([BALIN, THRAIN]), 'sealed', 'sealed', 'only 0 opened'],
+    ] as const)('refuses %s', (_, options, alice, bob, message) => {
+      const session = new GameSession({ playerNames: ['Alice', 'Bob'], ...options });
+      const sockets = [joinAs(session, 'Alice', alice), joinAs(session, 'Bob', bob)];
+
+      for (const ws of sockets) {
+        expect(ws.errors().join()).toContain(message);
+        expect(ws.sent.some(m => m.type === 'assigned')).toBe(false);
+      }
+    });
   });
 });

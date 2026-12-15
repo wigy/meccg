@@ -12,7 +12,7 @@ import { setupStepContext } from '../../state-utils.js';
 import { isCharacterCard, isItemCard } from '../../types/cards.js';
 import { SetupStep } from '../../types/state-phases.js';
 import { hasPlayFlag } from '../../effects/play-flags.js';
-import { matchesCharacterPlayTarget } from '../../stage-resource-characters.js';
+import { hasCharacterPlayTargetEffect, matchesCharacterPlayTarget } from '../../stage-resource-characters.js';
 import { logDetail } from './log.js';
 import { defById, countStartingMinorItems, hasAgentSummonsEffect, isAgentCharacter, hasUnassignedMandatoryStageResource, findDuplicationLimitEffect, getCardEffects } from '../reducer-utils.js';
 import { viableAction, passAction } from './evaluated.js';
@@ -114,12 +114,21 @@ export function itemDraftActions(state: GameState, playerId: PlayerId): Evaluate
       continue;
     }
 
+    // "Playable only on an Orc or Troll" (Goblin Earth-plumb as-125) holds for
+    // starting items too.
+    const allowedCharIds = hasCharacterPlayTargetEffect(itemDef)
+      ? allCharIds.filter(charId => {
+        const charDef = defById(state, player.characters[charId]?.definitionId);
+        return isCharacterCard(charDef) && matchesCharacterPlayTarget(charDef, itemDef);
+      })
+      : allCharIds;
+
     // "Cannot be duplicated on a given character" (Blazon of the Eye le-302):
     // a character already carrying a copy may not receive another one, even
     // during the starting item draft.
     const charDupLimit = findDuplicationLimitEffect(itemDef, 'character');
     const eligibleCharIds = charDupLimit
-      ? allCharIds.filter(charId => {
+      ? allowedCharIds.filter(charId => {
         const copiesOnChar = (player.characters[charId]?.items ?? []).filter(i => i.definitionId === defId).length;
         if (copiesOnChar >= charDupLimit.max) {
           logDetail(`${itemName}: cannot be duplicated on character ${String(charId)} (${copiesOnChar} already attached)`);
@@ -127,7 +136,7 @@ export function itemDraftActions(state: GameState, playerId: PlayerId): Evaluate
         }
         return true;
       })
-      : allCharIds;
+      : allowedCharIds;
 
     logDetail(`Item '${itemName}' can be assigned to ${eligibleCharIds.length}/${allCharIds.length} character(s)`);
     for (const charId of eligibleCharIds) {

@@ -5,6 +5,7 @@
     "id": "td-178",
     "name": "Isle of the Ulond",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/td/IsleoftheUlond.jpg",
+    "rarity": "U2",
     "siteType": "ruins-and-lairs",
     "sitePath": [
       "wilderness",
@@ -41,6 +42,7 @@
     "id": "td-176",
     "name": "Gold Hill",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/td/GoldHill.jpg",
+    "rarity": "U2",
     "siteType": "ruins-and-lairs",
     "sitePath": [
       "wilderness",
@@ -79,6 +81,7 @@
     "id": "td-177",
     "name": "Gondmaeglom",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/td/Gondmaeglom.jpg",
+    "rarity": "U2",
     "siteType": "ruins-and-lairs",
     "sitePath": [
       "wilderness",
@@ -115,6 +118,7 @@
     "id": "td-179",
     "name": "Ovir Hollow",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/td/OvirHollow.jpg",
+    "rarity": "U2",
     "siteType": "ruins-and-lairs",
     "sitePath": [
       "wilderness",
@@ -150,6 +154,7 @@
     "id": "td-181",
     "name": "Zarak Dûm",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/td/ZarakDum.jpg",
+    "rarity": "U2",
     "siteType": "ruins-and-lairs",
     "sitePath": [
       "wilderness",
@@ -184,6 +189,7 @@
     "id": "td-175",
     "name": "Framsburg",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/td/Framsburg.jpg",
+    "rarity": "U2",
     "siteType": "ruins-and-lairs",
     "sitePath": [
       "wilderness",
@@ -225,6 +231,7 @@
     "id": "td-173",
     "name": "Buhr Widu",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/td/BuhrWidu.jpg",
+    "rarity": "U2",
     "text": "Nearest Haven: Lórien Playable: Items (minor, major) Automatic-attacks: Troll — 1 strike with 10 prowess Special: This site is always returned to the location deck, never to the discard pile.",
     "alignment": "wizard",
     "siteType": "ruins-and-lairs",
@@ -261,6 +268,7 @@
     "id": "td-174",
     "name": "Dale",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/td/Dale.jpg",
+    "rarity": "U2",
     "text": "Nearest Haven: Lórien",
     "alignment": "wizard",
     "siteType": "border-hold",
@@ -285,6 +293,7 @@
     "id": "td-180",
     "name": "Tharbad",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/td/Tharbad.jpg",
+    "rarity": "U2",
     "siteType": "ruins-and-lairs",
     "sitePath": [
       "wilderness",

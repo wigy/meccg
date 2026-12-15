@@ -24,6 +24,7 @@ import { SiteType, Race, WIZARD_SPECIFIC_KEYWORD_NAMES } from './types/common.js
 import { hasPlayFlag } from './effects/play-flags.js';
 import { matchesCondition } from './effects/condition-matcher.js';
 import { stagePointsOfCard } from './engine/reducer-utils.js';
+import { PLAY_DECK_MINIMUMS } from './constants.js';
 
 /**
  * Which part of the deck an error belongs to.
@@ -54,7 +55,16 @@ export interface DeckValidationError {
    * Absent for structural/count errors that don't point to a single card.
    */
   readonly card?: CardDefinitionId;
+  /**
+   * Set to `not-opened` when a sealed deck holds more copies of `card` than the
+   * player opened. Unlike the other errors, which any unfinished deck has, this
+   * one can never be part of a deck under construction.
+   */
+  readonly code?: 'not-opened';
 }
+
+/** Most total mind that the agent cards of a deck may have (rule 1.05). */
+export const MAX_AGENT_MIND = 36;
 
 /** Faction races permitted in a Balrog deck (rule 1.22). */
 const BALROG_ALLOWED_FACTION_RACES = new Set<Race>([
@@ -127,7 +137,7 @@ const LOCATION_DECK_SITE_TYPES: Partial<Record<DeckList['alignment'], string>> =
  * `effects` field at all, so the union as a whole fails `hasPlayFlag`'s weak
  * structural type check. Guard with `'effects' in def` first.
  */
-function defHasPlayFlag(def: CardDefinition, flag: Parameters<typeof hasPlayFlag>[1]): boolean {
+export function defHasPlayFlag(def: CardDefinition, flag: Parameters<typeof hasPlayFlag>[1]): boolean {
   return 'effects' in def && hasPlayFlag(def, flag);
 }
 
@@ -136,6 +146,24 @@ type DeckEntries = readonly { card: CardDefinitionId | null; qty: number }[];
 
 /** A deck section paired with the {@link DeckSection} key its errors report under. */
 type KeyedSection = readonly [DeckEntries, DeckSection];
+
+/** Extra input for checking a deck of a limited format. */
+export interface DeckValidationOptions {
+  /**
+   * Every card the player opened, one entry per copy. When given, the deck is
+   * checked as a sealed deck: it may hold only these cards (and any sites), the
+   * smaller sealed minimums apply, and the sideboard has no maximum.
+   */
+  readonly sealedPool?: readonly CardDefinitionId[];
+}
+
+/** The fewest cards a play deck must hold of each kind. */
+interface PlayDeckMinimums {
+  readonly resources: number;
+  readonly hazards: number;
+  /** Creature equivalents among the hazards, see {@link creatureEquivalent}. */
+  readonly creatures: number;
+}
 
 /** One filled deck-section slot together with its resolved card definition. */
 interface EntryDef {
@@ -272,7 +300,7 @@ function checkBannedCards(
  * Everything else (ordinary hazard events, environments, resources placed in
  * the hazard section, …) contributes 0.
  */
-function creatureEquivalent(
+export function creatureEquivalent(
   def: CardDefinition | undefined,
   alignment: DeckList['alignment'],
 ): number {
@@ -304,16 +332,130 @@ function creatureEquivalent(
   return 0;
 }
 
+/** Copies of a card a deck may hold in total (rule 1.04). */
+export function copyLimit(def: CardDefinition): number {
+  if (isAvatarCharacter(def)) return 3;
+  if ('unique' in def && def.unique) return 1;
+  // A card may raise its own limit (Black Horse as-72: "You may include up to
+  // nine copies of this card").
+  return deckRestrictions(def, 'max-copies')[0]?.max ?? 3;
+}
+
+/**
+ * The wizard a `<wizard>-specific` card belongs to (rule 1.07), if any. Such a
+ * card may only be included when that wizard is an avatar of the deck.
+ */
+export function specificAvatarName(def: CardDefinition): string | undefined {
+  if (!('keywords' in def)) return undefined;
+  return (def.keywords ?? []).map(k => WIZARD_SPECIFIC_KEYWORD_NAMES[k]).find(n => n !== undefined);
+}
+
+/** Names of the avatars in the play deck. */
+function declaredAvatarNames(
+  characters: DeckEntries,
+  cardPool: Readonly<Record<string, CardDefinition>>,
+): Set<string> {
+  const names = new Set<string>();
+  for (const { def } of entryDefs(characters, cardPool)) {
+    if (isCharacterCard(def) && isAvatarCharacter(def)) names.add(def.name);
+  }
+  return names;
+}
+
+/** True if the alignment may count the card among its resources. */
+function isLegalResource(def: CardDefinition, alignment: DeckList['alignment']): boolean {
+  const rule = RESOURCE_RULES[alignment];
+  if (!rule) return def.cardType.includes('-resource-') || defHasPlayFlag(def, 'playable-as-resource');
+  return rule.types.has(def.cardType)
+    || def.cardType === rule.crossSideItem
+    || defHasPlayFlag(def, 'playable-as-resource');
+}
+
+/** True if the alignment counts the card as a hazard. */
+export function isLegalHazard(def: CardDefinition, alignment: DeckList['alignment']): boolean {
+  if (def.cardType.startsWith('hazard-')) return true;
+  return alignment !== 'minion' && isCharacterCard(def) && (def.keywords?.includes('agent') ?? false);
+}
+
+/**
+ * True if a card may be put in the given section of a hero or minion deck, going
+ * by the kind of card alone: copy limits and the rest of the deck are not looked
+ * at. Any card may be put in the sideboard.
+ */
+export function isUsableInSection(
+  def: CardDefinition,
+  section: 'pool' | 'characters' | 'resources' | 'hazards' | 'sideboard' | 'sites',
+  alignment: 'hero' | 'minion',
+): boolean {
+  const isCharacter = def.cardType === `${alignment}-character`
+    || (isCharacterCard(def) && isLegalHazard(def, alignment));
+  switch (section) {
+    case 'pool': return isCharacter || isLegalResource(def, alignment);
+    case 'characters': return isCharacter;
+    case 'resources': return isLegalResource(def, alignment);
+    case 'hazards': return isLegalHazard(def, alignment);
+    case 'sites': return def.cardType === `${alignment}-site`;
+    case 'sideboard': return true;
+  }
+}
+
+/**
+ * The minimums of a sealed play deck. A player whose opened cards cannot reach a
+ * minimum plays everything they have instead (Council of Lórien tournament
+ * policy), so each minimum is capped by the copies the player could still put in
+ * that section: cards used elsewhere in the deck, copies over the rule 1.04
+ * limit, and cards of an undeclared wizard do not count. Cards left in the
+ * sideboard do count, so a shortage cannot be created by putting cards there.
+ */
+function sealedMinimums(
+  deck: DeckList,
+  cardPool: Readonly<Record<string, CardDefinition>>,
+  owned: ReadonlyMap<string, number>,
+): PlayDeckMinimums {
+  const avatars = declaredAvatarNames(deck.deck.characters ?? [], cardPool);
+  const usedBesides = (other: DeckEntries | undefined) =>
+    countCopiesPerCard([deck.pool ?? [], deck.deck.characters ?? [], other ?? []]);
+  const usedBesidesResources = usedBesides(deck.deck.hazards);
+  const usedBesidesHazards = usedBesides(deck.deck.resources);
+
+  let resources = 0;
+  let hazards = 0;
+  let creatures = 0;
+  for (const [cardId, count] of owned) {
+    const def = cardPool[cardId];
+    if (!def) continue;
+    const wizard = specificAvatarName(def);
+    if (wizard && !avatars.has(wizard)) continue;
+    const copies = Math.min(count, copyLimit(def));
+    if (isLegalResource(def, deck.alignment)) {
+      resources += Math.max(0, copies - (usedBesidesResources.get(cardId) ?? 0));
+    }
+    if (isLegalHazard(def, deck.alignment)) {
+      const available = Math.max(0, copies - (usedBesidesHazards.get(cardId) ?? 0));
+      hazards += available;
+      creatures += available * creatureEquivalent(def, deck.alignment);
+    }
+  }
+  const minimums = PLAY_DECK_MINIMUMS.sealed;
+  return {
+    resources: Math.min(minimums.resources, resources),
+    hazards: Math.min(minimums.hazards, hazards),
+    creatures: Math.min(minimums.creatures, Math.floor(creatures)),
+  };
+}
+
 /**
  * Validate a deck against CoE deck-construction rules.
  *
  * @param deck  The deck to validate.
  * @param cardPool  Card definition lookup keyed by {@link CardDefinitionId}.
+ * @param options  Set `sealedPool` to check the deck as a sealed deck.
  * @returns     Array of structured errors. Empty array means the deck is valid.
  */
 export function validateDeck(
   deck: DeckList,
   cardPool: Readonly<Record<string, CardDefinition>>,
+  options: DeckValidationOptions = {},
 ): DeckValidationError[] {
   const errors: DeckValidationError[] = [];
 
@@ -414,9 +556,7 @@ export function validateDeck(
           });
         }
       } else {
-        // A card may raise its own limit (Black Horse as-72: "You may include
-        // up to nine copies of this card").
-        const maxCopies = deckRestrictions(def, 'max-copies')[0]?.max ?? 3;
+        const maxCopies = copyLimit(def);
         if (count > maxCopies) {
           errors.push({
             section: isCharacterCard(def) ? 'characters' : 'resources',
@@ -426,6 +566,35 @@ export function validateDeck(
         }
       }
     }
+  }
+
+  // Sealed play — the deck holds only opened cards. Sites are free, so the
+  // location deck is not checked. Each card is reported once, in the section
+  // where its copies run out.
+  const { sealedPool } = options;
+  const owned = sealedPool && countCopiesPerCard([sealedPool.map(card => ({ card, qty: 1 }))]);
+  if (owned) {
+    const used = new Map<string, number>();
+    for (const { card, qty, def, sectionKey } of keyedEntryDefs(nonSiteSections, cardPool)) {
+      const before = used.get(card) ?? 0;
+      const limit = owned.get(card) ?? 0;
+      used.set(card, before + qty);
+      if (before > limit || before + qty <= limit) continue;
+      errors.push({
+        section: sectionKey,
+        message: `sealed deck: "${def?.name ?? card}" has ${copiesPerCard.get(card)} copies but only ${limit} opened`,
+        card,
+        code: 'not-opened',
+      });
+    }
+  }
+  if ((deck.gameLength === 'sealed') !== (owned !== undefined)) {
+    errors.push({
+      section: 'general',
+      message: owned
+        ? 'sealed deck: the game length must be Sealed'
+        : 'the Sealed game length is only for decks built from opened packs',
+    });
   }
 
   // Rule 1.05 — total mind of agent cards ≤ 36
@@ -439,10 +608,10 @@ export function validateDeck(
         if (def.mind !== null) totalAgentMind += def.mind * qty;
       }
     }
-    if (totalAgentMind > 36) {
+    if (totalAgentMind > MAX_AGENT_MIND) {
       errors.push({
         section: 'general',
-        message: `total mind of agent cards is ${totalAgentMind} (max 36)`,
+        message: `total mind of agent cards is ${totalAgentMind} (max ${MAX_AGENT_MIND})`,
       });
     }
   }
@@ -510,18 +679,15 @@ export function validateDeck(
   // `<wizard>-specific` keyword can only be included if the matching avatar
   // (e.g. "Saruman") appears as an avatar character in the play deck.
   {
-    const declaredAvatarNames = new Set<string>();
-    for (const { def } of entryDefs(characters, cardPool)) {
-      if (isCharacterCard(def) && isAvatarCharacter(def)) declaredAvatarNames.add(def.name);
-    }
+    const avatarNames = declaredAvatarNames(characters, cardPool);
     // The location deck too: a `<wizard>-specific` site (Rhosgobel wh-57,
     // `radagast-specific`: "Only Radagast's companies may use this card") may
     // only be included when that wizard is the declared avatar.
     const allSections: readonly KeyedSection[] = [...nonSiteSections, [sites, 'sites']];
     for (const { card, def, sectionKey } of keyedEntryDefs(allSections, cardPool)) {
-      if (!def || !('keywords' in def)) continue;
-      const specificName = (def.keywords ?? []).map(k => WIZARD_SPECIFIC_KEYWORD_NAMES[k]).find(n => n !== undefined);
-      if (specificName && !declaredAvatarNames.has(specificName)) {
+      if (!def) continue;
+      const specificName = specificAvatarName(def);
+      if (specificName && !avatarNames.has(specificName)) {
         errors.push({
           section: sectionKey,
           message: `"${def.name}" is specific to ${specificName} — the ${specificName} avatar must be declared to include it (rule 1.07)`,
@@ -668,10 +834,7 @@ export function validateDeck(
   if (resourceRule) {
     for (const { card, def } of entryDefs(resources, cardPool)) {
       if (!def) continue;
-      const allowed = resourceRule.types.has(def.cardType)
-        || def.cardType === resourceRule.crossSideItem
-        || defHasPlayFlag(def, 'playable-as-resource');
-      if (!allowed) {
+      if (!isLegalResource(def, deck.alignment)) {
         errors.push({
           section: 'resources',
           message: `${deck.alignment} deck: resource "${def.name}" has cardType "${def.cardType}" — must be ${resourceRule.requirement}`,
@@ -727,11 +890,12 @@ export function validateDeck(
   }
 
   // Rule 1.30 — play deck composition
+  const minimums = owned ? sealedMinimums(deck, cardPool, owned) : PLAY_DECK_MINIMUMS.constructed;
   const resourceTotal = resources.reduce((sum, e) => sum + e.qty, 0);
-  if (resourceTotal < 30) {
+  if (resourceTotal < minimums.resources) {
     errors.push({
       section: 'resources',
-      message: `play deck: only ${resourceTotal} resources (min 30)`,
+      message: `play deck: only ${resourceTotal} resources (min ${minimums.resources})`,
     });
   }
   if (resourceTotal > 50) {
@@ -744,11 +908,22 @@ export function validateDeck(
   // Rule 1.30 (CoE 1.5) — the play deck must contain a number of hazards
   // equal to the number of resources. Fewer or more hazards than resources
   // makes the deck illegal (e.g. 30 resources requires exactly 30 hazards).
+  // A sealed player who is short of one kind plays the minimum of the other, so
+  // the two differ.
   const hazardTotal = hazards.reduce((sum, e) => sum + e.qty, 0);
-  if (hazardTotal !== resourceTotal) {
+  const isShort = minimums.resources !== minimums.hazards;
+  if (isShort ? hazardTotal !== minimums.hazards : hazardTotal !== resourceTotal) {
     errors.push({
       section: 'hazards',
-      message: `play deck: ${hazardTotal} hazards must equal ${resourceTotal} resources`,
+      message: isShort
+        ? `play deck: ${hazardTotal} hazards must be exactly ${minimums.hazards}`
+        : `play deck: ${hazardTotal} hazards must equal ${resourceTotal} resources`,
+    });
+  }
+  if (isShort && resourceTotal > minimums.resources) {
+    errors.push({
+      section: 'resources',
+      message: `play deck: ${resourceTotal} resources must be exactly ${minimums.resources}`,
     });
   }
 
@@ -761,10 +936,10 @@ export function validateDeck(
     creatureCount += creatureEquivalent(def, deck.alignment) * qty;
   }
   const effectiveCreatures = Math.floor(creatureCount);
-  if (effectiveCreatures < 12) {
+  if (effectiveCreatures < minimums.creatures) {
     errors.push({
       section: 'hazards',
-      message: `play deck: only ${effectiveCreatures} creatures in hazards (min 12)`,
+      message: `play deck: only ${effectiveCreatures} creatures in hazards (min ${minimums.creatures})`,
     });
   }
 
@@ -781,11 +956,11 @@ export function validateDeck(
 
   // Rule 1.31 / 1.01 — sideboard size, capped by the declared game length
   // (rule 1.6.1): 30 for Starter or Short (the default), 35 for Long, 40 for
-  // Campaign.
+  // Campaign. A sealed sideboard is whatever was opened and not played.
   const sideboardTotal = sideboard.reduce((sum, e) => sum + e.qty, 0);
   const gameLength = deck.gameLength ?? 'short';
   const maxSideboard = gameLength === 'long' ? 35 : gameLength === 'campaign' ? 40 : 30;
-  if (sideboardTotal > maxSideboard) {
+  if (!owned && sideboardTotal > maxSideboard) {
     errors.push({
       section: 'sideboard',
       message: `sideboard: ${sideboardTotal} cards (max ${maxSideboard} for ${gameLength[0].toUpperCase()}${gameLength.slice(1)} Game)`,

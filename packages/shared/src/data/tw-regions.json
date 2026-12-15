@@ -4,6 +4,7 @@
     "id": "tw-440",
     "name": "Andrast",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Andrast.jpg",
+    "rarity": "CB",
     "regionType": "wilderness",
     "adjacentRegions": [
       "Andrast Coast",
@@ -20,6 +21,7 @@
     "id": "tw-441",
     "name": "Andrast Coast",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/AndrastCoast.jpg",
+    "rarity": "CB",
     "regionType": "coastal",
     "adjacentRegions": [
       "Andrast",
@@ -34,6 +36,7 @@
     "id": "tw-442",
     "name": "Anduin Vales",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/AnduinVales.jpg",
+    "rarity": "CB2",
     "regionType": "border",
     "adjacentRegions": [
       "Brown Lands",
@@ -53,6 +56,7 @@
     "id": "tw-443",
     "name": "Anfalas",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Anfalas.jpg",
+    "rarity": "CB2",
     "regionType": "wilderness",
     "adjacentRegions": [
       "Andrast",
@@ -69,6 +73,7 @@
     "id": "tw-444",
     "name": "Angmar",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Angmar.jpg",
+    "rarity": "CB",
     "regionType": "shadow",
     "adjacentRegions": [
       "Arthedain",
@@ -84,6 +89,7 @@
     "id": "tw-445",
     "name": "Anórien",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Anorien.jpg",
+    "rarity": "CB2",
     "regionType": "free",
     "adjacentRegions": [
       "Ithilien",
@@ -98,6 +104,7 @@
     "id": "tw-446",
     "name": "Arthedain",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Arthedain.jpg",
+    "rarity": "CB2",
     "regionType": "wilderness",
     "adjacentRegions": [
       "Angmar",
@@ -116,6 +123,7 @@
     "id": "tw-447",
     "name": "Bay of Belfalas",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/BayofBelfalas.jpg",
+    "rarity": "CB",
     "regionType": "coastal",
     "adjacentRegions": [
       "Andrast Coast",
@@ -132,6 +140,7 @@
     "id": "tw-448",
     "name": "Belfalas",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Belfalas.jpg",
+    "rarity": "CB",
     "regionType": "free",
     "adjacentRegions": [
       "Mouths of the Anduin",
@@ -148,6 +157,7 @@
     "id": "tw-449",
     "name": "Brown Lands",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/BrownLands.jpg",
+    "rarity": "CB",
     "regionType": "shadow",
     "adjacentRegions": [
       "Anduin Vales",
@@ -163,6 +173,7 @@
     "id": "tw-450",
     "name": "Cardolan",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Cardolan.jpg",
+    "rarity": "CB2",
     "regionType": "wilderness",
     "adjacentRegions": [
       "Arthedain",
@@ -181,6 +192,7 @@
     "id": "tw-451",
     "name": "Dagorlad",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Dagorlad.jpg",
+    "rarity": "CB",
     "regionType": "shadow",
     "adjacentRegions": [
       "Brown Lands",
@@ -197,6 +209,7 @@
     "id": "tw-452",
     "name": "Dorwinion",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Dorwinion.jpg",
+    "rarity": "CB",
     "regionType": "border",
     "adjacentRegions": [
       "Northern Rhovanion",
@@ -210,6 +223,7 @@
     "id": "tw-453",
     "name": "Dunland",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Dunland.jpg",
+    "rarity": "CB",
     "regionType": "wilderness",
     "adjacentRegions": [
       "Cardolan",
@@ -224,6 +238,7 @@
     "id": "tw-454",
     "name": "Elven Shores",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/ElvenShores.jpg",
+    "rarity": "CB",
     "regionType": "coastal",
     "adjacentRegions": [
       "Eriadoran Coast",
@@ -237,6 +252,7 @@
     "id": "tw-455",
     "name": "Enedhwaith",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Enedhwaith.jpg",
+    "rarity": "CB",
     "regionType": "wilderness",
     "adjacentRegions": [
       "Cardolan",
@@ -253,6 +269,7 @@
     "id": "tw-456",
     "name": "Eriadoran Coast",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/EriadoranCoast.jpg",
+    "rarity": "CB",
     "regionType": "coastal",
     "adjacentRegions": [
       "Andrast",
@@ -270,6 +287,7 @@
     "id": "tw-457",
     "name": "Fangorn",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Fangorn.jpg",
+    "rarity": "CB",
     "regionType": "wilderness",
     "adjacentRegions": [
       "Gap of Isen",
@@ -284,6 +302,7 @@
     "id": "tw-458",
     "name": "Forochel",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Forochel.jpg",
+    "rarity": "CB",
     "regionType": "wilderness",
     "adjacentRegions": [
       "Angmar",
@@ -298,6 +317,7 @@
     "id": "tw-459",
     "name": "Gap of Isen",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/GapofIsen.jpg",
+    "rarity": "CB2",
     "regionType": "border",
     "adjacentRegions": [
       "Enedhwaith",
@@ -313,6 +333,7 @@
     "id": "tw-460",
     "name": "Gorgoroth",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Gorgoroth.jpg",
+    "rarity": "CB",
     "regionType": "dark",
     "adjacentRegions": [
       "Imlad Morgul",
@@ -327,6 +348,7 @@
     "id": "tw-461",
     "name": "Grey Mountain Narrows",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/GreyMountainNarrows.jpg",
+    "rarity": "CB",
     "regionType": "shadow",
     "adjacentRegions": [
       "Anduin Vales",
@@ -342,6 +364,7 @@
     "id": "tw-462",
     "name": "Gundabad",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Gundabad.jpg",
+    "rarity": "CB",
     "regionType": "dark",
     "adjacentRegions": [
       "Anduin Vales",
@@ -355,6 +378,7 @@
     "id": "tw-463",
     "name": "Harondor",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Harondor.jpg",
+    "rarity": "CB",
     "regionType": "wilderness",
     "adjacentRegions": [
       "Mouths of the Anduin",
@@ -369,6 +393,7 @@
     "id": "tw-464",
     "name": "Heart of Mirkwood",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/HeartofMirkwood.jpg",
+    "rarity": "CB",
     "regionType": "wilderness",
     "adjacentRegions": [
       "Northern Rhovanion",
@@ -385,6 +410,7 @@
     "id": "tw-465",
     "name": "High Pass",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/HighPass.jpg",
+    "rarity": "CB2",
     "regionType": "wilderness",
     "adjacentRegions": [
       "Anduin Vales",
@@ -398,6 +424,7 @@
     "id": "tw-466",
     "name": "Hollin",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Hollin.jpg",
+    "rarity": "CB2",
     "regionType": "wilderness",
     "adjacentRegions": [
       "Cardolan",
@@ -413,6 +440,7 @@
     "id": "tw-467",
     "name": "Horse Plains",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/HorsePlains.jpg",
+    "rarity": "CB",
     "regionType": "shadow",
     "adjacentRegions": [
       "Dagorlad",
@@ -427,6 +455,7 @@
     "id": "tw-468",
     "name": "Imlad Morgul",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/ImladMorgul.jpg",
+    "rarity": "CB",
     "regionType": "shadow",
     "adjacentRegions": [
       "Gorgoroth",
@@ -440,6 +469,7 @@
     "id": "tw-469",
     "name": "Iron Hills",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/IronHills.jpg",
+    "rarity": "CB",
     "regionType": "wilderness",
     "adjacentRegions": [
       "Northern Rhovanion",
@@ -453,6 +483,7 @@
     "id": "tw-470",
     "name": "Ithilien",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Ithilien.jpg",
+    "rarity": "CB",
     "regionType": "wilderness",
     "adjacentRegions": [
       "Anórien",
@@ -468,6 +499,7 @@
     "id": "tw-471",
     "name": "Khand",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Khand.jpg",
+    "rarity": "CB",
     "regionType": "shadow",
     "adjacentRegions": [
       "Harondor",
@@ -481,6 +513,7 @@
     "id": "tw-472",
     "name": "Lamedon",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Lamedon.jpg",
+    "rarity": "CB",
     "regionType": "border",
     "adjacentRegions": [
       "Anfalas",
@@ -495,6 +528,7 @@
     "id": "tw-473",
     "name": "Lebennin",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Lebennin.jpg",
+    "rarity": "CB2",
     "regionType": "free",
     "adjacentRegions": [
       "Mouths of the Anduin",
@@ -510,6 +544,7 @@
     "id": "tw-474",
     "name": "Lindon",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Lindon.jpg",
+    "rarity": "CB2",
     "regionType": "free",
     "adjacentRegions": [
       "Arthedain",
@@ -524,6 +559,7 @@
     "id": "tw-475",
     "name": "Mouths of the Anduin",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/MouthsoftheAnduin.jpg",
+    "rarity": "CB",
     "regionType": "coastal",
     "adjacentRegions": [
       "Bay of Belfalas",
@@ -539,6 +575,7 @@
     "id": "tw-476",
     "name": "Northern Rhovanion",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/NorthernRhovanion.jpg",
+    "rarity": "CB2",
     "regionType": "wilderness",
     "adjacentRegions": [
       "Dorwinion",
@@ -557,6 +594,7 @@
     "id": "tw-477",
     "name": "Númeriador",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Numeriador.jpg",
+    "rarity": "CB",
     "regionType": "wilderness",
     "adjacentRegions": [
       "Arthedain",
@@ -571,6 +609,7 @@
     "id": "tw-478",
     "name": "Nurn",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Nurn.jpg",
+    "rarity": "CB",
     "regionType": "dark",
     "adjacentRegions": [
       "Gorgoroth",
@@ -585,6 +624,7 @@
     "id": "tw-479",
     "name": "Old Pûkel Gap",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/OldPukelGap.jpg",
+    "rarity": "CB",
     "regionType": "wilderness",
     "adjacentRegions": [
       "Anfalas",
@@ -598,6 +638,7 @@
     "id": "tw-480",
     "name": "Old Pûkel-land",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/OldPukelland.jpg",
+    "rarity": "CB",
     "regionType": "wilderness",
     "adjacentRegions": [
       "Andrast",
@@ -614,6 +655,7 @@
     "id": "tw-481",
     "name": "Redhorn Gate",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/RedhornGate.jpg",
+    "rarity": "CB2",
     "regionType": "wilderness",
     "adjacentRegions": [
       "Hollin",
@@ -627,6 +669,7 @@
     "id": "tw-482",
     "name": "Rhudaur",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Rhudaur.jpg",
+    "rarity": "CB2",
     "regionType": "wilderness",
     "adjacentRegions": [
       "Angmar",
@@ -643,6 +686,7 @@
     "id": "tw-483",
     "name": "Rohan",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Rohan.jpg",
+    "rarity": "CB2",
     "regionType": "border",
     "adjacentRegions": [
       "Anórien",
@@ -658,6 +702,7 @@
     "id": "tw-484",
     "name": "Southern Mirkwood",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/SouthernMirkwood.jpg",
+    "rarity": "CB2",
     "regionType": "dark",
     "adjacentRegions": [
       "Anduin Vales",
@@ -675,6 +720,7 @@
     "id": "tw-485",
     "name": "Southern Rhovanion",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/SouthernRhovanion.jpg",
+    "rarity": "CB",
     "regionType": "wilderness",
     "adjacentRegions": [
       "Dagorlad",
@@ -692,6 +738,7 @@
     "id": "tw-486",
     "name": "The Shire",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/TheShire.jpg",
+    "rarity": "CB",
     "regionType": "free",
     "adjacentRegions": [
       "Arthedain",
@@ -705,6 +752,7 @@
     "id": "tw-487",
     "name": "Udûn",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Udun.jpg",
+    "rarity": "CB",
     "regionType": "dark",
     "adjacentRegions": [
       "Gorgoroth"
@@ -717,6 +765,7 @@
     "id": "tw-488",
     "name": "Western Mirkwood",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/WesternMirkwood.jpg",
+    "rarity": "CB",
     "regionType": "wilderness",
     "adjacentRegions": [
       "Anduin Vales",
@@ -732,6 +781,7 @@
     "id": "tw-489",
     "name": "Withered Heath",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/WitheredHeath.jpg",
+    "rarity": "CB",
     "regionType": "wilderness",
     "adjacentRegions": [
       "Iron Hills",
@@ -746,6 +796,7 @@
     "id": "tw-490",
     "name": "Wold & Foothills",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/WoldFoothills.jpg",
+    "rarity": "CB2",
     "regionType": "wilderness",
     "adjacentRegions": [
       "Anduin Vales",
@@ -762,6 +813,7 @@
     "id": "tw-491",
     "name": "Woodland Realm",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/WoodlandRealm.jpg",
+    "rarity": "CB2",
     "regionType": "border",
     "adjacentRegions": [
       "Anduin Vales",

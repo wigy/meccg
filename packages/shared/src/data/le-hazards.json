@@ -4,6 +4,7 @@
     "id": "le-115",
     "name": "Incite Defenders",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/InciteDefenders.jpg",
+    "rarity": "CB+CS1",
     "unique": false,
     "eventType": "short",
     "certified": "2026-04-14",
@@ -59,6 +60,7 @@
     "id": "le-119",
     "name": "Lost in Free-domains",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/LostinFreedomains.jpg",
+    "rarity": "CB+CS1",
     "unique": false,
     "eventType": "short",
     "effects": [
@@ -94,6 +96,7 @@
     "id": "le-134",
     "name": "River",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/River.jpg",
+    "rarity": "CB+CS1",
     "unique": false,
     "eventType": "short",
     "effects": [
@@ -152,6 +155,7 @@
     "id": "le-145",
     "name": "Twilight",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/Twilight.jpg",
+    "rarity": "CB+CS1",
     "certified": "2026-04-07",
     "unique": false,
     "eventType": "short",
@@ -176,6 +180,7 @@
     "certified": "2026-04-14",
     "name": "Rebel-talk",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/Rebeltalk.jpg",
+    "rarity": "CB+CS1",
     "unique": false,
     "eventType": "permanent",
     "effects": [
@@ -236,6 +241,7 @@
     "id": "le-112",
     "name": "Foolish Words",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/FoolishWords.jpg",
+    "rarity": "CB+CS2",
     "unique": false,
     "eventType": "permanent",
     "effects": [
@@ -288,6 +294,7 @@
     "id": "le-136",
     "name": "Searching Eye",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/SearchingEye.jpg",
+    "rarity": "CB+CS1",
     "unique": false,
     "eventType": "short",
     "effects": [
@@ -318,6 +325,7 @@
     "id": "le-123",
     "name": "Lure of Nature",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/LureofNature.jpg",
+    "rarity": "CB+CS1",
     "unique": false,
     "eventType": "permanent",
     "keywords": [
@@ -401,6 +409,7 @@
     "id": "le-124",
     "name": "Lure of the Senses",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/LureoftheSenses.jpg",
+    "rarity": "CB+CS1",
     "unique": false,
     "eventType": "permanent",
     "keywords": [
@@ -465,6 +474,7 @@
     "id": "le-122",
     "name": "Lure of Expedience",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/LureofExpedience.jpg",
+    "rarity": "CB+CS1",
     "unique": false,
     "eventType": "permanent",
     "keywords": [
@@ -536,6 +546,7 @@
     "id": "le-107",
     "name": "Covetous Thoughts",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/CovetousThoughts.jpg",
+    "rarity": "U",
     "keywords": [
       "corruption"
     ],
@@ -590,6 +601,7 @@
     "id": "le-117",
     "name": "Long Winter",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/LongWinter.jpg",
+    "rarity": "CB+CS1",
     "text": "Environment. Each moving company that has at least two Wildernesses [{w}] in its site path must return to its site of origin unless it contains a ranger. Additionally, if Doors of Night is in play, each non-Haven/non-Darkhaven site in play with at least two Wildernesses [{w}] in its site path is tapped. Cannot be duplicated.",
     "unique": false,
     "eventType": "long",
@@ -637,6 +649,7 @@
     "id": "le-128",
     "name": "Nothing to Eat or Drink",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/NothingtoEatorDrink.jpg",
+    "rarity": "CB+CS1",
     "text": "Playable on a minion company at or moving to a Free-hold [{F}] or Border-hold [{B}] , or playable on a hero company at or moving to a Shadow-hold [{S}] or Dark-hold [{D}]. The prowess and body of each character in the company is modified by -1. Discard this card during its organization phase if the company is at a Haven/Darkhaven [{H}]. Cannot be duplicated on a given company.",
     "unique": false,
     "eventType": "permanent",
@@ -721,6 +734,7 @@
     "id": "le-130",
     "name": "Plague of Wights",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/PlagueofWights.jpg",
+    "rarity": "U",
     "text": "The prowess of all Undead attacks is increased by one. Additionally, if Doors of Night is in play, the number of strikes for each Undead attack is doubled. Cannot be duplicated.",
     "unique": false,
     "eventType": "long",
@@ -764,6 +778,7 @@
     "id": "le-140",
     "name": "Stay Her Appetite",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/StayHerAppetite.jpg",
+    "rarity": "R",
     "text": "Playable on an ally. Make a roll. If the result plus the ally’s mind is greater than your opponent’s unused general influence plus its controlling character’s unused direct influence plus 5, the ally attacks its controlling character (detainment attack against a hero). This attack has 1 strike and prowess equal to the ally’s normal prowess plus a dice roll. Discard the ally if it attacks and is not defeated.",
     "unique": false,
     "eventType": "short",
@@ -783,6 +798,7 @@
     "id": "le-141",
     "name": "Stench of Mordor",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/StenchofMordor.jpg",
+    "rarity": "U",
     "text": "Environment. At the start of its site phase, each company at a site in a Dark-domain [{d}] (or Shadow-land [{s}], if Doors of Night is in play) must tap one untapped character if available. Discard when any play deck is exhausted. Cannot be duplicated.",
     "unique": false,
     "eventType": "permanent",
@@ -837,6 +853,7 @@
     "id": "le-142",
     "name": "Thrice Outnumbered",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/ThriceOutnumbered.jpg",
+    "rarity": "U",
     "text": "Each player may take one Man hazard creature from his discard pile and shuffle it into his play deck at the end of each turn. Discard this card or a Man hazard creature from your hand at the end of opponent’s long-event phase. Discard when any play deck is exhausted. Cannot be duplicated.",
     "unique": false,
     "eventType": "permanent",
@@ -889,6 +906,7 @@
     "id": "le-143",
     "name": "Tidings of Bold Spies",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/TidingsofBoldSpies.jpg",
+    "rarity": "CB+CS2",
     "text": "Playable on a company moving to a site with an automatic-attack. This card creates one or more attacks on the company, the total of which duplicates exactly (including modifications) all automatic-attacks at the site. These attacks must be faced immediately and are not considered automatic-attacks.",
     "unique": false,
     "eventType": "short",
@@ -908,6 +926,7 @@
     "id": "le-146",
     "name": "Veils Flung Away",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/VeilsFlungAway.jpg",
+    "rarity": "U",
     "text": "Playable on a company moving in a Wilderness [{w}] , Border-land [{b}] , or Free-domain [{f}] if Doors of Night is not in play; does not count against the hazard limit. Make a body check modified by -1 for each character. Determine if each Orc or Troll character is discarded as indicated on their cards. Otherwise, the body checks have no effect unless an untapped character fails his check, in which case he becomes tapped.",
     "unique": false,
     "eventType": "short",
@@ -961,6 +980,7 @@
     "id": "le-149",
     "name": "Weariness of the Heart",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/WearinessoftheHeart.jpg",
+    "rarity": "CB+CS1",
     "text": "Playable on a character. The prowess of target character is modified by -1 until the end of the turn. This use cannot be duplicated on a given character. Alternatively, target character makes a corruption check.",
     "unique": false,
     "eventType": "short",
@@ -999,6 +1019,7 @@
     "id": "le-101",
     "name": "Arouse Defenders",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/ArouseDefenders.jpg",
+    "rarity": "CB+CS1",
     "unique": false,
     "eventType": "short",
     "effects": [
@@ -1022,6 +1043,7 @@
     "id": "le-102",
     "name": "Arouse Denizens",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/ArouseDenizens.jpg",
+    "rarity": "CB+CS1",
     "unique": false,
     "eventType": "short",
     "effects": [
@@ -1045,6 +1067,7 @@
     "id": "le-103",
     "name": "Awaken Defenders",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/AwakenDefenders.jpg",
+    "rarity": "CB+CS1",
     "unique": false,
     "eventType": "long",
     "certified": "2026-07-15",
@@ -1078,6 +1101,7 @@
     "id": "le-104",
     "name": "Awaken Denizens",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/AwakenDenizens.jpg",
+    "rarity": "CB+CS1",
     "unique": false,
     "eventType": "long",
     "certified": "2026-08-09",
@@ -1107,6 +1131,7 @@
     "id": "le-105",
     "name": "Call of Home",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/CallofHome.jpg",
+    "rarity": "CB+CS1",
     "unique": false,
     "eventType": "short",
     "effects": [
@@ -1148,6 +1173,7 @@
     "id": "le-106",
     "name": "Chill Them with Fear",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/ChillThemwithFear.jpg",
+    "rarity": "R",
     "unique": false,
     "eventType": "long",
     "effects": [
@@ -1243,6 +1269,7 @@
     "id": "le-108",
     "name": "Darkness Under Tree",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/DarknessUnderTree.jpg",
+    "rarity": "R",
     "unique": false,
     "eventType": "short",
     "effects": [
@@ -1268,6 +1295,7 @@
     "id": "le-109",
     "name": "Despair of the Heart",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/DespairoftheHeart.jpg",
+    "rarity": "CB+CS1",
     "unique": false,
     "eventType": "permanent",
     "keywords": [
@@ -1343,6 +1371,7 @@
     "id": "le-110",
     "name": "Doors of Night",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/DoorsofNight.jpg",
+    "rarity": "CB+CS1",
     "unique": false,
     "eventType": "permanent",
     "keywords": [
@@ -1381,6 +1410,7 @@
     "id": "le-111",
     "name": "Fell Winter",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/FellWinter.jpg",
+    "rarity": "CB+CS1",
     "unique": false,
     "eventType": "long",
     "keywords": [
@@ -1427,6 +1457,7 @@
     "id": "le-113",
     "name": "Greed",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/Greed.jpg",
+    "rarity": "CB+CS2",
     "unique": false,
     "eventType": "short",
     "effects": [
@@ -1456,6 +1487,7 @@
     "id": "le-114",
     "name": "Heedless Revelry",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/HeedlessRevelry.jpg",
+    "rarity": "R",
     "unique": false,
     "eventType": "short",
     "effects": [
@@ -1550,6 +1582,7 @@
     "id": "le-116",
     "name": "Incite Denizens",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/InciteDenizens.jpg",
+    "rarity": "CB+CS1",
     "unique": false,
     "eventType": "short",
     "effects": [
@@ -1603,6 +1636,7 @@
     "id": "le-118",
     "name": "Lost in Border-lands",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/LostinBorderlands.jpg",
+    "rarity": "CB+CS1",
     "unique": false,
     "eventType": "short",
     "effects": [
@@ -1634,6 +1668,7 @@
     "id": "le-120",
     "name": "Lost in Shadow-lands",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/LostinShadowlands.jpg",
+    "rarity": "CB+CS1",
     "unique": false,
     "eventType": "short",
     "effects": [],
@@ -1644,6 +1679,7 @@
     "id": "le-121",
     "name": "Lost in the Wilderness",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/LostintheWilderness.jpg",
+    "rarity": "CB+CS1",
     "unique": false,
     "eventType": "short",
     "effects": [],
@@ -1654,6 +1690,7 @@
     "id": "le-125",
     "name": "Minions Stir",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/MinionsStir.jpg",
+    "rarity": "U",
     "unique": false,
     "eventType": "long",
     "effects": [
@@ -1731,6 +1768,7 @@
     "id": "le-126",
     "name": "Muster Disperses",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/MusterDisperses.jpg",
+    "rarity": "CB+CS1",
     "unique": false,
     "eventType": "short",
     "effects": [
@@ -1747,6 +1785,7 @@
     "id": "le-127",
     "name": "News of Doom",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/NewsofDoom.jpg",
+    "rarity": "R",
     "unique": true,
     "eventType": "short",
     "effects": [
@@ -1766,6 +1805,7 @@
     "id": "le-129",
     "name": "Plague",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/Plague.jpg",
+    "rarity": "R",
     "unique": false,
     "eventType": "permanent",
     "effects": [
@@ -1861,6 +1901,7 @@
     "id": "le-131",
     "name": "Rats!",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/Rats.jpg",
+    "rarity": "U",
     "unique": false,
     "eventType": "short",
     "certified": "2026-09-18",
@@ -1901,6 +1942,7 @@
     "id": "le-133",
     "name": "The Ring Will Have But One Master",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/TheRingWillHaveButOneMaster.jpg",
+    "rarity": "R",
     "unique": false,
     "eventType": "permanent",
     "effects": [
@@ -1951,6 +1993,7 @@
     "id": "le-135",
     "name": "The Roving Eye",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/TheRovingEye.jpg",
+    "rarity": "R",
     "unique": false,
     "eventType": "short",
     "certified": "2026-07-06",
@@ -2020,6 +2063,7 @@
     "certified": "2026-07-08",
     "name": "Shut Yer Mouth",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/ShutYerMouth.jpg",
+    "rarity": "U",
     "unique": false,
     "eventType": "permanent",
     "effects": [
@@ -2069,6 +2113,7 @@
     "id": "le-138",
     "name": "So You’ve Come Back ",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/SoYouveComeBack.jpg",
+    "rarity": "U",
     "unique": false,
     "eventType": "permanent",
     "certified": "2026-07-09",
@@ -2117,6 +2162,7 @@
     "id": "le-139",
     "name": "Something Has Slipped",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/SomethingHasSlipped.jpg",
+    "rarity": "R",
     "unique": false,
     "eventType": "permanent",
     "effects": [
@@ -2162,6 +2208,7 @@
     "id": "le-144",
     "name": "Tidings of Doubt and Danger",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/TidingsofDoubtandDanger.jpg",
+    "rarity": "U",
     "unique": false,
     "eventType": "permanent",
     "effects": [],
@@ -2172,6 +2219,7 @@
     "id": "le-147",
     "name": "Waiting Shadow",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/WaitingShadow.jpg",
+    "rarity": "R",
     "unique": false,
     "eventType": "short",
     "keywords": [
@@ -2206,6 +2254,7 @@
     "id": "le-148",
     "name": "Wake of War",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/WakeofWar.jpg",
+    "rarity": "CB+CS1",
     "unique": false,
     "eventType": "long",
     "effects": [
@@ -2289,6 +2338,7 @@
     "id": "le-150",
     "name": "Webs of Fear & Treachery",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/WebsofFearTreachery.jpg",
+    "rarity": "R",
     "unique": false,
     "eventType": "long",
     "effects": [
@@ -2304,6 +2354,7 @@
     "id": "le-151",
     "name": "Wrath of the West",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/WrathoftheWest.jpg",
+    "rarity": "U",
     "unique": false,
     "eventType": "short",
     "effects": [

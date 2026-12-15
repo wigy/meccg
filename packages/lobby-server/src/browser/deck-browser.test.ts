@@ -23,7 +23,8 @@ vi.mock('./api.js', () => ({ apiGet, apiSend }));
 
 // Vitest hoists the vi.mock call above the static imports below, so
 // deck-browser.ts picks up the mocked api.js.
-import { loadDecks, initialSites, setDeckBrowserCallbacks } from './deck-browser.js';
+import { loadDecks, setDeckBrowserCallbacks } from './deck-browser.js';
+import { initialSites } from './deck-utils.js';
 import { appState, type FullDeck } from './app-state.js';
 
 class StubEl {

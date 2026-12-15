@@ -45,7 +45,21 @@ export const GAME_LENGTH_RULES: Record<GameLength, {
   short: { mpThreshold: 25, callExhaustions: 1, autoEndExhaustions: 2 },
   long: { mpThreshold: 30, callExhaustions: 2, autoEndExhaustions: 3 },
   campaign: { mpThreshold: 40, callExhaustions: 3, autoEndExhaustions: 4 },
+  sealed: { mpThreshold: 18, callExhaustions: 0, autoEndExhaustions: 1 },
 };
+
+/**
+ * Smallest legal play deck: cards of each kind, and creatures among the hazards.
+ *
+ * - `constructed` — CoE rules 1.5 and 1.5.1.
+ * - `sealed` — 25/25 by the Council of Lórien tournament policy and 10 creatures
+ *   by the Lure of Middle-earth sealed rules. A pool that cannot supply a minimum
+ *   lowers it, see `validateDeck`.
+ */
+export const PLAY_DECK_MINIMUMS = {
+  constructed: { resources: 30, hazards: 30, creatures: 12 },
+  sealed: { resources: 25, hazards: 25, creatures: 10 },
+} as const;
 
 /**
  * Visual divider line printed before and after game state output on the

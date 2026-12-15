@@ -11,6 +11,7 @@
 import type {
   Alignment,
   CardDefinitionId,
+  CardRarity,
   Keyword,
   ManifestId,
   Race,
@@ -42,6 +43,8 @@ export interface HeroCharacterCard {
   readonly name: string;
   /** Full URL to the card's remastered image in the meccg-remaster repository. */
   readonly image: string;
+  /** Print rarity, used to simulate booster and starter packs (see {@link CardRarity}). */
+  readonly rarity?: CardRarity;
   /** Characters are always unique -- only one copy can be in play at a time. */
   readonly unique: true;
   /** The character's race, which affects faction influence and certain card interactions. */
@@ -107,6 +110,8 @@ export interface MinionCharacterCard {
   readonly name: string;
   /** Full URL to the card's remastered image in the meccg-remaster repository. */
   readonly image: string;
+  /** Print rarity, used to simulate booster and starter packs (see {@link CardRarity}). */
+  readonly rarity?: CardRarity;
   /** Minion characters are always unique -- only one copy can be in play at a time. */
   readonly unique: true;
   /** The character's race (Man, Orc, Troll, Ringwraith, etc.). */

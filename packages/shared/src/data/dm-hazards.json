@@ -4,6 +4,7 @@
     "id": "dm-45",
     "name": "An Unexpected Outpost",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/AnUnexpectedOutpost.jpg",
+    "rarity": "C2",
     "unique": false,
     "eventType": "short",
     "effects": [
@@ -75,6 +76,7 @@
     "id": "dm-97",
     "name": "Two or Three Tribes Present",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/TwoorThreeTribesPresent.jpg",
+    "rarity": "C2",
     "unique": false,
     "eventType": "short",
     "effects": [
@@ -123,6 +125,7 @@
     "id": "dm-43",
     "name": "An Article Missing",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/AnArticleMissing.jpg",
+    "rarity": "U2",
     "text": "Tap a scout agent at target company's new site. Agent may attack (not counting against hazard limit) with a +4 modification to his prowess during the movement/hazard phase. Attacker chooses defending characters. A successful strike doesn't wound the defending character; instead the company must discard one item (defender's choice). Cannot be played if your opponent is a minion player.",
     "unique": false,
     "eventType": "short",
@@ -142,6 +145,7 @@
     "id": "dm-50",
     "name": "Cunning Foes",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/CunningFoes.jpg",
+    "rarity": "C2",
     "text": "Tap a warrior agent at target company's new site. Agent attacks (not counting against hazard limit) with a +3 modification to his prowess during the movement/hazard phase. Attacker chooses defending characters. Cannot be played if your opponent is a minion player.",
     "unique": false,
     "eventType": "short",
@@ -160,6 +164,7 @@
     "id": "dm-62",
     "name": "Great Need or Purpose",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/GreatNeedorPurpose.jpg",
+    "rarity": "U2",
     "text": "Each agent may take an extra agent action each time he normally takes an agent action. Cannot be duplicated.",
     "unique": false,
     "eventType": "long",
@@ -181,6 +186,7 @@
     "id": "dm-55",
     "name": "Exhalation of Decay",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/ExhalationofDecay.jpg",
+    "rarity": "C2",
     "text": "Playable on an Undead hazard creature in your discard pile. If target Undead can attack, bring it into play as a creature that attacks immediately (not counting against the hazard limit). The attack’s prowess is modified by -1.",
     "unique": false,
     "eventType": "short",
@@ -200,6 +206,7 @@
     "id": "dm-71",
     "name": "The Moon Is Dead",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/TheMoonIsDead.jpg",
+    "rarity": "C2",
     "text": "All Undead attacks receive +1 strike and +1 prowess. All Undead automatic-attacks are duplicated (i. e., each must be faced twice, including all modifications). Discard this card when an Undead attack is defeated. Cannot be duplicated.",
     "unique": false,
     "eventType": "permanent",
@@ -258,6 +265,7 @@
     "id": "dm-80",
     "name": "Rank upon Rank",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/RankuponRank.jpg",
+    "rarity": "C2",
     "text": "All non-agent Man attacks receive +1 prowess and +1 strikes. If Doors of Night is in play, all Giant attacks also receive these bonuses. Discard this card when such an affected attack (automatic, hazard creature, or otherwise) is defeated. Cannot be duplicated.",
     "unique": false,
     "eventType": "permanent",
@@ -358,6 +366,7 @@
     "id": "dm-58",
     "name": "Flies and Spiders",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/FliesandSpiders.jpg",
+    "rarity": "C1",
     "unique": false,
     "eventType": "permanent",
     "text": "Playable on a character facing a Spider attack. If the strike is successful, target character is not harmed and is taken prisoner at a Ruins & Lairs [{R}]. During his untap phase, make a body check for that character modified by +1. If not eliminated, his player then makes a roll adding his body. If the result is greater than 15, the character is automatically rescued into his own company located at the rescue site. Rescue-attack: Spiders — 3 strikes with 9 prowess.",
@@ -399,6 +408,7 @@
     "id": "dm-88",
     "name": "Seized by Terror",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/SeizedbyTerror.jpg",
+    "rarity": "C2",
     "text": "Playable on a non-Wizard character, non-Ringwraith character moving in a Shadow-land [{s}] or Dark-domain [{d}] . Target character’s player makes a roll and adds character’s mind. If the result is less than 12, that character splits off into a different company. This new company immediately returns to his original company’s site of origin.",
     "unique": false,
     "eventType": "short",
@@ -452,6 +462,7 @@
     "id": "dm-28",
     "name": "Lobelia Sackville-Baggins",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/LobeliaSackvilleBaggins.jpg",
+    "rarity": "U2",
     "unique": true,
     "race": "hobbit",
     "skills": [
@@ -512,6 +523,7 @@
     "id": "dm-29",
     "name": "My Precious",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/MyPrecious.jpg",
+    "rarity": "R2",
     "unique": true,
     "race": "creature",
     "skills": [
@@ -552,6 +564,7 @@
     "id": "dm-44",
     "name": "Angmar Arises",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/AngmarArises.jpg",
+    "rarity": "C2",
     "unique": false,
     "eventType": "permanent",
     "effects": [
@@ -587,6 +600,7 @@
     "id": "dm-46",
     "name": "Aware of their Ways",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/AwareoftheirWays.jpg",
+    "rarity": "U2",
     "unique": false,
     "eventType": "short",
     "effects": [
@@ -600,6 +614,7 @@
     "id": "dm-47",
     "name": "The Black Enemy’s Wrath",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/TheBlackEnemysWrath.jpg",
+    "rarity": "R3",
     "unique": false,
     "eventType": "long",
     "effects": [
@@ -624,6 +639,7 @@
     "id": "dm-48",
     "name": "Bring Our Curses Home",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/BringOurCursesHome.jpg",
+    "rarity": "R3",
     "unique": false,
     "eventType": "permanent",
     "keywords": [
@@ -676,6 +692,7 @@
     "id": "dm-49",
     "name": "Chance of Being Lost",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/ChanceofBeingLost.jpg",
+    "rarity": "U2",
     "unique": false,
     "eventType": "short",
     "effects": [
@@ -692,6 +709,7 @@
     "id": "dm-51",
     "name": "Doubled Vigilance",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/DoubledVigilance.jpg",
+    "rarity": "C2",
     "unique": false,
     "eventType": "permanent",
     "effects": [
@@ -726,6 +744,7 @@
     "id": "dm-52",
     "name": "Drums",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/Drums.jpg",
+    "rarity": "U2",
     "unique": false,
     "eventType": "long",
     "effects": [
@@ -804,6 +823,7 @@
     "id": "dm-53",
     "name": "Earth-tremors",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/Earthtremors.jpg",
+    "rarity": "U2",
     "unique": false,
     "eventType": "long",
     "effects": [
@@ -834,6 +854,7 @@
     "id": "dm-54",
     "name": "Endless Whispers",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/EndlessWhispers.jpg",
+    "rarity": "U2",
     "unique": false,
     "eventType": "permanent",
     "keywords": ["dark-enchantment"],
@@ -880,6 +901,7 @@
     "id": "dm-56",
     "name": "Eyes of the Shadow",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/EyesoftheShadow.jpg",
+    "rarity": "U2",
     "unique": false,
     "eventType": "permanent",
     "keywords": [
@@ -930,6 +952,7 @@
     "id": "dm-57",
     "name": "Faces of the Dead",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/FacesoftheDead.jpg",
+    "rarity": "C2",
     "unique": false,
     "eventType": "short",
     "effects": [
@@ -973,6 +996,7 @@
     "id": "dm-59",
     "name": "Foes Shall Fall",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/FoesShallFall.jpg",
+    "rarity": "U2",
     "unique": false,
     "eventType": "permanent",
     "keywords": ["corruption"],
@@ -1006,6 +1030,7 @@
     "id": "dm-60",
     "name": "Gnaw with Words",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/GnawwithWords.jpg",
+    "rarity": "C2",
     "unique": false,
     "eventType": "short",
     "effects": [
@@ -1028,6 +1053,7 @@
     "id": "dm-61",
     "name": "Good Sense Revolts",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/GoodSenseRevolts.jpg",
+    "rarity": "C2",
     "unique": false,
     "eventType": "short",
     "effects": [
@@ -1050,6 +1076,7 @@
     "id": "dm-63",
     "name": "Great Secrets Buried There",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/GreatSecretsBuriedThere.jpg",
+    "rarity": "U2",
     "unique": false,
     "eventType": "permanent",
     "effects": [
@@ -1074,6 +1101,7 @@
     "id": "dm-64",
     "name": "Helms of Iron",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/HelmsofIron.jpg",
+    "rarity": "U2",
     "unique": false,
     "eventType": "permanent",
     "effects": [
@@ -1115,6 +1143,7 @@
     "id": "dm-65",
     "name": "In Darkness Bind Them",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/InDarknessBindThem.jpg",
+    "rarity": "C2",
     "unique": false,
     "eventType": "permanent",
     "effects": [
@@ -1169,6 +1198,7 @@
     "id": "dm-66",
     "name": "In Great Wrath",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/InGreatWrath.jpg",
+    "rarity": "U2",
     "unique": false,
     "eventType": "short",
     "effects": [
@@ -1182,6 +1212,7 @@
     "id": "dm-67",
     "name": "In the Heart of his Realm",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/IntheHeartofhisRealm.jpg",
+    "rarity": "R3",
     "unique": false,
     "eventType": "permanent",
     "effects": [
@@ -1238,6 +1269,7 @@
     "id": "dm-68",
     "name": "Inner Cunning",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/InnerCunning.jpg",
+    "rarity": "C2",
     "unique": false,
     "eventType": "permanent",
     "effects": [
@@ -1252,6 +1284,7 @@
     "id": "dm-69",
     "name": "Like the Crash of Battering-rams",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/LiketheCrashofBatteringrams.jpg",
+    "rarity": "R3",
     "unique": false,
     "eventType": "short",
     "effects": [],
@@ -1262,6 +1295,7 @@
     "id": "dm-70",
     "name": "Long Dark Reach",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/LongDarkReach.jpg",
+    "rarity": "R3",
     "unique": false,
     "eventType": "short",
     "effects": [
@@ -1283,6 +1317,7 @@
     "id": "dm-72",
     "name": "Mordor in Arms",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/MordorinArms.jpg",
+    "rarity": "U2",
     "unique": false,
     "eventType": "permanent",
     "effects": [
@@ -1313,6 +1348,7 @@
     "id": "dm-73",
     "name": "Neither so Ancient Nor so Potent",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/NeithersoAncientNorsoPotent.jpg",
+    "rarity": "U2",
     "unique": false,
     "eventType": "permanent",
     "effects": [
@@ -1328,6 +1364,7 @@
     "id": "dm-74",
     "name": "Never Seen Him",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/NeverSeenHim.jpg",
+    "rarity": "C2",
     "unique": false,
     "eventType": "permanent",
     "effects": [
@@ -1353,6 +1390,7 @@
     "id": "dm-75",
     "name": "No Way Forward",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/NoWayForward.jpg",
+    "rarity": "C2",
     "unique": false,
     "eventType": "permanent",
     "keywords": [
@@ -1395,6 +1433,7 @@
     "id": "dm-76",
     "name": "Nobody’s Friend",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/NobodysFriend.jpg",
+    "rarity": "C2",
     "unique": false,
     "eventType": "permanent",
     "effects": [
@@ -1421,6 +1460,7 @@
     "id": "dm-77",
     "name": "Out of the Black Sky",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/OutoftheBlackSky.jpg",
+    "rarity": "R3",
     "unique": false,
     "eventType": "permanent",
     "killMarshallingPoints": 5,
@@ -1436,6 +1476,7 @@
     "id": "dm-78",
     "name": "Pale Dream-maker",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/PaleDreammaker.jpg",
+    "rarity": "R3",
     "unique": false,
     "eventType": "permanent",
     "keywords": ["corruption", "dark-enchantment"],
@@ -1505,6 +1546,7 @@
     "id": "dm-79",
     "name": "Pierced by Many Wounds",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/PiercedbyManyWounds.jpg",
+    "rarity": "C2",
     "unique": false,
     "eventType": "short",
     "effects": [
@@ -1527,6 +1569,7 @@
     "id": "dm-81",
     "name": "Reaching Shadow",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/ReachingShadow.jpg",
+    "rarity": "C2",
     "unique": false,
     "eventType": "permanent",
     "effects": [
@@ -1597,6 +1640,7 @@
     "id": "dm-82",
     "name": "The Reach of Ulmo",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/TheReachofUlmo.jpg",
+    "rarity": "U2",
     "unique": false,
     "eventType": "permanent",
     "effects": [
@@ -1640,6 +1684,7 @@
     "id": "dm-83",
     "name": "Redoubled Force",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/RedoubledForce.jpg",
+    "rarity": "C2",
     "unique": false,
     "eventType": "permanent",
     "effects": [
@@ -1704,6 +1749,7 @@
     "id": "dm-84",
     "name": "Reluctant Final Parting",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/ReluctantFinalParting.jpg",
+    "rarity": "U2",
     "unique": false,
     "eventType": "permanent",
     "effects": [
@@ -1726,6 +1772,7 @@
     "id": "dm-85",
     "name": "Revealed to all Watchers",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/RevealedtoallWatchers.jpg",
+    "rarity": "R2",
     "unique": true,
     "eventType": "short",
     "effects": [
@@ -1745,6 +1792,7 @@
     "id": "dm-86",
     "name": "Scimitars of Steel",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/ScimitarsofSteel.jpg",
+    "rarity": "U2",
     "unique": false,
     "eventType": "permanent",
     "effects": [
@@ -1769,6 +1817,7 @@
     "id": "dm-87",
     "name": "Seek without Success",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/SeekwithoutSuccess.jpg",
+    "rarity": "C2",
     "unique": false,
     "eventType": "short",
     "effects": [
@@ -1788,6 +1837,7 @@
     "id": "dm-89",
     "name": "Shadow out of the Dark",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/ShadowoutoftheDark.jpg",
+    "rarity": "R2",
     "unique": false,
     "eventType": "permanent",
     "effects": [
@@ -1822,6 +1872,7 @@
     "id": "dm-90",
     "name": "Spells of the Barrow-wights",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/SpellsoftheBarrowwights.jpg",
+    "rarity": "C1",
     "unique": false,
     "eventType": "permanent",
     "effects": [
@@ -1864,6 +1915,7 @@
     "id": "dm-91",
     "name": "Sudden Fury",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/SuddenFury.jpg",
+    "rarity": "C2",
     "unique": false,
     "eventType": "short",
     "effects": [
@@ -1890,6 +1942,7 @@
     "id": "dm-92",
     "name": "To Get You Away",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/ToGetYouAway.jpg",
+    "rarity": "R3",
     "unique": false,
     "eventType": "permanent",
     "effects": [
@@ -1912,6 +1965,7 @@
     "id": "dm-93",
     "name": "Tribal Banner",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/TribalBanner.jpg",
+    "rarity": "C2",
     "unique": false,
     "eventType": "short",
     "effects": [],
@@ -1922,6 +1976,7 @@
     "id": "dm-94",
     "name": "Tribal Totem",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/TribalTotem.jpg",
+    "rarity": "R3",
     "unique": false,
     "eventType": "short",
     "effects": [],
@@ -1932,6 +1987,7 @@
     "id": "dm-95",
     "name": "Troll-purse",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/Trollpurse.jpg",
+    "rarity": "U2",
     "unique": false,
     "eventType": "permanent",
     "effects": [
@@ -1966,6 +2022,7 @@
     "id": "dm-96",
     "name": "Twisted Tales",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/TwistedTales.jpg",
+    "rarity": "U2",
     "unique": false,
     "eventType": "short",
     "effects": [
@@ -1984,6 +2041,7 @@
     "id": "dm-98",
     "name": "The Way is Shut",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/TheWayisShut.jpg",
+    "rarity": "U2",
     "unique": false,
     "eventType": "long",
     "effects": [
@@ -2009,6 +2067,7 @@
     "id": "dm-99",
     "name": "Waylaid, Wounded, and Orc-dragged",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/WaylaidWoundedandOrcdragged.jpg",
+    "rarity": "U2",
     "unique": false,
     "eventType": "permanent",
     "effects": [
@@ -2070,6 +2129,7 @@
     "id": "dm-100",
     "name": "Which Might Be Lies",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/WhichMightBeLies.jpg",
+    "rarity": "C2",
     "unique": false,
     "eventType": "short",
     "effects": [
@@ -2084,6 +2144,7 @@
     "id": "dm-101",
     "name": "Will not Come Down",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/WillnotComeDown.jpg",
+    "rarity": "U2",
     "unique": false,
     "eventType": "short",
     "effects": [
@@ -2103,6 +2164,7 @@
     "id": "dm-102",
     "name": "Wound of Long Burden",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/WoundofLongBurden.jpg",
+    "rarity": "C2",
     "unique": false,
     "eventType": "permanent",
     "keywords": ["corruption"],
@@ -2153,6 +2215,7 @@
     "id": "dm-103",
     "name": "Wraith-lord",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/Wraithlord.jpg",
+    "rarity": "R2",
     "unique": false,
     "eventType": "short",
     "effects": [],
@@ -2163,6 +2226,7 @@
     "id": "dm-104",
     "name": "Your Welcome Is Doubtful",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/YourWelcomeIsDoubtful.jpg",
+    "rarity": "U2",
     "unique": false,
     "eventType": "short",
     "effects": [

@@ -5,6 +5,7 @@
     "id": "le-315",
     "name": "The Least of Gold Rings",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/TheLeastofGoldRings.jpg",
+    "rarity": "CB+F5",
     "unique": false,
     "subtype": "gold-ring",
     "keywords": [
@@ -71,6 +72,7 @@
     "id": "le-418",
     "name": "The Arkenstone",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/TheArkenstone.jpg",
+    "rarity": "P",
     "unique": true,
     "subtype": "greater",
     "keywords": [],
@@ -125,6 +127,7 @@
     "id": "le-311",
     "name": "Gleaming Gold Ring",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/GleamingGoldRing.jpg",
+    "rarity": "CB+CS1",
     "text": "May only be played at a Border-hold [{B}] where gold rings are playable. Bearer must make a corruption check at the end of each of his untap phases. Discard this ring when tested. If tested, obtain a random value to determine which ring card may be immediately played: a Spirit Ring (10,11,12+); a Dwarven Ring (9,10,11,12+); a Magic Ring (1,2,3,4,5,6); a Lesser Ring (any result). You may search your play deck and discard pile for a Lesser Ring to be played.",
     "alignment": "ringwraith",
     "unique": false,
@@ -210,6 +213,7 @@
     "id": "le-324",
     "name": "Minor Ring",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/MinorRing.jpg",
+    "rarity": "CB+CS1",
     "text": "Lesser Ring. Playable only with a gold ring and after a test indicates a Lesser Ring. +2 to direct influence. Cannot be duplicated on a given character.",
     "alignment": "ringwraith",
     "unique": false,
@@ -243,6 +247,7 @@
     "id": "le-333",
     "name": "Palantír of Minas Tirith",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/PalantirofMinasTirith.jpg",
+    "rarity": "U",
     "text": "Unique. Palantír. Playable at Minas Tirith. With its bearer able to use a Palantír, tap Palantír of Minas Tirith to look at the top five cards of your play deck; shuffle these 5 cards and return then to the top of your play deck. Do the same to your opponent’s play deck. Bearer then makes a corruption check.",
     "alignment": "ringwraith",
     "unique": true,
@@ -298,6 +303,7 @@
     "id": "le-341",
     "name": "Sable Shield",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/SableShield.jpg",
+    "rarity": "U",
     "text": "Unique. Shield. If a strike against the bearer is successful, he is not wounded. Instead, the attacker makes a roll—if this result is greater than 6, discard Sable Shield.",
     "alignment": "ringwraith",
     "unique": true,
@@ -324,6 +330,7 @@
     "id": "le-345",
     "name": "Strange Rations",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/StrangeRations.jpg",
+    "rarity": "CB+CS1",
     "text": "Discard to untap bearer. Alternatively, discard during organization phase to allow its bearer’s company to play an additional region card.",
     "alignment": "ringwraith",
     "unique": false,
@@ -377,6 +384,7 @@
     "id": "le-339",
     "name": "Red Book of Westmarch",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/RedBookofWestmarch.jpg",
+    "rarity": "U",
     "text": "Unique. Playable at Bag End. May be stored at Barad-dûr for 5 marshalling points.",
     "alignment": "ringwraith",
     "unique": true,
@@ -410,6 +418,7 @@
     "id": "le-343",
     "name": "Scroll of Isildur",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/ScrollofIsildur.jpg",
+    "rarity": "U",
     "unique": true,
     "subtype": "greater",
     "keywords": [],
@@ -442,6 +451,7 @@
     "id": "le-334",
     "name": "Palantír of Orthanc",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/PalantirofOrthanc.jpg",
+    "rarity": "U",
     "unique": true,
     "subtype": "special",
     "keywords": [
@@ -501,6 +511,7 @@
     "id": "le-297",
     "name": "A Little Gold Ring",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/ALittleGoldRing.jpg",
+    "rarity": "CB+CS1",
     "unique": false,
     "subtype": "gold-ring",
     "keywords": [
@@ -521,6 +532,7 @@
     "id": "le-298",
     "name": "Binding-ring",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/Bindingring.jpg",
+    "rarity": "R",
     "unique": false,
     "subtype": "minor",
     "keywords": [],
@@ -552,6 +564,7 @@
     "id": "le-300",
     "name": "Black-hide Shield",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/BlackhideShield.jpg",
+    "rarity": "CB+CS1",
     "unique": false,
     "subtype": "minor",
     "keywords": [
@@ -580,6 +593,7 @@
     "id": "le-301",
     "name": "Black-mail Coat",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/BlackmailCoat.jpg",
+    "rarity": "CB+CS1",
     "unique": false,
     "subtype": "major",
     "keywords": [
@@ -600,6 +614,7 @@
     "id": "le-303",
     "name": "Bright Gold Ring",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/BrightGoldRing.jpg",
+    "rarity": "U",
     "unique": false,
     "subtype": "gold-ring",
     "keywords": [
@@ -685,6 +700,7 @@
     "id": "le-304",
     "name": "Broad-headed Spear",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/BroadheadedSpear.jpg",
+    "rarity": "CB+CS1",
     "unique": false,
     "subtype": "major",
     "keywords": [
@@ -718,6 +734,7 @@
     "id": "le-305",
     "name": "Dwarven Ring of Barin’s Tribe",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/DwarvenRingofBarinsTribe.jpg",
+    "rarity": "R",
     "unique": true,
     "subtype": "special",
     "keywords": [
@@ -738,6 +755,7 @@
     "id": "le-306",
     "name": "Dwarven Ring of Bávor’s Tribe",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/DwarvenRingofBavorsTribe.jpg",
+    "rarity": "R",
     "unique": true,
     "subtype": "special",
     "keywords": [
@@ -758,6 +776,7 @@
     "id": "le-307",
     "name": "Dwarven Ring of Drúin’s Tribe",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/DwarvenRingofDruinsTribe.jpg",
+    "rarity": "R",
     "unique": true,
     "subtype": "special",
     "keywords": [
@@ -778,6 +797,7 @@
     "id": "le-308",
     "name": "Dwarven Ring of Durin’s Tribe",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/DwarvenRingofDurinsTribe.jpg",
+    "rarity": "R",
     "unique": true,
     "subtype": "special",
     "keywords": [
@@ -798,6 +818,7 @@
     "id": "le-309",
     "name": "Dwarven Ring of Dwálin’s Tribe",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/DwarvenRingofDwalinsTribe.jpg",
+    "rarity": "R",
     "unique": true,
     "subtype": "special",
     "keywords": [
@@ -819,6 +840,7 @@
     "certified": "2026-07-15",
     "name": "Gold Ring that Sauron Fancies",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/GoldRingthatSauronFancies.jpg",
+    "rarity": "CB+CS1",
     "unique": false,
     "subtype": "gold-ring",
     "keywords": [
@@ -902,6 +924,7 @@
     "id": "le-314",
     "name": "The Iron Crown",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/TheIronCrown.jpg",
+    "rarity": "R",
     "unique": true,
     "subtype": "greater",
     "keywords": [],
@@ -969,6 +992,7 @@
     "id": "le-316",
     "name": "Magic Ring of Delusion",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/MagicRingofDelusion.jpg",
+    "rarity": "U",
     "unique": false,
     "subtype": "special",
     "keywords": [
@@ -989,6 +1013,7 @@
     "id": "le-317",
     "name": "Magic Ring of Enigma",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/MagicRingofEnigma.jpg",
+    "rarity": "U+F1",
     "unique": false,
     "subtype": "special",
     "keywords": [
@@ -1009,6 +1034,7 @@
     "id": "le-318",
     "name": "Magic Ring of Fury",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/MagicRingofFury.jpg",
+    "rarity": "U+F1",
     "unique": false,
     "subtype": "special",
     "keywords": [
@@ -1029,6 +1055,7 @@
     "id": "le-319",
     "name": "Magic Ring of Guile",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/MagicRingofGuile.jpg",
+    "rarity": "U+F1",
     "unique": false,
     "subtype": "special",
     "keywords": [
@@ -1049,6 +1076,7 @@
     "id": "le-320",
     "name": "Magic Ring of Lies",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/MagicRingofLies.jpg",
+    "rarity": "U+F1",
     "unique": false,
     "subtype": "special",
     "keywords": [
@@ -1069,6 +1097,7 @@
     "id": "le-321",
     "name": "Magic Ring of Savagery",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/MagicRingofSavagery.jpg",
+    "rarity": "U+F1",
     "unique": false,
     "subtype": "special",
     "keywords": [
@@ -1089,6 +1118,7 @@
     "id": "le-322",
     "name": "Magic Ring of Shadows",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/MagicRingofShadows.jpg",
+    "rarity": "U",
     "unique": false,
     "subtype": "special",
     "keywords": [
@@ -1109,6 +1139,7 @@
     "id": "le-323",
     "name": "Magic Ring of Weals",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/MagicRingofWeals.jpg",
+    "rarity": "U",
     "unique": false,
     "subtype": "special",
     "keywords": [
@@ -1129,6 +1160,7 @@
     "id": "le-325",
     "name": "The Mithril-coat",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/TheMithrilcoat.jpg",
+    "rarity": "R",
     "unique": true,
     "subtype": "greater",
     "keywords": [
@@ -1157,6 +1189,7 @@
     "id": "le-326",
     "name": "The One Ring",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/TheOneRing.jpg",
+    "rarity": "R",
     "unique": true,
     "subtype": "special",
     "keywords": [
@@ -1182,6 +1215,7 @@
     "id": "le-327",
     "name": "The Oracle’s Ring",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/TheOraclesRing.jpg",
+    "rarity": "R",
     "unique": false,
     "subtype": "special",
     "keywords": [
@@ -1221,6 +1255,7 @@
     "id": "le-329",
     "name": "Orc-liquor",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/Orcliquor.jpg",
+    "rarity": "CB+CS1",
     "unique": false,
     "subtype": "minor",
     "keywords": [],
@@ -1239,6 +1274,7 @@
     "id": "le-330",
     "name": "Palantír of Amon Sûl",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/PalantirofAmonSul.jpg",
+    "rarity": "R",
     "unique": true,
     "subtype": "greater",
     "keywords": ["palantir"],
@@ -1273,6 +1309,7 @@
     "id": "le-331",
     "name": "Palantír of Annúminas",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/PalantirofAnnuminas.jpg",
+    "rarity": "R",
     "unique": true,
     "subtype": "greater",
     "keywords": ["palantir"],
@@ -1308,6 +1345,7 @@
     "id": "le-332",
     "name": "Palantír of Elostirion",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/PalantirofElostirion.jpg",
+    "rarity": "R",
     "unique": true,
     "subtype": "special",
     "keywords": [
@@ -1398,6 +1436,7 @@
     "id": "le-335",
     "name": "Palantír of Osgiliath",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/PalantirofOsgiliath.jpg",
+    "rarity": "R",
     "unique": true,
     "subtype": "greater",
     "keywords": ["palantir"],
@@ -1432,6 +1471,7 @@
     "id": "le-336",
     "name": "Paltry Ring",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/PaltryRing.jpg",
+    "rarity": "CB+CS1",
     "unique": false,
     "subtype": "special",
     "keywords": [
@@ -1452,6 +1492,7 @@
     "id": "le-337",
     "name": "Perfect Gold Ring",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/PerfectGoldRing.jpg",
+    "rarity": "R",
     "unique": false,
     "subtype": "gold-ring",
     "keywords": [
@@ -1472,6 +1513,7 @@
     "id": "le-338",
     "name": "Poison",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/Poison.jpg",
+    "rarity": "R",
     "unique": false,
     "subtype": "minor",
     "keywords": [],
@@ -1490,6 +1532,7 @@
     "id": "le-340",
     "name": "The Reviled Ring",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/TheReviledRing.jpg",
+    "rarity": "R",
     "unique": false,
     "subtype": "special",
     "keywords": [
@@ -1511,6 +1554,7 @@
     "id": "le-344",
     "name": "Shadow-cloak",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/Shadowcloak.jpg",
+    "rarity": "U",
     "unique": false,
     "subtype": "minor",
     "keywords": [],
@@ -1548,6 +1592,7 @@
     "id": "le-346",
     "name": "Trifling Ring",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/TriflingRing.jpg",
+    "rarity": "CB+CS1",
     "unique": false,
     "subtype": "special",
     "keywords": [
@@ -1588,6 +1633,7 @@
     "id": "le-347",
     "name": "The Warding Ring",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/TheWardingRing.jpg",
+    "rarity": "R",
     "unique": false,
     "subtype": "special",
     "keywords": [
@@ -1609,6 +1655,7 @@
     "id": "le-348",
     "name": "Whip",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/Whip.jpg",
+    "rarity": "U",
     "unique": false,
     "subtype": "minor",
     "keywords": [],
@@ -1657,6 +1704,7 @@
     "id": "le-419",
     "name": "Deadly Dart",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/DeadlyDart.jpg",
+    "rarity": "P",
     "unique": false,
     "subtype": "minor",
     "keywords": [],

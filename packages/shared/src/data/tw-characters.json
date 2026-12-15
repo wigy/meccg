@@ -5,6 +5,7 @@
     "id": "tw-156",
     "name": "Gandalf",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Gandalf.jpg",
+    "rarity": "F2",
     "unique": true,
     "race": "wizard",
     "skills": [
@@ -53,6 +54,7 @@
     "id": "tw-120",
     "name": "Aragorn II",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/AragornII.jpg",
+    "rarity": "F1",
     "unique": true,
     "race": "dunadan",
     "skills": [
@@ -94,6 +96,7 @@
     "id": "tw-168",
     "name": "Legolas",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Legolas.jpg",
+    "rarity": "U",
     "unique": true,
     "race": "elf",
     "skills": [
@@ -127,6 +130,7 @@
     "id": "tw-159",
     "name": "Gimli",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Gimli.jpg",
+    "rarity": "F1",
     "unique": true,
     "race": "dwarf",
     "skills": [
@@ -187,6 +191,7 @@
     "id": "tw-152",
     "name": "Frodo",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Frodo.jpg",
+    "rarity": "R",
     "unique": true,
     "race": "hobbit",
     "skills": [
@@ -232,6 +237,7 @@
     "id": "tw-149",
     "name": "Faramir",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Faramir.jpg",
+    "rarity": "F1",
     "unique": true,
     "race": "dunadan",
     "skills": [
@@ -265,6 +271,7 @@
     "id": "tw-131",
     "name": "Bilbo",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Bilbo.jpg",
+    "rarity": "R",
     "unique": true,
     "race": "hobbit",
     "skills": [
@@ -310,6 +317,7 @@
     "id": "tw-180",
     "name": "Sam Gamgee",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/SamGamgee.jpg",
+    "rarity": "U",
     "unique": true,
     "race": "hobbit",
     "skills": [
@@ -348,6 +356,7 @@
     "id": "tw-126",
     "name": "Beorn",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Beorn.jpg",
+    "rarity": "F1",
     "unique": true,
     "race": "man",
     "skills": [
@@ -381,6 +390,7 @@
     "id": "tw-182",
     "name": "Théoden",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Theoden.jpg",
+    "rarity": "F1",
     "unique": true,
     "race": "man",
     "skills": [
@@ -414,6 +424,7 @@
     "id": "tw-145",
     "name": "Elrond",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Elrond.jpg",
+    "rarity": "R",
     "unique": true,
     "race": "elf",
     "skills": [
@@ -453,6 +464,7 @@
     "id": "tw-161",
     "name": "Glorfindel II",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/GlorfindelII.jpg",
+    "rarity": "F1",
     "unique": true,
     "race": "elf",
     "skills": [
@@ -495,6 +507,7 @@
     "id": "tw-136",
     "name": "Celeborn",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Celeborn.jpg",
+    "rarity": "F1",
     "unique": true,
     "race": "elf",
     "skills": [
@@ -528,6 +541,7 @@
     "id": "tw-147",
     "name": "Éowyn",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Eowyn.jpg",
+    "rarity": "U",
     "unique": true,
     "race": "man",
     "skills": [
@@ -570,6 +584,7 @@
     "id": "tw-127",
     "name": "Beregond",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Beregond.jpg",
+    "rarity": "F1",
     "unique": true,
     "race": "dunadan",
     "skills": [
@@ -606,6 +621,7 @@
     "id": "tw-129",
     "name": "Bergil",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Bergil.jpg",
+    "rarity": "U",
     "unique": true,
     "race": "dunadan",
     "skills": [
@@ -628,6 +644,7 @@
     "id": "tw-124",
     "name": "Bard Bowman",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/BardBowman.jpg",
+    "rarity": "F2",
     "unique": true,
     "race": "man",
     "skills": [
@@ -661,6 +678,7 @@
     "id": "tw-118",
     "name": "Anborn",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Anborn.jpg",
+    "rarity": "U",
     "unique": true,
     "race": "dunadan",
     "skills": [
@@ -694,6 +712,7 @@
     "id": "tw-143",
     "name": "Elladan",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Elladan.jpg",
+    "rarity": "F1",
     "unique": true,
     "race": "elf",
     "skills": [
@@ -727,6 +746,7 @@
     "id": "tw-116",
     "name": "Adrazar",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Adrazar.jpg",
+    "rarity": "F1",
     "unique": true,
     "race": "dunadan",
     "skills": [
@@ -759,6 +779,7 @@
     "id": "tw-495",
     "name": "Fatty Bolger",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/FattyBolger.jpg",
+    "rarity": "P",
     "unique": true,
     "race": "hobbit",
     "skills": [
@@ -806,6 +827,7 @@
     "id": "tw-181",
     "name": "Saruman",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Saruman.jpg",
+    "rarity": "F2",
     "unique": true,
     "race": "wizard",
     "skills": [
@@ -855,6 +877,7 @@
     "id": "tw-178",
     "name": "Radagast",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Radagast.jpg",
+    "rarity": "F2",
     "unique": true,
     "race": "wizard",
     "skills": [
@@ -892,6 +915,7 @@
     "id": "tw-123",
     "name": "Balin",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Balin.jpg",
+    "rarity": "U",
     "unique": true,
     "race": "dwarf",
     "skills": [
@@ -943,6 +967,7 @@
     "id": "tw-167",
     "name": "Kíli",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Kili.jpg",
+    "rarity": "F2",
     "unique": true,
     "race": "dwarf",
     "skills": [
@@ -989,6 +1014,7 @@
     "id": "tw-164",
     "name": "Haldir",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Haldir.jpg",
+    "rarity": "U",
     "unique": true,
     "race": "elf",
     "skills": [
@@ -1025,6 +1051,7 @@
     "id": "tw-176",
     "name": "Peath",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Peath.jpg",
+    "rarity": "F1",
     "unique": true,
     "race": "man",
     "skills": [
@@ -1076,6 +1103,7 @@
     "id": "tw-117",
     "name": "Alatar",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Alatar.jpg",
+    "rarity": "F2",
     "unique": true,
     "race": "wizard",
     "skills": [
@@ -1121,6 +1149,7 @@
     "id": "tw-153",
     "name": "Galadriel",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Galadriel.jpg",
+    "rarity": "R",
     "unique": true,
     "race": "elf",
     "skills": [
@@ -1159,6 +1188,7 @@
     "id": "tw-119",
     "name": "Annalena",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Annalena.jpg",
+    "rarity": "F2",
     "text": "Unique.",
     "alignment": "wizard",
     "unique": true,
@@ -1181,6 +1211,7 @@
     "id": "tw-122",
     "name": "Arwen",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Arwen.jpg",
+    "rarity": "R",
     "text": "Unique. +7 direct influence only usable against Aragorn II.",
     "alignment": "wizard",
     "unique": true,
@@ -1214,6 +1245,7 @@
     "id": "tw-128",
     "name": "Beretar",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Beretar.jpg",
+    "rarity": "U",
     "text": "Unique. +2 direct influence against the Rangers of the North faction.",
     "alignment": "wizard",
     "unique": true,
@@ -1256,6 +1288,7 @@
     "id": "tw-132",
     "name": "Bofur",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Bofur.jpg",
+    "rarity": "CB",
     "text": "Unique. +1 prowess against Orcs. -1 to all of his corruption checks. -1 to influence checks against factions.",
     "alignment": "wizard",
     "unique": true,
@@ -1301,6 +1334,7 @@
     "id": "tw-134",
     "name": "Boromir II",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/BoromirII.jpg",
+    "rarity": "F2",
     "text": "Unique. +2 direct influence against the Men of Anórien faction. -1 to all of his corruption checks.",
     "alignment": "wizard",
     "unique": true,
@@ -1338,6 +1372,7 @@
     "id": "tw-141",
     "name": "Dori",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Dori.jpg",
+    "rarity": "U",
     "text": "Unique. +1 prowess against Orcs. -1 to all of his corruption checks. -1 to influence checks against factions.",
     "alignment": "wizard",
     "unique": true,
@@ -1383,6 +1418,7 @@
     "id": "tw-144",
     "name": "Elrohir",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Elrohir.jpg",
+    "rarity": "F1",
     "text": "Unique. +1 prowess against Orcs.",
     "alignment": "wizard",
     "unique": true,
@@ -1416,6 +1452,7 @@
     "id": "tw-148",
     "name": "Erkenbrand",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Erkenbrand.jpg",
+    "rarity": "F1",
     "text": "Unique. +2 direct influence against the Riders of Rohan faction.",
     "alignment": "wizard",
     "unique": true,
@@ -1448,6 +1485,7 @@
     "id": "tw-150",
     "name": "Fíli",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Fili.jpg",
+    "rarity": "U",
     "text": "Unique. +1 prowess against Orcs. -1 to all of his corruption checks. -1 to influence checks against factions.",
     "alignment": "wizard",
     "unique": true,
@@ -1494,6 +1532,7 @@
     "id": "tw-151",
     "name": "Forlong",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Forlong.jpg",
+    "rarity": "CB",
     "text": "Unique. -1 to all of his corruption checks. -1 to influence checks against factions.",
     "alignment": "wizard",
     "unique": true,
@@ -1530,6 +1569,7 @@
     "id": "tw-158",
     "name": "Gildor Inglorion",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/GildorInglorion.jpg",
+    "rarity": "F1",
     "text": "Unique. +2 prowess against Orcs.",
     "alignment": "wizard",
     "unique": true,
@@ -1563,6 +1603,7 @@
     "id": "tw-160",
     "name": "Glóin",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Gloin.jpg",
+    "rarity": "U",
     "text": "Unique. +2 direct influence against the Blue Mountain Dwarves faction, +1 prowess against Orcs. +1 direct influence against Dwarves and Dwarf factions.",
     "alignment": "wizard",
     "unique": true,
@@ -1623,6 +1664,7 @@
     "id": "tw-162",
     "name": "Halbarad",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Halbarad.jpg",
+    "rarity": "U",
     "text": "Unique. +2 direct influence against the Hillmen faction.",
     "alignment": "wizard",
     "unique": true,
@@ -1656,6 +1698,7 @@
     "id": "tw-165",
     "name": "Háma",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Hama.jpg",
+    "rarity": "CB",
     "text": "Unique. -1 to all of his corruption checks. -1 to influence checks against factions.",
     "alignment": "wizard",
     "unique": true,
@@ -1692,6 +1735,7 @@
     "id": "tw-166",
     "name": "Imrahil",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Imrahil.jpg",
+    "rarity": "U",
     "text": "Unique. +2 direct influence against the Knights of Dol Amroth faction.",
     "alignment": "wizard",
     "unique": true,
@@ -1725,6 +1769,7 @@
     "id": "tw-172",
     "name": "Óin",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Oin.jpg",
+    "rarity": "U",
     "text": "Unique. +1 prowess against Orcs. -1 to all of his corruption checks.",
     "alignment": "wizard",
     "unique": true,
@@ -1763,6 +1808,7 @@
     "id": "tw-174",
     "name": "Orophin",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Orophin.jpg",
+    "rarity": "CB",
     "text": "Unique. -1 to all of his corruption checks. -1 to influence checks against factions.",
     "alignment": "wizard",
     "unique": true,
@@ -1800,6 +1846,7 @@
     "id": "tw-175",
     "name": "Pallando",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Pallando.jpg",
+    "rarity": "F2",
     "text": "Unique. You may keep one more card than normal in your hand. Opponent must discard his cards face-up.",
     "alignment": "wizard",
     "unique": true,
@@ -1833,6 +1880,7 @@
     "id": "tw-183",
     "name": "Thorin II",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/ThorinII.jpg",
+    "rarity": "R",
     "text": "Unique. +2 direct influence against the Blue Mountain Dwarves faction. +3 prowess against Orcs. +2 direct influence against Dwarves and Dwarf factions.",
     "alignment": "wizard",
     "unique": true,
@@ -1894,6 +1942,7 @@
     "id": "tw-184",
     "name": "Thranduil",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Thranduil.jpg",
+    "rarity": "F1",
     "text": "Unique. +2 direct influence against the Wood-elves faction.",
     "alignment": "wizard",
     "unique": true,
@@ -1929,6 +1978,7 @@
     "id": "tw-121",
     "name": "Arinmîr",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Arinmir.jpg",
+    "rarity": "U",
     "unique": true,
     "race": "elf",
     "skills": [
@@ -1956,6 +2006,7 @@
     "id": "tw-125",
     "name": "Barliman Butterbur",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/BarlimanButterbur.jpg",
+    "rarity": "U",
     "unique": true,
     "race": "man",
     "skills": [
@@ -1982,6 +2033,7 @@
     "id": "tw-130",
     "name": "Bifur",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Bifur.jpg",
+    "rarity": "CB",
     "unique": true,
     "race": "dwarf",
     "skills": [
@@ -2009,6 +2061,7 @@
     "id": "tw-133",
     "name": "Bombur",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Bombur.jpg",
+    "rarity": "U",
     "unique": true,
     "race": "dwarf",
     "skills": [
@@ -2055,6 +2108,7 @@
     "id": "tw-135",
     "name": "Boromir II",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/BoromirII2.jpg",
+    "rarity": "P",
     "unique": true,
     "race": "dunadan",
     "skills": [
@@ -2077,6 +2131,7 @@
     "id": "tw-137",
     "name": "Círdan",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Cirdan.jpg",
+    "rarity": "R",
     "unique": true,
     "race": "elf",
     "skills": [
@@ -2124,6 +2179,7 @@
     "id": "tw-138",
     "name": "Dáin II",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/DainII.jpg",
+    "rarity": "R",
     "unique": true,
     "race": "dwarf",
     "skills": [
@@ -2185,6 +2241,7 @@
     "id": "tw-139",
     "name": "Damrod",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Damrod.jpg",
+    "rarity": "U",
     "unique": true,
     "race": "dunadan",
     "skills": [
@@ -2219,6 +2276,7 @@
     "id": "tw-140",
     "name": "Denethor II",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/DenethorII.jpg",
+    "rarity": "R",
     "unique": true,
     "race": "dunadan",
     "skills": [
@@ -2253,6 +2311,7 @@
     "id": "tw-142",
     "name": "Dwalin",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Dwalin.jpg",
+    "rarity": "CB",
     "unique": true,
     "race": "dwarf",
     "skills": [
@@ -2298,6 +2357,7 @@
     "id": "tw-146",
     "name": "Éomer",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Eomer.jpg",
+    "rarity": "U",
     "unique": true,
     "race": "man",
     "skills": [
@@ -2332,6 +2392,7 @@
     "id": "tw-154",
     "name": "Galva",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Galva.jpg",
+    "rarity": "R",
     "unique": true,
     "race": "man",
     "skills": [
@@ -2385,6 +2446,7 @@
     "id": "tw-155",
     "name": "Gamling the Old",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/GamlingtheOld.jpg",
+    "rarity": "U",
     "unique": true,
     "race": "man",
     "skills": [
@@ -2408,6 +2470,7 @@
     "id": "tw-157",
     "name": "Ghân-buri-Ghân",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/GhanburiGhan.jpg",
+    "rarity": "U",
     "unique": true,
     "race": "man",
     "skills": [
@@ -2442,6 +2505,7 @@
     "id": "tw-163",
     "name": "Haldalam",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Haldalam.jpg",
+    "rarity": "R",
     "unique": true,
     "race": "dunadan",
     "skills": [
@@ -2473,6 +2537,7 @@
     "id": "tw-169",
     "name": "Mablung",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Mablung.jpg",
+    "rarity": "U",
     "unique": true,
     "race": "dunadan",
     "skills": [
@@ -2504,6 +2569,7 @@
     "id": "tw-170",
     "name": "Merry",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Merry.jpg",
+    "rarity": "U",
     "unique": true,
     "race": "hobbit",
     "skills": [
@@ -2541,6 +2607,7 @@
     "id": "tw-171",
     "name": "Nori",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Nori.jpg",
+    "rarity": "CB",
     "unique": true,
     "race": "dwarf",
     "skills": [
@@ -2587,6 +2654,7 @@
     "id": "tw-173",
     "name": "Ori",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Ori.jpg",
+    "rarity": "CB",
     "unique": true,
     "race": "dwarf",
     "skills": [
@@ -2633,6 +2701,7 @@
     "id": "tw-177",
     "name": "Pippin",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Pippin.jpg",
+    "rarity": "U",
     "unique": true,
     "race": "hobbit",
     "skills": [
@@ -2671,6 +2740,7 @@
     "id": "tw-179",
     "name": "Robin Smallburrow",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/RobinSmallburrow.jpg",
+    "rarity": "F2",
     "unique": true,
     "race": "hobbit",
     "skills": [
@@ -2709,6 +2779,7 @@
     "id": "tw-185",
     "name": "Vôteli",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Voteli.jpg",
+    "rarity": "CB",
     "unique": true,
     "race": "man",
     "skills": [
@@ -2761,6 +2832,7 @@
     "id": "tw-186",
     "name": "Vygavril",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Vygavril.jpg",
+    "rarity": "R",
     "unique": true,
     "race": "man",
     "skills": [
@@ -2813,6 +2885,7 @@
     "id": "tw-187",
     "name": "Wacho",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Wacho.jpg",
+    "rarity": "U",
     "unique": true,
     "race": "man",
     "skills": [

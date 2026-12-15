@@ -8,6 +8,9 @@
  * Humans and AI seats share one rating pool, so the AI accounts act as fixed
  * anchors; AI rows are badged and can be hidden with the filter toggle.
  *
+ * Sealed games have a scoreboard and ratings of their own, on a second tab; the
+ * chosen tab also decides which games a player's list shows.
+ *
  * Clicking a row drills into that player's game list
  * (`GET /api/scoreboard/players/:name`), which shows every completed game
  * with its full scoring breakdown for both seats and the rating swing it
@@ -20,15 +23,37 @@ import { escapeHtml, formatDateTime, formatDuration, formatWinReason, orDash } f
 import { loadGameBundle } from './lazy-load.js';
 import { gameIdCell } from './scoreboard-game-id-cell.js';
 import { MP_SOURCES } from '@meccg/shared';
-import type { GameMp, PlayerGame, PlayerGameSide, ScoreboardRow } from '@meccg/shared';
+import type { GameFormat, GameMp, PlayerGame, PlayerGameSide, ScoreboardRow } from '@meccg/shared';
 
 // Forward-declared showScreen, set by the lobby module at startup to
 // avoid a circular dependency with lobby-screens.ts.
 let showScreenFn: ((id: ScreenId) => void) | null = null;
 
+/** The format on show. */
+let format: GameFormat = 'constructed';
+
 /** Register the showScreen callback. Called once during app init. */
 export function setScoreboardPageCallbacks(showScreen: (id: ScreenId) => void): void {
   showScreenFn = showScreen;
+}
+
+/** The Constructed / Sealed tabs; choosing one reloads the scoreboard. */
+function formatTabs(): HTMLElement {
+  const tabs = document.createElement('div');
+  tabs.className = 'scoreboard-tabs';
+  for (const [value, label] of [['constructed', 'Constructed'], ['sealed', 'Sealed']] as const) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = `scoreboard-tab${value === format ? ' scoreboard-tab--active' : ''}`;
+    button.textContent = label;
+    button.setAttribute('aria-pressed', String(value === format));
+    button.addEventListener('click', () => {
+      format = value;
+      void openScoreboardPage();
+    });
+    tabs.appendChild(button);
+  }
+  return tabs;
 }
 
 /** Format an ISO datetime as a locale-friendly date. */
@@ -168,7 +193,7 @@ export async function openPlayerGamesPage(playerName: string): Promise<void> {
   listEl.innerHTML = '<p class="lobby-empty">Loading...</p>';
 
   const r = await apiGet<{ name: string; games: PlayerGame[] }>(
-    `/api/scoreboard/players/${encodeURIComponent(playerName)}`);
+    `/api/scoreboard/players/${encodeURIComponent(playerName)}?format=${format}`);
   if (!r.ok) {
     listEl.innerHTML = `<p class="lobby-empty">${escapeHtml(r.error ?? 'Failed to load player games')}</p>`;
     return;
@@ -176,14 +201,14 @@ export async function openPlayerGamesPage(playerName: string): Promise<void> {
 
   const games = r.data.games;
   const body = games.length === 0
-    ? '<p class="lobby-empty">No completed games for this player.</p>'
+    ? `<p class="lobby-empty">No completed ${format} games for this player.</p>`
     : games.map(renderGame).join('');
 
   listEl.innerHTML = `
     <div class="scoreboard-detail-head">
       <button type="button" class="scoreboard-back">&larr; Back to scoreboard</button>
       <h3 class="scoreboard-detail-name">${escapeHtml(r.data.name)}</h3>
-      <span class="scoreboard-detail-count">${games.length} game${games.length === 1 ? '' : 's'}</span>
+      <span class="scoreboard-detail-count">${games.length} ${format} game${games.length === 1 ? '' : 's'}</span>
     </div>
     ${body}
   `;
@@ -230,14 +255,15 @@ export async function openScoreboardPage(): Promise<void> {
 
   listEl.innerHTML = '<p class="lobby-empty">Loading...</p>';
 
-  const r = await apiGet<{ rows: ScoreboardRow[] }>('/api/scoreboard');
+  const r = await apiGet<{ rows: ScoreboardRow[] }>(`/api/scoreboard?format=${format}`);
   if (!r.ok) {
     listEl.innerHTML = `<p class="lobby-empty">${r.error ?? 'Failed to load scoreboard'}</p>`;
     return;
   }
 
   if (r.data.rows.length === 0) {
-    listEl.innerHTML = '<p class="lobby-empty">No completed games yet. The scoreboard fills in as games finish.</p>';
+    listEl.innerHTML = `<p class="lobby-empty">No completed ${format} games yet. The scoreboard fills in as games finish.</p>`;
+    listEl.prepend(formatTabs());
     return;
   }
 
@@ -305,6 +331,7 @@ export async function openScoreboardPage(): Promise<void> {
     });
 
   listEl.innerHTML = '';
+  listEl.appendChild(formatTabs());
   listEl.appendChild(filter);
   listEl.appendChild(table);
 }

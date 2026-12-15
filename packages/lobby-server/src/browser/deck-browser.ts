@@ -6,7 +6,7 @@
  * deck CRUD operations (select, delete, add/copy).
  */
 
-import { getCardCss, isSynthesizedActsAsSiteId } from '@meccg/shared';
+import { SEALED_MODES, getCardCss, type AiSealedView } from '@meccg/shared';
 import {
   appState, cardPool, type FullDeck, type DeckListEntry,
   missingCards, uncertifiedCards, sortDeckEntries,
@@ -14,7 +14,7 @@ import {
 import { openModal, showAlert, showConfirm } from './dialog.js';
 import { apiGet, apiSend } from './api.js';
 import { renderMarkdown } from './markdown.js';
-import { downloadDeck } from './deck-editor.js';
+import { SITE_CARD_ALIGNMENTS, downloadDeck, initialSites } from './deck-utils.js';
 import {
   parseGccgDeck, parseMeccgJsonDeck, parsedCardCount, readDeckFile, toFullDeck,
 } from './deck-import.js';
@@ -37,6 +37,7 @@ export function updatePlayControls(): void {
   const hasDeck = appState.currentDeckId !== null;
   const notice = document.getElementById('no-deck-notice');
   if (notice) notice.classList.toggle('hidden', hasDeck);
+  const sealed = appState.currentFullDeck?.sealed !== undefined;
   const playHeuristicAiBtn = document.getElementById('play-heuristic-ai-btn') as HTMLButtonElement | null;
   if (playHeuristicAiBtn) playHeuristicAiBtn.disabled = !hasDeck;
   const playRealAiBtn = document.getElementById('play-real-ai-btn') as HTMLButtonElement | null;
@@ -48,7 +49,9 @@ export function updatePlayControls(): void {
   const playModularAiBtn = document.getElementById('play-modular-ai-btn') as HTMLButtonElement | null;
   if (playModularAiBtn) playModularAiBtn.disabled = !hasDeck;
   const aiDeckSelect = document.getElementById('ai-deck-select') as HTMLSelectElement | null;
-  if (aiDeckSelect) aiDeckSelect.disabled = !hasDeck;
+  if (aiDeckSelect) aiDeckSelect.disabled = !hasDeck || sealed;
+  const playPseudoAiBtn = document.getElementById('play-pseudo-ai-btn') as HTMLButtonElement | null;
+  if (playPseudoAiBtn) playPseudoAiBtn.disabled = sealed;
   // The online list's Challenge buttons gate on deck selection, but its items
   // also hold Watch buttons (watching needs no deck; a clicked one stays
   // disabled as "Joining...") and Cancel-challenge buttons, which carry their
@@ -194,15 +197,18 @@ export function renderMyDeckItem(deck: FullDeck, isCurrent: boolean): HTMLElemen
   };
   item.appendChild(infoSlot);
 
-  btns.appendChild(makeIconButton('\u{270F}\u{FE0F}', 'Rename this deck', () => {
-    renderInlineRename(infoSlot, deck.name, 'Save', (name) => {
-      if (name === deck.name) {
-        showInfo();
-        return;
-      }
-      void renameDeck(deck, name);
-    }, showInfo);
-  }));
+  // The sealed deck keeps its name, and goes when its pool is replaced.
+  if (!deck.sealed) {
+    btns.appendChild(makeIconButton('\u{270F}\u{FE0F}', 'Rename this deck', () => {
+      renderInlineRename(infoSlot, deck.name, 'Save', (name) => {
+        if (name === deck.name) {
+          showInfo();
+          return;
+        }
+        void renameDeck(deck, name);
+      }, showInfo);
+    }));
+  }
 
   // Every owned deck is editable, not just the one selected for play.
   btns.appendChild(makeIconButton('\u{1F6E0}\u{FE0F}', 'Edit this deck', () => {
@@ -214,11 +220,13 @@ export function renderMyDeckItem(deck: FullDeck, isCurrent: boolean): HTMLElemen
     }));
   }
   btns.appendChild(makeExportButton(deck));
-  btns.appendChild(makeIconButton('\u{1F5D1}\u{FE0F}', 'Delete this deck', () => {
-    void showConfirm(`Delete deck "${deck.name}"?`).then((ok) => {
-      if (ok) void deleteDeck(deck.id);
-    });
-  }));
+  if (!deck.sealed) {
+    btns.appendChild(makeIconButton('\u{1F5D1}\u{FE0F}', 'Delete this deck', () => {
+      void showConfirm(`Delete deck "${deck.name}"?`).then((ok) => {
+        if (ok) void deleteDeck(deck.id);
+      });
+    }));
+  }
   showInfo();
   return item;
 }
@@ -453,7 +461,16 @@ export async function loadDecks(): Promise<void> {
   // until the game ends; "My Decks" lets a player knowingly point the AI at
   // one of their own unreviewed decks.
   const aiSelect = document.getElementById('ai-deck-select') as HTMLSelectElement | null;
-  if (aiSelect) {
+  if (aiSelect && appState.currentFullDeck?.sealed) {
+    // A sealed deck always plays the AI's own sealed deck of the week.
+    const ai = await apiGet<AiSealedView>('/api/sealed/ai');
+    aiSelect.innerHTML = '';
+    const opt = document.createElement('option');
+    opt.value = 'sealed';
+    opt.textContent = ai.ok && ai.data
+      ? `Sealed deck of the week (${SEALED_MODES[ai.data.modeId].name})` : 'The AI has no sealed deck yet';
+    aiSelect.appendChild(opt);
+  } else if (aiSelect) {
     const savedAiDeck = aiSelect.value;
     aiSelect.innerHTML = '';
     const randomOpt = document.createElement('option');
@@ -469,10 +486,11 @@ export async function loadDecks(): Promise<void> {
       if (deck.id === savedAiDeck) opt.selected = true;
       aiSelect.appendChild(opt);
     }
-    if (myDecks.length > 0) {
+    const ordinaryDecks = myDecks.filter(d => !d.sealed);
+    if (ordinaryDecks.length > 0) {
       const group = document.createElement('optgroup');
       group.label = 'My Decks (unreviewed \u2014 may behave unexpectedly)';
-      for (const deck of myDecks) {
+      for (const deck of ordinaryDecks) {
         const opt = document.createElement('option');
         opt.value = deck.id;
         opt.textContent = deck.name;
@@ -564,34 +582,6 @@ async function renameDeck(deck: FullDeck, name: string): Promise<void> {
     await showAlert(resp.error ?? 'Failed to rename deck');
   }
   await loadDecks();
-}
-
-/** Map a deck alignment to the card-alignment tag carried by its site cards. */
-const SITE_CARD_ALIGNMENTS: Record<string, string> = {
-  hero: 'wizard',
-  minion: 'ringwraith',
-  'fallen-wizard': 'fallen-wizard',
-  balrog: 'balrog',
-};
-
-/**
- * Build the initial sites section for a new deck: one copy of each unique
- * site of the alignment and four copies of each non-unique one (the havens).
- */
-export function initialSites(alignment: string): DeckListEntry[] {
-  const cardAlignment = SITE_CARD_ALIGNMENTS[alignment];
-  const entries: DeckListEntry[] = [];
-  for (const [cardId, def] of Object.entries(cardPool)) {
-    // Skip synthesized `acts-as-site` companion definitions (e.g. Wondrous
-    // Maps' `td-171-site`) — they share a real site's cardType/alignment so
-    // engine site-lookups treat them like one, but they are not obtainable
-    // cards and must never be auto-added to a new deck's Sites section.
-    if (isSynthesizedActsAsSiteId(cardId)) continue;
-    const d = def as unknown as { cardType: string; alignment?: string; unique?: boolean; name: string };
-    if (!d.cardType.endsWith('-site') || d.alignment !== cardAlignment) continue;
-    entries.push({ name: d.name, card: cardId, qty: d.unique ? 1 : 4 });
-  }
-  return entries.sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /** Derive a fresh deck id from the player's name and the deck name. */

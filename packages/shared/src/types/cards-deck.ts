@@ -10,6 +10,7 @@
  */
 
 import type { CardDefinitionId } from './common.js';
+import type { SealedModeId } from '../sealed/products.js';
 
 // ---- Deck ----
 
@@ -36,8 +37,12 @@ export interface Deck {
  * Game length, determined by mutual agreement or the tournament organizer
  * (CoE rule 1.1). Governs the maximum sideboard size (rule 1.6.1): 30 cards
  * for Starter or Short, 35 for Long, 40 for Campaign.
+ *
+ * `sealed` is the one-deck game of sealed play. It is not a longer or shorter
+ * choice of the same format: it goes with a deck built from opened packs, which
+ * has its own deck-building minimums and no sideboard limit.
  */
-export type GameLength = 'starter' | 'short' | 'long' | 'campaign';
+export type GameLength = 'starter' | 'short' | 'long' | 'campaign' | 'sealed';
 
 /**
  * A single card entry in a deck list, referencing a card by display name
@@ -112,6 +117,14 @@ export interface DeckList {
    * reviewed before it can be used for training or rated play.
    */
   readonly approved?: boolean;
+  /**
+   * Marks the player's sealed deck and names the sealed session it was built in.
+   * Set by the lobby only; a copy of the deck is an ordinary deck without it.
+   */
+  readonly sealed?: {
+    readonly modeId: SealedModeId;
+    readonly createdAt: string;
+  };
   /** Starting company -- characters and minor items available for the pre-game draft. */
   readonly pool: readonly DeckListEntry[];
   /** The main deck split into characters, hazards, and resources. */

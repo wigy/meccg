@@ -9,6 +9,7 @@
 
 import type {
   CardDefinitionId,
+  CardRarity,
   Keyword,
   ManifestId,
   Race,
@@ -212,6 +213,8 @@ export interface CreatureCard {
   readonly name: string;
   /** Full URL to the card's remastered image in the meccg-remaster repository. */
   readonly image: string;
+  /** Print rarity, used to simulate booster and starter packs (see {@link CardRarity}). */
+  readonly rarity?: CardRarity;
   /** Whether only one copy can be in play (relevant for unique named creatures like dragons). */
   readonly unique: boolean;
   /** Number of strikes the creature delivers -- each must be assigned to a different character if possible. */
@@ -285,6 +288,8 @@ export interface HazardEventCard {
   readonly name: string;
   /** Full URL to the card's remastered image in the meccg-remaster repository. */
   readonly image: string;
+  /** Print rarity, used to simulate booster and starter packs (see {@link CardRarity}). */
+  readonly rarity?: CardRarity;
   /** Whether only one copy can be in play (relevant for long/permanent events). */
   readonly unique: boolean;
   /** Duration class determining when this event is removed from play. */
@@ -335,6 +340,8 @@ export interface CorruptionCard {
   readonly name: string;
   /** Full URL to the card's remastered image in the meccg-remaster repository. */
   readonly image: string;
+  /** Print rarity, used to simulate booster and starter packs (see {@link CardRarity}). */
+  readonly rarity?: CardRarity;
   /** Whether only one copy can be in play. */
   readonly unique: boolean;
   /** Additional corruption points imposed on the targeted character. */

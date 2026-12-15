@@ -7,6 +7,9 @@
  */
 
 import type { GameAction } from './actions.js';
+import type { DeckList } from './cards-deck.js';
+import type { CardDefinitionId } from './common.js';
+import type { ProductId, SealedModeId } from '../sealed/products.js';
 
 // ---- Mail ----
 
@@ -188,6 +191,9 @@ export interface CreditHistoryEntry {
 
 // ---- Scoreboard ----
 
+/** Sealed games are ranked apart from all others, which are constructed games. */
+export type GameFormat = 'constructed' | 'sealed';
+
 /** One scoreboard row: a player and their completed-game tally. */
 export interface ScoreboardRow {
   readonly name: string;
@@ -293,4 +299,31 @@ export interface ReplayIndex {
   readonly gameId: string;
   readonly seats: readonly ReplaySeat[];
   readonly frames: readonly ReplayFrameMeta[];
+}
+
+// ---- Sealed play ----
+
+/** One product of a sealed session, as its owner sees it. */
+export interface SealedProductView {
+  readonly productId: ProductId;
+  /** The contents in reveal order, or null while the product is unopened. */
+  readonly cards: readonly CardDefinitionId[] | null;
+}
+
+/** The AI's sealed deck of the week (GET /api/sealed/ai), null if there is none yet. */
+export type AiSealedView = { readonly week: string; readonly modeId: SealedModeId } | null;
+
+/** The player's sealed session (GET /api/sealed). */
+export interface SealedSessionView {
+  readonly modeId: SealedModeId;
+  /** ISO 8601 timestamp of when the session was started. */
+  readonly createdAt: string;
+  /** ISO 8601 timestamp of when the pool and its deck stop being playable. */
+  readonly expiresAt: string;
+  /** Whether `expiresAt` has passed by the server's clock. */
+  readonly expired: boolean;
+  /** Products in opening order. */
+  readonly products: readonly SealedProductView[];
+  /** The deck built from the pool, or null if none has been saved. */
+  readonly deck: DeckList | null;
 }

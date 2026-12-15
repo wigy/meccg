@@ -17,7 +17,7 @@ import {
   Phase, computeTournamentBreakdown, isAvatarCharacter, isCharacterCard,
 } from '@meccg/shared';
 import type {
-  Alignment, CardDefinitionId, CardInstance, GameState, MarshallingPointTotals, PlayerId,
+  Alignment, CardDefinitionId, CardInstance, DeckList, GameFormat, GameState, MarshallingPointTotals, PlayerId,
   PlayerState,
 } from '@meccg/shared';
 
@@ -30,6 +30,13 @@ export interface PlayerDeckInfo {
   readonly id: string | null;
   readonly name: string | null;
   readonly gameLength: string | null;
+  /** The sealed mode the deck was built in; absent for constructed decks. */
+  readonly sealedMode?: string;
+  /**
+   * The whole deck, for the statistics of which cards humans play. Absent for an
+   * AI seat and on records from before it was kept.
+   */
+  readonly deckList?: DeckList;
 }
 
 /** One player's slice of a completed-game record. */
@@ -64,6 +71,8 @@ export interface CompletedGamePlayer {
 
 /** Everything worth keeping about one finished game. */
 export interface CompletedGameRecord {
+  /** `sealed` when both decks were sealed decks; absent for a constructed game. */
+  readonly format?: Extract<GameFormat, 'sealed'>;
   readonly gameId: string;
   readonly startedAt: string;
   readonly endedAt: string;
@@ -136,14 +145,16 @@ export function buildCompletedGameRecord(
 
   const players = state.players.map((player, index) => {
     const opponent = state.players[1 - index];
+    const human = !aiPlayers.has(player.name.toLowerCase());
+    const { deckList, ...deck } = deckInfo[player.name.toLowerCase()] ?? NO_DECK;
     return {
       playerId: player.id,
       name: player.name,
-      human: !aiPlayers.has(player.name.toLowerCase()),
+      human,
       agent: aiAgents[player.name.toLowerCase()] ?? null,
       alignment: player.alignment,
       avatar: avatarName(state, player),
-      deck: deckInfo[player.name.toLowerCase()] ?? NO_DECK,
+      deck: human && deckList ? { ...deck, deckList } : deck,
       startingPlayer: state.startingPlayer === player.id,
       finalScore: phaseState.finalScores[player.id],
       mp: player.marshallingPoints,
@@ -157,6 +168,7 @@ export function buildCompletedGameRecord(
     : state.players.find(p => p.id === phaseState.winner) ?? null;
 
   return {
+    ...(state.gameLength === 'sealed' ? { format: 'sealed' as const } : {}),
     gameId: state.gameId,
     startedAt: startedAt.toISOString(),
     endedAt: endedAt.toISOString(),

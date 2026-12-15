@@ -19,13 +19,14 @@
 import {
   appState, cardPool, LOBBY_MODE, switchLobbyView,
   VIEWING_INBOX_KEY, VIEWING_DECKS_KEY, VIEWING_CREDITS_KEY, VIEWING_SCOREBOARD_KEY,
-  VIEWING_MY_GAMES_KEY, VIEWING_CHANGELOG_KEY, VIEWING_ADMIN_KEY, MAIL_TAB_KEY, MAIL_MSG_KEY,
+  VIEWING_SEALED_KEY, VIEWING_MY_GAMES_KEY, VIEWING_CHANGELOG_KEY, VIEWING_ADMIN_KEY, MAIL_TAB_KEY, MAIL_MSG_KEY,
 } from './app-state.js';
 import { savePlayerName, loadPlayerName } from './session.js';
 import { openInbox, openSent } from './inbox.js';
 import { setInboxCallbacks } from './inbox.js';
 import { openCreditsPage, setCreditsPageCallbacks } from './credits-page.js';
 import { openScoreboardPage, setScoreboardPageCallbacks } from './scoreboard-page.js';
+import { openSealedPage, setSealedPageCallbacks } from './sealed-page.js';
 import { openMyGamesPage, setMyGamesPageCallbacks } from './my-games-page.js';
 import { openChangelogPage, setChangelogPageCallbacks } from './changelog-page.js';
 import { openAdminPage, setAdminPageCallbacks } from './admin-page.js';
@@ -53,6 +54,7 @@ if (versionEl && window.__MECCG_VERSION) {
 setInboxCallbacks(showScreen);
 setCreditsPageCallbacks(showScreen);
 setScoreboardPageCallbacks(showScreen);
+setSealedPageCallbacks(showScreen);
 setMyGamesPageCallbacks(showScreen);
 setChangelogPageCallbacks(showScreen);
 setAdminPageCallbacks(showScreen);
@@ -425,6 +427,10 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('nav-decks')!.addEventListener('click', () => {
       switchLobbyView(VIEWING_DECKS_KEY);
       showScreen('decks-screen');
+    });
+    document.getElementById('nav-sealed')!.addEventListener('click', () => {
+      switchLobbyView(VIEWING_SEALED_KEY);
+      void openSealedPage();
     });
     document.getElementById('nav-mail')!.addEventListener('click', () => {
       switchLobbyView(undefined, [VIEWING_INBOX_KEY, MAIL_TAB_KEY, MAIL_MSG_KEY]);

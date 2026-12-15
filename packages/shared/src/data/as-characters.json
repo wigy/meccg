@@ -5,6 +5,7 @@
     "id": "as-4",
     "name": "Perchen",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/Perchen.jpg",
+    "rarity": "U2",
     "unique": true,
     "race": "man",
     "skills": [
@@ -38,6 +39,7 @@
     "id": "as-3",
     "name": "Mîonid",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/Mionid.jpg",
+    "rarity": "U2",
     "unique": true,
     "race": "man",
     "skills": [
@@ -72,6 +74,7 @@
     "name": "Wûluag",
     "manifestId": "tw-112",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/Wuluag.jpg",
+    "rarity": "U2",
     "unique": true,
     "race": "troll",
     "skills": [
@@ -158,6 +161,7 @@
     "name": "Bûrat",
     "manifestId": "tw-016",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/Burat.jpg",
+    "rarity": "U2",
     "text": "Unique. Manifestation of \"Bert\". May not be included with a starting company. May be played on the same turn Tûma and/or Wûluag is played, without counting against the one character per turn limit. Discard on a body check result of 8. +1 prowess against Dwarves. Tap Bûrat to untap Tûma or Wûluag if at the same site. If Tûma and/or Wûluag is in his company, Bûrat's mind is reduced by one.",
     "alignment": "ringwraith",
     "unique": true,
@@ -249,6 +253,7 @@
     "name": "Tûma",
     "manifestId": "tw-103",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/Tuma.jpg",
+    "rarity": "U2",
     "text": "Unique. Manifestation of “Tom”. May not be included with a starting company. May be played on the same turn Bûrat and/or Wûluag is played, without counting against the one character per turn limit. Discard on a body check result of 8. +1 prowess against Dwarves. Tap Tûma to untap Bûrat or Wûluag if at the same site. If Bûrat and/or Wûluag is in his company, Tûma’s mind is reduced by one.",
     "alignment": "ringwraith",
     "unique": true,
@@ -339,6 +344,7 @@
     "id": "as-2",
     "name": "Mauhúr",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/Mauhur.jpg",
+    "rarity": "R2",
     "unique": true,
     "race": "orc",
     "keywords": [
