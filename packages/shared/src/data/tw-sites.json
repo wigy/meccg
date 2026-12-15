@@ -5,6 +5,7 @@
     "id": "tw-421",
     "name": "Rivendell",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Rivendell.jpg",
+    "rarity": "CB",
     "siteType": "haven",
     "sitePath": [],
     "nearestHaven": "",
@@ -35,6 +36,7 @@
     "id": "tw-408",
     "name": "Lórien",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Lorien.jpg",
+    "rarity": "CB",
     "siteType": "haven",
     "sitePath": [],
     "nearestHaven": "",
@@ -68,6 +70,7 @@
     "id": "tw-393",
     "name": "Edhellond",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Edhellond.jpg",
+    "rarity": "CB",
     "siteType": "haven",
     "sitePath": [],
     "nearestHaven": "",
@@ -103,6 +106,7 @@
     "id": "tw-399",
     "name": "Grey Havens",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/GreyHavens.jpg",
+    "rarity": "CB",
     "siteType": "haven",
     "sitePath": [],
     "nearestHaven": "",
@@ -135,6 +139,7 @@
     "id": "tw-413",
     "name": "Moria",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Moria.jpg",
+    "rarity": "F3",
     "siteType": "shadow-hold",
     "sitePath": [
       "wilderness",
@@ -167,6 +172,7 @@
     "id": "tw-412",
     "name": "Minas Tirith",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/MinasTirith.jpg",
+    "rarity": "F2",
     "siteType": "free-hold",
     "sitePath": [
       "wilderness",
@@ -191,6 +197,7 @@
     "id": "tw-414",
     "name": "Mount Doom",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/MountDoom.jpg",
+    "rarity": "U",
     "siteType": "shadow-hold",
     "sitePath": [
       "wilderness",
@@ -220,6 +227,7 @@
     "id": "tw-395",
     "name": "Ettenmoors",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Ettenmoors.jpg",
+    "rarity": "CA",
     "siteType": "ruins-and-lairs",
     "sitePath": [
       "wilderness"
@@ -248,6 +256,7 @@
     "id": "tw-430",
     "name": "The White Towers",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/TheWhiteTowers.jpg",
+    "rarity": "U",
     "siteType": "ruins-and-lairs",
     "sitePath": [
       "wilderness",
@@ -275,6 +284,7 @@
     "id": "tw-375",
     "name": "Barrow-downs",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Barrowdowns.jpg",
+    "rarity": "F1",
     "siteType": "ruins-and-lairs",
     "sitePath": [
       "wilderness",
@@ -316,6 +326,7 @@
     "id": "tw-391",
     "name": "Eagles’ Eyrie",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/EaglesEyrie.jpg",
+    "rarity": "CB",
     "siteType": "free-hold",
     "sitePath": [
       "wilderness",
@@ -337,6 +348,7 @@
     "id": "tw-400",
     "name": "Henneth Annûn",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/HennethAnnun.jpg",
+    "rarity": "F1",
     "siteType": "border-hold",
     "sitePath": [
       "wilderness",
@@ -360,6 +372,7 @@
     "id": "tw-417",
     "name": "Old Forest",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/OldForest.jpg",
+    "rarity": "CA",
     "siteType": "border-hold",
     "sitePath": [
       "wilderness",
@@ -387,6 +400,7 @@
     "id": "tw-372",
     "name": "Bag End",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/BagEnd.jpg",
+    "rarity": "F2",
     "siteType": "free-hold",
     "sitePath": [
       "wilderness",
@@ -409,6 +423,7 @@
     "id": "tw-386",
     "name": "Dol Amroth",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/DolAmroth.jpg",
+    "rarity": "CB",
     "siteType": "free-hold",
     "sitePath": [
       "wilderness",
@@ -433,6 +448,7 @@
     "id": "tw-394",
     "name": "Edoras",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Edoras.jpg",
+    "rarity": "F1",
     "siteType": "free-hold",
     "sitePath": [
       "wilderness",
@@ -455,6 +471,7 @@
     "id": "tw-397",
     "name": "Glittering Caves",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/GlitteringCaves.jpg",
+    "rarity": "U",
     "siteType": "ruins-and-lairs",
     "sitePath": [
       "wilderness",
@@ -487,6 +504,7 @@
     "id": "tw-404",
     "name": "Isengard",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Isengard.jpg",
+    "rarity": "F2",
     "siteType": "ruins-and-lairs",
     "sitePath": [
       "wilderness",
@@ -520,6 +538,7 @@
     "id": "tw-407",
     "name": "Lond Galen",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/LondGalen.jpg",
+    "rarity": "CB",
     "siteType": "border-hold",
     "sitePath": [
       "wilderness"
@@ -541,6 +560,7 @@
     "id": "tw-419",
     "name": "Pelargir",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Pelargir.jpg",
+    "rarity": "CB",
     "siteType": "free-hold",
     "sitePath": [
       "wilderness",
@@ -564,6 +584,7 @@
     "id": "tw-433",
     "name": "Tolfalas",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Tolfalas.jpg",
+    "rarity": "R",
     "siteType": "ruins-and-lairs",
     "sitePath": [
       "wilderness",
@@ -617,6 +638,7 @@
     "id": "tw-437",
     "name": "Wellinghall",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Wellinghall.jpg",
+    "rarity": "F1",
     "siteType": "free-hold",
     "sitePath": [
       "wilderness",
@@ -639,6 +661,7 @@
     "id": "tw-432",
     "name": "Thranduil’s Halls",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/ThranduilsHalls.jpg",
+    "rarity": "F1",
     "siteType": "free-hold",
     "sitePath": [
       "wilderness",
@@ -663,6 +686,7 @@
     "id": "tw-377",
     "name": "Blue Mountain Dwarf-hold",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/BlueMountainDwarfhold.jpg",
+    "rarity": "CB",
     "siteType": "free-hold",
     "keywords": [
       "dwarf-hold"
@@ -689,6 +713,7 @@
     "id": "tw-378",
     "name": "Bree",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Bree.jpg",
+    "rarity": "F1",
     "siteType": "border-hold",
     "sitePath": [
       "wilderness",
@@ -710,6 +735,7 @@
     "id": "tw-373",
     "name": "Bandit Lair",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/BanditLair.jpg",
+    "rarity": "F3",
     "siteType": "ruins-and-lairs",
     "sitePath": [
       "wilderness",
@@ -740,6 +766,7 @@
     "id": "tw-385",
     "name": "Dimrill Dale",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/DimrillDale.jpg",
+    "rarity": "U",
     "siteType": "ruins-and-lairs",
     "sitePath": [
       "wilderness",
@@ -767,6 +794,7 @@
     "id": "tw-398",
     "name": "Goblin-gate",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Goblingate.jpg",
+    "rarity": "F2",
     "siteType": "shadow-hold",
     "sitePath": [
       "wilderness",
@@ -797,6 +825,7 @@
     "id": "tw-390",
     "name": "Dunnish Clan-hold",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/DunnishClanhold.jpg",
+    "rarity": "F1",
     "siteType": "border-hold",
     "sitePath": [
       "wilderness",
@@ -820,6 +849,7 @@
     "id": "tw-381",
     "name": "Caves of Ûlund",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/CavesofUlund.jpg",
+    "rarity": "U",
     "siteType": "ruins-and-lairs",
     "sitePath": [
       "wilderness",
@@ -858,6 +888,7 @@
     "id": "tw-383",
     "name": "Dancing Spire",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/DancingSpire.jpg",
+    "rarity": "U",
     "siteType": "ruins-and-lairs",
     "sitePath": [
       "wilderness",
@@ -896,6 +927,7 @@
     "id": "tw-402",
     "name": "Irerock",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Irerock.jpg",
+    "rarity": "U",
     "siteType": "ruins-and-lairs",
     "sitePath": [
       "wilderness",
@@ -934,6 +966,7 @@
     "id": "tw-428",
     "name": "The Lonely Mountain",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/TheLonelyMountain.jpg",
+    "rarity": "F2",
     "siteType": "ruins-and-lairs",
     "sitePath": [
       "wilderness",
@@ -971,6 +1004,7 @@
     "id": "tw-380",
     "name": "Carn Dûm",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/CarnDum.jpg",
+    "rarity": "R",
     "text": "Nearest Haven: Rivendell Playable: Items (minor, major, greater) Automatic-attacks: Orcs — 4 strikes with 7 prowess",
     "alignment": "wizard",
     "siteType": "dark-hold",
@@ -1002,6 +1036,7 @@
     "id": "tw-384",
     "name": "Dead Marshes",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/DeadMarshes.jpg",
+    "rarity": "U",
     "text": "Nearest Haven: Lórien Playable: Items (minor, major, greater) Automatic-attacks: Undead — 2 strikes with 8 prowess; each character wounded must make a corruption check",
     "alignment": "wizard",
     "siteType": "shadow-hold",
@@ -1045,6 +1080,7 @@
     "id": "tw-392",
     "name": "Easterling Camp",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/EasterlingCamp.jpg",
+    "rarity": "R",
     "text": "Nearest Haven: Lórien",
     "alignment": "wizard",
     "siteType": "border-hold",
@@ -1068,6 +1104,7 @@
     "id": "tw-396",
     "name": "Gladden Fields",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/GladdenFields.jpg",
+    "rarity": "CA",
     "text": "Nearest Haven: Lórien Playable: Items (gold ring) Automatic-attacks: Undead — 1 strike with 8 prowess; each character wounded must make a corruption check",
     "alignment": "wizard",
     "siteType": "ruins-and-lairs",
@@ -1108,6 +1145,7 @@
     "id": "tw-403",
     "name": "Iron Hill Dwarf-hold",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/IronHillDwarfhold.jpg",
+    "rarity": "F1",
     "text": "Nearest Haven: Lórien",
     "alignment": "wizard",
     "siteType": "free-hold",
@@ -1135,6 +1173,7 @@
     "id": "tw-409",
     "name": "Lossadan Cairn",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/LossadanCairn.jpg",
+    "rarity": "CA",
     "text": "Nearest Haven: Rivendell Playable: Items (minor, major, greater*), *—Palantíri Only Automatic-attacks: Undead — 2 strikes with 8 prowess; each character wounded must make a corruption check",
     "alignment": "wizard",
     "siteType": "ruins-and-lairs",
@@ -1196,6 +1235,7 @@
     "id": "tw-415",
     "name": "Mount Gram",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/MountGram.jpg",
+    "rarity": "F2",
     "text": "Nearest Haven: Rivendell Playable: Items (minor, major) Automatic-attacks: Orcs — 3 strikes with 6 prowess",
     "alignment": "wizard",
     "siteType": "shadow-hold",
@@ -1226,6 +1266,7 @@
     "id": "tw-416",
     "name": "Mount Gundabad",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/MountGundabad.jpg",
+    "rarity": "U",
     "text": "Nearest Haven: Lórien Playable: Items (minor, major, greater) Automatic-attacks: Orcs — 2 strikes with 8 prowess",
     "alignment": "wizard",
     "siteType": "shadow-hold",
@@ -1258,6 +1299,7 @@
     "id": "tw-420",
     "name": "Rhosgobel",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Rhosgobel.jpg",
+    "rarity": "F2",
     "text": "Nearest Haven: Lórien. Playable: Items (minor). Special: Healing effects affect all characters at the site.",
     "alignment": "wizard",
     "siteType": "free-hold",
@@ -1288,6 +1330,7 @@
     "id": "tw-423",
     "name": "Sarn Goriwing",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/SarnGoriwing.jpg",
+    "rarity": "CA",
     "text": "Nearest Haven: Lórien Playable: Items (minor, major) Automatic-attacks: Orcs — 3 strikes with 5 prowess",
     "alignment": "wizard",
     "siteType": "shadow-hold",
@@ -1320,6 +1363,7 @@
     "id": "tw-425",
     "name": "Shrel-Kain",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/ShrelKain.jpg",
+    "rarity": "CB",
     "text": "Nearest Haven: Lórien",
     "alignment": "wizard",
     "siteType": "border-hold",
@@ -1345,6 +1389,7 @@
     "id": "tw-371",
     "name": "Amon Hen",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/AmonHen.jpg",
+    "rarity": "CA",
     "siteType": "ruins-and-lairs",
     "sitePath": [
       "wilderness",
@@ -1386,6 +1431,7 @@
     "id": "tw-374",
     "name": "Barad-dûr",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Baraddur.jpg",
+    "rarity": "R",
     "siteType": "dark-hold",
     "sitePath": [
       "wilderness",
@@ -1442,6 +1488,7 @@
     "id": "tw-376",
     "name": "Beorn’s House",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/BeornsHouse.jpg",
+    "rarity": "F1",
     "siteType": "free-hold",
     "sitePath": [
       "wilderness",
@@ -1463,6 +1510,7 @@
     "id": "tw-379",
     "name": "Cameth Brin",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/CamethBrin.jpg",
+    "rarity": "CB",
     "siteType": "border-hold",
     "sitePath": [
       "wilderness"
@@ -1483,6 +1531,7 @@
     "id": "tw-382",
     "name": "Cirith Ungol",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/CirithUngol.jpg",
+    "rarity": "R",
     "siteType": "dark-hold",
     "sitePath": [
       "wilderness",
@@ -1514,6 +1563,7 @@
     "id": "tw-387",
     "name": "Dol Guldur",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/DolGuldur.jpg",
+    "rarity": "R",
     "siteType": "dark-hold",
     "sitePath": [
       "wilderness",
@@ -1547,6 +1597,7 @@
     "id": "tw-388",
     "name": "Drúadan Forest",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/DruadanForest.jpg",
+    "rarity": "CB",
     "siteType": "border-hold",
     "sitePath": [
       "wilderness",
@@ -1570,6 +1621,7 @@
     "id": "tw-389",
     "name": "Dunharrow",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Dunharrow.jpg",
+    "rarity": "R",
     "siteType": "border-hold",
     "sitePath": [
       "wilderness",
@@ -1591,6 +1643,7 @@
     "id": "tw-401",
     "name": "Himring",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Himring.jpg",
+    "rarity": "U",
     "siteType": "ruins-and-lairs",
     "sitePath": [
       "free",
@@ -1632,6 +1685,7 @@
     "id": "tw-405",
     "name": "Isles of the Dead that Live",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/IslesoftheDeadthatLive.jpg",
+    "rarity": "R",
     "siteType": "ruins-and-lairs",
     "sitePath": [
       "free",
@@ -1675,6 +1729,7 @@
     "id": "tw-439",
     "name": "Wose Passage-hold",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/WosePassagehold.jpg",
+    "rarity": "CB",
     "siteType": "border-hold",
     "sitePath": [
       "wilderness",
@@ -1697,6 +1752,7 @@
     "id": "tw-438",
     "name": "Woodmen-town",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Woodmentown.jpg",
+    "rarity": "CB",
     "siteType": "border-hold",
     "sitePath": [
       "wilderness",
@@ -1719,6 +1775,7 @@
     "id": "tw-436",
     "name": "Weathertop",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Weathertop.jpg",
+    "rarity": "F4",
     "siteType": "ruins-and-lairs",
     "sitePath": [
       "wilderness",
@@ -1746,6 +1803,7 @@
     "id": "tw-435",
     "name": "Variag Camp",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/VariagCamp.jpg",
+    "rarity": "R",
     "siteType": "border-hold",
     "sitePath": [
       "wilderness",
@@ -1770,6 +1828,7 @@
     "id": "tw-434",
     "name": "Vale of Erech",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/ValeofErech.jpg",
+    "rarity": "R",
     "siteType": "border-hold",
     "sitePath": [
       "wilderness",
@@ -1791,6 +1850,7 @@
     "id": "tw-431",
     "name": "The Wind Throne",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/TheWindThrone.jpg",
+    "rarity": "F5",
     "siteType": "ruins-and-lairs",
     "sitePath": [
       "wilderness",
@@ -1823,6 +1883,7 @@
     "id": "tw-429",
     "name": "The Stones",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/TheStones.jpg",
+    "rarity": "R",
     "siteType": "ruins-and-lairs",
     "sitePath": [
       "wilderness",
@@ -1854,6 +1915,7 @@
     "id": "tw-427",
     "name": "Stone-circle",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Stonecircle.jpg",
+    "rarity": "R",
     "siteType": "ruins-and-lairs",
     "sitePath": [
       "wilderness",
@@ -1884,6 +1946,7 @@
     "id": "tw-426",
     "name": "Southron Oasis",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/SouthronOasis.jpg",
+    "rarity": "R",
     "siteType": "border-hold",
     "sitePath": [
       "wilderness",
@@ -1907,6 +1970,7 @@
     "id": "tw-424",
     "name": "Shelob’s Lair",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/ShelobsLair.jpg",
+    "rarity": "R",
     "siteType": "shadow-hold",
     "sitePath": [
       "wilderness",
@@ -1940,6 +2004,7 @@
     "id": "tw-422",
     "name": "Ruined Signal Tower",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/RuinedSignalTower.jpg",
+    "rarity": "F2",
     "siteType": "ruins-and-lairs",
     "sitePath": [
       "wilderness",
@@ -1971,6 +2036,7 @@
     "id": "tw-418",
     "name": "Ost-in-Edhil",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/OstinEdhil.jpg",
+    "rarity": "U",
     "siteType": "ruins-and-lairs",
     "sitePath": [
       "wilderness",
@@ -2001,6 +2067,7 @@
     "id": "tw-411",
     "name": "Minas Morgul",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/MinasMorgul.jpg",
+    "rarity": "R",
     "siteType": "dark-hold",
     "sitePath": [
       "wilderness",
@@ -2046,6 +2113,7 @@
     "id": "tw-410",
     "name": "Lossadan Camp",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/LossadanCamp.jpg",
+    "rarity": "CB",
     "siteType": "border-hold",
     "sitePath": [
       "wilderness",
@@ -2068,6 +2136,7 @@
     "id": "tw-406",
     "name": "Lake-town",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Laketown.jpg",
+    "rarity": "CB",
     "siteType": "border-hold",
     "sitePath": [
       "wilderness",

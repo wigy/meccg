@@ -38,6 +38,30 @@ export type CardDefinitionId = string & { readonly __brand: 'CardDefinitionId' }
  */
 export type ManifestId = CardDefinitionId;
 
+/**
+ * How often a card was printed, as coded in the authoritative card database
+ * (`data/cards.json`). The letter names the print sheet and the number how many
+ * times the card appears on it, so a code is only comparable within one set.
+ *
+ * - `R`, `U`, `C` — rare, uncommon and common booster sheets. A number is the
+ *   card's frequency on that sheet (`R3` is easier to find than `R2`).
+ * - `CA`, `CB` (The Wizards) — the general common sheet and the booster-only
+ *   common sheet.
+ * - `CB`, `CS` (The Lidless Eye) — the booster-only and the starter-only common
+ *   sheet; `CB+CS2` is on both.
+ * - `F` — starter fixed packs; the number is how many of the five packs hold the
+ *   card. Combined codes (`U+F1`, `CB+F5`) are also found on the other sheet.
+ * - `P` — promo, never in packs.
+ */
+export type CardRarity =
+  | 'R' | 'R1' | 'R2' | 'R3'
+  | 'U' | 'U1' | 'U2' | 'U3' | 'U4' | 'U+F1'
+  | 'C1' | 'C2' | 'C3' | 'C4' | 'C6'
+  | 'CA' | 'CA2' | 'CB' | 'CB2'
+  | 'CB+CS1' | 'CB+CS2' | 'CB+F5'
+  | 'F1' | 'F2' | 'F3' | 'F4' | 'F5'
+  | 'P';
+
 /** Unique identifier for a company (a group of characters traveling together). */
 export type CompanyId = string & { readonly __brand: 'CompanyId' };
 

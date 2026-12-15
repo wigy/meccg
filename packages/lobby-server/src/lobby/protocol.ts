@@ -43,6 +43,8 @@ export interface CancelChallengeMessage {
  * - An ID from the requesting player's own saved decks (`GET /api/my-decks`).
  *   These are unreviewed (`DeckList.approved` is per-catalog-deck only) and
  *   may reach states the engine cannot continue from.
+ * - `"sealed"` — the AI's sealed deck of the week. The only choice when the
+ *   player's own selected deck is sealed, and refused otherwise.
  */
 type AiDeckId = string;
 
@@ -179,6 +181,8 @@ export interface OnlinePlayerEntry {
   readonly credits: number;
   /** Whether this player is currently in a game (so no Challenge is offered). */
   readonly inGame: boolean;
+  /** Whether this player has a sealed deck selected, which only plays other sealed decks. */
+  readonly sealed: boolean;
 }
 
 /**

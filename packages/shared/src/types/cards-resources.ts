@@ -12,6 +12,7 @@
 import type {
   Alignment,
   CardDefinitionId,
+  CardRarity,
   Keyword,
   ManifestId,
   Race,
@@ -102,6 +103,8 @@ interface ResourceCardBase {
   readonly name: string;
   /** Full URL to the card's remastered image in the meccg-remaster repository. */
   readonly image: string;
+  /** Print rarity, used to simulate booster and starter packs (see {@link CardRarity}). */
+  readonly rarity?: CardRarity;
   /** Whether only one copy of this card can be in play across all players. */
   readonly unique: boolean;
   /** Victory points scored at the Free Council for controlling this card. */

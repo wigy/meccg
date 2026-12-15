@@ -35,6 +35,7 @@
     "scoring-loop": "npx tsx src/cli/scoring-loop.ts",
     "hand-flow": "npx tsx src/cli/hand-flow.ts",
     "headtohead": "npx tsx src/cli/headtohead.ts",
+    "sealed-decks": "npx tsx src/cli/sealed-decks.ts",
     "scale": "npx tsx src/cli/scale.ts",
     "pimc-diagnostics": "npx tsx src/cli/pimc-diagnostics.ts",
     "mc-horizon-probe": "npx tsx src/cli/mc-horizon-probe.ts"

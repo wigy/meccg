@@ -5,6 +5,7 @@
     "id": "td-105",
     "name": "Cram",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/td/Cram.jpg",
+    "rarity": "C2",
     "unique": false,
     "subtype": "minor",
     "keywords": [
@@ -58,6 +59,7 @@
     "id": "td-96",
     "name": "Adamant Helmet",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/td/AdamantHelmet.jpg",
+    "rarity": "C2",
     "unique": false,
     "subtype": "minor",
     "keywords": [
@@ -103,6 +105,7 @@
     "id": "td-99",
     "name": "Arrows Shorn of Ebony",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/td/ArrowsShornofEbony.jpg",
+    "rarity": "U2",
     "unique": false,
     "subtype": "minor",
     "keywords": [
@@ -158,6 +161,7 @@
     "id": "td-102",
     "name": "Bow of Dragon-horn",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/td/BowofDragonhorn.jpg",
+    "rarity": "U2",
     "unique": true,
     "subtype": "major",
     "keywords": [
@@ -210,6 +214,7 @@
     "id": "td-112",
     "name": "Emerald of Doriath",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/td/EmeraldofDoriath.jpg",
+    "rarity": "U2",
     "unique": true,
     "subtype": "minor",
     "keywords": [
@@ -266,6 +271,7 @@
     "id": "td-113",
     "name": "Emerald of the Mariner",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/td/EmeraldoftheMariner.jpg",
+    "rarity": "R2",
     "unique": true,
     "subtype": "greater",
     "keywords": [
@@ -305,6 +311,7 @@
     "id": "td-114",
     "name": "Enruned Shield",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/td/EnrunedShield.jpg",
+    "rarity": "U2",
     "unique": true,
     "subtype": "greater",
     "keywords": [
@@ -352,6 +359,7 @@
     "id": "td-120",
     "name": "Habergeon of Silver",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/td/HabergeonofSilver.jpg",
+    "rarity": "C2",
     "unique": false,
     "subtype": "major",
     "keywords": [
@@ -389,6 +397,7 @@
     "id": "td-130",
     "name": "Magical Harp",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/td/MagicalHarp.jpg",
+    "rarity": "U2",
     "unique": true,
     "subtype": "major",
     "keywords": [
@@ -443,6 +452,7 @@
     "id": "td-141",
     "name": "Necklace of Silver and Pearls",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/td/NecklaceofSilverandPearls.jpg",
+    "rarity": "C1",
     "unique": false,
     "subtype": "minor",
     "keywords": [
@@ -509,6 +519,7 @@
     "id": "td-150",
     "name": "Scabbard of Chalcedony",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/td/ScabbardofChalcedony.jpg",
+    "rarity": "C2",
     "unique": false,
     "subtype": "minor",
     "keywords": [
@@ -552,6 +563,7 @@
     "id": "td-161",
     "name": "Valiant Sword",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/td/ValiantSword.jpg",
+    "rarity": "C2",
     "unique": false,
     "subtype": "major",
     "keywords": [
@@ -600,6 +612,7 @@
     "id": "td-170",
     "name": "Wizard’s Staff",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/td/WizardsStaff.jpg",
+    "rarity": "U2",
     "unique": false,
     "subtype": "greater",
     "keywords": [
@@ -704,6 +717,7 @@
     "id": "td-183",
     "name": "Horn of Defiance",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/td/HornofDefiance.jpg",
+    "rarity": "P",
     "unique": true,
     "subtype": "greater",
     "keywords": [
@@ -760,6 +774,7 @@
     "id": "td-184",
     "name": "Ringil",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/td/Ringil.jpg",
+    "rarity": "P",
     "unique": true,
     "subtype": "greater",
     "keywords": [
@@ -828,6 +843,7 @@
     "id": "td-185",
     "name": "Belegennon",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/td/Belegennon.jpg",
+    "rarity": "P",
     "unique": true,
     "subtype": "greater",
     "keywords": [
@@ -900,6 +916,7 @@
     "id": "td-158",
     "name": "Thrór’s Map",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/td/ThrorsMap.jpg",
+    "rarity": "U2",
     "text": "Unique. Discard Thrór’s Map to untap a site with a Dragon automatic-attack.",
     "alignment": "wizard",
     "unique": true,
@@ -934,6 +951,7 @@
     "id": "td-172",
     "name": "Wormsbane",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/td/Wormsbane.jpg",
+    "rarity": "R2",
     "text": "Unique. Weapon. +2 to prowess to a maximum of 9 (+4 to prowess to a maximum of 12 and -2 to strike’s body against a Dragon or Drake strike).",
     "alignment": "wizard",
     "unique": true,
@@ -994,6 +1012,7 @@
     "id": "td-119",
     "name": "Gold Belt of Lórien ",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/td/GoldBeltofLorien.jpg",
+    "rarity": "U2",
     "unique": true,
     "subtype": "special",
     "keywords": [],
@@ -1016,6 +1035,7 @@
     "id": "td-160",
     "name": "Twice-baked Cakes",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/td/TwicebakedCakes.jpg",
+    "rarity": "C1",
     "unique": false,
     "subtype": "special",
     "keywords": [],
@@ -1060,6 +1080,7 @@
     "id": "td-165",
     "name": "Waybread",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/td/Waybread.jpg",
+    "rarity": "U3",
     "unique": false,
     "subtype": "special",
     "keywords": [],

@@ -5,6 +5,7 @@
     "id": "ba-2",
     "name": "Azog",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/ba/Azog.jpg",
+    "rarity": "C1",
     "unique": true,
     "race": "orc",
     "skills": [
@@ -65,6 +66,7 @@
     "id": "ba-3",
     "name": "The Balrog",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/ba/TheBalrog.jpg",
+    "rarity": "C6",
     "unique": true,
     "race": "balrog",
     "skills": [
@@ -112,6 +114,7 @@
     "id": "ba-4",
     "name": "Bolg",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/ba/Bolg.jpg",
+    "rarity": "C1",
     "unique": true,
     "race": "orc",
     "skills": [
@@ -172,6 +175,7 @@
     "id": "ba-1",
     "name": "Strider",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/ba/Strider.jpg",
+    "rarity": "C1",
     "unique": true,
     "race": "dunadan",
     "skills": [
@@ -237,6 +241,7 @@
     "id": "ba-5",
     "name": "Bûthrakaur",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/ba/Buthrakaur.jpg",
+    "rarity": "C1",
     "unique": true,
     "race": "troll",
     "skills": [
@@ -315,6 +320,7 @@
     "id": "ba-6",
     "name": "Crook-legged Orc",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/ba/CrookleggedOrc.jpg",
+    "rarity": "C2",
     "unique": false,
     "race": "orc",
     "skills": [
@@ -345,6 +351,7 @@
     "id": "ba-7",
     "name": "Hill-troll",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/ba/Hilltroll.jpg",
+    "rarity": "C2",
     "unique": false,
     "race": "troll",
     "skills": [
@@ -374,6 +381,7 @@
     "id": "ba-8",
     "name": "Mountain-maggot",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/ba/Mountainmaggot.jpg",
+    "rarity": "C3",
     "unique": false,
     "race": "orc",
     "skills": [
@@ -403,6 +411,7 @@
     "id": "ba-9",
     "name": "Umagaur",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/ba/Umagaur.jpg",
+    "rarity": "C1",
     "unique": true,
     "race": "troll",
     "skills": [

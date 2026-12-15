@@ -28,6 +28,7 @@ import {
 import type {
   CardDefinition,
   GameAction,
+  GameLength,
   GameState,
   PlayerId,
   PlayerView,
@@ -69,6 +70,8 @@ export interface PlayGameOptions {
   readonly agentStreamKeys?: readonly [number, number];
   /** Player display names; default `<agent>-1` / `<agent>-2`. */
   readonly names?: readonly [string, string];
+  /** Game length to play (default: the engine's own, Short). */
+  readonly gameLength?: GameLength;
   /** Abort the game after this many decisions (default 25000). */
   readonly maxDecisions?: number;
   /** Observers receiving the record stream as the game progresses. */
@@ -152,6 +155,7 @@ export function playGame(options: PlayGameOptions): GameRunResult {
       deckToPlayerConfig(options.decks[1], playerIds[1], names[1]),
     ],
     seed: options.seed,
+    ...(options.gameLength ? { gameLength: options.gameLength } : {}),
   };
 
   const header: ReplayHeader = {

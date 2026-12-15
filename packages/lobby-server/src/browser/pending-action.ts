@@ -19,7 +19,7 @@
  */
 
 import type { EvaluatedAction, GameAction } from '@meccg/shared';
-import { canonicalActionKey } from '@meccg/shared';
+import { canonicalActionKey, stripCardMarkers } from '@meccg/shared';
 
 /** localStorage key for the undo-window setting. Missing value means on. */
 export const UNDO_WINDOW_KEY = 'meccg-undo-window';
@@ -71,7 +71,7 @@ export function isExemptAction(action: GameAction): boolean {
 export interface QueueOptions {
   /** Window length; defaults to {@link UNDO_WINDOW_MS}. */
   readonly windowMs?: number;
-  /** Human-readable description shown in the toast. */
+  /** Human-readable description shown in the toast; card markers are removed. */
   readonly description?: string;
   /** Called after an undo so the caller can re-render the decision. */
   readonly onCancel?: () => void;
@@ -194,7 +194,7 @@ function showUndoToast(description: string, windowMs: number): void {
 
   const text = document.createElement('span');
   text.className = 'undo-toast-text';
-  text.textContent = description;
+  text.textContent = stripCardMarkers(description);
   toast.appendChild(text);
 
   const countdown = document.createElement('span');

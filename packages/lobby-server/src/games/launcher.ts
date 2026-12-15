@@ -13,7 +13,7 @@ import * as fs from 'fs';
 import * as net from 'net';
 import * as os from 'os';
 import * as path from 'path';
-import type { DeckList, GameAction, EvaluatedAction } from '@meccg/shared';
+import type { CardDefinitionId, DeckList, GameAction, EvaluatedAction } from '@meccg/shared';
 import { GAME_PORT_BASE, JWT_SECRET, DEV } from '../config.js';
 import { signGameToken } from '../auth/jwt.js';
 import { lobbyLog } from '../lobby-log.js';
@@ -167,6 +167,11 @@ export interface LaunchOptions {
    * TutorialController, and no AI client is spawned.
    */
   tutorial?: boolean;
+  /**
+   * Makes the game a sealed one: the cards each player opened, by player name.
+   * The game server starts it only with decks built from these cards.
+   */
+  sealedPools?: Readonly<Record<string, readonly CardDefinitionId[]>>;
 }
 
 /**
@@ -292,6 +297,7 @@ export async function launchGame(player1: string, player2: string, options?: Lau
     PORT: String(port),
     JWT_SECRET,
     DEV: DEV ? '1' : '',
+    SEALED_POOLS: options?.sealedPools ? JSON.stringify(options.sealedPools) : '',
   };
 
   const serverArgs = ['tsx', '--tsconfig', GAME_SERVER_TSCONFIG, GAME_SERVER_ENTRY, player1, player2, '--dev'];

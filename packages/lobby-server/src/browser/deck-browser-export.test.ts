@@ -17,7 +17,7 @@ import './test-dom-bootstrap.js'; // must precede the deck-browser import (load-
 import { describe, test, expect, beforeEach, vi } from 'vitest';
 
 const { downloadDeck } = vi.hoisted(() => ({ downloadDeck: vi.fn() }));
-vi.mock('./deck-editor.js', () => ({ downloadDeck }));
+vi.mock('./deck-utils.js', () => ({ downloadDeck, initialSites: vi.fn(), SITE_CARD_ALIGNMENTS: {} }));
 
 // Vitest hoists the vi.mock call above this static import, so deck-browser.ts
 // picks up the mocked deck-editor.js.

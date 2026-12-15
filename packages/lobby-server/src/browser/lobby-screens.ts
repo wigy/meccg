@@ -10,23 +10,25 @@
 import {
   appState, type ScreenId,
   BACKGROUNDS, BG_KEY,
-  EDITING_DECK_KEY, VIEWING_INBOX_KEY, VIEWING_DECKS_KEY, VIEWING_CREDITS_KEY,
-  VIEWING_SCOREBOARD_KEY, VIEWING_MY_GAMES_KEY, VIEWING_CHANGELOG_KEY, VIEWING_ADMIN_KEY,
+  EDITING_DECK_KEY, SEALED_EDITOR_ID, VIEWING_INBOX_KEY, VIEWING_DECKS_KEY, VIEWING_CREDITS_KEY,
+  VIEWING_SCOREBOARD_KEY, VIEWING_SEALED_KEY, VIEWING_MY_GAMES_KEY, VIEWING_CHANGELOG_KEY, VIEWING_ADMIN_KEY,
   MAIL_TAB_KEY, MAIL_MSG_KEY,
 } from './app-state.js';
 import { restoreGameSession, saveGameSession } from './session.js';
 import { openInbox, openSent, autoSelectMessage, updateMailBadge } from './inbox.js';
 import { openCreditsPage, updateCreditsBadge } from './credits-page.js';
 import { openScoreboardPage } from './scoreboard-page.js';
+import { openSealedPage } from './sealed-page.js';
 import { openMyGamesPage } from './my-games-page.js';
 import { openChangelogPage } from './changelog-page.js';
 import { openAdminPage, updateAdminNavVisibility } from './admin-page.js';
 import { renderLog } from './render-log.js';
+import { showAlert } from './dialog.js';
 import { challengeReceived, challengeWithdrawn, clearChallenges } from './challenge-queue.js';
 import { loadGameBundle, loadDeckEditorBundle } from './lazy-load.js';
 
 /** All screen IDs in the lobby UI. */
-const ALL_SCREENS: ScreenId[] = ['auth-screen', 'lobby-screen', 'decks-screen', 'deck-editor-screen', 'inbox-screen', 'credits-screen', 'scoreboard-screen', 'my-games-screen', 'changelog-screen', 'admin-screen', 'connect-form'];
+const ALL_SCREENS: ScreenId[] = ['auth-screen', 'lobby-screen', 'decks-screen', 'deck-editor-screen', 'sealed-screen', 'inbox-screen', 'credits-screen', 'scoreboard-screen', 'my-games-screen', 'changelog-screen', 'admin-screen', 'connect-form'];
 
 /**
  * Pick a random hero background image for the auth screen and apply it.
@@ -75,7 +77,7 @@ export function pendingResetToken(): string | null {
 }
 
 /** Screens that should show the persistent nav bar. */
-const NAV_SCREENS: ScreenId[] = ['lobby-screen', 'decks-screen', 'deck-editor-screen', 'inbox-screen', 'credits-screen', 'scoreboard-screen', 'my-games-screen', 'changelog-screen', 'admin-screen'];
+const NAV_SCREENS: ScreenId[] = ['lobby-screen', 'decks-screen', 'deck-editor-screen', 'sealed-screen', 'inbox-screen', 'credits-screen', 'scoreboard-screen', 'my-games-screen', 'changelog-screen', 'admin-screen'];
 
 /** Show one screen, hiding all others. */
 export function showScreen(id: ScreenId): void {
@@ -86,11 +88,14 @@ export function showScreen(id: ScreenId): void {
   // Show/hide the persistent nav bar
   const nav = document.getElementById('lobby-nav');
   if (nav) nav.classList.toggle('hidden', !NAV_SCREENS.includes(id));
-  // Update active nav item
+  // Update active nav item. The sealed deck is edited under "Sealed".
+  const sealedEditor = id === 'deck-editor-screen' && sessionStorage.getItem(EDITING_DECK_KEY) === SEALED_EDITOR_ID;
   document.getElementById('nav-lobby')?.classList.toggle('lobby-nav-item--active',
     id === 'lobby-screen');
   document.getElementById('nav-decks')?.classList.toggle('lobby-nav-item--active',
-    id === 'decks-screen' || id === 'deck-editor-screen');
+    id === 'decks-screen' || (id === 'deck-editor-screen' && !sealedEditor));
+  document.getElementById('nav-sealed')?.classList.toggle('lobby-nav-item--active',
+    id === 'sealed-screen' || sealedEditor);
   document.getElementById('nav-mail')?.classList.toggle('lobby-nav-item--active',
     id === 'inbox-screen');
   document.getElementById('nav-scoreboard')?.classList.toggle('lobby-nav-item--active',
@@ -185,7 +190,7 @@ export function selectRandomBackground(): void {
   document.documentElement.style.setProperty('--visual-bg', `url('${bg}')`);
 }
 
-type OnlinePlayerRow = { name: string; displayName: string; credits: number; inGame: boolean };
+type OnlinePlayerRow = { name: string; displayName: string; credits: number; inGame: boolean; sealed?: boolean };
 type OnlineGameRow = {
   port: number; player1: string; player1DisplayName: string; player2: string; player2DisplayName: string;
 };
@@ -265,6 +270,13 @@ function renderOnlineList(): void {
     item.className = 'lobby-player-item';
     const span = document.createElement('span');
     span.textContent = player.displayName;
+    if (player.sealed) {
+      const badge = document.createElement('span');
+      badge.className = 'lobby-sealed-badge';
+      badge.textContent = 'Sealed';
+      badge.title = 'Has a sealed deck selected, which only plays other sealed decks';
+      span.appendChild(badge);
+    }
     item.appendChild(span);
     if (player.inGame) {
       // In a game that is not (yet) in the broadcast games list — e.g. the
@@ -287,6 +299,12 @@ function renderOnlineList(): void {
       } else {
         btn.textContent = 'Challenge';
         if (!appState.currentDeckId) btn.disabled = true;
+        else if ((player.sealed ?? false) !== (appState.currentFullDeck?.sealed !== undefined)) {
+          btn.disabled = true;
+          btn.title = player.sealed
+            ? 'This player has a sealed deck selected. Select your own sealed deck to challenge them.'
+            : 'Sealed decks only play each other, and this player has another deck selected.';
+        }
         btn.addEventListener('click', () => {
           appState.lobbyWs?.send(JSON.stringify({ type: 'challenge', opponentName: player.name }));
           appState.sentChallenges.add(player.name);
@@ -432,6 +450,8 @@ export function connectLobbyWs(): void {
       }
       case 'error': {
         renderLog(`Lobby: ${msg.message as string}`);
+        // The log belongs to the game screen, which is hidden in the lobby.
+        void showAlert(msg.message as string);
         // The rejected action ("You are already in a game", "You are not in a
         // game", "A game is already restarting") is never followed by the
         // state change its button waits on, so undo the click-time disable
@@ -556,6 +576,13 @@ export async function initLobby(): Promise<void> {
       if (sessionStorage.getItem(VIEWING_SCOREBOARD_KEY)) {
         connectLobbyWs();
         void openScoreboardPage();
+        return;
+      }
+
+      // Restore the sealed page if we were viewing it before reload
+      if (sessionStorage.getItem(VIEWING_SEALED_KEY)) {
+        connectLobbyWs();
+        void openSealedPage();
         return;
       }
 

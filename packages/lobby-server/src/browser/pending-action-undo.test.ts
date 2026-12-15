@@ -210,6 +210,12 @@ describe('pending-action module', () => {
     expect(document.getElementById(UNDO_TOAST_ID)).toBeNull();
   });
 
+  test('the toast shows card names without their id markers', () => {
+    queueAction(PASS, vi.fn(), { description: 'Draft \x02tw-168\x02Glorfindel II\x02' });
+    const toast = document.getElementById(UNDO_TOAST_ID) as unknown as FakeEl | null;
+    expect(toast?.children[0].textContent).toBe('Draft Glorfindel II');
+  });
+
   test('undo drops the action and calls onCancel; one undo per decision', () => {
     const send = vi.fn();
     const onCancel = vi.fn();

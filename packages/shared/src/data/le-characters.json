@@ -5,6 +5,7 @@
     "id": "le-4",
     "name": "Calendal",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/Calendal.jpg",
+    "rarity": "R",
     "unique": true,
     "race": "elf",
     "skills": [
@@ -51,6 +52,7 @@
     "id": "le-24",
     "name": "The Mouth",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/TheMouth.jpg",
+    "rarity": "R",
     "unique": true,
     "race": "man",
     "skills": [
@@ -110,6 +112,7 @@
     "id": "le-21",
     "name": "Lieutenant of Dol Guldur",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/LieutenantofDolGuldur.jpg",
+    "rarity": "R",
     "unique": true,
     "race": "troll",
     "skills": [
@@ -184,6 +187,7 @@
     "id": "le-11",
     "name": "Gorbag",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/Gorbag.jpg",
+    "rarity": "F1",
     "unique": true,
     "race": "orc",
     "skills": [
@@ -233,6 +237,7 @@
     "id": "le-39",
     "name": "Shagrat",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/Shagrat.jpg",
+    "rarity": "F1",
     "unique": true,
     "race": "orc",
     "skills": [
@@ -282,6 +287,7 @@
     "id": "le-50",
     "name": "Adûnaphel the Ringwraith",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/AdunapheltheRingwraith.jpg",
+    "rarity": "F1",
     "unique": true,
     "race": "ringwraith",
     "skills": [
@@ -357,6 +363,7 @@
     "id": "le-1",
     "name": "Asternak",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/Asternak.jpg",
+    "rarity": "F1",
     "unique": true,
     "race": "man",
     "skills": [
@@ -390,6 +397,7 @@
     "id": "le-31",
     "name": "Orc Captain",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/OrcCaptain.jpg",
+    "rarity": "U+F1",
     "unique": false,
     "race": "orc",
     "skills": [
@@ -437,6 +445,7 @@
     "id": "le-10",
     "name": "Eradan",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/Eradan.jpg",
+    "rarity": "U",
     "unique": true,
     "race": "dunadan",
     "skills": [
@@ -460,6 +469,7 @@
     "id": "le-19",
     "name": "Layos",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/Layos.jpg",
+    "rarity": "F1",
     "unique": true,
     "race": "man",
     "skills": [
@@ -493,6 +503,7 @@
     "id": "le-23",
     "name": "Luitprand",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/Luitprand.jpg",
+    "rarity": "F1",
     "unique": true,
     "race": "man",
     "skills": [
@@ -515,6 +526,7 @@
     "id": "le-6",
     "name": "Ciryaher",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/Ciryaher.jpg",
+    "rarity": "U",
     "unique": true,
     "race": "dunadan",
     "skills": [
@@ -539,6 +551,7 @@
     "id": "le-36",
     "name": "Ostisen",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/Ostisen.jpg",
+    "rarity": "F1",
     "unique": true,
     "race": "man",
     "skills": [
@@ -560,6 +573,7 @@
     "id": "le-12",
     "name": "Grishnákh",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/Grishnakh.jpg",
+    "rarity": "F1",
     "text": "Unique. Uruk-hai. Discard on a body check result of 8.",
     "alignment": "ringwraith",
     "unique": true,
@@ -588,6 +602,7 @@
     "id": "le-14",
     "name": "Hador",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/Hador.jpg",
+    "rarity": "U",
     "text": "Unique. Can use sorcery.",
     "alignment": "ringwraith",
     "unique": true,
@@ -611,6 +626,7 @@
     "id": "le-16",
     "name": "Horseman in the Night",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/HorsemanintheNight.jpg",
+    "rarity": "CB+CS1",
     "text": "+1 direct influence against any faction.",
     "alignment": "ringwraith",
     "unique": false,
@@ -643,6 +659,7 @@
     "id": "le-17",
     "name": "Jerrek",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/Jerrek.jpg",
+    "rarity": "F1",
     "text": "Unique. +1 direct influence against any faction playable at Southron Oasis.",
     "alignment": "ringwraith",
     "unique": true,
@@ -676,6 +693,7 @@
     "id": "le-18",
     "name": "Lagduf",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/Lagduf.jpg",
+    "rarity": "U",
     "text": "Unique. Uruk-hai. Discard on a body check result of 8.",
     "alignment": "ringwraith",
     "unique": true,
@@ -704,6 +722,7 @@
     "id": "le-22",
     "name": "Lieutenant of Morgul",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/LieutenantofMorgul.jpg",
+    "rarity": "R",
     "text": "Unique. Half-troll. Leader. Manifestation of Gothmog. Discard on a body check result of 9. +3 direct influence against Trolls, Orcs, Troll factions, and Orc factions. When he is at Minas Morgul, you may keep one more card than normal in your hand.",
     "alignment": "ringwraith",
     "unique": true,
@@ -778,6 +797,7 @@
     "id": "le-25",
     "name": "Muzgash",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/Muzgash.jpg",
+    "rarity": "F1",
     "text": "Unique. Uruk-hai. Discard on a body check result of 8.",
     "alignment": "ringwraith",
     "unique": true,
@@ -805,6 +825,7 @@
     "id": "le-27",
     "name": "Nevido Smôd",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/NevidoSmod.jpg",
+    "rarity": "F1",
     "text": "Unique. +2 direct influence against any faction playable at Easterling Camp.",
     "alignment": "ringwraith",
     "unique": true,
@@ -838,6 +859,7 @@
     "id": "le-28",
     "name": "Odoacer",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/Odoacer.jpg",
+    "rarity": "F1",
     "text": "Unique. +3 direct influence against the Woodmen faction.",
     "alignment": "ringwraith",
     "unique": true,
@@ -870,6 +892,7 @@
     "id": "le-30",
     "name": "Orc Brawler",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/OrcBrawler.jpg",
+    "rarity": "CB+CS1",
     "text": "Discard on a body check result of 7 or 8. -1 to all corruption checks.",
     "alignment": "ringwraith",
     "unique": false,
@@ -902,6 +925,7 @@
     "id": "le-34",
     "name": "Orc Tracker",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/OrcTracker.jpg",
+    "rarity": "CB+F5",
     "text": "Discard on a body check result of 7 or 8. -1 to all corruption checks.",
     "alignment": "ringwraith",
     "unique": false,
@@ -935,6 +959,7 @@
     "id": "le-35",
     "name": "Orc Veteran",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/OrcVeteran.jpg",
+    "rarity": "CB+F5",
     "text": "Discard on a body check result of 8. -1 to all corruption checks.",
     "alignment": "ringwraith",
     "unique": false,
@@ -966,6 +991,7 @@
     "id": "le-38",
     "name": "Radbug",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/Radbug.jpg",
+    "rarity": "U",
     "text": "Unique. Uruk-hai. Discard on a body check result of 8.",
     "alignment": "ringwraith",
     "unique": true,
@@ -994,6 +1020,7 @@
     "id": "le-46",
     "name": "Tros Hesnef",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/TrosHesnef.jpg",
+    "rarity": "U",
     "text": "Unique. +1 direct influence against any faction playable at Easterling Camp. -1 to all corruption checks.",
     "alignment": "ringwraith",
     "unique": true,
@@ -1031,6 +1058,7 @@
     "id": "le-48",
     "name": "Ufthak",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/Ufthak.jpg",
+    "rarity": "R",
     "text": "Unique. Uruk-hai. Discard on a body check result of 8.",
     "alignment": "ringwraith",
     "unique": true,
@@ -1057,6 +1085,7 @@
     "id": "le-52",
     "name": "Dwar the Ringwraith",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/DwartheRingwraith.jpg",
+    "rarity": "F1",
     "text": "Unique. Manifestation of Dwar of Waw. Can use sorcery. -3 direct influence in Heralded Lord mode. -1 prowess in Fell Rider mode. As your Ringwraith, if at a Darkhaven [{DH}], he may tap to give +1 prowess and +1 body to all characters in any one of your companies until the end of the turn.",
     "alignment": "ringwraith",
     "unique": true,
@@ -1150,6 +1179,7 @@
     "id": "le-53",
     "name": "Hoarmûrath the Ringwraith",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/HoarmuraththeRingwraith.jpg",
+    "rarity": "F1",
     "text": "Unique. Manifestation of Hoarmûrath of Dír. Can use sorcery. +1 direct influence in Heralded Lord mode. +2 prowess in Fell Rider mode. As your Ringwraith, if at a Darkhaven [{DH}], you may keep one more card than normal in your hand.",
     "alignment": "ringwraith",
     "unique": true,
@@ -1215,6 +1245,7 @@
     "id": "le-54",
     "name": "Indûr the Ringwraith",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/IndurtheRingwraith.jpg",
+    "rarity": "F1",
     "text": "Unique. Manifestation of Indûr Dawndeath. Can use sorcery and spirit-magic. -1 direct influence in Heralded Lord mode. -3 prowess in Fell Rider mode. As your Ringwraith, at the beginning of each of his end-of-turn phases, he may tap to take a magic card from your discard pile to your hand.",
     "alignment": "ringwraith",
     "unique": true,
@@ -1314,6 +1345,7 @@
     "id": "le-55",
     "name": "Khamûl the Ringwraith",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/KhamultheRingwraith.jpg",
+    "rarity": "F1",
     "text": "Unique. Manifestation of Khamûl the Easterling. Can use sorcery. -2 direct influence in Heralded Lord mode. +1 prowess in Fell Rider mode. -2 to the body of any Elf character targeted by a strike from Khamûl. As your Ringwraith, one Ringwraith follower in his company may be controlled with no influence.",
     "alignment": "ringwraith",
     "unique": true,
@@ -1385,6 +1417,7 @@
     "id": "le-56",
     "name": "Ren the Ringwraith",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/RentheRingwraith.jpg",
+    "rarity": "F1",
     "text": "Unique. Manifestation of Ren the Unclean. Can use sorcery and shadow-magic. -2 direct influence in Heralded Lord mode. +2 prowess in Fell Rider mode. As your Ringwraith, if at a Darkhaven, he may tap during your organization phase to modify all corruption checks made this turn by minions in any one of your companies by +2.",
     "alignment": "ringwraith",
     "unique": true,
@@ -1466,6 +1499,7 @@
     "id": "le-57",
     "name": "Ûvatha the Ringwraith",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/UvathatheRingwraith.jpg",
+    "rarity": "F1",
     "text": "Unique. Manifestation of Ûvatha the Horseman. Can use spirit-magic. -3 direct influence in Heralded Lord mode. -1 prowess in Fell Rider mode. He may join another Ringwraith's company during your organization phase and requires no influence to control. As your Ringwraith, if at a Darkhaven [{DH}], he may tap during your organization phase to move one resource event card from your discard pile to your play deck and reshuffle.",
     "alignment": "ringwraith",
     "unique": true,
@@ -1551,6 +1585,7 @@
     "id": "le-58",
     "name": "The Witch-king",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/TheWitchking.jpg",
+    "rarity": "F2",
     "text": "Unique. Manifestation of The Witch-king of Angmar. Can use spirit-magic and shadow-magic. +3 direct influence in Heralded Lord mode. +1 prowess in Fell Rider mode. As your Ringwraith, up to two Ringwraith followers in his company may be controlled with no influence. You may bring these followers into play during separate organization phases.",
     "alignment": "ringwraith",
     "unique": true,
@@ -1615,6 +1650,7 @@
     "id": "le-7",
     "name": "Dôgrib",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/Dogrib.jpg",
+    "rarity": "U",
     "unique": true,
     "race": "man",
     "skills": [
@@ -1644,6 +1680,7 @@
     "id": "le-2",
     "name": "Belegorn",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/Belegorn.jpg",
+    "rarity": "U",
     "unique": true,
     "race": "dunadan",
     "skills": [
@@ -1669,6 +1706,7 @@
     "id": "le-3",
     "name": "Bróin",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/Broin.jpg",
+    "rarity": "R",
     "unique": true,
     "race": "dwarf",
     "skills": [
@@ -1712,6 +1750,7 @@
     "id": "le-5",
     "name": "Carambor",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/Carambor.jpg",
+    "rarity": "R",
     "unique": true,
     "race": "elf",
     "skills": [
@@ -1743,6 +1782,7 @@
     "id": "le-8",
     "name": "Dorelas",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/Dorelas.jpg",
+    "rarity": "U",
     "unique": true,
     "race": "man",
     "skills": [
@@ -1767,6 +1807,7 @@
     "id": "le-9",
     "name": "Dunlending Spy",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/DunlendingSpy.jpg",
+    "rarity": "U",
     "unique": true,
     "race": "man",
     "skills": [
@@ -1790,6 +1831,7 @@
     "id": "le-13",
     "name": "Gulla",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/Gulla.jpg",
+    "rarity": "R",
     "unique": true,
     "race": "dwarf",
     "skills": [
@@ -1833,6 +1875,7 @@
     "id": "le-15",
     "name": "Hendolen",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/Hendolen.jpg",
+    "rarity": "R",
     "unique": true,
     "race": "elf",
     "skills": [
@@ -1856,6 +1899,7 @@
     "id": "le-20",
     "name": "Lieutenant of Angmar",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/LieutenantofAngmar.jpg",
+    "rarity": "R",
     "unique": true,
     "race": "troll",
     "skills": [
@@ -1931,6 +1975,7 @@
     "id": "le-26",
     "name": "Náin",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/Nain.jpg",
+    "rarity": "R",
     "unique": true,
     "race": "dwarf",
     "skills": [
@@ -2001,6 +2046,7 @@
     "id": "le-29",
     "name": "Old Troll",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/OldTroll.jpg",
+    "rarity": "U",
     "unique": false,
     "race": "troll",
     "skills": [
@@ -2031,6 +2077,7 @@
     "id": "le-32",
     "name": "Orc Chieftain",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/OrcChieftain.jpg",
+    "rarity": "U+F1",
     "unique": false,
     "race": "orc",
     "skills": [
@@ -2079,6 +2126,7 @@
     "id": "le-33",
     "name": "Orc Sniffler",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/OrcSniffler.jpg",
+    "rarity": "CB+CS1",
     "unique": false,
     "race": "orc",
     "skills": [
@@ -2113,6 +2161,7 @@
     "id": "le-37",
     "name": "Pon Opar",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/PonOpar.jpg",
+    "rarity": "F1",
     "unique": true,
     "race": "man",
     "skills": [
@@ -2148,6 +2197,7 @@
     "id": "le-40",
     "name": "Shámas",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/Shamas.jpg",
+    "rarity": "R",
     "unique": true,
     "race": "man",
     "skills": [
@@ -2191,6 +2241,7 @@
     "id": "le-41",
     "name": "Snaga",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/Snaga.jpg",
+    "rarity": "R",
     "unique": true,
     "race": "orc",
     "skills": [
@@ -2213,6 +2264,7 @@
     "id": "le-42",
     "name": "Tarcil",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/Tarcil.jpg",
+    "rarity": "R",
     "unique": true,
     "race": "dunadan",
     "skills": [
@@ -2238,6 +2290,7 @@
     "id": "le-43",
     "name": "Threlin",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/Threlin.jpg",
+    "rarity": "R",
     "unique": true,
     "race": "dwarf",
     "skills": [
@@ -2299,6 +2352,7 @@
     "id": "le-44",
     "name": "Troll Lout",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/TrollLout.jpg",
+    "rarity": "CB+CS1",
     "unique": false,
     "race": "troll",
     "skills": [
@@ -2331,6 +2385,7 @@
     "id": "le-45",
     "name": "Troll-chief",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/Trollchief.jpg",
+    "rarity": "U+F1",
     "unique": false,
     "race": "troll",
     "keywords": [
@@ -2398,6 +2453,7 @@
     "id": "le-47",
     "name": "Uchel",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/Uchel.jpg",
+    "rarity": "U",
     "unique": true,
     "race": "man",
     "skills": [
@@ -2431,6 +2487,7 @@
     "id": "le-49",
     "name": "Ulkaur the Tongueless",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/UlkaurtheTongueless.jpg",
+    "rarity": "R",
     "unique": true,
     "race": "troll",
     "skills": [
@@ -2503,6 +2560,7 @@
     "id": "le-51",
     "name": "Akhôrahil the Ringwraith",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/le/AkhorahiltheRingwraith.jpg",
+    "rarity": "F1",
     "unique": true,
     "race": "ringwraith",
     "skills": [

@@ -5,6 +5,7 @@
     "id": "td-90",
     "name": "Brand",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/td/Brand.jpg",
+    "rarity": "U2",
     "unique": true,
     "race": "man",
     "skills": [
@@ -38,6 +39,7 @@
     "id": "td-91",
     "name": "Fram Framson",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/td/FramFramson.jpg",
+    "rarity": "R2",
     "unique": true,
     "race": "man",
     "skills": [
@@ -88,6 +90,7 @@
     "id": "td-92",
     "name": "Galdor",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/td/Galdor.jpg",
+    "rarity": "U2",
     "unique": true,
     "race": "elf",
     "skills": [
@@ -130,6 +133,7 @@
     "id": "td-93",
     "name": "Ioreth",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/td/Ioreth.jpg",
+    "rarity": "U2",
     "unique": true,
     "race": "dunadan",
     "skills": [
@@ -157,6 +161,7 @@
     "id": "td-94",
     "name": "Thráin II",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/td/ThrainII.jpg",
+    "rarity": "R2",
     "unique": true,
     "race": "dwarf",
     "skills": [

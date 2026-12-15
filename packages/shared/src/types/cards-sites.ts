@@ -12,6 +12,7 @@
 import type {
   Alignment,
   CardDefinitionId,
+  CardRarity,
   CardInstanceId,
   Keyword,
   ManifestId,
@@ -161,6 +162,8 @@ interface SiteCardBase {
   readonly name: string;
   /** Full URL to the card's remastered image in the meccg-remaster repository. */
   readonly image: string;
+  /** Print rarity, used to simulate booster and starter packs (see {@link CardRarity}). */
+  readonly rarity?: CardRarity;
   /** Classification determining the site's danger level and playable resources. */
   readonly siteType: SiteType;
   /**
@@ -254,6 +257,8 @@ export interface RegionCard {
   readonly name: string;
   /** Full URL to the card's remastered image in the meccg-remaster repository. */
   readonly image: string;
+  /** Print rarity, used to simulate booster and starter packs (see {@link CardRarity}). */
+  readonly rarity?: CardRarity;
   /** Terrain classification that determines which creatures can be played here. */
   readonly regionType: RegionType;
   /** Names of bordering regions, defining the map's connectivity graph for pathfinding. */

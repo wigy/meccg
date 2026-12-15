@@ -115,18 +115,27 @@ export function listCatalogDecks(): DeckList[] {
 }
 
 /** Save a deck to a player's collection. Overwrites if same id exists. */
-export function savePlayerDeck(name: string, deck: { id: string; [key: string]: unknown }): void {
-  const filename = deck.id.replace(/[^a-z0-9-]/g, '-') + '.json';
-  writeJson(path.join(decksDir(name), filename), deck);
+export function savePlayerDeck(name: string, deck: { readonly id: string }): void {
+  writeJson(path.join(decksDir(name), deckFilename(deck.id)), deck);
+}
+
+/** The id of a player's sealed deck. Each player has at most one. */
+export function sealedDeckId(name: string): string {
+  return `${toDirName(name)}-sealed`;
+}
+
+/**
+ * True when `deckId` refers to the player's sealed deck. Compares the filenames,
+ * because different ids can name the same file (`alice.sealed`, `alice-sealed`).
+ */
+export function isSealedDeckId(name: string, deckId: string): boolean {
+  return deckFilename(deckId) === deckFilename(sealedDeckId(name));
 }
 
 /** Delete a deck from a player's collection. Returns true if the file existed. */
 export function deletePlayerDeck(name: string, deckId: string): boolean {
-  const dir = decksDir(name);
-  const filename = deckId.replace(/[^a-z0-9-]/g, '-') + '.json';
-  const filePath = path.join(dir, filename);
   try {
-    fs.unlinkSync(filePath);
+    fs.unlinkSync(path.join(decksDir(name), deckFilename(deckId)));
     return true;
   } catch {
     return false;
@@ -140,11 +149,11 @@ export function getCurrentDeck(name: string): string | null {
   return findPlayer(name)?.currentDeck ?? null;
 }
 
-/** Set the player's currently selected deck ID. */
-export function setCurrentDeck(name: string, deckId: string): void {
+/** Set the player's currently selected deck ID, or clear the selection with null. */
+export function setCurrentDeck(name: string, deckId: string | null): void {
   const player = findPlayer(name);
   if (!player) return;
-  updatePlayer(name, { ...player, currentDeck: deckId });
+  updatePlayer(name, { ...player, currentDeck: deckId ?? undefined });
 }
 
 /** Overwrite a player's info.json with an updated record. */

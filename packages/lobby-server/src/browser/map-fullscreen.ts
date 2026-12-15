@@ -183,8 +183,6 @@ export function createMapOverlay(
  * calls back with the company id (the caller opens the destination picker).
  * @param onAction - When given, a "Possible moves" marker whose destination
  * has a viable `plan-movement` action right now is clickable and sends it.
- * @param forcePossibleMoves - Turn the "Possible moves" layer on (and remember
- * it), e.g. when opened from the discard prompt's Map button.
  */
 export function openFullMap(
   view: PlayerView,
@@ -193,9 +191,7 @@ export function openFullMap(
   onSelectCompany: (idx: number) => void,
   onPlanMovement?: (companyId: string) => void,
   onAction?: (action: GameAction) => void,
-  forcePossibleMoves = false,
 ): void {
-  if (forcePossibleMoves) setPossibleMovesPreference(true);
   const { inner, close, rerender, layerBar } = createMapOverlay((mapContainer, mode) => {
     // Movement lines (always shown)
     const moveLines = buildMovementLinesLayer(view, cardPool, '0.4');

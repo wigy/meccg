@@ -5,6 +5,7 @@
     "id": "as-169",
     "name": "Weathertop",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/Weathertop.jpg",
+    "rarity": "U2",
     "siteType": "ruins-and-lairs",
     "sitePath": [
       "shadow",
@@ -34,6 +35,7 @@
     "id": "as-142",
     "name": "The Worthy Hills",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/TheWorthyHills.jpg",
+    "rarity": "U2",
     "siteType": "ruins-and-lairs",
     "sitePath": [
       "wilderness",
@@ -81,6 +83,7 @@
     "id": "as-144",
     "name": "Eagles’ Eyrie",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/EaglesEyrie.jpg",
+    "rarity": "U2",
     "siteType": "free-hold",
     "sitePath": [
       "dark",
@@ -115,6 +118,7 @@
     "id": "as-143",
     "name": "Dancing Spire",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/DancingSpire.jpg",
+    "rarity": "U2",
     "siteType": "ruins-and-lairs",
     "sitePath": [
       "dark",
@@ -153,6 +157,7 @@
     "id": "as-148",
     "name": "Gold Hill",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/GoldHill.jpg",
+    "rarity": "U2",
     "siteType": "ruins-and-lairs",
     "sitePath": [
       "dark",
@@ -191,6 +196,7 @@
     "id": "as-151",
     "name": "Irerock",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/Irerock.jpg",
+    "rarity": "U2",
     "siteType": "ruins-and-lairs",
     "sitePath": [
       "dark",
@@ -230,6 +236,7 @@
     "name": "Isle of the Ulond",
     "certified": "2026-07-20",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/IsleoftheUlond.jpg",
+    "rarity": "U2",
     "siteType": "ruins-and-lairs",
     "sitePath": [
       "wilderness",
@@ -277,6 +284,7 @@
     "id": "as-157",
     "name": "Ovir Hollow",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/OvirHollow.jpg",
+    "rarity": "U2",
     "siteType": "ruins-and-lairs",
     "sitePath": [
       "dark",
@@ -312,6 +320,7 @@
     "id": "as-139",
     "name": "Gobel Mírlond",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/GobelMirlond.jpg",
+    "rarity": "U2",
     "text": "Nearest Haven: Edhellond Playable: Items (minor, major) Automatic-attacks: Men — 4 strikes with 9 prowess (detainment)",
     "alignment": "wizard",
     "siteType": "border-hold",
@@ -349,6 +358,7 @@
     "id": "as-141",
     "name": "Raider-hold",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/Raiderhold.jpg",
+    "rarity": "U2",
     "text": "Nearest Haven: Lórien Playable: Items (minor, major) Automatic-attacks: Men — 4 strikes with 9 prowess (detainment)",
     "alignment": "wizard",
     "siteType": "border-hold",
@@ -387,6 +397,7 @@
     "id": "as-137",
     "name": "Cirith Gorgor",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/CirithGorgor.jpg",
+    "rarity": "R2",
     "siteType": "dark-hold",
     "sitePath": [
       "wilderness",
@@ -428,6 +439,7 @@
     "id": "as-138",
     "name": "Geann a-Lisch",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/GeannaLisch.jpg",
+    "rarity": "U2",
     "siteType": "ruins-and-lairs",
     "sitePath": [
       "wilderness",
@@ -467,6 +479,7 @@
     "id": "as-140",
     "name": "Nûrniag Camp",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/NurniagCamp.jpg",
+    "rarity": "U2",
     "siteType": "shadow-hold",
     "sitePath": [
       "wilderness",
@@ -501,6 +514,7 @@
     "id": "as-145",
     "name": "Edhellond",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/Edhellond.jpg",
+    "rarity": "R2",
     "unique": true,
     "siteType": "free-hold",
     "sitePath": [
@@ -560,6 +574,7 @@
     "id": "as-146",
     "name": "Framsburg",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/Framsburg.jpg",
+    "rarity": "R2",
     "unique": true,
     "siteType": "ruins-and-lairs",
     "sitePath": [
@@ -598,6 +613,7 @@
     "id": "as-147",
     "name": "The Gem-deeps",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/TheGemdeeps.jpg",
+    "rarity": "R2",
     "unique": true,
     "siteType": "ruins-and-lairs",
     "sitePath": [],
@@ -655,6 +671,7 @@
     "id": "as-149",
     "name": "Grey Havens",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/GreyHavens.jpg",
+    "rarity": "R2",
     "unique": true,
     "siteType": "free-hold",
     "sitePath": [
@@ -715,6 +732,7 @@
     "name": "Himring",
     "certified": "2026-07-20",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/Himring.jpg",
+    "rarity": "U2",
     "unique": true,
     "siteType": "ruins-and-lairs",
     "sitePath": [
@@ -768,6 +786,7 @@
     "name": "The Iron-deeps",
     "certified": "2026-07-21",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/TheIrondeeps.jpg",
+    "rarity": "U2",
     "unique": true,
     "siteType": "dark-hold",
     "sitePath": [],
@@ -806,6 +825,7 @@
     "id": "as-154",
     "name": "Isles of the Dead That Live",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/IslesoftheDeadThatLive.jpg",
+    "rarity": "U2",
     "unique": true,
     "siteType": "ruins-and-lairs",
     "sitePath": [
@@ -859,6 +879,7 @@
     "id": "as-155",
     "name": "Lórien",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/Lorien.jpg",
+    "rarity": "R2",
     "unique": true,
     "siteType": "free-hold",
     "sitePath": [
@@ -924,6 +945,7 @@
     "id": "as-156",
     "name": "Old Forest",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/OldForest.jpg",
+    "rarity": "U2",
     "unique": true,
     "siteType": "border-hold",
     "sitePath": [
@@ -959,6 +981,7 @@
     "id": "as-158",
     "name": "The Pûkel-deeps",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/ThePukeldeeps.jpg",
+    "rarity": "R2",
     "unique": true,
     "siteType": "ruins-and-lairs",
     "sitePath": [],
@@ -1017,6 +1040,7 @@
     "id": "as-159",
     "name": "Rhosgobel",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/Rhosgobel.jpg",
+    "rarity": "R2",
     "unique": true,
     "siteType": "free-hold",
     "sitePath": [
@@ -1063,6 +1087,7 @@
     "id": "as-160",
     "name": "Rivendell",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/Rivendell.jpg",
+    "rarity": "R2",
     "unique": true,
     "siteType": "free-hold",
     "sitePath": [
@@ -1123,6 +1148,7 @@
     "name": "The Sulfur-deeps",
     "certified": "2026-07-21",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/TheSulfurdeeps.jpg",
+    "rarity": "U2",
     "unique": true,
     "siteType": "dark-hold",
     "sitePath": [],
@@ -1164,6 +1190,7 @@
     "name": "Tolfalas",
     "certified": "2026-07-21",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/Tolfalas.jpg",
+    "rarity": "U2",
     "unique": true,
     "siteType": "ruins-and-lairs",
     "sitePath": [
@@ -1228,6 +1255,7 @@
     "id": "as-163",
     "name": "The Under-courts",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/TheUndercourts.jpg",
+    "rarity": "U2",
     "unique": true,
     "siteType": "dark-hold",
     "sitePath": [],
@@ -1267,6 +1295,7 @@
     "id": "as-164",
     "name": "The Under-galleries",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/TheUndergalleries.jpg",
+    "rarity": "U2",
     "unique": true,
     "siteType": "dark-hold",
     "sitePath": [],
@@ -1307,6 +1336,7 @@
     "id": "as-165",
     "name": "The Under-gates",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/TheUndergates.jpg",
+    "rarity": "U2",
     "unique": true,
     "siteType": "shadow-hold",
     "sitePath": [],
@@ -1383,6 +1413,7 @@
     "id": "as-166",
     "name": "The Under-grottos",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/TheUndergrottos.jpg",
+    "rarity": "U2",
     "unique": true,
     "siteType": "ruins-and-lairs",
     "sitePath": [],
@@ -1435,6 +1466,7 @@
     "id": "as-167",
     "name": "The Under-leas",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/TheUnderleas.jpg",
+    "rarity": "U2",
     "unique": true,
     "siteType": "shadow-hold",
     "sitePath": [],
@@ -1499,6 +1531,7 @@
     "id": "as-168",
     "name": "The Under-vaults",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/TheUndervaults.jpg",
+    "rarity": "U2",
     "unique": true,
     "siteType": "ruins-and-lairs",
     "sitePath": [],
@@ -1550,6 +1583,7 @@
     "id": "as-170",
     "name": "Wellinghall",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/as/Wellinghall.jpg",
+    "rarity": "U2",
     "unique": true,
     "siteType": "free-hold",
     "sitePath": [
