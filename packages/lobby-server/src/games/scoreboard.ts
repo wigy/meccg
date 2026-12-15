@@ -14,7 +14,7 @@ import * as path from 'path';
 import { readJsonDir } from '../json-store.js';
 import { loadRatingHistory, loadRatings } from './ratings.js';
 import type { PlayerRatingSummary, StoredRatingHistoryEntry } from './ratings.js';
-import type { GameFormat, GameMp, PlayerGame, PlayerGameSide, ScoreboardRow } from '@meccg/shared';
+import type { DeckList, GameFormat, GameMp, PlayerGame, PlayerGameSide, ScoreboardRow } from '@meccg/shared';
 
 /**
  * Marshalling points by category, as the game-server records them.
@@ -33,7 +33,7 @@ export interface ScoreboardRecordPlayer {
    * player's cards — those carry a `wizard` field that is always null.
    */
   readonly avatar?: string | null;
-  readonly deck?: { readonly name?: string | null; readonly gameLength?: string | null };
+  readonly deck?: { readonly name?: string | null; readonly gameLength?: string | null; readonly deckList?: DeckList };
   readonly startingPlayer?: boolean;
   readonly finalScore?: number;
   readonly mp?: ScoreboardMp;
@@ -200,6 +200,12 @@ function readGameRecords(): ScoreboardGameRecord[] {
 /** The records of one format. */
 export function recordsOf(records: readonly ScoreboardGameRecord[], format: GameFormat): ScoreboardGameRecord[] {
   return records.filter(r => (r.format === 'sealed') === (format === 'sealed'));
+}
+
+/** The decks human players played in finished games, as far as the records hold them. */
+export function loadHumanDecksPlayed(): { readonly player: string; readonly deck: DeckList }[] {
+  return readGameRecords().flatMap(record => (record.players ?? []).flatMap(({ name, human, deck }) =>
+    name && human === true && deck?.deckList ? [{ player: name, deck: deck.deckList }] : []));
 }
 
 /** Aggregate every record of one format into scoreboard rows, rated and ranked. */

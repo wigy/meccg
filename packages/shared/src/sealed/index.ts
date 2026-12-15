@@ -11,3 +11,5 @@ export { getPrintSheet, SHEET_IDS } from './print-sheets.js';
 export type { SheetId } from './print-sheets.js';
 export { PRODUCTS, SEALED_MODES } from './products.js';
 export type { ProductDefinition, ProductId, ProductSlot, SealedModeDefinition, SealedModeId } from './products.js';
+export { computeCardPopularity, popularityKey, popularityScore } from './popularity.js';
+export type { CardPopularity, GroupPopularity, PopularityGroup } from './popularity.js';

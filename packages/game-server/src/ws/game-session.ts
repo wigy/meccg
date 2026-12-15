@@ -1041,6 +1041,7 @@ export class GameSession {
       name: deckList?.name ?? null,
       gameLength: deckList?.gameLength ?? null,
       ...(deckList?.sealed ? { sealedMode: deckList.sealed.modeId } : {}),
+      ...(deckList ? { deckList } : {}),
     };
     this.captureAiFlag(p, name);
   }

@@ -16,8 +16,8 @@ import { writeFileAtomic } from './atomic-write.js';
 import {
   Phase, computeTournamentBreakdown, isAvatarCharacter, isCharacterCard,
 } from '@meccg/shared';
-import type { GameFormat,
-  Alignment, CardDefinitionId, CardInstance, GameState, MarshallingPointTotals, PlayerId,
+import type {
+  Alignment, CardDefinitionId, CardInstance, DeckList, GameFormat, GameState, MarshallingPointTotals, PlayerId,
   PlayerState,
 } from '@meccg/shared';
 
@@ -32,6 +32,11 @@ export interface PlayerDeckInfo {
   readonly gameLength: string | null;
   /** The sealed mode the deck was built in; absent for constructed decks. */
   readonly sealedMode?: string;
+  /**
+   * The whole deck, for the statistics of which cards humans play. Absent for an
+   * AI seat and on records from before it was kept.
+   */
+  readonly deckList?: DeckList;
 }
 
 /** One player's slice of a completed-game record. */
@@ -140,14 +145,16 @@ export function buildCompletedGameRecord(
 
   const players = state.players.map((player, index) => {
     const opponent = state.players[1 - index];
+    const human = !aiPlayers.has(player.name.toLowerCase());
+    const { deckList, ...deck } = deckInfo[player.name.toLowerCase()] ?? NO_DECK;
     return {
       playerId: player.id,
       name: player.name,
-      human: !aiPlayers.has(player.name.toLowerCase()),
+      human,
       agent: aiAgents[player.name.toLowerCase()] ?? null,
       alignment: player.alignment,
       avatar: avatarName(state, player),
-      deck: deckInfo[player.name.toLowerCase()] ?? NO_DECK,
+      deck: human && deckList ? { ...deck, deckList } : deck,
       startingPlayer: state.startingPlayer === player.id,
       finalScore: phaseState.finalScores[player.id],
       mp: player.marshallingPoints,

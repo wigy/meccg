@@ -11,7 +11,7 @@ import * as path from 'path';
 import { describe, test, expect, vi } from 'vitest';
 import { createGame, loadCardPool, Alignment, Phase } from '@meccg/shared';
 import type {
-  CardDefinitionId, GameConfig, GameOverPhaseState, GameState, MarshallingPointTotals, PlayerId,
+  CardDefinitionId, DeckList, GameConfig, GameOverPhaseState, GameState, MarshallingPointTotals, PlayerId,
 } from '@meccg/shared';
 import { buildCompletedGameRecord } from './game-record.js';
 import type { PlayerDeckInfo } from './game-record.js';
@@ -59,6 +59,24 @@ function gameOverState(over: Omit<GameOverPhaseState, 'phase'>): GameState {
     phaseState: { phase: Phase.GameOver, ...over },
   };
 }
+
+describe('deck lists', () => {
+  test('are kept for human seats only', () => {
+    const deckList: DeckList = {
+      id: 'd', name: 'D', alignment: 'hero', pool: [], sites: [], sideboard: [],
+      deck: { characters: [], resources: [], hazards: [] },
+    };
+    const info: PlayerDeckInfo = { id: 'd', name: 'D', gameLength: null };
+    const state = gameOverState({
+      winner: null, finalScores: { [ALICE]: 0, [BOB]: 0 }, finishedPlayers: [],
+      winReason: { kind: 'marshalling-points' }, uniqueCardReveals: [],
+    });
+    const record = buildCompletedGameRecord(
+      state, { alice: { ...info, deckList }, bob: { ...info, deckList } }, new Set(['bob']), new Date(START_MS));
+
+    expect(record.players.map(p => p.deck)).toEqual([{ ...info, deckList }, info]);
+  });
+});
 
 describe('buildCompletedGameRecord', () => {
   test('marshalling-points win maps both players and decodes timestamps', () => {
