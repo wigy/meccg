@@ -222,23 +222,24 @@ for sealed decks, so a hand-edited JSON cannot smuggle cards in.
   and cards of the other side.
 - Reloading the page restores the state from `GET /api/sealed`.
 - An expired pool stays readable below the mode picker; replacing it asks for confirmation.
-- Left for phase 5, as there is no deck before it: the "Build deck" button, enabled when all
-  products are open, and the offer to download the deck before an expired pool is replaced.
+- Once all products are open, "Build a deck" leads to the editor. An expired pool offers to
+  view or download its deck, and replacing the pool offers the download once more.
 
-### 6. Deck editor sealed mode
+### 6. Deck editor sealed mode (implemented, `browser/sealed-deck.ts`)
 
-`deck-editor.ts` gets a `mode: 'normal' | 'sealed'` input:
+`deck-editor.ts` opens the sealed deck in a sealed mode:
 
-- Card browser shows **only the pool**, each card with "used / owned" count; add is
-  disabled at the owned limit.
-- Unusable-alignment cards greyed out.
-- Deck name fixed ("Sealed — <mode name>"), no rename/duplicate/delete controls.
-  The session's time left is shown; once expired the editor is
-  read-only and offers "Download" and "Start new sealed".
-- Validation panel uses the sealed profile.
+- The card browser shows **only the pool**, each card with its "used / opened" count. A card
+  without a copy left, or of no use in that section, is dimmed and cannot be added.
+- "Add All" adds every copy left of the listed cards. Adding a card to the play deck takes it
+  from the sideboard when no other copy is left.
+- A new deck starts with every site of its alignment, like a constructed one.
+- The name is fixed ("Sealed — <mode name>"): no rename or delete. The time left is shown;
+  once expired the deck is read-only and can be downloaded.
+- Errors are those of the sealed profile. There is no anti-Fallen-wizard sideboard.
 - Saving goes through `PUT /api/sealed/deck`.
-- "Auto-build" helper (phase 6d, section 8.2): fills characters, sites and an equal
-  resource/hazard split from the pool, for players who want to jump straight in.
+- The sealed deck is also listed under "Decks"; editing it there opens the same editor.
+- "Auto-build" helper: see phase 6d, section 8.2.
 
 ### 7. Playing
 
@@ -362,7 +363,7 @@ still be picked. Accepted for the first version. Quality is judged by win rate i
 | 2 | Sealed validation | **Done**: sealed profile in `validateDeck`, `sealed` game length (18 MP); tests for pool overflow, free sites, minimums, shortage exception and real pools of every mode. |
 | 3 | Lobby storage + API | **Done**: `sealed.json`, endpoints, 7-day lifetime, guards on `/api/my-decks`; tests for the lifetime, secrecy of unopened products, and protection of the sealed deck. |
 | 4 | Opening screen | **Done**: mode picker, time left, wipe confirmation, pack opening with animation and "open all"; tests for grouping, pool summary, time left and reveal order. |
-| 5 | Deck editor sealed mode | Pool-restricted browser, owned counts, sealed save path, "Build deck" button, download offer before an expired pool is replaced. |
+| 5 | Deck editor sealed mode | **Done**: pool-restricted browser, counts, sealed save path, read-only once expired, download offer; tests for copy limits, the sideboard giving up copies, and agreement with deck validation. |
 | 6 | Play integration | Sealed-vs-sealed enforcement in lobby and game server, opened cards passed from lobby to game server for the legality check, expiry check at game start, sealed badge, game-record format tag. |
 | 6b | Sealed scoreboard | Per-format rating store, `format` filter in scoreboard aggregation + API, Constructed/Sealed tab; tests that sealed games never touch constructed Elo. |
 | 6c | Card popularity | Human deck lists in the game record, statistics script + `card-popularity.json`; tests for one-vote-per-player, exclusions, reprint merging, smoothing. |

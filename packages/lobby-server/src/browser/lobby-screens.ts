@@ -10,7 +10,7 @@
 import {
   appState, type ScreenId,
   BACKGROUNDS, BG_KEY,
-  EDITING_DECK_KEY, VIEWING_INBOX_KEY, VIEWING_DECKS_KEY, VIEWING_CREDITS_KEY,
+  EDITING_DECK_KEY, SEALED_EDITOR_ID, VIEWING_INBOX_KEY, VIEWING_DECKS_KEY, VIEWING_CREDITS_KEY,
   VIEWING_SCOREBOARD_KEY, VIEWING_SEALED_KEY, VIEWING_MY_GAMES_KEY, VIEWING_CHANGELOG_KEY, VIEWING_ADMIN_KEY,
   MAIL_TAB_KEY, MAIL_MSG_KEY,
 } from './app-state.js';
@@ -87,13 +87,14 @@ export function showScreen(id: ScreenId): void {
   // Show/hide the persistent nav bar
   const nav = document.getElementById('lobby-nav');
   if (nav) nav.classList.toggle('hidden', !NAV_SCREENS.includes(id));
-  // Update active nav item
+  // Update active nav item. The sealed deck is edited under "Sealed".
+  const sealedEditor = id === 'deck-editor-screen' && sessionStorage.getItem(EDITING_DECK_KEY) === SEALED_EDITOR_ID;
   document.getElementById('nav-lobby')?.classList.toggle('lobby-nav-item--active',
     id === 'lobby-screen');
   document.getElementById('nav-decks')?.classList.toggle('lobby-nav-item--active',
-    id === 'decks-screen' || id === 'deck-editor-screen');
+    id === 'decks-screen' || (id === 'deck-editor-screen' && !sealedEditor));
   document.getElementById('nav-sealed')?.classList.toggle('lobby-nav-item--active',
-    id === 'sealed-screen');
+    id === 'sealed-screen' || sealedEditor);
   document.getElementById('nav-mail')?.classList.toggle('lobby-nav-item--active',
     id === 'inbox-screen');
   document.getElementById('nav-scoreboard')?.classList.toggle('lobby-nav-item--active',

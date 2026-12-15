@@ -8,16 +8,21 @@
 
 import {
   getCardCss, validateDeck, CHARACTER_CARD_TYPES, Race, hasPlayFlag, isSynthesizedActsAsSiteId,
-  type CardDefinition, type DeckList,
+  SEALED_MODES, isUsableInSection, type CardDefinition, type DeckList, type SealedSessionView,
 } from '@meccg/shared';
 import {
   appState, cardPool, type FullDeck, type DeckListEntry,
-  sortDeckEntries, EDITING_DECK_KEY, type ScreenId,
+  sortDeckEntries, EDITING_DECK_KEY, SEALED_EDITOR_ID, type ScreenId,
 } from './app-state.js';
 import { buildCardPreviewInfo } from './render.js';
 import { openModal, showAlert, showConfirm } from './dialog.js';
-import { apiSend } from './api.js';
+import { apiGet, apiSend } from './api.js';
+import { downloadDeck } from './deck-utils.js';
 import { renderMarkdown } from './markdown.js';
+import {
+  availableCopies, isInPool, newSealedDeck, openedCopies, takeCopy, usedCopies, type SealedSectionId,
+} from './sealed-deck.js';
+import { formatTimeLeft } from './sealed-view.js';
 
 // Forward-declared showScreen, set by the lobby module at startup.
 let showScreenFn: ((id: ScreenId) => void) | null = null;
@@ -34,6 +39,15 @@ interface DeckSection { id: string; label: string; entries: DeckListEntry[] }
 
 // The deck currently open in the editor; mutated by the +/- quantity buttons.
 let editingDeck: FullDeck | null = null;
+
+// The sections of that deck, for changes that affect more than one of them.
+let editingSections: DeckSection[] = [];
+
+/** Set while the sealed deck is open: it may hold only the opened cards. */
+let sealedEdit: { readonly session: SealedSessionView; readonly opened: ReadonlyMap<string, number> } | null = null;
+
+/** The deck of an expired sealed pool can be read but not changed. */
+const isReadOnly = (): boolean => sealedEdit?.session.expired ?? false;
 
 /**
  * Editor-only check (not a deck-construction rule): one marker per card whose
@@ -75,7 +89,8 @@ function refreshValidation(): void {
   const box = document.getElementById('deck-editor-errors');
   if (!editingDeck || !box) return;
   const errors = [
-    ...validateDeck(editingDeck as unknown as DeckList, cardPool),
+    ...validateDeck(editingDeck as unknown as DeckList, cardPool, sealedEdit
+      ? { sealedPool: sealedEdit.session.products.flatMap(p => p.cards ?? []) } : {}),
     ...collectUncertifiedCards(editingDeck),
   ];
   const general = errors.filter(e => !e.card);
@@ -114,6 +129,16 @@ function refreshValidation(): void {
   }
 }
 
+/**
+ * Re-render after a change to a section. In the sealed deck a change to one
+ * section alters the copies left for all others.
+ */
+function renderChange(section: DeckSection, deckId: string): void {
+  if (!sealedEdit) { renderSection(section, deckId); return; }
+  for (const s of editingSections) renderSection(s, deckId);
+  renderSealedNotice();
+}
+
 /** Render one section's card list and its title with the card count. */
 function renderSection(section: DeckSection, deckId: string): void {
   renderCardList(document.getElementById(`deck-editor-${section.id}`)!, section, deckId);
@@ -125,6 +150,7 @@ function renderSection(section: DeckSection, deckId: string): void {
   const label = document.createElement('span');
   label.textContent = `${section.label} (${total})`;
   titleEl.appendChild(label);
+  if (isReadOnly()) return;
   const browsable: Record<string, { preset: TogglePreset; title: string }> = {
     characters: { preset: 'characters', title: 'Add a character card' },
     pool: { preset: 'pool', title: 'Add a starting character or item' },
@@ -143,9 +169,16 @@ function renderSection(section: DeckSection, deckId: string): void {
     addBtn.textContent = '+';
     addBtn.title = browse.title;
     // The toggles fully define the browsable categories; no extra base filter.
-    addBtn.addEventListener('click', () => openCardBrowser(section, deckId, `Add a card to ${section.label}`,
-      () => true,
-      browserToggles(editingDeck?.alignment ?? '', browse.preset)));
+    // A sealed deck is picked from the opened cards, whatever their alignment.
+    addBtn.addEventListener('click', () => sealedEdit
+      ? openCardBrowser(section, deckId, `Add a card to ${section.label}`,
+        section.id === 'sites'
+          ? def => isUsableInSection(def, 'sites', SEALED_MODES[sealedEdit!.session.modeId].alignment)
+          : def => isInPool(def, sealedEdit!.opened),
+        typeToggles(browse.preset).filter(t => section.id === 'sites' || !t.isSite))
+      : openCardBrowser(section, deckId, `Add a card to ${section.label}`,
+        () => true,
+        browserToggles(editingDeck?.alignment ?? '', browse.preset)));
     actions.appendChild(addBtn);
   }
   const clearBtn = document.createElement('button');
@@ -170,11 +203,11 @@ function clearSection(section: DeckSection, deckId: string): void {
   void showConfirm(`Remove all ${total} cards from ${section.label}?`).then(ok => {
     if (!ok) return;
     const removed = section.entries.splice(0, section.entries.length);
-    renderSection(section, deckId);
+    renderChange(section, deckId);
     void saveEditingDeck().then(saved => {
       if (!saved) {
         section.entries.push(...removed);
-        renderSection(section, deckId);
+        renderChange(section, deckId);
       }
     });
   });
@@ -194,6 +227,8 @@ interface BrowserToggle {
   group: 'alignment' | 'type';
   /** Render a vertical divider before this toggle, separating toggle groups. */
   separatorBefore?: boolean;
+  /** Set on the site type selectors. */
+  isSite?: boolean;
 }
 
 /** Extract loosely-typed filter traits from any card definition. */
@@ -328,7 +363,7 @@ export function typeToggles(preset: TogglePreset): BrowserToggle[] {
  */
 function siteTypeToggles(preset: TogglePreset): BrowserToggle[] {
   const toggle = (icon: string, title: string, siteType: string, separatorBefore?: boolean): BrowserToggle => ({
-    icon, title, group: 'type', active: preset === 'sites', ...(separatorBefore ? { separatorBefore } : {}),
+    icon, title, group: 'type', isSite: true, active: preset === 'sites', ...(separatorBefore ? { separatorBefore } : {}),
     match: d => traits(d).siteType === siteType,
   });
   return [
@@ -348,22 +383,6 @@ function isRing(def: CardDefinition): boolean {
 }
 
 /**
- * Download the deck as `<deck-name>.meccg-json`: a pure JSON copy of the
- * deck data, re-importable from the decks screen's import button. Exported
- * so both the editor's title bar and the deck browser's per-row Export
- * button can trigger the same download.
- */
-export function downloadDeck(deck: FullDeck): void {
-  const blob = new Blob([JSON.stringify(deck, null, 2)], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `${deck.name.replace(/[\\/:*?"<>|]/g, '-')}.meccg-json`;
-  a.click();
-  URL.revokeObjectURL(url);
-}
-
-/**
  * Render the deck title: the deck name with edit and download icons, or —
  * in edit mode — a name input with Save/Cancel (Enter saves, Escape cancels).
  * Saving persists the whole deck; a failed save restores the old name.
@@ -378,12 +397,15 @@ function renderTitle(editing = false): void {
     const name = document.createElement('span');
     name.textContent = deck.name;
     titleEl.appendChild(name);
-    const editBtn = document.createElement('button');
-    editBtn.className = 'deck-editor-title-edit-btn';
-    editBtn.textContent = '\u{270F}\u{FE0F}';
-    editBtn.title = 'Rename this deck';
-    editBtn.addEventListener('click', () => renderTitle(true));
-    titleEl.appendChild(editBtn);
+    // The sealed deck is named after its mode.
+    if (!sealedEdit) {
+      const editBtn = document.createElement('button');
+      editBtn.className = 'deck-editor-title-edit-btn';
+      editBtn.textContent = '\u{270F}\u{FE0F}';
+      editBtn.title = 'Rename this deck';
+      editBtn.addEventListener('click', () => renderTitle(true));
+      titleEl.appendChild(editBtn);
+    }
     const downloadBtn = document.createElement('button');
     downloadBtn.className = 'deck-editor-title-edit-btn';
     downloadBtn.textContent = '\u{2B07}\u{FE0F}';
@@ -508,6 +530,7 @@ function renderNotes(editing = false): void {
     view.innerHTML = '<p class="lobby-empty">No notes yet.</p>';
   }
   box.appendChild(view);
+  if (isReadOnly()) return;
   const actions = document.createElement('div');
   actions.className = 'deck-editor-notes-actions';
   const editBtn = document.createElement('button');
@@ -521,9 +544,16 @@ function renderNotes(editing = false): void {
 /** Persist the deck currently being edited. Returns true on success. */
 async function saveEditingDeck(): Promise<boolean> {
   if (!editingDeck) return false;
-  const r = await apiSend('/api/my-decks', 'POST', editingDeck);
+  const sealed = sealedEdit;
+  const r = await (sealed
+    ? apiSend('/api/sealed/deck', 'PUT', editingDeck)
+    : apiSend('/api/my-decks', 'POST', editingDeck));
   if (!r.ok) {
     await showAlert(r.error ?? 'Failed to save deck');
+    // The pool may have expired while the editor was open; reopen it read-only.
+    if (sealed && sealed === sealedEdit && Date.now() >= Date.parse(sealed.session.expiresAt)) {
+      void openDeckEditor(SEALED_EDITOR_ID);
+    }
   }
   return r.ok;
 }
@@ -545,30 +575,42 @@ function toggleFavourite(entry: DeckListEntry, section: DeckSection, deckId: str
 function changeQty(
   entry: DeckListEntry, delta: number, section: DeckSection, deckId: string, e: MouseEvent,
 ): void {
+  if (sealedEdit && delta > 0 && entry.card) {
+    addCardsToSection([entry.card], section, deckId);
+    refreshPreviewUnderCursor(e.clientX, e.clientY);
+    return;
+  }
   const idx = section.entries.indexOf(entry);
   entry.qty += delta;
   const removed = entry.qty <= 0;
   if (removed) section.entries.splice(idx, 1);
-  renderSection(section, deckId);
+  renderChange(section, deckId);
   refreshPreviewUnderCursor(e.clientX, e.clientY);
   void saveEditingDeck().then(ok => {
     if (!ok) {
       entry.qty -= delta;
       if (removed) section.entries.splice(idx, 0, entry);
-      renderSection(section, deckId);
+      renderChange(section, deckId);
       refreshPreviewUnderCursor(e.clientX, e.clientY);
     }
   });
 }
 
 /**
- * Add one copy of each card to a section (new entries if not present),
- * save once, and re-render. Restores the previous entries if saving fails.
+ * Add the given cards to a section, one copy per id (new entries if not
+ * present), save once, and re-render. Restores the previous entries if saving
+ * fails. In the sealed deck a copy that is not free comes out of the sideboard,
+ * and cards without a copy left are skipped.
  */
 function addCardsToSection(cardIds: readonly string[], section: DeckSection, deckId: string): void {
   if (cardIds.length === 0) return;
-  const before = section.entries.map(e => ({ ...e }));
+  const touched = sealedEdit ? editingSections : [section];
+  const before = touched.map(s => s.entries.map(e => ({ ...e })));
   for (const cardId of cardIds) {
+    if (sealedEdit && editingDeck) {
+      takeCopy(editingDeck, sealedEdit.opened, cardId, section.id as SealedSectionId);
+      continue;
+    }
     const def = cardPool[cardId];
     const existing = section.entries.find(en => en.card === cardId);
     if (existing) {
@@ -577,11 +619,11 @@ function addCardsToSection(cardIds: readonly string[], section: DeckSection, dec
       section.entries.push({ name: def ? def.name : cardId, card: cardId, qty: 1 });
     }
   }
-  renderSection(section, deckId);
+  renderChange(section, deckId);
   void saveEditingDeck().then(ok => {
     if (!ok) {
-      section.entries.splice(0, section.entries.length, ...before);
-      renderSection(section, deckId);
+      touched.forEach((s, i) => s.entries.splice(0, s.entries.length, ...before[i]));
+      renderChange(section, deckId);
     }
   });
 }
@@ -651,9 +693,13 @@ export function openCardBrowser(
     const addAllBtn = document.createElement('button');
     addAllBtn.className = 'card-browser-add-all';
     addAllBtn.textContent = 'Add All';
-    addAllBtn.title = 'Add one copy of every listed card';
+    addAllBtn.title = sealedEdit && section.id !== 'sites'
+      ? 'Add every copy you have left of the listed cards' : 'Add one copy of every listed card';
     addAllBtn.addEventListener('click', () => {
-      addCardsToSection(visibleCards().map(([cardId]) => cardId), section, deckId);
+      addCardsToSection(visibleCards().flatMap(([cardId]) => {
+        const sealed = section.id === 'sites' ? null : sealedCard(cardId);
+        return sealed ? Array<string>(sealed.usable ? sealed.left : 0).fill(cardId) : [cardId];
+      }), section, deckId);
       close();
     });
     togglesEl.appendChild(addAllBtn);
@@ -674,6 +720,18 @@ export function openCardBrowser(
     togglesEl.appendChild(clearBtn);
     dialog.appendChild(togglesEl);
   }
+
+  // In the sealed deck only: copies that can still be added here, and whether
+  // the card is of any use in this section.
+  const sealedCard = (cardId: string): { left: number; usable: boolean } | null => {
+    if (!sealedEdit || !editingDeck) return null;
+    const { modeId } = sealedEdit.session;
+    const sectionId = section.id as SealedSectionId;
+    return {
+      left: availableCopies(editingDeck, sealedEdit.opened, cardId, sectionId),
+      usable: isUsableInSection(cardPool[cardId], sectionId, SEALED_MODES[modeId].alignment),
+    };
+  };
 
   const body = document.createElement('div');
   body.className = 'card-browser-body';
@@ -716,6 +774,20 @@ export function openCardBrowser(
     return cards.filter(([, def]) => matchesToggles(def) && (!filter || matchesSearch(def, filter)));
   };
 
+  /** Show how many opened copies are in the deck, and dim a card that cannot be added. */
+  const updateSealedItem = (item: HTMLElement, cardId: string): void => {
+    const sealed = sealedCard(cardId);
+    if (!sealed || !sealedEdit || !editingDeck || section.id === 'sites') return;
+    item.textContent = cardPool[cardId].name;
+    const count = document.createElement('span');
+    count.className = 'card-browser-item-count';
+    count.textContent = `${usedCopies(editingDeck, cardId)} / ${sealedEdit.opened.get(cardId)}`;
+    item.appendChild(count);
+    item.classList.toggle('card-browser-item--unavailable', !sealed.usable || sealed.left === 0);
+    item.title = !sealed.usable ? `This card cannot be used in ${section.label}`
+      : sealed.left === 0 ? 'All opened copies are in the deck' : '';
+  };
+
   const renderList = () => {
     list.innerHTML = '';
     for (const [cardId, def] of visibleCards()) {
@@ -724,9 +796,13 @@ export function openCardBrowser(
       item.textContent = def.name;
       const style = getCardCss(def) ?? '';
       if (style) item.setAttribute('style', style);
+      updateSealedItem(item, cardId);
       item.addEventListener('mouseover', () => showCardPreview(cardId));
       item.addEventListener('click', () => {
+        const sealed = sealedCard(cardId);
+        if (sealed && (!sealed.usable || sealed.left === 0)) return;
         addCardsToSection([cardId], section, deckId);
+        updateSealedItem(item, cardId);
         // The browser no longer closes to confirm the add, so flash the
         // clicked item instead; restart the animation on repeat clicks.
         item.classList.remove('card-browser-item--added');
@@ -775,10 +851,10 @@ export function renderCardList(container: HTMLElement, section: DeckSection, dec
     // Use official name and color from card pool if mapped
     const def = entry.card ? cardPool[entry.card] : undefined;
     const showFavouriteToggle = section.id === 'pool' && def && CHARACTER_CARD_TYPES.has(def.cardType);
-    const favStar = !showFavouriteToggle && entry.favourite ? ' \u2605' : '';
+    const favStar = (!showFavouriteToggle || isReadOnly()) && entry.favourite ? ' \u2605' : '';
     nameEl.textContent = (def ? def.name : entry.name) + favStar;
     let favouriteBtn: HTMLButtonElement | null = null;
-    if (showFavouriteToggle) {
+    if (showFavouriteToggle && !isReadOnly()) {
       favouriteBtn = document.createElement('button');
       favouriteBtn.className = entry.favourite
         ? 'deck-editor-favourite-btn deck-editor-favourite-btn--active'
@@ -804,10 +880,15 @@ export function renderCardList(container: HTMLElement, section: DeckSection, dec
     }
     const actions = document.createElement('span');
     actions.className = 'deck-editor-card-actions';
-    const qtyButtons = [
+    const qtyButtons = isReadOnly() ? [] : [
       makeQtyButton('+', 'Add one copy', (e) => changeQty(entry, 1, section, deckId, e)),
       makeQtyButton('−', 'Remove one copy', (e) => changeQty(entry, -1, section, deckId, e)),
     ];
+    if (sealedEdit && editingDeck && entry.card && qtyButtons.length > 0
+      && availableCopies(editingDeck, sealedEdit.opened, entry.card, section.id as SealedSectionId) === 0) {
+      qtyButtons[0].disabled = true;
+      qtyButtons[0].title = `All ${sealedEdit.opened.get(entry.card) ?? 0} opened copies are in the deck`;
+    }
     if (!def) {
       row.classList.add('deck-editor-card--unknown');
       const requestKey = `${deckId}:${entry.name}`;
@@ -982,16 +1063,55 @@ export function setupDecksPreview(): void {
   });
 }
 
-/** Open the deck editor for a given deck ID. */
+/** Show the sealed pool's time left, or that it has expired, above the deck. */
+function renderSealedNotice(): void {
+  const box = document.getElementById('deck-editor-sealed');
+  if (!box) return;
+  box.classList.toggle('hidden', !sealedEdit);
+  box.textContent = '';
+  if (!sealedEdit || !editingDeck) return;
+  const { session, opened } = sealedEdit;
+  const text = document.createElement('span');
+  if (session.expired) {
+    text.textContent = 'This sealed pool has expired. Its deck can be viewed and downloaded, but no longer changed or played.';
+  } else {
+    const deck = editingDeck;
+    const unused = [...opened].filter(([card]) => isInPool(cardPool[card], opened))
+      .reduce((sum, [card, count]) => sum + count - usedCopies(deck, card), 0);
+    text.textContent = `${formatTimeLeft(session.expiresAt, new Date())} left to play. ${unused} opened cards not in the deck, sites aside.`;
+  }
+  box.appendChild(text);
+  const button = document.createElement('button');
+  button.textContent = session.expired ? 'Open a new pool' : 'Show my packs';
+  button.addEventListener('click', () => document.getElementById('nav-sealed')?.click());
+  box.appendChild(button);
+}
+
+/** Load the deck to edit. Null when it does not exist or cannot be edited yet. */
+async function loadDeckToEdit(deckId: string): Promise<{ deck: FullDeck; session: SealedSessionView | null } | null> {
+  if (deckId === SEALED_EDITOR_ID) {
+    const r = await apiGet<SealedSessionView>('/api/sealed');
+    if (!r.ok || r.data.products.some(p => !p.cards)) return null;
+    return { deck: (r.data.deck as FullDeck | null) ?? newSealedDeck(r.data), session: r.data };
+  }
+  const r = await apiGet<{ decks: FullDeck[] }>('/api/my-decks');
+  const deck = r.ok ? r.data.decks.find(d => d.id === deckId) : undefined;
+  if (!deck) return null;
+  return deck.sealed ? loadDeckToEdit(SEALED_EDITOR_ID) : { deck, session: null };
+}
+
+/** Open the deck editor for a given deck ID, or for the sealed deck with {@link SEALED_EDITOR_ID}. */
 export async function openDeckEditor(deckId: string): Promise<void> {
-  const [decksResp, sentResp] = await Promise.all([
-    fetch('/api/my-decks'),
+  const [loaded, sentResp] = await Promise.all([
+    loadDeckToEdit(deckId),
     fetch('/api/mail/sent'),
   ]);
-  if (!decksResp.ok) return;
-  const data = await decksResp.json() as { decks: FullDeck[]; currentDeck: string | null };
-  const deck = data.decks.find(d => d.id === deckId);
-  if (!deck) return;
+  if (!loaded) {
+    // Nothing to edit yet: the Sealed page shows what is missing.
+    if (deckId === SEALED_EDITOR_ID) document.getElementById('nav-sealed')?.click();
+    return;
+  }
+  const { deck, session } = loaded;
 
   // Load sent mails to mark already-requested cards and certifications
   appState.requestedCards = new Set<string>();
@@ -1013,23 +1133,29 @@ export async function openDeckEditor(deckId: string): Promise<void> {
     }
   }
 
-  sessionStorage.setItem(EDITING_DECK_KEY, deckId);
+  sessionStorage.setItem(EDITING_DECK_KEY, session ? SEALED_EDITOR_ID : deckId);
   editingDeck = deck;
+  sealedEdit = session && { session, opened: openedCopies(session) };
   renderTitle();
   if (!deck.sideboard) deck.sideboard = [];
-  if (!deck.antiFwSideboard) deck.antiFwSideboard = [];
-  const sections: DeckSection[] = [
+  // There are no Fallen-wizards in sealed play.
+  for (const id of ['deck-editor-anti-fw-sideboard-title', 'deck-editor-anti-fw-sideboard']) {
+    document.getElementById(id)?.classList.toggle('hidden', sealedEdit !== null);
+  }
+  if (!deck.antiFwSideboard && !sealedEdit) deck.antiFwSideboard = [];
+  editingSections = [
     { id: 'pool', label: 'Pool', entries: deck.pool },
     { id: 'characters', label: 'Characters', entries: deck.deck.characters },
     { id: 'hazards', label: 'Hazards', entries: deck.deck.hazards },
     { id: 'resources', label: 'Resources', entries: deck.deck.resources },
     { id: 'sites', label: 'Sites', entries: deck.sites },
     { id: 'sideboard', label: 'Sideboard', entries: deck.sideboard },
-    { id: 'anti-fw-sideboard', label: 'FW Sideboard', entries: deck.antiFwSideboard },
+    ...(deck.antiFwSideboard ? [{ id: 'anti-fw-sideboard', label: 'FW Sideboard', entries: deck.antiFwSideboard }] : []),
   ];
-  for (const s of sections) {
+  for (const s of editingSections) {
     renderSection(s, deckId);
   }
+  renderSealedNotice();
   // Notes start collapsed each time a deck is opened.
   const notesBox = document.getElementById('deck-editor-notes') as HTMLDetailsElement | null;
   if (notesBox) notesBox.open = false;

@@ -3102,6 +3102,11 @@ h2 {
   color: #c0cde0;
 }
 
+.deck-editor-qty-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
 .deck-editor-qty-btn:active {
   transform: translateY(1px) scale(0.92);
   background: rgba(138, 155, 184, 0.3);
@@ -3358,6 +3363,18 @@ h2 {
   text-overflow: ellipsis;
 }
 
+.card-browser-item-count {
+  float: right;
+  margin-left: 0.75rem;
+  color: #a8a294;
+  font-variant-numeric: tabular-nums;
+}
+
+.card-browser-item--unavailable {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .card-browser-item:hover {
   outline: 1px solid #c4a35a;
   outline-offset: -1px;
@@ -3577,6 +3594,34 @@ h2 {
   color: #c9a227;
   font-style: italic;
   font-size: 0.9rem;
+}
+
+.deck-editor-sealed {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  font-style: normal;
+}
+
+.deck-editor-sealed.hidden {
+  display: none;
+}
+
+.deck-editor-sealed button {
+  padding: 0.3rem 0.8rem;
+  background: transparent;
+  color: #d4b36a;
+  border: 1px solid #5a4a2a;
+  border-radius: 3px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.deck-editor-sealed button:hover {
+  border-color: #c4a35a;
+  background: rgba(196, 163, 90, 0.15);
 }
 
 .deck-editor-preview {

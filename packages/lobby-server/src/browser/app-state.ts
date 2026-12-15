@@ -33,6 +33,9 @@ export interface FullDeck extends DeckSummary {
    * the engine cannot continue from.
    */
   approved?: boolean;
+  gameLength?: GameLength;
+  /** Marks the player's sealed deck (see `DeckList.sealed`). */
+  sealed?: DeckList['sealed'];
   pool: DeckListEntry[];
   deck: { characters: DeckListEntry[]; hazards: DeckListEntry[]; resources: DeckListEntry[] };
   sites: DeckListEntry[];
@@ -338,6 +341,8 @@ export const VIEWING_INBOX_KEY = 'meccg-viewing-inbox';
 export const VIEWING_DECKS_KEY = 'meccg-viewing-decks';
 export const VIEWING_CREDITS_KEY = 'meccg-viewing-credits';
 export const VIEWING_SCOREBOARD_KEY = 'meccg-viewing-scoreboard';
+/** Stands for the sealed deck under {@link EDITING_DECK_KEY}: it has no deck id before its first save. */
+export const SEALED_EDITOR_ID = ':sealed';
 export const VIEWING_SEALED_KEY = 'meccg-viewing-sealed';
 export const VIEWING_MY_GAMES_KEY = 'meccg-viewing-my-games';
 export const VIEWING_CHANGELOG_KEY = 'meccg-viewing-changelog';

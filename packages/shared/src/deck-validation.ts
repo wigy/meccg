@@ -375,6 +375,28 @@ function isLegalHazard(def: CardDefinition, alignment: DeckList['alignment']): b
 }
 
 /**
+ * True if a card may be put in the given section of a hero or minion deck, going
+ * by the kind of card alone: copy limits and the rest of the deck are not looked
+ * at. Any card may be put in the sideboard.
+ */
+export function isUsableInSection(
+  def: CardDefinition,
+  section: 'pool' | 'characters' | 'resources' | 'hazards' | 'sideboard' | 'sites',
+  alignment: 'hero' | 'minion',
+): boolean {
+  const isCharacter = def.cardType === `${alignment}-character`
+    || (isCharacterCard(def) && isLegalHazard(def, alignment));
+  switch (section) {
+    case 'pool': return isCharacter || isLegalResource(def, alignment);
+    case 'characters': return isCharacter;
+    case 'resources': return isLegalResource(def, alignment);
+    case 'hazards': return isLegalHazard(def, alignment);
+    case 'sites': return def.cardType === `${alignment}-site`;
+    case 'sideboard': return true;
+  }
+}
+
+/**
  * The minimums of a sealed play deck. A player whose opened cards cannot reach a
  * minimum plays everything they have instead (Council of Lórien tournament
  * policy), so each minimum is capped by the copies the player could still put in

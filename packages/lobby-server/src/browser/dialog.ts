@@ -67,7 +67,7 @@ export function openModal(
  * `keys.enter` / `keys.escape` (backdrop click counts as Escape). The
  * button matching `keys.enter` receives initial focus.
  */
-function showDialog<T>(
+export function showDialog<T>(
   message: string,
   buttons: ReadonlyArray<DialogButton<T>>,
   keys: { enter: T; escape: T },

@@ -8,10 +8,12 @@
 
 import { SEALED_MODES, PRODUCTS, cardImageProxyPath } from '@meccg/shared';
 import type { CardDefinitionId, ProductId, SealedModeId, SealedSessionView } from '@meccg/shared';
-import { cardPool, type ScreenId } from './app-state.js';
+import { cardPool, SEALED_EDITOR_ID, type FullDeck, type ScreenId } from './app-state.js';
 import { apiGet, apiSend } from './api.js';
-import { showAlert, showConfirm } from './dialog.js';
+import { downloadDeck } from './deck-utils.js';
+import { showAlert, showConfirm, showDialog } from './dialog.js';
 import { escapeHtml } from './html-utils.js';
+import { loadDeckEditorBundle } from './lazy-load.js';
 import { buildCardPreviewInfo } from './render-card-preview.js';
 import {
   TIER_LABELS, formatTimeLeft, groupCards, productSize, revealTimes, summarizePool, type CardTier,
@@ -134,9 +136,15 @@ function renderSession(current: SealedSessionView): string {
       <button type="button" class="lobby-play-btn lobby-play-btn--secondary" data-sealed-action="open-all">Open all ${closed === 1 ? '' : `${closed} `}now</button>
       ${opened === 0 ? '<button type="button" class="lobby-play-btn lobby-play-btn--secondary" data-sealed-action="change-mode">Change mode</button>' : ''}
     </p>`;
+  const deckActions = closed > 0 || (current.expired && !current.deck) ? '' : `<p class="sealed-actions">
+      <button type="button" class="lobby-play-btn${current.expired ? ' lobby-play-btn--secondary' : ''}" data-sealed-action="edit-deck">${
+  current.expired ? 'View my deck' : current.deck ? 'Edit my deck' : 'Build a deck'}</button>
+      ${current.deck ? '<button type="button" class="lobby-play-btn lobby-play-btn--secondary" data-sealed-action="download-deck">Download my deck</button>' : ''}
+    </p>`;
   return `<header class="sealed-header">
       <h2>${escapeHtml(SEALED_MODES[current.modeId].name)}</h2><p>${status}</p>
     </header>
+    ${deckActions}
     ${current.expired ? `${renderPicker()}${opened > 0 ? '<h2 class="sealed-old-title">Your expired pool</h2>' : ''}`
     : closed > 0 ? `${hint}<div class="sealed-packs">${packs}</div>${actions}` : ''}
     ${opened > 0 ? renderSummary(current) + renderOpened(current) : ''}`;
@@ -160,11 +168,32 @@ async function update(url: string, body?: unknown): Promise<boolean> {
   return true;
 }
 
+/** Ask before an expired pool is deleted, offering to download its deck first. */
+async function confirmReplacement(deck: FullDeck | null): Promise<boolean> {
+  if (!deck) {
+    return showConfirm('Open a new pool? Your expired pool will be deleted.', { okLabel: 'Open a new pool', destructive: true });
+  }
+  const choice = await showDialog<'cancel' | 'download' | 'replace'>(
+    'Open a new pool? Your expired pool and the deck you built from it will be deleted.',
+    [
+      { label: 'Cancel', value: 'cancel', className: 'app-dialog-btn-cancel' },
+      { label: 'Delete them', value: 'replace', className: 'app-dialog-btn-cancel' },
+      { label: 'Download deck and continue', value: 'download' },
+    ],
+    { enter: 'download', escape: 'cancel' },
+  );
+  if (choice === 'download') downloadDeck(deck);
+  return choice !== 'cancel';
+}
+
+/** Open the deck editor on the sealed deck. */
+async function editDeck(): Promise<void> {
+  await loadDeckEditorBundle();
+  await window.__meccg?.openDeckEditor?.(SEALED_EDITOR_ID);
+}
+
 async function chooseMode(modeId: SealedModeId): Promise<void> {
-  if (session?.expired && !await showConfirm(
-    `Open a new pool? Your expired pool${session.deck ? ' and the deck you built from it' : ''} will be deleted.`,
-    { okLabel: 'Open a new pool', destructive: true },
-  )) return;
+  if (session?.expired && !await confirmReplacement(session.deck as FullDeck | null)) return;
   if (!await update('/api/sealed', { modeId })) return;
   changingMode = false;
   unfolded.clear();
@@ -290,6 +319,8 @@ function installListeners(): void {
     if (sealedMode) void exclusively(() => chooseMode(sealedMode as SealedModeId));
     else if (sealedOpen) void exclusively(() => openOne(Number(sealedOpen)));
     else if (sealedAction === 'open-all') void exclusively(openRest);
+    else if (sealedAction === 'edit-deck') void exclusively(editDeck);
+    else if (sealedAction === 'download-deck') downloadDeck(session!.deck as FullDeck);
     else if (sealedAction === 'change-mode' || sealedAction === 'keep-mode') {
       changingMode = sealedAction === 'change-mode';
       render();
