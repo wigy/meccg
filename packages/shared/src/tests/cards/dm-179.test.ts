@@ -554,7 +554,7 @@ describe('dm-179: Noble Hound', () => {
     expect(after.combat!.bodyCheckTarget).toBe('character');
   });
 
-  test('declining the cancel-prisoner-taking offer lets the prisoner-taking proceed and keeps Noble Hound in play', () => {
+  test('declining the cancel-prisoner-taking offer lets the prisoner-taking proceed and discards Noble Hound with the prisoner', () => {
     const { combatState, aragornId, houndId } = buildPendingPrisonerState();
     const resolveActions = viableActions(combatState, PLAYER_1, 'resolve-strike');
     const tapAction = resolveActions.find(a => (a.action as { tapToFight?: boolean }).tapToFight === true) ?? resolveActions[0];
@@ -568,7 +568,10 @@ describe('dm-179: Noble Hound', () => {
     expect(after.hazardHosts[0].prisoners).toContain(aragornId);
     expect(after.hazardHosts[0].rescueSiteCard.definitionId).toBe(BANDIT_LAIR);
     expect(after.players[HAZARD_PLAYER].siteDeck.some(s => s.definitionId === BANDIT_LAIR)).toBe(false);
-    // Noble Hound was not discarded — it declined to protect this time.
-    expect(after.players[RESOURCE_PLAYER].characters[aragornId].allies.some(a => a.instanceId === houndId)).toBe(true);
+    // Noble Hound was not spent to cancel, but it still leaves play: every
+    // non-ring card on a character taken prisoner is immediately discarded
+    // (CoE 3.III.3), and allies cannot accompany a prisoner (CoE 3.III.9).
+    expect(after.players[RESOURCE_PLAYER].characters[aragornId].allies).toHaveLength(0);
+    expect(after.players[RESOURCE_PLAYER].discardPile.some(c => c.instanceId === houndId)).toBe(true);
   });
 });

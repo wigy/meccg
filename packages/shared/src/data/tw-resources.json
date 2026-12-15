@@ -4154,8 +4154,51 @@
     ],
     "marshallingPoints": 0,
     "marshallingCategory": "misc",
-    "effects": [],
-    "text": "Sage only. Playable only during the site phase if a sage is untapped at an untapped site where Information is playable, and only if a character in his company has a gold ring. Tap the sage and the site. Test the gold ring, no roll is used, the player may discard the gold ring and play any ring to replace it (except for The One Ring)."
+    "effects": [
+      {
+        "type": "play-window",
+        "phase": "site"
+      },
+      {
+        "type": "play-target",
+        "target": "character",
+        "filter": {
+          "target.skills": {
+            "$includes": "sage"
+          }
+        },
+        "cost": {
+          "tap": "character"
+        }
+      },
+      {
+        "type": "play-condition",
+        "requires": "site-has-resource",
+        "subtype": "information"
+      },
+      {
+        "type": "play-condition",
+        "requires": "company-has-item",
+        "subtype": "gold-ring"
+      },
+      {
+        "type": "play-flag",
+        "flag": "untapped-site-required"
+      },
+      {
+        "type": "on-event",
+        "event": "self-enters-play",
+        "apply": {
+          "type": "enqueue-ring-play-offer",
+          "anyRing": true,
+          "excludeCategories": [
+            "the-one-ring"
+          ]
+        }
+      }
+    ],
+    "text": "Sage only. Playable only during the site phase if a sage is untapped at an untapped site where Information is playable, and only if a character in his company has a gold ring. Tap the sage and the site. Test the gold ring, no roll is used, the player may discard the gold ring and play any ring to replace it (except for The One Ring).",
+    "certified": "2026-12-15"
   },
   {
     "cardType": "hero-resource-ally",
@@ -4300,7 +4343,8 @@
         "target": "target-company"
       }
     ],
-    "text": "Playable only at the end of the organization phase. If the company that it is played on moves to a Ruins & Lairs [{R}] site, opponent may only play hazard creatures that are keyed to the company’s new site."
+    "text": "Playable only at the end of the organization phase. If the company that it is played on moves to a Ruins & Lairs [{R}] site, opponent may only play hazard creatures that are keyed to the company’s new site.",
+    "certified": "2026-12-15"
   },
   {
     "cardType": "hero-resource-ally",

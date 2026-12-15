@@ -47,6 +47,10 @@ import { cvccSides } from './cvcc-sides.js';
 import { findHuntCandidates } from './hunt.js';
 import { freshEndOfTurnPhaseState } from './state-factories.js';
 
+/** Every special-ring category, in offer order (Ringlore tw-318 "any ring"). */
+const ALL_RING_CATEGORIES: readonly RingCategory[] = [
+  'lesser-ring', 'magic-ring', 'dwarven-ring', 'spirit-ring', 'the-one-ring',
+];
 
 /**
  * Handle playing a permanent-event resource card.
@@ -3530,8 +3534,13 @@ function applyShortEventOnEntersPlay(
         (e): e is RingTestTableEffect => (e as { type?: string }).type === 'ring-test-table',
       );
       const excludeCategories: readonly string[] = (onEvent.apply as unknown as { excludeCategories?: readonly string[] }).excludeCategories ?? [];
+      const anyRing = (onEvent.apply as unknown as { anyRing?: boolean }).anyRing === true;
       let eligibleCategories: readonly RingCategory[];
-      if (tableEffect) {
+      if (anyRing) {
+        // Ringlore (tw-318): "play any ring to replace it" — every ring
+        // category is offered, independent of the gold ring's test table.
+        eligibleCategories = ALL_RING_CATEGORIES.filter(c => !excludeCategories.includes(c));
+      } else if (tableEffect) {
         // Collect every unique category from the table regardless of roll bounds —
         // Secrets of Their Forging bypasses the dice roll entirely.
         const seen = new Set<string>();
