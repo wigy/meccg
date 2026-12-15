@@ -3356,6 +3356,18 @@ export interface EliminateCapturedCharacterAction extends TriggeredActionBase {
 }
 
 /**
+ * `return-set-aside-to-hand` — a `grant-action` apply (paired with a
+ * `discard: "self"` cost on a bare in-play hazard permanent-event) that
+ * returns every card held off to the side with the source to its owner's
+ * hand before the source is discarded. Come at Need (as-25): "You may return
+ * the ally to your hand and discard this card during your organization
+ * phase." Implemented in `grant-action-apply.ts` (`handleInPlayCardGrantAction`).
+ */
+export interface ReturnSetAsideToHandAction extends TriggeredActionBase {
+  readonly type: 'return-set-aside-to-hand';
+}
+
+/**
  * `wound-or-eliminate` — the dice-check onPass verb for "he is wounded or, if
  * already wounded, eliminated" (Crowned with Storm ba-54). Acts on the
  * resolution-context target, which may be **either** a character
@@ -4402,6 +4414,7 @@ export type TriggeredAction =
   | DiscardCharacterAction
   | EliminateCharacterAction
   | EliminateCapturedCharacterAction
+  | ReturnSetAsideToHandAction
   | WoundOrEliminateAction
   | EnqueueOpponentEliminationRollAction
   | EnqueueDiscardCompanyCharacterAction
@@ -8153,6 +8166,52 @@ export interface HeldCreatureAttackEffect extends EffectBase {
 }
 
 /**
+ * `play-set-aside-from-hand` — a hazard permanent-event that is "playable if
+ * you have <card> in your hand" and, "when this card is played, place one
+ * <card> from your hand off to the side with it". The legal-action generator
+ * emits one `play-hazard` action per hand card matching {@link filter}
+ * (carried on `setAsideHandCardInstanceId`); no matching card makes the event
+ * unplayable. The chosen card stays in hand while the event is on the chain
+ * and is placed off to the side with it (MEAS §1, `placeCardSetAside`) when
+ * the event resolves into play. Used by Come at Need (as-25).
+ */
+export interface PlaySetAsideFromHandEffect extends EffectBase {
+  readonly type: 'play-set-aside-from-hand';
+  /** DSL condition matched against candidate hand card definitions. */
+  readonly filter: Condition;
+  /**
+   * When true, an ally carrying `play-flag: "no-attack"` ("May not be
+   * attacked") is not a candidate — "The ally must be able to be attacked."
+   */
+  readonly requireAttackable?: boolean;
+  /** When true, the set-aside card gives no marshalling points. */
+  readonly noMp?: boolean;
+}
+
+/**
+ * `held-ally-attack` — while an ally is held off to the side with this hazard
+ * permanent-event (placed by {@link PlaySetAsideFromHandEffect}), each
+ * opposing company that moves to a site where the ally is playable faces a
+ * single-strike attack with no race, the ally's body and the ally's prowess
+ * plus {@link prowessBonus}. Triggered in the order-effects step of that
+ * company's movement/hazard phase (after Ahunts and held creatures); it is
+ * not a play and does not count against the hazard limit. The attack is
+ * detainment iff the ally and the company are on the same side (both hero or
+ * both minion). Afterwards (`engine/held-ally.ts`):
+ * - defeated → this card is discarded and the ally goes to the defending
+ *   player's marshalling point pile, scoring its MP as kill points;
+ * - otherwise, if the attack was detainment → this card is discarded (the ally
+ *   with it);
+ * - otherwise both stay in play.
+ * Used by Come at Need (as-25).
+ */
+export interface HeldAllyAttackEffect extends EffectBase {
+  readonly type: 'held-ally-attack';
+  /** Added to the held ally's printed prowess. */
+  readonly prowessBonus: number;
+}
+
+/**
  * Declares that a hero-resource-item may hold a defeated hazard creature
  * instead of routing it to the defending player's kill pile for marshalling
  * points (Elven Rope ba-34: "Instead of eliminating a creature the bearer's
@@ -11340,6 +11399,8 @@ export type CardEffect =
   | RestoredItemStatsEffect
   | CreatureStorageEffect
   | HeldCreatureAttackEffect
+  | PlaySetAsideFromHandEffect
+  | HeldAllyAttackEffect
   | CombatCancelWeaponEffect
   | JoinCombatForceStrikeEffect
   | CombatJoinCharacterEffect

@@ -33,6 +33,7 @@ import { initiateOrPushChain } from './chain-reducer.js';
 import { resolveStrikeCore, nextStrikePhase, advanceStrikeOrFinalize } from './combat-strike.js';
 import { continueOrDisposeCardTriggeredAttack, recordHazardEncountered, finalizeCombat, completeCombat } from './combat-finalize.js';
 import { settlePendingHeldCreature, settleHeldCreatureAttack } from './held-creature.js';
+import { settleHeldAllyAttack } from './held-ally.js';
 import { advanceGreatHuntReveal } from './great-hunt.js';
 import { tapHuntBearerAfterwards } from './hunt.js';
 import { cvccSides } from './cvcc-sides.js';
@@ -823,6 +824,8 @@ function endCanceledCombat(
   // holder keeps the creature, and a held creature returns to its holder.
   s = settlePendingHeldCreature(s, combat);
   s = settleHeldCreatureAttack(s, combat, false);
+  // Come at Need (as-25): a canceled held-ally attack is not defeated.
+  s = settleHeldAllyAttack(s, combat, false);
   if (combat.attackSource.type === 'great-hunt-attack' && combat.attackSource.continuation === 'reveal') {
     s = advanceGreatHuntReveal(s, combat.attackSource.greatHuntInstanceId);
   }

@@ -50,6 +50,7 @@ import { advanceGreatHuntReveal } from './great-hunt.js';
 import { tapHuntBearerAfterwards } from './hunt.js';
 import { revealInstances, forgetDeckReveals } from './visibility.js';
 import { settlePendingHeldCreature, settleHeldCreatureAttack } from './held-creature.js';
+import { settleHeldAllyAttack } from './held-ally.js';
 
 export function discardCardTriggeredCard(
   state: GameState,
@@ -712,6 +713,8 @@ export function finalizeCombat(state: GameState, effects: GameEffect[] = []): Re
   // that just attacked returns to its holder unless defeated (held-creature.ts).
   stateAfterCombat = settlePendingHeldCreature(stateAfterCombat, combat);
   stateAfterCombat = settleHeldCreatureAttack(stateAfterCombat, combat, allDefeated);
+  // Come at Need (as-25): dispose of the held ally / its host (held-ally.ts).
+  stateAfterCombat = settleHeldAllyAttack(stateAfterCombat, combat, allDefeated);
 
   // Combatants whose strike *succeeded* — CoE 3.iv.5: "the strike is successful.
   // The defending character is immediately wounded (which is considered
