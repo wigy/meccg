@@ -18005,6 +18005,22 @@ corruption check modified by -3." — `play-target` (`target: "character"`,
 `prowess: -2`), and a second `on-event: self-enters-play` →
 `enqueue-corruption-check` (`modifier: -3`).
 
+**Hazard-creatures-only boost (`hazardCreaturesOnly: true`).** Setting
+`hazardCreaturesOnly` on the `creature-attack-boost` apply limits the boost to
+attacks by hazard creatures *played* against the company — the attack-boost
+context is flagged `hazardCreature` only where a hazard creature card is
+played (`initiateCreatureCombat` in `chain-reducer.ts`, on-guard creatures
+revealed at the site in `reducer-site.ts`, and Long Dark Reach's forced
+creature). Site automatic-attacks, agent attacks and card-triggered attacks
+are untouched. Used by Horses (tw-260): "Playable only at the end of the
+organization phase. Hazard limit for a company is decreased by two (to a
+minimum of 2). The prowess of any hazard creatures played against this
+company is modified by +2." — `play-window` (organization, `end-of-org`),
+`play-target` company, plus two `on-event: self-enters-play` →
+`add-constraint` applies on `target-company`: `hazard-limit-modifier`
+(`value: -2`, `floor: 2`) and `creature-attack-boost` (`prowess: 2`,
+`hazardCreaturesOnly: true`), both `scope: "turn"`.
+
 ### 56i. `target-character-stat-modifier`
 
 When this short-event resolves — including a dual-mode creature's
