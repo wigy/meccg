@@ -52,6 +52,7 @@ import type {
 
 const TROLL_PURSE = 'dm-95' as CardDefinitionId;
 const THE_UNDER_GROTTOS = 'dm-39' as CardDefinitionId; // Orcs 4 strikes / 7 prowess
+const GOLDBERRY = 'tw-245' as CardDefinitionId;
 
 /** A Troll-purse in play bound to the given site definition (opponent's card). */
 const trollPurseOnSite = (siteDefId: CardDefinitionId): CardInPlay => ({
@@ -204,6 +205,58 @@ describe('Troll-purse (dm-95)', () => {
     expect(prisonerConstraint).toBeDefined();
     // The Troll-purse host stays in play (it is a persistent trap).
     expect(result.players[HAZARD_PLAYER].cardsInPlay.some(c => c.definitionId === TROLL_PURSE)).toBe(true);
+  });
+
+  test('a character taken prisoner has its allies discarded (CoE 3.III.3)', () => {
+    const base = buildSitePhaseState({ site: THE_UNDER_GROTTOS });
+    const aragornId = findCharInstanceId(base, RESOURCE_PLAYER, ARAGORN);
+    const companyId = companyIdAt(base, RESOURCE_PLAYER);
+    const siteInstanceId = base.players[RESOURCE_PLAYER].companies[0].currentSite!.instanceId;
+    const host = trollPurseOnSite(THE_UNDER_GROTTOS);
+    const goldberryId = 'goldberry-1' as CardInstanceId;
+
+    const combat: CombatState = {
+      attackSource: { type: 'automatic-attack', siteInstanceId, attackIndex: 0 },
+      companyId,
+      defendingPlayerId: PLAYER_1,
+      attackingPlayerId: PLAYER_2,
+      strikesTotal: 1,
+      strikeProwess: 99, // creature guaranteed to win
+      creatureBody: null,
+      creatureRace: Race.Orc,
+      strikeAssignments: [{ characterId: aragornId, excessStrikes: 0, resolved: false }],
+      currentStrikeIndex: 0,
+      phase: 'resolve-strike',
+      assignmentPhase: 'done',
+      bodyCheckTarget: null,
+      detainment: false,
+      trollPursePrisoner: { hostInstanceId: host.instanceId, siteInstanceId },
+    };
+    const state = {
+      ...base,
+      combat,
+      cheatRollTotal: 2,
+      players: base.players.map((p, i) => {
+        if (i === HAZARD_PLAYER) return { ...p, cardsInPlay: [host] };
+        const aragorn = p.characters[aragornId];
+        return {
+          ...p,
+          characters: {
+            ...p.characters,
+            [aragornId]: { ...aragorn, allies: [{ instanceId: goldberryId, definitionId: GOLDBERRY, status: CardStatus.Untapped }] },
+          },
+        };
+      }) as unknown as typeof base.players,
+    };
+
+    const resolveActions = viableActions(state, PLAYER_1, 'resolve-strike');
+    const tapAction = resolveActions.find(a => (a.action as { tapToFight?: boolean }).tapToFight === true) ?? resolveActions[0];
+    const result = dispatch(state, tapAction.action);
+
+    expect(result.hazardHosts[0].prisoners).toContain(aragornId);
+    // Goldberry no longer travels with the prisoner — she is in the discard pile.
+    expect(result.players[RESOURCE_PLAYER].characters[aragornId].allies).toHaveLength(0);
+    expect(result.players[RESOURCE_PLAYER].discardPile.some(c => c.instanceId === goldberryId)).toBe(true);
   });
 
   // ---- Persistence: a Troll-purse holding a prisoner is not orphan-discarded ----
