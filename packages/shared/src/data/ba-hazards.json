@@ -4,6 +4,7 @@
     "id": "ba-21",
     "name": "Monstrosity of Diverse Shape",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/ba/MonstrosityofDiverseShape.jpg",
+    "rarity": "C1",
     "unique": true,
     "eventType": "permanent",
     "keywords": [
@@ -45,6 +46,7 @@
     "id": "ba-24",
     "name": "Spawn of Ungoliant",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/ba/SpawnofUngoliant.jpg",
+    "rarity": "C1",
     "unique": true,
     "eventType": "permanent",
     "keywords": [
@@ -88,6 +90,7 @@
     "id": "ba-27",
     "name": "Ungoliant's Progeny",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/ba/UngoliantsProgeny.jpg",
+    "rarity": "C1",
     "unique": true,
     "eventType": "permanent",
     "keywords": [
@@ -124,6 +127,7 @@
     "id": "ba-28",
     "name": "Ungoliant's Foul Issue",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/ba/UngoliantsFoulIssue.jpg",
+    "rarity": "C1",
     "unique": true,
     "eventType": "permanent",
     "keywords": [
@@ -166,6 +170,7 @@
     "id": "ba-14",
     "name": "Black Vapour",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/ba/BlackVapour.jpg",
+    "rarity": "C1",
     "unique": false,
     "eventType": "short",
     "certified": "2026-07-11",
@@ -191,6 +196,7 @@
     "id": "ba-15",
     "name": "Darkness Made by Malice",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/ba/DarknessMadebyMalice.jpg",
+    "rarity": "C1",
     "unique": false,
     "eventType": "short",
     "effects": [
@@ -221,6 +227,7 @@
     "id": "ba-16",
     "name": "Desire All for Thy Belly",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/ba/DesireAllforThyBelly.jpg",
+    "rarity": "C1",
     "unique": false,
     "eventType": "short",
     "effects": [
@@ -242,6 +249,7 @@
     "id": "ba-17",
     "name": "Diminish and Depart",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/ba/DiminishandDepart.jpg",
+    "rarity": "C1",
     "unique": false,
     "eventType": "permanent",
     "effects": [
@@ -290,6 +298,7 @@
     "id": "ba-18",
     "name": "Fled into Darkness",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/ba/FledintoDarkness.jpg",
+    "rarity": "C1",
     "unique": false,
     "eventType": "permanent",
     "effects": [
@@ -311,6 +320,7 @@
     "id": "ba-19",
     "name": "Glance of Arien",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/ba/GlanceofArien.jpg",
+    "rarity": "C1",
     "unique": false,
     "eventType": "short",
     "keywords": [
@@ -333,6 +343,7 @@
     "id": "ba-20",
     "name": "Imprisoned and Mocked",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/ba/ImprisonedandMocked.jpg",
+    "rarity": "C1",
     "unique": false,
     "eventType": "permanent",
     "effects": [],
@@ -343,6 +354,7 @@
     "id": "ba-22",
     "name": "Press-gang",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/ba/Pressgang.jpg",
+    "rarity": "C1",
     "unique": false,
     "eventType": "permanent",
     "effects": [
@@ -357,6 +369,7 @@
     "id": "ba-23",
     "name": "The Reek",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/ba/TheReek.jpg",
+    "rarity": "C1",
     "unique": false,
     "eventType": "short",
     "certified": "2026-07-11",
@@ -397,6 +410,7 @@
     "id": "ba-25",
     "name": "The Sun Shone Fiercely",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/ba/TheSunShoneFiercely.jpg",
+    "rarity": "C1",
     "unique": false,
     "eventType": "long",
     "keywords": [
@@ -442,6 +456,7 @@
     "id": "ba-26",
     "name": "Unabated in Malice",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/ba/UnabatedinMalice.jpg",
+    "rarity": "C1",
     "unique": false,
     "eventType": "short",
     "effects": [

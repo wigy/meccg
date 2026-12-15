@@ -5,6 +5,7 @@
     "id": "ba-34",
     "name": "Elven Rope",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/ba/ElvenRope.jpg",
+    "rarity": "C1",
     "unique": false,
     "subtype": "minor",
     "keywords": [],
@@ -43,6 +44,7 @@
     "id": "ba-81",
     "name": "Stabbing Tongue of Fire",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/ba/StabbingTongueofFire.jpg",
+    "rarity": "C1",
     "unique": true,
     "subtype": "special",
     "keywords": [
@@ -98,6 +100,7 @@
     "id": "ba-82",
     "name": "Whip of Many Thongs",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/ba/WhipofManyThongs.jpg",
+    "rarity": "C1",
     "unique": true,
     "subtype": "special",
     "keywords": [

@@ -5,6 +5,7 @@
     "id": "dm-1",
     "name": "Anarin",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/Anarin.jpg",
+    "rarity": "U2",
     "unique": true,
     "race": "elf",
     "skills": [
@@ -40,6 +41,7 @@
     "id": "dm-2",
     "name": "Baduila",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/Baduila.jpg",
+    "rarity": "R2",
     "unique": true,
     "race": "man",
     "skills": [
@@ -71,6 +73,7 @@
     "id": "dm-3",
     "name": "Bill Ferny",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/BillFerny.jpg",
+    "rarity": "C1",
     "unique": true,
     "race": "man",
     "skills": [
@@ -97,6 +100,7 @@
     "id": "dm-4",
     "name": "Dâsakûn",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/Dasakun.jpg",
+    "rarity": "U2",
     "unique": true,
     "race": "man",
     "skills": [
@@ -123,6 +127,7 @@
     "id": "dm-5",
     "name": "Deallus",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/Deallus.jpg",
+    "rarity": "C1",
     "unique": true,
     "race": "man",
     "skills": [
@@ -149,6 +154,7 @@
     "id": "dm-6",
     "name": "Drór",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/Dror.jpg",
+    "rarity": "C1",
     "unique": true,
     "race": "dwarf",
     "skills": [
@@ -194,6 +200,7 @@
     "id": "dm-7",
     "name": "Elerína",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/Elerina.jpg",
+    "rarity": "R2",
     "unique": true,
     "race": "man",
     "skills": [
@@ -228,6 +235,7 @@
     "id": "dm-8",
     "name": "Elwen",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/Elwen.jpg",
+    "rarity": "U2",
     "unique": true,
     "race": "elf",
     "skills": [
@@ -277,6 +285,7 @@
     "id": "dm-9",
     "name": "Eun",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/Eun.jpg",
+    "rarity": "C1",
     "unique": true,
     "race": "man",
     "skills": [
@@ -302,6 +311,7 @@
     "id": "dm-10",
     "name": "Firiel",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/Firiel.jpg",
+    "rarity": "R2",
     "unique": true,
     "race": "dunadan",
     "skills": [
@@ -355,6 +365,7 @@
     "id": "dm-11",
     "name": "Fori the Beardless",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/ForitheBeardless.jpg",
+    "rarity": "U2",
     "unique": true,
     "race": "dwarf",
     "skills": [
@@ -400,6 +411,7 @@
     "id": "dm-12",
     "name": "Gergeli",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/Gergeli.jpg",
+    "rarity": "C1",
     "unique": true,
     "race": "man",
     "skills": [
@@ -426,6 +438,7 @@
     "id": "dm-13",
     "name": "Gisulf",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/Gisulf.jpg",
+    "rarity": "C1",
     "unique": true,
     "race": "man",
     "skills": [
@@ -452,6 +465,7 @@
     "id": "dm-14",
     "name": "Golodhros",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/Golodhros.jpg",
+    "rarity": "R2",
     "unique": true,
     "race": "dunadan",
     "skills": [
@@ -489,6 +503,7 @@
     "id": "dm-15",
     "name": "The Grimburgoth",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/TheGrimburgoth.jpg",
+    "rarity": "R2",
     "unique": true,
     "race": "man",
     "skills": [
@@ -522,6 +537,7 @@
     "id": "dm-16",
     "name": "Herion",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/Herion.jpg",
+    "rarity": "C1",
     "unique": true,
     "race": "man",
     "skills": [
@@ -548,6 +564,7 @@
     "id": "dm-17",
     "name": "Ivic",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/Ivic.jpg",
+    "rarity": "U2",
     "unique": true,
     "race": "man",
     "skills": [
@@ -574,6 +591,7 @@
     "id": "dm-18",
     "name": "Jûoma",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/Juoma.jpg",
+    "rarity": "U2",
     "unique": true,
     "race": "man",
     "skills": [
@@ -599,6 +617,7 @@
     "id": "dm-19",
     "name": "Leamon",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/Leamon.jpg",
+    "rarity": "C1",
     "unique": true,
     "race": "man",
     "skills": [
@@ -624,6 +643,7 @@
     "id": "dm-20",
     "name": "Nimloth",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/Nimloth.jpg",
+    "rarity": "C1",
     "unique": true,
     "race": "elf",
     "skills": [
@@ -673,6 +693,7 @@
     "id": "dm-21",
     "name": "Ôm-buri-Ôm",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/OmburiOm.jpg",
+    "rarity": "U2",
     "unique": true,
     "race": "man",
     "skills": [
@@ -709,6 +730,7 @@
     "id": "dm-22",
     "name": "Pôn-ora-Pôn",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/PonoraPon.jpg",
+    "rarity": "U2",
     "unique": true,
     "race": "man",
     "skills": [
@@ -746,6 +768,7 @@
     "id": "dm-23",
     "name": "Râisha",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/Raisha.jpg",
+    "rarity": "U2",
     "unique": true,
     "race": "man",
     "skills": [
@@ -772,6 +795,7 @@
     "id": "dm-24",
     "name": "Súrion",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/Surion.jpg",
+    "rarity": "U2",
     "unique": true,
     "race": "dunadan",
     "skills": [
@@ -852,6 +876,7 @@
     "id": "dm-25",
     "name": "Taladhan",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/Taladhan.jpg",
+    "rarity": "R2",
     "unique": true,
     "race": "man",
     "skills": [
@@ -886,6 +911,7 @@
     "id": "dm-26",
     "name": "Woffung",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/Woffung.jpg",
+    "rarity": "C1",
     "unique": true,
     "race": "man",
     "skills": [
@@ -912,6 +938,7 @@
     "id": "dm-27",
     "name": "Wormtongue",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/Wormtongue.jpg",
+    "rarity": "R2",
     "unique": true,
     "race": "man",
     "skills": [
@@ -960,6 +987,7 @@
     "id": "dm-180",
     "name": "Folco Boffin",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/FolcoBoffin.jpg",
+    "rarity": "U2",
     "unique": true,
     "race": "hobbit",
     "skills": [
@@ -1004,6 +1032,7 @@
     "id": "dm-181",
     "name": "Baugúr",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/Baugur.jpg",
+    "rarity": "P",
     "unique": true,
     "race": "orc",
     "skills": [
@@ -1060,6 +1089,7 @@
     "id": "dm-182",
     "name": "Freca",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/Freca.jpg",
+    "rarity": "P",
     "unique": true,
     "race": "man",
     "skills": [
@@ -1099,6 +1129,7 @@
     "id": "dm-183",
     "name": "Wolf",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/dm/Wolf.jpg",
+    "rarity": "P",
     "unique": true,
     "race": "man",
     "skills": [

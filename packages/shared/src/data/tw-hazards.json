@@ -4,6 +4,7 @@
     "id": "tw-28",
     "name": "Doors of Night",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/DoorsofNight.jpg",
+    "rarity": "F5",
     "unique": false,
     "eventType": "permanent",
     "keywords": [
@@ -42,6 +43,7 @@
     "id": "tw-32",
     "name": "Eye of Sauron",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/EyeofSauron.jpg",
+    "rarity": "R",
     "unique": false,
     "eventType": "long",
     "effects": [
@@ -71,6 +73,7 @@
     "id": "tw-108",
     "name": "Wake of War",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/WakeofWar.jpg",
+    "rarity": "U",
     "unique": false,
     "eventType": "long",
     "effects": [
@@ -154,6 +157,7 @@
     "id": "tw-106",
     "name": "Twilight",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Twilight.jpg",
+    "rarity": "CA2",
     "unique": false,
     "eventType": "short",
     "keywords": [
@@ -177,6 +181,7 @@
     "id": "tw-21",
     "name": "Choking Shadows",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/ChokingShadows.jpg",
+    "rarity": "CA",
     "unique": false,
     "eventType": "short",
     "keywords": [
@@ -286,6 +291,7 @@
     "id": "tw-61",
     "name": "Minions Stir",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/MinionsStir.jpg",
+    "rarity": "U",
     "unique": false,
     "eventType": "long",
     "effects": [
@@ -375,6 +381,7 @@
     "id": "tw-18",
     "name": "Call of Home",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/CallofHome.jpg",
+    "rarity": "CA2",
     "unique": false,
     "eventType": "short",
     "effects": [
@@ -421,6 +428,7 @@
     "id": "tw-67",
     "name": "Muster Disperses",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/MusterDisperses.jpg",
+    "rarity": "CA",
     "unique": false,
     "eventType": "short",
     "effects": [
@@ -437,6 +445,7 @@
     "id": "tw-84",
     "name": "River",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/River.jpg",
+    "rarity": "CA2",
     "unique": false,
     "eventType": "short",
     "effects": [
@@ -495,6 +504,7 @@
     "id": "tw-53",
     "name": "Lost in Free-domains",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/LostinFreedomains.jpg",
+    "rarity": "CA",
     "unique": false,
     "eventType": "short",
     "effects": [
@@ -530,6 +540,7 @@
     "id": "tw-60",
     "name": "Lure of the Senses",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/LureoftheSenses.jpg",
+    "rarity": "CA",
     "unique": false,
     "eventType": "permanent",
     "keywords": [
@@ -594,6 +605,7 @@
     "id": "tw-27",
     "name": "Despair of the Heart",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/DespairoftheHeart.jpg",
+    "rarity": "CA",
     "text": "Corruption. Playable on a non-Hobbit, non-Wizard, non-Ringwraith character. Target character receives 2 corruption points and makes a corruption check each time a character in his company becomes wounded. During his organization phase, the character may tap to attempt to remove this card. Make a roll—if the result is greater than 4, discard this card. Cannot be duplicated on a given character.",
     "unique": false,
     "eventType": "permanent",
@@ -669,6 +681,7 @@
     "id": "tw-36",
     "name": "Foul Fumes",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/FoulFumes.jpg",
+    "rarity": "CA",
     "text": "Environment. Each moving company that has a Shadow-land [{s}] or a Dark-domain [{d}] in its site path must return to its site of origin unless it contains a ranger. Additionally, if Doors of Night is in play, each non-Haven site in play with a Shadow-land [{s}] or a Dark-domain [{d}] in its site path is tapped. This card has no effect on a minion player. Cannot be duplicated.",
     "unique": false,
     "eventType": "long",
@@ -757,6 +770,7 @@
     "id": "tw-91",
     "name": "Snowstorm",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Snowstorm.jpg",
+    "rarity": "R",
     "text": "Environment. Playable if Doors of Night is in play. Each moving company with a Wilderness [{w}] in its site path must return to its site of origin. Cannot be duplicated.",
     "unique": false,
     "eventType": "long",
@@ -790,6 +804,7 @@
     "id": "tw-99",
     "name": "The Ring’s Betrayal",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/TheRingsBetrayal.jpg",
+    "rarity": "U",
     "text": "The bearer of a Ring must make a corruption check modified by -2. If the bearer fails this corruption check, his Ring is discarded, but he remains in play.",
     "unique": false,
     "eventType": "short",
@@ -819,6 +834,7 @@
     "id": "tw-29",
     "name": "Dragon’s Desolation",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/DragonsDesolation.jpg",
+    "rarity": "U",
     "unique": false,
     "eventType": "short",
     "certified": "2026-04-22",
@@ -886,6 +902,7 @@
     "id": "tw-12",
     "name": "Balrog of Moria",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/BalrogofMoria.jpg",
+    "rarity": "R",
     "unique": true,
     "eventType": "permanent",
     "keywords": [
@@ -935,6 +952,7 @@
     "id": "tw-113",
     "name": "Witch-king of Angmar",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/WitchkingofAngmar.jpg",
+    "rarity": "R",
     "unique": true,
     "strikes": 1,
     "prowess": 17,
@@ -1008,6 +1026,7 @@
     "id": "tw-47",
     "name": "Khamûl the Easterling",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/KhamultheEasterling.jpg",
+    "rarity": "R",
     "unique": true,
     "strikes": 1,
     "prowess": 18,
@@ -1086,6 +1105,7 @@
     "id": "tw-2",
     "name": "Adûnaphel",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Adunaphel.jpg",
+    "rarity": "R",
     "unique": true,
     "strikes": 1,
     "prowess": 15,
@@ -1155,6 +1175,7 @@
     "id": "tw-6",
     "name": "Arouse Denizens",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/ArouseDenizens.jpg",
+    "rarity": "CA2",
     "unique": false,
     "eventType": "short",
     "effects": [
@@ -1178,6 +1199,7 @@
     "id": "tw-7",
     "name": "Arouse Minions",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/ArouseMinions.jpg",
+    "rarity": "CA2",
     "unique": false,
     "eventType": "short",
     "effects": [
@@ -1204,6 +1226,7 @@
     "id": "tw-9",
     "name": "Awaken Denizens",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/AwakenDenizens.jpg",
+    "rarity": "CA2",
     "unique": false,
     "eventType": "long",
     "effects": [
@@ -1225,6 +1248,7 @@
     "id": "tw-10",
     "name": "Awaken Minions",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/AwakenMinions.jpg",
+    "rarity": "CA2",
     "unique": false,
     "eventType": "long",
     "effects": [
@@ -1246,6 +1270,7 @@
     "id": "tw-11",
     "name": "Awaken the Earth’s Fire",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/AwakentheEarthsFire.jpg",
+    "rarity": "U",
     "unique": false,
     "eventType": "short",
     "keywords": [
@@ -1358,6 +1383,7 @@
     "id": "tw-13",
     "name": "Bane of the Ithil-stone",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/BaneoftheIthilstone.jpg",
+    "rarity": "R",
     "unique": false,
     "eventType": "permanent",
     "effects": [
@@ -1391,6 +1417,7 @@
     "id": "tw-19",
     "name": "Call of the Sea",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/CalloftheSea.jpg",
+    "rarity": "U",
     "unique": false,
     "eventType": "short",
     "effects": [
@@ -1418,6 +1445,7 @@
     "id": "tw-22",
     "name": "Clouds",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Clouds.jpg",
+    "rarity": "R",
     "unique": false,
     "eventType": "long",
     "keywords": [
@@ -1451,6 +1479,7 @@
     "id": "tw-30",
     "name": "Drowning Seas",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/DrowningSeas.jpg",
+    "rarity": "U",
     "unique": false,
     "eventType": "short",
     "keywords": [
@@ -1505,6 +1534,7 @@
     "id": "tw-33",
     "name": "Fell Beast",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/FellBeast.jpg",
+    "rarity": "R",
     "unique": false,
     "eventType": "short",
     "effects": [
@@ -1542,6 +1572,7 @@
     "id": "tw-35",
     "name": "Fell Winter",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/FellWinter.jpg",
+    "rarity": "CA",
     "unique": false,
     "eventType": "long",
     "keywords": [
@@ -1588,6 +1619,7 @@
     "id": "tw-41",
     "name": "Gloom",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Gloom.jpg",
+    "rarity": "CA",
     "unique": false,
     "eventType": "short",
     "keywords": [
@@ -1667,6 +1699,7 @@
     "id": "tw-42",
     "name": "Greed",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Greed.jpg",
+    "rarity": "CA",
     "unique": false,
     "eventType": "short",
     "effects": [
@@ -1700,6 +1733,7 @@
     "id": "tw-49",
     "name": "Long Winter",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/LongWinter.jpg",
+    "rarity": "CA",
     "unique": false,
     "eventType": "long",
     "keywords": [
@@ -1747,6 +1781,7 @@
     "id": "tw-50",
     "name": "Lost at Sea",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/LostatSea.jpg",
+    "rarity": "R",
     "unique": false,
     "eventType": "short",
     "effects": [
@@ -1782,6 +1817,7 @@
     "id": "tw-51",
     "name": "Lost in Border-lands",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/LostinBorderlands.jpg",
+    "rarity": "CA",
     "unique": false,
     "eventType": "short",
     "effects": [
@@ -1813,6 +1849,7 @@
     "id": "tw-52",
     "name": "Lost in Dark-domains",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/LostinDarkdomains.jpg",
+    "rarity": "R",
     "unique": false,
     "eventType": "short",
     "effects": [
@@ -1846,6 +1883,7 @@
     "id": "tw-54",
     "name": "Lost in Shadow-lands",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/LostinShadowlands.jpg",
+    "rarity": "CA",
     "unique": false,
     "eventType": "short",
     "effects": [
@@ -1877,6 +1915,7 @@
     "id": "tw-55",
     "name": "Lost in the Wilderness",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/LostintheWilderness.jpg",
+    "rarity": "CA",
     "unique": false,
     "eventType": "short",
     "effects": [
@@ -1913,6 +1952,7 @@
     "id": "tw-56",
     "name": "Lure of Creation",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/LureofCreation.jpg",
+    "rarity": "U",
     "unique": false,
     "eventType": "permanent",
     "keywords": ["corruption"],
@@ -1973,6 +2013,7 @@
     "id": "tw-57",
     "name": "Lure of Expedience",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/LureofExpedience.jpg",
+    "rarity": "CA",
     "unique": false,
     "eventType": "permanent",
     "keywords": ["corruption"],
@@ -2038,6 +2079,7 @@
     "id": "tw-58",
     "name": "Lure of Nature",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/LureofNature.jpg",
+    "rarity": "CA2",
     "unique": false,
     "eventType": "permanent",
     "keywords": ["corruption"],
@@ -2083,6 +2125,7 @@
     "id": "tw-59",
     "name": "Lure of Power",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/LureofPower.jpg",
+    "rarity": "R",
     "unique": false,
     "eventType": "permanent",
     "keywords": ["corruption"],
@@ -2108,6 +2151,7 @@
     "id": "tw-62",
     "name": "Morgul Night",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/MorgulNight.jpg",
+    "rarity": "R",
     "unique": false,
     "eventType": "long",
     "keywords": [
@@ -2146,6 +2190,7 @@
     "id": "tw-63",
     "name": "Morgul-horse",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Morgulhorse.jpg",
+    "rarity": "R",
     "unique": false,
     "eventType": "short",
     "effects": [
@@ -2178,6 +2223,7 @@
     "id": "tw-64",
     "name": "Morgul-knife",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Morgulknife.jpg",
+    "rarity": "R",
     "unique": false,
     "eventType": "permanent",
     "keywords": ["corruption"],
@@ -2227,6 +2273,7 @@
     "id": "tw-68",
     "name": "New Moon",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/NewMoon.jpg",
+    "rarity": "U",
     "unique": false,
     "eventType": "short",
     "keywords": [
@@ -2294,6 +2341,7 @@
     "id": "tw-69",
     "name": "Night",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Night.jpg",
+    "rarity": "CA",
     "unique": false,
     "eventType": "long",
     "keywords": [
@@ -2345,6 +2393,7 @@
     "id": "tw-81",
     "name": "Plague of Wights",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/PlagueofWights.jpg",
+    "rarity": "U",
     "unique": false,
     "eventType": "long",
     "certified": "2026-08-12",
@@ -2388,6 +2437,7 @@
     "id": "tw-87",
     "name": "Siege",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Siege.jpg",
+    "rarity": "R",
     "unique": false,
     "eventType": "permanent",
     "certified": "2026-07-27",
@@ -2431,6 +2481,7 @@
     "id": "tw-92",
     "name": "Storms of Ossë",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/StormsofOsse.jpg",
+    "rarity": "R",
     "unique": false,
     "eventType": "long",
     "certified": "2026-08-27",
@@ -2473,6 +2524,7 @@
     "id": "tw-93",
     "name": "The Balance of Things",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/TheBalanceofThings.jpg",
+    "rarity": "R",
     "unique": true,
     "eventType": "long",
     "certified": "2026-07-15",
@@ -2489,6 +2541,7 @@
     "id": "tw-94",
     "name": "The Burden of Time",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/TheBurdenofTime.jpg",
+    "rarity": "U",
     "unique": false,
     "eventType": "permanent",
     "keywords": [
@@ -2558,6 +2611,7 @@
     "id": "tw-96",
     "name": "The Nazgûl are Abroad",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/TheNazgulareAbroad.jpg",
+    "rarity": "R",
     "unique": false,
     "eventType": "permanent",
     "effects": [
@@ -2615,6 +2669,7 @@
     "id": "tw-97",
     "name": "The Pale Sword",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/ThePaleSword.jpg",
+    "rarity": "R",
     "unique": true,
     "eventType": "permanent",
     "keywords": ["corruption"],
@@ -2671,6 +2726,7 @@
     "id": "tw-98",
     "name": "The Precious",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/ThePrecious.jpg",
+    "rarity": "R",
     "unique": false,
     "eventType": "short",
     "effects": [
@@ -2698,6 +2754,7 @@
     "id": "tw-100",
     "name": "The Will of Sauron",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/TheWillofSauron.jpg",
+    "rarity": "R",
     "unique": false,
     "eventType": "permanent",
     "effects": [
@@ -2741,6 +2798,7 @@
     "id": "tw-101",
     "name": "The Will of the Ring",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/TheWilloftheRing.jpg",
+    "rarity": "R",
     "unique": false,
     "eventType": "short",
     "effects": [
@@ -2766,6 +2824,7 @@
     "id": "tw-104",
     "name": "Tookish Blood",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/TookishBlood.jpg",
+    "rarity": "CB",
     "unique": false,
     "eventType": "short",
     "effects": [
@@ -2797,6 +2856,7 @@
     "id": "tw-105",
     "name": "Traitor",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/Traitor.jpg",
+    "rarity": "R",
     "unique": false,
     "eventType": "permanent",
     "effects": [
@@ -2819,6 +2879,7 @@
     "id": "tw-111",
     "name": "Weariness of the Heart",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/WearinessoftheHeart.jpg",
+    "rarity": "CA2",
     "unique": false,
     "eventType": "short",
     "certified": "2026-08-16",
@@ -2857,6 +2918,7 @@
     "id": "tw-115",
     "name": "Words of Power and Terror",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/WordsofPowerandTerror.jpg",
+    "rarity": "R",
     "unique": false,
     "eventType": "short",
     "certified": "2026-08-27",
@@ -2899,6 +2961,7 @@
     "id": "tw-492",
     "name": "Fury of the Iron Crown",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/FuryoftheIronCrown.jpg",
+    "rarity": "P",
     "unique": true,
     "eventType": "short",
     "effects": [
@@ -2947,6 +3010,7 @@
     "id": "tw-497",
     "name": "A Pack at the Door",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/tw/APackattheDoor.jpg",
+    "rarity": "P",
     "unique": false,
     "eventType": "long",
     "effects": [
