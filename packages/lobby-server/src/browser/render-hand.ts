@@ -8,7 +8,7 @@
  */
 
 import type { PlayerView, CardDefinition, CardDefinitionId, CardInstanceId, CompanyId, GameAction, PlayHazardAction, CancelAttackAction, StoreItemInCacheAction } from '@meccg/shared';
-import { cardImageProxyPath, viableActions, Phase, buildInstanceLookup, describeArrivalMode } from '@meccg/shared';
+import { cardImageProxyPath, viableActions, Phase, buildInstanceLookup, buildCompanyNames, describeArrivalMode } from '@meccg/shared';
 import { appState } from './app-state.js';
 import { getCachedInstanceLookup, setCachedInstanceLookup, findNonViableReason } from './render-text-format.js';
 import {
@@ -469,6 +469,19 @@ export function discardOnlyChoices(
 }
 
 /**
+ * Whether a short event offers both a character-tap mode and a
+ * company-targeted mode (Anduin River tw-191: tap a ranger for the region
+ * shortcut, or alternatively reduce the hazard limit by two). The hand card
+ * must then open a mode menu: the click-a-character flow only reaches the
+ * tap mode, leaving the no-tap mode unplayable.
+ */
+export function hasCompanyModeAlongsideScouts(actions: readonly GameAction[]): boolean {
+  const shortEvents = actions.filter(a => a.type === 'play-short-event');
+  return shortEvents.some(a => !!a.targetScoutInstanceId)
+    && shortEvents.some(a => !a.targetScoutInstanceId && !!a.targetCompanyId);
+}
+
+/**
  * Label the `play-short-event` actions offered for a hand card, one label per
  * legal target combination. Exported (rather than inlined in
  * `showShortEventTargetMenu`) so the label logic — including the
@@ -517,6 +530,13 @@ export function buildShortEventTargetChoices(
     playChoices.push({ label: 'Play as permanent-event', action });
   }
 
+  // Company-targeted modes (Anduin River tw-191's no-tap mode) offered
+  // alongside character-tap modes of the same card.
+  const hasCompanyMode = actions.some(a => a.type === 'play-short-event' && !!a.targetCompanyId);
+  const companyNames: Readonly<Record<string, string>> = hasCompanyMode
+    ? buildCompanyNames(view.self.companies, view.self.characters, cardPool)
+    : {};
+
   for (const action of actions) {
     if (action.type !== 'play-short-event') continue;
 
@@ -552,10 +572,13 @@ export function buildShortEventTargetChoices(
         label = `Discard ${discardLabel}`;
       }
     } else if (action.targetScoutInstanceId) {
-      // Targeting a scout (e.g. Stealth)
+      // Targeting a scout (e.g. Stealth). When the card also offers a no-tap
+      // company mode (Anduin River tw-191), say "Tap" so the two modes read
+      // differently.
       const scoutDefId = lookup(action.targetScoutInstanceId);
       const scoutDef = scoutDefId ? cardPool[scoutDefId as string] : undefined;
-      label = scoutDef ? scoutDef.name : '?';
+      const scoutName = scoutDef ? scoutDef.name : '?';
+      label = hasCompanyMode ? `Tap ${scoutName}` : scoutName;
     } else if (action.targetCharacterId) {
       // Character-targeted short events with no tap cost (e.g. Vilya on Elrond)
       const charName = characterChoiceName(action.targetCharacterId, view, cardPool, charTargetIds, lookup);
@@ -586,6 +609,17 @@ export function buildShortEventTargetChoices(
       } else {
         label = `Play on ${charName}`;
       }
+    } else if (action.targetCompanyId) {
+      // Company-targeted play (Great-road, Anduin River tw-191's no-tap
+      // "hazard limit reduced" mode): name the company, so one entry per
+      // company is distinguishable.
+      const company = view.self.companies.find(c => c.id === action.targetCompanyId);
+      const siteDefId = company?.currentSite
+        ? company.currentSite.definitionId ?? lookup(company.currentSite.instanceId)
+        : undefined;
+      const siteName = siteDefId ? cardPool[siteDefId as string]?.name : undefined;
+      const companyName = companyNames[action.targetCompanyId as string] ?? 'company';
+      label = siteName ? `Play on ${companyName} at ${siteName}` : `Play on ${companyName}`;
     } else {
       // No specific target — simple play with no disambiguation needed
       label = hasPermanentMode ? 'Play as short-event' : 'Play';
@@ -1252,7 +1286,13 @@ export function renderHand(
       // short-event targets rather than shadowing it.
       // Likewise when the card can alternatively be played as a
       // permanent-event (Great Army of the North ba-38).
-      if (discardAction || onGuardAction || reshuffleAction || isCancelAttack || permanentModeActions.length > 0) {
+      // Likewise when a scout-tapping card also has a company-targeted mode
+      // (Anduin River tw-191: tap a ranger for the region shortcut, or
+      // alternatively reduce the hazard limit). The character-click flow
+      // below only reaches the tap mode, so the no-tap mode was unplayable.
+      const hasCompanyModeWithScouts = hasCompanyModeAlongsideScouts(shortEventActions);
+      if (discardAction || onGuardAction || reshuffleAction || isCancelAttack || permanentModeActions.length > 0
+        || hasCompanyModeWithScouts) {
         img.className = 'hand-card hand-card-playable';
         if (onAction) {
           img.addEventListener('click', (e) => {
