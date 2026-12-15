@@ -183,6 +183,11 @@ export function handCardActions(
      * clicked on the combat board instead.
      */
     modifyAttack: of('modify-attack').filter(a => !a.characterInstanceId),
+    /**
+     * Counters to an opponent's chain entry that would cancel the attack
+     * (Black Vapour ba-14 roll, Great Fissure ba-61), one per target entry.
+     */
+    counterCancel: of(['counter-cancel-roll', 'counter-cancel-attack']),
     /** Strike events (dodge, reroll, prowess/body modifier). */
     strikeEvent: of('play-strike-event'),
     /** Rule 9.21 ring-play-offer (bearer fixed by the resolution). */
@@ -406,6 +411,35 @@ export function shortEventPlayChoices(
 export function strikeEventPlayChoices(actions: readonly GameAction[]): readonly ShortEventPlayChoice[] {
   const hasStayUntappedOption = actions.length > 1;
   return actions.map(action => ({ label: combatButtonLabel(action, hasStayUntappedOption), action }));
+}
+
+/**
+ * Label the choices for a hand card that can counter an opponent's chain
+ * entry canceling the attack (Black Vapour ba-14 `counter-cancel-roll`, Great
+ * Fissure ba-61 `counter-cancel-attack`) — one per target entry, naming the
+ * canceling card — plus any from-hand `modify-attack` alternative the same
+ * card offers (Black Vapour's "+1 prowess to a Spider attack"). Without this
+ * the hand renderer had no branch for counter-cancel actions, so Black Vapour
+ * looked unplayable while Many Turns and Doublings was canceling a Shelob's
+ * Brood attack (bug report 9c826ef5fa61c894).
+ */
+export function counterCancelChoices(
+  counterActions: readonly GameAction[],
+  modifyAttackActions: readonly GameAction[],
+  nameOf: (id: CardInstanceId) => string,
+): readonly ShortEventPlayChoice[] {
+  const choices: ShortEventPlayChoice[] = [];
+  for (const action of counterActions) {
+    if (action.type === 'counter-cancel-roll') {
+      choices.push({ label: `Counter ${nameOf(action.targetInstanceId)} (roll + attack prowess > 14)`, action });
+    } else if (action.type === 'counter-cancel-attack') {
+      choices.push({ label: `Counter ${nameOf(action.targetInstanceId)}`, action });
+    }
+  }
+  for (const action of modifyAttackActions) {
+    choices.push({ label: 'Modify the attack', action });
+  }
+  return choices;
 }
 
 /**
@@ -1137,6 +1171,7 @@ export function renderHand(
       nazgulAttack: nazgulAttackActions, agentHazard: agentHazardAction, ally: allyActions, resource: resourceActions,
       permanentEvent, permanentEventFactionTarget: permanentEventFactionTargetActions,
       influence: influenceActions, cancelAttack: cancelAttackActions, modifyAttack: modifyAttackActions,
+      counterCancel: counterCancelActions,
       strikeEvent: strikeEventActions, ringAfterTest: ringAfterTestAction, placementOffer: placementOfferAction,
       dragonAmbushOffer: dragonAmbushOfferAction, siteAutoAttack: siteAutoAttackAction,
       convertCreatureToAlly: convertCreatureToAllyActions, sacrificeOfForm: sacrificeOfFormAction,
@@ -1159,6 +1194,7 @@ export function renderHand(
     const isInfluence = influenceActions.length > 0;
     const isCancelAttack = cancelAttackActions.length > 0;
     const isModifyAttack = modifyAttackActions.length > 0;
+    const isCounterCancel = counterCancelActions.length > 0;
     const isStrikeEvent = strikeEventActions.length > 0;
     const isRingAfterTest = ringAfterTestAction !== null;
     const isPlacementOffer = placementOfferAction !== null;
@@ -1173,7 +1209,7 @@ export function renderHand(
     // wh-82) are keyed by definition: during the item draft they may have no instance.
     const startingCompanyEventActions = actionsOfTypeFor(viable, 'place-starting-company-event', cardDefId, 'cardDefId');
     const isStartingCompanyEvent = startingCompanyEventActions.length > 0;
-    const nonViableReason = !action && !isItemDraft && !isPlayChar && !isShortEvent && !isHazard && !isAgentHazard && !isAlly && !isResource && !isPermanentEventWithCharTarget && !isPermanentEventWithLongEventTarget && !isPermanentEventWithFactionTarget && !isInfluence && !isCancelAttack && !isModifyAttack && !isStrikeEvent && !isRingAfterTest && !isPlacementOffer && !isDragonAmbushOffer && !isSiteAutoAttack && !isConvertCreatureToAlly && !isSacrificeOfForm && !isRevealedCardPlay && !isDeclareBurglary && !isItemCacheStore && !discardAction && !onGuardAction && !isStartingCompanyEvent && !reshuffleAction
+    const nonViableReason = !action && !isItemDraft && !isPlayChar && !isShortEvent && !isHazard && !isAgentHazard && !isAlly && !isResource && !isPermanentEventWithCharTarget && !isPermanentEventWithLongEventTarget && !isPermanentEventWithFactionTarget && !isInfluence && !isCancelAttack && !isModifyAttack && !isCounterCancel && !isStrikeEvent && !isRingAfterTest && !isPlacementOffer && !isDragonAmbushOffer && !isSiteAutoAttack && !isConvertCreatureToAlly && !isSacrificeOfForm && !isRevealedCardPlay && !isDeclareBurglary && !isItemCacheStore && !discardAction && !onGuardAction && !isStartingCompanyEvent && !reshuffleAction
       ? findNonViableReason(cardDefId, view.legalActions, cachedInstanceLookup)
       : undefined;
     const isHazardSelected = hazardPlaySlot.isSelected(cardInstanceId);
@@ -1507,6 +1543,26 @@ export function renderHand(
           ? cancelAttackTargetNoun('effects' in def ? def.effects : undefined)
           : 'character';
         wireSelectToggle(img, cancelAttackSlot, cardInstanceId, !!onAction, `Click a highlighted ${noun} to play ${def.name}`);
+      }
+    } else if (isCounterCancel) {
+      // Counter an opponent's cancel of the attack (Black Vapour ba-14,
+      // Great Fissure ba-61): a single counter plays directly; several
+      // targets, or a modify-attack alternative, show a menu.
+      img.className = 'hand-card hand-card-playable';
+      if (onAction) {
+        const nameOf = (id: CardInstanceId): string => {
+          const targetDefId = cachedInstanceLookup(id);
+          return (targetDefId ? cardPool[targetDefId as string]?.name : undefined) ?? (id as string);
+        };
+        const choices = counterCancelChoices(counterCancelActions, modifyAttackActions, nameOf);
+        if (choices.length === 1) {
+          const counterAction = choices[0].action;
+          img.addEventListener('click', () => onAction(counterAction));
+        } else {
+          img.addEventListener('click', (e) => {
+            showCursorTooltipMenu(e, choices.map(c => ({ label: c.label, onClick: () => onAction(c.action) })));
+          });
+        }
       }
     } else if (isModifyAttack) {
       // From-hand modify-attack (e.g. Morgul-knife tw-64): no extra target —

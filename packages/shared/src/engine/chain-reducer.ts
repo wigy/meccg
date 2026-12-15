@@ -3467,12 +3467,15 @@ function resolvePermanentEvent(
         }
 
         const creatureRace = normalizeCreatureRace(firstAttack.creatureType);
+        // A card-triggered attack ("the company faces an Orc attack") is not a
+        // site automatic-attack, so `all-automatic-attacks` modifiers such as
+        // Redoubled Force (dm-83) must not reach it — only `all-attacks` ones.
         const effectiveProwess = resolveAttackProwess(
-          newState, firstAttack.prowess, inPlayNames, creatureRace, true, undefined,
+          newState, firstAttack.prowess, inPlayNames, creatureRace, false, undefined,
           { companyId },
         );
         const effectiveStrikes = resolveAttackStrikes(
-          newState, firstAttack.strikes, inPlayNames, creatureRace, true, { companyId },
+          newState, firstAttack.strikes, inPlayNames, creatureRace, false, { companyId },
         );
         logDetail(
           `"${def?.name ?? '?'}" entered play — triggering ${firstAttack.creatureType} auto-attack ` +
