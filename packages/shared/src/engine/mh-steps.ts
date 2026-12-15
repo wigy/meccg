@@ -44,6 +44,7 @@ import { handleGrantActionApply } from './grant-action-apply.js';
 import { handlePlayPermanentEvent } from './reducer-events.js';
 import { initiateHeldCreatureCombat } from './chain-reducer.js';
 import { nextHeldCreatureAttack, liftHeldCreature, restoreHeldCreature } from './held-creature.js';
+import { startNextHeldAllyAttack } from './held-ally.js';
 import { findCreatureKeyingMatches } from './legal-actions/movement-hazard.js';
 
 /**
@@ -1525,6 +1526,14 @@ export function handleOrderEffects(state: GameState, mhState: MovementHazardPhas
     // from each creature held off to the side with one of its characters.
     const heldAttack = startNextHeldCreatureAttack(state, mhState);
     if (heldAttack) return heldAttack;
+    // Come at Need (as-25): the company faces an attack from each ally held
+    // off to the side with a `held-ally-attack` hazard when it moves to a
+    // site where that ally is playable.
+    const heldAlly = startNextHeldAllyAttack(state, mhState);
+    if (heldAlly) {
+      if (heldAlly.state.combat) return heldAlly;
+      return handleOrderEffects(heldAlly.state, heldAlly.state.phaseState as MovementHazardPhaseState);
+    }
     // All ahunt attacks for this company are resolved. Evaluate any ahunt
     // group rewards (e.g. Mordor in Arms dm-72) before continuing.
     const rewardedState = applyAhuntGroupRewards(state, mhState, matchingAhunts);

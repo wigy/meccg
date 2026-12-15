@@ -216,8 +216,37 @@
     "rarity": "C2",
     "unique": false,
     "eventType": "permanent",
-    "effects": [],
-    "text": "Playable if you have an ally able to be attacked in your hand. When this card is played, place one ally from your hand “off to the side” with it (the ally gives no marshalling points). The ally must be able to be attacked. If an opponent’s company moves to a site where the ally is playable, it faces a single-strike attack (with no type) with the attributes of the ally, except the prowess is increased by 7. The attack is detainment if the ally and the company are both minion or both hero; and this card is discarded afterwards. If defeated, discard this card and place the ally in your opponent’s marshalling point pile—he receives the ally’s marshalling points as kill points. You may return the ally to your hand and discard this card during your organization phase."
+    "effects": [
+      {
+        "type": "play-set-aside-from-hand",
+        "filter": {
+          "cardType": {
+            "$in": [
+              "hero-resource-ally",
+              "minion-resource-ally"
+            ]
+          }
+        },
+        "requireAttackable": true,
+        "noMp": true
+      },
+      {
+        "type": "held-ally-attack",
+        "prowessBonus": 7
+      },
+      {
+        "type": "grant-action",
+        "action": "return-held-ally",
+        "cost": {
+          "discard": "self"
+        },
+        "apply": {
+          "type": "return-set-aside-to-hand"
+        }
+      }
+    ],
+    "text": "Playable if you have an ally able to be attacked in your hand. When this card is played, place one ally from your hand “off to the side” with it (the ally gives no marshalling points). The ally must be able to be attacked. If an opponent’s company moves to a site where the ally is playable, it faces a single-strike attack (with no type) with the attributes of the ally, except the prowess is increased by 7. The attack is detainment if the ally and the company are both minion or both hero; and this card is discarded afterwards. If defeated, discard this card and place the ally in your opponent’s marshalling point pile—he receives the ally’s marshalling points as kill points. You may return the ally to your hand and discard this card during your organization phase.",
+    "certified": "2026-12-16"
   },
   {
     "cardType": "hazard-event",

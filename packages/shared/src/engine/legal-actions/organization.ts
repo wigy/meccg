@@ -2000,7 +2000,26 @@ export function bareCardGrantActions(state: GameState, playerId: PlayerId): Eval
   for (const cip of player.cardsInPlay) {
     if (cip.companyId !== undefined) continue;
     const def = defById(state, cip.definitionId);
-    if (!def || !(isFactionCard(def) || isResourceEventCard(def))) continue;
+    if (!def) continue;
+    // Come at Need (as-25): a bare hazard permanent-event holding an ally off
+    // to the side — "You may return the ally to your hand and discard this
+    // card during your organization phase."
+    if (def.cardType === 'hazard-event') {
+      if (cip.setAsideHost !== undefined) continue;
+      for (const effect of getCardEffects(def)) {
+        if (effect.type !== 'grant-action' || effect.apply?.type !== 'return-set-aside-to-hand') continue;
+        if (effect.cost.discard !== 'self') continue;
+        if (state.phaseState.phase !== Phase.Organization) continue;
+        if (!player.cardsInPlay.some(c => c.setAsideHost === cip.instanceId)) {
+          logDetail(`In-play grant-action ${effect.action} on ${def.name}: nothing held off to the side`);
+          continue;
+        }
+        logDetail(`In-play grant-action ${effect.action} available: discard ${def.name}, returning its set-aside card(s) to hand`);
+        actions.push(grantedAction(playerId, cip.instanceId, cip, effect.action, 0));
+      }
+      continue;
+    }
+    if (!(isFactionCard(def) || isResourceEventCard(def))) continue;
     for (const effect of getCardEffects(def)) {
       if (effect.type !== 'grant-action') continue;
       const paysWithTap = effect.cost.tap === 'self';

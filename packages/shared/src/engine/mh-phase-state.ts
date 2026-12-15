@@ -70,6 +70,7 @@ function freshCompanyFields() {
     ahuntAttacksResolved: 0,
     ahuntGroupOutcomes: [],
     heldCreatureAttacksFaced: [],
+    heldAllyAttacksFaced: [],
   };
 }
 

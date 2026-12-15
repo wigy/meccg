@@ -4506,6 +4506,31 @@ function playHazardsActionsForCompany(
           actions.push(viableAction(action));
         }
       } else {
+        // play-set-aside-from-hand (Come at Need as-25): "Playable if you have
+        // an ally able to be attacked in your hand. When this card is played,
+        // place one ally from your hand off to the side with it." One action
+        // per matching hand card; none makes the card unplayable.
+        const setAsideFromHand = findCardEffect(def, 'play-set-aside-from-hand');
+        if (setAsideFromHand) {
+          const candidates = player.hand.filter(hc => {
+            if (hc.instanceId === handCard.instanceId) return false;
+            const hcDef = defById(state, hc.definitionId);
+            if (!hcDef || !matchesDefinition(hcDef, setAsideFromHand.filter)) return false;
+            if (setAsideFromHand.requireAttackable && hasPlayFlag(hcDef, 'no-attack')) return false;
+            return true;
+          });
+          if (candidates.length === 0) {
+            logDetail(`Hazard event "${def.name}": no matching card in hand to set aside — not playable`);
+            actions.push({ action, viable: false, reason: `${def.name} requires a matching card in your hand` });
+          } else {
+            for (const candidate of candidates) {
+              logDetail(`Hazard event "${def.name}" playable — will set aside "${cardName(state, candidate.definitionId, '?')}" from hand`);
+              actions.push(viableAction({ ...action, setAsideHandCardInstanceId: candidate.instanceId }));
+            }
+          }
+          continue;
+        }
+
         // play-discard-cost sourced from cards-in-play (Scimitars of Steel
         // dm-86): "Playable only if you have a Nazgûl permanent-event in
         // play. Discard the Nazgûl when this card is brought into play." One

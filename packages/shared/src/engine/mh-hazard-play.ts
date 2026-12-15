@@ -1143,6 +1143,21 @@ export function handlePlayHazardCard(
     return { state, error: `${def.name} requires discarding a matching card in play` };
   }
 
+  // play-set-aside-from-hand (Come at Need as-25): the chosen hand card must
+  // be a matching card other than this one. It stays in hand until the card
+  // resolves (the chain resolver sets it aside then).
+  const setAsideFromHand = findCardEffect(def, 'play-set-aside-from-hand');
+  if (setAsideFromHand) {
+    const chosenId = action.type === 'play-hazard' ? action.setAsideHandCardInstanceId : undefined;
+    const chosen = chosenId && chosenId !== handCard.instanceId ? findById(hazardPlayer.hand, chosenId) : undefined;
+    const chosenDef = chosen ? defById(state, chosen.definitionId) : undefined;
+    if (!chosenDef || !matchesDefinition(chosenDef, setAsideFromHand.filter)
+      || (setAsideFromHand.requireAttackable && hasPlayFlag(chosenDef, 'no-attack'))) {
+      return { state, error: `${def.name} requires choosing a matching card in your hand to set aside` };
+    }
+    logDetail(`Play-hazards: "${def.name}" will set aside "${chosenDef.name}" from hand on resolution`);
+  }
+
   const eventTargetCharId = def.eventType === 'permanent' && action.type === 'play-hazard'
     ? action.targetCharacterId
     : undefined;
@@ -1193,6 +1208,8 @@ export function handlePlayHazardCard(
         targetAgentId: action.type === 'play-hazard' ? action.targetAgentId : undefined,
         // Helms of Iron (dm-64): the Nazgûl permanent-event chosen to discard.
         targetNazgulInstanceId: action.type === 'play-hazard' ? action.targetNazgulInstanceId : undefined,
+        // Come at Need (as-25): the hand ally to set aside with the card.
+        setAsideHandCardInstanceId: action.type === 'play-hazard' ? action.setAsideHandCardInstanceId : undefined,
         // Trouble on All Borders (as-40): the unique faction in play (either
         // player's) this hazard permanent-event attaches to via `attachedTo`.
         targetFactionInstanceId: action.type === 'play-hazard' ? action.targetFactionInstanceId : undefined,
