@@ -18,6 +18,25 @@ using sample deck without a star or your own deck, i recommend running it versus
 you can finish complete game without bug reports. Tell admins to mark it with the star if it is
 a sample deck included.
 
+## Sealed Play
+
+In sealed play you open a pool of virtual packs and build a deck from what you find, so card choice and improvisation matter more than a tuned deck.
+
+1. Open **Sealed** in the lobby navigation and pick a mode. It decides which starter deck and boosters you get and whether you play the hero or the minion side. You can change the mode until you open the first pack.
+2. Open the packs one at a time or all at once.
+3. Press **Build a deck**. The editor shows only your opened cards. **Auto-build** makes a legal deck for you, from the cards that players choose most. You can play it as it is or use it as a start.
+4. Press **Play with it** on the Sealed page. This selects the deck and takes you to the lobby.
+
+The deck is smaller than usual: at least 25 resources and as many hazards, with at least 10 creatures. If you opened too few cards of a kind, you play all you have. All sites are available, whatever you opened, and every unused card may go in the sideboard. The game is over sooner too: the Council can be called at 18 marshalling points, and the game ends at the latest when both players have run out of cards once.
+
+Good to know:
+
+- Packs have the contents of the real ones. They can include cards of the other side, which are of no use to you, and cards that are not certified yet, which are marked with a warning.
+- A pool lasts **7 days**. Until then you cannot open a new one. After that the deck can no longer be played, but you can still download it.
+- Sealed decks play only other sealed decks. Players who have one selected are marked **Sealed** in the list of online players.
+- The AI has a sealed deck of its own, in a random mode, and builds a new one every Friday at 00:00 UTC. With a sealed deck selected, any AI opponent except Pseudo-AI plays that deck.
+- Sealed games have their own ratings, on the **Sealed** tab of the Scores page. They do not affect your other rating.
+
 ## Reporting a Bug
 
 Click the **bug icon** during a game to file a report. Bug reports can only be submitted from within an active game.
