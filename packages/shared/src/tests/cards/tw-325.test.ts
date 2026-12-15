@@ -46,12 +46,48 @@ import {
   RESOURCE_PLAYER, HAZARD_PLAYER,
 } from '../test-helpers.js';
 import { RegionType, SiteType, ETTENMOORS_HERO } from '../../index.js';
-import type { CardDefinitionId, PlayHazardAction } from '../../index.js';
+import type { CardDefinitionId, GameState, PlayHazardAction, PlayShortEventAction } from '../../index.js';
 
 const SECRET_PASSAGE = 'tw-325' as CardDefinitionId;
 
 describe('Secret Passage (tw-325)', () => {
   beforeEach(() => resetMint());
+
+  test('playable during the organization phase, targeting the company', () => {
+    const base = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.Organization,
+      recompute: true,
+      players: [
+        { id: PLAYER_1, companies: [{ site: RIVENDELL, characters: [ARAGORN], destinationSite: ETTENMOORS_HERO }], hand: [SECRET_PASSAGE], siteDeck: [MINAS_TIRITH] },
+        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand: [], siteDeck: [MINAS_TIRITH] },
+      ],
+    });
+    const cardId = findHandCardId(base, RESOURCE_PLAYER, SECRET_PASSAGE);
+    const plays = viableActions(base, PLAYER_1, 'play-short-event')
+      .map(ea => ea.action as PlayShortEventAction)
+      .filter(a => a.cardInstanceId === cardId);
+    expect(plays).toHaveLength(1);
+    expect(plays[0].targetCompanyId).toBe(companyIdAt(base, RESOURCE_PLAYER));
+  });
+
+  test('not playable outside the organization phase (M/H phase)', () => {
+    const base = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.Organization,
+      recompute: true,
+      players: [
+        { id: PLAYER_1, companies: [{ site: RIVENDELL, characters: [ARAGORN], destinationSite: ETTENMOORS_HERO }], hand: [SECRET_PASSAGE], siteDeck: [MINAS_TIRITH] },
+        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand: [], siteDeck: [MINAS_TIRITH] },
+      ],
+    });
+    const cardId = findHandCardId(base, RESOURCE_PLAYER, SECRET_PASSAGE);
+    const inMH: GameState = { ...base, phaseState: makeMHState({ activeCompanyIndex: 0 }) };
+    const plays = viableActions(inMH, PLAYER_1, 'play-short-event')
+      .map(ea => ea.action as PlayShortEventAction)
+      .filter(a => a.cardInstanceId === cardId);
+    expect(plays).toHaveLength(0);
+  });
 
   test('playing it adds the R&L-gated only-creatures-keyed-to-site constraint (turn scope)', () => {
     const base = buildTestState({
