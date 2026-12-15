@@ -415,7 +415,7 @@ export function findTakePrisonerHazard(
  * Bind a defeated character as a prisoner (CoE 8.35): discard its non-ring
  * items (or, when `discardRings` is set, *all* its items — Spells of the
  * Barrow-wights dm-90 overrides the default rule that lets a prisoner keep
- * its rings), revert its followers (and itself) to general influence, remove
+ * its rings) and all of its allies, revert its followers (and itself) to general influence, remove
  * it from its company (it is held off to the side at the rescue site), add a
  * `character-is-prisoner` constraint pointing at `hostCard`, and append a
  * {@link HazardHost} record. Shared by the location-deck rescue-site path
@@ -450,6 +450,14 @@ function bindPrisoner(
   if (discardedItems.length > 0) {
     logDetail(`${logPrefix}: discarding ${discardedItems.length} non-ring item(s) from prisoner ${charInstanceId as string}`);
   }
+  // CoE 3.III.3: "Any other non-ring cards on the character taken prisoner
+  // are immediately discarded" — this includes the allies it controls (allies
+  // themselves cannot be taken prisoner, CoE 3.III.9), so they must not stay
+  // in play scoring marshalling points while their controller is held.
+  const discardedAllies = charData.allies;
+  if (discardedAllies.length > 0) {
+    logDetail(`${logPrefix}: discarding ${discardedAllies.length} ally(ies) from prisoner ${charInstanceId as string}`);
+  }
   const followerIds = charData.followers;
   // If the prisoner was itself a direct-influence follower, its former
   // controller must stop paying for it — every other revert-to-general path
@@ -463,6 +471,7 @@ function bindPrisoner(
   const newCharData = {
     ...charData,
     items: retainedItems,
+    allies: [],
     ...(removeHostFromHazards ? { hazards: charData.hazards.filter(h => h.instanceId !== hostCard.instanceId) } : {}),
     controlledBy: 'general' as const,
   };
@@ -492,7 +501,7 @@ function bindPrisoner(
     const companies = p.companies.map(c => (c.characters.includes(charInstanceId)
       ? { ...c, characters: c.characters.filter(id => id !== charInstanceId) }
       : c));
-    return { ...p, characters: updatedChars, companies, discardPile: [...p.discardPile, ...discardedItems.map(i => toCardInstance(i))] };
+    return { ...p, characters: updatedChars, companies, discardPile: [...p.discardPile, ...discardedItems.map(i => toCardInstance(i)), ...discardedAllies.map(a => toCardInstance(a))] };
   });
   newState = addConstraint(newState, {
     source: hostCard.instanceId,
