@@ -179,7 +179,7 @@ export function buildLongDarkReachCombat(
   const cDef = creatureDef as unknown as CreatureCard;
   const inPlayNames = buildInPlayNames(working);
   const creatureRace = cDef.race;
-  const attackBoostCtx = { companyId, creatureInstanceId: candidate.instanceId };
+  const attackBoostCtx = { companyId, creatureInstanceId: candidate.instanceId, hazardCreature: true };
   const effectiveProwess = resolveAttackProwess(working, cDef.prowess, inPlayNames, creatureRace, false, undefined, attackBoostCtx);
   const effectiveStrikes = resolveAttackStrikes(working, cDef.strikes, inPlayNames, creatureRace, false, attackBoostCtx);
   const effectiveBody = resolveAttackBody(working, cDef.body, inPlayNames, creatureRace, attackBoostCtx);

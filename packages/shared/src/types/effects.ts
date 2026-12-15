@@ -3038,6 +3038,13 @@ export interface AddConstraintAction extends TriggeredActionBase {
   readonly prowess?: number;
   /** Strike bonus for creature-attack-boost. */
   readonly strikes?: number;
+  /**
+   * For a `creature-attack-boost` payload: restrict the boost to attacks by
+   * hazard creatures *played* against the company — not automatic-attacks,
+   * agents, or card-triggered attacks. Horses (tw-260): "The prowess of any
+   * hazard creatures played against this company is modified by +2."
+   */
+  readonly hazardCreaturesOnly?: boolean;
   /** Site type for site-type-override / site-resource-unlocked / auto-attack-prowess-boost. */
   readonly siteType?: string;
   /**

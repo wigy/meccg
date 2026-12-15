@@ -3304,7 +3304,42 @@
     "eventType": "short",
     "marshallingPoints": 0,
     "marshallingCategory": "misc",
-    "effects": [],
+    "effects": [
+      {
+        "type": "play-window",
+        "phase": "organization",
+        "step": "end-of-org"
+      },
+      {
+        "type": "play-target",
+        "target": "company"
+      },
+      {
+        "type": "on-event",
+        "event": "self-enters-play",
+        "apply": {
+          "type": "add-constraint",
+          "constraint": "hazard-limit-modifier",
+          "scope": "turn",
+          "value": -2,
+          "floor": 2
+        },
+        "target": "target-company"
+      },
+      {
+        "type": "on-event",
+        "event": "self-enters-play",
+        "apply": {
+          "type": "add-constraint",
+          "constraint": "creature-attack-boost",
+          "scope": "turn",
+          "prowess": 2,
+          "hazardCreaturesOnly": true
+        },
+        "target": "target-company"
+      }
+    ],
+    "certified": "2026-12-16",
     "text": "Playable only at the end of the organization phase. Hazard limit for a company is decreased by two (to a minimum of 2). The prowess of any hazard creatures played against this company is modified by +2."
   },
   {

@@ -525,7 +525,8 @@ export function buildConstraintKind(
     case 'creature-attack-boost': {
       // Worm's Stench (td-88) / Wizard's Flame (tw-361): boosts matching
       // creature attacks against the target company for the rest of the
-      // turn. An absent `race` matches every attack (see the resolver's
+      // turn; `hazardCreaturesOnly` (Horses tw-260) limits it to hazard
+      // creatures played against the company. An absent `race` matches every attack (see the resolver's
       // `collectCreatureAttackBoostEffects`).
       const race = (apply as { race?: Race | readonly Race[] }).race;
       return {
@@ -533,6 +534,7 @@ export function buildConstraintKind(
         ...(race ? { race } : {}),
         prowess: apply.prowess ?? 0,
         strikes: apply.strikes ?? 0,
+        ...(apply.hazardCreaturesOnly ? { hazardCreaturesOnly: true } : {}),
       };
     }
     case 'granted-action': {
