@@ -27,7 +27,7 @@ In sealed play you open a pool of virtual packs and build a deck from what you f
 3. Press **Build a deck**. The editor shows only your opened cards. **Auto-build** makes a legal deck for you, from the cards that players choose most. You can play it as it is or use it as a start.
 4. Press **Play with it** on the Sealed page. This selects the deck and takes you to the lobby.
 
-The deck is smaller than usual: at least 25 resources and as many hazards, with at least 10 creatures. If you opened too few cards of a kind, you play all you have. All sites are available, whatever you opened, and every unused card may go in the sideboard. The game is over sooner too: the Council can be called at 18 marshalling points, and the game ends at the latest when both players have run out of cards once.
+The deck is smaller than usual: at least 25 resources and as many hazards, with at least 10 creatures. If you opened too few cards of a kind, you play all you have. You always have all hero sites or all minion sites, depending on your starter, so there are no sites to pick. Every unused card may go in the sideboard. The game is over sooner too: the Council can be called at 18 marshalling points, and the game ends at the latest when both players have run out of cards once.
 
 Good to know:
 

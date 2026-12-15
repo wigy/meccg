@@ -49,6 +49,10 @@ let sealedEdit: { readonly session: SealedSessionView; readonly opened: Readonly
 /** The deck of an expired sealed pool can be read but not changed. */
 const isReadOnly = (): boolean => sealedEdit?.session.expired ?? false;
 
+/** A sealed deck always has all sites of its side, so they cannot be changed. */
+const isSectionReadOnly = (section: DeckSection): boolean =>
+  isReadOnly() || (sealedEdit !== null && section.id === 'sites');
+
 /**
  * Editor-only check (not a deck-construction rule): one marker per card whose
  * definition has not been certified (its effects implemented and verified by a
@@ -150,7 +154,7 @@ function renderSection(section: DeckSection, deckId: string): void {
   const label = document.createElement('span');
   label.textContent = `${section.label} (${total})`;
   titleEl.appendChild(label);
-  if (isReadOnly()) return;
+  if (isSectionReadOnly(section)) return;
   const browsable: Record<string, { preset: TogglePreset; title: string }> = {
     characters: { preset: 'characters', title: 'Add a character card' },
     pool: { preset: 'pool', title: 'Add a starting character or item' },
@@ -172,10 +176,8 @@ function renderSection(section: DeckSection, deckId: string): void {
     // A sealed deck is picked from the opened cards, whatever their alignment.
     addBtn.addEventListener('click', () => sealedEdit
       ? openCardBrowser(section, deckId, `Add a card to ${section.label}`,
-        section.id === 'sites'
-          ? def => isUsableInSection(def, 'sites', SEALED_MODES[sealedEdit!.session.modeId].alignment)
-          : def => isInPool(def, sealedEdit!.opened),
-        typeToggles(browse.preset).filter(t => section.id === 'sites' || !t.isSite))
+        def => isInPool(def, sealedEdit!.opened),
+        typeToggles(browse.preset).filter(t => !t.isSite))
       : openCardBrowser(section, deckId, `Add a card to ${section.label}`,
         () => true,
         browserToggles(editingDeck?.alignment ?? '', browse.preset)));
@@ -693,11 +695,11 @@ export function openCardBrowser(
     const addAllBtn = document.createElement('button');
     addAllBtn.className = 'card-browser-add-all';
     addAllBtn.textContent = 'Add All';
-    addAllBtn.title = sealedEdit && section.id !== 'sites'
+    addAllBtn.title = sealedEdit
       ? 'Add every copy you have left of the listed cards' : 'Add one copy of every listed card';
     addAllBtn.addEventListener('click', () => {
       addCardsToSection(visibleCards().flatMap(([cardId]) => {
-        const sealed = section.id === 'sites' ? null : sealedCard(cardId);
+        const sealed = sealedCard(cardId);
         return sealed ? Array<string>(sealed.usable ? sealed.left : 0).fill(cardId) : [cardId];
       }), section, deckId);
       close();
@@ -777,7 +779,7 @@ export function openCardBrowser(
   /** Show how many opened copies are in the deck, and dim a card that cannot be added. */
   const updateSealedItem = (item: HTMLElement, cardId: string): void => {
     const sealed = sealedCard(cardId);
-    if (!sealed || !sealedEdit || !editingDeck || section.id === 'sites') return;
+    if (!sealed || !sealedEdit || !editingDeck) return;
     item.textContent = cardPool[cardId].name;
     const count = document.createElement('span');
     count.className = 'card-browser-item-count';
@@ -880,7 +882,7 @@ export function renderCardList(container: HTMLElement, section: DeckSection, dec
     }
     const actions = document.createElement('span');
     actions.className = 'deck-editor-card-actions';
-    const qtyButtons = isReadOnly() ? [] : [
+    const qtyButtons = isSectionReadOnly(section) ? [] : [
       makeQtyButton('+', 'Add one copy', (e) => changeQty(entry, 1, section, deckId, e)),
       makeQtyButton('−', 'Remove one copy', (e) => changeQty(entry, -1, section, deckId, e)),
     ];

@@ -8,7 +8,6 @@
  */
 
 import { PLAY_DECK_MINIMUMS } from '../constants.js';
-import { isSynthesizedActsAsSiteId } from '../data/index.js';
 import {
   MAX_AGENT_MIND, copyLimit, creatureEquivalent, defHasPlayFlag, isLegalHazard, isUsableInSection, specificAvatarName,
 } from '../deck-validation.js';
@@ -18,6 +17,7 @@ import type { CardDefinition, DeckList, DeckListEntry } from '../types/cards.js'
 import type { CardDefinitionId } from '../types/common.js';
 import { popularityScore } from './popularity.js';
 import type { CardPopularity } from './popularity.js';
+import { sealedSites } from './sites.js';
 
 /** The card lists of a deck. */
 export type SealedDeckCards = Pick<DeckList, 'pool' | 'deck' | 'sites' | 'sideboard'>;
@@ -161,10 +161,5 @@ export function buildSealedDeck(
   const sideboard: DeckListEntry[] = [];
   fill(sideboard, certified.filter(def => isUsableInSection(def, 'pool', alignment) || isHazard(def)), () => false);
 
-  const sites = Object.values(cardPool)
-    .filter(def => isUsableInSection(def, 'sites', alignment) && isCertified(def) && !isSynthesizedActsAsSiteId(def.id))
-    .map(def => ({ name: def.name, card: def.id, qty: 'unique' in def && def.unique ? 1 : 4 }))
-    .sort((a, b) => a.name.localeCompare(b.name));
-
-  return { pool, deck: { characters, hazards, resources }, sites, sideboard };
+  return { pool, deck: { characters, hazards, resources }, sites: sealedSites(alignment, cardPool), sideboard };
 }

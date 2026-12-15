@@ -5,7 +5,7 @@
 A limited format: a player picks a sealed **mode**, opens a starter and a set of
 boosters, builds a deck **only from the opened cards** (plus any sites), and plays it
 against another player's sealed deck or against the AI's own sealed deck of the week. **Sites are not
-limited by the pool**: every site legal for the mode's alignment is available.
+limited by the pool**: a deck always has all hero sites or all minion sites, as its starter decides.
 
 ### Modes
 
@@ -184,8 +184,9 @@ opened card, checks the deck by a *sealed profile*. The deck must declare
 
 - **Pool constraint**: every non-site card's quantity ≤ its quantity in the pool
   (starting pool + play deck + sideboard combined).
-- **Sites**: not checked against the pool. Every site legal for the mode's alignment may be
-  used, under the normal site-deck copy rules. Opened site cards give no advantage.
+- **Sites**: not picked and not checked against the pool. The server gives every deck all
+  sites of the mode's side (`sealedSites`): one copy of each unique site, four of each haven.
+  Opened site cards give no advantage.
 - **Sealed minimums** replace the constructed ones: **≥ 25 resources, ≥ 25 hazards,
   ≥ 10 creatures** (constructed: 30/30/12). Creature counting and the
   resources-equal-hazards rule are unchanged.
@@ -233,7 +234,7 @@ for sealed decks, so a hand-edited JSON cannot smuggle cards in.
   without a copy left, or of no use in that section, is dimmed and cannot be added.
 - "Add All" adds every copy left of the listed cards. Adding a card to the play deck takes it
   from the sideboard when no other copy is left.
-- A new deck starts with every site of its alignment, like a constructed one.
+- The sites are shown but cannot be changed.
 - The name is fixed ("Sealed — <mode name>"): no rename or delete. The time left is shown;
   once expired the deck is read-only and can be downloaded.
 - Errors are those of the sealed profile. There is no anti-Fallen-wizard sideboard.
@@ -336,7 +337,7 @@ builds a **minimum-size deck**, always taking the most popular legal card next:
    regardless of type.
 5. **Resources**: exactly the 25 most popular. The shortage exception (section 4) applies to
    resources and hazards alike.
-6. **Sites**: every certified site legal for the alignment, since sites are free.
+6. **Sites**: all sites of the side, as in every sealed deck.
 7. **Sideboard**: all remaining usable certified cards.
 
 Cards with equal scores are ordered by their popularity over all alignments together,
@@ -352,19 +353,19 @@ still be picked. Accepted for the first version. Quality is judged by win rate:
 `npm run sealed-decks -w @meccg/sim` plays the built deck against one built from the same
 pool with random preferences.
 
-Result on 2026-12-15, heuristic agent in both seats, 195 pools per mode and two games each, draws
-and unfinished games not counted:
+Result on 2026-12-15, heuristic agent in both seats, 195 pools per mode and two games each,
+draws not counted, with the popularity of the 172 human decks on the live server:
 
 | Mode | Popular wins | Random wins | Share |
 |------|--------------|-------------|-------|
-| The Wizards | 188 | 183 | 51 % |
-| The Wizards Mixed | 193 | 171 | 53 % |
-| The Lidless Eye | 206 | 141 | 59 % |
-| The Lidless Eye Mixed | 178 | 158 | 53 % |
-| All | 765 | 653 | 54 % |
+| The Wizards | 213 | 157 | 58 % |
+| The Wizards Mixed | 217 | 157 | 58 % |
+| The Lidless Eye | 192 | 142 | 57 % |
+| The Lidless Eye Mixed | 188 | 151 | 55 % |
+| All | 810 | 607 | 57 % |
 
-So popularity helps a little, and not measurably in The Wizards. Repeat this when there
-are more human decks to count.
+So popularity helps in every mode (overall 57.2 % ± 2.6). With only the 41 decks of a
+development machine it was 54 %.
 
 Two engine errors came up that are not fixed yet, each an offered action that the engine
 then refuses. Both reproduce with `--pools 1`: `--mode le-mixed --seed 6009`
@@ -408,7 +409,8 @@ can proceed in parallel after 3.
 
 ## Decided
 
-- **Sites** (2026-12-15): all sites are available, not only those in the pool. Official
+- **Sites** (2026-12-15): always all hero sites or all minion sites, by the starter; players
+  do not pick them. They are not limited to those in the pool. Official
   policy limits players to the pool; "use all sites" is a common, announced house rule.
 - **Deck minimums** (2026-12-15): lower than constructed: 25 resources / 25 hazards
   (Council of Lórien Tournament Policy v3), 10 creatures (Lure of Middle-earth rules).

@@ -15,7 +15,7 @@ import * as path from 'path';
 import * as http from 'http';
 import type { AddressInfo } from 'net';
 import { describe, test, expect, beforeAll, beforeEach, afterAll } from 'vitest';
-import { SEALED_MODES, loadCardPool, openProduct } from '@meccg/shared';
+import { sealedSites, SEALED_MODES, loadCardPool, openProduct } from '@meccg/shared';
 import type { CardDefinitionId, SealedSessionView } from '@meccg/shared';
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'meccg-sealed-test-'));
@@ -186,7 +186,7 @@ describe('the sealed deck', () => {
     expect(store.saveSealedDeck('alice', emptyDeck, START)).toMatchObject({ ok: false, status: 409 });
   });
 
-  test('is saved unfinished, with its identity set by the server and sites free', () => {
+  test('is saved unfinished, with its identity and sites set by the server', () => {
     const card = resourceOf(openAll());
     const input = { ...withResource(card, 1), sites: [{ name: 'Moria', card: 'tw-413', qty: 1 }], id: 'other', alignment: 'balrog', gameLength: 'long', approved: true };
     const { deck } = session(store.saveSealedDeck('alice', input, START));
@@ -194,7 +194,7 @@ describe('the sealed deck', () => {
       ...withResource(card, 1),
       id: 'alice-sealed', name: 'Sealed — The Wizards', alignment: 'hero', gameLength: 'sealed',
       sealed: { modeId: 'tw-4tw', createdAt: START.toISOString() },
-      sites: [{ name: 'Moria', card: 'tw-413', qty: 1 }],
+      sites: sealedSites('hero', pool),
       deck: { ...emptyDeck.deck, resources: [{ name: pool[card].name, card, qty: 1 }] },
     });
   });

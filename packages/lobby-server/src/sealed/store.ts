@@ -17,7 +17,7 @@
 
 import { randomInt } from 'crypto';
 import * as path from 'path';
-import { SEALED_MODES, buildSealedDeck, loadCardPool, openProduct, validateDeck } from '@meccg/shared';
+import { SEALED_MODES, buildSealedDeck, loadCardPool, openProduct, sealedSites, validateDeck } from '@meccg/shared';
 import type {
   CardDefinitionId, DeckList, DeckListEntry, ProductId, SealedModeId, SealedSessionView,
 } from '@meccg/shared';
@@ -161,7 +161,8 @@ function parseSection(value: unknown): DeckListEntry[] | null {
  * editor saves after every change; only cards that were not opened are refused.
  * Whether the deck is legal to play is checked when a game starts.
  *
- * Takes the card sections and notes from `body` and sets everything else itself.
+ * Takes the card sections and notes from `body` and sets everything else itself,
+ * the sites included: they are always all sites of the mode's side.
  */
 export function saveSealedDeck(player: string, body: unknown, now = new Date()): SealedResult {
   const session = loadSession(player);
@@ -177,9 +178,8 @@ export function saveSealedDeck(player: string, body: unknown, now = new Date()):
   const characters = parseSection(playDeck.characters);
   const hazards = parseSection(playDeck.hazards);
   const resources = parseSection(playDeck.resources);
-  const sites = parseSection(input.sites);
   const sideboard = parseSection(input.sideboard);
-  if (!pool || !characters || !hazards || !resources || !sites || !sideboard) {
+  if (!pool || !characters || !hazards || !resources || !sideboard) {
     return { ok: false, status: 400, error: 'Malformed deck' };
   }
 
@@ -193,7 +193,7 @@ export function saveSealedDeck(player: string, body: unknown, now = new Date()):
     ...(typeof input.notes === 'string' ? { notes: input.notes } : {}),
     pool,
     deck: { characters, hazards, resources },
-    sites,
+    sites: sealedSites(mode.alignment, loadCardPool()),
     sideboard,
   };
   const sealedPool = session.products.flatMap(p => p.opened ?? []);

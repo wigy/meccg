@@ -55,13 +55,10 @@ describe('copies of an opened card', () => {
     expect(deck.sideboard[0].qty).toBe(1);
   });
 
-  test('a card that was not opened cannot be added, but a site can', () => {
+  test('a card that was not opened cannot be added', () => {
     const deck = emptyDeck();
     takeCopy(deck, opened, 'tw-244', 'resources');
     expect(deck.deck.resources).toEqual([]);
-    const before = deck.sites.find(e => e.card === 'tw-421')!.qty;
-    takeCopy(deck, opened, 'tw-421', 'sites');
-    expect(deck.sites.find(e => e.card === 'tw-421')!.qty).toBe(before + 1);
   });
 });
 

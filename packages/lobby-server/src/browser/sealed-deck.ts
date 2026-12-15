@@ -2,20 +2,19 @@
  * @module sealed-deck
  *
  * Building a sealed deck from the opened cards: how many copies of a card were
- * opened, are in the deck, and can still be added to a section. Sites are free,
- * so they are not counted.
+ * opened, are in the deck, and can still be added to a section. Sites are
+ * not picked: the deck always has all of its side's.
  *
  * Every opened card that is not in the deck may go in the sideboard. A copy
  * there is therefore not really used: adding the card to another section takes
  * it from the sideboard when no other copy is left.
  */
 
-import { SEALED_MODES, type CardDefinition, type SealedSessionView } from '@meccg/shared';
+import { SEALED_MODES, sealedSites, type CardDefinition, type SealedSessionView } from '@meccg/shared';
 import { cardPool, type DeckListEntry, type FullDeck } from './app-state.js';
-import { initialSites } from './deck-utils.js';
 
-/** The sections of a sealed deck. */
-export type SealedSectionId = 'pool' | 'characters' | 'resources' | 'hazards' | 'sideboard' | 'sites';
+/** The sections of a sealed deck that cards are picked for. */
+export type SealedSectionId = 'pool' | 'characters' | 'resources' | 'hazards' | 'sideboard';
 
 /** Number of opened copies of each card. */
 export function openedCopies(session: SealedSessionView): ReadonlyMap<string, number> {
@@ -26,12 +25,12 @@ export function openedCopies(session: SealedSessionView): ReadonlyMap<string, nu
   return copies;
 }
 
-/** An empty deck for the session's mode, with every site it may use. */
+/** An empty deck for the session's mode, with all sites of its side. */
 export function newSealedDeck({ modeId, createdAt }: SealedSessionView): FullDeck {
   const { name, alignment } = SEALED_MODES[modeId];
   return {
     id: 'sealed', name: `Sealed — ${name}`, alignment, gameLength: 'sealed', sealed: { modeId, createdAt },
-    pool: [], deck: { characters: [], hazards: [], resources: [] }, sites: initialSites(alignment), sideboard: [],
+    pool: [], deck: { characters: [], hazards: [], resources: [] }, sites: sealedSites(alignment, cardPool), sideboard: [],
   };
 }
 
@@ -41,7 +40,7 @@ export function isInPool(def: CardDefinition, opened: ReadonlyMap<string, number
 }
 
 const sectionOf = (deck: FullDeck, id: SealedSectionId): DeckListEntry[] =>
-  id === 'pool' || id === 'sideboard' || id === 'sites' ? deck[id] : deck.deck[id];
+  id === 'pool' || id === 'sideboard' ? deck[id] : deck.deck[id];
 
 const copiesIn = (entries: readonly DeckListEntry[], card: string): number =>
   entries.reduce((sum, e) => e.card === card ? sum + e.qty : sum, 0);
@@ -56,7 +55,6 @@ export function usedCopies(deck: FullDeck, card: string): number {
 export function availableCopies(
   deck: FullDeck, opened: ReadonlyMap<string, number>, card: string, section: SealedSectionId,
 ): number {
-  if (section === 'sites') return Infinity;
   const free = Math.max(0, (opened.get(card) ?? 0) - usedCopies(deck, card));
   return section === 'sideboard' ? free : free + copiesIn(deck.sideboard, card);
 }
@@ -66,7 +64,7 @@ export function takeCopy(
   deck: FullDeck, opened: ReadonlyMap<string, number>, card: string, section: SealedSectionId,
 ): void {
   if (availableCopies(deck, opened, card, section) === 0) return;
-  if (section !== 'sites' && (opened.get(card) ?? 0) <= usedCopies(deck, card)) {
+  if ((opened.get(card) ?? 0) <= usedCopies(deck, card)) {
     const index = deck.sideboard.findIndex(e => e.card === card);
     if (--deck.sideboard[index].qty === 0) deck.sideboard.splice(index, 1);
   }
