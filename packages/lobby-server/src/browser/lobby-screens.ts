@@ -23,6 +23,7 @@ import { openMyGamesPage } from './my-games-page.js';
 import { openChangelogPage } from './changelog-page.js';
 import { openAdminPage, updateAdminNavVisibility } from './admin-page.js';
 import { renderLog } from './render-log.js';
+import { showAlert } from './dialog.js';
 import { challengeReceived, challengeWithdrawn, clearChallenges } from './challenge-queue.js';
 import { loadGameBundle, loadDeckEditorBundle } from './lazy-load.js';
 
@@ -189,7 +190,7 @@ export function selectRandomBackground(): void {
   document.documentElement.style.setProperty('--visual-bg', `url('${bg}')`);
 }
 
-type OnlinePlayerRow = { name: string; displayName: string; credits: number; inGame: boolean };
+type OnlinePlayerRow = { name: string; displayName: string; credits: number; inGame: boolean; sealed?: boolean };
 type OnlineGameRow = {
   port: number; player1: string; player1DisplayName: string; player2: string; player2DisplayName: string;
 };
@@ -269,6 +270,13 @@ function renderOnlineList(): void {
     item.className = 'lobby-player-item';
     const span = document.createElement('span');
     span.textContent = player.displayName;
+    if (player.sealed) {
+      const badge = document.createElement('span');
+      badge.className = 'lobby-sealed-badge';
+      badge.textContent = 'Sealed';
+      badge.title = 'Has a sealed deck selected, which only plays other sealed decks';
+      span.appendChild(badge);
+    }
     item.appendChild(span);
     if (player.inGame) {
       // In a game that is not (yet) in the broadcast games list — e.g. the
@@ -291,6 +299,12 @@ function renderOnlineList(): void {
       } else {
         btn.textContent = 'Challenge';
         if (!appState.currentDeckId) btn.disabled = true;
+        else if ((player.sealed ?? false) !== (appState.currentFullDeck?.sealed !== undefined)) {
+          btn.disabled = true;
+          btn.title = player.sealed
+            ? 'This player has a sealed deck selected. Select your own sealed deck to challenge them.'
+            : 'Sealed decks only play each other, and this player has another deck selected.';
+        }
         btn.addEventListener('click', () => {
           appState.lobbyWs?.send(JSON.stringify({ type: 'challenge', opponentName: player.name }));
           appState.sentChallenges.add(player.name);
@@ -436,6 +450,8 @@ export function connectLobbyWs(): void {
       }
       case 'error': {
         renderLog(`Lobby: ${msg.message as string}`);
+        // The log belongs to the game screen, which is hidden in the lobby.
+        void showAlert(msg.message as string);
         // The rejected action ("You are already in a game", "You are not in a
         // game", "A game is already restarting") is never followed by the
         // state change its button waits on, so undo the click-time disable

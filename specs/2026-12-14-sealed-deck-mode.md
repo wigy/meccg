@@ -248,12 +248,14 @@ for sealed decks, so a hand-edited JSON cannot smuggle cards in.
   `{ mpThreshold: 18, callExhaustions: 0, autoEndExhaustions: 1 }`. This is the existing
   `starter` rule with 18 MP instead of 20. Sealed decks are saved with
   `gameLength: 'sealed'`.
-- **Expiry**: the lobby refuses to start a game (challenge, accept or AI game) with an
-  expired sealed deck and points the player to the mode picker.
+- **Expiry and legality** (implemented, `sealed/play.ts`): the lobby refuses to start a game (challenge, accept or AI game) with an
+  expired sealed deck, or with one that breaks the deck rules. A saved game may always be
+  continued, also after the pool has expired.
 - **Sealed only vs. sealed**: a game is either sealed on both sides or constructed on both
   sides; any two sealed modes may meet. The lobby checks this when a challenge is sent and
   again when it is accepted, since either player may have changed deck in between, and
-  explains a refusal. The game server refuses a mixed pair as well.
+  explains a refusal. The lobby starts the game server with the cards both players opened;
+  it refuses a mixed pair, and any deck holding a card that was not opened.
 - **Length reconciliation**: both decks in a sealed game declare `sealed`, so
   `reconcileGameLength` (`game-session.ts`) returns it unchanged (implemented).
 - **vs AI**: always against the AI's current sealed deck (section 8). When the player's
@@ -364,7 +366,7 @@ still be picked. Accepted for the first version. Quality is judged by win rate i
 | 3 | Lobby storage + API | **Done**: `sealed.json`, endpoints, 7-day lifetime, guards on `/api/my-decks`; tests for the lifetime, secrecy of unopened products, and protection of the sealed deck. |
 | 4 | Opening screen | **Done**: mode picker, time left, wipe confirmation, pack opening with animation and "open all"; tests for grouping, pool summary, time left and reveal order. |
 | 5 | Deck editor sealed mode | **Done**: pool-restricted browser, counts, sealed save path, read-only once expired, download offer; tests for copy limits, the sideboard giving up copies, and agreement with deck validation. |
-| 6 | Play integration | Sealed-vs-sealed enforcement in lobby and game server, opened cards passed from lobby to game server for the legality check, expiry check at game start, sealed badge, game-record format tag. |
+| 6 | Play integration | **Done**: sealed-vs-sealed, expiry and legality checks in the lobby, opened cards checked by the game server, sealed badge, `format` and `sealedMode` in the game record; tests for each refusal. |
 | 6b | Sealed scoreboard | Per-format rating store, `format` filter in scoreboard aggregation + API, Constructed/Sealed tab; tests that sealed games never touch constructed Elo. |
 | 6c | Card popularity | Human deck lists in the game record, statistics script + `card-popularity.json`; tests for one-vote-per-player, exclusions, reprint merging, smoothing. |
 | 6d | AI weekly sealed deck | `buildSealedDeck`, Friday 00:00 UTC job with startup catch-up, sealed-vs-AI always uses it, editor "Auto-build"; tests over many seeds in every mode that the deck is legal; win-rate check in sim. |

@@ -30,6 +30,8 @@ export interface PlayerDeckInfo {
   readonly id: string | null;
   readonly name: string | null;
   readonly gameLength: string | null;
+  /** The sealed mode the deck was built in; absent for constructed decks. */
+  readonly sealedMode?: string;
 }
 
 /** One player's slice of a completed-game record. */
@@ -64,6 +66,8 @@ export interface CompletedGamePlayer {
 
 /** Everything worth keeping about one finished game. */
 export interface CompletedGameRecord {
+  /** `sealed` when both decks were sealed decks; absent for a constructed game. */
+  readonly format?: 'sealed';
   readonly gameId: string;
   readonly startedAt: string;
   readonly endedAt: string;
@@ -157,6 +161,7 @@ export function buildCompletedGameRecord(
     : state.players.find(p => p.id === phaseState.winner) ?? null;
 
   return {
+    ...(state.gameLength === 'sealed' ? { format: 'sealed' as const } : {}),
     gameId: state.gameId,
     startedAt: startedAt.toISOString(),
     endedAt: endedAt.toISOString(),

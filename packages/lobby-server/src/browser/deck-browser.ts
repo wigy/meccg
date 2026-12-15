@@ -6,7 +6,7 @@
  * deck CRUD operations (select, delete, add/copy).
  */
 
-import { getCardCss } from '@meccg/shared';
+import { SEALED_MODES, getCardCss, type AiSealedView } from '@meccg/shared';
 import {
   appState, cardPool, type FullDeck, type DeckListEntry,
   missingCards, uncertifiedCards, sortDeckEntries,
@@ -37,6 +37,7 @@ export function updatePlayControls(): void {
   const hasDeck = appState.currentDeckId !== null;
   const notice = document.getElementById('no-deck-notice');
   if (notice) notice.classList.toggle('hidden', hasDeck);
+  const sealed = appState.currentFullDeck?.sealed !== undefined;
   const playHeuristicAiBtn = document.getElementById('play-heuristic-ai-btn') as HTMLButtonElement | null;
   if (playHeuristicAiBtn) playHeuristicAiBtn.disabled = !hasDeck;
   const playRealAiBtn = document.getElementById('play-real-ai-btn') as HTMLButtonElement | null;
@@ -48,7 +49,9 @@ export function updatePlayControls(): void {
   const playModularAiBtn = document.getElementById('play-modular-ai-btn') as HTMLButtonElement | null;
   if (playModularAiBtn) playModularAiBtn.disabled = !hasDeck;
   const aiDeckSelect = document.getElementById('ai-deck-select') as HTMLSelectElement | null;
-  if (aiDeckSelect) aiDeckSelect.disabled = !hasDeck;
+  if (aiDeckSelect) aiDeckSelect.disabled = !hasDeck || sealed;
+  const playPseudoAiBtn = document.getElementById('play-pseudo-ai-btn') as HTMLButtonElement | null;
+  if (playPseudoAiBtn) playPseudoAiBtn.disabled = sealed;
   // The online list's Challenge buttons gate on deck selection, but its items
   // also hold Watch buttons (watching needs no deck; a clicked one stays
   // disabled as "Joining...") and Cancel-challenge buttons, which carry their
@@ -458,7 +461,16 @@ export async function loadDecks(): Promise<void> {
   // until the game ends; "My Decks" lets a player knowingly point the AI at
   // one of their own unreviewed decks.
   const aiSelect = document.getElementById('ai-deck-select') as HTMLSelectElement | null;
-  if (aiSelect) {
+  if (aiSelect && appState.currentFullDeck?.sealed) {
+    // A sealed deck always plays the AI's own sealed deck of the week.
+    const ai = await apiGet<AiSealedView>('/api/sealed/ai');
+    aiSelect.innerHTML = '';
+    const opt = document.createElement('option');
+    opt.value = 'sealed';
+    opt.textContent = ai.ok && ai.data
+      ? `Sealed deck of the week (${SEALED_MODES[ai.data.modeId].name})` : 'The AI has no sealed deck yet';
+    aiSelect.appendChild(opt);
+  } else if (aiSelect) {
     const savedAiDeck = aiSelect.value;
     aiSelect.innerHTML = '';
     const randomOpt = document.createElement('option');
@@ -474,10 +486,11 @@ export async function loadDecks(): Promise<void> {
       if (deck.id === savedAiDeck) opt.selected = true;
       aiSelect.appendChild(opt);
     }
-    if (myDecks.length > 0) {
+    const ordinaryDecks = myDecks.filter(d => !d.sealed);
+    if (ordinaryDecks.length > 0) {
       const group = document.createElement('optgroup');
       group.label = 'My Decks (unreviewed \u2014 may behave unexpectedly)';
-      for (const deck of myDecks) {
+      for (const deck of ordinaryDecks) {
         const opt = document.createElement('option');
         opt.value = deck.id;
         opt.textContent = deck.name;

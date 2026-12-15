@@ -183,6 +183,12 @@ export interface GameSessionOptions {
   tutorial?: boolean;
   playerNames: [string, string];
   /**
+   * Makes this a sealed game: the cards each player opened, by player name. Both
+   * decks must then be sealed decks built from those cards. Without it, sealed
+   * decks are refused.
+   */
+  sealedPools?: Readonly<Record<string, readonly CardDefinitionId[]>>;
+  /**
    * Called once no human player has been connected for
    * {@link IDLE_EXIT_GRACE_MS} — including when none ever joined. The server
    * entry uses this to exit the process, which is what tells the lobby the
@@ -239,6 +245,8 @@ export class GameSession {
   /** Set at construction when this session is a tutorial game. */
   private tutorialMode: boolean;
   private playerNames: Set<string>;
+  /** Opened cards by lowercase player name in a sealed game, see {@link GameSessionOptions.sealedPools}. */
+  private readonly sealedPools: ReadonlyMap<string, readonly CardDefinitionId[]> | null;
   private serverLog: ServerLog;
   private gameLog: GameLog;
   /** History of previous states for undo support. */
@@ -262,6 +270,8 @@ export class GameSession {
     this.dev = options.dev ?? false;
     this.tutorialMode = options.tutorial ?? false;
     this.playerNames = new Set(options.playerNames.map(n => n.toLowerCase()));
+    this.sealedPools = options.sealedPools
+      ? new Map(Object.entries(options.sealedPools).map(([name, cards]) => [name.toLowerCase(), cards])) : null;
     this.onIdle = options.onIdle;
     this.cardPool = loadCardPool();
     this.movementMap = buildMovementMap(this.cardPool);
@@ -551,7 +561,35 @@ export class GameSession {
       return;
     }
 
+    const refusal = this.formatProblem(p1.join, name1) ?? this.formatProblem(p2.join, name2);
+    if (refusal) {
+      this.serverLog.log('join-rejected-format', { refusal });
+      for (const [, p] of this.pending) this.send(p.ws, { type: 'error', message: refusal });
+      this.pending.clear();
+      return;
+    }
+
     this.startNewGame(p1, p2, name1, name2);
+  }
+
+  /** The cards a player opened for this sealed game, or undefined in a constructed game. */
+  private sealedPoolOf(name: string): readonly CardDefinitionId[] | undefined {
+    return this.sealedPools ? this.sealedPools.get(name.toLowerCase()) ?? [] : undefined;
+  }
+
+  /**
+   * Why a deck does not fit the format of this game, or null. The check for
+   * unopened cards looks at the card lists that the game is dealt from, since a
+   * client could send a different structured deck along with them.
+   */
+  private formatProblem(join: JoinMessage, name: string): string | null {
+    const sealedPool = this.sealedPoolOf(name);
+    const isSealed = join.deckList?.gameLength === 'sealed';
+    if (!sealedPool) return isSealed ? `${name} has a sealed deck, which only plays other sealed decks` : null;
+    if (!isSealed) return `${name} does not have a sealed deck, and this is a sealed game`;
+    const notOpened = validateDeck(joinToDeckList(join, name, this.cardPool), this.cardPool, { sealedPool })
+      .find(e => e.code === 'not-opened');
+    return notOpened ? `${name}'s deck: ${notOpened.message}` : null;
   }
 
   /** Whether a join message declares one of the engine's known alignments. */
@@ -1002,6 +1040,7 @@ export class GameSession {
       id: deckList?.id ?? null,
       name: deckList?.name ?? null,
       gameLength: deckList?.gameLength ?? null,
+      ...(deckList?.sealed ? { sealedMode: deckList.sealed.modeId } : {}),
     };
     this.captureAiFlag(p, name);
   }
@@ -1031,7 +1070,8 @@ export class GameSession {
     // character-typed hazards (agents, Nazgûl played as creatures), producing a
     // verdict that disagrees with the deck editor.
     const deckList = join.deckList ?? joinToDeckList(join, name, this.cardPool);
-    const errors = validateDeck(deckList, this.cardPool);
+    const sealedPool = this.sealedPoolOf(name);
+    const errors = validateDeck(deckList, this.cardPool, sealedPool ? { sealedPool } : {});
     const messages = errors.map(e => `${e.section}: ${e.message}`);
     this.serverLog.log('deck-validation', {
       player: name,

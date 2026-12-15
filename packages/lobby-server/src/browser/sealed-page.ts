@@ -139,6 +139,7 @@ function renderSession(current: SealedSessionView): string {
   const deckActions = closed > 0 || (current.expired && !current.deck) ? '' : `<p class="sealed-actions">
       <button type="button" class="lobby-play-btn${current.expired ? ' lobby-play-btn--secondary' : ''}" data-sealed-action="edit-deck">${
   current.expired ? 'View my deck' : current.deck ? 'Edit my deck' : 'Build a deck'}</button>
+      ${current.deck && !current.expired ? '<button type="button" class="lobby-play-btn lobby-play-btn--secondary" data-sealed-action="play-deck">Play with it</button>' : ''}
       ${current.deck ? '<button type="button" class="lobby-play-btn lobby-play-btn--secondary" data-sealed-action="download-deck">Download my deck</button>' : ''}
     </p>`;
   return `<header class="sealed-header">
@@ -190,6 +191,13 @@ async function confirmReplacement(deck: FullDeck | null): Promise<boolean> {
 async function editDeck(): Promise<void> {
   await loadDeckEditorBundle();
   await window.__meccg?.openDeckEditor?.(SEALED_EDITOR_ID);
+}
+
+/** Select the sealed deck for play and go to the lobby. */
+async function playDeck(): Promise<void> {
+  const r = await apiSend('/api/my-decks/current', 'PUT', { deckId: session!.deck!.id });
+  if (!r.ok) { await showAlert(r.error ?? 'Failed to select the deck'); return; }
+  document.getElementById('nav-lobby')?.click();
 }
 
 async function chooseMode(modeId: SealedModeId): Promise<void> {
@@ -320,6 +328,7 @@ function installListeners(): void {
     else if (sealedOpen) void exclusively(() => openOne(Number(sealedOpen)));
     else if (sealedAction === 'open-all') void exclusively(openRest);
     else if (sealedAction === 'edit-deck') void exclusively(editDeck);
+    else if (sealedAction === 'play-deck') void exclusively(playDeck);
     else if (sealedAction === 'download-deck') downloadDeck(session!.deck as FullDeck);
     else if (sealedAction === 'change-mode' || sealedAction === 'keep-mode') {
       changingMode = sealedAction === 'change-mode';

@@ -307,6 +307,9 @@ export interface SealedProductView {
   readonly cards: readonly CardDefinitionId[] | null;
 }
 
+/** The AI's sealed deck of the week (GET /api/sealed/ai), null if there is none yet. */
+export type AiSealedView = { readonly week: string; readonly modeId: SealedModeId } | null;
+
 /** The player's sealed session (GET /api/sealed). */
 export interface SealedSessionView {
   readonly modeId: SealedModeId;

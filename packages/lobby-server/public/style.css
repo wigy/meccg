@@ -8986,3 +8986,12 @@ body.action-pending #actions {
     transition: none;
   }
 }
+
+.lobby-sealed-badge {
+  margin-left: 0.6rem;
+  padding: 0.1rem 0.45rem;
+  border: 1px solid #8b6f3a;
+  border-radius: 3px;
+  color: #f5d98a;
+  font-size: 0.7rem;
+}

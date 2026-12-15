@@ -19,6 +19,7 @@ import { resolveModelFile } from '../games/models.js';
 import { signGameToken } from '../auth/jwt.js';
 import { lobbyLog } from '../lobby-log.js';
 import { getDisplayName, getCredits, findOwnDeckById, findDeckById, listCatalogDecks } from '../players/store.js';
+import { AI_SEALED_DECK, aiGameProblem, aiSealedSeat, hasSealedDeckSelected, isAiSealedDeckId, pairPlayers, sealedPoolsOf } from '../sealed/play.js';
 import { mailNotification } from '../mail/store.js';
 import { modularAgentSpec } from '../runtime-config.js';
 
@@ -272,12 +273,13 @@ function broadcastToOnline(msg: LobbyServerMessage): void {
 }
 
 /** Broadcast the current online player list and games in progress to everyone. */
-function broadcastPlayerList(): void {
+export function broadcastPlayerList(): void {
   const players = Array.from(onlinePlayers.values()).map(p => ({
     name: p.name,
     displayName: getDisplayName(p.name),
     credits: getCredits(p.name),
     inGame: p.inGame,
+    sealed: hasSealedDeckSelected(p.name),
   }));
   const games = Array.from(watchableGames.values()).map(g => ({
     port: g.port,
@@ -467,6 +469,12 @@ function handleMessage(fromName: string, msg: LobbyClientMessage): void {
         send(from.ws, { type: 'error', message: 'You cannot challenge yourself' });
         return;
       }
+      const refusal = pairingProblem(from, target);
+      if (refusal) {
+        send(from.ws, { type: 'error', message: refusal });
+        send(from.ws, { type: 'challenge-declined', by: target.name, byDisplayName: getDisplayName(target.name) });
+        return;
+      }
       target.pendingFrom.add(fromName);
       send(target.ws, { type: 'challenge-received', from: fromName, fromDisplayName: getDisplayName(fromName) });
       break;
@@ -481,6 +489,14 @@ function handleMessage(fromName: string, msg: LobbyClientMessage): void {
       const challenger = onlinePlayers.get(msg.from);
       if (!challenger) {
         send(from.ws, { type: 'error', message: `${msg.from} is no longer online` });
+        return;
+      }
+      // Either player may have selected another deck since the challenge.
+      const refusal = pairingProblem(challenger, from);
+      if (refusal) {
+        send(from.ws, { type: 'error', message: refusal });
+        send(challenger.ws, { type: 'error', message: refusal });
+        send(challenger.ws, { type: 'challenge-declined', by: fromName, byDisplayName: getDisplayName(fromName) });
         return;
       }
       void startGame(challenger, from);
@@ -513,6 +529,15 @@ function handleMessage(fromName: string, msg: LobbyClientMessage): void {
     case 'play-pseudo-ai': {
       if (from.inGame) {
         send(from.ws, { type: 'error', message: 'You are already in a game' });
+        return;
+      }
+      const aiName = msg.type === 'play-pseudo-ai' ? 'AI-Pseudo' : AI_OPPONENTS[msg.type].name;
+      const refusal = hasSave(fromName, aiName) ? null
+        : msg.type === 'play-pseudo-ai' && hasSealedDeckSelected(fromName)
+          ? 'A sealed deck cannot be played against the Pseudo-AI.'
+          : aiGameProblem(fromName, msg.deckId ?? '');
+      if (refusal) {
+        send(from.ws, { type: 'error', message: refusal });
         return;
       }
       if (msg.type === 'play-pseudo-ai') void startPseudoAiGame(from, msg.deckId);
@@ -726,9 +751,20 @@ function handleMessage(fromName: string, msg: LobbyClientMessage): void {
   }
 }
 
+/**
+ * Why two players cannot start a new game, or null. A saved game between them is
+ * continued whatever decks they have selected now, so it is never refused.
+ */
+function pairingProblem(player1: OnlinePlayer, player2: OnlinePlayer): string | null {
+  if (hasSave(player1.name, player2.name)) return null;
+  const pairing = pairPlayers(player1.name, player2.name, getDisplayName);
+  return pairing.ok ? null : pairing.error;
+}
+
 /** Launch a game between two players. */
 async function startGame(player1: OnlinePlayer, player2: OnlinePlayer): Promise<void> {
-  await launchManagedGame(player1, player2, undefined, { errorContext: 'game-start' });
+  const sealedPools = sealedPoolsOf(player1.name, player2.name);
+  await launchManagedGame(player1, player2, sealedPools && { sealedPools }, { errorContext: 'game-start' });
 }
 
 /** Per-variant details for a game launch (see {@link launchManagedGame}). */
@@ -838,7 +874,10 @@ async function startAiGame(
     send(player.ws, { type: 'error', message: 'Select a deck for the AI before starting' });
     return;
   }
-  const resolvedDeck = resolveAiDeckId(deckId, player.name);
+  const sealed = isAiSealedDeckId(deckId)
+    ? aiSealedSeat(player.name, ai.name, deckId === AI_SEALED_DECK ? undefined : deckId) : null;
+  const resolvedDeck: ResolvedAiDeck | null = sealed
+    ? { kind: 'custom', id: sealed.id, deck: sealed.deck } : resolveAiDeckId(deckId, player.name);
   if (!resolvedDeck) {
     send(player.ws, { type: 'error', message: 'Unknown AI deck' });
     return;
@@ -857,6 +896,7 @@ async function startAiGame(
     aiDeckId: resolvedDeck.kind === 'catalog' ? resolvedDeck.id : undefined,
     aiDeckContent: resolvedDeck.kind === 'custom' ? resolvedDeck.deck : undefined,
     aiModelPath, aiAgentSpec: ai.agentSpec?.(),
+    ...(sealed ? { sealedPools: sealed.sealedPools } : {}),
   }, {
     logFields: { ai: true },
     errorContext: 'ai-game-start',
@@ -870,14 +910,23 @@ async function startAiGame(
 /** Save directory shared with the game servers (same default as game-session). */
 const SAVE_DIR = process.env.SAVE_DIR ?? path.join(os.homedir(), '.meccg', 'saves');
 
+/** The save and autosave paths of a name pair. */
+function savePaths(name1: string, name2: string): string[] {
+  const key = [name1.toLowerCase(), name2.toLowerCase()].sort().join('_vs_');
+  return ['.json', '-autosave.json'].map(suffix => path.join(SAVE_DIR, `${key}${suffix}`));
+}
+
+/** Whether the next game between a name pair continues a saved one. */
+function hasSave(name1: string, name2: string): boolean {
+  return savePaths(name1, name2).some(p => fs.existsSync(p));
+}
+
 /**
  * Delete the save and autosave files for a name pair, so the next game
  * between them starts fresh instead of restoring the old state.
  */
 function deleteSaveFiles(name1: string, name2: string): void {
-  const key = [name1.toLowerCase(), name2.toLowerCase()].sort().join('_vs_');
-  for (const suffix of ['.json', '-autosave.json']) {
-    const savePath = path.join(SAVE_DIR, `${key}${suffix}`);
+  for (const savePath of savePaths(name1, name2)) {
     try {
       if (fs.existsSync(savePath)) fs.unlinkSync(savePath);
     } catch (err) {

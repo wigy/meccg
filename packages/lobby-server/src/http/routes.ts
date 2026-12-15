@@ -13,6 +13,7 @@
  * - POST /api/my-decks — add a deck to the player's collection
  * - PUT /api/my-decks/current — set the player's current deck
  * - GET /api/sealed — the player's sealed session with the products opened so far
+ * - GET /api/sealed/ai — the mode of the AI's sealed deck of the week, or null
  * - POST /api/sealed — start a sealed session in a mode (replaces an unopened or expired one)
  * - POST /api/sealed/open/:index — open one product of the session
  * - PUT /api/sealed/deck — save the deck built from the opened cards
@@ -67,16 +68,17 @@ import * as path from 'path';
 import * as os from 'os';
 import { cardImageRawUrl, loadCardPool } from '@meccg/shared';
 import { DEV, MASTER_KEY, PUBLIC_URL, REVIEWER_PLAYERS, isAdminPlayer } from '../config.js';
-import { broadcastNotification, broadcastForceReload, newestObserverTarget, getOwnActiveGame } from '../lobby/lobby.js';
+import { broadcastNotification, broadcastForceReload, broadcastPlayerList, newestObserverTarget, getOwnActiveGame } from '../lobby/lobby.js';
 import { shutdownAllGames } from '../games/launcher.js';
 import { listModels } from '../games/models.js';
 import { loadScoreboard, loadPlayerGames } from '../games/scoreboard.js';
 import { listMySavedGames } from '../games/my-games.js';
 import { gameLogDir, loadReplayIndex, loadReplayFrame } from '../games/replay.js';
 import { sendMail, isRecipientList, writeSentCopy, listInbox, listSent, listOpenRequests, peekMessage, readMessage, reviewFinalizeDisposition, deleteMessage, updateMessageStatus, countUnread, countUnreadAnnouncements, listUnhandledRequests } from '../mail/store.js';
-import type { MailSender, MailStatus, MailTopic } from '@meccg/shared';
+import type { AiSealedView, MailSender, MailStatus, MailTopic } from '@meccg/shared';
 import { lobbyLog } from '../lobby-log.js';
 import { findPlayer, findPlayerByEmail, createPlayer, isValidPlayerName, listPlayerDecks, listCatalogDecks, findDeckById, savePlayerDeck, deletePlayerDeck, getCurrentDeck, setCurrentDeck, isSealedDeckId, getDisplayName, setDisplayName, touchLastMailView, getCredits, setPasswordHash, readCreditHistory, updateCredits, listPlayers, getPlayerProfile, pendingTopUp, DEFAULT_CREDITS } from '../players/store.js';
+import { currentAiSealedWeek } from '../sealed/ai-deck.js';
 import { getSealedSession, openSealedProduct, saveSealedDeck, startSealedSession, type SealedResult } from '../sealed/store.js';
 import { hashPassword, verifyPassword } from '../auth/password.js';
 import { signLobbyToken, signPasswordResetToken, verifyPasswordResetToken, passwordFingerprint } from '../auth/jwt.js';
@@ -699,6 +701,8 @@ const API_ROUTES: Partial<Record<string, ExactRoute>> = {
     const body = await readJson<{ deckId?: string }>(req);
     if (!body.deckId) { sendJson(res, 400, { error: 'deckId is required' }); return; }
     setCurrentDeck(playerName, body.deckId);
+    // The list shows who has a sealed deck selected.
+    broadcastPlayerList();
     sendJson(res, 200, { ok: true, currentDeck: body.deckId });
     lobbyLog.log('deck-selected', { player: playerName, deck: body.deckId });
   } },
@@ -722,11 +726,20 @@ const API_ROUTES: Partial<Record<string, ExactRoute>> = {
   'GET /api/sealed': { guard: 'session', context: 'sealed', error: 'Failed to load sealed session', handle: ({ res }, playerName) => {
     sendSealedResult(res, getSealedSession(playerName));
   } },
+  'GET /api/sealed/ai': { guard: 'session', context: 'sealed-ai', error: 'Failed to load the AI sealed deck', handle: ({ res }) => {
+    // The mode only: the deck itself stays secret while it is in use.
+    const week = currentAiSealedWeek();
+    const view: AiSealedView = week && { week: week.week, modeId: week.modeId };
+    sendJson(res, 200, view);
+  } },
   'POST /api/sealed': { guard: 'session', context: 'sealed-start', error: 'Failed to start sealed session', handle: async ({ req, res }, playerName) => {
     const { modeId } = await readJson<{ modeId?: unknown }>(req);
     const result = startSealedSession(playerName, modeId);
     sendSealedResult(res, result);
-    if (result.ok) lobbyLog.log('sealed-started', { player: playerName, mode: result.session.modeId });
+    if (result.ok) {
+      broadcastPlayerList();
+      lobbyLog.log('sealed-started', { player: playerName, mode: result.session.modeId });
+    }
   } },
   'PUT /api/sealed/deck': { guard: 'session', context: 'sealed-deck', error: 'Failed to save sealed deck', handle: async ({ req, res }, playerName) => {
     sendSealedResult(res, saveSealedDeck(playerName, await readJson<unknown>(req)));
