@@ -415,8 +415,9 @@ export function findTakePrisonerHazard(
  * Bind a defeated character as a prisoner (CoE 8.35): discard its non-ring
  * items (or, when `discardRings` is set, *all* its items — Spells of the
  * Barrow-wights dm-90 overrides the default rule that lets a prisoner keep
- * its rings) and all of its allies, revert its followers (and itself) to general influence, remove
- * it from its company (it is held off to the side at the rescue site), add a
+ * its rings) and all of its allies (CoE 3.III.3), revert its followers (and
+ * itself) to general influence, remove it from its company (it is held off to
+ * the side at the rescue site), add a
  * `character-is-prisoner` constraint pointing at `hostCard`, and append a
  * {@link HazardHost} record. Shared by the location-deck rescue-site path
  * ({@link applyTakePrisoner}) and the Troll-purse at-site path
