@@ -4350,6 +4350,22 @@ Apply types:
                "when": { "target.status": "inverted" } } }
   ```
 
+- `enqueue-ring-play-offer` -- under `on-event: self-enters-play` on a sage-only
+  site-phase short-event: discard the gold ring named by
+  `action.targetGoldRingInstanceId`, tap the active company's site, and enqueue a
+  `ring-play-offer` **without** a dice roll. By default the offered categories
+  are every category in the gold ring's `ring-test-table` (*Secrets of Their
+  Forging* le-226: "for which the gold ring could normally be tested");
+  `anyRing: true` offers every ring category regardless of the table (*Ringlore*
+  tw-318: "play any ring to replace it"). `excludeCategories` removes categories
+  (both cards exclude `the-one-ring`).
+
+  ```json
+  { "type": "on-event", "event": "self-enters-play",
+    "apply": { "type": "enqueue-ring-play-offer", "anyRing": true,
+               "excludeCategories": ["the-one-ring"] } }
+  ```
+
 - `enqueue-gold-ring-test` -- under `on-event: self-enters-play` on a resource
   short-event, run the full Rule 6.2 gold-ring test on the gold ring named by
   `action.targetGoldRingInstanceId`. The reducer locates the ring's bearer and
