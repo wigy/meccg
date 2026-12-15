@@ -9027,3 +9027,49 @@ export function tapCompanyCardsOnItemPlay(
     cardsInPlay: p.cardsInPlay.map(c => (toTap.has(c.instanceId as string) ? { ...c, status: CardStatus.Tapped } : c)),
   }));
 }
+
+/**
+ * Fire `on-event: character-gains-item` corruption checks for all characters
+ * in the given company that bear a hazard declaring this event. Called after
+ * an item is successfully attached to any company member during site phase —
+ * both a normal item play and an item taken by a scout via Lucky Search
+ * (tw-269).
+ * The check is enqueued for the hazard bearer, not the character who gained
+ * the item — matching the card text "makes a corruption check each time a
+ * character in his company gains an item."
+ */
+export function fireCharacterGainsItemChecks(
+  state: GameState,
+  playerIndex: number,
+  companyIndex: number,
+): GameState {
+  const player = state.players[playerIndex];
+  const company = player.companies[companyIndex];
+  let newState = state;
+
+  for (const charId of company.characters) {
+    const char = player.characters[charId];
+    if (!char) continue;
+    for (const hazard of char.hazards) {
+      const hDef = defById(newState, hazard.definitionId);
+      for (const effect of getOnEventEffects(hDef, 'character-gains-item')) {
+        if (effect.apply.type !== 'force-check' || effect.apply.check !== 'corruption') continue;
+
+        logDetail(`character-gains-item: "${hDef?.name}" triggers corruption check for character ${charId as string}`);
+        const possessions = characterPossessions(char);
+        newState = enqueueCorruptionCheck(newState, {
+          source: hazard.instanceId,
+          actor: player.id,
+          scope: { kind: 'phase', phase: Phase.Site },
+          characterId: charId,
+          reason: `${hDef?.name} (item gained)`,
+          possessions,
+          // CoE 7.1.1: any corruption check declared but not yet resolved may
+          // be supported by tapping untapped company mates for +1 each.
+          allowSupport: true,
+        });
+      }
+    }
+  }
+  return newState;
+}
