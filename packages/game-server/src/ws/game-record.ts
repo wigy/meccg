@@ -16,7 +16,7 @@ import { writeFileAtomic } from './atomic-write.js';
 import {
   Phase, computeTournamentBreakdown, isAvatarCharacter, isCharacterCard,
 } from '@meccg/shared';
-import type {
+import type { GameFormat,
   Alignment, CardDefinitionId, CardInstance, GameState, MarshallingPointTotals, PlayerId,
   PlayerState,
 } from '@meccg/shared';
@@ -67,7 +67,7 @@ export interface CompletedGamePlayer {
 /** Everything worth keeping about one finished game. */
 export interface CompletedGameRecord {
   /** `sealed` when both decks were sealed decks; absent for a constructed game. */
-  readonly format?: 'sealed';
+  readonly format?: Extract<GameFormat, 'sealed'>;
   readonly gameId: string;
   readonly startedAt: string;
   readonly endedAt: string;

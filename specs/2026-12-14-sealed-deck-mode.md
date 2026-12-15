@@ -269,7 +269,7 @@ for sealed decks, so a hand-edited JSON cannot smuggle cards in.
   `constructed`) in the game record and get their **own scoreboard and Elo**, fully
   separate from the constructed one:
   - `games/ratings.ts` keeps one rating store per format (sealed ratings in their own
-    file, e.g. `ratings-sealed.json`); a sealed game never moves a constructed rating
+    file, `rating-sealed.json` beside each player's `rating.json`); a sealed game never moves a constructed rating
     and vice versa.
   - `aggregateScoreboard` / `loadScoreboard` / `loadPlayerGames` in
     `games/scoreboard.ts` take a `format` filter.
@@ -367,7 +367,7 @@ still be picked. Accepted for the first version. Quality is judged by win rate i
 | 4 | Opening screen | **Done**: mode picker, time left, wipe confirmation, pack opening with animation and "open all"; tests for grouping, pool summary, time left and reveal order. |
 | 5 | Deck editor sealed mode | **Done**: pool-restricted browser, counts, sealed save path, read-only once expired, download offer; tests for copy limits, the sideboard giving up copies, and agreement with deck validation. |
 | 6 | Play integration | **Done**: sealed-vs-sealed, expiry and legality checks in the lobby, opened cards checked by the game server, sealed badge, `format` and `sealedMode` in the game record; tests for each refusal. |
-| 6b | Sealed scoreboard | Per-format rating store, `format` filter in scoreboard aggregation + API, Constructed/Sealed tab; tests that sealed games never touch constructed Elo. |
+| 6b | Sealed scoreboard | **Done**: rating file per format (`rating-sealed.json`), `format` filter in scoreboard aggregation + API, Constructed/Sealed tabs, `bin/ratings` handles both; tests that neither format moves the other's Elo. |
 | 6c | Card popularity | Human deck lists in the game record, statistics script + `card-popularity.json`; tests for one-vote-per-player, exclusions, reprint merging, smoothing. |
 | 6d | AI weekly sealed deck | `buildSealedDeck`, Friday 00:00 UTC job with startup catch-up, sealed-vs-AI always uses it, editor "Auto-build"; tests over many seeds in every mode that the deck is legal; win-rate check in sim. |
 | 7 | Docs | `docs/player-guide.md` section on sealed play; changelog. |

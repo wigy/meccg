@@ -23,8 +23,9 @@
  * - DELETE /api/mail/inbox/:id — delete a message (moves to deleted folder)
  * - POST /api/mail/bug-report — file a bug report or visual/play improvement suggestion (delivers to AI, copies to both players' sent)
  * - GET /api/changelog — the repository CHANGELOG.md as markdown (any session)
- * - GET /api/scoreboard — per-player completed-game tallies, most games first
- * - GET /api/scoreboard/players/:name — every completed game for one player, newest first
+ * - GET /api/scoreboard?format=sealed — per-player completed-game tallies, best rated first;
+ *   constructed games without the parameter, here and below
+ * - GET /api/scoreboard/players/:name — every completed game for one player, newest first (takes `format` too)
  * - GET /api/games/mine — the caller's own games: in progress, unfinished (saved but not
  *   currently connected), and recently finished
  * - GET /api/replay/:gameId — the replay timeline (seats + one entry per recorded transition)
@@ -75,7 +76,7 @@ import { loadScoreboard, loadPlayerGames } from '../games/scoreboard.js';
 import { listMySavedGames } from '../games/my-games.js';
 import { gameLogDir, loadReplayIndex, loadReplayFrame } from '../games/replay.js';
 import { sendMail, isRecipientList, writeSentCopy, listInbox, listSent, listOpenRequests, peekMessage, readMessage, reviewFinalizeDisposition, deleteMessage, updateMessageStatus, countUnread, countUnreadAnnouncements, listUnhandledRequests } from '../mail/store.js';
-import type { AiSealedView, MailSender, MailStatus, MailTopic } from '@meccg/shared';
+import type { AiSealedView, GameFormat, MailSender, MailStatus, MailTopic } from '@meccg/shared';
 import { lobbyLog } from '../lobby-log.js';
 import { findPlayer, findPlayerByEmail, createPlayer, isValidPlayerName, listPlayerDecks, listCatalogDecks, findDeckById, savePlayerDeck, deletePlayerDeck, getCurrentDeck, setCurrentDeck, isSealedDeckId, getDisplayName, setDisplayName, touchLastMailView, getCredits, setPasswordHash, readCreditHistory, updateCredits, listPlayers, getPlayerProfile, pendingTopUp, DEFAULT_CREDITS } from '../players/store.js';
 import { currentAiSealedWeek } from '../sealed/ai-deck.js';
@@ -145,6 +146,11 @@ function readBody(req: http.IncomingMessage): Promise<string> {
 /** Read the request body and parse it as JSON (throws on invalid JSON). */
 async function readJson<T>(req: http.IncomingMessage): Promise<T> {
   return JSON.parse(await readBody(req)) as T;
+}
+
+/** The format a scoreboard request asks for; constructed unless it says sealed. */
+function requestedFormat(url: URL): GameFormat {
+  return url.searchParams.get('format') === 'sealed' ? 'sealed' : 'constructed';
 }
 
 /** Send a JSON response. */
@@ -633,8 +639,8 @@ const API_ROUTES: Partial<Record<string, ExactRoute>> = {
   'GET /api/changelog': { guard: 'session', context: 'changelog', error: 'Failed to load changelog', handle: ({ res }) => {
     sendJson(res, 200, { markdown: fs.readFileSync(CHANGELOG_PATH, 'utf-8') });
   } },
-  'GET /api/scoreboard': { guard: 'session', context: 'scoreboard', error: 'Failed to load scoreboard', handle: ({ res }) => {
-    sendJson(res, 200, { rows: loadScoreboard() });
+  'GET /api/scoreboard': { guard: 'session', context: 'scoreboard', error: 'Failed to load scoreboard', handle: ({ res, url }) => {
+    sendJson(res, 200, { rows: loadScoreboard(requestedFormat(url)) });
   } },
   'GET /api/games/mine': { guard: 'session', context: 'games-mine', error: 'Failed to load your games', handle: ({ res }, playerName) => {
     const inProgress = getOwnActiveGame(playerName);
@@ -886,13 +892,13 @@ const API_ROUTES: Partial<Record<string, ExactRoute>> = {
  * route whose method matches and whose `re` matches the path wins.
  */
 const API_PATTERN_ROUTES: readonly PatternRoute[] = [
-  { method: 'GET', re: /^\/api\/scoreboard\/players\/(.*)$/, guard: 'session', context: 'scoreboard-player', error: 'Failed to load player games', handle: ({ res, params }) => {
+  { method: 'GET', re: /^\/api\/scoreboard\/players\/(.*)$/, guard: 'session', context: 'scoreboard-player', error: 'Failed to load player games', handle: ({ res, url, params }) => {
     const name = decodeURIComponent(params[0]);
     if (!name) {
       sendJson(res, 400, { error: 'Player name is required' });
       return;
     }
-    sendJson(res, 200, { name, games: loadPlayerGames(name) });
+    sendJson(res, 200, { name, games: loadPlayerGames(name, requestedFormat(url)) });
   } },
 
   // ---- Replay of a finished game ----

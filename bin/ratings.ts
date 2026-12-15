@@ -5,7 +5,8 @@
  * List and rebuild player Elo ratings on disk. Ratings live in
  * `~/.meccg/players/<dirname>/rating.json` and are normally maintained by the
  * game-server the moment a game record is written (see `rating-store.ts` in
- * `@meccg/game-server` — the sole writer on the live path).
+ * `@meccg/game-server` — the sole writer on the live path). Sealed games are
+ * rated apart, in `rating-sealed.json`.
  *
  * `rebuild` is the migration: it discards every stored rating and replays
  * every completed-game record in `~/.meccg/games` in the order the games
@@ -25,14 +26,19 @@ import { homedir } from 'os';
 import { applyRatedGame, initialRating } from '../packages/game-server/src/ws/elo.js';
 import type { PlayerRating } from '../packages/game-server/src/ws/elo.js';
 import {
-  playersDir, rebuildRatings, toDirName,
+  RATING_FILES, playersDir, rebuildRatings, toDirName,
 } from '../packages/game-server/src/ws/rating-store.js';
 import type { RatableGame } from '../packages/game-server/src/ws/rating-store.js';
+
+/** Games of the two formats never move each other's ratings. */
+const FORMATS = ['constructed', 'sealed'] as const;
+type Format = typeof FORMATS[number];
 
 const GAME_RECORDS_DIR = process.env.GAME_RECORDS_DIR ?? join(homedir(), '.meccg', 'games');
 
 /** The slice of a completed-game record this tool reads. */
 interface GameRecordFile {
+  readonly format?: string;
   readonly gameId?: string;
   readonly endedAt?: string;
   readonly winner?: string | null;
@@ -70,6 +76,7 @@ function readRatableGames(): { games: RatableGame[]; skipped: number } {
     }
     games.push({
       gameId: record.gameId,
+      format: record.format === 'sealed' ? 'sealed' : 'constructed',
       endedAt: record.endedAt,
       winner: record.winner ?? null,
       players: players.map(p => ({
@@ -84,8 +91,8 @@ function readRatableGames(): { games: RatableGame[]; skipped: number } {
 }
 
 /** Replay the log in memory without touching disk, for `--dry-run`. */
-function simulate(games: readonly RatableGame[]): PlayerRating[] {
-  const ordered = [...games].sort((a, b) =>
+function simulate(games: readonly RatableGame[], format: Format): PlayerRating[] {
+  const ordered = games.filter(g => g.format === format).sort((a, b) =>
     a.endedAt.localeCompare(b.endedAt) || a.gameId.localeCompare(b.gameId));
   const ratings = new Map<string, PlayerRating>();
 
@@ -103,8 +110,8 @@ function simulate(games: readonly RatableGame[]): PlayerRating[] {
   return [...ratings.values()].sort((a, b) => b.rating - a.rating);
 }
 
-/** Read every rating file currently on disk, best rating first. */
-function readStoredRatings(): PlayerRating[] {
+/** Read every rating file of one format currently on disk, best rating first. */
+function readStoredRatings(format: Format): PlayerRating[] {
   let dirs: string[];
   try {
     dirs = readdirSync(playersDir());
@@ -115,7 +122,7 @@ function readStoredRatings(): PlayerRating[] {
   for (const dir of dirs) {
     try {
       ratings.push(JSON.parse(
-        readFileSync(join(playersDir(), dir, 'rating.json'), 'utf-8')) as PlayerRating);
+        readFileSync(join(playersDir(), dir, RATING_FILES[format]), 'utf-8')) as PlayerRating);
     } catch {
       // No rating file for this account, or it is malformed.
     }
@@ -153,7 +160,8 @@ Commands:
   rebuild --dry-run   Show what a rebuild would produce, write nothing
 
 Games are read from ${GAME_RECORDS_DIR}
-Ratings are written to ${playersDir()}/<player>/rating.json`);
+Ratings are written to ${playersDir()}/<player>/rating.json,
+and to rating-sealed.json for sealed games.`);
   process.exit(0);
 }
 
@@ -163,13 +171,21 @@ if (args[0] === 'rebuild') {
   console.log(`Read ${games.length} ratable game record${games.length === 1 ? '' : 's'} `
     + `from ${GAME_RECORDS_DIR}${skipped > 0 ? ` (${skipped} skipped as unusable)` : ''}.`);
 
-  const ratings = dryRun ? simulate(games) : rebuildRatings(games);
-  print(ratings);
+  let written = 0;
+  for (const format of FORMATS) {
+    const ratings = dryRun ? simulate(games, format) : rebuildRatings(games, new Map(), format);
+    console.log(`\n${format}:`);
+    print(ratings);
+    written += ratings.length;
+  }
   console.log(dryRun
     ? '\nDry run — nothing was written.'
-    : `\nWrote ${ratings.length} rating file${ratings.length === 1 ? '' : 's'} under ${playersDir()}.`);
+    : `\nWrote ${written} rating file${written === 1 ? '' : 's'} under ${playersDir()}.`);
 } else if (args.length === 0) {
-  print(readStoredRatings());
+  for (const format of FORMATS) {
+    console.log(`\n${format}:`);
+    print(readStoredRatings(format));
+  }
 } else {
   console.error(`Unknown command: ${args[0]}\nRun bin/ratings.ts --help for usage.`);
   process.exit(1);

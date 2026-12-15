@@ -191,6 +191,9 @@ export interface CreditHistoryEntry {
 
 // ---- Scoreboard ----
 
+/** Sealed games are ranked apart from all others, which are constructed games. */
+export type GameFormat = 'constructed' | 'sealed';
+
 /** One scoreboard row: a player and their completed-game tally. */
 export interface ScoreboardRow {
   readonly name: string;

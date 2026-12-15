@@ -14,7 +14,7 @@ import * as path from 'path';
 import { readJsonDir } from '../json-store.js';
 import { loadRatingHistory, loadRatings } from './ratings.js';
 import type { PlayerRatingSummary, StoredRatingHistoryEntry } from './ratings.js';
-import type { GameMp, PlayerGame, PlayerGameSide, ScoreboardRow } from '@meccg/shared';
+import type { GameFormat, GameMp, PlayerGame, PlayerGameSide, ScoreboardRow } from '@meccg/shared';
 
 /**
  * Marshalling points by category, as the game-server records them.
@@ -48,6 +48,8 @@ export interface ScoreboardRecordPlayer {
  */
 export interface ScoreboardGameRecord {
   readonly gameId?: string;
+  /** Absent on constructed games. */
+  readonly format?: string;
   readonly startedAt?: string;
   readonly endedAt?: string;
   readonly durationSeconds?: number;
@@ -195,12 +197,18 @@ function readGameRecords(): ScoreboardGameRecord[] {
   return readJsonDir<ScoreboardGameRecord>(gameRecordsDir());
 }
 
-/** Aggregate every record on disk into scoreboard rows, rated and ranked. */
-export function loadScoreboard(): ScoreboardRow[] {
-  return aggregateScoreboard(readGameRecords(), loadRatings());
+/** The records of one format. */
+export function recordsOf(records: readonly ScoreboardGameRecord[], format: GameFormat): ScoreboardGameRecord[] {
+  return records.filter(r => (r.format === 'sealed') === (format === 'sealed'));
 }
 
-/** Every game on disk that the named player took part in, newest first. */
-export function loadPlayerGames(playerName: string): PlayerGame[] {
-  return playerGames(readGameRecords(), playerName, loadRatingHistory(playerName));
+/** Aggregate every record of one format into scoreboard rows, rated and ranked. */
+export function loadScoreboard(format: GameFormat = 'constructed'): ScoreboardRow[] {
+  return aggregateScoreboard(recordsOf(readGameRecords(), format), loadRatings(format));
+}
+
+/** Every game on disk that the named player took part in, newest first; only those of `format` if given. */
+export function loadPlayerGames(playerName: string, format?: GameFormat): PlayerGame[] {
+  const records = readGameRecords();
+  return playerGames(format ? recordsOf(records, format) : records, playerName, loadRatingHistory(playerName));
 }

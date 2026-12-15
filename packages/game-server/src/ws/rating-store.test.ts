@@ -72,6 +72,29 @@ describe('readRating', () => {
   });
 });
 
+describe('sealed games', () => {
+  const sealed = (id: string, endedAt: string): RatableGame => ({ ...game(id, endedAt, 'AI-MC'), format: 'sealed' });
+
+  test('never move a constructed rating, nor the other way round', () => {
+    recordRatedGame(game('g-1', '2026-08-01T10:00:00.000Z', 'Alice'));
+    const constructed = onDisk('Alice');
+    recordRatedGame(sealed('g-2', '2026-08-02T10:00:00.000Z'));
+
+    expect(onDisk('Alice')).toEqual(constructed);
+    expect(readRating('Alice', true, 'sealed')).toMatchObject({ games: 1, losses: 1 });
+  });
+
+  test('are rebuilt on their own', () => {
+    const log = [game('g-1', '2026-08-01T10:00:00.000Z', 'Alice'), sealed('g-2', '2026-08-02T10:00:00.000Z')];
+    rebuildRatings(log);
+    expect(fs.existsSync(ratingPath('Alice', 'sealed'))).toBe(false);
+    rebuildRatings(log, new Map(), 'sealed');
+
+    expect(onDisk('Alice')).toMatchObject({ games: 1, wins: 1 });
+    expect(readRating('Alice', true, 'sealed')).toMatchObject({ games: 1, losses: 1 });
+  });
+});
+
 describe('recordRatedGame', () => {
   test('writes both players and moves an even first game by half the K-factor', () => {
     const updated = recordRatedGame(game('g-1', '2026-08-01T10:00:00.000Z', 'Alice'));

@@ -728,6 +728,26 @@ h2 {
   cursor: help;
 }
 
+.scoreboard-tabs {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.scoreboard-tab {
+  padding: 0.35rem 0.9rem;
+  border: 1px solid #444c56;
+  border-radius: 4px;
+  background: transparent;
+  color: #a0a8b0;
+  cursor: pointer;
+}
+
+.scoreboard-tab--active {
+  border-color: #8b6f3a;
+  color: #f5d98a;
+}
+
 .scoreboard-filter {
   display: flex;
   align-items: center;

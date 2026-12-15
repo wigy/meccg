@@ -176,6 +176,25 @@ describe('loadScoreboard', () => {
     expect(rows.find(r => r.name === 'Alice')?.wins).toBe(1);
   });
 
+  test('keeps sealed games apart from constructed ones', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'meccg-scoreboard-'));
+    process.env.GAME_RECORDS_DIR = dir;
+    const players = [{ name: 'Alice', human: true }, { name: 'AI-MC', human: false }];
+    const games = {
+      won: record(players, 'Alice', '2026-07-01T10:00:00.000Z'),
+      lost: { ...record(players, 'AI-MC', '2026-07-02T10:00:00.000Z'), format: 'sealed' },
+    };
+    for (const [id, game] of Object.entries(games)) fs.writeFileSync(path.join(dir, `${id}.json`), JSON.stringify(game));
+
+    const { loadPlayerGames, loadScoreboard } = await import('./scoreboard.js');
+    const alice = (format?: 'sealed') => loadScoreboard(format).find(r => r.name === 'Alice');
+    expect(alice()).toMatchObject({ games: 1, wins: 1, losses: 0 });
+    expect(alice('sealed')).toMatchObject({ games: 1, wins: 0, losses: 1 });
+    expect(loadPlayerGames('Alice', 'constructed').map(g => g.result)).toEqual(['win']);
+    expect(loadPlayerGames('Alice', 'sealed').map(g => g.result)).toEqual(['loss']);
+    expect(loadPlayerGames('Alice')).toHaveLength(2);
+  });
+
   test('returns empty when the directory does not exist', async () => {
     process.env.GAME_RECORDS_DIR = path.join(os.tmpdir(), 'meccg-scoreboard-missing-' + process.pid);
     const { loadScoreboard } = await import('./scoreboard.js');
