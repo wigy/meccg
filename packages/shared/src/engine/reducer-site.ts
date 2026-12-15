@@ -16,7 +16,7 @@ import { CardStatus, Race, Alignment } from '../types/common.js';
 import { Phase } from '../types/state-phases.js';
 import { logDetail } from './legal-actions/log.js';
 import { fireEndOfTurnCharacterReturns } from './end-of-turn-return.js';
-import { buildBearerContext, buildInfluenceTargetContext, collectCharacterEffects, checkConditionalEffects, resolveCheckModifier, resolveStatModifiers, resolveAttackProwess, resolveAttackStrikes, resolveAttackBody, normalizeCreatureRace, applyWardToBearer, resolveDef } from './effects/index.js';
+import { buildBearerContext, buildInfluenceTargetContext, collectCharacterEffects, checkConditionalEffects, resolveCheckModifier, resolveStatModifiers, resolveAttackProwess, resolveAttackStrikes, resolveAttackBody, normalizeCreatureRace, applyWardToBearer, resolveDef, getItemGrantedSkills } from './effects/index.js';
 import type { ResolverContext } from './effects/index.js';
 import { allyEffectiveMind } from './ally-stats.js';
 import { hasPlayFlag } from '../effects/play-flags.js';
@@ -3468,6 +3468,9 @@ export function handleSitePlayHeroResource(
     // site bound by a dragon-ambush-window constraint offers the hazard
     // player a chance to ambush with a Dragon hazard creature.
     afterAttach = fireDragonAmbushWindow(afterAttach, playerIndex, siteState.activeCompanyIndex, def);
+    // The Ithil-stone (as-69): "When a character taps to play <item>, make a
+    // roll…" — enqueue the item's play roll on its new bearer.
+    afterAttach = enqueueItemPlayRoll(afterAttach, playerIndex, targetCharId, action.cardInstanceId, def);
   }
 
   // auto-test-gold-ring site-rule (Rule 9.21): playing a gold-ring item at a
@@ -3579,6 +3582,63 @@ export function handleSitePlayHeroResource(
   }
 
   return { state: afterAttach };
+}
+
+/**
+ * Enqueue an item's `item-play-roll` (The Ithil-stone as-69: "When a
+ * character taps to play Ithil-stone, make a roll. If the result plus the
+ * number of scouts in his company is greater than 9, The Ithil-stone is
+ * successfully played. Otherwise, the bearer is eliminated and The
+ * Ithil-stone is placed in your out-of-play pile.") as a generic `dice-check`
+ * pending resolution rolled by the playing player. The per-skill company bonus
+ * is counted now (natural or item-granted skills of every character in the
+ * bearer's company, the bearer included). The bearer is the check's
+ * `targetCharacterId` and the item its `targetInstanceId`, so the effect's
+ * `onPass`/`onFail` branches are ordinary dice-check verbs.
+ */
+function enqueueItemPlayRoll(
+  state: GameState,
+  playerIndex: number,
+  bearerId: CardInstanceId,
+  itemInstanceId: CardInstanceId,
+  itemDef: CardDefinition,
+): GameState {
+  const roll = findCardEffect(itemDef, 'item-play-roll');
+  if (!roll) return state;
+  const player = state.players[playerIndex];
+  let bonus = 0;
+  let skilled = 0;
+  if (roll.perCompanySkill) {
+    const company = findCharacterCompany(player.companies, bearerId);
+    for (const charId of company?.characters ?? []) {
+      const ch = player.characters[charId];
+      const chDef = ch ? defById(state, ch.definitionId) : undefined;
+      if (!ch || !isCharacterCard(chDef)) continue;
+      const skills = [...chDef.skills, ...getItemGrantedSkills(state, ch)];
+      if (skills.includes(roll.perCompanySkill.skill as typeof chDef.skills[number])) skilled++;
+    }
+    bonus = skilled * roll.perCompanySkill.value;
+  }
+  const comparison = roll.comparison ?? 'gt';
+  logDetail(`${itemDef.name}: play roll — 2d6 + ${bonus} (${skilled} ${roll.perCompanySkill?.skill ?? 'n/a'} in company) must be ${comparison === 'gt' ? '>' : '>='} ${roll.threshold}`);
+  return enqueueResolution(state, {
+    source: itemInstanceId,
+    actor: player.id,
+    scope: { kind: 'phase', phase: Phase.Site },
+    kind: {
+      type: 'dice-check',
+      label: `${itemDef.name}: play roll`,
+      roller: player.id,
+      modifiers: bonus !== 0 ? [{ kind: 'constant', value: bonus }] : [],
+      threshold: roll.threshold,
+      comparison,
+      ...(roll.onPass ? { onPass: roll.onPass } : {}),
+      ...(roll.onFail ? { onFail: roll.onFail } : {}),
+      continuation: { kind: 'dequeue-only' },
+      targetCharacterId: bearerId,
+      targetInstanceId: itemInstanceId,
+    },
+  });
 }
 
 /**

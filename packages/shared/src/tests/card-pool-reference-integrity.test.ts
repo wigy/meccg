@@ -23,7 +23,7 @@ const idSet = new Set(defs.map(d => d.id as string));
 const nameSet = new Set(defs.map(d => d.name).filter((n): n is string => typeof n === 'string'));
 
 /** Keys that hold a card NAME reference inside an effect object. */
-const NAME_KEYS = new Set(['inPlay', 'inPlayAnywhere', 'cardName', 'requiresCardOnSameSite']);
+const NAME_KEYS = new Set(['inPlay', 'inPlayAnywhere', 'cardName', 'requiresCardOnSameSite', 'playerWithCardInPlay']);
 /** Keys that hold an ARRAY of card-name references. */
 const NAME_ARRAY_KEYS = new Set(['cardNames']);
 
