@@ -17,6 +17,7 @@ import {
 import { buildCardPreviewInfo } from './render.js';
 import { openModal, showAlert, showConfirm } from './dialog.js';
 import { apiGet, apiSend } from './api.js';
+import { loadOpenCardRequests, requestCertification } from './card-requests.js';
 import { downloadDeck } from './deck-utils.js';
 import { renderMarkdown } from './markdown.js';
 import {
@@ -938,30 +939,13 @@ export function renderCardList(container: HTMLElement, section: DeckSection, dec
       const certBtn = document.createElement('button');
       certBtn.className = 'deck-editor-certify-btn';
       certBtn.title = 'Request certification for this card';
-      if (appState.requestedCertifications.has(entry.card!)) {
-        certBtn.textContent = 'Requested';
-        certBtn.disabled = true;
-      } else {
-        certBtn.textContent = 'Certify';
-        certBtn.addEventListener('click', () => {
-          certBtn.disabled = true;
-          certBtn.textContent = 'Requested';
-          appState.requestedCertifications.add(entry.card!);
-          void fetch('/api/certification-requests', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ cardId: entry.card }),
-          }).then(async r => {
-            if (!r.ok) {
-              const data = await r.json() as { error?: string };
-              certBtn.disabled = false;
-              certBtn.textContent = 'Certify';
-              appState.requestedCertifications.delete(entry.card!);
-              await showAlert(data.error ?? 'Certification request failed');
-            }
-          });
-        });
-      }
+      const refresh = (): void => {
+        const requested = appState.requestedCertifications.has(entry.card!);
+        certBtn.textContent = requested ? 'Requested' : 'Certify';
+        certBtn.disabled = requested;
+      };
+      refresh();
+      certBtn.addEventListener('click', () => void requestCertification(entry.card!, refresh));
       actions.appendChild(certBtn);
     }
     for (const qtyBtn of qtyButtons) actions.appendChild(qtyBtn);
@@ -1122,9 +1106,9 @@ async function loadDeckToEdit(deckId: string): Promise<{ deck: FullDeck; session
 
 /** Open the deck editor for a given deck ID, or for the sealed deck with {@link SEALED_EDITOR_ID}. */
 export async function openDeckEditor(deckId: string): Promise<void> {
-  const [loaded, sentResp] = await Promise.all([
+  const [loaded] = await Promise.all([
     loadDeckToEdit(deckId),
-    fetch('/api/mail/sent'),
+    loadOpenCardRequests(),
   ]);
   if (!loaded) {
     // Nothing to edit yet: the Sealed page shows what is missing.
@@ -1132,26 +1116,6 @@ export async function openDeckEditor(deckId: string): Promise<void> {
     return;
   }
   const { deck, session } = loaded;
-
-  // Load sent mails to mark already-requested cards and certifications
-  appState.requestedCards = new Set<string>();
-  appState.requestedCertifications = new Set<string>();
-  if (sentResp.ok) {
-    const sent = await sentResp.json() as { messages: { topic: string; status: string; keywords: Record<string, string> }[] };
-    for (const msg of sent.messages) {
-      // A request is still "pending" (its card/cert chip stays marked) until it
-      // reaches a terminal state. `processed` means the work is done and its PR
-      // is awaiting a merge/close decision; `success`/`failed` are the final
-      // verdicts — none of these should re-mark the card as still-requested.
-      const pending = msg.status !== 'processed' && msg.status !== 'success' && msg.status !== 'failed';
-      if (pending && msg.topic === 'card-request' && msg.keywords.deckId && msg.keywords.cardName) {
-        appState.requestedCards.add(`${msg.keywords.deckId}:${msg.keywords.cardName}`);
-      }
-      if (pending && msg.topic === 'certification-request' && msg.keywords.cardId) {
-        appState.requestedCertifications.add(msg.keywords.cardId);
-      }
-    }
-  }
 
   sessionStorage.setItem(EDITING_DECK_KEY, session ? SEALED_EDITOR_ID : deckId);
   editingDeck = deck;

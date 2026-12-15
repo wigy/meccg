@@ -31,7 +31,7 @@ The deck is smaller than usual: at least 25 resources and as many hazards, with 
 
 Good to know:
 
-- Packs have the contents of the real ones. They can include cards of the other side, which are of no use to you, and cards that are not certified yet, which are marked with a warning.
+- Packs have the contents of the real ones. They can include cards of the other side, which are of no use to you, and cards that are not certified yet, which are marked with a warning. **Request Certification** under such a card asks the AI to certify it.
 - A pool lasts **7 days**. Until then you cannot open a new one. After that the deck can no longer be played, but you can still download it.
 - Sealed decks play only other sealed decks. Players who have one selected are marked **Sealed** in the list of online players.
 - The AI has a sealed deck of its own, in a random mode, and builds a new one every Friday at 00:00 UTC. With a sealed deck selected, any AI opponent except Pseudo-AI plays that deck.
