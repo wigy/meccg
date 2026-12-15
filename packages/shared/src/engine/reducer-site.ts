@@ -26,7 +26,7 @@ import { availableDI, conditionalDISpentOnFollowers, normalUnusedDI } from './le
 import { crossAlignmentInfluencePenalty } from '../alignment-rules.js';
 import type { ReducerResult } from './reducer-utils.js';
 import { controlCostOf } from './control-cost.js';
-import { removeCharacterFromPlay, activeCompany, activeCompanyAt, specialMovementCompanyFields, agentAttackSiteBoost, gateDeckSearchFetch, hasSiteFlag, markPrisonersRescued, makeCombatState, matchesDefinition, companySiteName, resolveAttackerChoosesDefenders, resolveDefenderFreeStrikeAssignment, canAttackAlignment, companyAttemptSupportBonus, companyHasBalrog, companyHasRingwraith, cvccAttackPermitted, siteDeniesCompanyAttack, cardName, characterEntries, cleanupEmptyCompanies, companyEffectiveSize, clonePlayers, collectGlobalCheckModifier, globalCheckExtraRollSource, roll2d6KeepBetter, influenceModificationsNullified, defById, diceRollEffect, drawCardsExhausting, effectiveGeneralInfluence, findById, findCharacterCompany, getCardEffects, getOnEventEffects, isSelfDiscardMove, getOpponentInfluenceOverride, generalInfluenceSubstitutionValue, companySiteRegion, factionPlayableSiteRegions, influenceRegionPenalty, hazardPlayer, isCovertCompany, leaderControlEligibility, parseHomesiteNames, playerById, companySiteDef, playedAfterFactionMpPin, factionContainerHost, unrevealedOnGuardDiscarded, agentAttackAllowedOnSkip, companySkipsSiteOnGuardCards, siteLockAntiMinion, findAttachment, updateAttachment, removeAttachment, removeById, rescuablePrisonersAtSite, roll2d6, sweepCompanyMembershipChangedEvents, sweepDepartureEvents, toCardInstance, tapCompanyCardsOnItemPlay, updatePlayer, wrongActionType, siteStartOfPhaseAttacks, buildFactionCheckContext, findCardEffect, inPlayEffects, hasCardEffect, setCompaniesSiteStatus } from './reducer-utils.js';
+import { fireCharacterGainsItemChecks, removeCharacterFromPlay, activeCompany, activeCompanyAt, specialMovementCompanyFields, agentAttackSiteBoost, gateDeckSearchFetch, hasSiteFlag, markPrisonersRescued, makeCombatState, matchesDefinition, companySiteName, resolveAttackerChoosesDefenders, resolveDefenderFreeStrikeAssignment, canAttackAlignment, companyAttemptSupportBonus, companyHasBalrog, companyHasRingwraith, cvccAttackPermitted, siteDeniesCompanyAttack, cardName, characterEntries, cleanupEmptyCompanies, companyEffectiveSize, clonePlayers, collectGlobalCheckModifier, globalCheckExtraRollSource, roll2d6KeepBetter, influenceModificationsNullified, defById, diceRollEffect, drawCardsExhausting, effectiveGeneralInfluence, findById, findCharacterCompany, getCardEffects, getOnEventEffects, isSelfDiscardMove, getOpponentInfluenceOverride, generalInfluenceSubstitutionValue, companySiteRegion, factionPlayableSiteRegions, influenceRegionPenalty, hazardPlayer, isCovertCompany, leaderControlEligibility, parseHomesiteNames, playerById, companySiteDef, playedAfterFactionMpPin, factionContainerHost, unrevealedOnGuardDiscarded, agentAttackAllowedOnSkip, companySkipsSiteOnGuardCards, siteLockAntiMinion, findAttachment, updateAttachment, removeAttachment, removeById, rescuablePrisonersAtSite, roll2d6, sweepCompanyMembershipChangedEvents, sweepDepartureEvents, toCardInstance, tapCompanyCardsOnItemPlay, updatePlayer, wrongActionType, siteStartOfPhaseAttacks, buildFactionCheckContext, findCardEffect, inPlayEffects, hasCardEffect, setCompaniesSiteStatus } from './reducer-utils.js';
 import { openBonusItemUnlocks, unlocksForItem } from './bonus-item-unlock.js';
 import { normalAttackOverride } from './normal-attack-override.js';
 import { handlePlayPermanentEvent, handlePlayResourceShortEvent, handlePlayShortEvent, dispatchShortEventByCardType } from './reducer-events.js';
@@ -3637,50 +3637,6 @@ function fireItemSelfPlayCorruptionCheck(
       // be supported by tapping untapped company mates for +1 each.
       allowSupport: true,
     });
-  }
-  return newState;
-}
-
-/**
- * Fire `on-event: character-gains-item` corruption checks for all characters
- * in the active company that bear a hazard declaring this event. Called after
- * an item is successfully attached to any company member during site phase.
- * The check is enqueued for the hazard bearer, not the character who gained
- * the item — matching the card text "makes a corruption check each time a
- * character in his company gains an item."
- */
-function fireCharacterGainsItemChecks(
-  state: GameState,
-  playerIndex: number,
-  companyIndex: number,
-): GameState {
-  const player = state.players[playerIndex];
-  const company = player.companies[companyIndex];
-  let newState = state;
-
-  for (const charId of company.characters) {
-    const char = player.characters[charId];
-    if (!char) continue;
-    for (const hazard of char.hazards) {
-      const hDef = defById(newState, hazard.definitionId);
-      for (const effect of getOnEventEffects(hDef, 'character-gains-item')) {
-        if (effect.apply.type !== 'force-check' || effect.apply.check !== 'corruption') continue;
-
-        logDetail(`character-gains-item: "${hDef?.name}" triggers corruption check for character ${charId as string}`);
-        const possessions = characterPossessions(char);
-        newState = enqueueCorruptionCheck(newState, {
-          source: hazard.instanceId,
-          actor: player.id,
-          scope: { kind: 'phase', phase: Phase.Site },
-          characterId: charId,
-          reason: `${hDef?.name} (item gained)`,
-          possessions,
-          // CoE 7.1.1: any corruption check declared but not yet resolved may
-          // be supported by tapping untapped company mates for +1 each.
-          allowSupport: true,
-        });
-      }
-    }
   }
   return newState;
 }
