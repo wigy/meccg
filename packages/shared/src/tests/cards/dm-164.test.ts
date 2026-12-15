@@ -38,8 +38,9 @@ import {
   mint, addToPile,
   findCharInstanceId, runCardTriggeredAttackCombat,
   dispatch, resolveChain,
+  addP2CardsInPlay,
 } from '../test-helpers.js';
-import type { CardDefinitionId, PlayPermanentEventAction, PlayWizardFromSearchAction, SelectCardBearerAction } from '../../index.js';
+import type { CardDefinitionId, CardInPlay, CardInstanceId, PlayPermanentEventAction, PlayWizardFromSearchAction, SelectCardBearerAction } from '../../index.js';
 import { Phase } from '../../index.js';
 import { recomputeDerived } from '../../engine/recompute-derived.js';
 import { CROWN_OF_FLOWERS, WINDLORD } from '../../card-ids.js';
@@ -153,6 +154,33 @@ describe('dm-164 The Windlord Found Me', () => {
     expect(afterPlay.combat!.strikesTotal).toBe(4);
     expect(afterPlay.combat!.strikeProwess).toBe(9);
     expect(afterPlay.combat!.creatureRace).toBe('orc');
+  });
+
+  // ── Regression: Redoubled Force must not boost the triggered Orc attack ──
+
+  test('Redoubled Force (dm-83) does NOT boost the Orc attack (not an automatic-attack)', () => {
+    // Bug report (game mxn32njv-3q800a): with Redoubled Force in play the
+    // Windlord Orc attack became 7 strikes @ 11 prowess. Redoubled Force only
+    // modifies Orc/Troll automatic-attacks; this attack is created by a card.
+    const redoubledInPlay: CardInPlay = {
+      instanceId: 'rf-1' as CardInstanceId,
+      definitionId: 'dm-83' as CardDefinitionId,
+      status: CardStatus.Untapped,
+    };
+    const state = addP2CardsInPlay(
+      buildSitePhaseState({ site: MORIA, hand: [WINDLORD] }),
+      [redoubledInPlay],
+    );
+    const actions = viableActions(state, PLAYER_1, 'play-permanent-event');
+    expect(actions.length).toBe(1);
+    const action = actions[0].action as PlayPermanentEventAction;
+
+    const afterPlay = playPermanentEventAndResolve(state, PLAYER_1, action.cardInstanceId);
+
+    expect(afterPlay.combat).not.toBeNull();
+    expect(afterPlay.combat!.creatureRace).toBe('orc');
+    expect(afterPlay.combat!.strikesTotal).toBe(4);
+    expect(afterPlay.combat!.strikeProwess).toBe(9);
   });
 
   // ── Discard if all tapped after attack ──
