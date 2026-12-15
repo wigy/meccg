@@ -1,13 +1,11 @@
 /**
  * @module map-open
  *
- * Opens (or closes) the full-screen map for the live game from anywhere in
- * the UI: the End key (`keyboard-shortcuts.ts`) and the "Map" button shown
- * while a discard choice is pending (`render-instructions.ts`). Both use the
- * last rendered view, the focused company and the last action callback, so
- * the map works in every phase — including the end-of-turn discard, where
- * players want to check where their companies could go before choosing what
- * to discard.
+ * Opens (or closes) the full-screen map for the live game with the End key
+ * (`keyboard-shortcuts.ts`). Uses the last rendered view, the focused company
+ * and the last action callback, so the map works in every phase — including
+ * the end-of-turn discard, where players want to check where their companies
+ * could go before choosing what to discard.
  */
 
 import { openFullMap } from './map-fullscreen.js';
@@ -19,11 +17,10 @@ import { areCoordinatesLoaded } from './map-coordinates.js';
  * Toggle the full-screen game map. Closes it when already open; otherwise
  * opens it on the focused company.
  *
- * @param showPossibleMoves - Force the "Possible moves" layer on.
  * @returns True when the map was opened or closed, false when it cannot be
  * shown yet (no view rendered or map coordinates still loading).
  */
-export function toggleGameMap(showPossibleMoves = false): boolean {
+export function toggleGameMap(): boolean {
   const existing = document.querySelector<HTMLElement>('.map-fullscreen-overlay');
   if (existing) {
     existing.querySelector<HTMLButtonElement>('.map-fullscreen-close')?.click();
@@ -40,6 +37,6 @@ export function toggleGameMap(showPossibleMoves = false): boolean {
     setSavedFocusedCompanyId(view.self.companies[idx]?.id ?? null);
     rerender();
   }, onAction ? (companyId) => openMovementMap(view, pool, companyId, onAction) : undefined,
-  onAction ?? undefined, showPossibleMoves);
+  onAction ?? undefined);
   return true;
 }
