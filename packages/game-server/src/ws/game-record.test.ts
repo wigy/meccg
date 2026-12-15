@@ -60,6 +60,16 @@ function gameOverState(over: Omit<GameOverPhaseState, 'phase'>): GameState {
   };
 }
 
+describe('format', () => {
+  test.each([['sealed', 'sealed'], ['short', undefined]] as const)('a %s game is recorded as %s', (gameLength, format) => {
+    const state = gameOverState({
+      winner: null, finalScores: { [ALICE]: 0, [BOB]: 0 }, finishedPlayers: [],
+      winReason: { kind: 'marshalling-points' }, uniqueCardReveals: [],
+    });
+    expect(buildCompletedGameRecord({ ...state, gameLength }, {}, new Set(), new Date(START_MS)).format).toBe(format);
+  });
+});
+
 describe('deck lists', () => {
   test('are kept for human seats only', () => {
     const deckList: DeckList = {

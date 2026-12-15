@@ -17,11 +17,12 @@
 
 import { randomInt } from 'crypto';
 import * as path from 'path';
-import { SEALED_MODES, loadCardPool, openProduct, validateDeck } from '@meccg/shared';
+import { SEALED_MODES, buildSealedDeck, loadCardPool, openProduct, validateDeck } from '@meccg/shared';
 import type {
   CardDefinitionId, DeckList, DeckListEntry, ProductId, SealedModeId, SealedSessionView,
 } from '@meccg/shared';
 import { PLAYERS_DIR } from '../config.js';
+import { loadCardPopularity } from './popularity.js';
 import { readJson, writeJson } from '../json-store.js';
 import {
   deletePlayerDeck, findOwnDeckById, getCurrentDeck, isSealedDeckId, savePlayerDeck, sealedDeckId, setCurrentDeck, toDirName,
@@ -201,4 +202,14 @@ export function saveSealedDeck(player: string, body: unknown, now = new Date()):
 
   savePlayerDeck(player, deck);
   return view(player, session, now);
+}
+
+/** Replace the deck with one built from the pool automatically, the same way as the AI's. */
+export function autoBuildSealedDeck(player: string, now = new Date()): SealedResult {
+  const session = loadSession(player);
+  if (!session) return NO_SESSION;
+  const opened = session.products.flatMap(p => p.opened ?? []);
+  const { alignment } = SEALED_MODES[session.modeId];
+  const notes = findOwnDeckById(player, sealedDeckId(player))?.notes;
+  return saveSealedDeck(player, { notes, ...buildSealedDeck(opened, alignment, loadCardPopularity(), loadCardPool()) }, now);
 }

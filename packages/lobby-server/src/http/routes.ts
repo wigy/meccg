@@ -13,6 +13,7 @@
  * - POST /api/my-decks — add a deck to the player's collection
  * - PUT /api/my-decks/current — set the player's current deck
  * - GET /api/sealed — the player's sealed session with the products opened so far
+ * - POST /api/sealed/deck/auto-build — replace the sealed deck with an automatically built one
  * - GET /api/sealed/ai — the mode of the AI's sealed deck of the week, or null
  * - POST /api/sealed — start a sealed session in a mode (replaces an unopened or expired one)
  * - POST /api/sealed/open/:index — open one product of the session
@@ -80,7 +81,7 @@ import type { AiSealedView, GameFormat, MailSender, MailStatus, MailTopic } from
 import { lobbyLog } from '../lobby-log.js';
 import { findPlayer, findPlayerByEmail, createPlayer, isValidPlayerName, listPlayerDecks, listCatalogDecks, findDeckById, savePlayerDeck, deletePlayerDeck, getCurrentDeck, setCurrentDeck, isSealedDeckId, getDisplayName, setDisplayName, touchLastMailView, getCredits, setPasswordHash, readCreditHistory, updateCredits, listPlayers, getPlayerProfile, pendingTopUp, DEFAULT_CREDITS } from '../players/store.js';
 import { currentAiSealedWeek } from '../sealed/ai-deck.js';
-import { getSealedSession, openSealedProduct, saveSealedDeck, startSealedSession, type SealedResult } from '../sealed/store.js';
+import { autoBuildSealedDeck, getSealedSession, openSealedProduct, saveSealedDeck, startSealedSession, type SealedResult } from '../sealed/store.js';
 import { hashPassword, verifyPassword } from '../auth/password.js';
 import { signLobbyToken, signPasswordResetToken, verifyPasswordResetToken, passwordFingerprint } from '../auth/jwt.js';
 import { isEmailEnabled, sendEmail } from '../email/smtp.js';
@@ -749,6 +750,9 @@ const API_ROUTES: Partial<Record<string, ExactRoute>> = {
   } },
   'PUT /api/sealed/deck': { guard: 'session', context: 'sealed-deck', error: 'Failed to save sealed deck', handle: async ({ req, res }, playerName) => {
     sendSealedResult(res, saveSealedDeck(playerName, await readJson<unknown>(req)));
+  } },
+  'POST /api/sealed/deck/auto-build': { guard: 'session', context: 'sealed-auto-build', error: 'Failed to build a sealed deck', handle: ({ res }, playerName) => {
+    sendSealedResult(res, autoBuildSealedDeck(playerName));
   } },
   'GET /api/saves/check': { guard: 'session', context: 'save-check', error: 'Failed to check save', handle: ({ res, url }, playerName) => {
     const opponent = url.searchParams.get('opponent');

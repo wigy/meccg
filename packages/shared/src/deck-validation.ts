@@ -63,6 +63,9 @@ export interface DeckValidationError {
   readonly code?: 'not-opened';
 }
 
+/** Most total mind that the agent cards of a deck may have (rule 1.05). */
+export const MAX_AGENT_MIND = 36;
+
 /** Faction races permitted in a Balrog deck (rule 1.22). */
 const BALROG_ALLOWED_FACTION_RACES = new Set<Race>([
   Race.Orc, Race.Troll, Race.Wolf, Race.Animal, Race.Dragon,
@@ -134,7 +137,7 @@ const LOCATION_DECK_SITE_TYPES: Partial<Record<DeckList['alignment'], string>> =
  * `effects` field at all, so the union as a whole fails `hasPlayFlag`'s weak
  * structural type check. Guard with `'effects' in def` first.
  */
-function defHasPlayFlag(def: CardDefinition, flag: Parameters<typeof hasPlayFlag>[1]): boolean {
+export function defHasPlayFlag(def: CardDefinition, flag: Parameters<typeof hasPlayFlag>[1]): boolean {
   return 'effects' in def && hasPlayFlag(def, flag);
 }
 
@@ -297,7 +300,7 @@ function checkBannedCards(
  * Everything else (ordinary hazard events, environments, resources placed in
  * the hazard section, …) contributes 0.
  */
-function creatureEquivalent(
+export function creatureEquivalent(
   def: CardDefinition | undefined,
   alignment: DeckList['alignment'],
 ): number {
@@ -330,7 +333,7 @@ function creatureEquivalent(
 }
 
 /** Copies of a card a deck may hold in total (rule 1.04). */
-function copyLimit(def: CardDefinition): number {
+export function copyLimit(def: CardDefinition): number {
   if (isAvatarCharacter(def)) return 3;
   if ('unique' in def && def.unique) return 1;
   // A card may raise its own limit (Black Horse as-72: "You may include up to
@@ -342,7 +345,7 @@ function copyLimit(def: CardDefinition): number {
  * The wizard a `<wizard>-specific` card belongs to (rule 1.07), if any. Such a
  * card may only be included when that wizard is an avatar of the deck.
  */
-function specificAvatarName(def: CardDefinition): string | undefined {
+export function specificAvatarName(def: CardDefinition): string | undefined {
   if (!('keywords' in def)) return undefined;
   return (def.keywords ?? []).map(k => WIZARD_SPECIFIC_KEYWORD_NAMES[k]).find(n => n !== undefined);
 }
@@ -369,7 +372,7 @@ function isLegalResource(def: CardDefinition, alignment: DeckList['alignment']):
 }
 
 /** True if the alignment counts the card as a hazard. */
-function isLegalHazard(def: CardDefinition, alignment: DeckList['alignment']): boolean {
+export function isLegalHazard(def: CardDefinition, alignment: DeckList['alignment']): boolean {
   if (def.cardType.startsWith('hazard-')) return true;
   return alignment !== 'minion' && isCharacterCard(def) && (def.keywords?.includes('agent') ?? false);
 }
@@ -605,10 +608,10 @@ export function validateDeck(
         if (def.mind !== null) totalAgentMind += def.mind * qty;
       }
     }
-    if (totalAgentMind > 36) {
+    if (totalAgentMind > MAX_AGENT_MIND) {
       errors.push({
         section: 'general',
-        message: `total mind of agent cards is ${totalAgentMind} (max 36)`,
+        message: `total mind of agent cards is ${totalAgentMind} (max ${MAX_AGENT_MIND})`,
       });
     }
   }

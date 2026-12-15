@@ -319,9 +319,9 @@ have no votes yet. It fills up as games are played, since records now keep the d
 These are deck-building statistics from human decks only, not imitation data from AI play,
 so they are consistent with the AI training policy.
 
-#### 8.2 Deck builder
+#### 8.2 Deck builder (implemented, `sealed/build-deck.ts`)
 
-`buildSealedDeck(pool, mode, popularity) → DeckList`, pure and deterministic, in
+`buildSealedDeck(opened, alignment, popularity, cardPool)`, pure and deterministic, in
 `packages/shared/src/sealed/`. It uses **as many characters as possible** and otherwise
 builds a **minimum-size deck**, always taking the most popular legal card next:
 
@@ -337,17 +337,41 @@ builds a **minimum-size deck**, always taking the most popular legal card next:
 5. **Resources**: exactly the 25 most popular. The shortage exception (section 4) applies to
    resources and hazards alike.
 6. **Sites**: every certified site legal for the alignment, since sites are free.
-7. **Sideboard**: all remaining usable cards.
+7. **Sideboard**: all remaining usable certified cards.
+
+Cards with equal scores are ordered by their popularity over all alignments together,
+which decides much of a minion deck while there are few human minion decks. The characters
+picked for the starting company are marked as favourites.
 
 The result must pass the sealed profile of `validateDeck`; a failure is logged as an error
 and last week's deck stays in use. The "Auto-build" button in the editor uses the same
 function.
 
 Popularity ignores combinations: a card that needs another card missing from the pool can
-still be picked. Accepted for the first version. Quality is judged by win rate in
-`@meccg/sim`: the built deck against a random legal deck from the same pool.
+still be picked. Accepted for the first version. Quality is judged by win rate:
+`npm run sealed-decks -w @meccg/sim` plays the built deck against one built from the same
+pool with random preferences.
 
-#### 8.3 Schedule and storage
+Result on 2026-12-15, heuristic agent in both seats, 390 pools and two games each, draws
+and unfinished games not counted:
+
+| Mode | Popular wins | Random wins | Share |
+|------|--------------|-------------|-------|
+| The Wizards | 188 | 183 | 51 % |
+| The Wizards Mixed | 193 | 171 | 53 % |
+| The Lidless Eye | 206 | 141 | 59 % |
+| The Lidless Eye Mixed | 178 | 158 | 53 % |
+| All | 765 | 653 | 54 % |
+
+So popularity helps a little, and not measurably in The Wizards. Repeat this when there
+are more human decks to count.
+
+Two engine errors came up that are not fixed yet, each an offered action that the engine
+then refuses. Both reproduce with `--pools 1`: `--mode le-mixed --seed 6009`
+(`force-discard-card`, card not found) and `--mode tw-4tw --seed 6016`
+(`activate-granted-action`, a fetch that is canceled).
+
+#### 8.3 Schedule and storage (implemented, `sealed/ai-deck.ts`)
 
 - `~/.meccg/sealed-ai.json` holds the current week (its Friday date), mode, product seeds,
   pool and deck. Previous weeks are kept in the same file as history.
@@ -355,7 +379,8 @@ still be picked. Accepted for the first version. Quality is judged by win rate i
   if the current week has none, so downtime at midnight does not skip a week. Generation is
   idempotent per week.
 - Games already running keep the deck they started with.
-- Players see the week's mode, but not the AI's pool or deck. Past weeks' decks are public.
+- Players see the week's mode, but not the AI's pool or deck. Past weeks' decks need not be
+  secret, but the UI does not show them yet.
 - Player pools keep their own rolling 7-day clock and are not tied to Friday.
 
 ---
@@ -373,8 +398,8 @@ still be picked. Accepted for the first version. Quality is judged by win rate i
 | 6 | Play integration | **Done**: sealed-vs-sealed, expiry and legality checks in the lobby, opened cards checked by the game server, sealed badge, `format` and `sealedMode` in the game record; tests for each refusal. |
 | 6b | Sealed scoreboard | **Done**: rating file per format (`rating-sealed.json`), `format` filter in scoreboard aggregation + API, Constructed/Sealed tabs, `bin/ratings` handles both; tests that neither format moves the other's Elo. |
 | 6c | Card popularity | **Done**: human deck lists in the game record, `bin/card-popularity.ts` + `card-popularity.json`; tests for one-vote-per-player, exclusions, reprint merging, smoothing. |
-| 6d | AI weekly sealed deck | `buildSealedDeck`, Friday 00:00 UTC job with startup catch-up, sealed-vs-AI always uses it, editor "Auto-build"; tests over many seeds in every mode that the deck is legal; win-rate check in sim. |
-| 7 | Docs | `docs/player-guide.md` section on sealed play; changelog. |
+| 6d | AI weekly sealed deck | **Done**: `buildSealedDeck`, Friday 00:00 UTC job with startup catch-up, sealed-vs-AI always uses it, editor "Auto-build"; tests over 100 pools of every mode that the deck is legal; win-rate tool in sim. |
+| 7 | Docs | **Done**: sealed play in `docs/player-guide.md`, terms in `docs/glossary.md`. The changelog entry is written at release. |
 
 Phases 1–2 are pure shared code and can land independently; 3 depends on 1–2; 4 and 5
 can proceed in parallel after 3.

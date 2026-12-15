@@ -13,3 +13,5 @@ export { PRODUCTS, SEALED_MODES } from './products.js';
 export type { ProductDefinition, ProductId, ProductSlot, SealedModeDefinition, SealedModeId } from './products.js';
 export { computeCardPopularity, popularityKey, popularityScore } from './popularity.js';
 export type { CardPopularity, GroupPopularity, PopularityGroup } from './popularity.js';
+export { buildSealedDeck } from './build-deck.js';
+export type { SealedDeckCards } from './build-deck.js';

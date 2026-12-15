@@ -1081,10 +1081,28 @@ function renderSealedNotice(): void {
     text.textContent = `${formatTimeLeft(session.expiresAt, new Date())} left to play. ${unused} opened cards not in the deck, sites aside.`;
   }
   box.appendChild(text);
+  if (!session.expired) {
+    const autoBuild = document.createElement('button');
+    autoBuild.textContent = 'Auto-build';
+    autoBuild.title = 'Build a legal deck from your opened cards, using the cards that players choose most';
+    autoBuild.addEventListener('click', () => { void autoBuildDeck(); });
+    box.appendChild(autoBuild);
+  }
   const button = document.createElement('button');
   button.textContent = session.expired ? 'Open a new pool' : 'Show my packs';
   button.addEventListener('click', () => document.getElementById('nav-sealed')?.click());
   box.appendChild(button);
+}
+
+/** Replace the sealed deck with one that the server builds from the pool. */
+async function autoBuildDeck(): Promise<void> {
+  const deck = editingDeck;
+  if (!deck) return;
+  const isEmpty = [deck.pool, ...Object.values(deck.deck), deck.sideboard ?? []].every(entries => entries.length === 0);
+  if (!isEmpty && !await showConfirm('Replace your sealed deck with an automatically built one?')) return;
+  const r = await apiSend('/api/sealed/deck/auto-build', 'POST');
+  if (!r.ok) { await showAlert(r.error ?? 'Failed to build a deck'); return; }
+  await openDeckEditor(SEALED_EDITOR_ID);
 }
 
 /** Load the deck to edit. Null when it does not exist or cannot be edited yet. */
