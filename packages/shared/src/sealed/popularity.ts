@@ -65,6 +65,17 @@ function contentsOf(deck: DeckList): string {
   }));
 }
 
+/**
+ * True if the counted parts of a deck have the expected form. Stored decks are
+ * not checked when they are saved, and one bad deck must not spoil the statistics.
+ */
+function isWellFormed(deck: DeckList): boolean {
+  if (!(['hero', 'minion', 'fallen-wizard', 'balrog'] as readonly unknown[]).includes(deck?.alignment)) return false;
+  const sections: readonly unknown[] = [deck.pool, deck.deck?.characters, deck.deck?.resources, deck.deck?.hazards];
+  return sections.every(section => Array.isArray(section) && section.every((entry: Partial<DeckListEntry> | null) =>
+    typeof entry?.qty === 'number' && (entry.card === null || typeof entry.card === 'string')));
+}
+
 /** True for a deck that shows what its builder wanted: not sealed, and not just begun. */
 function isFreeChoice(deck: DeckList): boolean {
   if (deck.sealed || deck.gameLength === 'sealed') return false;
@@ -78,8 +89,8 @@ function isFreeChoice(deck: DeckList): boolean {
  * share of their different decks that hold the card. The score of a card is the
  * average over the players, smoothed towards the average of its type.
  *
- * @param decksByPlayer - The decks of each human player. Sealed decks, unfinished
- *   decks, repeated decks and unmodified catalog decks among them are skipped.
+ * @param decksByPlayer - The decks of each human player. Malformed, sealed and
+ *   unfinished decks, repeated decks and unmodified catalog decks among them are skipped.
  * @param catalog - The catalog decks.
  */
 export function computeCardPopularity(
@@ -88,13 +99,13 @@ export function computeCardPopularity(
   cardPool: Readonly<Record<string, CardDefinition>>,
   now = new Date(),
 ): CardPopularity {
-  const catalogContents = new Set(catalog.map(contentsOf));
+  const catalogContents = new Set(catalog.filter(isWellFormed).map(contentsOf));
   const votes = Object.fromEntries(GROUPS.map(g => [g, new Map<string, number>()])) as Record<PopularityGroup, Map<string, number>>;
   const players = Object.fromEntries(GROUPS.map(g => [g, 0])) as Record<PopularityGroup, number>;
   let decks = 0;
 
   for (const all of decksByPlayer) {
-    const own = new Map(all.filter(isFreeChoice).map(deck => [contentsOf(deck), deck] as const));
+    const own = new Map(all.filter(deck => isWellFormed(deck) && isFreeChoice(deck)).map(deck => [contentsOf(deck), deck] as const));
     for (const contents of catalogContents) own.delete(contents);
     decks += own.size;
 

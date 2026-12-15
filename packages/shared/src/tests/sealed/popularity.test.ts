@@ -52,6 +52,16 @@ describe('which decks count', () => {
     expect(Object.keys(result.groups.hero.cards)).toEqual([popularityKey(pool[ORCRIST])]);
   });
 
+  test.each([
+    ['an unknown alignment', { alignment: 'wizard' }],
+    ['no starting pool', { pool: undefined }],
+    ['no play deck', { deck: undefined }],
+    ['an empty entry', { pool: [null] }],
+  ])('a deck with %s is skipped', (_, change) => {
+    const broken = { ...deck([ORCRIST]), ...change } as unknown as DeckList;
+    expect(compute([[broken, deck([CRAM])]], [broken]).decks).toBe(1);
+  });
+
   test('a changed catalog deck does', () => {
     expect(compute([[deck([CRAM, ORCRIST])]], [deck([CRAM])]).decks).toBe(1);
   });
