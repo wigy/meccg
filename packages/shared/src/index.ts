@@ -48,3 +48,4 @@ export type { GameConfig, PlayerConfig, QuickStartGameConfig, QuickStartPlayerCo
 export { validateDeck } from './deck-validation.js';
 export type { DeckValidationError, DeckSection } from './deck-validation.js';
 export * from './tutorial/index.js';
+export * from './sealed/index.js';

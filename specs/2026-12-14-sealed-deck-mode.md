@@ -67,36 +67,18 @@ the mode table only.
 
 ## Design
 
-### 1. Product & rarity model (`@meccg/shared`, new `src/sealed/`)
+### 1. Product & rarity model (`@meccg/shared`, `src/sealed/`)
 
-`data/sealed/products.json` (shipped in shared) describes every product:
+Implemented. `products.ts` holds the typed `PRODUCTS` and `SEALED_MODES` tables. A product
+is an optional choice of fixed packs plus slots of "N cards from print sheet X".
 
-```typescript
-interface ProductDefinition {
-  id: 'tw-starter' | 'tw-booster' | 'td-booster' | 'dm-booster' | 'as-booster'
-    | 'le-starter' | 'le-booster';
-  name: string;              // "Middle-earth: The Wizards Starter Deck"
-  set: 'TW' | 'TD' | 'DM' | 'AS' | 'LE';
-  image?: string;            // pack art for the opening screen
-  slots: ProductSlot[];      // randomized cards
-  fixedPacks?: FixedPackId[]; // starters: one is picked uniformly and added whole
-}
-
-interface ProductSlot {
-  count: number;             // cards drawn for this slot
-  sheet: SheetId;            // which weighted sheet to draw from
-  distinct?: boolean;        // no duplicates within the slot
-}
-```
-
-A **sheet** is a weighted card list generated at build time from our cards'
-`rarity` codes (script `tools/build-sealed-sheets.ts` → `data/sealed/sheets.json`), e.g.
-`tw-starter-common` (CA×1, CA2×2), `tw-booster-common` (CA×1, CA2×2, CB×1, CB2×2),
-`tw-uncommon`, `tw-rare`, `le-starter-common` (`CS1`×1, `CS2`×2), `le-booster-common`
-(every code containing `CB`, ×1), etc. `CA` is TW's general common sheet and `CB` its
-**booster-only** one; all TW region cards are `CB`, so they appear only in boosters. Sheet
-entries are our `CardDefinitionId`s. Promos (`P`) are excluded. The script fails on a
-rarity code it does not know.
+**Print sheets** (`print-sheets.ts`) are derived from the cards' `rarity` at runtime, so
+nothing generated has to be kept in sync. Cards were printed on sheets of 121 places, and
+the codes add up to exactly that for every sheet (Against the Shadow uncommons give 120).
+A slot draws *places* without replacement, so a card appears in it at most as often as it
+was printed on the sheet. `CA` is TW's general common sheet and `CB` its **booster-only**
+one; all TW region cards are `CB`, so they appear only in boosters. Promos (`P`) are on no
+sheet.
 
 **Product compositions** (from the fan-maintained card lists on metw.net; no ICE
 document found):
@@ -116,7 +98,7 @@ drawn from the combined `CA` + `CB` sheet, and all 37 LE starter commons come fr
 starter common sheet (the list describes them as "an equivalent of 3 boosters, and 7
 extra commons").
 
-**Fixed packs** are explicit card lists, not a weighted sheet: `data/sealed/fixed-packs.json`
+**Fixed packs** are explicit card lists, not a weighted sheet: `fixed-packs.ts`
 holds the five TW and five LE packs of 24 cards, transcribed from
 <https://meccg.es/meta/cards/list/Fixed%20Sets.pdf>. Every pack has 2 avatars,
 5 characters and 2 factions with their sites; TW packs have 5 haven cards (2 × Rivendell,
@@ -125,24 +107,14 @@ a playable base. The `F#` rarity code is the number of packs a card appears in, 
 transcription is checked by a test: each card's pack count equals its `F#` (the four TW
 havens are coded `CB` and are the exception).
 
-`ModeDefinition` (`data/sealed/modes.json`):
-
-```typescript
-interface ModeDefinition {
-  id: string;                    // 'tw-4tw'
-  name: string;
-  alignment: 'hero' | 'minion';
-  products: ProductDefinition['id'][];   // in opening order, starter first
-}
-```
-
 ### 2. Pack generation (`src/sealed/open-product.ts`, pure)
 
-`openProduct(product, sheets, rng) → CardDefinitionId[]`. Pure and seeded: the server
-draws a seed per product when the session is created and stores it, so a pool is
-reproducible and auditable (bug reports can regenerate it). Contents are generated
-**server-side at open time** from the stored seed and never sent before the click, so
-the browser cannot peek at unopened packs.
+`openProduct(productId, seed) → CardDefinitionId[]`, implemented. Pure and seeded: the
+server draws a **random 32-bit** seed per product (never a counter, whose first draws are
+uneven) when the session is created and stores it, so a pool is reproducible and auditable
+(bug reports can regenerate it). Contents are generated **server-side at open time** from
+the stored seed and never sent before the click, so the browser cannot peek at unopened
+packs.
 
 ### 3. Sealed session storage (lobby-server)
 
@@ -369,7 +341,7 @@ still be picked. Accepted for the first version. Quality is judged by win rate i
 | # | Phase | Deliverable |
 |---|-------|-------------|
 | 0 | Research | Compositions and rarity codes: **done**, see section 1. All cards exist in our data and carry their rarity. |
-| 1 | Shared model | `products.json`, `fixed-packs.json`, `modes.json`, sheet builder script + `sheets.json`, `openProduct` with seeded RNG; unit tests: deterministic output, slot counts, rarity distribution over many seeds, fixed packs match `F#` codes. |
+| 1 | Shared model | **Done**: products, modes, print sheets, fixed packs, `openProduct`; tests for sheet sizes, fixed packs vs. `F#` codes, contents, determinism and distribution. |
 | 2 | Sealed validation | Sealed profile in `validateDeck`; tests for pool overflow, free sites, 25/25/10 minimums, shortage exception, wrong-alignment cards. |
 | 3 | Lobby storage + API | `sealed.json`, endpoints, wipe semantics, guards on `/api/my-decks`; tests incl. "new session wipes old deck and clears currentDeck", "no new session within 7 days once a pack is opened", "mode can be changed before the first pack is opened", "expired session is read-only and unplayable" and "unopened contents never returned". |
 | 4 | Opening screen | Mode picker with time left, wipe confirmation, pack opening UI with animation + "open all". |
