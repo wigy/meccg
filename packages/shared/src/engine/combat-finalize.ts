@@ -38,7 +38,7 @@ import { matchesCondition, matchesContext } from '../effects/condition-matcher.j
 import { logDetail } from './legal-actions/log.js';
 import { resolveInstanceId } from '../types/state.js';
 import { enqueueDiscardSubstituteOffer } from './discard-substitute.js';
-import { removeCharacterFromPlay, applyBearerWoundedDiscards, attackSourceCreatureInstanceId, makeCombatState, resolveAttackerChoosesDefenders, cardName, cleanupEmptyCompanies, clonePlayers, companyById, companySubphaseScope, defById, findById, getCardEffects, getOnEventEffects, isSelfDiscardMove, matchesDefinition, raceForCardTextFilter, playerHasKillMpExemption, removeById, sweepDepartureEvents, toCardInstance, updateCharacter, updatePlayer, findCardEffect } from './reducer-utils.js';
+import { fireCharacterGainsItemChecks, removeCharacterFromPlay, applyBearerWoundedDiscards, attackSourceCreatureInstanceId, makeCombatState, resolveAttackerChoosesDefenders, cardName, cleanupEmptyCompanies, clonePlayers, companyById, companySubphaseScope, defById, findById, getCardEffects, getOnEventEffects, isSelfDiscardMove, matchesDefinition, raceForCardTextFilter, playerHasKillMpExemption, removeById, sweepDepartureEvents, toCardInstance, updateCharacter, updatePlayer, findCardEffect } from './reducer-utils.js';
 import { normalAttackOverride } from './normal-attack-override.js';
 import { creatureKillMpMatchesAlignment } from './trophy-dispersal.js';
 import { resolveAttackProwess, resolveAttackStrikes, resolveAttackBody, normalizeCreatureRace, resolveDef, enemyRaceContext } from './effects/index.js';
@@ -1484,6 +1484,21 @@ export function finalizeCombat(state: GameState, effects: GameEffect[] = []): Re
       logDetail(`Lucky Search: scout not wounded — keeps found item ${String(foundItemInstanceId)}`);
     } else {
       logDetail(`Lucky Search: no item found in deck`);
+    }
+
+    // "Each time a character in his company gains an item" (Lure of
+    // Expedience tw-57 / le-122): the scout gained the found item when the
+    // card resolved, so any `character-gains-item` hazard in the scout's
+    // company triggers — even if the item is later discarded because the
+    // scout was wounded. Fired here, after the strike, so the checks do not
+    // interleave with combat.
+    if (foundItemInstanceId) {
+      const companyIdx = stateAfterCombat.players[defIdx].companies.findIndex(c => c.id === combat.companyId);
+      if (companyIdx >= 0) {
+        stateAfterCombat = fireCharacterGainsItemChecks(stateAfterCombat, defIdx, companyIdx);
+      } else {
+        logDetail(`Lucky Search: scout's company ${String(combat.companyId)} no longer in play — no character-gains-item triggers`);
+      }
     }
 
     // Revealed cards still in the deck (the found item already left it).

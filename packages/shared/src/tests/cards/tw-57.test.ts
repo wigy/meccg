@@ -48,6 +48,7 @@ import {
   charIdAt, makeMHState, placeOnGuard, resolveChain,
   RESOURCE_PLAYER, HAZARD_PLAYER,
   DAGGER_OF_WESTERNESSE,
+  makeSitePhase, runCardTriggeredAttackCombat,
 } from '../test-helpers.js';
 import type {
   ActivateGrantedAction,
@@ -55,10 +56,12 @@ import type {
   PlayHazardAction,
   RevealOnGuardAction,
 } from '../../index.js';
+import { reduce } from '../../index.js';
 import { computeLegalActions } from '../../engine/legal-actions/index.js';
 import { recomputeDerived } from '../../engine/recompute-derived.js';
 
 const LURE_OF_EXPEDIENCE = 'tw-57' as CardDefinitionId;
+const LUCKY_SEARCH = 'tw-269' as CardDefinitionId;
 
 // Minion fixtures for race-filter tests.
 const GORBAG = 'le-11' as CardDefinitionId;           // minion-character, orc
@@ -223,6 +226,55 @@ describe('Lure of Expedience (tw-57)', () => {
     if (pending[0].kind.type === 'corruption-check') {
       // The corruption check targets the bearer (Aragorn), not the item gainer (Legolas)
       expect(pending[0].kind.characterId).toBe(charIdAt(withHazard, RESOURCE_PLAYER));
+      expect(pending[0].kind.reason).toContain('Lure of Expedience');
+    }
+  });
+
+  // Regression (game mxk3huve-rlq9wy): Thorin II took Emerald of the Mariner
+  // via Lucky Search while Óin bore Lure of Expedience in the same company,
+  // and Óin made no corruption check. An item taken by a Lucky Search scout
+  // is "gained" just like a played item.
+  test('enqueues a corruption check for bearer when a company member gains an item via Lucky Search', () => {
+    const base = {
+      ...buildTestState({
+        phase: Phase.Site,
+        activePlayer: PLAYER_1,
+        players: [
+          {
+            id: PLAYER_1,
+            companies: [{ site: MORIA, characters: [ARAGORN, GIMLI] }],
+            hand: [LUCKY_SEARCH],
+            siteDeck: [MINAS_TIRITH],
+            playDeck: [DAGGER_OF_WESTERNESSE],
+          },
+          { id: PLAYER_2, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand: [], siteDeck: [RIVENDELL] },
+        ],
+      }),
+      phaseState: makeSitePhase(),
+    };
+    const state = attachHazardToChar(base, RESOURCE_PLAYER, GIMLI, LURE_OF_EXPEDIENCE);
+    const luckySearchId = handCardId(state, RESOURCE_PLAYER);
+    const gimliId = findCharInstanceId(state, RESOURCE_PLAYER, GIMLI);
+    const aragornId = findCharInstanceId(state, RESOURCE_PLAYER, ARAGORN);
+
+    const playAction = viableActions(state, PLAYER_1, 'play-short-event').find(
+      ea => (ea.action as { cardInstanceId: unknown }).cardInstanceId === luckySearchId
+        && (ea.action as { targetScoutInstanceId?: unknown }).targetScoutInstanceId === aragornId,
+    )!;
+    expect(playAction).toBeDefined();
+    let s = reduce(state, playAction.action).state;
+    expect(s.combat).not.toBeNull();
+    s = runCardTriggeredAttackCombat(s, [{ characterDefId: ARAGORN, roll: 12 }]);
+    expect(s.combat).toBeNull();
+    expect(s.players[RESOURCE_PLAYER].characters[aragornId].items.map(i => i.definitionId))
+      .toContain(DAGGER_OF_WESTERNESSE);
+
+    const pending = s.pendingResolutions.filter(
+      r => r.actor === PLAYER_1 && r.kind.type === 'corruption-check',
+    );
+    expect(pending).toHaveLength(1);
+    if (pending[0].kind.type === 'corruption-check') {
+      expect(pending[0].kind.characterId).toBe(gimliId);
       expect(pending[0].kind.reason).toContain('Lure of Expedience');
     }
   });
