@@ -118,7 +118,7 @@ packs.
 
 ### 3. Sealed session storage (lobby-server)
 
-One file per player: `~/.meccg/players/<name>/sealed.json`
+Implemented in `sealed/store.ts`. One file per player: `~/.meccg/players/<name>/sealed.json`
 
 ```typescript
 interface SealedSession {
@@ -126,8 +126,6 @@ interface SealedSession {
   createdAt: string;
   expiresAt: string;             // createdAt + 7 days (SEALED_SESSION_DAYS)
   products: { productId: string; seed: number; opened: string[] | null }[];
-  /** Union of opened cards with quantities — the build pool. */
-  pool: { card: CardDefinitionId; qty: number }[];
 }
 ```
 
@@ -159,14 +157,21 @@ Endpoints (`http/routes.ts`):
 
 | Method | Path                        | Purpose                                         |
 |--------|-----------------------------|-------------------------------------------------|
-| GET    | `/api/sealed/modes`         | mode + product list for the picker              |
 | GET    | `/api/sealed`               | current session (opened contents only) or 404   |
 | POST   | `/api/sealed`               | `{ modeId }` → start session (wipes expired pool + deck); 409 with `expiresAt` if an active one has an opened pack |
 | POST   | `/api/sealed/open/:index`   | open one product, return its cards; 409 if expired |
-| PUT    | `/api/sealed/deck`          | save the sealed deck (validated against pool); 409 if expired |
+| PUT    | `/api/sealed/deck`          | save the sealed deck; 409 if expired or a product is unopened, 400 if it holds unopened cards |
 
-Normal `/api/my-decks` POST/DELETE must refuse the `-sealed` id and any deck carrying a
-`sealed` marker, so the pool constraint cannot be bypassed by the regular editor. Copying
+Every successful answer is the whole session as `SealedSessionView` (opened contents and the
+saved deck, never seeds). The mode picker needs no endpoint: `SEALED_MODES` is in shared.
+
+Saving accepts an **unfinished** deck, since the editor saves after every change, and
+refuses only cards that were not opened. The server sets the id, name, alignment and game
+length itself. Whether the deck is legal to play is checked when a game starts.
+
+Normal `/api/my-decks` POST/DELETE refuse the `-sealed` id in every spelling that maps to
+the same file, so the pool constraint cannot be bypassed by the regular editor. Any other
+deck saved there loses its `sealed` marker and game length. Copying
 the sealed deck to a normal deck is allowed (drops the marker), as is downloading it as a
 file, both during the session and after it expires. The copy is an ordinary deck: it must
 meet the constructed rules and cannot be used in sealed games.
@@ -347,10 +352,10 @@ still be picked. Accepted for the first version. Quality is judged by win rate i
 | 0 | Research | Compositions and rarity codes: **done**, see section 1. All cards exist in our data and carry their rarity. |
 | 1 | Shared model | **Done**: products, modes, print sheets, fixed packs, `openProduct`; tests for sheet sizes, fixed packs vs. `F#` codes, contents, determinism and distribution. |
 | 2 | Sealed validation | **Done**: sealed profile in `validateDeck`, `sealed` game length (18 MP); tests for pool overflow, free sites, minimums, shortage exception and real pools of every mode. |
-| 3 | Lobby storage + API | `sealed.json`, endpoints, wipe semantics, guards on `/api/my-decks`; tests incl. "new session wipes old deck and clears currentDeck", "no new session within 7 days once a pack is opened", "mode can be changed before the first pack is opened", "expired session is read-only and unplayable" and "unopened contents never returned". |
+| 3 | Lobby storage + API | **Done**: `sealed.json`, endpoints, 7-day lifetime, guards on `/api/my-decks`; tests for the lifetime, secrecy of unopened products, and protection of the sealed deck. |
 | 4 | Opening screen | Mode picker with time left, wipe confirmation, pack opening UI with animation + "open all". |
 | 5 | Deck editor sealed mode | Pool-restricted browser, owned counts, sealed save path. |
-| 6 | Play integration | Sealed-vs-sealed enforcement in lobby and game server, sealed badge, game-record format tag. |
+| 6 | Play integration | Sealed-vs-sealed enforcement in lobby and game server, opened cards passed from lobby to game server for the legality check, expiry check at game start, sealed badge, game-record format tag. |
 | 6b | Sealed scoreboard | Per-format rating store, `format` filter in scoreboard aggregation + API, Constructed/Sealed tab; tests that sealed games never touch constructed Elo. |
 | 6c | Card popularity | Human deck lists in the game record, statistics script + `card-popularity.json`; tests for one-vote-per-player, exclusions, reprint merging, smoothing. |
 | 6d | AI weekly sealed deck | `buildSealedDeck`, Friday 00:00 UTC job with startup catch-up, sealed-vs-AI always uses it, editor "Auto-build"; tests over many seeds in every mode that the deck is legal; win-rate check in sim. |

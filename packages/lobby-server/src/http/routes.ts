@@ -12,6 +12,10 @@
  * - GET /api/my-decks — list decks in the player's collection + current selection
  * - POST /api/my-decks — add a deck to the player's collection
  * - PUT /api/my-decks/current — set the player's current deck
+ * - GET /api/sealed — the player's sealed session with the products opened so far
+ * - POST /api/sealed — start a sealed session in a mode (replaces an unopened or expired one)
+ * - POST /api/sealed/open/:index — open one product of the session
+ * - PUT /api/sealed/deck — save the deck built from the opened cards
  * - GET /api/mail/inbox — list inbox messages with unread count
  * - GET /api/mail/requests — the player's open requests with AI-queue positions
  * - GET /api/mail/inbox/:id — read a message (marks as read)
@@ -72,7 +76,8 @@ import { gameLogDir, loadReplayIndex, loadReplayFrame } from '../games/replay.js
 import { sendMail, isRecipientList, writeSentCopy, listInbox, listSent, listOpenRequests, peekMessage, readMessage, reviewFinalizeDisposition, deleteMessage, updateMessageStatus, countUnread, countUnreadAnnouncements, listUnhandledRequests } from '../mail/store.js';
 import type { MailSender, MailStatus, MailTopic } from '@meccg/shared';
 import { lobbyLog } from '../lobby-log.js';
-import { findPlayer, findPlayerByEmail, createPlayer, isValidPlayerName, listPlayerDecks, listCatalogDecks, findDeckById, savePlayerDeck, deletePlayerDeck, getCurrentDeck, setCurrentDeck, getDisplayName, setDisplayName, touchLastMailView, getCredits, setPasswordHash, readCreditHistory, updateCredits, listPlayers, getPlayerProfile, pendingTopUp, DEFAULT_CREDITS } from '../players/store.js';
+import { findPlayer, findPlayerByEmail, createPlayer, isValidPlayerName, listPlayerDecks, listCatalogDecks, findDeckById, savePlayerDeck, deletePlayerDeck, getCurrentDeck, setCurrentDeck, isSealedDeckId, getDisplayName, setDisplayName, touchLastMailView, getCredits, setPasswordHash, readCreditHistory, updateCredits, listPlayers, getPlayerProfile, pendingTopUp, DEFAULT_CREDITS } from '../players/store.js';
+import { getSealedSession, openSealedProduct, saveSealedDeck, startSealedSession, type SealedResult } from '../sealed/store.js';
 import { hashPassword, verifyPassword } from '../auth/password.js';
 import { signLobbyToken, signPasswordResetToken, verifyPasswordResetToken, passwordFingerprint } from '../auth/jwt.js';
 import { isEmailEnabled, sendEmail } from '../email/smtp.js';
@@ -144,6 +149,12 @@ async function readJson<T>(req: http.IncomingMessage): Promise<T> {
 function sendJson(res: http.ServerResponse, status: number, body: unknown): void {
   res.writeHead(status, { 'Content-Type': 'application/json' });
   res.end(JSON.stringify(body));
+}
+
+/** Answer with a sealed session, or with the reason the request was refused. */
+function sendSealedResult(res: http.ServerResponse, result: SealedResult): void {
+  if (result.ok) sendJson(res, 200, result.session);
+  else sendJson(res, result.status, { error: result.error, expiresAt: result.expiresAt });
 }
 
 /** The session info the browser gets on login, password reset and GET /api/me. */
@@ -697,9 +708,28 @@ const API_ROUTES: Partial<Record<string, ExactRoute>> = {
       sendJson(res, 400, { error: 'Deck must have id and name' });
       return;
     }
-    savePlayerDeck(playerName, deck as { id: string; [key: string]: unknown });
+    if (isSealedDeckId(playerName, deck.id)) {
+      sendJson(res, 409, { error: 'The sealed deck can only be changed in the sealed deck editor' });
+      return;
+    }
+    // A copy or re-import of a sealed deck is an ordinary deck.
+    const { sealed: _sealed, gameLength, ...rest } = deck;
+    const ordinary = { ...rest, ...(gameLength !== undefined && gameLength !== 'sealed' ? { gameLength } : {}) };
+    savePlayerDeck(playerName, ordinary as { id: string });
     sendJson(res, 201, { ok: true });
     lobbyLog.log('deck-saved', { player: playerName, deck: deck.id });
+  } },
+  'GET /api/sealed': { guard: 'session', context: 'sealed', error: 'Failed to load sealed session', handle: ({ res }, playerName) => {
+    sendSealedResult(res, getSealedSession(playerName));
+  } },
+  'POST /api/sealed': { guard: 'session', context: 'sealed-start', error: 'Failed to start sealed session', handle: async ({ req, res }, playerName) => {
+    const { modeId } = await readJson<{ modeId?: unknown }>(req);
+    const result = startSealedSession(playerName, modeId);
+    sendSealedResult(res, result);
+    if (result.ok) lobbyLog.log('sealed-started', { player: playerName, mode: result.session.modeId });
+  } },
+  'PUT /api/sealed/deck': { guard: 'session', context: 'sealed-deck', error: 'Failed to save sealed deck', handle: async ({ req, res }, playerName) => {
+    sendSealedResult(res, saveSealedDeck(playerName, await readJson<unknown>(req)));
   } },
   'GET /api/saves/check': { guard: 'session', context: 'save-check', error: 'Failed to check save', handle: ({ res, url }, playerName) => {
     const opponent = url.searchParams.get('opponent');
@@ -918,6 +948,7 @@ const API_PATTERN_ROUTES: readonly PatternRoute[] = [
   { method: 'DELETE', re: /^\/api\/my-decks\/(?!current$)(.*)$/, guard: 'session', context: 'delete-deck', error: 'Failed to delete deck', handle: ({ res, params }, playerName) => {
     const deckId = decodeURIComponent(params[0]);
     if (!deckId) { sendJson(res, 400, { error: 'Deck ID required' }); return; }
+    if (isSealedDeckId(playerName, deckId)) { sendJson(res, 409, { error: 'The sealed deck is replaced by starting a new sealed session' }); return; }
     const deleted = deletePlayerDeck(playerName, deckId);
     if (deleted) {
       lobbyLog.log('deck-deleted', { player: playerName, deck: deckId });
@@ -925,6 +956,9 @@ const API_PATTERN_ROUTES: readonly PatternRoute[] = [
     } else {
       sendJson(res, 404, { error: 'Deck not found' });
     }
+  } },
+  { method: 'POST', re: /^\/api\/sealed\/open\/(\d{1,3})$/, guard: 'session', context: 'sealed-open', error: 'Failed to open product', handle: ({ res, params }, playerName) => {
+    sendSealedResult(res, openSealedProduct(playerName, Number(params[0])));
   } },
   { method: 'GET', re: /^\/api\/mail\/inbox\/([a-f0-9]+)$/, guard: 'session', context: 'mail-read', error: 'Failed to read message', handle: ({ res, params }, playerName) => {
     const msg = readMessage(playerName, params[0]);

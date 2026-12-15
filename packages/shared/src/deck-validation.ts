@@ -55,6 +55,12 @@ export interface DeckValidationError {
    * Absent for structural/count errors that don't point to a single card.
    */
   readonly card?: CardDefinitionId;
+  /**
+   * Set to `not-opened` when a sealed deck holds more copies of `card` than the
+   * player opened. Unlike the other errors, which any unfinished deck has, this
+   * one can never be part of a deck under construction.
+   */
+  readonly code?: 'not-opened';
 }
 
 /** Faction races permitted in a Balrog deck (rule 1.22). */
@@ -553,6 +559,7 @@ export function validateDeck(
         section: sectionKey,
         message: `sealed deck: "${def?.name ?? card}" has ${copiesPerCard.get(card)} copies but only ${limit} opened`,
         card,
+        code: 'not-opened',
       });
     }
   }

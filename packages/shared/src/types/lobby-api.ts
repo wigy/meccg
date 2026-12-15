@@ -7,6 +7,9 @@
  */
 
 import type { GameAction } from './actions.js';
+import type { DeckList } from './cards-deck.js';
+import type { CardDefinitionId } from './common.js';
+import type { ProductId, SealedModeId } from '../sealed/products.js';
 
 // ---- Mail ----
 
@@ -293,4 +296,28 @@ export interface ReplayIndex {
   readonly gameId: string;
   readonly seats: readonly ReplaySeat[];
   readonly frames: readonly ReplayFrameMeta[];
+}
+
+// ---- Sealed play ----
+
+/** One product of a sealed session, as its owner sees it. */
+export interface SealedProductView {
+  readonly productId: ProductId;
+  /** The contents in reveal order, or null while the product is unopened. */
+  readonly cards: readonly CardDefinitionId[] | null;
+}
+
+/** The player's sealed session (GET /api/sealed). */
+export interface SealedSessionView {
+  readonly modeId: SealedModeId;
+  /** ISO 8601 timestamp of when the session was started. */
+  readonly createdAt: string;
+  /** ISO 8601 timestamp of when the pool and its deck stop being playable. */
+  readonly expiresAt: string;
+  /** Whether `expiresAt` has passed by the server's clock. */
+  readonly expired: boolean;
+  /** Products in opening order. */
+  readonly products: readonly SealedProductView[];
+  /** The deck built from the pool, or null if none has been saved. */
+  readonly deck: DeckList | null;
 }

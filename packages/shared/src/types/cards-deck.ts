@@ -10,6 +10,7 @@
  */
 
 import type { CardDefinitionId } from './common.js';
+import type { SealedModeId } from '../sealed/products.js';
 
 // ---- Deck ----
 
@@ -116,6 +117,14 @@ export interface DeckList {
    * reviewed before it can be used for training or rated play.
    */
   readonly approved?: boolean;
+  /**
+   * Marks the player's sealed deck and names the sealed session it was built in.
+   * Set by the lobby only; a copy of the deck is an ordinary deck without it.
+   */
+  readonly sealed?: {
+    readonly modeId: SealedModeId;
+    readonly createdAt: string;
+  };
   /** Starting company -- characters and minor items available for the pre-game draft. */
   readonly pool: readonly DeckListEntry[];
   /** The main deck split into characters, hazards, and resources. */
