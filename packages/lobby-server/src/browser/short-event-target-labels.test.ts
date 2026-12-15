@@ -17,7 +17,7 @@ import { describe, test, expect } from 'vitest';
 import type {
   CardDefinition, CardDefinitionId, CardInstanceId, GameAction, PlayHazardAction, PlayerView,
 } from '@meccg/shared';
-import { buildShortEventTargetChoices, hazardPlayLabel } from './render-hand.js';
+import { buildShortEventTargetChoices, hasCompanyModeAlongsideScouts, hazardPlayLabel } from './render-hand.js';
 import { isPlainCharTargetShortEvent } from './short-event-targets.js';
 
 const GIFTS = 'p1-40' as CardInstanceId;
@@ -115,6 +115,35 @@ describe('character-targeted short-event labels', () => {
       [giftsOn(CAPTAIN_A), giftsOn(CAPTAIN_B)], lookup, cardPool, sameSiteView,
     ).map(c => c.label);
     expect(labels).toEqual(['Play on Orc Captain @ Minas Morgul #1', 'Play on Orc Captain @ Minas Morgul #2']);
+  });
+});
+
+describe('Anduin River (tw-191) mode menu', () => {
+  // Bug report a0e00c43ed004037: Anduin River offers a ranger-tap mode (one
+  // action per ranger) and a no-tap mode that lowers the hazard limit (one
+  // action per company). The hand card used the click-a-character flow, so
+  // only the tap mode was reachable and the hazard limit was never lowered.
+  const ANDUIN = 'p1-26' as CardInstanceId;
+  const tapMode = (ranger: CardInstanceId): GameAction => ({
+    type: 'play-short-event', player: 'p1', cardInstanceId: ANDUIN, targetScoutInstanceId: ranger,
+  }) as GameAction;
+  const companyMode = (companyId: string): GameAction => ({
+    type: 'play-short-event', player: 'p1', cardInstanceId: ANDUIN, targetCompanyId: companyId,
+  }) as GameAction;
+
+  test('both modes route to the mode menu', () => {
+    expect(hasCompanyModeAlongsideScouts([tapMode(CAPTAIN_A), companyMode('c1')])).toBe(true);
+    // A plain scout-tapping card (Stealth) keeps the character-click flow.
+    expect(hasCompanyModeAlongsideScouts([tapMode(CAPTAIN_A), tapMode(CAPTAIN_B)])).toBe(false);
+  });
+
+  test('menu labels distinguish the tap mode from the company mode', () => {
+    const labels = buildShortEventTargetChoices(
+      [tapMode(CAPTAIN_A), companyMode('c1'), companyMode('c2')], lookup, cardPool, view,
+    ).map(c => c.label);
+    expect(labels[0]).toBe('Tap Orc Captain');
+    expect(labels[1]).toMatch(/^Play on .*company at Minas Morgul$/);
+    expect(labels[2]).toMatch(/^Play on .*company at Dol Guldur$/);
   });
 });
 

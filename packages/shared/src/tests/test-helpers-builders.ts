@@ -3308,6 +3308,71 @@ export function buildHeldCreatureOrderEffectsState(opts: {
 }
 
 /**
+ * M/H play-hazards state: PLAYER_1's Aragorn moves Rivendell → Moria and
+ * PLAYER_2 (hazard) holds `hand`.
+ */
+export function buildMovingHazardPlayState(hand: CardDefinitionId[]): GameState {
+  const base = buildTestState({
+    phase: Phase.MovementHazard,
+    activePlayer: PLAYER_1,
+    recompute: true,
+    players: [
+      { id: PLAYER_1, companies: [{ site: RIVENDELL, characters: [ARAGORN], destinationSite: MORIA }], hand: [], siteDeck: [] },
+      { id: PLAYER_2, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand, siteDeck: [MINAS_TIRITH] },
+    ],
+  });
+  return { ...base, phaseState: makeMHState() };
+}
+
+/**
+ * Come at Need (as-25) fixture: PLAYER_2 (hazard) has `hostDefId` in play with
+ * `allyDefId` held off to the side with it (no MP). `phase` selects the
+ * scenario:
+ * - `'order-effects'` (default): PLAYER_1 is active, its company
+ *   (`characters`, alignment `moverAlignment`) at Rivendell moving to
+ *   `destination`, at the M/H order-effects step — passing the step starts
+ *   any held-ally attack;
+ * - `'organization'`: PLAYER_2 is active in its organization phase.
+ */
+export function buildHeldAllyState(opts: {
+  hostDefId: CardDefinitionId;
+  allyDefId: CardDefinitionId;
+  characters?: readonly CardDefinitionId[];
+  destination?: CardDefinitionId;
+  moverAlignment?: Alignment;
+  phase?: 'order-effects' | 'organization';
+}): { state: GameState; hostId: CardInstanceId; allyId: CardInstanceId } {
+  const hostId = `${PLAYER_2 as string}-9001` as CardInstanceId;
+  const allyId = `${PLAYER_2 as string}-9002` as CardInstanceId;
+  const organization = opts.phase === 'organization';
+  const base = buildTestState({
+    phase: organization ? Phase.Organization : Phase.MovementHazard,
+    activePlayer: organization ? PLAYER_2 : PLAYER_1,
+    recompute: true,
+    players: [
+      {
+        id: PLAYER_1, alignment: opts.moverAlignment ?? Alignment.Wizard,
+        companies: [{ site: RIVENDELL, characters: [...(opts.characters ?? [ARAGORN])], destinationSite: opts.destination ?? MORIA }],
+        hand: [], siteDeck: [],
+      },
+      {
+        id: PLAYER_2,
+        companies: [{ site: LORIEN, characters: [LEGOLAS] }],
+        hand: [], siteDeck: [MINAS_TIRITH],
+        cardsInPlay: [
+          { instanceId: hostId, definitionId: opts.hostDefId, status: CardStatus.Untapped, setAside: [allyId] },
+          { instanceId: allyId, definitionId: opts.allyDefId, status: CardStatus.Untapped, setAsideHost: hostId, setAsideNoMp: true },
+        ],
+      },
+    ],
+  });
+  const state: GameState = organization
+    ? base
+    : { ...base, phaseState: makeMHState({ step: 'order-effects' as const, resolvedSitePath: [RegionType.Wilderness], resolvedSitePathNames: ['Hollin'] }) };
+  return { state: recomputeDerived(state), hostId, allyId };
+}
+
+/**
  * Drive an already-active ahunt combat sequence to completion, forcing every
  * strike roll (and body-check roll) to `roll` via `cheatRollTotal`. Returns the
  * terminal state (combat null) plus the distinct combats observed in order

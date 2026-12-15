@@ -1483,6 +1483,30 @@ function handleInPlayCardGrantAction(
 
   const apply = effect.apply;
 
+  // `return-set-aside-to-hand` (Come at Need as-25): "You may return the ally
+  // to your hand and discard this card during your organization phase." The
+  // source was discarded above; every card it held off to the side returns
+  // to its owner's hand instead of being swept to the discard pile.
+  if (apply.type === 'return-set-aside-to-hand') {
+    if (!paysWithTap && !paysWithInvert) {
+      for (let pi = 0; pi < newPlayers.length; pi++) {
+        const held = newPlayers[pi].cardsInPlay.filter(c => c.setAsideHost === source.instanceId);
+        if (held.length === 0) continue;
+        const heldIds = new Set(held.map(c => c.instanceId as string));
+        newPlayers[pi] = {
+          ...newPlayers[pi],
+          cardsInPlay: newPlayers[pi].cardsInPlay.filter(c => !heldIds.has(c.instanceId as string)),
+        };
+        for (const c of held) {
+          const ownerIdx = getPlayerIndex(state, ownerOf(c.instanceId));
+          newPlayers[ownerIdx] = { ...newPlayers[ownerIdx], hand: [...newPlayers[ownerIdx].hand, toCardInstance(c)] };
+          logDetail(`In-play grant-action ${action.actionId}: ${sourceName} discarded — "${defById(state, c.definitionId)?.name ?? (c.definitionId as string)}" returned to its owner's hand`);
+        }
+      }
+    }
+    return { state: recomputeDerived({ ...withLock, players: newPlayers }), effects: [] };
+  }
+
   // `increment-company-extra-region-distance` (Wild Horses wh-39): unlike the
   // bearer-borne version of this apply (Cram td-105), there is no bearer
   // company to derive — the target was chosen at emission time

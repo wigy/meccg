@@ -2865,6 +2865,26 @@ function resolvePermanentEvent(
       }
     }
 
+    // play-set-aside-from-hand (Come at Need as-25): "When this card is
+    // played, place one ally from your hand off to the side with it." The
+    // chosen card stayed in hand while the event was on the chain; if it has
+    // since left the hand there is nothing to place.
+    const setAsideHandId = entry.payload.type === 'permanent-event' ? entry.payload.setAsideHandCardInstanceId : undefined;
+    const setAsideFromHand = findCardEffect(def, 'play-set-aside-from-hand');
+    if (setAsideHandId && setAsideFromHand) {
+      const handInst = working.players[playerIndex].hand.find(c => c.instanceId === setAsideHandId);
+      if (handInst) {
+        working = updatePlayer(working, playerIndex, p => ({
+          ...p,
+          hand: p.hand.filter(c => c.instanceId !== setAsideHandId),
+        }));
+        working = placeCardSetAside(working, card.instanceId, toCardInstance(handInst), false, setAsideFromHand.noMp === true);
+        logDetail(`"${def?.name ?? card.definitionId}": "${defById(working, handInst.definitionId)?.name ?? (handInst.definitionId as string)}" placed off to the side with it from hand`);
+      } else {
+        logDetail(`"${def?.name ?? card.definitionId}": chosen card ${setAsideHandId as string} is no longer in hand — nothing set aside`);
+      }
+    }
+
     // Faction-targeting permanent event (Long Grievous Siege ba-40): bind the
     // host to the target faction instance, move the chosen location-deck site
     // off to the side with the host, and return every in-play faction playable
