@@ -22,6 +22,7 @@
  * | 2 | Item played at site → re-face all auto-attacks +3     | OK     | maybeTriggerSiteItemTrap → troll-purse-attacks |
  * | 3 | Successful strike → prisoner at the site (no wound)   | OK     | resolveStrike trollPursePrisoner → applyTakePrisonerAtSite |
  * | 4 | Rescue-attack = site's automatic-attacks at rescue   | OK     | HazardHost.rescueSiteCard = the bound site     |
+ * | 5 | On-guard: revealable when an item is played there    | OK     | on-guard-reveal resource-play (items only)     |
  *
  * Test site: The Under-grottos (dm-39), a hero ruins-and-lairs site with an
  * Orcs (4 strikes / 7 prowess) automatic-attack. A hero company there faces a
@@ -38,9 +39,10 @@ import {
   RIVENDELL, LORIEN, MORIA, MINAS_TIRITH,
   buildTestState, buildSitePhaseState, resetMint, dispatch, viableActions,
   makeMHState, findCharInstanceId, companyIdAt,
+  placeOnGuard, resolveChain, handCardId, charIdAt,
   Phase,
 } from '../test-helpers.js';
-import { CardStatus, Race } from '../../index.js';
+import { CardStatus, Race, BARROW_DOWNS } from '../../index.js';
 import { resolveInstanceId } from '../../types/state.js';
 import { discardOrphanedSiteAttachedEvents } from '../../engine/reducer-utils.js';
 import type {
@@ -50,6 +52,7 @@ import type {
 
 const TROLL_PURSE = 'dm-95' as CardDefinitionId;
 const THE_UNDER_GROTTOS = 'dm-39' as CardDefinitionId; // Orcs 4 strikes / 7 prowess
+const GOLDBERRY = 'tw-245' as CardDefinitionId;
 
 /** A Troll-purse in play bound to the given site definition (opponent's card). */
 const trollPurseOnSite = (siteDefId: CardDefinitionId): CardInPlay => ({
@@ -204,6 +207,58 @@ describe('Troll-purse (dm-95)', () => {
     expect(result.players[HAZARD_PLAYER].cardsInPlay.some(c => c.definitionId === TROLL_PURSE)).toBe(true);
   });
 
+  test('a character taken prisoner has its allies discarded (CoE 3.III.3)', () => {
+    const base = buildSitePhaseState({ site: THE_UNDER_GROTTOS });
+    const aragornId = findCharInstanceId(base, RESOURCE_PLAYER, ARAGORN);
+    const companyId = companyIdAt(base, RESOURCE_PLAYER);
+    const siteInstanceId = base.players[RESOURCE_PLAYER].companies[0].currentSite!.instanceId;
+    const host = trollPurseOnSite(THE_UNDER_GROTTOS);
+    const goldberryId = 'goldberry-1' as CardInstanceId;
+
+    const combat: CombatState = {
+      attackSource: { type: 'automatic-attack', siteInstanceId, attackIndex: 0 },
+      companyId,
+      defendingPlayerId: PLAYER_1,
+      attackingPlayerId: PLAYER_2,
+      strikesTotal: 1,
+      strikeProwess: 99, // creature guaranteed to win
+      creatureBody: null,
+      creatureRace: Race.Orc,
+      strikeAssignments: [{ characterId: aragornId, excessStrikes: 0, resolved: false }],
+      currentStrikeIndex: 0,
+      phase: 'resolve-strike',
+      assignmentPhase: 'done',
+      bodyCheckTarget: null,
+      detainment: false,
+      trollPursePrisoner: { hostInstanceId: host.instanceId, siteInstanceId },
+    };
+    const state = {
+      ...base,
+      combat,
+      cheatRollTotal: 2,
+      players: base.players.map((p, i) => {
+        if (i === HAZARD_PLAYER) return { ...p, cardsInPlay: [host] };
+        const aragorn = p.characters[aragornId];
+        return {
+          ...p,
+          characters: {
+            ...p.characters,
+            [aragornId]: { ...aragorn, allies: [{ instanceId: goldberryId, definitionId: GOLDBERRY, status: CardStatus.Untapped }] },
+          },
+        };
+      }) as unknown as typeof base.players,
+    };
+
+    const resolveActions = viableActions(state, PLAYER_1, 'resolve-strike');
+    const tapAction = resolveActions.find(a => (a.action as { tapToFight?: boolean }).tapToFight === true) ?? resolveActions[0];
+    const result = dispatch(state, tapAction.action);
+
+    expect(result.hazardHosts[0].prisoners).toContain(aragornId);
+    // Goldberry no longer travels with the prisoner — she is in the discard pile.
+    expect(result.players[RESOURCE_PLAYER].characters[aragornId].allies).toHaveLength(0);
+    expect(result.players[RESOURCE_PLAYER].discardPile.some(c => c.instanceId === goldberryId)).toBe(true);
+  });
+
   // ---- Persistence: a Troll-purse holding a prisoner is not orphan-discarded ----
 
   test('a Troll-purse holding a prisoner is not discarded when no company occupies the site', () => {
@@ -326,5 +381,51 @@ describe('Troll-purse (dm-95)', () => {
     expect(after.hazardHosts).toHaveLength(0);
     expect((after.phaseState as SitePhaseState).step).toBe('play-resources');
     expect((after.phaseState as SitePhaseState).rescueInProgress).toBeUndefined();
+  });
+});
+
+describe('Troll-purse (dm-95) — on-guard reveal', () => {
+  beforeEach(() => resetMint());
+
+  test('revealed on-guard in response to an item play: binds to the site and the item play re-faces the auto-attack', () => {
+    const base = buildSitePhaseState({ site: THE_UNDER_GROTTOS, hand: [DAGGER_OF_WESTERNESSE] });
+    const { state: withOG, ogCard } = placeOnGuard(base, RESOURCE_PLAYER, 0, TROLL_PURSE);
+    const itemId = handCardId(withOG, RESOURCE_PLAYER);
+    const bearerId = charIdAt(withOG, RESOURCE_PLAYER, 0);
+
+    const afterPlay = dispatch(withOG, {
+      type: 'play-hero-resource',
+      player: PLAYER_1,
+      cardInstanceId: itemId,
+      companyId: companyIdAt(withOG, RESOURCE_PLAYER),
+      attachToCharacterId: bearerId,
+    });
+    expect(afterPlay.pendingResolutions[0]?.kind.type).toBe('on-guard-window');
+    const reveals = viableActions(afterPlay, PLAYER_2, 'reveal-on-guard');
+    expect(reveals).toHaveLength(1);
+    expect((reveals[0].action as { cardInstanceId: string }).cardInstanceId).toBe(ogCard.instanceId);
+
+    const resolved = resolveChain(dispatch(afterPlay, reveals[0].action));
+    const inPlay = resolved.players[HAZARD_PLAYER].cardsInPlay.find(c => c.instanceId === ogCard.instanceId);
+    expect(inPlay?.attachedToSite).toBe(THE_UNDER_GROTTOS);
+
+    // The deferred item play now resolves at the trapped site.
+    const afterPass = dispatch(resolved, { type: 'pass', player: PLAYER_1 });
+    expect(afterPass.combat).not.toBeNull();
+    expect(afterPass.combat!.strikeProwess).toBe(10); // 7 printed + 3
+    expect((afterPass.phaseState as SitePhaseState).step).toBe('troll-purse-attacks');
+  });
+
+  test('not revealable on-guard at a site without an Orc or Troll automatic-attack', () => {
+    const base = buildSitePhaseState({ site: BARROW_DOWNS, hand: [DAGGER_OF_WESTERNESSE] }); // Undead auto-attack
+    const { state: withOG } = placeOnGuard(base, RESOURCE_PLAYER, 0, TROLL_PURSE);
+    const afterPlay = dispatch(withOG, {
+      type: 'play-hero-resource',
+      player: PLAYER_1,
+      cardInstanceId: handCardId(withOG, RESOURCE_PLAYER),
+      companyId: companyIdAt(withOG, RESOURCE_PLAYER),
+      attachToCharacterId: charIdAt(withOG, RESOURCE_PLAYER, 0),
+    });
+    expect(viableActions(afterPlay, PLAYER_2, 'reveal-on-guard')).toHaveLength(0);
   });
 });

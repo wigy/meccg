@@ -4343,7 +4343,8 @@
         "target": "target-company"
       }
     ],
-    "text": "Playable only at the end of the organization phase. If the company that it is played on moves to a Ruins & Lairs [{R}] site, opponent may only play hazard creatures that are keyed to the company’s new site."
+    "text": "Playable only at the end of the organization phase. If the company that it is played on moves to a Ruins & Lairs [{R}] site, opponent may only play hazard creatures that are keyed to the company’s new site.",
+    "certified": "2026-12-15"
   },
   {
     "cardType": "hero-resource-ally",
