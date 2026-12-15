@@ -41,13 +41,14 @@ the mode table only.
 ## Current State (relevant pieces)
 
 - **Card data**: every printed card of TW/TD/DM/AS/LE/WH/BA exists in
-  `packages/shared/src/data/*.json` (8 TW printings — Barrow-wight, "Bert", Cave-drake,
-  Orc-guard, Orc-lieutenant, Orc-patrol, Orc-warband, Orc-watch — are missing under
-  their `tw-N` id and must be checked). ~90% are certified. Our card definitions carry
-  **no rarity**.
-- **Rarity** lives only in the authoritative DB `data/cards.json` (`card.rarity`):
-  - TW: `CA`/`CA2`/`CB`/`CB2` (commons on sheets A/B, ×2 = double frequency), `U`, `R`,
-    `F1`–`F5` (fixed starter sheet, number = copies on the sheet), `P` (promo).
+  `packages/shared/src/data/*.json`; ~90% are certified. Eight TW creatures use
+  **zero-padded ids** (`tw-020` for the database's `TW-20`), so matching against
+  `data/cards.json` must ignore the padding.
+- **Rarity** is on every printed card as `rarity` (type `CardRarity`), copied from the
+  authoritative `data/cards.json`. Derived site definitions (`td-171-site`) have none and
+  never appear in packs:
+  - TW: `CA`/`CA2`/`CB`/`CB2` (general and booster-only common sheet, ×2 = double frequency), `U`, `R`,
+    `F1`–`F5` (starter fixed packs, number = how many of the five packs), `P` (promo).
   - LE: `R`, `U`, `CB` (booster common), `CB+CS1`/`CB+CS2` (booster common + starter
     common ×1/×2), `F1`–`F5`, `U+F1`, `CB+F5`, `P`.
   - TD/DM/AS/WH: `C1`–`C4`, `U2`/`U3`, `R1`–`R3` (number = sheet frequency), `P`.
@@ -88,13 +89,14 @@ interface ProductSlot {
 }
 ```
 
-A **sheet** is a weighted card list generated at build time from `data/cards.json`
-rarity codes (script `tools/build-sealed-sheets.ts` → `data/sealed/sheets.json`), e.g.
+A **sheet** is a weighted card list generated at build time from our cards'
+`rarity` codes (script `tools/build-sealed-sheets.ts` → `data/sealed/sheets.json`), e.g.
 `tw-starter-common` (CA×1, CA2×2), `tw-booster-common` (CA×1, CA2×2, CB×1, CB2×2),
 `tw-uncommon`, `tw-rare`, `le-starter-common` (`CS1`×1, `CS2`×2), `le-booster-common`
 (every code containing `CB`, ×1), etc. `CA` is TW's general common sheet and `CB` its
-**booster-only** one; all TW region cards are `CB`, so they appear only in boosters. Each sheet entry maps DB id → our `CardDefinitionId`. Promos (`P`) are excluded.
-The script fails if a sheet card has no card definition.
+**booster-only** one; all TW region cards are `CB`, so they appear only in boosters. Sheet
+entries are our `CardDefinitionId`s. Promos (`P`) are excluded. The script fails on a
+rarity code it does not know.
 
 **Product compositions** (from the fan-maintained card lists on metw.net; no ICE
 document found):
@@ -366,7 +368,7 @@ still be picked. Accepted for the first version. Quality is judged by win rate i
 
 | # | Phase | Deliverable |
 |---|-------|-------------|
-| 0 | Research | Compositions and rarity codes: **done**, see section 1. Remaining: fix the 8 missing TW printings. |
+| 0 | Research | Compositions and rarity codes: **done**, see section 1. All cards exist in our data and carry their rarity. |
 | 1 | Shared model | `products.json`, `fixed-packs.json`, `modes.json`, sheet builder script + `sheets.json`, `openProduct` with seeded RNG; unit tests: deterministic output, slot counts, rarity distribution over many seeds, fixed packs match `F#` codes. |
 | 2 | Sealed validation | Sealed profile in `validateDeck`; tests for pool overflow, free sites, 25/25/10 minimums, shortage exception, wrong-alignment cards. |
 | 3 | Lobby storage + API | `sealed.json`, endpoints, wipe semantics, guards on `/api/my-decks`; tests incl. "new session wipes old deck and clears currentDeck", "no new session within 7 days once a pack is opened", "mode can be changed before the first pack is opened", "expired session is read-only and unplayable" and "unopened contents never returned". |
