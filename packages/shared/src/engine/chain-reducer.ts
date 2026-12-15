@@ -2358,9 +2358,11 @@ function resolveDiscardStoredPermanentEvent(
  * pushed onto exactly one discard pile.
  *
  * Backs the `discard-named-in-play` self-enters-play apply of The Lidless Eye
- * (le-203) / Sauron (ba-43): "Discards ... Bade to Rule."
+ * (le-203) / Sauron (ba-43): "Discards ... Bade to Rule.", and the same verb
+ * as a dice-check branch (The Ithil-stone as-69's successful play roll
+ * discards Bane of the Ithil-stone).
  */
-function discardNamedCardsInPlay(state: GameState, cardName: string): GameState {
+export function discardNamedCardsInPlay(state: GameState, cardName: string): GameState {
   const players: [PlayerState, PlayerState] = [state.players[0], state.players[1]];
   const nameMatches = (definitionId: CardDefinitionId): boolean =>
     defById(state, definitionId)?.name === cardName;

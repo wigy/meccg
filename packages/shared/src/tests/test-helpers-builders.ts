@@ -3976,3 +3976,31 @@ export function buildHavenStoreScenario(opts: {
     ],
   });
 }
+
+/**
+ * Play the item `itemDefId` from PLAYER_1's hand on `bearerDefId` during the
+ * site phase, then resolve the item's queued `item-play-roll` dice-check with
+ * a forced 2d6 total of `rollTotal`. Returns the state right after the play
+ * (`played`, roll still pending) and after the roll (`after`), plus the
+ * bearer's and item's instance IDs. Asserts that exactly one play action
+ * targets the bearer and exactly one roll is offered. Used by The Ithil-stone
+ * (as-69), whose play is decided by "roll + scouts in company > 9".
+ */
+export function playItemAndResolveRoll(
+  state: GameState,
+  itemDefId: CardDefinitionId,
+  bearerDefId: CardDefinitionId,
+  rollTotal: number,
+): { played: GameState; after: GameState; bearerId: CardInstanceId; itemId: CardInstanceId } {
+  const bearerId = findCharInstanceId(state, RESOURCE_PLAYER, bearerDefId);
+  const itemId = findHandCardId(state, RESOURCE_PLAYER, itemDefId);
+  const plays = viableActionsForHandCard(state, PLAYER_1, 'play-hero-resource', RESOURCE_PLAYER, itemDefId).filter(
+    ea => (ea.action as { attachToCharacterId?: CardInstanceId }).attachToCharacterId === bearerId,
+  );
+  expect(plays).toHaveLength(1);
+  const played = dispatch(state, plays[0].action);
+  const rolls = viableActions(played, PLAYER_1, 'resolve-dice-check');
+  expect(rolls).toHaveLength(1);
+  const after = dispatch({ ...played, cheatRollTotal: rollTotal }, rolls[0].action);
+  return { played, after, bearerId, itemId };
+}

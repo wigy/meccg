@@ -1368,6 +1368,14 @@ export interface HandSizeModifierEffect extends EffectBase {
   readonly type: 'hand-size-modifier';
   /** The hand size adjustment. */
   readonly value: ValueExpr;
+  /**
+   * When set (only meaningful on an item borne by a character), the modifier
+   * does NOT apply to the bearer's player; instead it applies to every player
+   * who has a card of this name in their own `cardsInPlay` — The Ithil-stone
+   * (as-69): "If The Lidless Eye is in play, its player's hand size decreases
+   * by two."
+   */
+  readonly playerWithCardInPlay?: string;
 }
 
 /**
@@ -6796,6 +6804,37 @@ export interface OnGuardRevealEffect extends EffectBase {
 }
 
 /**
+ * A roll made when the item is played: "When a character taps to play
+ * <item>, make a roll. If the result plus the number of scouts in his
+ * company is greater than 9, <item> is successfully played. Otherwise, the
+ * bearer is eliminated and <item> is placed in your out-of-play pile." (The
+ * Ithil-stone as-69).
+ *
+ * When the item is played at a site (`reducer-site.ts`), the item is attached
+ * to its bearer as usual and a `dice-check` pending resolution is enqueued for
+ * the playing player: 2d6 plus `perCompanySkill.value` for every character in
+ * the bearer's company with `perCompanySkill.skill` (natural or item-granted;
+ * counted at play time), compared to `threshold` with `comparison`. The
+ * dice-check's `targetCharacterId` is the bearer and its `targetInstanceId` is
+ * the item, so `onPass` / `onFail` are ordinary dice-check branch verbs (e.g.
+ * `move select: target from: in-play to: out-of-play` for the item, then
+ * `eliminate-character` for the bearer).
+ */
+export interface ItemPlayRollEffect extends EffectBase {
+  readonly type: 'item-play-roll';
+  /** Threshold the modified 2d6 total is compared against. */
+  readonly threshold: number;
+  /** `'gt'` (strictly greater, default) or `'gte'`. */
+  readonly comparison?: 'gt' | 'gte';
+  /** Per-character bonus for each company member with the given skill. */
+  readonly perCompanySkill?: { readonly skill: string; readonly value: number };
+  /** Run when the roll succeeds. */
+  readonly onPass?: TriggeredAction;
+  /** Run when the roll fails. */
+  readonly onFail?: TriggeredAction;
+}
+
+/**
  * Restricts an item to be playable only where the company's current
  * site satisfies a constraint. Two forms, combined with **OR** when both
  * are present (either satisfies):
@@ -11351,6 +11390,7 @@ export type CardEffect =
   | FetchAgentToHandEffect
   | SiteRuleEffect
   | ItemPlaySiteEffect
+  | ItemPlayRollEffect
   | DiscardSubstituteEffect
   | StorableAtEffect
   | ItemCacheHandStoreEffect

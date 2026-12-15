@@ -1381,7 +1381,8 @@
           "to": "discard"
         }
       },
-      { "type": "duplication-limit", "scope": "game", "max": 1 }
+      { "type": "duplication-limit", "scope": "game", "max": 1 },
+      { "type": "play-condition", "requires": "card-not-in-play", "cardName": "The Ithil-stone" }
     ],
     "certified": "2026-07-26",
     "text": "Corruption points for Palantíri are doubled.Automatically cancels any effect that causes a player to search through or look at any portion of a play deck or a discard pile outside of the normal sequence of play. Discard Bane of the Ithil-stone whenever a play deck is exhausted.This card has no effect on a minion player.Cannot be duplicated."
