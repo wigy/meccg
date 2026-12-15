@@ -352,7 +352,7 @@ still be picked. Accepted for the first version. Quality is judged by win rate:
 `npm run sealed-decks -w @meccg/sim` plays the built deck against one built from the same
 pool with random preferences.
 
-Result on 2026-12-15, heuristic agent in both seats, 390 pools and two games each, draws
+Result on 2026-12-15, heuristic agent in both seats, 195 pools per mode and two games each, draws
 and unfinished games not counted:
 
 | Mode | Popular wins | Random wins | Share |
