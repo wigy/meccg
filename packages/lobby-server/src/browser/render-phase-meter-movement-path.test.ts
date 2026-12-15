@@ -29,6 +29,8 @@
 import './test-dom-bootstrap.js'; // must precede the render import (load-time window access)
 import { describe, test, expect } from 'vitest';
 import { buildMovementPathHtml } from './render-phase-meter.js';
+import { cardPool } from './app-state.js';
+import { regionTypeRemapsFromCardsInPlay } from '@meccg/shared';
 
 describe('buildMovementPathHtml (opponent-turn movement path readout)', () => {
   test('shows Anfalas as wilderness, not the unrelated site-path leg type', () => {
@@ -61,5 +63,25 @@ describe('buildMovementPathHtml (opponent-turn movement path readout)', () => {
     expect(iconCount).toBe(6);
     expect(html).toContain('Wold & Foothills');
     expect(html).toContain('Anfalas');
+  });
+
+  test('Fog (tw-241) in play shows Shadow-lands on the path as Wildernesses', () => {
+    // Bug report (game mxpbc7qs-aemrhm): with Fog in play a company moved
+    // Fangorn → Wold & Foothills → Brown Lands → Dagorlad, but the readout
+    // still showed Brown Lands and Dagorlad as Shadow-lands.
+    const mh = {
+      resolvedSitePathNames: ['Fangorn', 'Wold & Foothills', 'Brown Lands', 'Dagorlad'],
+      resolvedSitePath: ['wilderness', 'wilderness', 'shadow', 'shadow'],
+      movementType: 'region',
+    };
+    const remaps = regionTypeRemapsFromCardsInPlay([{ definitionId: 'tw-241' }], cardPool);
+
+    const without = buildMovementPathHtml(mh) ?? '';
+    expect(without).toContain('/s.png');
+
+    const html = buildMovementPathHtml(mh, remaps) ?? '';
+    expect((html.match(/<img /g) ?? []).length).toBe(4);
+    expect(html).not.toContain('/s.png');
+    expect((html.match(/\/w\.png/g) ?? []).length).toBe(4);
   });
 });
