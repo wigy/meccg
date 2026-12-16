@@ -26,8 +26,9 @@
  * | 4 | duplication-limit: scope company, max 1                      | OK     |
  *
  * The wound trigger fires from strike resolution (`combat-strike.ts` →
- * `applyCompanyMemberWoundedConstraints`), so the penalty is live for any
- * later strike of the same turn.
+ * `applyCompanyMemberWoundedConstraints`) and from any non-strike wound
+ * (e.g. Escape tw-229, via `applyCharacterStatusChange`), so the penalty is
+ * live for any later strike of the same turn.
  */
 
 import { describe, test, expect, beforeEach } from 'vitest';
@@ -44,12 +45,15 @@ import {
   handCardId, findCharInstanceId, attachAllyToChar, setCharStatus,
   Alignment, CardStatus,
   RESOURCE_PLAYER, HAZARD_PLAYER,
+  MORIA, ELROND, makeCancelWindowCombat, dispatch, resolveChain,
 } from '../test-helpers.js';
 import type { CardInPlay, CardInstanceId, CardDefinitionId, GameState } from '../../index.js';
+import { Race } from '../../index.js';
 import { recomputeDerived } from '../../engine/recompute-derived.js';
 import { sweepExpired } from '../../engine/pending.js';
 
 const SOMETHING_HAS_SLIPPED = 'le-139' as CardDefinitionId;
+const ESCAPE = 'tw-229' as CardDefinitionId;        // cancels attack, wounds the target
 
 // Minion fixtures
 const GORBAG = 'le-11' as CardDefinitionId;        // orc, prowess 6, body 9
@@ -251,6 +255,39 @@ describe('Something Has Slipped (le-139)', () => {
     expect(getCharacter(nextTurn, RESOURCE_PLAYER, ASTERNAK).effectiveStats.prowess).toBe(baseProwess(ASTERNAK));
     // The card itself stays in play.
     expect(nextTurn.players[HAZARD_PLAYER].cardsInPlay.some(c => c.definitionId === SOMETHING_HAS_SLIPPED)).toBe(true);
+  });
+
+  test('a character wounded by Escape (no strike) still triggers the penalty', () => {
+    // Regression (game mxpsd2lp-jp3co3): Escape cancelled Moria's orc
+    // automatic-attack by wounding Orophin, but Elrond then faced the Balrog
+    // attack at full prowess — Escape's wound bypassed the trigger.
+    const base = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.MovementHazard,
+      players: [
+        { id: PLAYER_1, companies: [{ site: MORIA, characters: [ARAGORN, ELROND] }], hand: [ESCAPE], siteDeck: [MINAS_TIRITH] },
+        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand: [], siteDeck: [RIVENDELL] },
+      ],
+    });
+    const companyId = companyIdAt(base, RESOURCE_PLAYER);
+    const withSlipped: GameState = {
+      ...base,
+      players: [
+        base.players[RESOURCE_PLAYER],
+        { ...base.players[HAZARD_PLAYER], cardsInPlay: [slipped(companyId)] },
+      ] as unknown as GameState['players'],
+    };
+    const state = makeCancelWindowCombat(withSlipped, { creatureRace: Race.Orc });
+
+    const escape = viableActions(state, PLAYER_1, 'cancel-attack')
+      .find(ea => (ea.action as { targetCharacterId?: unknown }).targetCharacterId === findCharInstanceId(state, RESOURCE_PLAYER, ARAGORN));
+    expect(escape).toBeDefined();
+    const after = recomputeDerived(resolveChain(dispatch(state, escape!.action)));
+
+    expect(after.combat).toBeNull();
+    expect(getCharacter(after, RESOURCE_PLAYER, ARAGORN).status).toBe(CardStatus.Inverted);
+    expect(getCharacter(after, RESOURCE_PLAYER, ELROND).effectiveStats.prowess).toBe(baseProwess(ELROND) - 2);
+    expect(getCharacter(after, RESOURCE_PLAYER, ARAGORN).effectiveStats.prowess).toBe(baseProwess(ARAGORN) - 2);
   });
 
   // ── Discard during organization phase at a Haven/Darkhaven ────────────────

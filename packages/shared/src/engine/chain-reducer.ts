@@ -5911,16 +5911,13 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
   if (isLiveShortEvent(entry, { target: 'character' })) {
     const def = defById(current, entry.card.definitionId);
     if (getCardEffects(def).some(e => e.type === 'set-character-status' && (e as { status?: string }).status === 'inverted' && (e as { target?: string }).target === 'target-character')) {
+      // Routed through the shared status primitive so a character that
+      // "becomes wounded" fires company-member-wounded triggers
+      // (Something Has Slipped le-139).
       const targetId = entry.payload.targetCharacterId;
-      for (let pi = 0; pi < current.players.length; pi++) {
-        if (current.players[pi].characters[targetId]) {
-          logDetail(`set-character-status{inverted}: wounding ${targetId as string} (no body check)`);
-          current = updatePlayer(current, pi, p =>
-            updateCharacter(p, targetId, c => ({ ...c, status: CardStatus.Inverted })),
-          );
-          break;
-        }
-      }
+      current = applyCharacterStatusChange(current, targetId, CardStatus.Inverted, {
+        label: `set-character-status{inverted} "${def?.name ?? (entry.card.definitionId as string)}" (no body check)`,
+      });
     }
   }
 

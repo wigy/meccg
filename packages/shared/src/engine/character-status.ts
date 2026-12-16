@@ -15,7 +15,7 @@ import type { Condition } from '../types/effects.js';
 import { isCharacterCard } from '../types/cards.js';
 import { matchesCondition } from '../effects/condition-matcher.js';
 import { logDetail } from './legal-actions/log.js';
-import { characterHasCannotUntapConstraint, defById, extendHealingToCompany, updateCharacter, updatePlayer } from './reducer-utils.js';
+import { applyCompanyMemberWoundedConstraints, characterHasCannotUntapConstraint, defById, extendHealingToCompany, updateCharacter, updatePlayer } from './reducer-utils.js';
 import { hasSkipNextUntap, interceptSkipNextUntap } from './skip-next-untap.js';
 
 /**
@@ -51,7 +51,10 @@ export interface CharacterStatusChangeOptions {
  * Set a character's status, wherever it is in play, following the shared
  * status rules:
  *
- * - **wound** (`inverted`) always applies;
+ * - **wound** (`inverted`) always applies; a character that was not already
+ *   wounded "becomes wounded", so the company's `company-member-wounded`
+ *   triggers fire ({@link applyCompanyMemberWoundedConstraints}, Something
+ *   Has Slipped le-139);
  * - **tap** only taps an untapped character;
  * - **untap** only untaps a tapped character. A `bearer-cannot-untap` /
  *   `bearer-never-untaps` lock ({@link characterHasCannotUntapConstraint})
@@ -91,7 +94,9 @@ export function applyCharacterStatusChange(
 
   if (requested === CardStatus.Inverted) {
     logDetail(`${opts.label}: ${charId as string} → wounded`);
-    return set(state, requested);
+    const wounded = set(state, requested);
+    if (char.status === CardStatus.Inverted) return wounded;
+    return applyCompanyMemberWoundedConstraints(wounded, ownerIndex, charId);
   }
   if (char.status === CardStatus.Inverted) {
     if (!opts.heal) {
