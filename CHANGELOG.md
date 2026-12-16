@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.270.0 — 2026-12-16
+
+Come at Need Holds Allies in Wait
+
+### Game Engine
+
+- Held-ally mechanic for Come at Need: an ally set aside from hand attacks opposing companies moving to a site where it is playable, and can be returned to hand during organization (#3728)
+- Allies in a kill pile now score their MP as kill points (#3728)
+- New hazard-limit-modifier path condition for site paths containing a given region type, and company-targeting short events honour their `when` condition against cards in play (#3729)
+- Creature attack boosts can be restricted to hazard creatures played against the company, so automatic-attacks and agents are not boosted (#3725)
+- Shared helper resolves active region-type remaps (Fog, Fell Winter) from the cards in play (#3730)
+
+### Cards
+
+- Certified as-25 Come at Need (#3728), td-151 Secret News (#3726), tw-236 Fair Travels in Shadow-lands (#3729) and tw-260 Horses (#3725)
+
+### Web Client
+
+- Movement-path region icons reflect Fog/Fell Winter region-type remaps (#3730)
+- Anduin River opens a mode menu so its no-tap hazard-limit mode is reachable (#3727)
+- Request Certification button for uncertified cards on the sealed card listing (#3724)
+
+### Documentation
+
+- Card DSL and engine-support catalog entries for the held-ally mechanic and new hazard-limit conditions (#3728, #3729)
+- README project status and card test coverage refreshed
+
 ## 0.269.0 — 2026-12-15
 
 Sealed Deck Mode Opens Its Packs

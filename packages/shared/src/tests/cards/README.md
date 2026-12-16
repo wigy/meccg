@@ -6,18 +6,18 @@
 
 | Total Cards | Certified | Remaining | Progress |
 |:-----------:|:---------:|:---------:|:--------:|
-| 1454 | 1454 | 0 | 100.0% |
+| 1458 | 1458 | 0 | 100.0% |
 
 ## Category Breakdown
 
 | Category | Cards | Done | % |
 |:---------|:-----:|:----:|:-:|
-| AS | 136 | 136 | 100.0% |
+| AS | 137 | 137 | 100.0% |
 | BA | 101 | 101 | 100.0% |
 | DM | 164 | 164 | 100.0% |
 | LE | 355 | 355 | 100.0% |
-| TD | 158 | 158 | 100.0% |
-| TW | 435 | 435 | 100.0% |
+| TD | 159 | 159 | 100.0% |
+| TW | 437 | 437 | 100.0% |
 | WH | 105 | 105 | 100.0% |
 
 ## Detailed Test Matrix
@@ -47,6 +47,7 @@
 | as-22 | Trolls from the Mountains | — | 4 | ☑ |
 | as-23 | A Lie in Your Eyes | — | 7 | ☑ |
 | as-24 | Alone and Unadvised | — | 18 | ☑ |
+| as-25 | Come at Need | — | 11 | ☑ |
 | as-27 | Enchanted Stream | — | 13 | ☑ |
 | as-28 | Fealty Under Trial | — | 8 | ☑ |
 | as-29 | FEAR! FIRE! FOES! | — | 14 | ☑ |
@@ -906,6 +907,7 @@
 | td-148 | Riddling Talk | — | 17 | ☑ |
 | td-149 | Sated Beast | — | 15 | ☑ |
 | td-150 | Scabbard of Chalcedony | — | 7 | ☑ |
+| td-151 | Secret News | — | 4 | ☑ |
 | td-152 | Skin-changer | — | 10 | ☑ |
 | td-153 | Staff Asunder | — | 4 | ☑ |
 | td-154 | Star of High Hope | — | 3 | ☑ |
@@ -1169,6 +1171,7 @@
 | tw-230 | Escape | — | 9 | ☑ |
 | tw-231 | Fair Gold Ring | — | 22 | ☑ |
 | tw-232 | Fair Sailing | — | 10 | ☑ |
+| tw-236 | Fair Travels in Shadow-lands | — | 13 | ☑ |
 | tw-237 | Fair Travels in Wilderness | — | 11 | ☑ |
 | tw-238 | Far-sight | — | 10 | ☑ |
 | tw-239 | Favor of the Valar | — | 7 | ☑ |
@@ -1192,6 +1195,7 @@
 | tw-257 | Hillmen | — | 2 | ☑ |
 | tw-258 | Hobbits | — | 2 | ☑ |
 | tw-259 | Horn of Anor | — | 4 | ☑ |
+| tw-260 | Horses | — | 7 | ☑ |
 | tw-261 | Iron Hill Dwarves | — | 3 | ☑ |
 | tw-262 | Kindling of the Spirit | — | 3 | ☑ |
 | tw-263 | Knights of Dol Amroth | — | 2 | ☑ |
