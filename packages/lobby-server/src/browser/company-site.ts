@@ -21,7 +21,7 @@ import type {
   DeclareAgentAttackAction,
   HavenReturnAction,
 } from '@meccg/shared';
-import { cardImageProxyPath, cardsAttachedToSite, isSiteCard, Phase, CardStatus, viableActions, describeAction } from '@meccg/shared';
+import { cardImageProxyPath, cardsAttachedToSite, isSiteCard, Phase, CardStatus, viableActions, describeAction, applyRegionTypeRemaps, regionTypeRemapsFromCardsInPlay } from '@meccg/shared';
 import { createCardImage, createCardImageOrBack, createRegionTypeIcon } from './render-utils.js';
 import { renderInPlayCardImage } from './company-block.js';
 import { hazardPlaySlot, shortEventSlot } from './render.js';
@@ -378,7 +378,12 @@ export function renderSiteArea(
       area, view, company, view.phaseState.activeCompanyIndex, 'declare-path', options.onAction,
       action => describeAction(action, cardPool),
       (action, btn) => {
-        const regionTypes = getPathRegionTypes(action, originDef, destDef, cardPool);
+        // Show the types the engine keys against — active region-type remaps
+        // (Fog tw-241, Fell Winter le-111) reinterpret the printed types.
+        const regionTypes = applyRegionTypeRemaps(
+          getPathRegionTypes(action, originDef, destDef, cardPool),
+          regionTypeRemapsFromCardsInPlay([...view.self.cardsInPlay, ...view.opponent.cardsInPlay], cardPool),
+        );
         if (regionTypes.length === 0) return;
         const detail = document.createElement('div');
         detail.className = 'path-choice-detail';

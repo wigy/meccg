@@ -18,8 +18,8 @@
  * sub-phase, e.g. "Movement/Hazard › Gandalf's company › Play hazards".
  */
 
-import type { PlayerView } from '@meccg/shared';
-import { Phase, PHASE_ORDER } from '@meccg/shared';
+import type { PlayerView, RegionType, RegionTypeRemap } from '@meccg/shared';
+import { Phase, PHASE_ORDER, applyRegionTypeRemaps, regionTypeRemapsFromCardsInPlay } from '@meccg/shared';
 import { cardPool } from './app-state.js';
 import { getTargetingInstruction } from './render-selection-state.js';
 import { REGION_ICON_CODES } from './render-text-format.js';
@@ -64,6 +64,11 @@ function regionTypeIconHtml(type: string | undefined): string {
  * wilderness/border/free/free/border/wilderness), so one icon per leg is
  * rendered instead, with only the first and last legs labeled by their
  * endpoint region name.
+ *
+ * `remaps` are the active `region-type-remap` substitutions (Fog tw-241,
+ * Fell Winter le-111, …); each icon shows the region's type *after* the
+ * remap, matching what the engine keys hazards against, rather than the
+ * printed type.
  */
 export function buildMovementPathHtml(
   mh: {
@@ -71,21 +76,24 @@ export function buildMovementPathHtml(
     resolvedSitePath?: readonly string[];
     movementType?: string | null;
   },
+  remaps: readonly RegionTypeRemap[] = [],
 ): string | null {
   const names = mh.resolvedSitePathNames ?? [];
   const types = mh.resolvedSitePath ?? [];
+  const shown = (type: string | undefined): string | undefined =>
+    type === undefined ? undefined : applyRegionTypeRemaps([type as RegionType], remaps)[0];
   if (names.length === 0 && types.length === 0) return null;
 
   if (mh.movementType !== 'region' && types.length > 0) {
     const parts: string[] = [];
     types.forEach((type, i) => {
       const label = i === 0 ? names[0] : i === types.length - 1 ? names[names.length - 1] : undefined;
-      parts.push(label ? `${label} ${regionTypeIconHtml(type)}` : regionTypeIconHtml(type));
+      parts.push(label ? `${label} ${regionTypeIconHtml(shown(type))}` : regionTypeIconHtml(shown(type)));
     });
     return parts.join(' ');
   }
 
-  return names.map(name => `${name} ${regionTypeIconHtml(findRegionType(name))}`).join(' ');
+  return names.map(name => `${name} ${regionTypeIconHtml(shown(findRegionType(name)))}`).join(' ');
 }
 
 /** Visual state of a single segment in either track. */
@@ -401,7 +409,10 @@ export function renderPhaseMeter(
   // on-board visual path renders only for the viewer's own companies, so this
   // is the only place a defender can see where the active company is heading.
   if (view.phaseState.phase === Phase.MovementHazard && view.activePlayer !== view.self.id) {
-    const path = buildMovementPathHtml(view.phaseState);
+    const remaps = regionTypeRemapsFromCardsInPlay(
+      [...view.self.cardsInPlay, ...view.opponent.cardsInPlay], cardPool,
+    );
+    const path = buildMovementPathHtml(view.phaseState, remaps);
     if (path) html += `<div class="phase-meter-path">${path}</div>`;
   }
   html += renderTrack(phaseSegments, 'phase-track--phases');

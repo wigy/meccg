@@ -16,7 +16,7 @@
 
 import type { GameState } from '../types/state.js';
 import type { RegionType } from '../types/common.js';
-import type { RegionKeyingBoost, RegionNameKeyingGrant, RegionTypeRemap } from '../types/effects.js';
+import type { CardEffect, RegionKeyingBoost, RegionNameKeyingGrant, RegionTypeRemap } from '../types/effects.js';
 import type { CreatureKeyRestriction } from '../types/cards-hazards.js';
 import { matchesCondition } from '../effects/condition-matcher.js';
 import { getEffectiveRegionType } from './effective.js';
@@ -145,6 +145,35 @@ export function collectRegionTypeRemaps(
   for (const { effect: e } of inPlayEffects(state, 'region-type-remap')) {
     if (e.when && !matchesCondition(e.when, whenCtx)) continue;
     remaps.push(...e.remap);
+  }
+  return remaps;
+}
+
+/**
+ * View-side counterpart of {@link collectRegionTypeRemaps}: resolve the active
+ * `region-type-remap` entries (Fog tw-241, Fell Winter le-111, Morgul Night
+ * tw-62, …) from a bare list of cards in play and a card pool, without a full
+ * `GameState`. The browser client uses this to show a company's site path
+ * with the region types the engine actually keys against (CRF 2.IV.ii.2: a
+ * region-type modification is reflected in all site paths) instead of the
+ * printed ones. Each effect's optional `when` gate is evaluated against the
+ * names of the given cards in play, exactly as the engine does.
+ */
+export function regionTypeRemapsFromCardsInPlay(
+  cardsInPlay: readonly { readonly definitionId: string }[],
+  cardPool: Readonly<Record<string, unknown>>,
+): RegionTypeRemap[] {
+  const defs = cardsInPlay
+    .map(c => cardPool[c.definitionId] as { name?: string; effects?: readonly CardEffect[] } | undefined)
+    .filter((d): d is { name?: string; effects?: readonly CardEffect[] } => d !== undefined);
+  const whenCtx = { inPlay: defs.map(d => d.name).filter((n): n is string => n !== undefined) };
+  const remaps: RegionTypeRemap[] = [];
+  for (const def of defs) {
+    for (const e of def.effects ?? []) {
+      if (e.type !== 'region-type-remap') continue;
+      if (e.when && !matchesCondition(e.when, whenCtx)) continue;
+      remaps.push(...e.remap);
+    }
   }
   return remaps;
 }
