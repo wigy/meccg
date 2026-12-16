@@ -21483,6 +21483,12 @@ optional floor and at most one path condition:
 | `floor` | no | A reduction never takes the limit below this, and never raises a limit already at or below it ("to a minimum of two"). |
 | `regionType` | no | Apply `value` once per region of this type in the company's resolved site path (stored as `perRegionType`). |
 | `regionNames` | no | Apply `value` once, only if the destination site's region is listed (stored as `whenDestinationRegionIn`). |
+| `ifPathHasRegionType` | no | Apply `value` once if the resolved site path has at least one region of this type (stored as `whenPathHasRegionType`; Fair Travels in Shadow-lands tw-236). |
+
+A company-targeting resource short event's `on-event` may carry a `when`
+evaluated at play time against `{ inPlay }` — tw-236 uses two mutually
+exclusive entries (`inPlay: "Gates of Morning"` → `value: -2`, its `$not` →
+`value: -1`) for "decreases by one (or by two if Gates of Morning is in play)".
 
 ```json
 { "type": "add-constraint", "constraint": "hazard-limit-modifier", "scope": "turn",

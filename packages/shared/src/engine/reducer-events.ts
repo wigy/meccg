@@ -3476,6 +3476,15 @@ function applyShortEventOnEntersPlay(
         continue;
       }
 
+      // Optional `when` gate evaluated at play time against the cards in
+      // play — Fair Travels in Shadow-lands (tw-236): "decreases by one (or
+      // by two if Gates of Morning is in play)" carries two mutually
+      // exclusive on-event entries gated on `inPlay`.
+      if (onEvent.when && !matchesCondition(onEvent.when, { inPlay: buildInPlayNames(state) })) {
+        logDetail(`add-constraint(${constraintKind}): when condition not met — skip`);
+        continue;
+      }
+
       const kind = buildConstraintKind(state, onEvent.apply, constraintKind, { company });
       if (!kind) {
         logDetail(`add-constraint(${constraintKind}): unknown constraint kind or missing fields/site — fizzle`);

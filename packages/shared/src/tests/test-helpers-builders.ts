@@ -1148,6 +1148,71 @@ export function snapshotHazardLimitAtSites(
 }
 
 /**
+ * Organization-phase state for end-of-org company-targeting resource short
+ * events (the "Fair Travels in X" family): a wizard P1 company at Rivendell
+ * with `characters`, holding `handCard`, and — when `dest` is given — having
+ * declared movement to it (a "moving company" that plays a new site card).
+ */
+export function endOfOrgCompanyEventState(
+  handCard: CardDefinitionId,
+  characters: readonly CardDefinitionId[],
+  dest?: CardDefinitionId,
+): GameState {
+  return buildTestState({
+    activePlayer: PLAYER_1,
+    phase: Phase.Organization,
+    recompute: true,
+    players: [
+      {
+        id: PLAYER_1,
+        alignment: Alignment.Wizard,
+        companies: [{ site: RIVENDELL, characters: [...characters], ...(dest ? { destinationSite: dest } : {}) }],
+        hand: [handCard],
+        siteDeck: [MORIA],
+        playDeck: [],
+      },
+      { id: PLAYER_2, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand: [], siteDeck: [], playDeck: [] },
+    ],
+  });
+}
+
+/** Dispatch a `play-short-event` of P1's hand card `cardDef` targeting `companyId`. */
+export function playShortEventOnCompany(
+  state: GameState,
+  cardDef: CardDefinitionId,
+  companyId: CompanyId,
+): GameState {
+  return dispatch(state, {
+    type: 'play-short-event',
+    player: PLAYER_1,
+    cardInstanceId: findHandCardId(state, RESOURCE_PLAYER, cardDef),
+    targetCompanyId: companyId,
+  });
+}
+
+/**
+ * Move `state` (typically just after an organization-phase play installed
+ * hazard-limit constraints) to the M/H `set-hazard-limit` step for P1's first
+ * company with the given resolved site path, dispatch the snapshotting pass,
+ * and return the resulting `hazardLimitAtReveal`. Exercises the production
+ * `snapshotHazardLimit` path, including path-dependent modifiers.
+ */
+export function snapshotHazardLimitWithPath(state: GameState, path: readonly RegionType[]): number {
+  const ready: GameState = {
+    ...state,
+    phaseState: makeMHState({
+      step: 'set-hazard-limit',
+      activeCompanyIndex: 0,
+      resolvedSitePath: [...path],
+      destinationSiteType: null,
+      destinationSiteName: null,
+    }),
+  };
+  const after = dispatch(ready, { type: 'pass', player: PLAYER_1 });
+  return (after.phaseState as MovementHazardPhaseState).hazardLimitAtReveal;
+}
+
+/**
  * Plays `creatureDefId` (keyed to Wilderness) against a single-[ARAGORN]
  * company at `site` moving to `destination`, and returns the state with the
  * combat started. Unlike {@link setupCombatWithCaveDrake} (company fixed at
