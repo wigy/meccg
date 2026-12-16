@@ -41,29 +41,18 @@ export function cardsOnChain(state: GameState): ReadonlySet<CardInstanceId> {
 }
 
 /**
- * Action types whose `cardInstanceId` names a card being *played* from hand.
- * Several short events (Horns, Horns, Horns, Dark Tryst, Eyes of Mandos, …)
- * resolve in the same reducer step they are played in, with no chain, and
- * land straight in the discard pile — so the hand→discardPile diff alone
- * cannot tell them apart from a genuine discard.
+ * Instance ids of cards that reached the discard pile this step because they
+ * were *played*, not discarded: every card on the chain (see
+ * {@link cardsOnChain}) plus the card the step's own `play-*` action played.
+ * The latter covers short events that resolve immediately without entering
+ * the chain and go straight to the discard pile — e.g. Lucky Search (tw-269),
+ * whose attack starts at once — which would otherwise look like a hand
+ * discard to the prev/next diff.
  */
-const PLAY_FROM_HAND_ACTIONS: ReadonlySet<GameAction['type']> = new Set<GameAction['type']>([
-  'play-short-event',
-  'play-hazard',
-  'play-long-event',
-  'play-permanent-event',
-]);
-
-/**
- * Instance ids that left the hand this step without being discarded: every
- * card on the chain (see {@link cardsOnChain}) plus the card the triggering
- * `action` played, if any.
- */
-export function cardsNotDiscarded(state: GameState, action?: GameAction): ReadonlySet<CardInstanceId> {
+export function cardsPlayedNotDiscarded(state: GameState, action?: GameAction): ReadonlySet<CardInstanceId> {
   const ids = new Set(cardsOnChain(state));
-  if (action && PLAY_FROM_HAND_ACTIONS.has(action.type) && 'cardInstanceId' in action) {
-    const played = action.cardInstanceId;
-    if (typeof played === 'string') ids.add(played);
+  if (action && action.type.startsWith('play-') && 'cardInstanceId' in action && action.cardInstanceId) {
+    ids.add(action.cardInstanceId);
   }
   return ids;
 }
@@ -74,8 +63,7 @@ export function cardsNotDiscarded(state: GameState, action?: GameAction): Readon
  * `after.discardPile`. Landing in the discard pile is what tells a discard
  * apart from a card leaving the hand to be played — except for a played
  * short event, which the engine also parks in the discard pile while it is
- * on the chain or resolves on the spot; those (`onChain`, see
- * {@link cardsNotDiscarded}) are excluded.
+ * on the chain; those (`onChain`, see {@link cardsOnChain}) are excluded.
  * Shared with {@link module:hand-discard-recycle-trigger}.
  */
 export function cardsDiscardedFromHand(
@@ -90,18 +78,18 @@ export function cardsDiscardedFromHand(
 }
 
 /**
- * `prev`/`next` are the pre- and post-action states; `action` is the action
- * between them (its played card is not a discard). Only the active
+ * `prev`/`next` are the pre- and post-action states. Only the active
  * player's own hand is checked — the card text triggers "during his turn",
  * i.e. the bearer's controller's own turn — and only cards attached to that
  * same player's characters can carry the trigger (a hazard-event borne by a
  * character always belongs to that character's controller's play area).
+ * `action` is the step's action, used to exclude the card it played.
  */
 export function applyHandDiscardCorruptionChecks(prev: GameState, next: GameState, action?: GameAction): GameState {
   if (next.phaseState.phase === Phase.Setup || !next.activePlayer) return next;
 
   let state = next;
-  const onChain = cardsNotDiscarded(next, action);
+  const onChain = cardsPlayedNotDiscarded(next, action);
   for (let pi = 0; pi < next.players.length; pi++) {
     const player = next.players[pi];
     if (player.id !== next.activePlayer) continue;

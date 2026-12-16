@@ -33,6 +33,8 @@
  * |   | discards and the card belongs to the opponent            |             | gated (contrast le-51 magic-discard-to-deck)|
  * | 6 | Only a genuine discard triggers the offer — playing a    | IMPLEMENTED | diff requires landing in `discardPile`,     |
  * |   | card from hand into play does not                        |             | not merely leaving `hand`                   |
+ * | 7 | Playing a short event that resolves straight to the      | IMPLEMENTED | the step's own `play-*` card is excluded    |
+ * |   | discard pile (Lucky Search, Horns×3) is not a discard    |             | (`cardsPlayedNotDiscarded`)                 |
  *
  * Playable: YES — every rule is implemented in the engine and exercised by
  * assertions below.
@@ -48,10 +50,12 @@ import {
   buildTestState, resetMint, dispatch, viableActions, addCardInPlay, phaseStateAs, findHandCardId,
   Phase, PLAYER_1, PLAYER_2, RESOURCE_PLAYER,
   ARAGORN, LEGOLAS, RIVENDELL, LORIEN, MORIA, MINAS_TIRITH,
+  buildSitePhaseState, handCardId,
 } from '../test-helpers.js';
 import type { CardDefinitionId, CardInstanceId, EndOfTurnPhaseState, GameState } from '../../index.js';
 
 const ENDURING_TALES = 'dm-125' as CardDefinitionId;
+const LUCKY_SEARCH = 'tw-269' as CardDefinitionId;
 const HORNS = 'dm-140' as CardDefinitionId;
 
 /** A 9-card hand of filler characters — one over the base hand size of 8, forcing exactly one reset-hand discard. */
@@ -192,6 +196,24 @@ describe('Enduring Tales (dm-125)', () => {
     expect(next.players[RESOURCE_PLAYER].hand).toHaveLength(0);
     expect(next.players[RESOURCE_PLAYER].cardsInPlay.filter(c => c.definitionId === ENDURING_TALES)).toHaveLength(2);
     expect(next.players[RESOURCE_PLAYER].discardPile).toHaveLength(0);
+  });
+
+  test('playing Lucky Search (resolves straight to the discard pile) does NOT offer the recycle choice', () => {
+    // Regression (game mxqm3n9j-lax8dm): Lucky Search does not go on the
+    // chain — it is moved to the discard pile and its attack starts in the
+    // same step, so the hand→discardPile diff mistook the play for a discard.
+    const base = buildSitePhaseState({ characters: [ARAGORN], site: MORIA, hand: [LUCKY_SEARCH] });
+    const withMarker = addCardInPlay(base, 0, ENDURING_TALES);
+    const luckySearchId = handCardId(withMarker, RESOURCE_PLAYER);
+
+    const play = viableActions(withMarker, PLAYER_1, 'play-short-event')
+      .find(a => (a.action as { cardInstanceId: CardInstanceId }).cardInstanceId === luckySearchId);
+    expect(play).toBeDefined();
+    const next = dispatch(withMarker, play!.action);
+
+    expect(next.players[RESOURCE_PLAYER].discardPile.map(c => c.instanceId)).toContain(luckySearchId);
+    expect(next.pendingResolutions.filter(r => r.kind.type === 'hand-discard-recycle-offer')).toHaveLength(0);
+    expect(viableActions(next, PLAYER_1, 'recycle-hand-discard')).toHaveLength(0);
   });
 
   test('playing a short event that resolves on the spot (Horns, Horns, Horns) does NOT offer the recycle choice', () => {

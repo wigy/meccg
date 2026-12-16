@@ -52,6 +52,8 @@ import { applySiteEntryProgress, sweepAllyBoundItems } from './site-entry-progre
  * Fallen-wizard's wizard-specific stage cards once their avatar leaves (MEWH
  * §12), then re-derive aggregates so MP/influence totals reflect any cards
  * moved, then record any newly-revealed card identities from public locations.
+ * `action` is the action that produced `state`; the hand-discard triggers use
+ * it to tell a card *played* from hand apart from one *discarded* from hand.
  */
 function postReduce(state: GameState, prevState?: GameState, action?: GameAction): GameState {
   // A More Evil Hour (ba-48): tap the card when the opponent just played a

@@ -29,13 +29,14 @@ import { Phase } from '../types/state-phases.js';
 import { handDiscardRecycleOptionInPlay } from './reducer-utils.js';
 import { enqueueResolution } from './pending.js';
 import { logDetail } from './legal-actions/log.js';
-import { cardsDiscardedFromHand, cardsNotDiscarded } from './hand-discard-trigger.js';
+import { cardsDiscardedFromHand, cardsPlayedNotDiscarded } from './hand-discard-trigger.js';
 
 /**
- * `prev`/`next` are the pre- and post-action states; `action` is the action
- * between them (its played card is not a discard). Enqueues one
+ * `prev`/`next` are the pre- and post-action states. Enqueues one
  * `hand-discard-recycle-offer` resolution per card newly found in a player's
- * discard pile that was in their hand a step ago.
+ * discard pile that was in their hand a step ago. `action` is the step's
+ * action, used to exclude the card it played (a played short event is not a
+ * discard).
  */
 export function applyHandDiscardRecycleOffers(prev: GameState, next: GameState, action?: GameAction): GameState {
   if (next.phaseState.phase === Phase.Setup) return next;
@@ -44,7 +45,7 @@ export function applyHandDiscardRecycleOffers(prev: GameState, next: GameState, 
   if (!marker) return next;
 
   let state = next;
-  const onChain = cardsNotDiscarded(next, action);
+  const onChain = cardsPlayedNotDiscarded(next, action);
   for (let pi = 0; pi < next.players.length; pi++) {
     const player = next.players[pi];
     const discardedFromHand = cardsDiscardedFromHand(prev.players[pi], player, onChain);
