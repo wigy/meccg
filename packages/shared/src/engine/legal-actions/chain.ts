@@ -33,6 +33,7 @@ import { cardTargetsSetAside } from '../set-aside.js';
 import { grantedAction } from './granted-action-emit.js';
 import { factionInfluenceRollPreview } from './pending.js';
 import { viableAction } from './evaluated.js';
+import { hazardLimitStatus } from '../hazard-limit.js';
 
 /**
  * Returns the legal actions available to the given player while a chain
@@ -698,14 +699,17 @@ function counterCancelRollChainActions(state: GameState, playerId: PlayerId): Ev
   if (cancelEntries.length === 0) return [];
 
   // Candidate source cards: hand + unrevealed on-guard cards on the defender.
-  const candidates: { instanceId: CardInstanceId; definitionId: CardDefinitionId }[] =
-    player.hand.map(c => ({ instanceId: c.instanceId, definitionId: c.definitionId }));
+  // A from-hand play counts against the hazard limit during the opponent's
+  // M/H phase (CoE 8.12); an on-guard reveal was charged when it was placed.
+  const hazardLimit = hazardLimitStatus(state, combat.companyId);
+  const candidates: { instanceId: CardInstanceId; definitionId: CardDefinitionId; fromHand: boolean }[] =
+    player.hand.map(c => ({ instanceId: c.instanceId, definitionId: c.definitionId, fromHand: true }));
   const defender = playerById(state, combat.defendingPlayerId);
   const defendingCompany = defender ? companyById(defender.companies, combat.companyId) : undefined;
   if (defendingCompany) {
     for (const og of defendingCompany.onGuardCards) {
       if (og.revealed) continue;
-      candidates.push({ instanceId: og.instanceId, definitionId: og.definitionId });
+      candidates.push({ instanceId: og.instanceId, definitionId: og.definitionId, fromHand: false });
     }
   }
 
@@ -723,6 +727,15 @@ function counterCancelRollChainActions(state: GameState, playerId: PlayerId): Ev
       continue;
     }
     for (const targetInstanceId of cancelEntries) {
+      if (c.fromHand && hazardLimit?.reached) {
+        logDetail(`counter-cancel-roll: ${def?.name ?? (c.definitionId as string)} blocked — hazard limit reached (${hazardLimit.played}/${hazardLimit.limit})`);
+        actions.push({
+          action: { type: 'counter-cancel-roll', player: playerId, cardInstanceId: c.instanceId, targetInstanceId },
+          viable: false,
+          reason: 'Hazard limit reached',
+        });
+        continue;
+      }
       logDetail(`counter-cancel-roll: ${def?.name ?? (c.definitionId as string)} may counter cancel entry ${targetInstanceId as string}`);
       actions.push(viableAction({ type: 'counter-cancel-roll', player: playerId, cardInstanceId: c.instanceId, targetInstanceId }));
     }
