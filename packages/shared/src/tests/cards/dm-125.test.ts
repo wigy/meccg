@@ -34,7 +34,7 @@
  * | 6 | Only a genuine discard triggers the offer — playing a    | IMPLEMENTED | diff requires landing in `discardPile`,     |
  * |   | card from hand into play does not                        |             | not merely leaving `hand`                   |
  * | 7 | Playing a short event that resolves straight to the      | IMPLEMENTED | the step's own `play-*` card is excluded    |
- * |   | discard pile (Lucky Search) is not a discard             |             | (`cardsPlayedNotDiscarded`)                 |
+ * |   | discard pile (Lucky Search, Horns×3) is not a discard    |             | (`cardsPlayedNotDiscarded`)                 |
  *
  * Playable: YES — every rule is implemented in the engine and exercised by
  * assertions below.
@@ -47,7 +47,7 @@
 
 import { describe, test, expect, beforeEach } from 'vitest';
 import {
-  buildTestState, resetMint, dispatch, viableActions, addCardInPlay, phaseStateAs,
+  buildTestState, resetMint, dispatch, viableActions, addCardInPlay, phaseStateAs, findHandCardId,
   Phase, PLAYER_1, PLAYER_2, RESOURCE_PLAYER,
   ARAGORN, LEGOLAS, RIVENDELL, LORIEN, MORIA, MINAS_TIRITH,
   buildSitePhaseState, handCardId,
@@ -56,6 +56,7 @@ import type { CardDefinitionId, CardInstanceId, EndOfTurnPhaseState, GameState }
 
 const ENDURING_TALES = 'dm-125' as CardDefinitionId;
 const LUCKY_SEARCH = 'tw-269' as CardDefinitionId;
+const HORNS = 'dm-140' as CardDefinitionId;
 
 /** A 9-card hand of filler characters — one over the base hand size of 8, forcing exactly one reset-hand discard. */
 function fillerHand(): CardDefinitionId[] {
@@ -213,5 +214,28 @@ describe('Enduring Tales (dm-125)', () => {
     expect(next.players[RESOURCE_PLAYER].discardPile.map(c => c.instanceId)).toContain(luckySearchId);
     expect(next.pendingResolutions.filter(r => r.kind.type === 'hand-discard-recycle-offer')).toHaveLength(0);
     expect(viableActions(next, PLAYER_1, 'recycle-hand-discard')).toHaveLength(0);
+  });
+
+  test('playing a short event that resolves on the spot (Horns, Horns, Horns) does NOT offer the recycle choice', () => {
+    // Regression (game mxqm3n9j-lax8dm): Horns, Horns, Horns resolves in the
+    // same step it is played, with no chain, and lands straight in the
+    // discard pile — which the hand→discardPile diff mistook for a discard,
+    // offering to put the played event on top of the play deck.
+    const base = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.LongEvent,
+      recompute: true,
+      players: [
+        { id: PLAYER_1, companies: [{ site: RIVENDELL, characters: [ARAGORN] }], hand: [HORNS], siteDeck: [MORIA], playDeck: [LEGOLAS] },
+        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [ARAGORN] }], hand: [], siteDeck: [MINAS_TIRITH] },
+      ],
+    });
+    const state = addCardInPlay(base, 0, ENDURING_TALES);
+    const hornsId = findHandCardId(state, RESOURCE_PLAYER, HORNS);
+
+    const next = dispatch(state, { type: 'play-short-event', player: PLAYER_1, cardInstanceId: hornsId });
+
+    expect(next.pendingResolutions.filter(r => r.kind.type === 'hand-discard-recycle-offer')).toHaveLength(0);
+    expect(next.players[RESOURCE_PLAYER].discardPile.map(c => c.instanceId)).toEqual([hornsId]);
   });
 });

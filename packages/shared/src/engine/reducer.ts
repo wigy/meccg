@@ -465,7 +465,9 @@ function reduceAction(state: GameState, action: GameAction): ReducerResult {
 /**
  * Finishes a successful sub-handler step: runs {@link postReduce}
  * housekeeping against the pre-action state and bumps `stateSeq` for log
- * tracking. Errors pass through untouched.
+ * tracking. `action` is the action that produced `result`, for the
+ * post-action triggers that must tell a played card from a discarded one.
+ * Errors pass through untouched.
  */
 function commit(prev: GameState, result: ReducerResult, action: GameAction): ReducerResult {
   if (result.error) return result;
