@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.272.0 — 2026-12-16
+
+Magic Ring of Fury Certified
+
+### Cards
+
+- Magic Ring of Fury (le-318) certified: grants warrior skill, +2 prowess if the bearer is already a warrior, cannot be duplicated on a character; added the missing magic-ring keyword so a minion gold-ring test can offer it (#3735)
+
+### Documentation
+
+- Certification engine-support notes, card test coverage README and project status refreshed
+
 ## 0.271.0 — 2026-12-16
 
 Rules Tightened on Hazard Limits, Wounds and Recruits

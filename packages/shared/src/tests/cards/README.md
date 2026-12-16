@@ -6,7 +6,7 @@
 
 | Total Cards | Certified | Remaining | Progress |
 |:-----------:|:---------:|:---------:|:--------:|
-| 1458 | 1458 | 0 | 100.0% |
+| 1459 | 1459 | 0 | 100.0% |
 
 ## Category Breakdown
 
@@ -15,7 +15,7 @@
 | AS | 137 | 137 | 100.0% |
 | BA | 101 | 101 | 100.0% |
 | DM | 164 | 164 | 100.0% |
-| LE | 355 | 355 | 100.0% |
+| LE | 356 | 356 | 100.0% |
 | TD | 159 | 159 | 100.0% |
 | TW | 437 | 437 | 100.0% |
 | WH | 105 | 105 | 100.0% |
@@ -694,6 +694,7 @@
 | le-313 | High Helm | — | 11 | ☑ |
 | le-314 | The Iron Crown | — | 7 | ☑ |
 | le-315 | The Least of Gold Rings | — | 6 | ☑ |
+| le-318 | Magic Ring of Fury | — | 6 | ☑ |
 | le-324 | Minor Ring | — | 9 | ☑ |
 | le-325 | The Mithril-coat | — | 7 | ☑ |
 | le-327 | The Oracle’s Ring | — | 9 | ☑ |
