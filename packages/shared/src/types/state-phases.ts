@@ -715,6 +715,13 @@ export interface MovementHazardPhaseState {
    */
   readonly heldCreatureAttacksFaced?: readonly CardInstanceId[];
   /**
+   * `held-ally-attack` hosts (Come at Need as-25) whose attack the current
+   * company has already faced — or skipped because its ally is not playable at
+   * the company's new site — during this order-effects step. Reset when a new
+   * company is selected.
+   */
+  readonly heldAllyAttacksFaced?: readonly CardInstanceId[];
+  /**
    * Set of character instance IDs that have already had a corruption card played
    * on them during this turn (CoE rule 7.2.1: only one corruption card per character per turn).
    * Persists across all companies' M/H phases within the same turn.

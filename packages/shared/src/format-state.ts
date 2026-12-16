@@ -315,6 +315,8 @@ function formatCombat(combat: CombatState, defOf: CardLookup, instOf: InstanceLo
     attackerName = `Siege: ${formatInstanceName(src.cardInstanceId, defOf, instOf)}`;
   } else if (src.type === 'ahunt') {
     attackerName = `Ahunt: ${formatInstanceName(src.longEventInstanceId, defOf, instOf)}`;
+  } else if (src.type === 'held-ally-attack') {
+    attackerName = `Held ally: ${formatInstanceName(src.allyInstanceId, defOf, instOf)}`;
   } else if (src.type === 'lucky-search-attack') {
     attackerName = `Lucky search: ${formatInstanceName(src.scoutInstanceId, defOf, instOf)}`;
   } else if (src.type === 'company-attack') {

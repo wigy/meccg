@@ -32,7 +32,7 @@ import type {
   FallenWizardCharacterAllyMpEffect,
   RollTerm,
 } from '../index.js';
-import { isCharacterCard, isItemCard, isFactionCard, isSiteCard } from '../types/cards.js';
+import { isCharacterCard, isItemCard, isAllyCard, isFactionCard, isSiteCard } from '../types/cards.js';
 import { Alignment, MarshallingCategory, Race } from '../types/common.js';
 import { ZERO_MARSHALLING_POINTS } from '../types/state-cards.js';
 import { Phase, SetupStep } from '../types/state-phases.js';
@@ -2189,6 +2189,14 @@ function recomputePlayer(state: GameState, player: PlayerState, inPlayNames: rea
         continue;
       }
       if (def.marshallingPoints > 0) mp = { ...mp, kill: mp.kill + def.marshallingPoints };
+      continue;
+    }
+
+    // An ally placed in this pile by an opponent's attack it made — Come at
+    // Need (as-25): "place the ally in your opponent's marshalling point
+    // pile—he receives the ally's marshalling points as kill points."
+    if (isAllyCard(def)) {
+      if (def.marshallingPoints !== 0) mp = { ...mp, kill: mp.kill + def.marshallingPoints };
       continue;
     }
 

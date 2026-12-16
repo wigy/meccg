@@ -21483,6 +21483,12 @@ optional floor and at most one path condition:
 | `floor` | no | A reduction never takes the limit below this, and never raises a limit already at or below it ("to a minimum of two"). |
 | `regionType` | no | Apply `value` once per region of this type in the company's resolved site path (stored as `perRegionType`). |
 | `regionNames` | no | Apply `value` once, only if the destination site's region is listed (stored as `whenDestinationRegionIn`). |
+| `ifPathHasRegionType` | no | Apply `value` once if the resolved site path has at least one region of this type (stored as `whenPathHasRegionType`; Fair Travels in Shadow-lands tw-236). |
+
+A company-targeting resource short event's `on-event` may carry a `when`
+evaluated at play time against `{ inPlay }` — tw-236 uses two mutually
+exclusive entries (`inPlay: "Gates of Morning"` → `value: -2`, its `$not` →
+`value: -1`) for "decreases by one (or by two if Gates of Morning is in play)".
 
 ```json
 { "type": "add-constraint", "constraint": "hazard-limit-modifier", "scope": "turn",
@@ -21527,3 +21533,43 @@ CRF 22 narrows to "can only see the top card of an opponent's discard pile".
 The Great Hunt (wh-91)'s "thereafter, your opponent discards face-up" is not
 this effect: the engine records each discard in `handRevealedInstances` as it
 happens (`sweepGreatHuntDiscards`), so every later discard stays visible.
+
+### 97. `play-set-aside-from-hand` + `held-ally-attack` (Come at Need)
+
+A hazard permanent-event that keeps an ally from its player's hand "off to the
+side" and turns it into a site-keyed attack. Mechanics live in
+`engine/held-ally.ts`.
+
+- **`play-set-aside-from-hand`** (`filter`, `requireAttackable?`, `noMp?`) —
+  "playable if you have <card> in your hand … place one <card> from your hand
+  off to the side with it". The legal-action generator emits one
+  `play-hazard` per matching hand card (`setAsideHandCardInstanceId`); none
+  makes the card unplayable. `requireAttackable` excludes allies with
+  `play-flag: "no-attack"`. The chosen card stays in hand while the event is
+  on the chain and is set aside (`placeCardSetAside`, MEAS §1) when it
+  resolves; `noMp` stamps `setAsideNoMp`.
+- **`held-ally-attack`** (`prowessBonus`) — in the order-effects step of an
+  opposing company's M/H phase (after Ahunts and held creatures), if the
+  company is moving to a site where the held ally is playable
+  (`isCardPlayableAtSiteDef`), it faces one race-less strike with the ally's
+  body and prowess + `prowessBonus` (`AttackSource` `held-ally-attack`; not a
+  hazard play). Detainment iff ally and company are on the same side (both
+  hero or both minion). Afterwards: defeated → the card is discarded and the
+  ally goes to the defender's `killPile` (allies there score their MP as kill
+  points); otherwise a detainment attack discards the card with its ally;
+  otherwise both stay.
+- **`grant-action` with apply `return-set-aside-to-hand`** on a bare hazard
+  permanent-event (cost `discard: "self"`) — offered in its owner's
+  organization phase while it holds a card; returns the held card(s) to the
+  owner's hand and discards the event.
+
+```json
+{ "type": "play-set-aside-from-hand",
+  "filter": { "cardType": { "$in": ["hero-resource-ally", "minion-resource-ally"] } },
+  "requireAttackable": true, "noMp": true }
+{ "type": "held-ally-attack", "prowessBonus": 7 }
+{ "type": "grant-action", "action": "return-held-ally", "cost": { "discard": "self" },
+  "apply": { "type": "return-set-aside-to-hand" } }
+```
+
+Used by Come at Need (as-25).

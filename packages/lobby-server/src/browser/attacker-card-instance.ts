@@ -51,6 +51,7 @@ export function resolveAttackerCardInstanceId(attackSource: AttackSource): CardI
     case 'long-dark-reach-attack':
       return attackSource.creatureInstanceId;
     case 'stay-her-appetite-attack':
+    case 'held-ally-attack':
       return attackSource.allyInstanceId;
     default:
       return null;

@@ -39,7 +39,8 @@ export function applyFlooredHazardLimitDelta(limit: number, delta: number, floor
  * The delta one `hazard-limit-modifier` constraint contributes to a company's
  * move, or `null` when its path condition does not match: a
  * `perRegionType` modifier counts that region type in `pathRegionTypes`
- * (null when absent); a `whenDestinationRegionIn` modifier applies once when
+ * (null when absent); a `whenPathHasRegionType` modifier applies once when
+ * the path has at least one region of that type; a `whenDestinationRegionIn` modifier applies once when
  * `destinationRegion` is listed; a plain modifier always applies its value.
  */
 export function hazardLimitModifierDelta(
@@ -50,6 +51,9 @@ export function hazardLimitModifierDelta(
   if (kind.perRegionType !== undefined) {
     const count = pathRegionTypes.filter(rt => rt === kind.perRegionType).length;
     return count === 0 ? null : kind.value * count;
+  }
+  if (kind.whenPathHasRegionType !== undefined) {
+    return pathRegionTypes.includes(kind.whenPathHasRegionType) ? kind.value : null;
   }
   if (kind.whenDestinationRegionIn !== undefined) {
     return destinationRegion !== undefined && kind.whenDestinationRegionIn.includes(destinationRegion) ? kind.value : null;

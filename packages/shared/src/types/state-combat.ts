@@ -255,6 +255,21 @@ export type AttackSource =
       readonly nazgulOwnerId: PlayerId;
       /** Out of the Black Sky's own card instance (resting in its owner's discard pile since play). */
       readonly triggerInstanceId: CardInstanceId;
+    }
+  /**
+   * Triggered by a `held-ally-attack` hazard permanent-event (Come at Need
+   * as-25): the ally held "off to the side" with the host attacks an opposing
+   * company moving to a site where the ally is playable, with the ally's own
+   * attributes (prowess boosted). Both cards stay in the attacking player's
+   * `cardsInPlay` during combat; `combat-finalize.ts` / `combat-cancel.ts`
+   * dispose of them (`settleHeldAllyAttack`, `engine/held-ally.ts`).
+   */
+  | {
+      readonly type: 'held-ally-attack';
+      /** The hazard permanent-event holding the ally. */
+      readonly hostInstanceId: CardInstanceId;
+      /** The set-aside ally card instance making the attack. */
+      readonly allyInstanceId: CardInstanceId;
     };
 
 /**
@@ -1560,6 +1575,12 @@ export type ChainEntryPayload =
        * `targetCardId` so the DSL move can discard it without a filter.
        */
       readonly targetNazgulInstanceId?: CardInstanceId;
+      /**
+       * For a `play-set-aside-from-hand` hazard permanent-event (Come at Need
+       * as-25), the hand card chosen at declaration; the chain resolver moves
+       * it from its owner's hand off to the side with the resolved card.
+       */
+      readonly setAsideHandCardInstanceId?: CardInstanceId;
       /**
        * For a card played in a `play-option` mode declared as a permanent-event
        * (Returned Beyond All Hope as-35 mode 3), the id of the chosen option.

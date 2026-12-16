@@ -252,6 +252,12 @@ export interface PlayHazardAction {
    * target company's declared destination site.
    */
   readonly replacementSiteInstanceId?: CardInstanceId;
+  /**
+   * For a hazard permanent-event carrying `play-set-aside-from-hand` (Come at
+   * Need as-25): the hand card (an ally) chosen to be placed off to the side
+   * with the event when it resolves into play.
+   */
+  readonly setAsideHandCardInstanceId?: CardInstanceId;
 }
 
 /**
