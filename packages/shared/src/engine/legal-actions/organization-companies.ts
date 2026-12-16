@@ -1919,13 +1919,51 @@ export function joinCompositionViolation(
   target: Company,
   sources: readonly Company[],
 ): string | null {
+  return compositionViolation(
+    state,
+    player,
+    target,
+    sources.flatMap(c => c.characters),
+    sources.reduce((n, c) => n + countSizeCapExemptLeaderSlots(state, c.id), 0),
+  );
+}
+
+/**
+ * Check whether a character entering play straight into `target` (e.g. via
+ * A Chance Meeting tw-188 or We Have Come to Kill le-252) would break a
+ * company composition rule — the same rules {@link joinCompositionViolation}
+ * applies to merges (size max of seven outside a haven, race mixing, one
+ * leader, Ringwraith-only companies). Returns a human-readable reason, or
+ * `null` when the recruit may join.
+ */
+export function recruitCompositionViolation(
+  state: GameState,
+  player: PlayerState,
+  target: Company,
+  recruitInstanceId: CardInstanceId,
+): string | null {
+  return compositionViolation(state, player, target, [recruitInstanceId], 0);
+}
+
+/**
+ * Shared body of {@link joinCompositionViolation} and
+ * {@link recruitCompositionViolation}: would `target` plus `joiningCharIds`
+ * break a composition rule? `extraExemptSlots` adds size-cap-exempt leader
+ * slots carried by the joining companies.
+ */
+function compositionViolation(
+  state: GameState,
+  player: PlayerState,
+  target: Company,
+  joiningCharIds: readonly CardInstanceId[],
+  extraExemptSlots: number,
+): string | null {
   const atHaven = companyAtHaven(state, target, player.alignment, player.id);
-  const mergedCharIds = [...target.characters, ...sources.flatMap(c => c.characters)];
+  const mergedCharIds = [...target.characters, ...joiningCharIds];
 
   // Rules 3.24–3.26 apply only at non-haven sites.
   if (!atHaven) {
-    const extraLeaderSlots = countSizeCapExemptLeaderSlots(state, target.id)
-      + sources.reduce((n, c) => n + countSizeCapExemptLeaderSlots(state, c.id), 0);
+    const extraLeaderSlots = countSizeCapExemptLeaderSlots(state, target.id) + extraExemptSlots;
     const mergedSize = companyEffectiveSizeExemptingLeaders(state, mergedCharIds, extraLeaderSlots);
     // An Unexpected Party (dm-114): the surviving company is the *target*,
     // so only its `company-size-unlimited` marker can lift the cap.

@@ -25,6 +25,8 @@
  * - a Ringwraith avatar card may be recruited only as a *Ringwraith follower*
  *   of the player's revealed Ringwraith, and only when the event enables it
  *   (`allowRingwraithFollowers`, rule 2.II.2.1.R4–R5);
+ * - the recruit must not break the joined company's composition rules
+ *   (maximum size of seven away from a haven, race mixing, one leader);
  * - the play does not consume the one-character-per-turn slot.
  *
  * Each viable recruit produces a `play-character` action carrying
@@ -65,6 +67,7 @@ import {
 import { manifestationOfEntityInPlay } from '../manifestations.js';
 import { getEffectiveSiteType } from '../effective.js';
 import { availableDI } from './organization.js';
+import { recruitCompositionViolation } from './organization-companies.js';
 import { homesiteMatchesSite } from './organization-characters.js';
 import { isBalrogAvatarDef } from '../../state-utils.js';
 import { hasFollowerGrantPermission, hasPlayFlag } from '../../effects/play-flags.js';
@@ -306,6 +309,16 @@ export function recruitViaEventActions(state: GameState, playerId: PlayerId): Ev
         // closed by a bound mode card.
         if (companyBlocksJoins(state, company.id)) {
           logDetail(`${event.name}: company at ${company.currentSite!.definitionId as string} is closed to new joins (block-company-joins)`);
+          continue;
+        }
+
+        // Company composition (rule 2.II.3.1 / 3.24–3.26): the recruit joins
+        // this company directly, so it must not push the company past the
+        // maximum size of seven away from a haven (Hobbits count half), nor
+        // break the race-mixing or one-leader restrictions.
+        const violation = recruitCompositionViolation(state, player, company, handCard.instanceId);
+        if (violation !== null) {
+          logDetail(`${event.name}: ${recruitDef.name} cannot join company at ${company.currentSite!.definitionId as string} — ${violation}`);
           continue;
         }
 

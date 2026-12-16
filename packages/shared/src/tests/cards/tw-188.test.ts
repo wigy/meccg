@@ -30,6 +30,7 @@
  * | 5 | Requires a controller with enough unused direct influence      | OK     |
  * | 6 | Does not count against the one-character-per-turn limit        | OK     |
  * | 7 | Playable during any phase the company is at a site             | OK     |
+ * | 8 | Recruit may not push the company past size seven (rule 2.II.3.1) | OK   |
  *
  * Playable: YES
  */
@@ -56,6 +57,14 @@ const BANDIT_LAIR = 'tw-373' as CardDefinitionId;    // ruins-and-lairs
 const FILLER = 'tw-155' as CardDefinitionId;         // Gamling — opponent filler
 const SAM_GAMGEE = 'tw-180' as CardDefinitionId;     // hobbit, mind 4, DI 0 — card-specific home-site-only (Bag End)
 const BILBO = 'tw-131' as CardDefinitionId;          // hobbit, mind 5, DI 1 — card-specific home-site-only (Bag End)
+const THORIN_II = 'tw-183' as CardDefinitionId;      // dwarf
+const OIN = 'tw-172' as CardDefinitionId;            // dwarf
+const IORETH = 'td-93' as CardDefinitionId;          // dúnadan
+const PALLANDO = 'tw-175' as CardDefinitionId;       // wizard avatar
+const DAIN_II = 'tw-138' as CardDefinitionId;        // dwarf
+const THRAIN_II = 'td-94' as CardDefinitionId;       // dwarf
+const KILI = 'tw-167' as CardDefinitionId;           // dwarf, mind 3 — the recruit
+const IRON_HILL_DWARF_HOLD = 'tw-403' as CardDefinitionId; // free-hold
 
 /**
  * Recruit plays = viable play-character actions carrying viaEventInstanceId.
@@ -433,5 +442,40 @@ describe('A Chance Meeting (tw-188)', () => {
     expect(getCharacter(after, RESOURCE_PLAYER, EOWYN)).toBeDefined();
     expect(after.players[RESOURCE_PLAYER].discardPile.some(c => c.instanceId === eventId)).toBe(true);
     expect(after.phaseState.phase).toBe(Phase.EndOfTurn);
+  });
+
+  // ── Rule 8: company size maximum of seven (rule 2.II.3.1 / 2.II.3.1.1) ────────
+
+  // Regression (game mxpsd2lp-jp3co3): during the site phase at Iron Hill
+  // Dwarf-hold, A Chance Meeting brought Kíli into a company of Thorin II,
+  // Bilbo, Óin, Ioreth, Pallando, Dáin II and Thráin II — size 7 (six full
+  // characters plus a half-counting Hobbit, rounded up). The recruit joins
+  // that company directly, so it must respect the non-haven maximum of seven.
+  test('no recruit into a company already at the maximum size of seven away from a haven', () => {
+    const state = buildSitePhaseState({
+      characters: [THORIN_II, BILBO, OIN, IORETH, PALLANDO, DAIN_II, THRAIN_II],
+      site: IRON_HILL_DWARF_HOLD,
+      hand: [A_CHANCE_MEETING, KILI],
+    });
+    const eventId = state.players[RESOURCE_PLAYER].hand.find(c => c.definitionId === A_CHANCE_MEETING)!.instanceId;
+
+    const recruit = computeLegalActions(state, PLAYER_1)
+      .filter(a => a.viable && a.action.type === 'play-character')
+      .filter(a => (a.action as { viaEventInstanceId?: CardInstanceId }).viaEventInstanceId === eventId);
+    expect(recruit).toHaveLength(0);
+  });
+
+  test('a recruit that brings the company exactly to size seven is still offered', () => {
+    const state = buildSitePhaseState({
+      characters: [THORIN_II, OIN, IORETH, PALLANDO, DAIN_II, THRAIN_II],
+      site: IRON_HILL_DWARF_HOLD,
+      hand: [A_CHANCE_MEETING, KILI],
+    });
+    const eventId = state.players[RESOURCE_PLAYER].hand.find(c => c.definitionId === A_CHANCE_MEETING)!.instanceId;
+
+    const recruit = computeLegalActions(state, PLAYER_1)
+      .filter(a => a.viable && a.action.type === 'play-character')
+      .filter(a => (a.action as { viaEventInstanceId?: CardInstanceId }).viaEventInstanceId === eventId);
+    expect(recruit.length).toBeGreaterThan(0);
   });
 });
