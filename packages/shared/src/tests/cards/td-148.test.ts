@@ -39,6 +39,7 @@ import { computeLegalActions, Phase, reduce, Race } from '../../index.js';
 import type { CardDefinitionId } from '../../index.js';
 
 const RIDDLING_TALK = 'td-148' as CardDefinitionId;
+const SLAYER = 'le-90' as CardDefinitionId;
 
 describe('Riddling Talk (td-148)', () => {
   beforeEach(() => resetMint());
@@ -460,6 +461,63 @@ describe('Riddling Talk (td-148)', () => {
     // Chain fully resolves — not left stuck in "resolving".
     expect(result.state.chain).toBeNull();
     expect(result.state.pendingResolutions).toHaveLength(0);
+  });
+
+  test('correct guess vs multi-attack Slayer: ALL attacks canceled and creature discarded', () => {
+    // Regression (game mxpsd2lp-jp3co3): a successful Riddling Talk against
+    // Slayer (two attacks) only canceled the first attack. Card text: "the
+    // creature's card is discarded (all of its attacks are canceled)".
+    // Bilbo (sage + Hobbit, +3) vs Slayer (threshold 12): roll 10 → 13 > 12.
+    const base = buildTestState({
+      phase: Phase.MovementHazard,
+      activePlayer: PLAYER_1,
+      players: [
+        { id: PLAYER_1, companies: [{ site: MINAS_TIRITH, characters: [BILBO] }], hand: [RIDDLING_TALK], siteDeck: [RIVENDELL] },
+        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [ARAGORN] }], hand: [ORC_WARBAND], siteDeck: [RIVENDELL] },
+      ],
+    });
+    const window = makeCancelWindowCombat(base, { creatureDefId: SLAYER, creatureRace: Race.Slayer, strikesTotal: 2 });
+    const state = {
+      ...window,
+      combat: {
+        ...window.combat!,
+        attackerChoosesDefenders: true,
+        forceSingleTarget: true,
+        multiAttackCount: 2,
+        strikesPerAttack: 1,
+        cancelByTapRemaining: 1,
+        cancelByTapAllowTarget: true,
+      },
+    };
+    const slayerSource = state.combat.attackSource;
+    const slayerId = slayerSource.type === 'creature' ? slayerSource.instanceId : null;
+    expect(slayerId).not.toBeNull();
+
+    const card = findHandCardId(state, RESOURCE_PLAYER, RIDDLING_TALK);
+    const bilboId = charIdAt(state, RESOURCE_PLAYER);
+    const s = resolveChain(dispatch(state, {
+      type: 'cancel-attack', player: PLAYER_1, cardInstanceId: card, targetCharacterId: bilboId,
+    }));
+    const rollAction = computeLegalActions(s, PLAYER_1).find(
+      ea => ea.viable && ea.action.type === 'riddling-attempt',
+    )!;
+    const afterRoll = reduce({ ...s, cheatRollTotal: 10 }, rollAction.action);
+    expect(afterRoll.error).toBeUndefined();
+
+    const guessAction = computeLegalActions(afterRoll.state, PLAYER_1).find(
+      ea => ea.viable && ea.action.type === 'riddling-guess'
+        && (ea.action as { guessedCardName: string }).guessedCardName === 'Orc-warband',
+    )!;
+    expect(guessAction).toBeDefined();
+
+    const result = reduce(afterRoll.state, guessAction.action);
+    expect(result.error).toBeUndefined();
+    // Both Slayer attacks are gone — combat ends rather than continuing with one attack.
+    expect(result.state.combat).toBeNull();
+    // Slayer's card is discarded.
+    expect(result.state.players[1].cardsInPlay.some(c => c.instanceId === slayerId)).toBe(false);
+    expect(result.state.players[1].discardPile.some(c => c.instanceId === slayerId)).toBe(true);
+    expect(result.state.chain).toBeNull();
   });
 
   // ── Guess resolution: wrong guess ─────────────────────────────────────────

@@ -2068,8 +2068,8 @@ export function applyRiddlingAttemptResolution(
  * Resolve a queued `riddling-guess` resolution (Riddling Talk, td-148),
  * following a successful riddling roll. The player names a card; the
  * opponent's hand is revealed (recorded in `GameState.revealedInstances`).
- * If a card with the named definition name is found there, the attack is
- * cancelled and the company hazard limit is decreased by
+ * If a card with the named definition name is found there, the creature's
+ * card is discarded (all of its attacks cancelled) and the company hazard limit is decreased by
  * `hazardLimitReduction`. Otherwise the attack proceeds normally.
  */
 export function applyRiddlingGuessResolution(
@@ -2096,8 +2096,11 @@ export function applyRiddlingGuessResolution(
   next = dequeueResolution(next, top.id);
 
   if (found) {
-    logDetail(`Riddling guess succeeded: cancelling attack and reducing hazard limit by ${hazardLimitReduction}`);
-    next = resolveCancelAttackEntry(next);
+    // Card text: "the creature's card is discarded (all of its attacks are
+    // canceled)" — a multi-attack creature (Slayer, Assassin, Nameless Thing)
+    // loses every attack, not just one.
+    logDetail(`Riddling guess succeeded: cancelling all attacks of the creature and reducing hazard limit by ${hazardLimitReduction}`);
+    next = resolveCancelAttackEntry(next, {}, true);
 
     if (next.phaseState.phase === Phase.MovementHazard) {
       const mh = next.phaseState;
