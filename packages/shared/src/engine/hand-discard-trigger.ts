@@ -18,7 +18,7 @@
  * check each time his player discards a card from his hand during his turn."
  */
 
-import type { GameState, PlayerState, CardInstanceId } from '../index.js';
+import type { GameState, GameAction, PlayerState, CardInstanceId } from '../index.js';
 import { Phase } from '../types/state-phases.js';
 import { defById, getOnEventEffects } from './reducer-utils.js';
 import { enqueueCorruptionCheck } from './pending.js';
@@ -36,6 +36,23 @@ export function cardsOnChain(state: GameState): ReadonlySet<CardInstanceId> {
     for (const entry of chain.entries) {
       if (entry.card) ids.add(entry.card.instanceId);
     }
+  }
+  return ids;
+}
+
+/**
+ * Instance ids of cards that reached the discard pile this step because they
+ * were *played*, not discarded: every card on the chain (see
+ * {@link cardsOnChain}) plus the card the step's own `play-*` action played.
+ * The latter covers short events that resolve immediately without entering
+ * the chain and go straight to the discard pile — e.g. Lucky Search (tw-269),
+ * whose attack starts at once — which would otherwise look like a hand
+ * discard to the prev/next diff.
+ */
+export function cardsPlayedNotDiscarded(state: GameState, action?: GameAction): ReadonlySet<CardInstanceId> {
+  const ids = new Set(cardsOnChain(state));
+  if (action && action.type.startsWith('play-') && 'cardInstanceId' in action && action.cardInstanceId) {
+    ids.add(action.cardInstanceId);
   }
   return ids;
 }
@@ -66,12 +83,13 @@ export function cardsDiscardedFromHand(
  * i.e. the bearer's controller's own turn — and only cards attached to that
  * same player's characters can carry the trigger (a hazard-event borne by a
  * character always belongs to that character's controller's play area).
+ * `action` is the step's action, used to exclude the card it played.
  */
-export function applyHandDiscardCorruptionChecks(prev: GameState, next: GameState): GameState {
+export function applyHandDiscardCorruptionChecks(prev: GameState, next: GameState, action?: GameAction): GameState {
   if (next.phaseState.phase === Phase.Setup || !next.activePlayer) return next;
 
   let state = next;
-  const onChain = cardsOnChain(next);
+  const onChain = cardsPlayedNotDiscarded(next, action);
   for (let pi = 0; pi < next.players.length; pi++) {
     const player = next.players[pi];
     if (player.id !== next.activePlayer) continue;

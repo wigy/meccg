@@ -52,8 +52,10 @@ import { applySiteEntryProgress, sweepAllyBoundItems } from './site-entry-progre
  * Fallen-wizard's wizard-specific stage cards once their avatar leaves (MEWH
  * §12), then re-derive aggregates so MP/influence totals reflect any cards
  * moved, then record any newly-revealed card identities from public locations.
+ * `action` is the action that produced `state`; the hand-discard triggers use
+ * it to tell a card *played* from hand apart from one *discarded* from hand.
  */
-function postReduce(state: GameState, prevState?: GameState): GameState {
+function postReduce(state: GameState, prevState?: GameState, action?: GameAction): GameState {
   // A More Evil Hour (ba-48): tap the card when the opponent just played a
   // card giving them 3+ marshalling points. Runs first, on the raw post-action
   // state, so the later sweeps/recompute see the tapped status.
@@ -93,14 +95,14 @@ function postReduce(state: GameState, prevState?: GameState): GameState {
   // diff — hand discards happen through several independent code paths with
   // no single call site to instrument.
   const afterHandDiscardChecks = prevState
-    ? applyHandDiscardCorruptionChecks(prevState, afterAttackWindow)
+    ? applyHandDiscardCorruptionChecks(prevState, afterAttackWindow, action)
     : afterAttackWindow;
   // Enduring Tales (dm-125): offer to recycle a card either player just
   // discarded from hand to the top of their play deck instead of their
   // discard pile. Same prev/next hand→discardPile diff shape as the check
   // above, but scanning both players (the card text says "any player").
   const afterHandDiscardRecycleOffers = prevState
-    ? applyHandDiscardRecycleOffers(prevState, afterHandDiscardChecks)
+    ? applyHandDiscardRecycleOffers(prevState, afterHandDiscardChecks, action)
     : afterHandDiscardChecks;
   // Sacrifice of Form (tw-321): once the attack it was played into has fully
   // ended (same prev/next `combat` diff as the after-attack window above),
@@ -258,21 +260,21 @@ function reduceAction(state: GameState, action: GameAction): ReducerResult {
     logDetail(`${action.player as string} concedes — ending the game immediately`);
     const opponent = state.players.find(p => p.id !== action.player);
     if (!opponent) return { state, error: 'Cannot concede: no opponent found' };
-    return commit(state, { state: endGame(state, { kind: 'concession', concededBy: action.player }, opponent.id) });
+    return commit(state, { state: endGame(state, { kind: 'concession', concededBy: action.player }, opponent.id) }, action);
   }
 
   // Agreed early Free Council handshake — like concede, a human-only
   // meta-action handled ahead of chain/combat/pending dispatch so the
   // opponent can answer a proposal from any sub-state without disturbing it.
   if (action.type === 'propose-early-council' || action.type === 'accept-early-council' || action.type === 'decline-early-council') {
-    return commit(state, handleEarlyCouncilAction(state, action));
+    return commit(state, handleEarlyCouncilAction(state, action), action);
   }
 
   // Taking back a support tap (see withdraw-support.ts) — a human-only
   // meta-action valid in whatever sub-state the support was given in, so it
   // is handled ahead of chain/combat/pending dispatch like concede.
   if (action.type === 'withdraw-support') {
-    return commit(state, handleWithdrawSupport(state, action));
+    return commit(state, handleWithdrawSupport(state, action), action);
   }
 
   // Chain of effects: dispatch chain-specific actions when a chain is active
@@ -285,7 +287,7 @@ function reduceAction(state: GameState, action: GameAction): ReducerResult {
     // region path — trigger its ahunt combat immediately rather than
     // waiting for some future company's order-effects step. No-op unless
     // a fresh, unresolved match was just introduced.
-    return commit(state, { ...chainResult, state: triggerAhuntOnLongEventPlay(chainResult.state) });
+    return commit(state, { ...chainResult, state: triggerAhuntOnLongEventPlay(chainResult.state) }, action);
   }
 
   // Combat: dispatch combat-specific actions when combat is active.
@@ -331,7 +333,7 @@ function reduceAction(state: GameState, action: GameAction): ReducerResult {
           }
         }
       }
-      return commit(state, { state: finalState, effects: finalEffects });
+      return commit(state, { state: finalState, effects: finalEffects }, action);
     }
     return combatResult;
   }
@@ -363,7 +365,7 @@ function reduceAction(state: GameState, action: GameAction): ReducerResult {
   if (topResolution !== null) {
     logDetail(`Pending resolution active (${topResolution.kind.type}) — dispatching to applyResolution`);
     const resolutionResult = applyResolution(state, action, topResolution);
-    if (resolutionResult !== null) return commit(state, resolutionResult);
+    if (resolutionResult !== null) return commit(state, resolutionResult, action);
     // Stub returned null — fall through to legacy phase reducer.
   }
 
@@ -372,7 +374,7 @@ function reduceAction(state: GameState, action: GameAction): ReducerResult {
   // resolution), so it is dispatched here directly. Its legality is gated by
   // `cofPairResourceActions` in `legal-actions/organization.ts`.
   if (action.type === 'pair-resource-with-cof') {
-    return commit(state, applyPairResourceWithCof(state, action));
+    return commit(state, applyPairResourceWithCof(state, action), action);
   }
 
   // Cross-phase `reshuffle-card-from-hand` (e.g. Sudden Call, le-235):
@@ -382,14 +384,14 @@ function reduceAction(state: GameState, action: GameAction): ReducerResult {
     if (newState === null) {
       return { state, error: `Card ${action.cardInstanceId as string} not found in ${action.player as string}'s hand` };
     }
-    return commit(state, { state: newState });
+    return commit(state, { state: newState }, action);
   }
 
   // Cross-phase `swap-banned-vs-balrog` (CoE 1.8.2 / rule 1.36): the rule
   // grants the trade "at any time", so like the reshuffle above it is
   // dispatched ahead of the phase handlers.
   if (action.type === 'swap-banned-vs-balrog') {
-    return commit(state, applyBannedVsBalrogSwap(state, action.player, action.cardInstanceId, action.sideboardCardInstanceId));
+    return commit(state, applyBannedVsBalrogSwap(state, action.player, action.cardInstanceId, action.sideboardCardInstanceId), action);
   }
 
   // Pending effects whose actor is the opponent of the acting player were
@@ -453,7 +455,7 @@ function reduceAction(state: GameState, action: GameAction): ReducerResult {
   // Recompute derived values (MPs, general influence) from ground truth
   // and increment the state sequence number for log tracking.
   // Clear reverseActions whenever the phase changes.
-  result = commit(state, result);
+  result = commit(state, result, action);
   if (!result.error && result.state.phaseState.phase !== state.phaseState.phase) {
     result = { ...result, state: { ...result.state, reverseActions: [] } };
   }
@@ -465,9 +467,9 @@ function reduceAction(state: GameState, action: GameAction): ReducerResult {
  * housekeeping against the pre-action state and bumps `stateSeq` for log
  * tracking. Errors pass through untouched.
  */
-function commit(prev: GameState, result: ReducerResult): ReducerResult {
+function commit(prev: GameState, result: ReducerResult, action: GameAction): ReducerResult {
   if (result.error) return result;
-  const recomputed = postReduce(result.state, prev);
+  const recomputed = postReduce(result.state, prev, action);
   return { state: { ...recomputed, stateSeq: recomputed.stateSeq + 1 }, effects: result.effects };
 }
 
@@ -481,9 +483,9 @@ function dispatchPendingEffect(state: GameState, action: GameAction): ReducerRes
   if (action.type !== 'fetch-from-pile' && action.type !== 'tap-discard-in-play' && action.type !== 'tap-take-item' && action.type !== 'pass') return null;
   logDetail(`Pending effect active — dispatching '${action.type}' to effect handler`);
   switch (action.type) {
-    case 'fetch-from-pile': return commit(state, handleFetchFromPile(state, action));
-    case 'tap-discard-in-play': return commit(state, applyTapDiscardInPlay(state, action));
-    case 'tap-take-item': return commit(state, applyTapTakeItem(state, action));
-    case 'pass': return commit(state, resolvePendingEffect(state));
+    case 'fetch-from-pile': return commit(state, handleFetchFromPile(state, action), action);
+    case 'tap-discard-in-play': return commit(state, applyTapDiscardInPlay(state, action), action);
+    case 'tap-take-item': return commit(state, applyTapTakeItem(state, action), action);
+    case 'pass': return commit(state, resolvePendingEffect(state), action);
   }
 }
