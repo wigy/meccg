@@ -888,9 +888,18 @@ function cancelSourceOf(state: GameState, action: GameAction): AttackChangeSourc
  * - Otherwise, clear `state.combat` and move the attacking creature from
  *   the attacker's cardsInPlay to their discard pile.
  *
+ * When `cancelAllAttacks` is set, the multi-attack shortcut is skipped and
+ * the creature's card is discarded outright, canceling every remaining
+ * attack at once (Riddling Talk td-148: "the creature's card is discarded
+ * (all of its attacks are canceled)").
+ *
  * Returns the unchanged state if combat is no longer active (fizzle).
  */
-export function resolveCancelAttackEntry(state: GameState, source: AttackChangeSource = {}): GameState {
+export function resolveCancelAttackEntry(
+  state: GameState,
+  source: AttackChangeSource = {},
+  cancelAllAttacks = false,
+): GameState {
   const combat = state.combat;
   if (!combat) {
     logDetail('Cancel-attack resolves: no active combat — fizzle');
@@ -933,7 +942,10 @@ export function resolveCancelAttackEntry(state: GameState, source: AttackChangeS
   // Mirrors handleCancelByTap; when the canceled attack is the last one, fall
   // through to the full-cancel path below.
   const strikesPerCanceledAttack = combat.strikesPerAttack ?? 1;
-  if (combat.forceSingleTarget && combat.strikesTotal > strikesPerCanceledAttack) {
+  if (cancelAllAttacks && combat.forceSingleTarget && combat.strikesTotal > strikesPerCanceledAttack) {
+    logDetail(`Multi-attack: canceling ALL remaining attacks (strikes ${combat.strikesTotal}) — creature card is discarded`);
+  }
+  if (!cancelAllAttacks && combat.forceSingleTarget && combat.strikesTotal > strikesPerCanceledAttack) {
     const newStrikesTotal = combat.strikesTotal - strikesPerCanceledAttack;
     logDetail(`Multi-attack: one attack canceled, strikes reduced ${combat.strikesTotal} → ${newStrikesTotal}`);
     const newCancelByTap = combat.cancelByTapRemaining !== undefined
