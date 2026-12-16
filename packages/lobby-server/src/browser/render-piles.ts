@@ -671,6 +671,11 @@ export function prepareSiteSelection(
       && a.action.siteInstanceId === card.instanceId,
   );
   siteSelectionCallback = onAction;
+  // Keep the wiring alive when the player closes the site deck browser
+  // without picking: the server sends no new state until this player acts
+  // (e.g. the opponent already finished selecting), so clearing it here
+  // would leave a plain, unclickable site list and no way to choose.
+  pileSubFlowActive = true;
   installSiteDeckViewer();
 
   // Highlight the site deck pile when there are viable selections
@@ -1061,7 +1066,7 @@ export function prepareRearrangeDefenderDeck(
   }
 }
 
-/** Whether a pile sub-flow (fetch-from-pile, reveal-remove-from-discard, arrange-deck-top, rearrange-defender-deck, reveal-choose (hand)) is active (pile highlights should persist). */
+/** Whether a pile sub-flow (starting-site / Hidden Haven site selection, fetch-from-pile, reveal-remove-from-discard, arrange-deck-top, rearrange-defender-deck, reveal-choose (hand)) is active (pile highlights should persist). */
 let pileSubFlowActive = false;
 
 /** Close the pile browser and clear selection state. */
