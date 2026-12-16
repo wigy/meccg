@@ -118,7 +118,7 @@
 | as-122 | Ancient Black Axe | — | 16 | ☑ |
 | as-123 | Dwarven Ring of Thélor’s Tribe | — | 16 | ☑ |
 | as-124 | Dwarven Ring of Thrár’s Tribe | — | 14 | ☑ |
-| as-125 | Goblin Earth-plumb | — | 6 | ☑ |
+| as-125 | Goblin Earth-plumb | — | 7 | ☑ |
 | as-126 | Helm of Fear | — | 15 | ☑ |
 | as-127 | Iron Shield of Old | — | 10 | ☑ |
 | as-128 | Necklace of Girion | — | 2 | ☑ |
@@ -174,9 +174,9 @@
 | ba-11 | Carrion Feeders | — | 9 | ☑ |
 | ba-12 | Olog Warlords | — | 5 | ☑ |
 | ba-13 | Shelob’s Brood | — | 7 | ☑ |
-| ba-14 | Black Vapour | — | 10 | ☑ |
+| ba-14 | Black Vapour | — | 12 | ☑ |
 | ba-15 | Darkness Made by Malice | — | 12 | ☑ |
-| ba-16 | Desire All for Thy Belly | — | 9 | ☑ |
+| ba-16 | Desire All for Thy Belly | — | 10 | ☑ |
 | ba-17 | Diminish and Depart | — | 9 | ☑ |
 | ba-18 | Fled into Darkness | — | 9 | ☑ |
 | ba-19 | Glance of Arien | — | 8 | ☑ |
@@ -344,12 +344,12 @@
 | dm-85 | Revealed to all Watchers | — | 5 | ☑ |
 | dm-86 | Scimitars of Steel | — | 6 | ☑ |
 | dm-87 | Seek without Success | — | 12 | ☑ |
-| dm-88 | Seized by Terror | — | 11 | ☑ |
+| dm-88 | Seized by Terror | — | 13 | ☑ |
 | dm-89 | Shadow out of the Dark | — | 14 | ☑ |
 | dm-90 | Spells of the Barrow-wights | — | 7 | ☑ |
 | dm-91 | Sudden Fury | — | 8 | ☑ |
 | dm-92 | To Get You Away | — | 10 | ☑ |
-| dm-95 | Troll-purse | — | 10 | ☑ |
+| dm-95 | Troll-purse | — | 13 | ☑ |
 | dm-96 | Twisted Tales | — | 19 | ☑ |
 | dm-97 | Two or Three Tribes Present | — | 6 | ☑ |
 | dm-98 | The Way is Shut | — | 8 | ☑ |
@@ -408,7 +408,7 @@
 | dm-160 | Token of Goodwill | — | 13 | ☑ |
 | dm-162 | Vein of Arda | — | 15 | ☑ |
 | dm-163 | When You Know More | — | 10 | ☑ |
-| dm-164 | The Windlord Found Me | — | 21 | ☑ |
+| dm-164 | The Windlord Found Me | — | 22 | ☑ |
 | dm-165 | Withdrawn to Mordor | — | 10 | ☑ |
 | dm-166 | Aiglos | — | 22 | ☑ |
 | dm-167 | Dragon-helm | — | 14 | ☑ |
@@ -555,7 +555,7 @@
 | le-136 | Searching Eye | — | 9 | ☑ |
 | le-137 | Shut Yer Mouth | — | 13 | ☑ |
 | le-138 | So You’ve Come Back  | — | 9 | ☑ |
-| le-139 | Something Has Slipped | — | 9 | ☑ |
+| le-139 | Something Has Slipped | — | 10 | ☑ |
 | le-140 | Stay Her Appetite | — | 5 | ☑ |
 | le-141 | Stench of Mordor | — | 11 | ☑ |
 | le-142 | Thrice Outnumbered | — | 11 | ☑ |
@@ -875,7 +875,7 @@
 | td-113 | Emerald of the Mariner | — | 7 | ☑ |
 | td-114 | Enruned Shield | — | 11 | ☑ |
 | td-115 | Fast Asleep | — | 7 | ☑ |
-| td-116 | Flatter a Foe | — | 24 | ☑ |
+| td-116 | Flatter a Foe | — | 25 | ☑ |
 | td-117 | Forod | — | 10 | ☑ |
 | td-118 | Gift of Comprehension | — | 6 | ☑ |
 | td-119 | Gold Belt of Lórien  | — | 5 | ☑ |
@@ -904,7 +904,7 @@
 | td-143 | Not at Home | — | 12 | ☑ |
 | td-144 | Pledge of Conduct | — | 10 | ☑ |
 | td-146 | Returned Exiles | — | 12 | ☑ |
-| td-148 | Riddling Talk | — | 17 | ☑ |
+| td-148 | Riddling Talk | — | 18 | ☑ |
 | td-149 | Sated Beast | — | 15 | ☑ |
 | td-150 | Scabbard of Chalcedony | — | 7 | ☑ |
 | td-151 | Secret News | — | 4 | ☑ |
@@ -947,7 +947,7 @@
 | tw-5 | Ambusher | — | 3 | ☑ |
 | tw-6 | Arouse Denizens | — | 11 | ☑ |
 | tw-7 | Arouse Minions | — | 11 | ☑ |
-| tw-008 | — | — | 14 | ☑ |
+| tw-008 | — | — | 16 | ☑ |
 | tw-9 | Awaken Denizens | — | 5 | ☑ |
 | tw-10 | Awaken Minions | — | 6 | ☑ |
 | tw-011 | — | — | 14 | ☑ |
@@ -956,7 +956,7 @@
 | tw-14 | Barrow-wight | — | 6 | ☑ |
 | tw-015 | Barrow-wight | — | 6 | ☑ |
 | tw-016 | “Bert” (Bûrat) | — | 8 | ☑ |
-| tw-17 | Brigands | — | 10 | ☑ |
+| tw-17 | Brigands | — | 11 | ☑ |
 | tw-18 | Call of Home | — | 9 | ☑ |
 | tw-19 | Call of the Sea | — | 6 | ☑ |
 | tw-020 | Cave-drake | — | 3 | ☑ |
@@ -995,7 +995,7 @@
 | tw-054 | — | — | 7 | ☑ |
 | tw-055 | — | — | 6 | ☑ |
 | tw-56 | Lure of Creation | — | 7 | ☑ |
-| tw-57 | Lure of Expedience | — | 13 | ☑ |
+| tw-57 | Lure of Expedience | — | 14 | ☑ |
 | tw-58 | Lure of Nature | — | 15 | ☑ |
 | tw-59 | Lure of Power | — | 7 | ☑ |
 | tw-060 | — | — | 9 | ☑ |
@@ -1047,7 +1047,7 @@
 | tw-104 | Tookish Blood | — | 6 | ☑ |
 | tw-105 | Traitor | — | 11 | ☑ |
 | tw-106 | Twilight | — | 10 | ☑ |
-| tw-107 | Ûvatha the Horseman | — | 6 | ☑ |
+| tw-107 | Ûvatha the Horseman | — | 7 | ☑ |
 | tw-108 | Wake of War | — | 6 | ☑ |
 | tw-109 | Wargs | — | 5 | ☑ |
 | tw-110 | Watcher in the Water | — | 9 | ☑ |
@@ -1122,12 +1122,12 @@
 | tw-180 | Sam Gamgee | — | 5 | ☑ |
 | tw-181 | Saruman | — | 9 | ☑ |
 | tw-182 | Théoden | — | 3 | ☑ |
-| tw-183 | Thorin II | — | 7 | ☑ |
+| tw-183 | Thorin II | — | 8 | ☑ |
 | tw-184 | Thranduil | — | 2 | ☑ |
 | tw-185 | Vôteli | — | 9 | ☑ |
 | tw-186 | Vygavril | — | 9 | ☑ |
 | tw-187 | Wacho | — | 4 | ☑ |
-| tw-188 | A Chance Meeting | — | 17 | ☑ |
+| tw-188 | A Chance Meeting | — | 19 | ☑ |
 | tw-189 | A Friend or Three | — | 13 | ☑ |
 | tw-190 | Align Palantír | — | 13 | ☑ |
 | tw-191 | Anduin River | — | 14 | ☑ |
@@ -1204,7 +1204,7 @@
 | tw-266 | Lesser Ring | — | 4 | ☑ |
 | tw-267-lordly-presence | Lordly Presence | — | 6 | ☑ |
 | tw-268 | Lossoth | — | 2 | ☑ |
-| tw-269 | Lucky Search | — | 15 | ☑ |
+| tw-269 | Lucky Search | — | 18 | ☑ |
 | tw-270 | Lucky Strike | — | 9 | ☑ |
 | tw-271 | Magic Ring of Courage | — | 8 | ☑ |
 | tw-272 | Magic Ring of Lore | — | 14 | ☑ |
@@ -1256,7 +1256,7 @@
 | tw-322 | Sapling of the White Tree | — | 8 | ☑ |
 | tw-323 | Scroll of Isildur | — | 5 | ☑ |
 | tw-324 | Secret Entrance | — | 8 | ☑ |
-| tw-325 | Secret Passage | — | 4 | ☑ |
+| tw-325 | Secret Passage | — | 6 | ☑ |
 | tw-326 | Shadowfax | — | 9 | ☑ |
 | tw-327 | Shield of Iron-bound Ash | — | 7 | ☑ |
 | tw-328 | Skinbark | — | 5 | ☑ |
@@ -1271,7 +1271,7 @@
 | tw-338 | Test of Form | — | 16 | ☑ |
 | tw-339 | Test of Form | — | 16 | ☑ |
 | tw-340 | Test of Lore | — | 10 | ☑ |
-| tw-341 | The Arkenstone | — | 14 | ☑ |
+| tw-341 | The Arkenstone | — | 15 | ☑ |
 | tw-342 | The Cock Crows | — | 10 | ☑ |
 | tw-343 | The Evenstar | — | 14 | ☑ |
 | tw-344 | The Great Eagles | — | 5 | ☑ |

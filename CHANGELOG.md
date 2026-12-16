@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.271.0 — 2026-12-16
+
+Rules Tightened on Hazard Limits, Wounds and Recruits
+
+### Game Engine
+
+- Playing Black Vapour or Prowess of Age from hand to counter an attack cancel now counts against the hazard limit, and the play is non-viable once the limit is reached (#3731)
+- Wounds from Escape now fire the company-member-wounded trigger, so Something Has Slipped applies its prowess penalty to later attacks (#3732)
+- A successful Riddling Talk guess cancels all attacks of a multi-attack creature instead of just one (#3733)
+- Recruiting a character via an event (A Chance Meeting, We Have Come to Kill) enforces company composition rules: size limit away from a haven, race mixing, single leader and Ringwraith companies (#3734)
+
+### Documentation
+
+- Card test coverage README refreshed
+
 ## 0.270.0 — 2026-12-16
 
 Come at Need Holds Allies in Wait
