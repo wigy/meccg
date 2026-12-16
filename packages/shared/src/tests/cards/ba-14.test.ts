@@ -38,7 +38,7 @@ import {
   handCardId, charIdAt, viableActions,
 } from '../test-helpers.js';
 import { Phase, reduce, Race } from '../../index.js';
-import type { CardDefinitionId } from '../../index.js';
+import type { CardDefinitionId, GameState, MovementHazardPhaseState } from '../../index.js';
 
 const BLACK_VAPOUR = 'ba-14' as CardDefinitionId;
 const GIANT_SPIDERS = 'tw-40' as CardDefinitionId; // Spider creature (prowess 10)
@@ -221,5 +221,30 @@ describe('Black Vapour (ba-14)', () => {
     expect(result.state.combat!.strikeProwess).toBe(9);
     // On-guard slot cleared.
     expect(result.state.players[RESOURCE_PLAYER].companies[0].onGuardCards).toHaveLength(0);
+  });
+  // ── Hazard limit (CoE 2.IV.iii / 8.12) ────────────────────────────────────
+
+  /** Override the M/H hazard-limit bookkeeping on a state. */
+  function withHazardCount(state: GameState, played: number, limit: number): GameState {
+    const mh = state.phaseState as MovementHazardPhaseState;
+    return { ...state, phaseState: { ...mh, hazardsPlayedThisCompany: played, hazardLimitAtReveal: limit } };
+  }
+
+  test('Mode A from hand counts one against the hazard limit (bug: was free)', () => {
+    const { state } = defenderCancelsSpider();
+    const limited = withHazardCount(state, 1, 2);
+    const action = viableActions(limited, PLAYER_2, 'counter-cancel-roll')[0].action;
+    const after = dispatch(limited, action);
+    expect((after.phaseState as MovementHazardPhaseState).hazardsPlayedThisCompany).toBe(2);
+  });
+
+  test('Mode A from hand is not viable once the hazard limit is reached', () => {
+    const { state } = defenderCancelsSpider();
+    const limited = withHazardCount(state, 2, 2);
+    expect(viableActions(limited, PLAYER_2, 'counter-cancel-roll')).toHaveLength(0);
+    const bv = handCardId(limited, HAZARD_PLAYER);
+    const escape = limited.chain!.entries[0].card!.instanceId;
+    const result = reduce(limited, { type: 'counter-cancel-roll', player: PLAYER_2, cardInstanceId: bv, targetInstanceId: escape });
+    expect(result.error).toMatch(/hazard limit reached/);
   });
 });

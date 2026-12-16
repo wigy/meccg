@@ -43,7 +43,7 @@ import { addConstraint, removeConstraint, enqueueResolution, enqueueCorruptionCh
 import { eligibleCompanyDiscardItems, tapOneCharacterCandidates } from './legal-actions/pending.js';
 import { findCreatureKeyingMatches } from './legal-actions/movement-hazard.js';
 import { Phase } from '../types/state-phases.js';
-import { currentHazardLimit } from './hazard-limit.js';
+import { chargeHazardLimit, currentHazardLimit } from './hazard-limit.js';
 import { roll2d6, diceRollEffect, rollDiceForPlayer, makeCombatState, resolveAttackerChoosesDefenders, resolveDefenderFreeStrikeAssignment, isCovertCompany, companyById, companySubphaseScope, countSpawnCardsInPlay, defById, discardCardsInPlayWhere, drawCardsExhausting, findById, findCharacterCompany, findDuplicationLimitEffect, findPlayerAvatar, gateDeckSearchFetch, getCardEffects, getOnEventEffects, hazardPlayer, activeCompany, isCardNameEffectCanceled, isCardNameInPlayOrCharacters, isCardPlayableAtSiteDef, isHavenForPlayer, matchesDefinition, playerById, purgeCompanyAlliesAndFollowers, regionTypeCounts, removeAttachment, removeById, removeSpentEventFromGame, sweepAutoDiscardResourceEvents, toCardInstance, updateCharacter, updatePlayer, wrongActionType, effectiveGeneralInfluence, buildTargetCompanyConditionContext, stageCardsHeld, deriveFacedRaces, applyTapSiteOnPlayFlag, raceForCardTextFilter, hasCardEffect, findCardEffect , inPlayEffects, enqueueCorruptionChecksAllInPlay } from './reducer-utils.js';
 import { normalAttackOverride } from './normal-attack-override.js';
 import { evaluateExpr } from './effects/expression-eval.js';
@@ -657,6 +657,17 @@ function handleCounterCancelRoll(
       hand: removeById(p.hand, handCard.instanceId),
       discardPile: [...p.discardPile, discarded],
     }));
+  }
+
+  // CoE 2.IV.iii / 8.12: playing a hazard from hand during the opponent's M/H
+  // phase counts as one against the company's hazard limit. An on-guard reveal
+  // was already charged when the card was placed on-guard; site-phase combat
+  // has no hazard-limit bookkeeping.
+  if (!onGuard && resultState.phaseState.phase === Phase.MovementHazard) {
+    const charge = chargeHazardLimit(state, resultState.phaseState, combat.companyId, 'counter-cancel-roll');
+    if ('error' in charge) return { state, error: charge.error };
+    logDetail(`counter-cancel-roll: ${cardName} played from hand counts against hazard limit (${charge.phaseState.hazardsPlayedThisCompany}/${charge.limit})`);
+    resultState = { ...resultState, phaseState: charge.phaseState };
   }
 
   // Push Black Vapour as a short-event chain entry carrying the target. It sits
