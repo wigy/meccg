@@ -31,7 +31,8 @@ import { chargeHazardLimit } from './hazard-limit.js';
 
 /**
  * Look up the card definition for the attack source in combat.
- * For automatic attacks, returns the site card. For creature attacks,
+ * For automatic attacks, returns the site card. For creature attacks —
+ * including a creature attacking in place via The Hunt or Long Dark Reach —
  * returns the creature card definition.
  */
 export function getAttackSourceCard(
@@ -47,6 +48,14 @@ export function getAttackSourceCard(
   }
   if (combat.attackSource.type === 'creature' || combat.attackSource.type === 'played-auto-attack') {
     const creatureDefId = resolveInstanceId(state, combat.attackSource.instanceId);
+    if (!creatureDefId) return undefined;
+    return defById(state, creatureDefId);
+  }
+  // A hazard creature attacking in place out of a pile (The Hunt dm-143,
+  // Long Dark Reach dm-70) attacks "normally": its own card text — e.g.
+  // Giant Spiders' discard-on-equal body check — still applies.
+  if (combat.attackSource.type === 'hunt-attack' || combat.attackSource.type === 'long-dark-reach-attack') {
+    const creatureDefId = resolveInstanceId(state, combat.attackSource.creatureInstanceId);
     if (!creatureDefId) return undefined;
     return defById(state, creatureDefId);
   }

@@ -53,6 +53,7 @@ const LONG_DARK_REACH = 'dm-70' as CardDefinitionId;
 const AKHORAHIL = 'tw-4' as CardDefinitionId; // hazard creature, race ringwraith (Nazgûl), keyed to dark-domain/named regions
 const FELL_TURTLE = 'tw-34' as CardDefinitionId; // hazard creature, non-unique animal, keyed ONLY to Coastal Sea
 const THIEF = 'tw-102' as CardDefinitionId; // hazard creature, combat-strike-effect: discard-item ("defending character is not harmed")
+const GIANT_SPIDERS = 'tw-40' as CardDefinitionId; // non-unique spiders, on-event character-body-check-equals-body → discard
 
 // Non-creature, non-unique filler items (each capped at 3 copies, the
 // deck-building limit) used to pad the hazard player's play deck for the
@@ -375,6 +376,41 @@ describe('Long Dark Reach (dm-70)', () => {
     // Replaced by an item discard, not a wound.
     expect(s.combat!.phase).toBe('discard-item-from-company');
     expect(s.players[RESOURCE_PLAYER].characters[aragornId].status).not.toBe(CardStatus.Inverted);
+    assertEveryInstanceReachable(s);
+  });
+  // ── Chosen creature's own on-event effects must carry over ──────────────
+
+  test('Giant Spiders forced via Long Dark Reach discards a character whose body check equals body', () => {
+    // Regression (game mxr0nz1q-y8296d): getAttackSourceCard returned
+    // undefined for a long-dark-reach-attack, so Giant Spiders' "if the body
+    // check ... equals his body, the character is discarded" never fired and
+    // the wounded character simply survived.
+    const deck = [GIANT_SPIDERS, ...fillerCards(9)];
+    const state = buildLongDarkReach({ ownDeck: deck });
+    const spidersInstId = deckIdAt(state, 0);
+    const resolved = playLongDarkReach(state);
+    const afterChoice = dispatch(resolved, {
+      type: 'choose-long-dark-reach-attacker', player: PLAYER_2, cardInstanceId: spidersInstId, definitionId: GIANT_SPIDERS,
+    });
+    expect(afterChoice.combat).not.toBeNull();
+    const aragornId = findCharInstanceId(afterChoice, RESOURCE_PLAYER, ARAGORN);
+
+    let s = afterChoice;
+    while (s.combat?.phase === 'assign-strikes') {
+      const assigner = s.combat.assignmentPhase === 'attacker' ? PLAYER_2 : PLAYER_1;
+      const assignable = viableActions(s, assigner, 'assign-strike');
+      s = assignable.length > 0
+        ? dispatch(s, assignable[0].action)
+        : dispatch(s, { type: 'pass', player: assigner });
+    }
+    if (s.combat?.phase === 'choose-strike-order') s = executeAction(s, PLAYER_1, 'choose-strike-order');
+    s = executeAction(s, PLAYER_1, 'resolve-strike', 2); // ARAGORN wounded
+    expect(s.combat?.phase).toBe('body-check');
+    s = executeAction(s, PLAYER_2, 'body-check-roll', 9); // equals ARAGORN's body 9 → discarded
+
+    expect(s.players[RESOURCE_PLAYER].characters[aragornId]).toBeUndefined();
+    expect(findInPile(s, RESOURCE_PLAYER, 'discardPile', aragornId)).toBeDefined();
+    expect(s.players[RESOURCE_PLAYER].outOfPlayPile.find(c => c.instanceId === aragornId)).toBeUndefined();
     assertEveryInstanceReachable(s);
   });
 });
