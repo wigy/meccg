@@ -704,6 +704,14 @@ function collectAtHomeAttacks(state: GameState, m: ManifestId): AutomaticAttack[
       for (const e of effects) {
         if (e.type === 'dragon-at-home') {
           const attack = (e as DragonAtHomeEffect).attack;
+          // Printed combat rules (Eärcaraxë at Home td-22: "attacker chooses
+          // defending characters") plus Legendary Hoard (td-127): "Target
+          // Dragon's automatic-attack cannot be cancelled."
+          const combatRules = [
+            ...(attack.combatRules ?? []),
+            ...(isAtHomeHoarded(state, card.instanceId) && !attack.combatRules?.includes('cannot-be-canceled')
+              ? ['cannot-be-canceled'] : []),
+          ];
           out.push({
             creatureType: attack.creatureType,
             strikes: attack.strikes,
@@ -715,9 +723,7 @@ function collectAtHomeAttacks(state: GameState, m: ManifestId): AutomaticAttack[
             // this instance's definition and checking for a `dragon-at-home`
             // effect — mirrors `collectPermanentEventAttacks`'s `sourceInstanceId`.
             sourceInstanceId: card.instanceId,
-            // Legendary Hoard (td-127): "Target Dragon's automatic-attack
-            // cannot be cancelled."
-            ...(isAtHomeHoarded(state, card.instanceId) ? { combatRules: ['cannot-be-canceled'] } : {}),
+            ...(combatRules.length > 0 ? { combatRules } : {}),
           });
         }
       }
