@@ -111,6 +111,39 @@ function unmaskOwnDeckFetchCandidates(
 }
 
 /**
+ * Unmasks the play-deck cards a player is currently looking at via their own
+ * viable `finish-peek-deck` legal action (Mirror of Galadriel, tw-282: "look
+ * at the top five cards of any one play deck"). The look is private to the
+ * card-player, so it is never recorded in the public reveal maps; driving the
+ * unmasking from the viewer's own legal actions (like
+ * {@link unmaskOwnDeckFetchCandidates}) keeps it out of the opponent's view
+ * and limits it to the look itself. Works on either deck: the opponent deck
+ * view carries positional stand-in ids (see {@link maskOpponentDeckIds}), so
+ * cards are matched by position against the real deck and get their real id
+ * back. Bug report 5c0f64e61057c7f1 (game mxr9odh1-5lfetw, seq 773): the
+ * player chose their own deck but never got to see the five cards.
+ */
+function unmaskPeekedDeckCards(
+  playDeckView: readonly ViewCard[],
+  realPlayDeck: readonly CardInstance[],
+  legalActions: readonly EvaluatedAction[],
+): readonly ViewCard[] {
+  const peekedIds = new Set<string>();
+  for (const ea of legalActions) {
+    if (ea.viable && ea.action.type === 'finish-peek-deck') {
+      for (const id of ea.action.cardInstanceIds) peekedIds.add(id as string);
+    }
+  }
+  if (peekedIds.size === 0) return playDeckView;
+  return playDeckView.map((c, i) => {
+    const real = realPlayDeck[i];
+    return real && peekedIds.has(real.instanceId as string)
+      ? { instanceId: real.instanceId, definitionId: real.definitionId }
+      : c;
+  });
+}
+
+/**
  * Redacts a discard pile like {@link hiddenCardPile}, but keeps the true
  * identity of the top (most recently discarded) card. Used when the viewing
  * player controls Pallando (tw-175): CRF 22 rules that Pallando "can only see
@@ -581,7 +614,9 @@ function buildPlayerView(
 
   let self = buildSelfView(state, selfPlayer);
   self = { ...self, playDeck: unmaskOwnDeckFetchCandidates(self.playDeck, selfPlayer.playDeck, legalActions) };
+  self = { ...self, playDeck: unmaskPeekedDeckCards(self.playDeck, selfPlayer.playDeck, legalActions) };
   let opponent = buildOpponentView(state, opponentPlayer);
+  opponent = { ...opponent, playDeck: unmaskPeekedDeckCards(opponent.playDeck, opponentPlayer.playDeck, legalActions) };
 
   // Reveal the active company's destination site to the opponent when the
   // site has been revealed during this company's M/H sub-phase.

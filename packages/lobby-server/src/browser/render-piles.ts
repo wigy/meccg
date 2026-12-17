@@ -272,6 +272,20 @@ function openPileBrowser(title: string, cards: readonly ViewCard[], cardPool: Re
   populateBrowserGrid();
 }
 
+/**
+ * Open the pile browser showing the play-deck cards the player is looking at
+ * through Mirror of Galadriel (tw-282). The cards are view-only: the look is
+ * finished with the separate "Done Looking" button, which sends
+ * `finish-peek-deck`.
+ */
+export function openPeekedDeckCards(
+  title: string,
+  cards: readonly ViewCard[],
+  cardPool: Readonly<Record<string, CardDefinition>>,
+): void {
+  openPileBrowser(title, cards, cardPool);
+}
+
 /** Populate the pile browser grid, optionally with interactive site selection. */
 function populateBrowserGrid(): void {
   const grid = document.getElementById('pile-browser-grid');

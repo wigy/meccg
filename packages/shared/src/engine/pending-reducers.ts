@@ -5469,11 +5469,13 @@ export function applyStayHerAppetiteRollResolution(
  * Resolve a `choose-peek-deck` pending resolution (Mirror of Galadriel tw-282).
  *
  * The card-player names the play deck they look at (`'self'` / `'opponent'`) or
- * declines with `pass`. On a choice the top `count` cards of that deck are
- * shuffled among themselves and returned to the top — the same modelling the
- * certified Palantír of Minas Tirith (tw-299 / le-333) uses. The look itself is
- * intentionally not recorded in `revealedInstances`: that map is public to both
- * players, so recording it would show the cards to the wrong player.
+ * declines with `pass`. On a choice the top `count` cards of that deck are put
+ * in front of the card-player via a follow-up `peek-deck-view` resolution; they
+ * are only shuffled and returned to the top once the player finishes looking
+ * (`finish-peek-deck`, see {@link applyFinishPeekDeckResolution}). The look
+ * itself is intentionally not recorded in `revealedInstances`: that map is
+ * public to both players, so recording it would show the cards to the wrong
+ * player — the projection unmasks them for the actor alone instead.
  */
 export function applyChoosePeekDeckResolution(
   state: GameState,
@@ -5509,12 +5511,64 @@ export function applyChoosePeekDeckResolution(
     logDetail(`${sourceName}: chosen play deck is empty — nothing to look at`);
     return { state: cleared };
   }
-  const [shuffledTop, nextRng] = shuffle(targetPlayer.playDeck.slice(0, sliceSize), cleared.rng);
   logDetail(
     `${sourceName}: ${action.player as string} looks at the top ${sliceSize} card(s) of ` +
-    `${targetPlayer.id as string}'s play deck, shuffles them and returns them to the top`,
+    `${targetPlayer.id as string}'s play deck`,
   );
-  const newState = updatePlayer({ ...cleared, rng: nextRng }, targetIndex, p => ({
+  return {
+    state: enqueueResolution(cleared, {
+      source: top.source,
+      actor: top.actor,
+      scope: top.scope,
+      kind: {
+        type: 'peek-deck-view',
+        deckOwnerIndex: targetIndex,
+        lookedInstanceIds: targetPlayer.playDeck.slice(0, sliceSize).map(c => c.instanceId),
+        sourceDefinitionId,
+      },
+    }),
+  };
+}
+
+/**
+ * Resolve a `peek-deck-view` pending resolution (Mirror of Galadriel tw-282,
+ * step 2): the card-player has seen the looked-at cards and finishes the look
+ * with `finish-peek-deck`. The looked-at cards still on top of the deck are
+ * shuffled among themselves and returned to the top ("Shuffle those 5 cards
+ * and return them to the top of their play deck").
+ */
+export function applyFinishPeekDeckResolution(
+  state: GameState,
+  action: GameAction,
+  top: PendingResolution,
+): ReducerResult | null {
+  if (top.kind.type !== 'peek-deck-view') return null;
+  if (action.type !== 'finish-peek-deck') {
+    return { state, error: `Pending peek-deck-view requires 'finish-peek-deck', got '${action.type}'` };
+  }
+  if (action.player !== top.actor) {
+    return { state, error: 'Wrong player for pending peek-deck-view' };
+  }
+  const { deckOwnerIndex, lookedInstanceIds, sourceDefinitionId } = top.kind;
+  const sourceName = cardName(state, sourceDefinitionId);
+  const cleared = dequeueResolution(state, top.id);
+  const deck = cleared.players[deckOwnerIndex].playDeck;
+  // The looked-at cards sat on top of the deck when the look started and
+  // nothing can draw in between, but only shuffle the contiguous prefix that
+  // is still made of them, to stay safe against any intervening deck change.
+  const looked = new Set<string>(lookedInstanceIds as readonly string[]);
+  let sliceSize = 0;
+  while (sliceSize < deck.length && looked.has(deck[sliceSize].instanceId as string)) sliceSize++;
+  if (sliceSize === 0) {
+    logDetail(`${sourceName}: looked-at cards are no longer on top of the play deck — nothing to shuffle`);
+    return { state: cleared };
+  }
+  const [shuffledTop, nextRng] = shuffle(deck.slice(0, sliceSize), cleared.rng);
+  logDetail(
+    `${sourceName}: ${action.player as string} shuffles the ${sliceSize} looked-at card(s) and ` +
+    `returns them to the top of ${cleared.players[deckOwnerIndex].id as string}'s play deck`,
+  );
+  const newState = updatePlayer({ ...cleared, rng: nextRng }, deckOwnerIndex, p => ({
     ...p,
     playDeck: [...shuffledTop, ...p.playDeck.slice(sliceSize)],
   }));
