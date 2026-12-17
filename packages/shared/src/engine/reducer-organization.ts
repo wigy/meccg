@@ -1628,7 +1628,10 @@ function storeCompanyBoundCard(
  * Moves an item from a character to the player's marshalling point pile. The
  * character must be at a site matching the item's storable-at effect.
  * Stored items continue to earn marshalling points (via the item's
- * `storable-at` effect); the initial bearer makes a corruption check.
+ * `storable-at` effect); the initial bearer makes a corruption check when
+ * the stored card is an item (CoE 2.II.4.1). A character-borne storable
+ * resource event that is not an item (The Windlord Found Me dm-164) is
+ * stored without a corruption check.
  *
  * A **company-bound** storable card (a permanent event in `cardsInPlay` whose
  * `companyId` names the company — Pass the Doors of Dol Guldur dm-154) takes
@@ -1760,7 +1763,19 @@ export function handleStoreItem(state: GameState, action: GameAction): ReducerRe
     ...(storeCompany?.currentSite ? { storedAtSite: storeCompany.currentSite.definitionId } : {}),
   };
 
-  logDetail(`Enqueuing corruption check for ${charDef?.name ?? '?'} after item storage`);
+  // CoE 2.II.4.1 requires a corruption check only "in order to store an
+  // item"; character-borne resource events that are merely storable (The
+  // Windlord Found Me dm-164, Rescue Prisoners tw-315, …) are stored with no
+  // check (CRF: "Characters storing items with Messenger of Mordor have to
+  // make corruption checks" — events do not). A bonded item carried along
+  // (Narsil combined with Andúril tw-192) still makes it an item store.
+  const storesItem = isItemCard(itemDef)
+    || (combinedItem !== undefined && isItemCard(defById(state, combinedItem.definitionId)));
+  if (storesItem) {
+    logDetail(`Enqueuing corruption check for ${charDef?.name ?? '?'} after item storage`);
+  } else {
+    logDetail(`Store: ${itemDef?.name ?? '?'} is not an item — no corruption check for ${charDef?.name ?? '?'}`);
+  }
 
   // Item-cache alternate destination (Armory dm-116): "A character at a
   // Haven can store a minor item under Armory instead of to your marshalling
@@ -1820,7 +1835,7 @@ export function handleStoreItem(state: GameState, action: GameAction): ReducerRe
     logDetail(`Store item: ${itemDef?.name ?? '?'} carries play-item-on-store — offer raised if the store check passes`);
   }
 
-  let stateAfterCheck = enqueueCorruptionCheck(stateAfterStore, {
+  let stateAfterCheck = !storesItem ? stateAfterStore : enqueueCorruptionCheck(stateAfterStore, {
     ...(storeOnSuccess ? { onSuccess: storeOnSuccess } : {}),
     source: itemInstId,
     actor: action.player,
