@@ -3723,8 +3723,7 @@ function playHazardsActionsForCompany(
               }
             }
             // CoE 7.2.1: block a second corruption card on a character that
-            // already had one this turn (covers "this use cannot be duplicated
-            // on a given character" for le-149).
+            // already had one this turn.
             if (isShortCorruption && mhState.corruptionCardsPlayedPerChar[charId]) {
               const charName = cardName(state, charData?.definitionId, charId as string);
               logDetail(`Hazard short-event "${def.name}" blocked on ${charName}: corruption card already played this turn (CoE 7.2.1)`);
@@ -3742,6 +3741,16 @@ function playHazardsActionsForCompany(
               for (const opt of shortPlayOptions) {
                 if (opt.when && !matchesCondition(opt.when, optionCtx)) {
                   logDetail(`Hazard short-event "${def.name}" on ${charId as string}: option "${opt.id}" when-condition rejected`);
+                  continue;
+                }
+                if (opt.notDuplicableOnTarget && isOptionDuplicatedOnCharacter(state, def, opt.id, charId)) {
+                  const charName = cardName(state, charData?.definitionId, charId as string);
+                  logDetail(`Hazard short-event "${def.name}" option "${opt.id}" cannot be duplicated on ${charName}`);
+                  actions.push({
+                    action: { ...action, targetCharacterId: charId, optionId: opt.id },
+                    viable: false,
+                    reason: `${def.name} (${opt.id}) cannot be duplicated on ${charName}`,
+                  });
                   continue;
                 }
                 logDetail(`Hazard short-event "${def.name}" playable on character ${charId as string}: option "${opt.id}"`);
@@ -6276,4 +6285,34 @@ function alternativePermanentEventTargetActions(
     }
   }
   return out;
+}
+
+/**
+ * Whether a `notDuplicableOnTarget` play-option of `def` is already in force
+ * on `charId`: either a resolved copy (any printing, matched by name) left a
+ * character-targeted constraint on that character, or an unresolved copy on
+ * the chain targets the character with the same option.
+ *
+ * Weariness of the Heart (tw-111 / le-149): "The prowess of target character
+ * is modified by -1 until the end of the turn. This use cannot be duplicated
+ * on a given character."
+ */
+function isOptionDuplicatedOnCharacter(
+  state: GameState,
+  def: CardDefinition,
+  optionId: string,
+  charId: CardInstanceId,
+): boolean {
+  const inForce = state.activeConstraints.some(c =>
+    constraintFromCard(state, c, def.id)
+    && c.kind.type === 'character-stat-modifier'
+    && c.kind.characterId === charId,
+  );
+  if (inForce) return true;
+  return state.chain?.entries.some(e => {
+    if (e.payload.type !== 'short-event') return false;
+    if (e.payload.targetCharacterId !== charId || e.payload.optionId !== optionId) return false;
+    const cDef = e.card ? defById(state, e.card.definitionId) : undefined;
+    return cDef?.name === def.name;
+  }) ?? false;
 }

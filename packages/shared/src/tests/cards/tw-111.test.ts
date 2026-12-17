@@ -2,7 +2,7 @@
  * @module tw-111.test
  *
  * Card test: Weariness of the Heart (tw-111)
- * Type: hazard-event (short, character-targeting), keyword Corruption
+ * Type: hazard-event (short, character-targeting), not a corruption card
  * Effects: 3
  *   1. play-target character
  *   2. play-option "prowess" — add-constraint character-stat-modifier
@@ -17,12 +17,12 @@
  * The hazard player chooses one of two mutually-exclusive modes when playing
  * the card. Mode "prowess" attaches a turn-scoped −1 prowess modifier to the
  * targeted character; mode "corruption" enqueues a corruption check on the
- * targeted character. Because the card carries the Corruption keyword, CoE
- * rule 7.2.1 ("only one corruption card per character per turn") subsumes the
- * "this use cannot be duplicated on a given character" restriction: once the
- * card is played on a character (in either mode) no further corruption card —
- * including a second copy of this one — may be played on that character this
- * turn. Identical text/shape to Weariness of the Heart (le-149), certified
+ * targeted character. The card has no Corruption keyword, so it is not a
+ * corruption card (CoE 7.2: "not just any card that forces or modifies a
+ * corruption check") and CoE 7.2.1's one-corruption-card-per-character
+ * limit does not apply to it. The "this use cannot be duplicated on a given
+ * character" restriction covers only the prowess use and is enforced by the
+ * option's `notDuplicableOnTarget` flag. Identical text/shape to Weariness of the Heart (le-149), certified
  * 2026-06-16.
  *
  * Engine Support:
@@ -31,7 +31,7 @@
  * | 1 | Play from hand on a character (both modes) | IMPLEMENTED | play-hazard per (character, option)         |
  * | 2 | −1 prowess until end of turn               | IMPLEMENTED | character-stat-modifier, scope turn         |
  * | 3 | Alternatively: corruption check             | IMPLEMENTED | force-check corruption on chain resolution  |
- * | 4 | Cannot be duplicated on a given character  | IMPLEMENTED | corruption keyword → CoE 7.2.1 per-char lock |
+ * | 4 | Cannot be duplicated on a given character  | IMPLEMENTED | prowess option notDuplicableOnTarget        |
  *
  * Playable: YES
  */
@@ -189,9 +189,21 @@ describe('Weariness of the Heart (tw-111)', () => {
     });
     const resolved = resolveChain(afterPlay);
 
-    // The second copy may not be played on Aragorn (already a corruption-card
-    // target this turn) but is still playable on Legolas.
-    expect(wearinessActionsFor(resolved, aragornId)).toHaveLength(0);
-    expect(wearinessActionsFor(resolved, legolasId).length).toBeGreaterThan(0);
+    // The prowess use cannot be duplicated on Aragorn, but the alternative
+    // corruption-check use is still available on him; Legolas gets both.
+    expect(wearinessActionsFor(resolved, aragornId).map(a => a.optionId)).toEqual(['corruption']);
+    expect(wearinessActionsFor(resolved, legolasId).map(a => a.optionId).sort()).toEqual(['corruption', 'prowess']);
+  });
+
+  test('is not a corruption card: playable on a character who already received a corruption card this turn', () => {
+    // Bug report (game mxrlj088-rnawx1, seq 611): Lure of Expedience was
+    // played on Elladan, after which Weariness of the Heart could not target
+    // him. CoE 7.2: only cards with the "corruption" keyword are corruption
+    // cards, so CoE 7.2.1's one-per-character limit must not block it.
+    const base = buildWeariness();
+    const aragornId = findCharInstanceId(base, RESOURCE_PLAYER, ARAGORN);
+    const state = { ...base, phaseState: makeMHState({ corruptionCardsPlayedPerChar: { [aragornId]: true as const } }) };
+
+    expect(wearinessActionsFor(state, aragornId).map(a => a.optionId).sort()).toEqual(['corruption', 'prowess']);
   });
 });

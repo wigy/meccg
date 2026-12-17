@@ -4580,6 +4580,18 @@ export interface PlayOptionEffect extends EffectBase {
    * rides the chain instead of being pre-discarded).
    */
   readonly eventMode?: 'short-event' | 'permanent-event';
+  /**
+   * "This use cannot be duplicated on a given character": when true, the
+   * hazard short-event emitter refuses this option on a target character that
+   * already carries a still-active constraint from this card (any printing)
+   * or is targeted by an unresolved copy on the chain played with the same
+   * option. Other options of the card stay playable on that character.
+   *
+   * Used by Weariness of the Heart (tw-111 / le-149): the -1 prowess use may
+   * not be duplicated on a character, while its alternative corruption-check
+   * use is unrestricted (the card is not a corruption card — CoE 7.2).
+   */
+  readonly notDuplicableOnTarget?: boolean;
 }
 
 /**
