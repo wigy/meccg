@@ -378,7 +378,7 @@
 | dm-122 | Cup of Farewell | — | 12 | ☑ |
 | dm-123 | Dark Numbers | — | 16 | ☑ |
 | dm-124 | The Dwarves Are upon You! | — | 8 | ☑ |
-| dm-125 | Enduring Tales | — | 6 | ☑ |
+| dm-125 | Enduring Tales | — | 8 | ☑ |
 | dm-126 | Eyes of Mandos | — | 8 | ☑ |
 | dm-129 | Fifteen Birds in Five Firtrees | — | 17 | ☑ |
 | dm-130 | Fireworks | — | 24 | ☑ |

@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.273.0 — 2026-12-17
+
+Enduring Tales Stops Recycling Played Events
+
+### Game Engine
+
+- Short events that resolve instantly when played (Lucky Search, Horns, Horns, Horns, Dark Tryst, Eyes of Mandos) are no longer mistaken for hand discards, so Enduring Tales and Pale Dream-maker no longer offer to put the played event back on top of the play deck (#3737, #3738)
+
+### Web Client
+
+- Starting-site selection stays clickable after closing the site deck browser without picking, so a player is no longer stuck when the opponent has already finished (#3736)
+
+### Documentation
+
+- Card test coverage README refreshed
+
 ## 0.272.0 — 2026-12-16
 
 Magic Ring of Fury Certified
