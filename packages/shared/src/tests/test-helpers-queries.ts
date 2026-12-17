@@ -4,7 +4,7 @@
  * Read-only query helpers over game state used across the test suite: instance
  * lookups (findCharInstanceId, findHandCardId, charIdAt, companyIdAt, handCardId,
  * draftInstId, siteDeckInstId, getOnGuardCard, findInPile, instanceIdsInPlay,
- * definitionIdsInPlay), legal-action queries (viableActions, viableFor,
+ * definitionIdsInPlay), legal-action queries (viableActions, viableRegionPaths, viableFor,
  * viableOfType, viablePlayCharacterActions, nonViableOfType,
  * nonViablePlayCharacterActions, firstAction, grantedActionsFor, isGrantedAction),
  * constraint lookups (constraintsFromSource, singleActiveConstraint), and
@@ -16,7 +16,7 @@
 
 import { expect } from 'vitest';
 import { computeLegalActions, computePlayerFacingActions } from '../index.js';
-import type { PlayerId, GameState, CardDefinitionId, CardInstanceId, CardInstance, GameAction, PlayCharacterAction, CharacterCard, ActivateGrantedAction, ActiveConstraint, CompanyId, OnGuardCard, MetaActionOptions, WithdrawSupportAction, ResolveStrikeAction, CorruptionCheckAction, PlayHazardAction } from '../index.js';
+import type { PlayerId, GameState, CardDefinitionId, CardInstanceId, CardInstance, GameAction, PlayCharacterAction, CharacterCard, ActivateGrantedAction, ActiveConstraint, CompanyId, OnGuardCard, MetaActionOptions, WithdrawSupportAction, ResolveStrikeAction, CorruptionCheckAction, PlayHazardAction, DeclarePathAction } from '../index.js';
 import type { EvaluatedAction } from '../rules/types.js';
 import { pool } from './test-helpers-constants.js';
 import type { PileKey } from './test-helpers-constants.js';
@@ -90,6 +90,20 @@ export function movementDestinationDefIds(
     .map(ea => (ea.action as { destinationSite: CardInstanceId }).destinationSite)
     .map(instId => deck.find(s => s.instanceId === instId)?.definitionId)
     .filter((defId): defId is CardDefinitionId => defId !== undefined);
+}
+
+/**
+ * Region paths (as region-card definition-ID sequences) the player may
+ * currently declare via a viable region-movement `declare-path` action.
+ * Used to assert which site paths the M/H reveal step offers — e.g. that a
+ * movement-enhancer's virtual region adjacency widens the enumeration.
+ */
+export function viableRegionPaths(state: GameState, playerId: PlayerId): CardDefinitionId[][] {
+  return computeLegalActions(state, playerId)
+    .filter(ea => ea.viable && ea.action.type === 'declare-path')
+    .map(ea => ea.action as DeclarePathAction)
+    .filter(a => a.movementType === 'region' && a.regionPath !== undefined)
+    .map(a => [...a.regionPath!]);
 }
 
 /** Get all viable actions of a specific type for a player. */
