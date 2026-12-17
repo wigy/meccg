@@ -256,8 +256,28 @@
     "rarity": "C2",
     "unique": false,
     "eventType": "short",
-    "effects": [],
-    "text": "Playable on a faction that is normally playable at a Border-hold [{B}] (except Army of the Dead). Make a roll modified by -1 if the faction is a minion faction. Return the faction to opponent’s hand if the result plus the normal marshalling points the faction gives is greater than 12."
+    "effects": [
+      {
+        "type": "play-target",
+        "target": "faction",
+        "filter": {
+          "$and": [
+            { "target.playableSiteTypes": { "$includes": "border-hold" } },
+            { "target.name": { "$ne": "Army of the Dead" } }
+          ]
+        }
+      },
+      {
+        "type": "faction-return-check",
+        "threshold": 12,
+        "comparison": "gt",
+        "rollModifiers": [
+          { "value": -1, "when": { "faction.cardType": "minion-resource-faction" } }
+        ]
+      }
+    ],
+    "text": "Playable on a faction that is normally playable at a Border-hold [{B}] (except Army of the Dead). Make a roll modified by -1 if the faction is a minion faction. Return the faction to opponent’s hand if the result plus the normal marshalling points the faction gives is greater than 12.",
+    "certified": "2026-12-17"
   },
   {
     "cardType": "hazard-event",

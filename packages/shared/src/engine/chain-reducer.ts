@@ -5937,6 +5937,46 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
           break;
         }
       }
+      const returnCheck = findCardEffect(defById(current, entry.card!.definitionId), 'faction-return-check');
+      const factionDef = defById(current, factionDefId);
+      if (factionOwner && returnCheck && factionDef && isFactionCard(factionDef)) {
+        // Early Harvest (as-26): the card's player rolls; roll + conditional
+        // modifiers + the faction's printed MP beating the threshold returns
+        // the faction to its owner's hand.
+        const fctx = {
+          faction: {
+            name: factionDef.name,
+            race: factionDef.race,
+            cardType: factionDef.cardType,
+            unique: factionDef.unique,
+            marshallingPoints: factionDef.marshallingPoints,
+          },
+        };
+        let modTotal = factionDef.marshallingPoints;
+        for (const m of returnCheck.rollModifiers ?? []) {
+          if (!m.when || matchesCondition(m.when, fctx)) modTotal += m.value;
+        }
+        const cardLabel = defById(current, entry.card!.definitionId)?.name ?? (entry.card!.definitionId as string);
+        logDetail(`${cardLabel}: enqueuing faction return check for ${factionDef.name} (modifier ${modTotal}, ${returnCheck.comparison} ${returnCheck.threshold})`);
+        current = enqueueResolution(current, {
+          source: entry.card!.instanceId,
+          actor: entry.declaredBy,
+          scope: { kind: 'phase', phase: Phase.MovementHazard },
+          kind: {
+            type: 'dice-check',
+            label: `${cardLabel}: ${factionDef.name}`,
+            roller: entry.declaredBy,
+            modifiers: [{ kind: 'constant', value: modTotal }],
+            threshold: returnCheck.threshold,
+            comparison: returnCheck.comparison,
+            // Pass → faction returns to its owner's hand; fail → no effect.
+            onPass: { type: 'move', select: 'target', from: 'in-play', to: 'hand', toOwner: 'source-owner' },
+            continuation: { kind: 'chain-entry', match: 'target-faction' },
+            targetInstanceId: factionInstId,
+          },
+        });
+        return { state: current, needsInput: true };
+      }
       if (factionOwner) {
         logDetail(`Enqueuing dice-check (muster) pending resolution for faction ${factionDefId as string}`);
         current = enqueueResolution(current, {

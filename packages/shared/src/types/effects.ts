@@ -9269,6 +9269,32 @@ export interface MultiFactionCheckEffect extends EffectBase {
 }
 
 /**
+ * Hazard short-event played on one of the resource player's factions
+ * (`play-target: "faction"`): on resolution the **card's player** (the hazard
+ * player) makes a 2d6 roll, modified by each matching `rollModifiers` entry and
+ * by the faction's printed ("normal") marshalling points; if the modified total
+ * beats `threshold` (per `comparison`) the faction is **returned to its owner's
+ * hand**. Replaces the Muster Disperses default (faction owner rolls + unused
+ * GI, discard on failure) for a faction-targeting short event carrying it.
+ *
+ * `rollModifiers[].when` is evaluated against
+ * `{ faction: { name, race, cardType, unique, marshallingPoints } }`.
+ *
+ * Used by Early Harvest (as-26): "Make a roll modified by -1 if the faction is
+ * a minion faction. Return the faction to opponent's hand if the result plus
+ * the normal marshalling points the faction gives is greater than 12."
+ */
+export interface FactionReturnCheckEffect extends EffectBase {
+  readonly type: 'faction-return-check';
+  /** The value the modified total (roll + modifiers + faction MP) is compared against. */
+  readonly threshold: number;
+  /** Return condition: `'gt'` (strictly greater) or `'gte'` (≥). */
+  readonly comparison: 'gt' | 'gte';
+  /** Conditional constant roll modifiers, evaluated against the faction context. */
+  readonly rollModifiers?: readonly { readonly value: number; readonly when?: Condition }[];
+}
+
+/**
  * When this short-event resolves, the **target character's controller** must
  * discard one item borne by that character — the choosing player picks which,
  * so the effect is a forced discard with an owner-chosen victim.
@@ -11486,6 +11512,7 @@ export type CardEffect =
   | ForceCheckAllCompanyTopEffect
   | ForceCheckAllInPlayEffect
   | MultiFactionCheckEffect
+  | FactionReturnCheckEffect
   | ForceDiscardTargetItemEffect
   | AttackRaceBoostEffect
   | TargetCharacterStatModifierEffect
