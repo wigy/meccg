@@ -29,7 +29,7 @@ import {
   CardStatus,
   ARAGORN, LEGOLAS, GIMLI, THEODEN, FARAMIR,
   MORIA, RIVENDELL, LORIEN, ISENGARD, BANDIT_LAIR,
-  GANDALF, SARUMAN,
+  GANDALF, SARUMAN, GLAMDRING,
   buildSitePhaseState, resetMint,
   viableActions,
   attachItemToChar,
@@ -328,10 +328,9 @@ describe('dm-164 The Windlord Found Me', () => {
     // Dispatch store-item
     const afterStore = dispatch(state, storeAction);
 
-    // First resolution is corruption-check; pass it
-    const ccAction = viableActions(afterStore, PLAYER_1, 'corruption-check')[0]?.action;
-    expect(ccAction).toBeDefined();
-    const afterCC = dispatch({ ...afterStore, cheatRollTotal: 12 }, ccAction);
+    // Storing a non-item event makes no corruption check (CoE 2.II.4.1).
+    expect(afterStore.pendingResolutions.some(r => r.kind.type === 'corruption-check')).toBe(false);
+    const afterCC = afterStore;
 
     // Now wizard-search actions should be available
     const wizardActions = viableActions(afterCC, PLAYER_1, 'play-wizard-from-search');
@@ -371,9 +370,9 @@ describe('dm-164 The Windlord Found Me', () => {
     const storeAction = storeActions[0].action;
 
     const afterStore = dispatch(state, storeAction);
-    const ccAction = viableActions(afterStore, PLAYER_1, 'corruption-check')[0]?.action;
-    expect(ccAction).toBeDefined();
-    const afterCC = dispatch({ ...afterStore, cheatRollTotal: 12 }, ccAction);
+    // Storing a non-item event makes no corruption check (CoE 2.II.4.1).
+    expect(afterStore.pendingResolutions.some(r => r.kind.type === 'corruption-check')).toBe(false);
+    const afterCC = afterStore;
 
     // No wizard-search window should open
     const wizardActions = viableActions(afterCC, PLAYER_1, 'play-wizard-from-search');
@@ -381,6 +380,41 @@ describe('dm-164 The Windlord Found Me', () => {
     expect(wizardActions.length).toBe(0);
     expect(skipActions.length).toBe(0);
     expect(afterCC.pendingResolutions).toHaveLength(0);
+  });
+
+  // ── Bug report c5677395045f5caf: storing makes no corruption check ──
+
+  test('storing it at a Haven makes no corruption check, even when the bearer also carries corruption items', () => {
+    // Bearer holds The Windlord Found Me plus a corruption-bearing item
+    // (Glamdring). CoE 2.II.4.1 only requires a corruption check
+    // "in order to store an item" — The Windlord Found Me is an event.
+    const state = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.Organization,
+      players: [
+        {
+          id: PLAYER_1,
+          companies: [{ site: LORIEN, characters: [GANDALF, { defId: ARAGORN, items: [WINDLORD, GLAMDRING] }] }],
+          hand: [],
+          siteDeck: [MORIA],
+          playDeck: makePlayDeck(),
+        },
+        { id: PLAYER_2, companies: [{ site: RIVENDELL, characters: [LEGOLAS] }], hand: [], siteDeck: [MORIA] },
+      ],
+    });
+
+    const aragornId = findCharInstanceId(state, RESOURCE_PLAYER, ARAGORN);
+    const windlordId = state.players[RESOURCE_PLAYER].characters[aragornId].items
+      .find(i => i.definitionId === WINDLORD)!.instanceId;
+    const storeAction = viableActions(state, PLAYER_1, 'store-item')
+      .map(ea => ea.action)
+      .find(a => a.type === 'store-item' && a.itemInstanceId === windlordId);
+    expect(storeAction).toBeDefined();
+
+    const afterStore = dispatch(state, storeAction!);
+    expect(afterStore.pendingResolutions).toHaveLength(0);
+    expect(viableActions(afterStore, PLAYER_1, 'corruption-check')).toHaveLength(0);
+    expect(afterStore.players[RESOURCE_PLAYER].killPile.some(c => c.definitionId === WINDLORD)).toBe(true);
   });
 
   // ── play-wizard-from-search brings wizard into company (from play deck) ──
@@ -403,8 +437,9 @@ describe('dm-164 The Windlord Found Me', () => {
 
     const storeAction = viableActions(state, PLAYER_1, 'store-item')[0].action;
     const afterStore = dispatch(state, storeAction);
-    const ccAction = viableActions(afterStore, PLAYER_1, 'corruption-check')[0].action;
-    const afterCC = dispatch({ ...afterStore, cheatRollTotal: 12 }, ccAction);
+    // Storing a non-item event makes no corruption check (CoE 2.II.4.1).
+    expect(afterStore.pendingResolutions.some(r => r.kind.type === 'corruption-check')).toBe(false);
+    const afterCC = afterStore;
 
     // Play Gandalf from deck
     const playGandalfAction = viableActions(afterCC, PLAYER_1, 'play-wizard-from-search')
@@ -445,8 +480,9 @@ describe('dm-164 The Windlord Found Me', () => {
 
     const storeAction = viableActions(state, PLAYER_1, 'store-item')[0].action;
     const afterStore = dispatch(state, storeAction);
-    const ccAction = viableActions(afterStore, PLAYER_1, 'corruption-check')[0].action;
-    const afterCC = dispatch({ ...afterStore, cheatRollTotal: 12 }, ccAction);
+    // Storing a non-item event makes no corruption check (CoE 2.II.4.1).
+    expect(afterStore.pendingResolutions.some(r => r.kind.type === 'corruption-check')).toBe(false);
+    const afterCC = afterStore;
 
     const sarumanAction = viableActions(afterCC, PLAYER_1, 'play-wizard-from-search')
       .find(ea => {
@@ -482,8 +518,9 @@ describe('dm-164 The Windlord Found Me', () => {
 
     const storeAction = viableActions(state, PLAYER_1, 'store-item')[0].action;
     const afterStore = dispatch(state, storeAction);
-    const ccAction = viableActions(afterStore, PLAYER_1, 'corruption-check')[0].action;
-    const afterCC = dispatch({ ...afterStore, cheatRollTotal: 12 }, ccAction);
+    // Storing a non-item event makes no corruption check (CoE 2.II.4.1).
+    expect(afterStore.pendingResolutions.some(r => r.kind.type === 'corruption-check')).toBe(false);
+    const afterCC = afterStore;
 
     const skipAction = viableActions(afterCC, PLAYER_1, 'skip-wizard-search')[0].action;
     const afterSkip = dispatch(afterCC, skipAction);

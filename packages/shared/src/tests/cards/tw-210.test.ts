@@ -13,7 +13,8 @@
  * Same play/store/lock mechanic as Reforging (tw-314): `play-target` site
  * (Information playable) + `play-target` character (sage, untapped) +
  * `untapped-site-required` + `tap-site-on-play` + `tap-character-on-play` +
- * `storable-at` (Haven, 2 misc MP — cards.json TW-210 attributes) +
+ * `storable-at` (Haven, 2 misc MP — cards.json TW-210 attributes; the same
+ * printed 2 misc MP also score while the sage bears the card) +
  * `bearer-cannot-untap-until-stored`. Unlike Reforging, Dreams of Lore has no
  * organization-phase retrieval ability, so this test is a complete cover of
  * the printed text. "May not be transferred" needs no dedicated DSL flag: the
@@ -169,7 +170,10 @@ describe('Dreams of Lore (tw-210)', () => {
     expect(storeActions.length).toBe(1);
   });
 
-  test('no marshalling points while Dreams of Lore is attached to a character', () => {
+  // Regression (game mxr0nz1q-y8296d): the printed 2 misc MP count while the
+  // sage bears the card — unlike Rescue Prisoners (tw-315), CRF 22 has no
+  // "only when stored" erratum for Dreams of Lore.
+  test('2 misc marshalling points while Dreams of Lore is borne by the sage', () => {
     const state = buildTestState({
       activePlayer: PLAYER_1,
       phase: Phase.Organization,
@@ -186,7 +190,7 @@ describe('Dreams of Lore (tw-210)', () => {
       ],
     });
 
-    expect(state.players[RESOURCE_PLAYER].marshallingPoints.misc).toBe(0);
+    expect(state.players[RESOURCE_PLAYER].marshallingPoints.misc).toBe(2);
   });
 
   test('2 misc marshalling points once Dreams of Lore is stored', () => {
