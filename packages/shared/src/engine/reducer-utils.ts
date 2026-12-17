@@ -5623,6 +5623,33 @@ export function companySiteRegion(state: GameState, company: Company | undefined
 }
 
 /**
+ * The site types at which a faction is "normally playable": every
+ * `siteType` entry of its `playableAt`, plus the site type of each named
+ * playable site. A named site is looked up among the site definitions of the
+ * faction's own alignment (hero faction → hero sites, minion faction → minion
+ * sites), falling back to any site of that name when no aligned version
+ * exists. Used by Early Harvest (as-26): "a faction that is normally playable
+ * at a Border-hold".
+ */
+export function factionPlayableSiteTypes(state: GameState, factionDef: CardDefinition): readonly string[] {
+  if (!isFactionCard(factionDef)) return [];
+  const alignedSiteType = factionDef.cardType === 'minion-resource-faction' ? 'minion-site' : 'hero-site';
+  const types = new Set<string>();
+  for (const entry of factionDef.playableAt) {
+    if ('siteType' in entry) {
+      types.add(entry.siteType);
+    } else if ('site' in entry) {
+      const named = Object.values(state.cardPool).filter(d => isSiteCard(d) && d.name === entry.site);
+      const aligned = named.filter(d => d.cardType === alignedSiteType);
+      for (const d of (aligned.length > 0 ? aligned : named)) {
+        if (isSiteCard(d)) types.add(d.siteType);
+      }
+    }
+  }
+  return [...types];
+}
+
+/**
  * The set of region names where a faction may be played, resolved from its
  * `playableAt` entries: named-site entries map to that site's region and
  * named-region entries contribute directly. Site-type / any entries have no

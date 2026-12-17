@@ -18119,6 +18119,36 @@ drained multi-resolution entry is marked resolved via
 `resolveChainEntryAndContinue` rather than a fresh call into `resolveEntry`,
 nothing after the pausing point ever runs for it again.
 
+### 56j-bis. `faction-return-check`
+
+A hazard short-event played on one of the resource player's factions
+(`play-target: "faction"`) whose **card player** rolls to bounce the faction
+back to its owner's hand. Replaces the Muster Disperses default
+(faction owner rolls + unused GI, discard on failure) for any faction-targeting
+short event that carries it. Used by Early Harvest (as-26):
+
+```json
+{ "type": "play-target", "target": "faction",
+  "filter": { "$and": [
+    { "target.playableSiteTypes": { "$includes": "border-hold" } },
+    { "target.name": { "$ne": "Army of the Dead" } } ] } },
+{ "type": "faction-return-check", "threshold": 12, "comparison": "gt",
+  "rollModifiers": [
+    { "value": -1, "when": { "faction.cardType": "minion-resource-faction" } } ] }
+```
+
+- `threshold` / `comparison` — the total (2d6 + matching `rollModifiers` +
+  the faction's printed `marshallingPoints`) is compared against this; on a
+  pass the faction moves `in-play → hand` of its owner.
+- `rollModifiers[].when` is evaluated against
+  `{ faction: { name, race, cardType, unique, marshallingPoints } }`.
+
+The hazard short-event `play-target: "faction"` path now honours an optional
+`filter`, evaluated against `{ target: { name, race, unique, cardType,
+playableSiteTypes } }`. `playableSiteTypes` (`factionPlayableSiteTypes`,
+`reducer-utils.ts`) lists the faction's `playableAt` site types plus the site
+type of each named site (looked up in the faction's own alignment).
+
 ### 56k. `creature-alt-event` — `when` gate + `attacksAsCreature` (Shelob tw-86)
 
 Two more fields extend the `creature-alt-event` primitive (§56a/§56c) for

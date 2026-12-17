@@ -30,7 +30,7 @@ import { getActiveAutoAttacks, manifestationOfEntityInPlay } from '../manifestat
 import { isAtHomeDef } from '../legendary-hoard.js';
 import { normalizeCreatureRace } from '../effects/resolver.js';
 import { resolveHandSize, isWardedAgainst, resolveDef } from '../effects/index.js';
-import { activeCompany, activeCompanyAt, cardName, matchesDefinition, playerById, isNazgulPermanentEvent, untappedAltPermanentEvents, getCardEffects, defById, countCopiesInPlay, countCompanyBoundCopies, countCompanyBoundCopiesDeclaredInChain, countPermanentEventCopiesAtSite, defNamesOf, itemKeywordsOf, itemSubtypesOf, isCardNameInPlayOrCharacters, findDuplicationLimitEffect, findPlayConditionEffect, permanentEventSiteResourceSubtypes, activePlayerDeckSize, cardPlayerDeckSize, selectCompanyActions, parseHomesiteNames, filterSideboardByDef, buildTargetCompanyConditionContext, agentHomeSiteMatchesTypes, isAgentCharacter, siteRuleAllowsCreatureByRace, countSpawnCardsInPlay, stageCardsHeld, agentCurrentSiteName, agentMatchesFilter, regionTypeCounts, satisfiedRegionTypes, deriveFacedRaces, matchesFollowsAttackKeyedTo, raceForCardTextFilter, wouldViolateRingwraithComposition, countUnresolvedChainHazards, hazardPlayer, countFactionAttachedCopies, isDarkhavenSiteDef, siteRegionTypeOf, findCardEffect, hasCardEffect, copiesOnCharacter, copiesInCompany } from '../reducer-utils.js';
+import { activeCompany, activeCompanyAt, cardName, matchesDefinition, playerById, isNazgulPermanentEvent, untappedAltPermanentEvents, getCardEffects, defById, countCopiesInPlay, countCompanyBoundCopies, countCompanyBoundCopiesDeclaredInChain, countPermanentEventCopiesAtSite, defNamesOf, itemKeywordsOf, itemSubtypesOf, isCardNameInPlayOrCharacters, findDuplicationLimitEffect, findPlayConditionEffect, permanentEventSiteResourceSubtypes, activePlayerDeckSize, cardPlayerDeckSize, selectCompanyActions, parseHomesiteNames, filterSideboardByDef, buildTargetCompanyConditionContext, agentHomeSiteMatchesTypes, isAgentCharacter, siteRuleAllowsCreatureByRace, countSpawnCardsInPlay, stageCardsHeld, agentCurrentSiteName, agentMatchesFilter, regionTypeCounts, satisfiedRegionTypes, deriveFacedRaces, matchesFollowsAttackKeyedTo, raceForCardTextFilter, wouldViolateRingwraithComposition, countUnresolvedChainHazards, hazardPlayer, countFactionAttachedCopies, factionPlayableSiteTypes, isDarkhavenSiteDef, siteRegionTypeOf, findCardEffect, hasCardEffect, copiesOnCharacter, copiesInCompany } from '../reducer-utils.js';
 import { isCardPlayProhibited } from '../card-play-prohibition.js';
 import { constraintFromCard, countConstraintsFromDefinition, hasCancelReturnAndSiteTap, hasNazgulBoostBeenUsed } from '../pending.js';
 import { buildInPlayNames, sitePlayTargetContext } from '../recompute-derived.js';
@@ -3450,6 +3450,24 @@ function playHazardsActionsForCompany(
           for (const cip of resourcePlayer.cardsInPlay) {
             const cipDef = defById(state, cip.definitionId);
             if (cipDef && isFactionCard(cipDef)) {
+              // Optional play-target filter (Early Harvest as-26: "a faction
+              // that is normally playable at a Border-hold (except Army of the
+              // Dead)").
+              if (shortPlayTarget.filter) {
+                const fctx = {
+                  target: {
+                    name: cipDef.name,
+                    race: cipDef.race,
+                    unique: cipDef.unique,
+                    cardType: cipDef.cardType,
+                    playableSiteTypes: factionPlayableSiteTypes(state, cipDef),
+                  },
+                };
+                if (!matchesCondition(shortPlayTarget.filter, fctx)) {
+                  logDetail(`Hazard short-event "${def.name}": faction ${cipDef.name} does not match play-target filter`);
+                  continue;
+                }
+              }
               logDetail(`Hazard short-event "${def.name}" playable on faction ${cipDef.name} (${cip.instanceId as string})`);
               actions.push(viableAction({ ...action, targetFactionInstanceId: cip.instanceId }));
               hasFactionTarget = true;

@@ -18,7 +18,7 @@ import type { ReducerResult } from '../engine/reducer.js';
 import { Phase, computeLegalActions } from '../index.js';
 import type { PlayerId, GameState, CardInstanceId, GameAction, GameEffect, SitePhaseState, PendingResolution, PlayRingAfterTestAction } from '../index.js';
 import { enqueueResolution } from '../engine/pending.js';
-import { viableActions } from './test-helpers-queries.js';
+import { viableActions, handCardId, companyIdAt } from './test-helpers-queries.js';
 
 /**
  * Run a sequence of actions, asserting no errors.
@@ -334,4 +334,26 @@ export function rollDiceCheck(
   const rolls = viableActions(state, playerId, 'resolve-dice-check');
   expect(rolls.length).toBe(1);
   return dispatch({ ...state, cheatRollTotal: total }, rolls[0].action);
+}
+
+/**
+ * Play the hazard player's first hand card (a faction-targeting hazard short
+ * event, e.g. Muster Disperses / Early Harvest) on the resource player's
+ * faction `factionInstanceId` and resolve the chain. Player index 0 is the
+ * resource player and index 1 the hazard player. Returns the state with the
+ * resulting roll pending.
+ */
+export function playFactionHazardAndResolve(
+  state: GameState,
+  factionInstanceId: CardInstanceId,
+): GameState {
+  const hazardPlayer = state.players[1];
+  const after = dispatch(state, {
+    type: 'play-hazard',
+    player: hazardPlayer.id,
+    cardInstanceId: handCardId(state, 1),
+    targetCompanyId: companyIdAt(state, 0),
+    targetFactionInstanceId: factionInstanceId,
+  });
+  return resolveChain(after);
 }
