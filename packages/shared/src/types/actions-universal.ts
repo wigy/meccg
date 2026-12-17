@@ -703,6 +703,24 @@ export interface ChoosePeekDeckAction {
 }
 
 /**
+ * Finish looking at the top cards of a play deck (Mirror of Galadriel,
+ * tw-282). Resolves a `peek-deck-view` pending resolution: the looked-at
+ * cards are shuffled and returned to the top of their play deck. The
+ * `cardInstanceIds` field lists the looked-at cards so the acting player's
+ * client can show them; it is stripped from the copy broadcast to the
+ * opponent (see `PRIVATE_ACTION_FIELDS`).
+ */
+export interface FinishPeekDeckAction {
+  readonly type: 'finish-peek-deck';
+  /** The player who is looking at the cards. */
+  readonly player: PlayerId;
+  /** Whose play deck is being looked at. */
+  readonly deckOwner: 'self' | 'opponent';
+  /** The looked-at cards, top-first. */
+  readonly cardInstanceIds: readonly CardInstanceId[];
+}
+
+/**
  * Choose which of the opponent's piles is revealed by The Great Hunt (wh-91).
  * Resolves a `great-hunt-source` pending resolution and kicks off the
  * reveal-and-attack sequence against the controller's Alatar company.

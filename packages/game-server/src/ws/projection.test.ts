@@ -1170,3 +1170,85 @@ describe('Movement preview is private to its owner', () => {
     expect(projectPlayerView(state, ALICE).self.movementPreview).toBeUndefined();
   });
 });
+
+/**
+ * Regression for bug report 5c0f64e61057c7f1 (game mxr9odh1-5lfetw, seq 773):
+ * Mirror of Galadriel (tw-282) — "choose to look at the top five cards of any
+ * one play deck". The chosen deck used to be shuffled at once, so the player
+ * never saw the cards. A `peek-deck-view` pending resolution now holds the
+ * look open, and its `finish-peek-deck` legal action unmasks the looked-at
+ * cards in the looking player's view only.
+ */
+function gameWithPeekDeckView(deckOwnerIndex: number): {
+  state: GameState;
+  looked: CardInstanceId;
+  below: CardInstanceId;
+} {
+  const config: GameConfig = {
+    players: [
+      { id: ALICE, name: 'Alice', alignment: Alignment.Wizard,
+        draftPool: [ARAGORN], playDeck: [], siteDeck: [RIVENDELL], sideboard: [] },
+      { id: BOB, name: 'Bob', alignment: Alignment.Wizard,
+        draftPool: [BALIN], playDeck: [], siteDeck: [RIVENDELL], sideboard: [] },
+    ],
+    seed: 42,
+  };
+  const base = createGame(config, pool);
+  const prefix = deckOwnerIndex === 0 ? 'p1' : 'p2';
+  const looked = `${prefix}-deck-glamdring` as CardInstanceId;
+  const below = `${prefix}-deck-balin` as CardInstanceId;
+  const players = base.players.map((p, i) => i !== deckOwnerIndex ? p : {
+    ...p,
+    playDeck: [
+      { instanceId: looked, definitionId: GLAMDRING },
+      { instanceId: below, definitionId: BALIN },
+    ],
+  }) as unknown as GameState['players'];
+  const state: GameState = {
+    ...base,
+    activePlayer: ALICE,
+    players,
+    pendingResolutions: [{
+      id: 'r-peek' as GameState['pendingResolutions'][number]['id'],
+      source: 'p1-mirror' as CardInstanceId,
+      actor: ALICE,
+      scope: { kind: 'phase', phase: base.phaseState.phase },
+      kind: {
+        type: 'peek-deck-view',
+        deckOwnerIndex,
+        lookedInstanceIds: [looked],
+        sourceDefinitionId: 'tw-282' as CardDefinitionId,
+      },
+    }],
+  };
+  return { state, looked, below };
+}
+
+describe('Mirror of Galadriel deck look (bug 5c0f64e61057c7f1)', () => {
+  test('looking at your own deck unmasks the looked-at card to you; the rest stay hidden', () => {
+    const { state, looked, below } = gameWithPeekDeckView(0);
+    const aliceView = projectPlayerView(state, ALICE);
+    expect(aliceView.legalActions.some(ea => ea.viable && ea.action.type === 'finish-peek-deck')).toBe(true);
+    const byId = (id: CardInstanceId): ViewCard | undefined => aliceView.self.playDeck.find(c => c.instanceId === id);
+    expect(byId(looked)?.definitionId).toBe(GLAMDRING);
+    expect(byId(below)?.definitionId).toBe(UNKNOWN_CARD);
+  });
+
+  test("the opponent does not see the card you look at in your deck", () => {
+    const { state, looked } = gameWithPeekDeckView(0);
+    const bobView = projectPlayerView(state, BOB);
+    expect(bobView.opponent.playDeck.some(c => c.instanceId === looked)).toBe(false);
+    expect(bobView.opponent.playDeck.every(c => c.definitionId === UNKNOWN_CARD)).toBe(true);
+  });
+
+  test("looking at the opponent's deck unmasks the looked-at card in your view of it", () => {
+    const { state, looked, below } = gameWithPeekDeckView(1);
+    const aliceView = projectPlayerView(state, ALICE);
+    expect(aliceView.opponent.playDeck[0]).toEqual({ instanceId: looked, definitionId: GLAMDRING });
+    expect(aliceView.opponent.playDeck[1].definitionId).toBe(UNKNOWN_CARD);
+    expect(aliceView.opponent.playDeck.some(c => c.instanceId === below)).toBe(false);
+    // The deck owner learns nothing new about their own deck.
+    const bobView = projectPlayerView(state, BOB);
+    expect(bobView.self.playDeck.every(c => c.definitionId === UNKNOWN_CARD)).toBe(true);
+  });
+});

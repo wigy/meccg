@@ -7,7 +7,7 @@
  * meter breadcrumb (see {@link module:render-phase-meter}).
  */
 
-import type { PlayerView, GameAction, ActivateGrantedAction, CardInstanceId, TapTakeItemAction } from '@meccg/shared';
+import type { PlayerView, GameAction, ActivateGrantedAction, CardInstanceId, TapTakeItemAction, FinishPeekDeckAction, ViewCard } from '@meccg/shared';
 import { Phase, getTitleCharacter } from '@meccg/shared';
 import { appState, cardPool } from './app-state.js';
 import { passButtonLabel } from './pass-button-label.js';
@@ -15,6 +15,7 @@ import { classifyActionKind } from './button-classification.js';
 import { showTooltipMenu } from './tooltip-menu.js';
 import { buildGrantedActionMenuItems, ownCompanyNameResolver } from './company-modals.js';
 import { showConfirm } from './dialog.js';
+import { openPeekedDeckCards } from './render-piles.js';
 
 /**
  * True when `passAction` is `draft-stop` and this player has drafted zero
@@ -173,6 +174,54 @@ const PEEK_DECK_CHOICE = oneButtonPer(['choose-peek-deck'], 'peek-deck-choice-bt
   action => action.deckOwner === 'self' ? 'Look at Own Deck' : "Look at Opponent's Deck");
 
 /**
+ * The looked-at cards of a `finish-peek-deck` action, top-first, as they
+ * appear in the viewer's own projection (which unmasks exactly these cards
+ * for the looking player — see `unmaskPeekedDeckCards` in the game server).
+ */
+function peekedDeckCards(action: FinishPeekDeckAction, view: PlayerView): ViewCard[] {
+  const deck = action.deckOwner === 'self' ? view.self.playDeck : view.opponent.playDeck;
+  const byId = new Map(deck.map(c => [c.instanceId as string, c]));
+  return action.cardInstanceIds
+    .map(id => byId.get(id as string))
+    .filter((c): c is ViewCard => c !== undefined);
+}
+
+/**
+ * Key of the peek whose cards were last auto-shown, so the pile browser opens
+ * once when the look starts rather than on every re-render.
+ */
+let lastAutoShownPeekKey: string | null = null;
+
+/**
+ * Mirror of Galadriel (tw-282), step 2: the player looks at the top cards of
+ * the chosen play deck. The pile browser opens with the cards as soon as the
+ * look starts; "View Looked-at Cards" reopens it, and "Done Looking" sends
+ * `finish-peek-deck`, which shuffles the cards back on top. Bug report
+ * 5c0f64e61057c7f1 (game mxr9odh1-5lfetw, seq 773): the cards used to be
+ * shuffled the moment the deck was chosen, so they were never shown.
+ */
+const PEEK_DECK_VIEW_CHOICE: ChoiceEntry = {
+  types: ['finish-peek-deck'],
+  render: (actions, view, onAction, tier) => {
+    const action = actions.find((a): a is FinishPeekDeckAction => a.type === 'finish-peek-deck');
+    if (!action) return;
+    const title = action.deckOwner === 'self' ? 'Top of Your Play Deck' : "Top of Opponent's Play Deck";
+    const show = (): void => openPeekedDeckCards(title, peekedDeckCards(action, view), cardPool);
+    const viewBtn = document.createElement('button');
+    viewBtn.className = 'enter-site-btn peek-deck-view-btn';
+    viewBtn.textContent = `View Looked-at Cards (${action.cardInstanceIds.length})`;
+    viewBtn.onclick = show;
+    tier?.appendChild(viewBtn);
+    appendChoiceButton(tier, 'peek-deck-done-btn', 'Done Looking (Shuffle Back)', action, onAction);
+    const key = `${view.stateSeq}:${action.cardInstanceIds.join(',')}`;
+    if (lastAutoShownPeekKey !== key) {
+      lastAutoShownPeekKey = key;
+      show();
+    }
+  },
+};
+
+/**
  * Enduring Tales (dm-125): after a card is discarded from hand, its owner may
  * move it to the top of their play deck instead (`recycle-hand-discard`), or
  * leave it discarded via the ordinary `pass`. Declining is always viable, so
@@ -249,6 +298,7 @@ const NO_PASS_CHOICES: readonly ChoiceEntry[] = [
   oneButtonPer(['influence-overflow-discard'], 'influence-overflow-discard-btn',
     action => `Remove ${instanceName(action.characterInstanceId)}`),
   RETURN_TO_HAND_CHOICE,
+  PEEK_DECK_VIEW_CHOICE,
   // Call of Home / Pilfer Anything Unwatched (tw-18, as-33): give a returned
   // character's item to a company-mate, or leave it discarded. Bug report
   // fee86d3b1b398160 (game mt90y8eu-u0ndem, seq 52).

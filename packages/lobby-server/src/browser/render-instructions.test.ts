@@ -1202,6 +1202,54 @@ describe('renderPassButton — choose-peek-deck (Mirror of Galadriel)', () => {
 });
 
 /**
+ * Regression test for bug report 5c0f64e61057c7f1 (game mxr9odh1-5lfetw, seq
+ * 773): after choosing their own deck with Mirror of Galadriel (tw-282) the
+ * player "was unable to reveal the top 5 cards" — the cards were shuffled at
+ * once. The look is now held open by a `peek-deck-view` resolution whose only
+ * action, `finish-peek-deck`, gets a "View Looked-at Cards" button (reopens
+ * the pile browser with the cards) and a "Done Looking" button.
+ */
+const finishPeekDeck: EvaluatedAction = {
+  action: {
+    type: 'finish-peek-deck',
+    player: 'p1',
+    deckOwner: 'self',
+    cardInstanceIds: ['p1-1', 'p1-2'] as CardInstanceId[],
+  },
+  viable: true,
+} as unknown as EvaluatedAction;
+
+describe('renderPassButton — finish-peek-deck (Mirror of Galadriel)', () => {
+  const peekView = (): PlayerView => ({
+    ...viewWith([finishPeekDeck]),
+    stateSeq: 773,
+    self: { id: 'p1', playDeck: [
+      { instanceId: 'p1-1', definitionId: 'tw-244' },
+      { instanceId: 'p1-2', definitionId: 'tw-120' },
+      { instanceId: 'p1-3', definitionId: 'unknown-card' },
+    ] },
+  } as unknown as PlayerView);
+
+  test('renders view and done buttons instead of hiding every control', () => {
+    renderPassButton(peekView(), () => { /* no-op */ });
+
+    expect(passBtn.classList.contains('hidden')).toBe(true);
+    expect(tierInPhasePass.children.map(c => c.textContent)).toEqual([
+      'View Looked-at Cards (2)', 'Done Looking (Shuffle Back)',
+    ]);
+  });
+
+  test('clicking Done Looking sends the finish-peek-deck action', () => {
+    let sent: unknown = null;
+    renderPassButton(peekView(), action => { sent = action; });
+
+    tierInPhasePass.children[1].onclick?.();
+
+    expect(sent).toEqual(finishPeekDeck.action);
+  });
+});
+
+/**
  * Regression test for bug report 9b1c1a91d30a9430 (game mxh3ox3i-jw32pt, seq
  * 1223): with Enduring Tales (dm-125) in play, discarding Lesser Spiders from
  * hand at end of turn enqueued a `hand-discard-recycle-offer` whose viable

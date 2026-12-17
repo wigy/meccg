@@ -15,12 +15,13 @@
  * Playing it discards the event, reveals the opponent's whole hand to the
  * card-player, and enqueues a `choose-peek-deck` pending resolution so the deck
  * is chosen *after* the hand has been seen. The player answers with
- * `choose-peek-deck` naming their own or the opponent's deck — whose top five
- * cards are then shuffled and returned to the top — or declines with `pass`
- * ("You **may** … choose to look at …"). Following the certified Palantír of
- * Minas Tirith (tw-299 / le-333), the deck look is modelled as the shuffle
- * alone: `revealedInstances` is public to both players, so recording the peeked
- * deck cards there would show them to the player who may not see them.
+ * `choose-peek-deck` naming their own or the opponent's deck, or declines with
+ * `pass` ("You **may** … choose to look at …"). Choosing a deck enqueues a
+ * `peek-deck-view` resolution whose only action, `finish-peek-deck`, carries
+ * the top five instance ids so the projection unmasks them for the card-player
+ * alone; finishing the look shuffles them and returns them to the top. The
+ * peeked cards are never recorded in `revealedInstances`, which is public to
+ * both players.
  *
  * Engine Support:
  * | # | Feature                                             | Status      | Notes                                              |
@@ -28,7 +29,7 @@
  * | 1 | Only playable with a character at Lórien            | IMPLEMENTED | play-condition player-state, player.characterSiteNames |
  * | 2 | Look at the opponent's hand                         | IMPLEMENTED | peek-shuffle-deck-top revealOpponentHand → revealInstances |
  * | 3 | Then choose any one play deck (own or opponent's)   | IMPLEMENTED | choose-peek-deck pending resolution, deckChoice "any" |
- * | 4 | Look at that deck's top five and shuffle them back  | IMPLEMENTED | applyChoosePeekDeckResolution shuffles top `count` in place |
+ * | 4 | Look at that deck's top five and shuffle them back  | IMPLEMENTED | peek-deck-view resolution shows the cards to the actor; finish-peek-deck shuffles them |
  * | 5 | The whole look is optional ("You may …")            | IMPLEMENTED | pass is always offered on the pending resolution    |
  * | 6 | An in-play cancel-deck-search withholds your own deck | IMPLEMENTED | deckSearchCancellerFor — Bane of the Ithil-stone tw-13 |
  *
@@ -46,11 +47,11 @@ import {
   HAUBERK_OF_BRIGHT_MAIL, SCROLL_OF_ISILDUR,
   LORIEN, RIVENDELL, MORIA, MINAS_TIRITH,
   buildTestState, resetMint, addCardInPlay,
-  viableActions, viableFor, findHandCardId, dispatch,
+  viableActions, viableFor, findHandCardId, dispatch, finishPeekDeck,
   assertEveryInstanceReachable,
 } from '../test-helpers.js';
 import { Phase } from '../../index.js';
-import type { CardDefinitionId, GameState, PlayShortEventAction, ChoosePeekDeckAction } from '../../index.js';
+import type { CardDefinitionId, GameState, PlayShortEventAction, ChoosePeekDeckAction, FinishPeekDeckAction } from '../../index.js';
 
 const MIRROR_OF_GALADRIEL = 'tw-282' as CardDefinitionId;
 const BANE_OF_THE_ITHIL_STONE = 'tw-13' as CardDefinitionId; // cancel-deck-search, affects non-minion
@@ -224,9 +225,9 @@ describe('Mirror of Galadriel (tw-282)', () => {
     const ownBefore = played.players[RESOURCE_PLAYER].playDeck.map(c => c.instanceId);
     const oppBefore = played.players[HAZARD_PLAYER].playDeck;
 
-    const resolved = dispatch(played, {
+    const resolved = finishPeekDeck(dispatch(played, {
       type: 'choose-peek-deck', player: PLAYER_1, deckOwner: 'opponent',
-    });
+    }), PLAYER_1);
     const oppAfter = resolved.players[HAZARD_PLAYER].playDeck;
 
     // Same 7 cards; the top five are the same set, still on top.
@@ -248,9 +249,9 @@ describe('Mirror of Galadriel (tw-282)', () => {
     const ownBefore = played.players[RESOURCE_PLAYER].playDeck;
     const oppBefore = played.players[HAZARD_PLAYER].playDeck.map(c => c.instanceId);
 
-    const resolved = dispatch(played, {
+    const resolved = finishPeekDeck(dispatch(played, {
       type: 'choose-peek-deck', player: PLAYER_1, deckOwner: 'self',
-    });
+    }), PLAYER_1);
     const ownAfter = resolved.players[RESOURCE_PLAYER].playDeck;
 
     expect(ownAfter).toHaveLength(7);
@@ -269,9 +270,9 @@ describe('Mirror of Galadriel (tw-282)', () => {
     const played = dispatch(state, mirrorPlayAction(state));
     const oppBefore = played.players[HAZARD_PLAYER].playDeck.map(c => c.instanceId as string);
 
-    const resolved = dispatch(played, {
+    const resolved = finishPeekDeck(dispatch(played, {
       type: 'choose-peek-deck', player: PLAYER_1, deckOwner: 'opponent',
-    });
+    }), PLAYER_1);
     const oppAfter = resolved.players[HAZARD_PLAYER].playDeck.map(c => c.instanceId as string);
     expect(oppAfter).toHaveLength(3);
     expect(new Set(oppAfter)).toEqual(new Set(oppBefore));
@@ -304,9 +305,9 @@ describe('Mirror of Galadriel (tw-282)', () => {
 
     // The opponent's deck is still fair game and shuffles normally.
     const oppBefore = played.players[HAZARD_PLAYER].playDeck;
-    const resolved = dispatch(played, {
+    const resolved = finishPeekDeck(dispatch(played, {
       type: 'choose-peek-deck', player: PLAYER_1, deckOwner: 'opponent',
-    });
+    }), PLAYER_1);
     const oppAfter = resolved.players[HAZARD_PLAYER].playDeck;
     expect(new Set(oppAfter.slice(0, 5).map(c => c.instanceId as string)))
       .toEqual(new Set(oppBefore.slice(0, 5).map(c => c.instanceId as string)));
@@ -333,5 +334,49 @@ describe('Mirror of Galadriel (tw-282)', () => {
     const pending = played.pendingResolutions.find(r => r.kind.type === 'choose-peek-deck');
     expect(pending).toBeDefined();
     assertEveryInstanceReachable(played);
+  });
+
+  // ─── Regression: the looked-at cards must actually be shown ───────────────
+
+  test('choosing a deck shows its top five to the card-player before shuffling (bug 5c0f64e61057c7f1)', () => {
+    // Game mxr9odh1-5lfetw, seq 773: the player chose their own deck and the
+    // five cards were shuffled immediately, without ever being shown.
+    const state = buildMirror({});
+    const played = dispatch(state, mirrorPlayAction(state));
+    const ownBefore = played.players[RESOURCE_PLAYER].playDeck.map(c => c.instanceId);
+
+    const chosen = dispatch(played, {
+      type: 'choose-peek-deck', player: PLAYER_1, deckOwner: 'self',
+    });
+
+    // Nothing is shuffled yet: the deck is untouched while the player looks.
+    expect(chosen.players[RESOURCE_PLAYER].playDeck.map(c => c.instanceId)).toEqual(ownBefore);
+    const view = chosen.pendingResolutions.find(r => r.kind.type === 'peek-deck-view');
+    expect(view).toBeDefined();
+    expect(view!.actor).toBe(PLAYER_1);
+
+    // The card-player is offered exactly one way on: finishing the look, which
+    // names the top five cards so their client can show them.
+    const finish = viableActions(chosen, PLAYER_1, 'finish-peek-deck');
+    expect(finish).toHaveLength(1);
+    const action = finish[0].action as FinishPeekDeckAction;
+    expect(action.deckOwner).toBe('self');
+    expect(action.cardInstanceIds).toEqual(ownBefore.slice(0, 5));
+    expect(viableActions(chosen, PLAYER_1, 'pass')).toHaveLength(0);
+    expect(viableFor(chosen, PLAYER_2)).toHaveLength(0);
+
+    // The look stays private: nothing is added to the public reveal maps.
+    for (const id of ownBefore.slice(0, 5)) {
+      expect(chosen.revealedInstances[id]).toEqual(played.revealedInstances[id]);
+      expect(chosen.handRevealedInstances[id]).toEqual(played.handRevealedInstances[id]);
+    }
+
+    // Finishing the look shuffles those five back on top.
+    const done = dispatch(chosen, action);
+    expect(done.pendingResolutions.some(r => r.kind.type === 'peek-deck-view')).toBe(false);
+    const ownAfter = done.players[RESOURCE_PLAYER].playDeck.map(c => c.instanceId as string);
+    expect(new Set(ownAfter.slice(0, 5))).toEqual(new Set(ownBefore.slice(0, 5) as string[]));
+    expect(ownAfter.slice(5)).toEqual(ownBefore.slice(5) as string[]);
+    assertEveryInstanceReachable(done);
   });
 });

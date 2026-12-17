@@ -3929,6 +3929,32 @@ export function choosePeekDeckActions(
 }
 
 /**
+ * Legal actions while a `peek-deck-view` resolution is pending (Mirror of
+ * Galadriel tw-282, step 2): the card-player is looking at the chosen deck's
+ * top cards. The only action is `finish-peek-deck`, which carries the
+ * looked-at instance ids so the projection can unmask them for this player
+ * (and nobody else) and the client can show them; it then shuffles them back.
+ */
+export function finishPeekDeckActions(
+  state: GameState,
+  actor: PlayerId,
+  top: PendingResolution,
+): EvaluatedAction[] {
+  if (top.kind.type !== 'peek-deck-view') return [];
+  const { deckOwnerIndex, lookedInstanceIds } = top.kind;
+  const deckOwner = state.players[deckOwnerIndex];
+  if (!deckOwner) return [];
+  const deckOwnerSide = deckOwner.id === actor ? 'self' : 'opponent';
+  logDetail(`peek-deck-view: ${actor as string} looks at ${lookedInstanceIds.length} card(s) of ${deckOwner.id as string}'s play deck`);
+  return [viableAction({
+    type: 'finish-peek-deck',
+    player: actor,
+    deckOwner: deckOwnerSide,
+    cardInstanceIds: lookedInstanceIds,
+  })];
+}
+
+/**
  * Legal actions while a `great-hunt-source` resolution is pending (The Great
  * Hunt wh-91): the controller chooses whether the opponent reveals from their
  * play deck or discard pile. The choice is mandatory (no pass) — the card is

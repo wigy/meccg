@@ -306,6 +306,18 @@ export function dispatch(state: GameState, action: GameAction): GameState {
 }
 
 /**
+ * Finish a Mirror of Galadriel (tw-282) deck look: dispatch the single
+ * `finish-peek-deck` action offered to `player` by a pending `peek-deck-view`
+ * resolution (asserting exactly one is offered). The looked-at cards are then
+ * shuffled and returned to the top of their play deck.
+ */
+export function finishPeekDeck(state: GameState, player: PlayerId): GameState {
+  const offered = viableActions(state, player, 'finish-peek-deck');
+  expect(offered).toHaveLength(1);
+  return dispatch(state, offered[0].action);
+}
+
+/**
  * Apply an action and assert it produced no error. Returns the full
  * {@link ReducerResult} so tests can inspect emitted effects. Use
  * {@link dispatch} when only the next state is needed.

@@ -211,6 +211,10 @@ export function extractActionCardDefs(
  *   per step would hand the defender (and spectators) a deterministic map of
  *   upcoming draws. The audience only sees "Place a card on the top/bottom
  *   of the play deck".
+ * - `finish-peek-deck` `cardInstanceIds` — Mirror of Galadriel (tw-282):
+ *   only the card-player looks at the top of the chosen play deck. Instance
+ *   ids are stable and often resolvable from earlier public broadcasts, so
+ *   the audience must not learn which instances sat on top of the deck.
  * - `plan-movement` `destinationSite` — the destination is placed face-down
  *   (CoE 2.II.7) and stays secret until revealed during the company's M/H
  *   sub-phase. If this exact site instance was public earlier in the game,
@@ -231,6 +235,7 @@ const PRIVATE_ACTION_FIELDS: Partial<Record<GameAction['type'], readonly string[
   'exchange-sideboard': ['discardCardInstanceId', 'sideboardCardInstanceId'],
   'arrange-deck-top-card': ['cardInstanceId'],
   'rearrange-defender-deck-card': ['cardInstanceId'],
+  'finish-peek-deck': ['cardInstanceIds'],
   'plan-movement': ['destinationSite'],
   'place-on-guard': ['cardInstanceId'],
 };
@@ -830,7 +835,9 @@ export function describeAction(
         ? `${playerName(action.player)} discards ${instName(action.itemInstanceId!)} instead (Rats!)`
         : `${playerName(action.player)} lets ${instName(action.characterInstanceId!)} become wounded instead (Rats!)`;
     case 'choose-peek-deck':
-      return `${playerName(action.player)} looks at the top cards of ${action.deckOwner === 'self' ? 'their own' : "the opponent's"} play deck and shuffles them back on top (Mirror of Galadriel)`;
+      return `${playerName(action.player)} chooses to look at the top cards of ${action.deckOwner === 'self' ? 'their own' : "the opponent's"} play deck (Mirror of Galadriel)`;
+    case 'finish-peek-deck':
+      return `${playerName(action.player)} shuffles the looked-at cards back on top of ${action.deckOwner === 'self' ? 'their own' : "the opponent's"} play deck (Mirror of Galadriel)`;
     case 'choose-great-hunt-source':
       return `${playerName(action.player)} has the opponent reveal from their ${action.source === 'deck' ? 'play deck' : 'discard pile'} (The Great Hunt)`;
     case 'great-hunt-attack-with-creature':

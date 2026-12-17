@@ -1292,6 +1292,27 @@ export interface PendingResolution {
       }
     | {
         /**
+         * Mirror of Galadriel (tw-282), step 2: the card-player chose a play
+         * deck and is now looking at its top cards. While this resolution is
+         * pending the projection unmasks {@link lookedInstanceIds} for the
+         * actor only (via the `finish-peek-deck` legal action), so the cards
+         * are seen by the card-player and nobody else. The actor ends the
+         * look with `finish-peek-deck`; only then are those cards shuffled
+         * and returned to the top of their play deck. Bug report
+         * 5c0f64e61057c7f1 (game mxr9odh1-5lfetw, seq 773): the cards used to
+         * be shuffled the moment the deck was chosen, so the player never
+         * got to see them.
+         */
+        readonly type: 'peek-deck-view';
+        /** Index of the player whose play deck is being looked at. */
+        readonly deckOwnerIndex: number;
+        /** The looked-at cards, top-first (the top of that play deck at choice time). */
+        readonly lookedInstanceIds: readonly CardInstanceId[];
+        /** Definition ID of the source card (for logging). */
+        readonly sourceDefinitionId: CardDefinitionId;
+      }
+    | {
+        /**
          * The Great Hunt (wh-91): after the card enters play, the controller
          * chooses whether the opponent reveals from their play deck or their
          * discard pile (`choose-great-hunt-source` action). The choice kicks off
