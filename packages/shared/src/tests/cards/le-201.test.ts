@@ -190,8 +190,9 @@ describe('Kill All But NOT the Halflings (le-201)', () => {
     const storeActions = viableActions(state, PLAYER_1, 'store-item');
     expect(storeActions.length).toBe(2);
     state = dispatch(state, storeActions[0].action);
-    // Storing enqueues the bearer's corruption check (CP 0 — always passes).
-    state = recomputeDerived(dispatch(state, viableActions(state, PLAYER_1, 'corruption-check')[0].action));
+    // Storing a non-item event makes no corruption check (CoE 2.II.4.1).
+    expect(state.pendingResolutions.some(r => r.kind.type === 'corruption-check')).toBe(false);
+    state = recomputeDerived(state);
     expect(state.players[RESOURCE_PLAYER].killPile.filter(c => c.definitionId === KILL_ALL).length).toBe(1);
     expect(state.players[RESOURCE_PLAYER].marshallingPoints.misc).toBe(5);
 
