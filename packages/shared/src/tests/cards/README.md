@@ -6,7 +6,7 @@
 
 | Total Cards | Certified | Remaining | Progress |
 |:-----------:|:---------:|:---------:|:--------:|
-| 1463 | 1463 | 0 | 100.0% |
+| 1464 | 1464 | 0 | 100.0% |
 
 ## Category Breakdown
 
@@ -15,7 +15,7 @@
 | AS | 138 | 138 | 100.0% |
 | BA | 101 | 101 | 100.0% |
 | DM | 165 | 165 | 100.0% |
-| LE | 356 | 356 | 100.0% |
+| LE | 357 | 357 | 100.0% |
 | TD | 159 | 159 | 100.0% |
 | TW | 439 | 439 | 100.0% |
 | WH | 105 | 105 | 100.0% |
@@ -541,6 +541,7 @@
 | le-116 | Incite Denizens | — | 10 | ☑ |
 | le-117 | Long Winter | — | 9 | ☑ |
 | le-118 | Lost in Border-lands | — | 7 | ☑ |
+| le-120 | Lost in Shadow-lands | — | 7 | ☑ |
 | le-122 | Lure of Expedience | — | 13 | ☑ |
 | le-123 | Lure of Nature | — | 13 | ☑ |
 | le-125 | Minions Stir | — | 4 | ☑ |

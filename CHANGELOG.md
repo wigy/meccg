@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.275.0 — 2026-12-17
+
+Lost in Shadow-lands Certified, Influence and Corruption Fixes
+
+### Game Engine
+
+- Differently-valued restricted direct-influence bonuses on one card are now separate allotments, so Gimli controlling an Elf follower no longer loses his +2 DI against the Iron Hill Dwarves (#3750)
+- Weariness of the Heart (tw-111, le-149) is no longer a corruption card, so it can be played on a character who already received a corruption card that turn; its prowess use still cannot be duplicated on the same character (#3749)
+
+### Card certifications
+
+- Lost in Shadow-lands (le-120) (#3748)
+
+### Documentation
+
+- Card test coverage README and project status refreshed
+
 ## 0.274.0 — 2026-12-17
 
 Mirror of Galadriel Lets You Look, Five Cards Certified
