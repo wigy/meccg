@@ -103,6 +103,27 @@ describe('Gimli (tw-159)', () => {
     expect(gimliAttempt!.need).toBe(3);
   });
 
+  test('+2 DI vs Iron Hill Dwarves is not eaten by the +1 elf bonus spent on an Elf follower', () => {
+    // Bug report (game mxrpd052-v8kyt9): Gimli controls an Elf (mind 3) using
+    // DI 2 + his +1 against Elves, leaving 0 unused DI. His separate +2
+    // against the Iron Hill Dwarves faction is untouched, so the check gets
+    // DI 0 + 2 (Gimli) + 2 (Dwarves standard modification) = +4 → need 9 - 4 = 5.
+    const state = buildSitePhaseState({
+      characters: [GIMLI, { defId: HALDIR, followerOf: 0 }],
+      site: IRON_HILL_DWARF_HOLD,
+      hand: [IRON_HILL_DWARVES],
+    });
+
+    const gimliId = findCharInstanceId(state, RESOURCE_PLAYER, GIMLI);
+    const gimliAttempt = computeLegalActions(state, PLAYER_1)
+      .filter(a => a.viable && a.action.type === 'influence-attempt')
+      .map(a => a.action as InfluenceAttemptAction)
+      .find(a => a.influencingCharacterId === gimliId);
+
+    expect(gimliAttempt).toBeDefined();
+    expect(gimliAttempt!.need).toBe(5);
+  });
+
   // ── Effect 2: +2 prowess vs Orcs ───────────────────────────────────────────
 
   test('+2 prowess in combat against Orcs', () => {
