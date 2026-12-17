@@ -204,7 +204,14 @@
         "type": "play-target",
         "target": "character",
         "filter": {
-          "company.moving": true
+          "$and": [
+            {
+              "company.moving": true
+            },
+            {
+              "target.status": "tapped"
+            }
+          ]
         }
       },
       {

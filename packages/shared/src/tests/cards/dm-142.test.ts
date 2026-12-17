@@ -5,7 +5,9 @@
  * Type: hero-resource-event (short)
  * Effects:
  *   1. play-window movement-hazard — only playable during M/H phase
- *   2. play-target character filter company.moving — targets characters only in the active moving company
+ *   2. play-target character filter company.moving + target.status tapped — targets
+ *      tapped characters only in the active moving company (untap requires a tapped
+ *      target: a wounded or already-untapped character cannot be untapped)
  *   3. on-event self-enters-play → set-character-status untapped — untaps the target
  *   4. on-event self-enters-play → add-constraint hazard-limit-modifier +1 (company-mh-phase)
  *
@@ -67,13 +69,13 @@ describe('Hundreds of Butterflies (dm-142)', () => {
 
   // ── Playability in M/H ─────────────────────────────────────────────────────
 
-  test('playable during M/H phase — one action per character in the moving company', () => {
+  test('playable during M/H phase — one action per tapped character in the moving company', () => {
     const base = buildTestState({
       activePlayer: PLAYER_1,
       phase: Phase.MovementHazard,
       recompute: true,
       players: [
-        { id: PLAYER_1, companies: [{ site: MORIA, characters: [ARAGORN, LEGOLAS] }], hand: [HUNDREDS_OF_BUTTERFLIES], siteDeck: [MINAS_TIRITH] },
+        { id: PLAYER_1, companies: [{ site: MORIA, characters: [{ defId: ARAGORN, status: CardStatus.Tapped }, { defId: LEGOLAS, status: CardStatus.Tapped }] }], hand: [HUNDREDS_OF_BUTTERFLIES], siteDeck: [MINAS_TIRITH] },
         { id: PLAYER_2, companies: [{ site: LORIEN, characters: [ELROND] }], hand: [], siteDeck: [RIVENDELL] },
       ],
     });
@@ -137,8 +139,8 @@ describe('Hundreds of Butterflies (dm-142)', () => {
         {
           id: PLAYER_1,
           companies: [
-            { site: MORIA, characters: [ARAGORN, LEGOLAS] },  // company 0 — stationary
-            { site: LORIEN, characters: [ELROND] },            // company 1 — moving
+            { site: MORIA, characters: [{ defId: ARAGORN, status: CardStatus.Tapped }, { defId: LEGOLAS, status: CardStatus.Tapped }] },  // company 0 — stationary
+            { site: LORIEN, characters: [{ defId: ELROND, status: CardStatus.Tapped }] },  // company 1 — moving
           ],
           hand: [HUNDREDS_OF_BUTTERFLIES],
           siteDeck: [MINAS_TIRITH],
@@ -198,7 +200,7 @@ describe('Hundreds of Butterflies (dm-142)', () => {
     expectCharStatus(after, RESOURCE_PLAYER, ARAGORN, CardStatus.Tapped);
   });
 
-  test('playing the card on an untapped character leaves it untapped', () => {
+  test('not offered on an untapped character (nothing to untap)', () => {
     const base = buildTestState({
       activePlayer: PLAYER_1,
       phase: Phase.MovementHazard,
@@ -211,37 +213,34 @@ describe('Hundreds of Butterflies (dm-142)', () => {
     const state = { ...base, phaseState: makeMHState({ activeCompanyIndex: 0, destinationSiteName: 'Minas Tirith', siteRevealed: true }) };
 
     expectCharStatus(state, RESOURCE_PLAYER, ARAGORN, CardStatus.Untapped);
-
-    const playActions = viableActions(state, PLAYER_1, 'play-short-event');
-    const after = resolveChain(dispatch(state, playActions[0].action));
-
-    expectCharStatus(after, RESOURCE_PLAYER, ARAGORN, CardStatus.Untapped);
+    expect(viableActions(state, PLAYER_1, 'play-short-event')).toHaveLength(0);
   });
 
-  test('playing the card on a wounded character leaves it wounded (untap requires tapped, not wounded)', () => {
-    // Regression: game msenkvsc-3y5o11 seq 590 — Hundreds of Butterflies played
-    // on a wounded Gildor Inglorion untapped him outright, silently clearing
-    // the wound. Per the glossary, "untap" requires the target be initially
-    // tapped (not wounded or already untapped); a wounded target must stay
-    // wounded.
+  test('not offered on a wounded character (untap requires a tapped target)', () => {
+    // Regression: game mxry64u6-jw2a9a seq 198 — Hundreds of Butterflies was
+    // offered (and played) on a wounded Pippin. Per the CoE glossary, "untap"
+    // requires the card be initially tapped (not wounded or already
+    // untapped), so the only effect left was raising the hazard limit
+    // against the player's own company. Earlier regression (game
+    // msenkvsc-3y5o11 seq 590) ensured the wound was not cleared; the card
+    // must not be playable on such a target at all.
     const base = buildTestState({
       activePlayer: PLAYER_1,
       phase: Phase.MovementHazard,
       recompute: true,
       players: [
-        { id: PLAYER_1, companies: [{ site: MORIA, characters: [{ defId: ARAGORN, status: CardStatus.Inverted }] }], hand: [HUNDREDS_OF_BUTTERFLIES], siteDeck: [MINAS_TIRITH] },
-        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand: [], siteDeck: [RIVENDELL] },
+        { id: PLAYER_1, companies: [{ site: MORIA, characters: [{ defId: ARAGORN, status: CardStatus.Inverted }, { defId: LEGOLAS, status: CardStatus.Tapped }] }], hand: [HUNDREDS_OF_BUTTERFLIES], siteDeck: [MINAS_TIRITH] },
+        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [ELROND] }], hand: [], siteDeck: [RIVENDELL] },
       ],
     });
     const state = { ...base, phaseState: makeMHState({ activeCompanyIndex: 0, destinationSiteName: 'Minas Tirith', siteRevealed: true }) };
 
     expectCharStatus(state, RESOURCE_PLAYER, ARAGORN, CardStatus.Inverted);
-
     const playActions = viableActions(state, PLAYER_1, 'play-short-event');
+    // Only the tapped Legolas is a legal target; the wounded Aragorn is not.
     expect(playActions).toHaveLength(1);
-    const after = resolveChain(dispatch(state, playActions[0].action));
-
-    expectCharStatus(after, RESOURCE_PLAYER, ARAGORN, CardStatus.Inverted);
+    const a = playActions[0].action as PlayShortEventAction;
+    expect(a.targetCharacterId).toBe(state.players[RESOURCE_PLAYER].companies[0].characters[1]);
   });
 
   // ── Hazard-limit constraint ─────────────────────────────────────────────────
@@ -252,7 +251,7 @@ describe('Hundreds of Butterflies (dm-142)', () => {
       phase: Phase.MovementHazard,
       recompute: true,
       players: [
-        { id: PLAYER_1, companies: [{ site: MORIA, characters: [ARAGORN] }], hand: [HUNDREDS_OF_BUTTERFLIES], siteDeck: [MINAS_TIRITH] },
+        { id: PLAYER_1, companies: [{ site: MORIA, characters: [{ defId: ARAGORN, status: CardStatus.Tapped }] }], hand: [HUNDREDS_OF_BUTTERFLIES], siteDeck: [MINAS_TIRITH] },
         { id: PLAYER_2, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand: [], siteDeck: [RIVENDELL] },
       ],
     });
@@ -286,7 +285,7 @@ describe('Hundreds of Butterflies (dm-142)', () => {
       phase: Phase.MovementHazard,
       recompute: true,
       players: [
-        { id: PLAYER_1, companies: [{ site: MORIA, characters: [ARAGORN] }], hand: [HUNDREDS_OF_BUTTERFLIES], siteDeck: [MINAS_TIRITH] },
+        { id: PLAYER_1, companies: [{ site: MORIA, characters: [{ defId: ARAGORN, status: CardStatus.Tapped }] }], hand: [HUNDREDS_OF_BUTTERFLIES], siteDeck: [MINAS_TIRITH] },
         { id: PLAYER_2, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand: [], siteDeck: [RIVENDELL] },
       ],
     });
