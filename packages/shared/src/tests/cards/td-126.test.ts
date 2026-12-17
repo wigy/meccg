@@ -61,7 +61,7 @@ import {
   buildTestState, buildSitePhaseState, resetMint, setupAutoAttackStep,
   runAutoAttackCombatMulti, addCardInPlay, addCardToHand,
   findCharInstanceId, findHandCardId, playPermanentEventAndResolve,
-  viableActionsForHandCard, dispatch,
+  viableActionsForHandCard, dispatch, viableActions, continueAutoAttackCombat,
   Phase,
 } from '../test-helpers.js';
 import { computeLegalActions, SiteType } from '../../index.js';
@@ -152,7 +152,19 @@ describe('King under the Mountain (td-126)', () => {
     const state = setupLairCompany(ISLE_OF_THE_ULOND, EARCARAXE_AT_HOME);
     const round1 = runAutoAttackCombatMulti(state, [{ characterDefId: BALIN, roll: 12 }]);
     expect(round1.state.combat).toBeNull();
-    const round2 = runAutoAttackCombatMulti(round1.state, [
+    // Eärcaraxë at Home's attack: "attacker chooses defending characters" —
+    // trigger it, pass the cancel window, then the hazard player assigns.
+    let s = dispatch(round1.state, { type: 'pass', player: PLAYER_1 });
+    s = dispatch(s, { type: 'pass', player: PLAYER_1 });
+    expect(s.combat!.assignmentPhase).toBe('attacker');
+    for (const defId of [ELROND, GLORFINDEL_II]) {
+      const charId = findCharInstanceId(s, RESOURCE_PLAYER, defId);
+      const act = viableActions(s, PLAYER_2, 'assign-strike')
+        .find(a => (a.action as { characterId: unknown }).characterId === charId);
+      expect(act).toBeDefined();
+      s = dispatch(s, act!.action);
+    }
+    const round2 = continueAutoAttackCombat(s, [
       { characterDefId: ELROND, roll: 12 },
       { characterDefId: GLORFINDEL_II, roll: 12 },
     ]);

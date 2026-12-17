@@ -10278,6 +10278,12 @@ export interface DragonAtHomeEffect extends EffectBase {
     readonly prowess: number;
     /** Absent means no body check. Each "At Home" card prints one (e.g. Scorba at Home "13/8"). */
     readonly body?: number;
+    /**
+     * Printed combat rules on the augmented attack, same vocabulary as a
+     * site's `automaticAttacks[].combatRules` (e.g. Eärcaraxë at Home td-22:
+     * `["attacker-chooses-defenders"]`).
+     */
+    readonly combatRules?: readonly string[];
   };
   /**
    * When `false`, defeating this augmented attack does not stamp
