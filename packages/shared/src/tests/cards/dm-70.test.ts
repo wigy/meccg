@@ -265,6 +265,31 @@ describe('Long Dark Reach (dm-70)', () => {
     assertEveryInstanceReachable(afterChoice);
   });
 
+  test('a chosen creature with "attacker chooses defending characters" (Cave-drake, keyed to {w}{w}) lets the hazard player assign strikes', () => {
+    // Bug report (game mxs4licu-c1vna9): Cave-drake forced to attack via Long
+    // Dark Reach on a double-Wilderness path started in the defender's
+    // strike-assignment step, dropping its printed "Attacker chooses
+    // defending characters" rule.
+    const deck = [CAVE_DRAKE, ...fillerCards(9)];
+    const state = buildLongDarkReach({ ownDeck: deck, sitePath: [RegionType.Wilderness, RegionType.Wilderness] });
+    const drakeInstId = deckIdAt(state, 0);
+    const resolved = playLongDarkReach(state);
+    const afterChoice = dispatch(resolved, {
+      type: 'choose-long-dark-reach-attacker', player: PLAYER_2, cardInstanceId: drakeInstId, definitionId: CAVE_DRAKE,
+    });
+
+    expect(afterChoice.combat).not.toBeNull();
+    expect(afterChoice.combat!.strikeProwess).toBe(10);
+    expect(afterChoice.combat!.attackerChoosesDefenders).toBe(true);
+    expect(afterChoice.combat!.assignmentPhase).toBe('cancel-window');
+
+    // Defender passes the pre-assignment cancel window → attacker assigns.
+    const afterCancel = dispatch(afterChoice, { type: 'pass', player: PLAYER_1 });
+    expect(afterCancel.combat!.assignmentPhase).toBe('attacker');
+    expect(viableActions(afterCancel, PLAYER_2, 'assign-strike').length).toBeGreaterThan(0);
+    expect(viableActions(afterCancel, PLAYER_1, 'assign-strike').length).toBe(0);
+  });
+
   test('regardless of playability requirements: the forced attack proceeds even though the creature is not normally playable here', () => {
     // Confirms the attack itself is never blocked by the failed keying check
     // above — only the prowess is penalized. If the bypass were missing,

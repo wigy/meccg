@@ -66,6 +66,7 @@ import {
   updatePlayer,
   makeCombatState,
   isCovertCompany,
+  resolveAttackerChoosesDefenders,
 } from './reducer-utils.js';
 import { normalAttackOverride } from './normal-attack-override.js';
 import { buildInPlayNames } from './recompute-derived.js';
@@ -205,6 +206,22 @@ export function buildLongDarkReachCombat(
     logDetail(`Long Dark Reach: creature has combat-strike-effect: ${strikeEffect} — successful strikes replaced accordingly`);
   }
 
+  // "Attacker chooses defending characters" (Cave-drake, Slayer, …): the
+  // creature's printed combat rule still applies when it is forced to attack
+  // via Long Dark Reach — the hazard player assigns the strikes after the
+  // defender's pre-assignment cancel-window, exactly as for the creature
+  // played normally.
+  const attackerChooses = resolveAttackerChoosesDefenders(
+    working,
+    cDef.effects?.some(
+      e => e.type === 'combat-attacker-chooses-defenders' && e.scope !== 'all-attacks',
+    ) ?? false,
+    creatureRace,
+  );
+  if (attackerChooses) {
+    logDetail(`Long Dark Reach: "${creatureDef.name}" attack has attacker-chooses-defenders`);
+  }
+
   const combat = makeCombatState(working, {
     attackSource: { type: 'long-dark-reach-attack', sourceInstanceId, creatureInstanceId: candidate.instanceId },
     companyId,
@@ -215,7 +232,8 @@ export function buildLongDarkReachCombat(
     creatureBody: effectiveBody,
     creatureRace,
     strikeEffect: strikeEffect ?? undefined,
-    assignmentPhase: 'defender',
+    assignmentPhase: attackerChooses ? 'cancel-window' : 'defender',
+    ...(attackerChooses ? { attackerChoosesDefenders: true } : {}),
     detainment: isDetainmentAttack({
       attackEffects: cDef.effects,
       attackRace: creatureRace,
