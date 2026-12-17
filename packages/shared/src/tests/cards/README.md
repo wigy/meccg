@@ -6,18 +6,18 @@
 
 | Total Cards | Certified | Remaining | Progress |
 |:-----------:|:---------:|:---------:|:--------:|
-| 1459 | 1459 | 0 | 100.0% |
+| 1463 | 1463 | 0 | 100.0% |
 
 ## Category Breakdown
 
 | Category | Cards | Done | % |
 |:---------|:-----:|:----:|:-:|
-| AS | 137 | 137 | 100.0% |
+| AS | 138 | 138 | 100.0% |
 | BA | 101 | 101 | 100.0% |
-| DM | 164 | 164 | 100.0% |
+| DM | 165 | 165 | 100.0% |
 | LE | 356 | 356 | 100.0% |
 | TD | 159 | 159 | 100.0% |
-| TW | 437 | 437 | 100.0% |
+| TW | 439 | 439 | 100.0% |
 | WH | 105 | 105 | 100.0% |
 
 ## Detailed Test Matrix
@@ -48,6 +48,7 @@
 | as-23 | A Lie in Your Eyes | — | 7 | ☑ |
 | as-24 | Alone and Unadvised | — | 18 | ☑ |
 | as-25 | Come at Need | — | 11 | ☑ |
+| as-26 | Early Harvest | — | 7 | ☑ |
 | as-27 | Enchanted Stream | — | 13 | ☑ |
 | as-28 | Fealty Under Trial | — | 8 | ☑ |
 | as-29 | FEAR! FIRE! FOES! | — | 14 | ☑ |
@@ -270,6 +271,7 @@
 | dm-6 | Drór | — | 4 | ☑ |
 | dm-7 | Elerína | — | 8 | ☑ |
 | dm-8 | Elwen | — | 9 | ☑ |
+| dm-9 | Eun | — | 4 | ☑ |
 | dm-10 | Firiel | — | 3 | ☑ |
 | dm-11 | Fori the Beardless | — | 5 | ☑ |
 | dm-12 | Gergeli | — | 4 | ☑ |
@@ -327,7 +329,7 @@
 | dm-66 | In Great Wrath | — | 8 | ☑ |
 | dm-67 | In the Heart of his Realm | — | 15 | ☑ |
 | dm-68 | Inner Cunning | — | 14 | ☑ |
-| dm-70 | Long Dark Reach | — | 13 | ☑ |
+| dm-70 | Long Dark Reach | — | 14 | ☑ |
 | dm-71 | The Moon Is Dead | — | 9 | ☑ |
 | dm-72 | Mordor in Arms | — | 11 | ☑ |
 | dm-73 | Neither so Ancient Nor so Potent | — | 7 | ☑ |
@@ -408,7 +410,7 @@
 | dm-160 | Token of Goodwill | — | 13 | ☑ |
 | dm-162 | Vein of Arda | — | 15 | ☑ |
 | dm-163 | When You Know More | — | 10 | ☑ |
-| dm-164 | The Windlord Found Me | — | 22 | ☑ |
+| dm-164 | The Windlord Found Me | — | 23 | ☑ |
 | dm-165 | Withdrawn to Mordor | — | 10 | ☑ |
 | dm-166 | Aiglos | — | 22 | ☑ |
 | dm-167 | Dragon-helm | — | 14 | ☑ |
@@ -798,7 +800,7 @@
 | td-19 | Dunlending Raiders | — | 2 | ☑ |
 | td-20 | Eärcaraxë | — | 9 | ☑ |
 | td-21 | Eärcaraxë Ahunt | — | 11 | ☑ |
-| td-22 | Eärcaraxë at Home | — | 3 | ☑ |
+| td-22 | Eärcaraxë at Home | — | 8 | ☑ |
 | td-25 | Foolish Words | — | 8 | ☑ |
 | td-27 | From the Pits of Angband | — | 15 | ☑ |
 | td-28 | Gothmog | — | 8 | ☑ |
@@ -1172,6 +1174,7 @@
 | tw-230 | Escape | — | 9 | ☑ |
 | tw-231 | Fair Gold Ring | — | 22 | ☑ |
 | tw-232 | Fair Sailing | — | 10 | ☑ |
+| tw-233 | Fair Travels in Border-lands | — | 10 | ☑ |
 | tw-236 | Fair Travels in Shadow-lands | — | 13 | ☑ |
 | tw-237 | Fair Travels in Wilderness | — | 11 | ☑ |
 | tw-238 | Far-sight | — | 10 | ☑ |
@@ -1218,10 +1221,11 @@
 | tw-279 | Men of Lamedon | — | 2 | ☑ |
 | tw-280 | Men of Lebennin | — | 2 | ☑ |
 | tw-281 | Men of Northern Rhovanion | — | 2 | ☑ |
-| tw-282 | Mirror of Galadriel | — | 14 | ☑ |
+| tw-282 | Mirror of Galadriel | — | 15 | ☑ |
 | tw-283 | Miruvor | — | 12 | ☑ |
 | tw-284 | Misty Mountains | — | 14 | ☑ |
 | tw-285 | Moon | — | 10 | ☑ |
+| tw-287 | Mountains of Shadow | — | 11 | ☑ |
 | tw-288 | Muster | — | 11 | ☑ |
 | tw-289 | Narsil | — | 6 | ☑ |
 | tw-290 | Narya | — | 8 | ☑ |

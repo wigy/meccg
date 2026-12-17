@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.274.0 — 2026-12-17
+
+Mirror of Galadriel Lets You Look, Five Cards Certified
+
+### Game Engine
+
+- Mirror of Galadriel now shows the player the top five cards of the chosen play deck before shuffling them back, with the looked-at cards hidden from the opponent (#3747)
+- Creature card effects now apply to attacks forced by Long Dark Reach and The Hunt, so e.g. Giant Spiders discard a character whose body check equals its body (#3744)
+- Dreams of Lore scores its printed 2 marshalling points while borne by its sage, not only once stored (#3743)
+- Storing a non-item resource event (The Windlord Found Me, Rescue Prisoners, etc.) no longer forces a corruption check (#3742)
+
+### Card certifications
+
+- Early Harvest (as-26): new faction-return-check effect; targets only factions playable at a Border-hold (#3746)
+- Fair Travels in Border-lands (tw-233): per-Border-land hazard limit reduction with a floor of 2 (#3745)
+- Mountains of Shadow (tw-287): region shortcuts reusing the Ash Mountains machinery (#3741)
+- Eun (dm-9): covered by the generic agent rules (#3740)
+- Eärcaraxë at Home (td-22): augmented Isle of the Ulond attack lets the attacker choose defending characters (#3739)
+
+### Documentation
+
+- Card test coverage README and project status refreshed
+
 ## 0.273.0 — 2026-12-17
 
 Enduring Tales Stops Recycling Played Events
