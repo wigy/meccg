@@ -11068,6 +11068,11 @@ play" clause).
   "attack": { "creatureType": "Dragon", "strikes": 2, "prowess": 18 } }
 ```
 
+Optional `attack.combatRules` carries the augmented attack's printed combat
+rules, same vocabulary as a site's `automaticAttacks[].combatRules` (e.g.
+Eärcaraxë at Home td-22: `["attacker-chooses-defenders"]`); Legendary Hoard's
+`cannot-be-canceled` is merged in alongside.
+
 Optional `recordsCompanyVictory: false` stops a defeat of the augmented
 attack from stamping `dragonAtHomeVictorySiteId` on the defending
 company's characters (Eärcaraxë at Home td-22 — King under the Mountain
