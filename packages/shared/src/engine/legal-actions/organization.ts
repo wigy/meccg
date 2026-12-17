@@ -183,8 +183,8 @@ function followersMindCost(
 export interface DirectInfluenceLedger {
   /** Unrestricted DI left after the followers are paid for; may be negative. */
   readonly unrestricted: number;
-/** Card instance granting a restricted allotment → amount of it spent on followers. */
-  readonly poolsUsed: ReadonlyMap<CardInstanceId, number>;
+  /** Restricted allotment ({@link diPoolKey}) → amount of it spent on followers. */
+  readonly poolsUsed: ReadonlyMap<string, number>;
   /** Per-follower charge against *unrestricted* influence, largest first. */
   readonly charges: readonly { readonly followerId: CardInstanceId; readonly charge: number }[];
 }
@@ -229,8 +229,24 @@ function influenceCheckContext(
 }
 
 /**
+ * Identifies one restricted direct-influence allotment: the card instance
+ * granting it plus the bonus's value.
+ *
+ * A single "+3 direct influence against Trolls, Orcs, Troll factions, and Orc
+ * factions" (Bûthrakaur ba-5) is modelled as several `when`-filtered effects
+ * of the same value, and is one allotment. Bonuses of *different* values
+ * printed on one card are separate allotments: Gimli tw-159's "+2 direct
+ * influence against the Iron Hill Dwarves faction" is untouched by spending
+ * his "+1 direct influence against Elves" on an Elf follower.
+ */
+function diPoolKey(collected: import('../effects/resolver.js').CollectedEffect): string {
+  const value = collected.effect.type === 'stat-modifier' ? collected.effect.value : undefined;
+  return `${collected.sourceInstance as string}|${JSON.stringify(value)}`;
+}
+
+/**
  * Breaks a controller's target-conditional direct influence against one target
- * down by the card *instance* granting it.
+ * down by the allotment ({@link diPoolKey}) granting it.
  *
  * {@link targetConditionalDIBonus} returns the same influence as a single
  * total; this keeps the sources apart so a follower already paid for out of
@@ -238,8 +254,8 @@ function influenceCheckContext(
  * allotment (CoE 3.14: restricted direct influence is applied once, not once
  * per character being influenced).
  *
- * One card instance is one allotment, even when its restriction is spelled out
- * as several `when`-filtered modifiers: Bûthrakaur ba-5's "+3 direct influence
+ * One card instance's same-valued bonuses form one allotment, even when its
+ * restriction is spelled out as several `when`-filtered modifiers: Bûthrakaur ba-5's "+3 direct influence
  * against Trolls, Orcs, Troll factions, and Orc factions" is a single +3 that
  * the card data models as four effects, and spending it on an Orc must leave
  * nothing for a Troll.
@@ -248,15 +264,16 @@ function targetConditionalDIPools(
   state: GameState,
   controller: import('../../index.js').CharacterInPlay,
   targetDef: InfluenceTarget,
-): Map<CardInstanceId, number> {
-  const pools = new Map<CardInstanceId, number>();
+): Map<string, number> {
+  const pools = new Map<string, number>();
   const ctrlDef = resolveDef(state, controller.instanceId);
   if (!ctrlDef || !isCharacterCard(ctrlDef)) return pools;
   const resolverCtx = influenceCheckContext(controller, ctrlDef, targetDef);
   const collected = checkConditionalEffects(collectCharacterEffects(state, controller, resolverCtx));
-  const bySource = new Map<CardInstanceId, typeof collected>();
+  const bySource = new Map<string, typeof collected>();
   for (const effect of collected) {
-    bySource.set(effect.sourceInstance, [...(bySource.get(effect.sourceInstance) ?? []), effect]);
+    const key = diPoolKey(effect);
+    bySource.set(key, [...(bySource.get(key) ?? []), effect]);
   }
   // Allotments that can never help a faction check are listed first, so a
   // follower is paid for out of them before one that could (Whip le-348's
@@ -264,9 +281,9 @@ function targetConditionalDIPools(
   // factions) — the player's best choice among restricted pools.
   const ordered = [...bySource].sort(([, a], [, b]) =>
     Number(grantsFactionDI(a[0].sourceDef)) - Number(grantsFactionDI(b[0].sourceDef)));
-  for (const [sourceInstance, effects] of ordered) {
+  for (const [key, effects] of ordered) {
     const value = resolveStatModifiers(effects, 'direct-influence', 0, resolverCtx);
-    if (value !== 0) pools.set(sourceInstance, value);
+    if (value !== 0) pools.set(key, value);
   }
   return pools;
 }
@@ -323,7 +340,7 @@ function directInfluenceLedger(
   player: { readonly characters: Readonly<Record<string, import('../../index.js').CharacterInPlay>> },
   unrestrictedDI: number,
 ): DirectInfluenceLedger {
-  const poolsUsed = new Map<CardInstanceId, number>();
+  const poolsUsed = new Map<string, number>();
   const charges: { followerId: CardInstanceId; charge: number }[] = [];
   let unrestricted = unrestrictedDI;
 
@@ -481,8 +498,8 @@ export function conditionalDISpentOnFollowers(
   const { poolsUsed } = directInfluenceLedgerFor(state, controller, player);
   if (poolsUsed.size === 0) return 0;
   let spent = 0;
-  for (const [sourceInstance, used] of poolsUsed) {
-    const fromSource = effects.filter(e => e.sourceInstance === sourceInstance);
+  for (const [key, used] of poolsUsed) {
+    const fromSource = effects.filter(e => diPoolKey(e) === key);
     if (fromSource.length === 0) continue;
     const value = resolveStatModifiers(fromSource, 'direct-influence', 0, context);
     if (value > 0) spent += Math.min(value, used);
