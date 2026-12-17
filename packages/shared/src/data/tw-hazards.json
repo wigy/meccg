@@ -2884,9 +2884,6 @@
     "unique": false,
     "eventType": "short",
     "certified": "2026-08-16",
-    "keywords": [
-      "corruption"
-    ],
     "effects": [
       {
         "type": "play-target",
@@ -2895,6 +2892,7 @@
       {
         "type": "play-option",
         "id": "prowess",
+        "notDuplicableOnTarget": true,
         "apply": {
           "type": "add-constraint",
           "constraint": "character-stat-modifier",
