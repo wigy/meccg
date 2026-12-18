@@ -8156,8 +8156,9 @@ Rules:
   Wizard's tap-test, a sage event such as *Test of Form*, an auto-test).
   The rule does not itself cause a test. Consumed by
   `applyGoldRingTestResolution` (`engine/pending-reducers.ts`). Used by
-  *The Under-grottos* (dm-39) — "When a gold ring is tested in a company at
-  this site, the result of the roll is modified by +2."
+  *The Under-grottos* (dm-39, +2; ba-101 and as-166, +1) — "When a gold ring
+  is tested in a company at this site, the result of the roll is modified by
+  +2."
 
   ```json
   { "type": "site-rule", "rule": "ring-test-modifier", "rollModifier": 2 }

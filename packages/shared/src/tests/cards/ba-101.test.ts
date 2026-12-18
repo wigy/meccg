@@ -38,8 +38,8 @@
  * | 2 | First auto-attack (Undead 4 str / 7 prowess)   | IMPLEMENTED | passes through as data                                 |
  * | 3 | Minor/gold-ring playability (no major)         | IMPLEMENTED | playableResources gate                                |
  * | 4 | 2nd auto-attack (shadow-hold keyed, dynamic)   | IMPLEMENTED | dynamic-auto-attack site-rule                         |
- * | 5 | Gold ring test +1 modifier (auto-test)         | IMPLEMENTED | auto-test-gold-ring rollModifier:1 — fires from       |
- * |   |                                                |             | handleSitePlayHeroResource when a ring is played here |
+ * | 5 | Gold ring test +1 modifier                     | IMPLEMENTED | ring-test-modifier rollModifier:1 — applied to every  |
+ * |   |                                                |             | gold-ring test in a company at this site              |
  * | 6 | Under-deeps movement (adjacentSites)           | IMPLEMENTED | rule 3.45                                             |
  *
  * Playable: YES
@@ -101,23 +101,24 @@ describe('The Under-grottos (ba-101)', () => {
     expect(viableActions(state, PLAYER_1, 'play-hero-resource')).toHaveLength(0);
   });
 
-  // ─── Gold ring auto-test: +1 modifier ────────────────────────────────────────
+  // ─── Gold ring test: +1 modifier ─────────────────────────────────────────────
 
-  test('playing a gold ring at The Under-grottos enqueues a gold-ring-test with rollModifier +1', () => {
+  test('playing a gold ring at The Under-grottos does not by itself test it', () => {
     const state = balrogAtGrottos([PRECIOUS_GOLD_RING]);
 
     const playActions = viableActions(state, PLAYER_1, 'play-hero-resource');
     expect(playActions.length).toBeGreaterThan(0);
-    const playAction = playActions[0].action as PlayHeroResourceAction;
-
-    const afterPlay = dispatch(state, playAction);
+    const afterPlay = dispatch(state, playActions[0].action as PlayHeroResourceAction);
 
     const ringTest = afterPlay.pendingResolutions.find(r => r.kind.type === 'gold-ring-test');
-    expect(ringTest).toBeDefined();
-    const kind = ringTest!.kind;
-    if (kind.type !== 'gold-ring-test') throw new Error('unreachable');
-    expect(kind.rollModifier).toBe(1);
-    expect(kind.goldRingInstanceId).toBe(playAction.cardInstanceId);
+    expect(ringTest).toBeUndefined();
+  });
+
+  test('card definition declares a +1 ring-test-modifier site rule', () => {
+    const def = pool[THE_UNDER_GROTTOS as string] as { effects?: readonly { type: string; rule?: string; rollModifier?: number }[] };
+    const rule = def.effects?.find(e => e.type === 'site-rule' && e.rule === 'ring-test-modifier');
+    expect(rule?.rollModifier).toBe(1);
+    expect(def.effects?.some(e => e.type === 'site-rule' && e.rule === 'auto-test-gold-ring')).toBe(false);
   });
 
   test('playing a minor item at The Under-grottos does NOT enqueue a gold-ring-test', () => {
