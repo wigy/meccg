@@ -22,8 +22,8 @@
  * shared `dynamic-auto-attack` primitive keyed to Shadow-hold {S}; a Shadow-hold-
  * keyed attack against the Ringwraith defender IS detainment (§3.II.2.R1), while the
  * site's own 1st Orc attack (keyed to this R&L site, Orc not a Shadow-land race) is
- * NOT. The gold-ring "Special" is the shared `auto-test-gold-ring` primitive with a
- * +1 roll modifier.
+ * NOT. The gold-ring "Special" is the shared `gold-ring-test-modifier` primitive with
+ * a +1 roll modifier (applies to every gold-ring test in a company here).
  *
  * Data encoding (filled/added this pass — the imported AS under-deeps entry was
  * missing all of these, the recurring AS-site import bug):
@@ -31,7 +31,7 @@
  *   - `adjacentSites` (Goblin-gate 0 / The Under-leas 7 / The Under-gates 7 —
  *     minion rolls per the printed line).
  *   - the two `effects` (was `[]`): `dynamic-auto-attack` (shadow-hold) and
- *     `auto-test-gold-ring` (rollModifier 1).
+ *     `gold-ring-test-modifier` (rollModifier 1).
  *
  * Site Structural Checks:
  * | # | Property          | Status | Notes                                                  |
@@ -46,7 +46,7 @@
  * | 8 | hazardDraws       | OK     | 3                                                      |
  * | 9 | keywords          | OK     | ["under-deeps"]                                        |
  * |10 | adjacentSites     | FIXED  | Goblin-gate 0 / Under-leas 7 / Under-gates 7           |
- * |11 | effects           | FIXED  | dynamic-auto-attack (shadow-hold) + auto-test-gold-ring |
+ * |11 | effects           | FIXED  | dynamic-auto-attack (shadow-hold) + gold-ring-test-modifier |
  *
  * Engine Support:
  * | # | Feature                                        | Status      | Notes                                        |
@@ -56,7 +56,7 @@
  * | 3 | Minor/major/gold-ring playability (no greater) | IMPLEMENTED | playableResources gate                       |
  * | 4 | 2nd auto-attack (shadow-hold keyed, dynamic)   | IMPLEMENTED | dynamic-auto-attack site-rule                |
  * | 5 | Shadow-hold attack vs Ringwraith is detainment | IMPLEMENTED | §3.II.2.R1                                    |
- * | 6 | Gold ring test +1 modifier (auto-test)         | IMPLEMENTED | auto-test-gold-ring rollModifier:1           |
+ * | 6 | Gold ring test +1 modifier (any test)          | IMPLEMENTED | gold-ring-test-modifier rollModifier:1       |
  * | 7 | Under-deeps movement (adjacentSites)           | IMPLEMENTED | rule 3.45                                    |
  *
  * Playable: YES
@@ -71,11 +71,13 @@ import {
   buildTestState, makeSitePhase,
   setupAutoAttackStep,
   viableActions, dispatch,
+  enqueueGoldRingTest, rollGoldRingTest, ringPlayOffer,
+  getCharacter, findCharInstanceId, RESOURCE_PLAYER,
 } from '../test-helpers.js';
 import { Phase, Alignment } from '../../index.js';
 import type {
   CardDefinitionId, GameState, SitePhaseState,
-  PlayHeroResourceAction, PlaySiteAutoAttackAction,
+  PlayHeroResourceAction, PlaySiteAutoAttackAction, GoldRingTestRollAction,
 } from '../../index.js';
 
 const THE_UNDER_GROTTOS = 'as-166' as CardDefinitionId;
@@ -86,13 +88,13 @@ const SABLE_SHIELD = 'le-341' as CardDefinitionId;      // major minion item (pl
 const SCROLL_OF_ISILDUR = 'le-343' as CardDefinitionId; // greater minion item (NOT playable here)
 
 /** A Ringwraith company at The Under-grottos, site phase, at the play-resources step. */
-function minionAtGrottos(hand: CardDefinitionId[]): GameState {
+function minionAtGrottos(hand: CardDefinitionId[], characters: unknown[] = [THE_MOUTH]): GameState {
   const state = buildTestState({
     activePlayer: PLAYER_1,
     phase: Phase.Site,
     recompute: true,
     players: [
-      { id: PLAYER_1, alignment: Alignment.Ringwraith, companies: [{ site: THE_UNDER_GROTTOS, characters: [THE_MOUTH] }], hand, siteDeck: [DOL_GULDUR] },
+      { id: PLAYER_1, alignment: Alignment.Ringwraith, companies: [{ site: THE_UNDER_GROTTOS, characters: characters as never }], hand, siteDeck: [DOL_GULDUR] },
       { id: PLAYER_2, alignment: Alignment.Wizard, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand: [], siteDeck: [MINAS_TIRITH] },
     ],
   });
@@ -135,23 +137,35 @@ describe('The Under-grottos (as-166)', () => {
     expect(viableActions(minionAtGrottos([SCROLL_OF_ISILDUR]), PLAYER_1, 'play-hero-resource')).toHaveLength(0);
   });
 
-  // ─── Gold ring auto-test: +1 modifier ────────────────────────────────────────
+  // ─── Gold ring test: +1 modifier ─────────────────────────────────────────────
 
-  test('playing a gold ring at The Under-grottos enqueues a gold-ring-test with rollModifier +1', () => {
+  test('playing a gold ring at The Under-grottos does not by itself test it', () => {
     const state = minionAtGrottos([PRECIOUS_GOLD_RING]);
 
     const playActions = viableActions(state, PLAYER_1, 'play-hero-resource');
-    expect(playActions).toHaveLength(1);
-    const playAction = playActions[0].action as PlayHeroResourceAction;
-
-    const afterPlay = dispatch(state, playAction);
+    expect(playActions.length).toBeGreaterThan(0);
+    const afterPlay = dispatch(state, playActions[0].action as PlayHeroResourceAction);
 
     const ringTest = afterPlay.pendingResolutions.find(r => r.kind.type === 'gold-ring-test');
-    expect(ringTest).toBeDefined();
-    const kind = ringTest!.kind;
-    if (kind.type !== 'gold-ring-test') throw new Error('unreachable');
-    expect(kind.rollModifier).toBe(1);
-    expect(kind.goldRingInstanceId).toBe(playAction.cardInstanceId);
+    expect(ringTest).toBeUndefined();
+  });
+
+  test('a gold ring tested in a company at The Under-grottos gets +1 on the roll', () => {
+    const base = minionAtGrottos([], [{ defId: THE_MOUTH, items: [PRECIOUS_GOLD_RING] }]);
+    const bearer = getCharacter(base, RESOURCE_PLAYER, THE_MOUTH);
+    const state = enqueueGoldRingTest(
+      base, PLAYER_1, bearer.items[0].instanceId,
+      findCharInstanceId(base, RESOURCE_PLAYER, THE_MOUTH),
+    );
+
+    const rolls = viableActions(state, PLAYER_1, 'gold-ring-test-roll');
+    expect(rolls).toHaveLength(1);
+    expect((rolls[0].action as GoldRingTestRollAction).rollModifier).toBe(1);
+
+    // Precious Gold Ring: Dwarven ring on 8+. A natural 7 +1 = 8 opens it.
+    const afterRoll = rollGoldRingTest(state, PLAYER_1, 7);
+    expect(ringPlayOffer(afterRoll, PLAYER_1).rollTotal).toBe(8);
+    expect(ringPlayOffer(afterRoll, PLAYER_1).eligibleCategories).toContain('dwarven-ring');
   });
 
   test('playing a minor item at The Under-grottos does NOT enqueue a gold-ring-test', () => {
