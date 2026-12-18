@@ -1572,7 +1572,14 @@ function resolveStrikeActions(
         logDetail(`${cardDef?.name ?? handCard.definitionId as string}: a skill-required resource has already been played against this strike (CoE 3.iv.5) — not playable`);
         continue;
       }
-      explanation = `Dodge: need ${tapNeed}+ (prowess ${tapProwess} vs ${strikeProwess}, no tap)`;
+      // A dodge only spares the character from tapping. A character that is
+      // already tapped or wounded gains nothing from it (and Dodge tw-209
+      // would still impose its body penalty), so the card is not offered.
+      if (!isUntapped) {
+        logDetail(`${cardDef?.name ?? handCard.definitionId as string}: ${charName} is ${targetStatus} — "does not tap" has no effect, not playable`);
+        continue;
+      }
+      explanation = `${cardDef?.name ?? 'Dodge'}: need ${tapNeed}+ (prowess ${tapProwess} vs ${strikeProwess}, no tap)`;
       need = tapNeed;
       logDetail(`Dodge available: ${handCard.definitionId as string} for ${charName}`);
     } else if (strikeEffect.reroll) {
