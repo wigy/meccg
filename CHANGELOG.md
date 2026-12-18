@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.276.0 — 2026-12-18
+
+Long Dark Reach and Hundreds of Butterflies Fixed
+
+### Game Engine
+
+- Creatures forced to attack via Long Dark Reach (e.g. Cave-drake) now keep their "attacker chooses defending characters" rule, with combat starting in the cancel window as with The Great Hunt (#3752)
+- Hundreds of Butterflies (dm-142) may now only target a tapped character, instead of being playable on wounded or untapped characters just to raise the hazard limit (#3751)
+
+### Documentation
+
+- Card test coverage README refreshed
+
 ## 0.275.0 — 2026-12-17
 
 Lost in Shadow-lands Certified, Influence and Corruption Fixes

@@ -329,7 +329,7 @@
 | dm-66 | In Great Wrath | — | 8 | ☑ |
 | dm-67 | In the Heart of his Realm | — | 15 | ☑ |
 | dm-68 | Inner Cunning | — | 14 | ☑ |
-| dm-70 | Long Dark Reach | — | 14 | ☑ |
+| dm-70 | Long Dark Reach | — | 15 | ☑ |
 | dm-71 | The Moon Is Dead | — | 9 | ☑ |
 | dm-72 | Mordor in Arms | — | 11 | ☑ |
 | dm-73 | Neither so Ancient Nor so Potent | — | 7 | ☑ |
