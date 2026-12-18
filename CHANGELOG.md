@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.278.0 — 2026-12-18
+
+The Under-grottos Gold Ring Fix
+
+### Game Engine
+
+- The Under-grottos now applies its +2 modifier to every gold ring test made at the site, including the ba/as printings, via a ring-test modifier (#3759, #3760)
+
+### Documentation
+
+- Card test coverage README refreshed
+
 ## 0.277.0 — 2026-12-18
 
 Abductor, Framsburg and Combat Fixes

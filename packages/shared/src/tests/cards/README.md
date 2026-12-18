@@ -157,7 +157,7 @@
 | as-163 | The Under-courts | — | 10 | ☑ |
 | as-164 | The Under-galleries | — | 10 | ☑ |
 | as-165 | The Under-gates | — | 12 | ☑ |
-| as-166 | The Under-grottos | — | 12 | ☑ |
+| as-166 | The Under-grottos | — | 13 | ☑ |
 | as-167 | The Under-leas | — | 17 | ☑ |
 | as-168 | The Under-vaults | — | 13 | ☑ |
 | as-169 | Weathertop | — | 6 | ☑ |
@@ -259,7 +259,7 @@
 | ba-98 | The Under-courts | — | 12 | ☑ |
 | ba-99 | The Under-galleries | — | 15 | ☑ |
 | ba-100 | The Under-gates | — | 12 | ☑ |
-| ba-101 | The Under-grottos | — | 10 | ☑ |
+| ba-101 | The Under-grottos | — | 11 | ☑ |
 | ba-102 | The Under-leas | — | 15 | ☑ |
 | ba-103 | The Under-vaults | — | 13 | ☑ |
 | ba-104 | The Wind-deeps | — | 15 | ☑ |
@@ -300,7 +300,7 @@
 | dm-36 | The Under-courts | — | 16 | ☑ |
 | dm-37 | The Under-galleries | — | 11 | ☑ |
 | dm-38 | The Under-gates | — | 13 | ☑ |
-| dm-39 | The Under-grottos | — | 10 | ☑ |
+| dm-39 | The Under-grottos | — | 12 | ☑ |
 | dm-40 | The Under-leas | — | 17 | ☑ |
 | dm-41 | The Under-vaults | — | 14 | ☑ |
 | dm-42 | Urlurtsu Nurn | — | 7 | ☑ |
