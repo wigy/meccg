@@ -26,6 +26,9 @@
  * 8. CoE 3.iv.5 — only one skill-requiring resource may be played per
  *    strike: after Block (dodge, requiredSkill) is played, a second
  *    requiredSkill card (Risky Blow) is no longer offered for that strike
+ * 9. Block is NOT offered when the struck warrior is already tapped —
+ *    "does not tap" has no effect on a tapped character
+ * 10. The offered action is labelled with the card's name, not "Dodge"
  */
 
 import { describe, test, expect, beforeEach } from 'vitest';
@@ -36,7 +39,7 @@ import {
   buildTestState, resetMint,
   setupCombatWithCaveDrake, assignBothStrikesTo,
   handCardId, findHandCardId, dispatch, expectCharStatus, expectInDiscardPile,
-  actionAs, RESOURCE_PLAYER, resolveChain,
+  actionAs, RESOURCE_PLAYER, resolveChain, setCharStatus,
 } from '../test-helpers.js';
 import { computeLegalActions, Phase, CardStatus } from '../../index.js';
 import type {
@@ -178,5 +181,25 @@ describe('Block (tw-199)', () => {
     const actions = computeLegalActions(s2, PLAYER_1);
     const strikeEventActions = actions.filter(a => a.viable && a.action.type === 'play-strike-event');
     expect(strikeEventActions.length).toBe(0);
+  });
+
+  test('Block is NOT offered when the struck warrior is already tapped', () => {
+    // Bug report: a tapped warrior facing a strike was offered Block (shown
+    // as "Dodge"), though "does not tap" gives a tapped character nothing.
+    const s0 = setupCombatWithCaveDrake({ ...CAVE_DRAKE_FIGHT, heroHand: [BLOCK] });
+    const s1 = setCharStatus(assignBothStrikesTo(s0, ARAGORN), RESOURCE_PLAYER, ARAGORN, CardStatus.Tapped);
+
+    const actions = computeLegalActions(s1, PLAYER_1);
+    expect(actions.some(a => a.viable && a.action.type === 'resolve-strike')).toBe(true);
+    expect(actions.filter(a => a.viable && a.action.type === 'play-strike-event')).toHaveLength(0);
+  });
+
+  test('Block action is labelled with the card name', () => {
+    const s0 = setupCombatWithCaveDrake({ ...CAVE_DRAKE_FIGHT, heroHand: [BLOCK] });
+    const s1 = assignBothStrikesTo(s0, ARAGORN);
+
+    const blockAction = computeLegalActions(s1, PLAYER_1)
+      .find(a => a.viable && a.action.type === 'play-strike-event')!;
+    expect(actionAs<PlayStrikeEventAction>(blockAction.action).explanation).toMatch(/^Block: need \d+\+/);
   });
 });
