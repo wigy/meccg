@@ -416,7 +416,17 @@ describe('a company the engine will not let move', () => {
   });
 });
 
-describe('allies pinned to their home regions', () => {
+describe.each([
+  // Discarded on arriving outside his regions (`company-arrives-at-site`).
+  { name: 'Treebeard', definitionId: 'tw-353' },
+  // Regression: a bug report (marric1976) described H2 going to great
+  // lengths to play Mistress Lobelia, then moving her company to a site she
+  // may not go to the very next turn, discarding her. Her restriction is a
+  // `bearer-company-moves` discard gated on the destination, which
+  // `allyLossOnArrival` only recognised in its `company-arrives-at-site` form
+  // (Treebeard's), so her company was credited with goals that cost her.
+  { name: 'Mistress Lobelia', definitionId: 'dm-178' },
+])('allies pinned to their home regions ($name)', ({ definitionId }) => {
   // The scenario's board, with a restricted ally placed on one member of the
   // company that serves a goal somewhere the ally would be discarded.
   function pinned() {
@@ -434,7 +444,7 @@ describe('allies pinned to their home regions', () => {
     const view = JSON.parse(JSON.stringify(base)) as PlayerView;
     const character = view.self.characters[holder as CardInstanceId];
     (character.allies as unknown as { instanceId: string; definitionId: string; status: CardStatus }[])
-      .push({ instanceId: 'test-treebeard', definitionId: 'tw-353', status: CardStatus.Untapped });
+      .push({ instanceId: 'test-pinned-ally', definitionId, status: CardStatus.Untapped });
     const standing = computeStanding(view, model, DEFAULT_TUNABLES);
     const organization = computeOrganization(view, cardPool, standing, DEFAULT_TUNABLES, undefined);
     return { organization, company, holder, goalId: served!.goal.id, plain, current };
