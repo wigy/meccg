@@ -626,7 +626,7 @@
       },
       {
         "type": "site-rule",
-        "rule": "auto-test-gold-ring",
+        "rule": "gold-ring-test-modifier",
         "rollModifier": 1
       }
     ],

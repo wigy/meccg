@@ -34,8 +34,8 @@
  * | 2 | First auto-attack (Orcs 4 str / 7 prowess)     | IMPLEMENTED | passes through as data                                |
  * | 3 | Minor/major/gold-ring playability              | IMPLEMENTED | playableResources gate                                |
  * | 4 | 2nd auto-attack (shadow-hold keyed, dynamic)   | IMPLEMENTED | dynamic-auto-attack site-rule                         |
- * | 5 | Gold ring test +2 modifier (auto-test)         | IMPLEMENTED | auto-test-gold-ring rollModifier:2 — fires from       |
- * |   |                                                |             | handleSitePlayHeroResource when ring is played here   |
+ * | 5 | Gold ring test +2 modifier (any test)         | IMPLEMENTED | gold-ring-test-modifier site-rule, applied by the     |
+ *   |   |                                                |             | shared gold-ring-test resolution (Test of Form etc.)  |
  * | 6 | Under-deeps movement (adjacentSites)           | IMPLEMENTED | rule 3.45                                             |
  *
  * Playable: YES
@@ -45,16 +45,23 @@
 import { describe, test, expect, beforeEach } from 'vitest';
 import {
   PLAYER_1, PLAYER_2,
-  ARAGORN, DAGGER_OF_WESTERNESSE, GLAMDRING, PRECIOUS_GOLD_RING,
+  ARAGORN, BILBO, FRODO, DAGGER_OF_WESTERNESSE, GLAMDRING, PRECIOUS_GOLD_RING,
   CAVE_DRAKE, ORC_WARBAND,
+  RIVENDELL, LORIEN, MORIA, MINAS_TIRITH,
+  Phase,
   resetMint,
+  buildTestState, makeSitePhase,
   buildSitePhaseState, buildDualHandSitePhaseState,
   setupAutoAttackStep,
   viableActions, dispatch,
+  rollGoldRingTest, ringPlayOffer,
 } from '../test-helpers.js';
-import type { CardDefinitionId, PlaySiteAutoAttackAction, PlayHeroResourceAction } from '../../index.js';
+import type {
+  CardDefinitionId, GameState, PlaySiteAutoAttackAction, PlayHeroResourceAction, GoldRingTestRollAction,
+} from '../../index.js';
 
 const THE_UNDER_GROTTOS = 'dm-39' as CardDefinitionId;
+const TEST_OF_FORM = 'tw-338' as CardDefinitionId;
 
 describe('The Under-grottos (dm-39)', () => {
   beforeEach(() => resetMint());
@@ -88,9 +95,9 @@ describe('The Under-grottos (dm-39)', () => {
     expect(actions.length).toBeGreaterThan(0);
   });
 
-  // ─── Gold ring auto-test: +2 modifier ───────────────────────────────────────
+  // ─── Gold ring test: +2 modifier ─────────────────────────────────────────────
 
-  test('playing a gold ring at The Under-grottos enqueues a gold-ring-test with rollModifier +2', () => {
+  test('playing a gold ring at The Under-grottos does NOT test it (the site only modifies tests)', () => {
     const state = buildSitePhaseState({
       site: THE_UNDER_GROTTOS,
       hand: [PRECIOUS_GOLD_RING],
@@ -98,16 +105,66 @@ describe('The Under-grottos (dm-39)', () => {
 
     const playActions = viableActions(state, PLAYER_1, 'play-hero-resource');
     expect(playActions.length).toBeGreaterThan(0);
-    const playAction = playActions[0].action as PlayHeroResourceAction;
+    const afterPlay = dispatch(state, playActions[0].action as PlayHeroResourceAction);
 
-    const afterPlay = dispatch(state, playAction);
+    expect(afterPlay.pendingResolutions.find(r => r.kind.type === 'gold-ring-test')).toBeUndefined();
+  });
 
-    const ringTest = afterPlay.pendingResolutions.find(r => r.kind.type === 'gold-ring-test');
-    expect(ringTest).toBeDefined();
-    const kind = ringTest!.kind;
-    if (kind.type !== 'gold-ring-test') throw new Error('unreachable');
-    expect(kind.rollModifier).toBe(2);
-    expect(kind.goldRingInstanceId).toBe(playAction.cardInstanceId);
+  test('Test of Form at The Under-grottos: a natural 7 is modified by +2 to 9 and opens a Dwarven ring', () => {
+    // Bug report (game mxsx23sy-551iw5): a Precious Gold Ring tested via Test
+    // of Form at The Under-grottos rolled 7 +0 — the site's +2 was ignored, so
+    // only a Lesser Ring was offered instead of a Dwarven ring.
+    const base = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.Site,
+      recompute: true,
+      players: [
+        {
+          id: PLAYER_1,
+          companies: [{ site: THE_UNDER_GROTTOS, characters: [BILBO, { defId: FRODO, items: [PRECIOUS_GOLD_RING] }] }],
+          hand: [TEST_OF_FORM],
+          siteDeck: [MORIA],
+        },
+        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [ARAGORN] }], hand: [], siteDeck: [MINAS_TIRITH] },
+      ],
+    });
+    const state: GameState = { ...base, phaseState: makeSitePhase() };
+
+    const plays = viableActions(state, PLAYER_1, 'play-short-event');
+    expect(plays).toHaveLength(1);
+    const afterPlay = dispatch(state, plays[0].action);
+
+    const rolls = viableActions(afterPlay, PLAYER_1, 'gold-ring-test-roll');
+    expect(rolls).toHaveLength(1);
+    expect((rolls[0].action as GoldRingTestRollAction).rollModifier).toBe(2);
+
+    const afterRoll = rollGoldRingTest(afterPlay, PLAYER_1, 7);
+    const offer = ringPlayOffer(afterRoll, PLAYER_1);
+    expect(offer.rollTotal).toBe(9);
+    expect(offer.eligibleCategories).toContain('dwarven-ring');
+    expect(offer.eligibleCategories).toContain('lesser-ring');
+    expect(offer.eligibleCategories).not.toContain('the-one-ring');
+  });
+
+  test('the +2 does not apply to a gold ring tested in a company elsewhere', () => {
+    const base = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.Organization,
+      recompute: true,
+      players: [
+        {
+          id: PLAYER_1,
+          companies: [{ site: RIVENDELL, characters: [BILBO, { defId: FRODO, items: [PRECIOUS_GOLD_RING] }] }],
+          hand: [TEST_OF_FORM],
+          siteDeck: [MORIA],
+        },
+        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [ARAGORN] }], hand: [], siteDeck: [MINAS_TIRITH] },
+      ],
+    });
+
+    const afterPlay = dispatch(base, viableActions(base, PLAYER_1, 'play-short-event')[0].action);
+    const afterRoll = rollGoldRingTest(afterPlay, PLAYER_1, 7);
+    expect(ringPlayOffer(afterRoll, PLAYER_1).rollTotal).toBe(7);
   });
 
   test('playing a minor item at The Under-grottos does NOT enqueue a gold-ring-test', () => {
