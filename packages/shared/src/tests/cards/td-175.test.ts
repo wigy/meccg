@@ -64,6 +64,7 @@ import type { SiteCard, CardDefinitionId, GameState, SitePhaseState, PlaySiteAut
 
 const FRAMSBURG = 'td-175' as CardDefinitionId;
 const ADAMANT_HELMET = 'td-96' as CardDefinitionId;
+const GIANT_SPIDERS = 'tw-40' as CardDefinitionId;
 
 describe('Framsburg (td-175)', () => {
   beforeEach(() => resetMint());
@@ -169,6 +170,20 @@ describe('Framsburg (td-175)', () => {
     });
     const actions = viableActions(state, PLAYER_2, 'play-site-auto-attack');
     expect(actions).toHaveLength(0);
+  });
+
+  test('hazard player may NOT play a double-Wilderness creature (Giant Spiders — keyedTo {w}{w})', () => {
+    // Framsburg requires keying to a *single* Wilderness; Giant Spiders needs
+    // two Wilderness (its Mirkwood-region site keying does not reach Anduin Vales).
+    const state = buildDualHandSitePhaseState({
+      site: FRAMSBURG,
+      resourceCharacters: [ARAGORN, BILBO],
+      step: 'play-site-auto-attack',
+      hazardHand: [GIANT_SPIDERS],
+    });
+    const actions = viableActions(state, PLAYER_2, 'play-site-auto-attack');
+    expect(actions).toHaveLength(0);
+    expect(viableActions(state, PLAYER_2, 'pass')).toHaveLength(1);
   });
 
   test('matching creatures are filtered: Cave-drake offered, Assassin suppressed, pass always available', () => {
