@@ -2481,10 +2481,14 @@ function handleSitePlaySiteAutoAttack(
 
   logDetail(`Site: hazard plays "${creatureDef.name}" as dynamic auto-attack (${effectiveStrikes} strikes, ${effectiveProwess} prowess) vs company ${company.id as string}`);
 
-  // A permanent-event may grant attacker-chooses-defenders to a whole race of
-  // attacks (Alatar the Hunter as-7 — "all Maia attacks"); this path has no
-  // printed rule of its own to combine with.
-  const dynAttackerChoosesRaw = resolveAttackerChoosesDefenders(state, false, creatureRace);
+  // The played creature keeps its own printed combat rules when it stands in
+  // as the site's automatic-attack (Framsburg td-175 — Cave-drake's "Attacker
+  // chooses defending characters"), combined with any permanent-event grant
+  // to a whole race of attacks (Alatar the Hunter as-7 — "all Maia attacks").
+  const dynPrintedAttackerChooses = creatureDef.effects?.some(
+    e => e.type === 'combat-attacker-chooses-defenders' && e.scope !== 'all-attacks',
+  ) ?? false;
+  const dynAttackerChoosesRaw = resolveAttackerChoosesDefenders(state, dynPrintedAttackerChooses, creatureRace);
   // Cloudless Day (td-104): a `free-strike-assignment` environment overrides
   // attacker-chooses-defenders for this hazard-creature-sourced attack (a
   // creature card played into the auto-attack slot).
