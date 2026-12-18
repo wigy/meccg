@@ -25,6 +25,7 @@ export type SiteRuleEffect =
   | DenyCharacterSiteRule
   | CancelAttacksSiteRule
   | AutoTestGoldRingSiteRule
+  | GoldRingTestModifierSiteRule
   | SitePhaseRingAutoTestSiteRule
   | SageTapRingTestSiteRule
   | AttacksNotDetainmentSiteRule
@@ -152,6 +153,26 @@ export interface AutoTestGoldRingSiteRule extends EffectBase {
   readonly type: 'site-rule';
   readonly rule: 'auto-test-gold-ring';
   /** Roll modifier applied to the 2d6 auto-test (e.g. -2 for a Darkhaven). */
+  readonly rollModifier: number;
+}
+
+/**
+ * Modifies **every** gold-ring test made in a company at this site, whatever
+ * triggered the test (Test of Form / Test of Fire / Wizard's Test, a Wizard or
+ * sage tapping to test, an automatic test, …). Applied by the shared
+ * `gold-ring-test` pending resolution on top of the test's own modifier.
+ *
+ * Unlike `auto-test-gold-ring`, this rule never triggers a test by itself — it
+ * only adjusts the roll of a test that happens while the ring-bearer's company
+ * is at the site.
+ *
+ * Example — The Under-grottos (dm-39): "When a gold ring is tested in a company
+ * at this site, the result of the roll is modified by +2."
+ */
+export interface GoldRingTestModifierSiteRule extends EffectBase {
+  readonly type: 'site-rule';
+  readonly rule: 'gold-ring-test-modifier';
+  /** Modifier added to the gold-ring test roll (e.g. +2 at The Under-grottos). */
   readonly rollModifier: number;
 }
 

@@ -8151,6 +8151,18 @@ Rules:
   { "type": "site-rule", "rule": "auto-test-gold-ring", "rollModifier": -2 }
   ```
 
+- `gold-ring-test-modifier` — adds `rollModifier` to **every** gold-ring
+  test made in a company at this site, whatever triggered the test
+  (Test of Form, a Wizard's tap-test, an automatic test, …). It never
+  starts a test itself. Applied by `applyGoldRingTestResolution`
+  (`engine/pending-reducers.ts`) through `goldRingTestSiteModifier`
+  (`engine/legal-actions/pending.ts`). Used by The Under-grottos
+  (dm-39 +2, ba-101 +1).
+
+  ```json
+  { "type": "site-rule", "rule": "gold-ring-test-modifier", "rollModifier": 2 }
+  ```
+
 - `attacks-not-detainment` — forces attacks against a company at this
   site to be resolved as normal attacks rather than detainment,
   overriding the default CoE §3.II.2 R1/R2/R3 and B1/B2/B3 rules and

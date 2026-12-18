@@ -64,7 +64,7 @@ import { autoResolve, initiateChain, discardNamedCardsInPlay } from './chain-red
 import { recomputeDerived } from './recompute-derived.js';
 import { releaseFollowersSeparatedByCompanySplit } from './follower-dispersal.js';
 import { availableDI } from './legal-actions/organization.js';
-import { REVEAL_CHOOSE_ACTION_TYPES, attemptBonus, diceCheckModifierTotal, corruptionCheckModifierScope, eligibleRingCategories, opposedRollStat, eligibleCompanyDiscardItems, itemOrWoundChoiceActions, discardCompanyCharacterCandidates, tapOneCharacterCandidates } from './legal-actions/pending.js';
+import { REVEAL_CHOOSE_ACTION_TYPES, attemptBonus, diceCheckModifierTotal, corruptionCheckModifierScope, eligibleRingCategories, goldRingTestSiteModifier, opposedRollStat, eligibleCompanyDiscardItems, itemOrWoundChoiceActions, discardCompanyCharacterCandidates, tapOneCharacterCandidates } from './legal-actions/pending.js';
 import type { RingTestTableEffect, RingTestSearchEffect, TriggeredAction } from '../types/effects.js';
 import { applyMove, type MoveContext } from './reducer-move.js';
 import { autoStoreCharacterCards } from './auto-store.js';
@@ -2897,6 +2897,14 @@ export function applyGoldRingTestResolution(
     state, actorIndex, characterInstanceId, goldRingInstanceId,
   );
 
+  // Site rule on the bearer's company's site (The Under-grottos: "When a gold
+  // ring is tested in a company at this site, the result of the roll is
+  // modified by +2") — applies to every test, whatever triggered it.
+  const siteModifier = goldRingTestSiteModifier(state, player.id, characterInstanceId);
+  if (siteModifier !== 0) {
+    logDetail(`Gold-ring test: site modifier for the bearer's company ${formatSignedNumber(siteModifier)}`);
+  }
+
   // MEWH §10: "Whenever a Fallen-wizard player tests a hero gold ring item, the
   // roll is modified by -1." A hero gold ring is a `hero-resource-item`; minion
   // gold rings are unaffected.
@@ -2909,9 +2917,9 @@ export function applyGoldRingTestResolution(
   }
 
   const rolled = rollDiceForPlayer(state, actorIndex, `Gold-ring test: ${ringNameForRoll}`);
-  const total = rolled.total + rollModifier + itemCheckModifier + fwGoldRingModifier;
+  const total = rolled.total + rollModifier + siteModifier + itemCheckModifier + fwGoldRingModifier;
   const rollLabel = rollCount > 1 ? ` (roll ${rolledTotals.length + 1} of ${rollCount})` : '';
-  logDetail(`Gold-ring test: ${ringNameForRoll}${rollLabel} — rolled ${rolled.roll.die1} + ${rolled.roll.die2} ${formatSignedNumber(rollModifier)}${itemCheckModifier !== 0 ? ` item ${formatSignedNumber(itemCheckModifier)}` : ''}${fwGoldRingModifier !== 0 ? ` fw ${formatSignedNumber(fwGoldRingModifier)}` : ''} = ${total}`);
+  logDetail(`Gold-ring test: ${ringNameForRoll}${rollLabel} — rolled ${rolled.roll.die1} + ${rolled.roll.die2} ${formatSignedNumber(rollModifier)}${siteModifier !== 0 ? ` site ${formatSignedNumber(siteModifier)}` : ''}${itemCheckModifier !== 0 ? ` item ${formatSignedNumber(itemCheckModifier)}` : ''}${fwGoldRingModifier !== 0 ? ` fw ${formatSignedNumber(fwGoldRingModifier)}` : ''} = ${total}`);
 
   // Multi-roll test: record the total and keep the resolution queued (in place,
   // so anything the same card enqueued behind it cannot jump ahead) until the
