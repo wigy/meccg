@@ -1037,6 +1037,31 @@ export function opposedRollStat(
 }
 
 /**
+ * Sum the `gold-ring-test-modifier` site-rules of the site where the gold
+ * ring's bearer's company currently is (e.g. The Under-grottos dm-39: "When a
+ * gold ring is tested in a company at this site, the result of the roll is
+ * modified by +2"). Applies to every gold-ring test, whatever triggered it.
+ * Returns 0 when the bearer is not in a company or the site has no such rule.
+ */
+export function goldRingTestSiteModifier(
+  state: GameState,
+  playerId: PlayerId,
+  bearerId: CardInstanceId,
+): number {
+  const player = playerById(state, playerId);
+  if (!player) return 0;
+  const company = findCharacterCompany(player.companies, bearerId);
+  if (!company?.currentSite) return 0;
+  const siteDef = defById(state, company.currentSite.definitionId);
+  if (!siteDef || !isSiteCard(siteDef) || !siteDef.effects) return 0;
+  let modifier = 0;
+  for (const e of siteDef.effects) {
+    if (e.type === 'site-rule' && e.rule === 'gold-ring-test-modifier') modifier += e.rollModifier;
+  }
+  return modifier;
+}
+
+/**
  * Compute the actions that resolve a queued `gold-ring-test` resolution
  * (auto-test triggered by the `auto-test-gold-ring` site-rule when a gold ring
  * is stored at a Darkhaven, the Wizard/sage tap-test, or a ring-test event).
@@ -1055,7 +1080,10 @@ export function goldRingTestActions(
   top: PendingResolution,
 ): EvaluatedAction[] {
   if (top.kind.type !== 'gold-ring-test') return [];
-  const { goldRingInstanceId, rollModifier } = top.kind;
+  const { goldRingInstanceId, characterInstanceId } = top.kind;
+  // The displayed modifier includes the bearer's site rule (e.g. The
+  // Under-grottos +2); the reducer applies the same sum.
+  const rollModifier = top.kind.rollModifier + goldRingTestSiteModifier(state, playerId, characterInstanceId);
   const rollCount = top.kind.rollCount ?? 1;
   const rolledTotals = top.kind.rolledTotals ?? [];
 

@@ -1453,7 +1453,7 @@
       },
       {
         "type": "site-rule",
-        "rule": "ring-test-modifier",
+        "rule": "gold-ring-test-modifier",
         "rollModifier": 1
       }
     ],

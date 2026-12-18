@@ -25,9 +25,9 @@ export type SiteRuleEffect =
   | DenyCharacterSiteRule
   | CancelAttacksSiteRule
   | AutoTestGoldRingSiteRule
+  | GoldRingTestModifierSiteRule
   | SitePhaseRingAutoTestSiteRule
   | SageTapRingTestSiteRule
-  | RingTestModifierSiteRule
   | AttacksNotDetainmentSiteRule
   | KeyedCreaturesDetainmentSiteRule
   | AttacksAreDetainmentSiteRule
@@ -157,6 +157,26 @@ export interface AutoTestGoldRingSiteRule extends EffectBase {
 }
 
 /**
+ * Modifies **every** gold-ring test made in a company at this site, whatever
+ * triggered the test (Test of Form / Test of Fire / Wizard's Test, a Wizard or
+ * sage tapping to test, an automatic test, …). Applied by the shared
+ * `gold-ring-test` pending resolution on top of the test's own modifier.
+ *
+ * Unlike `auto-test-gold-ring`, this rule never triggers a test by itself — it
+ * only adjusts the roll of a test that happens while the ring-bearer's company
+ * is at the site.
+ *
+ * Example — The Under-grottos (dm-39): "When a gold ring is tested in a company
+ * at this site, the result of the roll is modified by +2."
+ */
+export interface GoldRingTestModifierSiteRule extends EffectBase {
+  readonly type: 'site-rule';
+  readonly rule: 'gold-ring-test-modifier';
+  /** Modifier added to the gold-ring test roll (e.g. +2 at The Under-grottos). */
+  readonly rollModifier: number;
+}
+
+/**
  * Auto-tests every gold-ring item **borne** by characters in any company at
  * this site at the start of the site phase, before the enter-or-skip decision.
  * The test fires regardless of whether the company enters the site.
@@ -200,23 +220,6 @@ export interface SageTapRingTestSiteRule extends EffectBase {
   readonly type: 'site-rule';
   readonly rule: 'sage-tap-ring-test';
   /** Roll modifier applied to the 2d6 ring-test (e.g. -3 for Mount Doom). */
-  readonly rollModifier: number;
-}
-
-/**
- * Modifies the roll of **every** gold-ring test made in a company at this
- * site, whatever triggered the test (a Wizard's tap-test, a sage event such as
- * Test of Form, a ring auto-test, …). CoE 6.2: the tester "makes a ring test
- * roll, applies any modifications". Unlike `auto-test-gold-ring` this rule does
- * not itself cause a test.
- *
- * Example — The Under-grottos (dm-39): "When a gold ring is tested in a
- * company at this site, the result of the roll is modified by +2."
- */
-export interface RingTestModifierSiteRule extends EffectBase {
-  readonly type: 'site-rule';
-  readonly rule: 'ring-test-modifier';
-  /** Modifier added to the 2d6 ring-test roll (e.g. +2 for The Under-grottos). */
   readonly rollModifier: number;
 }
 
