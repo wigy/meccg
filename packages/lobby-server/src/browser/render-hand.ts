@@ -719,6 +719,16 @@ export function hazardPlayLabel(
     const factionDef = factionDefId ? cardPool[factionDefId as string] : undefined;
     label = `Play on ${factionDef?.name ?? (action.targetFactionInstanceId as string)}`;
   }
+  // Creature-race-choice hazards (Two or Three Tribes Present dm-97): one
+  // action per announceable creature type, so name the type — otherwise every
+  // choice reads "Play hazard" and the player announces a type blindly.
+  if (action.chosenCreatureRace) {
+    const raceName = action.chosenCreatureRace.replace(/-/g, ' ');
+    const raceLabel = raceName.charAt(0).toUpperCase() + raceName.slice(1);
+    label = label === 'Play hazard'
+      ? `Announce creature type: ${raceLabel}`
+      : `${label} (creature type: ${raceLabel})`;
+  }
   // Per-card play-options (Returned Beyond All Hope as-35): one action per
   // candidate card (e.g. each eligible creature in the discard pile), so name
   // the option and the card it picks — otherwise every choice reads "Play
