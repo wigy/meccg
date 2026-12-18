@@ -696,12 +696,14 @@
     "keyedTo": [
       {
         "regionTypes": [
+          "wilderness",
           "wilderness"
         ]
       }
     ],
     "effects": [],
-    "text": "Giants. Three strikes."
+    "text": "Giants. Three strikes.",
+    "certified": "2026-12-18"
   },
   {
     "cardType": "hazard-creature",
