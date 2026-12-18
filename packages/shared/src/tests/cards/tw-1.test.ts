@@ -25,7 +25,7 @@
 import { describe, test, expect, beforeEach } from 'vitest';
 import {
   PLAYER_1, PLAYER_2,
-  ARAGORN, LEGOLAS, GANDALF,
+  ARAGORN, LEGOLAS, GIMLI, BILBO, GANDALF,
   RIVENDELL, LORIEN, MORIA, MINAS_TIRITH, BREE,
   buildTestState, resetMint, makeMHState,
   playCreatureHazardAndResolve, executeAction, dispatch,
@@ -33,11 +33,12 @@ import {
   RESOURCE_PLAYER, HAZARD_PLAYER,
   expectInPile, expectCharNotInPlay,
 } from '../test-helpers.js';
-import { Phase, RegionType, SiteType } from '../../index.js';
-import type { CardDefinitionId } from '../../index.js';
+import { CardStatus, Phase, RegionType, SiteType } from '../../index.js';
+import type { CardDefinitionId, CardInPlay, CardInstanceId } from '../../index.js';
 
 const ABDUCTOR = 'tw-1' as CardDefinitionId;
 const SARUMAN_FW = 'wh-9' as CardDefinitionId;
+const FELLOWSHIP = 'tw-240' as CardDefinitionId;
 
 const BORDER_HOLD_KEYING = { method: 'site-type' as const, value: 'border-hold' };
 const BORDER_KEYING = { method: 'region-type' as const, value: 'border' };
@@ -192,6 +193,38 @@ describe('Abductor (tw-1)', () => {
     expectInPile(s, RESOURCE_PLAYER, 'discardPile', aragornId);
     // The trophy (worth kill MP) lands in the marshalling-point pile.
     expect(s.players[RESOURCE_PLAYER].killPile.some(c => c.instanceId === trophy.instanceId)).toBe(true);
+  });
+
+  test('discarding a wounded character also discards Fellowship from its company', () => {
+    // Regression (game mxsqdwlr-3h5xhw): Abductor discarded Balin from a
+    // Fellowship company, but Fellowship (tw-240, "Discard this card if a
+    // character or ally joins or leaves the company for any reason") stayed
+    // in play because the wound-discard skipped the company departure sweep.
+    const afterChain = setupAbductorCombat([ARAGORN, LEGOLAS, GIMLI, BILBO]);
+    const companyId = companyIdAt(afterChain, RESOURCE_PLAYER);
+    const fellowshipInPlay: CardInPlay = {
+      instanceId: 'fellowship-1' as CardInstanceId,
+      definitionId: FELLOWSHIP,
+      status: CardStatus.Untapped,
+      companyId,
+    };
+    const withFellowship = {
+      ...afterChain,
+      players: afterChain.players.map((p, i) => i !== RESOURCE_PLAYER ? p : {
+        ...p,
+        cardsInPlay: [...p.cardsInPlay, fellowshipInPlay],
+      }) as unknown as typeof afterChain.players,
+    };
+    const aragornId = findCharInstanceId(withFellowship, RESOURCE_PLAYER, ARAGORN);
+
+    let s = dispatch(withFellowship, { type: 'assign-strike', player: PLAYER_1, characterId: aragornId });
+    s = executeAction(s, PLAYER_1, 'resolve-strike', 2); // Aragorn wounded
+    s = executeAction(s, PLAYER_2, 'body-check-roll', 2); // survives wounded → discard fires
+
+    expect(s.combat).toBeNull();
+    expectInPile(s, RESOURCE_PLAYER, 'discardPile', aragornId);
+    expect(s.players[RESOURCE_PLAYER].cardsInPlay.some(c => c.instanceId === fellowshipInPlay.instanceId)).toBe(false);
+    expectInPile(s, RESOURCE_PLAYER, 'discardPile', fellowshipInPlay.instanceId);
   });
 
   test('character that wins the strike is NOT discarded', () => {

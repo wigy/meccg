@@ -2074,6 +2074,8 @@ function discardWoundedCharacters(
 ): GameState {
   const defIdx = getPlayerIndex(state, combat.defendingPlayerId);
   let stateOut = state;
+  let removedCount = 0;
+  let leaderRemoved = false;
 
   for (const charId of woundedCharIds) {
     const player = stateOut.players[defIdx];
@@ -2110,6 +2112,18 @@ function discardWoundedCharacters(
       logPrefix: `${sourceName} wounded discard`,
     });
     if (elimHost) stateOut = consumeEliminateInsteadOfDiscardHost(stateOut, elimHost);
+    removedCount++;
+    if (charDef && isCharacterCard(charDef) && (charDef.keywords ?? []).includes('leader')) leaderRemoved = true;
+  }
+
+  // The discarded characters left the defending company — sweep company-bound
+  // permanent events such as Fellowship (tw-240, "Discard this card if a
+  // character or ally joins or leaves the company for any reason"). The
+  // finalize-time sweep only covers 'eliminated' strikes, not wounded
+  // characters this effect discards afterwards.
+  if (removedCount > 0) {
+    logDetail(`${sourceName}: ${removedCount} wounded character(s) discarded — sweeping departure events on company ${combat.companyId as string}`);
+    stateOut = sweepDepartureEvents(stateOut, [combat.companyId], { characterLeft: true, leaderLeft: leaderRemoved });
   }
 
   return stateOut;
