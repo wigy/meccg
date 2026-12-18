@@ -8151,6 +8151,18 @@ Rules:
   { "type": "site-rule", "rule": "auto-test-gold-ring", "rollModifier": -2 }
   ```
 
+- `ring-test-modifier` — every gold-ring test made in a company at this site
+  adds `rollModifier` to its 2d6 roll, whatever triggered the test (a
+  Wizard's tap-test, a sage event such as *Test of Form*, an auto-test).
+  The rule does not itself cause a test. Consumed by
+  `applyGoldRingTestResolution` (`engine/pending-reducers.ts`). Used by
+  *The Under-grottos* (dm-39) — "When a gold ring is tested in a company at
+  this site, the result of the roll is modified by +2."
+
+  ```json
+  { "type": "site-rule", "rule": "ring-test-modifier", "rollModifier": 2 }
+  ```
+
 - `attacks-not-detainment` — forces attacks against a company at this
   site to be resolved as normal attacks rather than detainment,
   overriding the default CoE §3.II.2 R1/R2/R3 and B1/B2/B3 rules and

@@ -27,6 +27,7 @@ export type SiteRuleEffect =
   | AutoTestGoldRingSiteRule
   | SitePhaseRingAutoTestSiteRule
   | SageTapRingTestSiteRule
+  | RingTestModifierSiteRule
   | AttacksNotDetainmentSiteRule
   | KeyedCreaturesDetainmentSiteRule
   | AttacksAreDetainmentSiteRule
@@ -199,6 +200,23 @@ export interface SageTapRingTestSiteRule extends EffectBase {
   readonly type: 'site-rule';
   readonly rule: 'sage-tap-ring-test';
   /** Roll modifier applied to the 2d6 ring-test (e.g. -3 for Mount Doom). */
+  readonly rollModifier: number;
+}
+
+/**
+ * Modifies the roll of **every** gold-ring test made in a company at this
+ * site, whatever triggered the test (a Wizard's tap-test, a sage event such as
+ * Test of Form, a ring auto-test, …). CoE 6.2: the tester "makes a ring test
+ * roll, applies any modifications". Unlike `auto-test-gold-ring` this rule does
+ * not itself cause a test.
+ *
+ * Example — The Under-grottos (dm-39): "When a gold ring is tested in a
+ * company at this site, the result of the roll is modified by +2."
+ */
+export interface RingTestModifierSiteRule extends EffectBase {
+  readonly type: 'site-rule';
+  readonly rule: 'ring-test-modifier';
+  /** Modifier added to the 2d6 ring-test roll (e.g. +2 for The Under-grottos). */
   readonly rollModifier: number;
 }
 

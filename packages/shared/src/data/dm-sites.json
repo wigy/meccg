@@ -263,7 +263,7 @@
       },
       {
         "type": "site-rule",
-        "rule": "auto-test-gold-ring",
+        "rule": "ring-test-modifier",
         "rollModifier": 2
       }
     ]
