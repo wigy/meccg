@@ -22,8 +22,14 @@ import {
   resolveChain,
   handCardId, companyIdAt, dispatch,
   viableActions, viableFor, RESOURCE_PLAYER, HAZARD_PLAYER,
+  makeSitePhase,
 } from '../test-helpers.js';
+import type { CardDefinitionId } from '../test-helpers.js';
 import { Phase } from '../../index.js';
+
+// Framsburg (td-175): opponent may play a creature from hand "treated in all
+// ways as the site's automatic-attack".
+const FRAMSBURG = 'td-175' as CardDefinitionId;
 // ─── Tests ───────────────────────────────────────────────────────────────────
 
 describe('Cave-drake (tw-020)', () => {
@@ -168,5 +174,30 @@ describe('Cave-drake (tw-020)', () => {
     // Defender (P1) should have assign-strike actions
     const defenderAssignStrikes = viableActions(afterChain, PLAYER_1, 'assign-strike');
     expect(defenderAssignStrikes.length).toBeGreaterThan(0);
+  });
+
+  test('played as Framsburg\'s automatic-attack, attacker still chooses defending characters', () => {
+    // Bug report (game mxsasdt1-8vj72d): Cave-drake played into Framsburg's
+    // automatic-attack slot let the defender assign its strikes.
+    const built = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.Site,
+      players: [
+        { id: PLAYER_1, companies: [{ site: FRAMSBURG, characters: [ARAGORN, LEGOLAS] }], hand: [], siteDeck: [] },
+        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [GIMLI] }], hand: [CAVE_DRAKE], siteDeck: [MINAS_TIRITH] },
+      ],
+    });
+    const state = { ...built, phaseState: makeSitePhase({ step: 'play-site-auto-attack', siteEntered: false }) };
+
+    const playActions = viableActions(state, PLAYER_2, 'play-site-auto-attack');
+    expect(playActions).toHaveLength(1);
+    const afterPlay = dispatch(state, playActions[0].action);
+
+    expect(afterPlay.combat).not.toBeNull();
+    expect(afterPlay.combat!.attackSource.type).toBe('played-auto-attack');
+    expect(afterPlay.combat!.attackerChoosesDefenders).toBe(true);
+    expect(afterPlay.combat!.assignmentPhase).toBe('cancel-window');
+    // Defender may not assign strikes
+    expect(viableActions(afterPlay, PLAYER_1, 'assign-strike')).toHaveLength(0);
   });
 });
