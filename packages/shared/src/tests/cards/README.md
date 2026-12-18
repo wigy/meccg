@@ -566,7 +566,7 @@
 | le-146 | Veils Flung Away | — | 15 | ☑ |
 | le-147 | Waiting Shadow | — | 9 | ☑ |
 | le-148 | Wake of War | — | 7 | ☑ |
-| le-149 | Weariness of the Heart | — | 4 | ☑ |
+| le-149 | Weariness of the Heart | — | 5 | ☑ |
 | le-150 | Webs of Fear & Treachery | — | 13 | ☑ |
 | le-151 | Wrath of the West | — | 5 | ☑ |
 | le-152 | Blackbole | — | 6 | ☑ |
@@ -933,7 +933,7 @@
 | td-172 | Wormsbane | — | 9 | ☑ |
 | td-173 | Buhr Widu | — | 7 | ☑ |
 | td-174 | Dale | — | 6 | ☑ |
-| td-175 | Framsburg | — | 18 | ☑ |
+| td-175 | Framsburg | — | 19 | ☑ |
 | td-176 | Gold Hill | — | 10 | ☑ |
 | td-177 | Gondmaeglom | — | 8 | ☑ |
 | td-178 | Isle of the Ulond | — | 7 | ☑ |
@@ -944,7 +944,7 @@
 | td-183 | Horn of Defiance | — | 12 | ☑ |
 | td-184 | Ringil | — | 19 | ☑ |
 | td-185 | Belegennon | — | 14 | ☑ |
-| tw-1 | Abductor | — | 9 | ☑ |
+| tw-1 | Abductor | — | 10 | ☑ |
 | tw-2 | Adûnaphel | — | 11 | ☑ |
 | tw-3 | Agburanar | — | 6 | ☑ |
 | tw-4 | Akhôrahil | — | 19 | ☑ |
@@ -963,7 +963,7 @@
 | tw-17 | Brigands | — | 11 | ☑ |
 | tw-18 | Call of Home | — | 9 | ☑ |
 | tw-19 | Call of the Sea | — | 6 | ☑ |
-| tw-020 | Cave-drake | — | 3 | ☑ |
+| tw-020 | Cave-drake | — | 4 | ☑ |
 | tw-021 | — | — | 20 | ☑ |
 | tw-22 | Clouds | — | 7 | ☑ |
 | tw-23 | Corpse-candle | — | 13 | ☑ |
@@ -1055,7 +1055,7 @@
 | tw-108 | Wake of War | — | 6 | ☑ |
 | tw-109 | Wargs | — | 5 | ☑ |
 | tw-110 | Watcher in the Water | — | 9 | ☑ |
-| tw-111 | Weariness of the Heart | — | 4 | ☑ |
+| tw-111 | Weariness of the Heart | — | 5 | ☑ |
 | tw-112 | “William” (Wûluag) | — | 8 | ☑ |
 | tw-113 | Witch-king of Angmar | — | 16 | ☑ |
 | tw-114 | Wolves | — | 3 | ☑ |
@@ -1102,7 +1102,7 @@
 | tw-156 | Gandalf | — | 12 | ☑ |
 | tw-157 | Ghân-buri-Ghân | — | 3 | ☑ |
 | tw-158 | Gildor Inglorion | — | 2 | ☑ |
-| tw-159 | Gimli | — | 8 | ☑ |
+| tw-159 | Gimli | — | 9 | ☑ |
 | tw-160 | Glóin | — | 7 | ☑ |
 | tw-161 | Glorfindel II | — | 4 | ☑ |
 | tw-162 | Halbarad | — | 4 | ☑ |
@@ -1142,7 +1142,7 @@
 | tw-196 | Beautiful Gold Ring | — | 4 | ☑ |
 | tw-197 | Beornings | — | 3 | ☑ |
 | tw-198 | Bill the Pony | — | 13 | ☑ |
-| tw-199 | Block | — | 7 | ☑ |
+| tw-199 | Block | — | 9 | ☑ |
 | tw-200 | Blue Mountain Dwarves | — | 3 | ☑ |
 | tw-201 | Book of Mazarbul | — | 17 | ☑ |
 | tw-202 | Bridge | — | 6 | ☑ |

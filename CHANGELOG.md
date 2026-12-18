@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.277.0 — 2026-12-18
+
+Abductor, Framsburg and Combat Fixes
+
+### Game Engine
+
+- Fellowship (tw-240) and other company-bound permanent events are now discarded when Abductor (tw-1) discards a wounded company member (#3758)
+- Framsburg (td-175) only offers creatures keyable to a single Wilderness (or other allowed) region as its automatic-attack, so Giant Spiders ({w}{w}) is no longer playable there (#3757)
+- Creatures played as a site's automatic-attack (e.g. Cave-drake at Framsburg) now keep their "attacker chooses defending characters" rule (#3754)
+- Dodge strike events such as Block are no longer offered to an already-tapped character, and the roll preview names the card instead of a generic "Dodge" (#3755)
+
+### Web Client
+
+- Two or Three Tribes Present hazard menu choices now name the creature type being announced (#3753)
+
+### AI
+
+- H2 now prices allies discarded by destination-gated company-movement restrictions (Mistress Lobelia, Nenseldë the Wingild), so it no longer plays them and then moves away (#3756)
+
+### Documentation
+
+- Card test coverage README refreshed
+
 ## 0.276.0 — 2026-12-18
 
 Long Dark Reach and Hundreds of Butterflies Fixed
