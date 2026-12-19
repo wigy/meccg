@@ -202,6 +202,13 @@ export function handCardActions(
     convertCreatureToAlly: of('convert-creature-to-ally'),
     /** Sacrifice of Form (tw-321): the sacrificed Wizard is fixed by the live attack. */
     sacrificeOfForm: of('play-sacrifice-of-form')[0] ?? null,
+    /**
+     * Untargeted pre-assignment combat short-events whose only parameter is
+     * the card itself — the live attack fixes everything else: Many Foes He
+     * Fought (td-131, `enable-multi-strike-option`) and strike-halving events
+     * (`halve-strikes`). Clicking the card plays it directly.
+     */
+    combatAttackEvent: of(['enable-multi-strike-option', 'halve-strikes'])[0] ?? null,
     /** CoE 10.13 revealed-card plays; a character reveal offers one per controller. */
     revealedCardPlay: of('play-revealed-card'),
     /** Burglary (td-103), one per character that could make the attempt. */
@@ -1219,6 +1226,7 @@ export function renderHand(
       strikeEvent: strikeEventActions, ringAfterTest: ringAfterTestAction, placementOffer: placementOfferAction,
       dragonAmbushOffer: dragonAmbushOfferAction, siteAutoAttack: siteAutoAttackAction,
       convertCreatureToAlly: convertCreatureToAllyActions, sacrificeOfForm: sacrificeOfFormAction,
+      combatAttackEvent: combatAttackEventAction,
       revealedCardPlay: revealedCardPlayActions, declareBurglary: declareBurglaryActions,
       itemCacheStore: itemCacheStoreActions, balrogSwap: balrogSwapActions, characterReplace: characterReplaceActions,
       onGuard: onGuardAction, discard: discardAction, reshuffle: reshuffleAction, ...cardActions
@@ -1246,6 +1254,7 @@ export function renderHand(
     const isSiteAutoAttack = siteAutoAttackAction !== null;
     const isConvertCreatureToAlly = convertCreatureToAllyActions.length > 0;
     const isSacrificeOfForm = sacrificeOfFormAction !== null;
+    const isCombatAttackEvent = combatAttackEventAction !== null;
     const isRevealedCardPlay = revealedCardPlayActions.length > 0;
     const isDeclareBurglary = declareBurglaryActions.length > 0;
     const isItemCacheStore = itemCacheStoreActions.length > 0;
@@ -1253,7 +1262,7 @@ export function renderHand(
     // wh-82) are keyed by definition: during the item draft they may have no instance.
     const startingCompanyEventActions = actionsOfTypeFor(viable, 'place-starting-company-event', cardDefId, 'cardDefId');
     const isStartingCompanyEvent = startingCompanyEventActions.length > 0;
-    const nonViableReason = !action && !isItemDraft && !isPlayChar && !isShortEvent && !isHazard && !isAgentHazard && !isAlly && !isResource && !isPermanentEventWithCharTarget && !isPermanentEventWithLongEventTarget && !isPermanentEventWithFactionTarget && !isInfluence && !isCancelAttack && !isModifyAttack && !isCounterCancel && !isStrikeEvent && !isRingAfterTest && !isPlacementOffer && !isDragonAmbushOffer && !isSiteAutoAttack && !isConvertCreatureToAlly && !isSacrificeOfForm && !isRevealedCardPlay && !isDeclareBurglary && !isItemCacheStore && !discardAction && !onGuardAction && !isStartingCompanyEvent && !reshuffleAction
+    const nonViableReason = !action && !isItemDraft && !isPlayChar && !isShortEvent && !isHazard && !isAgentHazard && !isAlly && !isResource && !isPermanentEventWithCharTarget && !isPermanentEventWithLongEventTarget && !isPermanentEventWithFactionTarget && !isInfluence && !isCancelAttack && !isModifyAttack && !isCounterCancel && !isStrikeEvent && !isRingAfterTest && !isPlacementOffer && !isDragonAmbushOffer && !isSiteAutoAttack && !isConvertCreatureToAlly && !isSacrificeOfForm && !isCombatAttackEvent && !isRevealedCardPlay && !isDeclareBurglary && !isItemCacheStore && !discardAction && !onGuardAction && !isStartingCompanyEvent && !reshuffleAction
       ? findNonViableReason(cardDefId, view.legalActions, cachedInstanceLookup)
       : undefined;
     const isHazardSelected = hazardPlaySlot.isSelected(cardInstanceId);
@@ -1506,6 +1515,16 @@ export function renderHand(
       if (onAction) {
         const sacrificeAction = sacrificeOfFormAction;
         img.addEventListener('click', () => onAction(sacrificeAction));
+      }
+    } else if (isCombatAttackEvent) {
+      // Many Foes He Fought (td-131) / strike-halving events: played on the
+      // live attack before strikes are assigned, no target step. Without this
+      // branch the card rendered dimmed although the engine offered it
+      // (bug report 66ef1e33c728d760).
+      img.className = 'hand-card hand-card-playable';
+      if (onAction) {
+        const combatEventAction = combatAttackEventAction;
+        img.addEventListener('click', () => onAction(combatEventAction));
       }
     } else if (isRevealedCardPlay) {
       // Influence-reveal-play offer (Rule 10.13): an item, ally, or faction

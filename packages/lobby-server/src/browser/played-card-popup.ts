@@ -31,6 +31,7 @@ const POPUP_ACTION_TYPES: ReadonlySet<string> = new Set([
   'cancel-strike',
   'dodge-strike',
   'halve-strikes',
+  'enable-multi-strike-option',
 ]);
 
 /** How long the popup stays fully visible before fading out. */
