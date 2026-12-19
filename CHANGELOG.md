@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.279.0 — 2026-12-19
+
+Dire Wolves and Thunder's Companion Certified
+
+### Cards
+
+- Dire Wolves (td-13) certified (#3762)
+- Thunder’s Companion (td-75) certified (#3761)
+
+### Documentation
+
+- Project status and card test coverage READMEs refreshed
+
 ## 0.278.0 — 2026-12-18
 
 The Under-grottos Gold Ring Fix

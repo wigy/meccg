@@ -6,7 +6,7 @@
 
 | Total Cards | Certified | Remaining | Progress |
 |:-----------:|:---------:|:---------:|:--------:|
-| 1464 | 1464 | 0 | 100.0% |
+| 1466 | 1466 | 0 | 100.0% |
 
 ## Category Breakdown
 
@@ -16,7 +16,7 @@
 | BA | 101 | 101 | 100.0% |
 | DM | 165 | 165 | 100.0% |
 | LE | 357 | 357 | 100.0% |
-| TD | 159 | 159 | 100.0% |
+| TD | 161 | 161 | 100.0% |
 | TW | 439 | 439 | 100.0% |
 | WH | 105 | 105 | 100.0% |
 
@@ -795,6 +795,7 @@
 | td-9 | Cruel Caradhras | — | 10 | ☑ |
 | td-10 | Daelomin Ahunt | — | 9 | ☑ |
 | td-11 | Daelomin at Home | — | 13 | ☑ |
+| td-13 | Dire Wolves | — | 5 | ☑ |
 | td-14 | Dragon’s Blood | — | 13 | ☑ |
 | td-16 | Dragon’s Curse | — | 17 | ☑ |
 | td-18 | Dragon-sickness | — | 9 | ☑ |
@@ -842,6 +843,7 @@
 | td-70 | Smaug Ahunt | — | 17 | ☑ |
 | td-71 | Smaug at Home | — | 14 | ☑ |
 | td-73 | Stormcrow | — | 12 | ☑ |
+| td-75 | Thunder’s Companion | — | 4 | ☑ |
 | td-76 | Times Are Evil | — | 5 | ☑ |
 | td-77 | True Cold-drake | — | 3 | ☑ |
 | td-78 | True Fire-drake | — | 8 | ☑ |
