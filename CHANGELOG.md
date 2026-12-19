@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.281.0 — 2026-12-19
+
+Umami Tracks Screens and Playing Time
+
+### Web Client
+
+- Umami analytics now records a page view per lobby screen, game-start and game-end events with minutes played, and a periodic `/game/playing` page view every five minutes of active play so visit duration reflects time spent in games (#3764)
+
+### Tests
+
+- New unit tests for the browser analytics reporting module (#3764)
+
 ## 0.280.0 — 2026-12-19
 
 Giant Spiders Item Salvage Fix
