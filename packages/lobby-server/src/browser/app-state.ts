@@ -150,6 +150,9 @@ function createDefaultAppState() {
    */
   replaying: false,
 
+  /** Usage statistics: the page last reported, and one waiting to be (see `stats.ts`). */
+  stats: { page: null as string | null, pendingPage: null as string | null },
+
   /** Whether the current game is a pseudo-AI game (human controls both sides). */
   isPseudoAi: false,
   /** Second WebSocket for pseudo-AI: connects as the AI player. */

@@ -30,6 +30,7 @@ import { diceRollCaption, diceRollLogLine, diceRollNotification, isLegacyDiscard
 import { recordRollHistoryLine } from './roll-history.js';
 import { buildToolbarStatusText } from './render-toolbar-status.js';
 import { applyTapPreview } from './tap-preview.js';
+import { trackGameState, trackPage } from './stats.js';
 import { queueAction, hasPending, dropPending, resetUndoAllowance, reconcilePending } from './pending-action.js';
 
 // Forward-declared function references set by the lobby module to avoid
@@ -794,6 +795,7 @@ function renderBoard(msg: StateMessage): void {
 
 /** Connect to the game server via WebSocket. */
 export function connect(name: string): void {
+  trackPage(appState.spectating ? '/watch' : '/game');
   // Cover the game area until the first full state renders. In the
   // second-and-later games of a browser session this also hides the previous
   // game's still-rendered board (nothing clears it while `#game` is hidden).
@@ -892,6 +894,7 @@ export function connect(name: string): void {
         break;
 
       case 'state':
+        if (!appState.spectating && appState.currentGameId) trackGameState(appState.currentGameId, msg.view);
         await renderStateMessage(msg);
         break;
 

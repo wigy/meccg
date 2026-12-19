@@ -25,6 +25,7 @@ import { openAdminPage, updateAdminNavVisibility } from './admin-page.js';
 import { renderLog } from './render-log.js';
 import { showAlert } from './dialog.js';
 import { challengeReceived, challengeWithdrawn, clearChallenges } from './challenge-queue.js';
+import { trackPage, trackScreen } from './stats.js';
 import { loadGameBundle, loadDeckEditorBundle } from './lazy-load.js';
 
 /** All screen IDs in the lobby UI. */
@@ -81,6 +82,7 @@ const NAV_SCREENS: ScreenId[] = ['lobby-screen', 'decks-screen', 'deck-editor-sc
 
 /** Show one screen, hiding all others. */
 export function showScreen(id: ScreenId): void {
+  trackScreen(id);
   for (const screenId of ALL_SCREENS) {
     const el = document.getElementById(screenId);
     if (el) el.classList.toggle('hidden', screenId !== id);
@@ -409,6 +411,7 @@ export function connectLobbyWs(): void {
         showScreen('auth-screen'); // hide all screens
         document.getElementById('auth-screen')!.classList.add('hidden');
         document.getElementById('game')!.classList.remove('hidden');
+        trackPage('/game');
         selectRandomBackground();
         appState.autoReconnect = true;
         renderLog(`Game starting vs ${opponentDisplay} on port ${appState.gamePort}...`);
@@ -440,6 +443,7 @@ export function connectLobbyWs(): void {
         showScreen('auth-screen'); // hide all screens
         document.getElementById('auth-screen')!.classList.add('hidden');
         document.getElementById('game')!.classList.remove('hidden');
+        trackPage('/watch');
         selectRandomBackground();
         appState.autoReconnect = true;
         renderLog(`Watching ${p1} vs. ${p2} on port ${appState.gamePort}...`);
@@ -525,6 +529,7 @@ export async function initLobby(): Promise<void> {
         showScreen('auth-screen');
         document.getElementById('auth-screen')!.classList.add('hidden');
         document.getElementById('game')!.classList.remove('hidden');
+        trackPage('/game');
         selectRandomBackground();
         appState.autoReconnect = true;
         renderLog(`Reconnecting to game on port ${appState.gamePort}...`);
