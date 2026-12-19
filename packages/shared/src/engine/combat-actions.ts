@@ -782,6 +782,18 @@ function removedCombatantAssignments(combat: CombatState, combatantId: CardInsta
  * (CoE 3.I.2), and advance to the next strike (or finalize). Shared by the
  * `discardBodyCheck` (roll matches) and `character-body-check-equals-body`
  * (roll equals body) paths.
+ *
+ * Item salvage only follows a *failed* body check (roll greater than body,
+ * CoE 3.I.2 / CRF 22 Annotation 22) — e.g. an Orc or Troll discarded instead
+ * of eliminated under CoE 3.I.3 — which only engages when the character would
+ * be *both* discarded and eliminated, i.e. when the roll did exceed the body.
+ * A character discarded by a body check that did not fail — Giant Spiders'
+ * "equals his body", or a roll landing on a minion's printed discard number
+ * at or below its body ("Discard on a body check result of 9", Gorbag le-11)
+ * — is simply discarded, and "whenever a character is discarded, all
+ * non-follower cards played with that character are also discarded" (CRF 22),
+ * so `failedCheck` is false there and its items go straight to the discard
+ * pile.
  */
 function discardCharacterAfterBodyCheck(
   stateWithRoll: GameState,
@@ -792,6 +804,7 @@ function discardCharacterAfterBodyCheck(
   defPlayerIndex: number,
   company: Company | undefined,
   effects: GameEffect[],
+  failedCheck: boolean,
 ): ReducerResult {
   const combatWithDiscard = { ...combat, strikeAssignments: removedCombatantAssignments(combat, strike.characterId, 'discarded combatant') };
 
@@ -822,8 +835,10 @@ function discardCharacterAfterBodyCheck(
   // salvage (CoE 3.I.2) even when 3.I.3 (Orc/Troll) redirects the character to
   // the discard pile instead of eliminating it — 3.I.3 only changes the
   // character's own destination, not the item-transfer step.
-  let afterRemoval = removeCharacterFromPlay(stateWithRoll, defPlayerIndex, strike.characterId, { destination, items: 'keep', logPrefix: 'Body check discard' });
+  if (!failedCheck) logDetail(`Body check did not fail — no item salvage; discarded character's items are discarded (CRF 22)`);
+  let afterRemoval = removeCharacterFromPlay(stateWithRoll, defPlayerIndex, strike.characterId, { destination, items: failedCheck ? 'keep' : 'discard', logPrefix: 'Body check discard' });
   if (elimHost) afterRemoval = consumeEliminateInsteadOfDiscardHost(afterRemoval, elimHost);
+  if (!failedCheck) return advanceStrikeOrFinalize(afterRemoval, combatWithDiscard, effects);
   return salvageLeavingCharacterItems(afterRemoval, combatWithDiscard, defPlayerIndex, company, charData, effects);
 }
 
@@ -1320,7 +1335,7 @@ export function handleBodyCheckRoll(state: GameState, action: GameAction, combat
         : outcome === 'protected' ? { ...a, resolved: true, result: 'wounded' as const } : { ...a, resolved: true }));
   }
   if (outcome === 'discarded') {
-    return discardCharacterAfterBodyCheck(stateWithRoll, state, combat, strike, charData, subject.playerIndex, subject.company, effects);
+    return discardCharacterAfterBodyCheck(stateWithRoll, state, combat, strike, charData, subject.playerIndex, subject.company, effects, check.effectiveRoll > check.body);
   }
   // MELE §8.R1: the Ringwraith returns to its player's hand.
   return advanceStrikeOrFinalize(
