@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.280.0 — 2026-12-19
+
+Giant Spiders Item Salvage Fix
+
+### Game Engine
+
+- A character discarded by Giant Spiders (tw-40) on a body check equal to its body no longer offers item salvage; since the check did not fail, the character's items are discarded with him (CRF 22). Item salvage is still offered when the roll exceeds body, e.g. Orc/Troll discard under CoE 3.I.3 (#3763)
+
+### Tests
+
+- Rule 8.31 item-salvage test aligned with the failed-body-check rule: an Orc discarded on his printed discard number discards his items instead of entering item salvage (#3763)
+
+### Documentation
+
+- Card test coverage README refreshed
+
 ## 0.279.0 — 2026-12-19
 
 Dire Wolves and Thunder's Companion Certified

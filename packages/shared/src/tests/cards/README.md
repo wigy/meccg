@@ -984,7 +984,7 @@
 | tw-36 | Foul Fumes | — | 10 | ☑ |
 | tw-37 | Ghosts | — | 6 | ☑ |
 | tw-38 | Ghouls | — | 9 | ☑ |
-| tw-40 | Giant Spiders | — | 8 | ☑ |
+| tw-40 | Giant Spiders | — | 9 | ☑ |
 | tw-041 | — | — | 7 | ☑ |
 | tw-42 | Greed | — | 11 | ☑ |
 | tw-43 | Half-trolls of Far Harad | — | 4 | ☑ |
