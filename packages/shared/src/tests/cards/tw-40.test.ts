@@ -32,7 +32,8 @@
 import { describe, test, expect, beforeEach } from 'vitest';
 import {
   PLAYER_1, PLAYER_2,
-  ARAGORN, LEGOLAS, GANDALF,
+  ARAGORN, LEGOLAS, GANDALF, GIMLI,
+  DAGGER_OF_WESTERNESSE,
   RIVENDELL, LORIEN, MORIA, MINAS_TIRITH,
   buildTestState, resetMint,
   makeDoubleWildernessMHState, makeMHState,
@@ -53,7 +54,7 @@ const DOUBLE_WILDERNESS_KEYING = { method: 'region-type' as const, value: 'wilde
 
 // ─── Helper: set up two-character company facing Giant Spiders ────────────────
 
-function setupSpidersCombat(characters: CardDefinitionId[] = [ARAGORN, LEGOLAS]) {
+function setupSpidersCombat(characters: (CardDefinitionId | { defId: CardDefinitionId; items: CardDefinitionId[] })[] = [ARAGORN, LEGOLAS]) {
   const state = buildTestState({
     activePlayer: PLAYER_1,
     phase: Phase.MovementHazard,
@@ -178,6 +179,35 @@ describe('Giant Spiders (tw-40)', () => {
     expectInPile(s, RESOURCE_PLAYER, 'discardPile', aragornId);
     // Aragorn is NOT in the out-of-play pile
     expect(s.players[RESOURCE_PLAYER].outOfPlayPile.find(c => c.instanceId === aragornId)).toBeUndefined();
+  });
+
+  test('body check equals body — discarded character\'s items are discarded, not salvaged', () => {
+    // Regression (game mxttzxqu-6zs0fj): an equal-to-body check is not a
+    // failed body check, so CoE 3.I.2 item transfer does not apply — per
+    // CRF 22 all non-follower cards of a discarded character are discarded.
+    const afterChain = setupSpidersCombat([{ defId: ARAGORN, items: [DAGGER_OF_WESTERNESSE] }, LEGOLAS, GIMLI]);
+    const aragornId = findCharInstanceId(afterChain, RESOURCE_PLAYER, ARAGORN);
+    const legolasId = findCharInstanceId(afterChain, RESOURCE_PLAYER, LEGOLAS);
+    const gimliId = findCharInstanceId(afterChain, RESOURCE_PLAYER, GIMLI);
+    const daggerId = afterChain.players[RESOURCE_PLAYER].characters[aragornId].items[0].instanceId;
+
+    let s = dispatch(afterChain, { type: 'assign-strike', player: PLAYER_1, characterId: aragornId });
+    s = dispatch(s, { type: 'assign-strike', player: PLAYER_1, characterId: legolasId });
+    s = executeAction(s, PLAYER_1, 'choose-strike-order');
+    s = executeAction(s, PLAYER_1, 'resolve-strike', 2); // Aragorn wounded
+    s = executeAction(s, PLAYER_2, 'body-check-roll', 9); // equals body 9 → discarded
+
+    // No item-salvage step is offered
+    expect(s.combat?.phase).not.toBe('item-salvage');
+    expect(viableActions(s, PLAYER_1, 'salvage-item')).toHaveLength(0);
+
+    s = executeAction(s, PLAYER_1, 'resolve-strike', 12);
+    expect(s.combat).toBeNull();
+
+    expectInPile(s, RESOURCE_PLAYER, 'discardPile', aragornId);
+    expectInPile(s, RESOURCE_PLAYER, 'discardPile', daggerId);
+    expect(s.players[RESOURCE_PLAYER].characters[legolasId].items).toHaveLength(0);
+    expect(s.players[RESOURCE_PLAYER].characters[gimliId].items).toHaveLength(0);
   });
 
   test('body check exceeds body — character is eliminated to out-of-play pile (standard rule)', () => {
