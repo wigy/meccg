@@ -21,6 +21,7 @@ import { apiGet } from './api.js';
 import { appState, cardPool } from './app-state.js';
 import { rejoinGame, renderStateMessage, setLoadingCover, setReplayExit } from './game-connection.js';
 import { renderLog, showNotification, clearGameMessageLog } from './render.js';
+import { trackPage } from './stats.js';
 import { escapeHtml } from './html-utils.js';
 import {
   disabledActions, frameLabel, playFrom, targetFrame, type TransportAction,
@@ -338,6 +339,7 @@ export async function startReplay(
   document.getElementById('auth-screen')?.classList.add('hidden');
   document.getElementById('game')!.classList.remove('hidden');
   setLoadingCover(true, 'Loading replay...');
+  trackPage('/replay');
 
   const r = await apiGet<ReplayIndex>(`/api/replay/${encodeURIComponent(gameId)}`);
   if (!r.ok || r.data.frames.length === 0 || r.data.seats.length === 0) {
