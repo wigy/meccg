@@ -785,11 +785,15 @@ function removedCombatantAssignments(combat: CombatState, combatantId: CardInsta
  *
  * Item salvage only follows a *failed* body check (roll greater than body,
  * CoE 3.I.2 / CRF 22 Annotation 22) — e.g. an Orc or Troll discarded instead
- * of eliminated under CoE 3.I.3. A character discarded by a body check that
- * did not fail (Giant Spiders' "equals his body") is simply discarded, and
- * "whenever a character is discarded, all non-follower cards played with
- * that character are also discarded" (CRF 22), so `failedCheck` is false
- * there and its items go straight to the discard pile.
+ * of eliminated under CoE 3.I.3 — which only engages when the character would
+ * be *both* discarded and eliminated, i.e. when the roll did exceed the body.
+ * A character discarded by a body check that did not fail — Giant Spiders'
+ * "equals his body", or a roll landing on a minion's printed discard number
+ * at or below its body ("Discard on a body check result of 9", Gorbag le-11)
+ * — is simply discarded, and "whenever a character is discarded, all
+ * non-follower cards played with that character are also discarded" (CRF 22),
+ * so `failedCheck` is false there and its items go straight to the discard
+ * pile.
  */
 function discardCharacterAfterBodyCheck(
   stateWithRoll: GameState,

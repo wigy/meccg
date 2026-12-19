@@ -76,14 +76,23 @@ describe('Rule 8.31 — Orc/Troll Body Check Discard', () => {
     expect(after.players[RESOURCE_PLAYER].outOfPlayPile.some(c => c.instanceId === gorbagId)).toBe(false);
   });
 
-  test('item-salvage phase entered when an Orc discarded (not eliminated) by body check has a tapped, unwounded companion', () => {
-    // Bug report: Gorbag (le-11, orc, discardBodyCheck=[9]) carrying an item
-    // is discarded (rule 3.I.3 — Orc/Troll discard-instead-of-eliminate) but
-    // the item-salvage sub-phase (rule 3.I.2) was never entered, even though
-    // his companion is merely tapped, not wounded. discardCharacterAfterBodyCheck
-    // (the Orc/Troll discard path) skipped the item-salvage step entirely,
-    // discarding the item outright — unlike eliminateCombatantFromStrike,
-    // which already implements it correctly for the roll > body case.
+  test('no item-salvage when an Orc is discarded on his printed discard number — that body check did not fail', () => {
+    // Gorbag (le-11, orc, body 9, discardBodyCheck=[9]) carrying an item is
+    // discarded on a body check result of 9. A result of 9 does not exceed
+    // his body, so the body check did not *fail* (rule 3.I.1: "If the
+    // modified roll is higher than the entity's body, the entity fails the
+    // body check") — he is discarded by his own card text, not eliminated.
+    // The item-transfer step of rule 3.I.2 (CRF 22 Annotation 22, "When a
+    // character fails a body check, his items may be immediately reassigned")
+    // therefore does not apply; what applies is CRF 22's general discard rule:
+    // "Whenever a character is discarded, all non-follower cards played with
+    // that character are also discarded". So the Black Mace is discarded with
+    // Gorbag even though his merely tapped (unwounded) companion Lagduf would
+    // be an eligible salvage recipient had the check failed.
+    //
+    // Rule 3.I.3 (discard instead of eliminate) only engages when a character
+    // would be *both* discarded and eliminated — i.e. when the check did fail
+    // — and only then does the salvage step follow the discard.
     const state = buildTestState({
       phase: Phase.MovementHazard,
       activePlayer: PLAYER_1,
@@ -114,6 +123,7 @@ describe('Rule 8.31 — Orc/Troll Body Check Discard', () => {
 
     const gorbagId = findCharInstanceId(state, RESOURCE_PLAYER, GORBAG);
     const lagdufId = findCharInstanceId(state, RESOURCE_PLAYER, LAGDUF);
+    const maceId = state.players[RESOURCE_PLAYER].characters[gorbagId].items[0].instanceId;
     const companyId = companyIdAt(state, RESOURCE_PLAYER);
     let woundedState = setCharStatus(state, RESOURCE_PLAYER, GORBAG, CardStatus.Inverted);
     woundedState = setCharStatus(woundedState, RESOURCE_PLAYER, LAGDUF, CardStatus.Tapped);
@@ -128,10 +138,11 @@ describe('Rule 8.31 — Orc/Troll Body Check Discard', () => {
     const after = dispatch(readyState, bodyCheckAction.action);
 
     expect(after.players[RESOURCE_PLAYER].discardPile.some(c => c.instanceId === gorbagId)).toBe(true);
-    expect(after.combat).toBeDefined();
-    expect(after.combat!.phase).toBe('item-salvage');
-    expect(after.combat!.salvageItems).toHaveLength(1);
-    expect(after.combat!.salvageRecipients).toContain(lagdufId);
+    // No salvage step is offered: the item goes to the discard pile with its
+    // bearer and the unwounded companion receives nothing.
+    expect(after.combat?.phase).not.toBe('item-salvage');
+    expect(after.players[RESOURCE_PLAYER].discardPile.some(c => c.instanceId === maceId)).toBe(true);
+    expect(after.players[RESOURCE_PLAYER].characters[lagdufId].items).toHaveLength(0);
   });
 
   test('Orc eliminated when body check roll exceeds body', () => {
