@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.284.0 — 2026-12-20
+
+Rumours of Rings Cache Unlocks Unique Rings
+
+### Game Engine
+
+- Rumours of Rings: a unique ring (e.g. a Dwarven Ring) kept off to the side with Rumours of Rings can now be played after a gold-ring test; the uniqueness check no longer counts the cached ring itself, while any other copy in play still blocks it (#3770)
+
+### AI
+
+- Modular AI (H2): strike assignment now accounts for a character's own untapped item or ally that can cancel the strike (e.g. Elven Cloak against a Wilderness-keyed attack), modelling the cancel as leaving the character untouched and forfeiting the kill MP (#3769)
+
+### Tests
+
+- Extended Rumours of Rings card test for playing a cached unique ring; new H2 combat test fixture for Elven Cloak cancelling a Giant strike (#3769, #3770)
+
 ## 0.283.0 — 2026-12-20
 
 Palantír of Minas Tirith Reveals Both Decks
