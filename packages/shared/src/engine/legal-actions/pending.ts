@@ -3016,10 +3016,20 @@ export function eventMaintenanceActions(
  * Matters for "Unique." rings such as The One Ring (tw-347 / le-326) and the
  * Dwarven Rings of the tribes: both players may hold a copy, but only one may
  * ever be in play.
+ *
+ * `selfInPlay` is true when the candidate ring is itself registered in
+ * `cardsInPlay` — a ring kept "off to the side" with Rumours of Rings (ba-31).
+ * Such a card counts for uniqueness (CoE glossary "off to the side"), but
+ * playing it merely moves that very copy onto the bearer, so it must not
+ * block itself.
  */
-function isUniqueRingAlreadyInPlay(state: GameState, def: { readonly name?: string; readonly unique?: boolean }): boolean {
+function isUniqueRingAlreadyInPlay(
+  state: GameState,
+  def: { readonly name?: string; readonly unique?: boolean },
+  selfInPlay: boolean,
+): boolean {
   if (def.unique !== true || def.name === undefined) return false;
-  if (countCopiesInPlay(state, def.name) === 0) return false;
+  if (countCopiesInPlay(state, def.name) - (selfInPlay ? 1 : 0) <= 0) return false;
   logDetail(`ring-play-offer: ${def.name} is unique and already in play — not offered`);
   return true;
 }
@@ -3034,13 +3044,15 @@ function isUniqueRingAlreadyInPlay(state: GameState, def: { readonly name?: stri
  * is already in play — the same rule the site item-play path enforces, applied
  * to the ring-test route. A character-scoped duplication limit ("Cannot be
  * duplicated on a given character") is checked against the copies already
- * borne by `targetChar`.
+ * borne by `targetChar`. `selfInPlay` marks a candidate already registered in
+ * `cardsInPlay` (a set-aside cached ring), which must not count against itself.
  */
 function eligibleSpecialRing(
   state: GameState,
   def: CardDefinition,
   categories: readonly string[],
   targetChar: CharacterInPlay | undefined,
+  selfInPlay = false,
 ): RingCategory | null {
   if (!('subtype' in def) || (def as { subtype?: string }).subtype !== 'special') return null;
   const keywords: readonly string[] = ('keywords' in def && Array.isArray((def as { keywords?: unknown }).keywords))
@@ -3049,7 +3061,7 @@ function eligibleSpecialRing(
   if (!keywords.includes('ring')) return null;
   const category = categories.find(cat => keywords.includes(cat)) as RingCategory | undefined;
   if (!category) return null;
-  if (isUniqueRingAlreadyInPlay(state, def)) return null;
+  if (isUniqueRingAlreadyInPlay(state, def, selfInPlay)) return null;
   const charDupLimit = findDuplicationLimitEffect(def, 'character');
   if (charDupLimit) {
     const copiesOnChar = copiesOnCharacter(state, targetChar, def, 'items');
@@ -3130,7 +3142,7 @@ export function ringPlayOfferActions(
     if (!def) continue;
     const hostDef = defById(state, player.cardsInPlay.find(c => c.instanceId === card.setAsideHost)?.definitionId as CardDefinitionId);
     if (!hasCardEffect(hostDef, 'ring-cache-play-source')) continue;
-    const category = eligibleSpecialRing(state, def, eligibleCategories, targetChar);
+    const category = eligibleSpecialRing(state, def, eligibleCategories, targetChar, true);
     if (!category) continue;
     logDetail(`ring-play-offer: offering ${def.name} (${card.instanceId as string}) from set-aside cache — category ${category}`);
     actions.push(viableAction({
