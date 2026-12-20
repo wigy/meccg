@@ -990,7 +990,7 @@
 | tw-43 | Half-trolls of Far Harad | — | 4 | ☑ |
 | tw-44 | Hoarmûrath of Dír | — | 12 | ☑ |
 | tw-45 | Huorn | — | 10 | ☑ |
-| tw-46 | Indûr Dawndeath | — | 15 | ☑ |
+| tw-46 | Indûr Dawndeath | — | 16 | ☑ |
 | tw-47 | Khamûl the Easterling | — | 11 | ☑ |
 | tw-48 | Leucaruth | — | 6 | ☑ |
 | tw-49 | Long Winter | — | 8 | ☑ |

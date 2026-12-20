@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.282.0 — 2026-12-20
+
+Combat Cards Become Clickable
+
+### Game Engine
+
+- Indûr Dawndeath: the hazard player now chooses which item is discarded by the on-tap forced discard, per CRF 22; the Leaf Brooch substitute offer still goes to the item's owner (#3767)
+
+### Web Client
+
+- Many Foes He Fought (and other halve-strikes / multi-strike-option cards) can now be clicked in hand during the pre-assignment window instead of rendering as unplayable (#3765)
+- Great-shield of Rohan is now highlighted and clickable to dodge a strike in the combat view (#3766)
+
+### Tests
+
+- New browser tests for the combat dodge-strike action and Many Foes He Fought hand click; updated Indûr Dawndeath card test (#3765, #3766, #3767)
+
 ## 0.281.0 — 2026-12-19
 
 Umami Tracks Screens and Playing Time
