@@ -281,7 +281,8 @@ const BUCKET_WIDTH = 0.25;
 
 /** The roster's condition as a comparable key. */
 function signatureOf(roster: readonly RosterEntry[]): string {
-  return roster.map(e => `${e.target.instanceId as string}:${e.target.status}:${e.struck}`).join('|');
+  return roster.map(e => `${e.target.instanceId as string}:${e.target.status}:${e.struck}`
+    + (e.target.selfCancel ? ':c' : '')).join('|');
 }
 
 /**
@@ -557,9 +558,47 @@ export function resolveAttacks(
     untappedBefore: number,
     allDefeated: boolean,
     excessStrikes = 0,
-  ): boolean => {
+  ): boolean => cancelBeatsFacing(entry, gainOf(CANCEL_OUTCOME, canceller.target, { untappedBefore }),
+    profile, untappedBefore, allDefeated, excessStrikes);
+
+  /**
+   * What a self-cancel costs: the struck character is untouched and the strike
+   * is spent. The item or ally that pays it taps, which the pricers do not
+   * read — a tapped cloak is back up next turn and carries no prowess.
+   */
+  const SELF_CANCEL_OUTCOME: StrikeOutcome = { p: 1, character: 'untapped', strike: 'tie' };
+
+  /**
+   * Whether the struck character would tap an item or ally of his own to
+   * cancel this strike (Elven Cloak tw-225) — the same comparison
+   * {@link wouldCancel} makes, with the character left untouched as the price.
+   */
+  const wouldSelfCancel = (
+    entry: RosterEntry,
+    profile: AttackProfile,
+    untappedBefore: number,
+    allDefeated: boolean,
+    excessStrikes = 0,
+  ): boolean => !!entry.target.selfCancel && cancelBeatsFacing(entry,
+    gainOf(SELF_CANCEL_OUTCOME, entry.target, { untappedBefore }),
+    profile, untappedBefore, allDefeated, excessStrikes);
+
+  /** The roster after `entry` spent its own cancel: struck this attack, cancel gone. */
+  const spendSelfCancel = (entries: readonly RosterEntry[], entry: RosterEntry): RosterEntry[] =>
+    entries.map(e => e.target.instanceId === entry.target.instanceId
+      ? { target: { ...e.target, selfCancel: null }, struck: e.struck + 1 }
+      : e);
+
+  /** Whether a cancel worth `cancelGain` to the attacker hands him less than facing the strike. */
+  function cancelBeatsFacing(
+    entry: RosterEntry,
+    cancelGain: number,
+    profile: AttackProfile,
+    untappedBefore: number,
+    allDefeated: boolean,
+    excessStrikes: number,
+  ): boolean {
     const context = { untappedBefore };
-    const cancelGain = gainOf(CANCEL_OUTCOME, canceller.target, context);
     let faceGain = 0;
     let pDefeated = 0;
     for (const outcome of outcomesAgainst(entry, profile, excessStrikes, untappedBefore)) {
@@ -568,7 +607,7 @@ export function resolveAttacks(
     }
     const killGain = allDefeated ? pDefeated * ledgerSign * (profile.killTsd ?? 0) : 0;
     return cancelGain < faceGain + killGain;
-  };
+  }
 
   /** The roster after the canceller has paid its tap; nobody else moves. */
   const tapCanceller = (entries: readonly RosterEntry[], canceller: RosterEntry): RosterEntry[] =>
@@ -596,6 +635,10 @@ export function resolveAttacks(
   ): number => {
     const untappedBefore = untappedIn(entries);
     const excess = excessFor(candidatesOf(entries).length, strikesLeft);
+    if (wouldSelfCancel(entry, profile, untappedBefore, false, excess)) {
+      return gainOf(SELF_CANCEL_OUTCOME, entry.target, { untappedBefore })
+        + continuation(spendSelfCancel(entries, entry));
+    }
     const canceller = cancellerFor(entries, entry, profile);
     if (canceller && wouldCancel(entry, canceller, profile, untappedBefore, false, excess)) {
       return gainOf(CANCEL_OUTCOME, canceller.target, { untappedBefore })
@@ -759,6 +802,22 @@ export function resolveAttacks(
         // the attack can no longer be wholly defeated, because a cancelled
         // strike is never `'defeated'` (`combat-finalize.ts`), so its kill MP
         // is off the table for good.
+        // Cheapest of all, the struck character's own item or ally may tap to
+        // cancel it (Elven Cloak tw-225): nobody is tapped or wounded, and the
+        // kill MP is forfeited exactly as for a company-mate's cancel.
+        if (wouldSelfCancel(entry, profile, untappedBefore, state.allDefeated, excess)) {
+          const note = `${entry.target.selfCancel ?? 'an item'} cancels the strike on ${entry.target.name}`;
+          next.push({
+            roster: spendSelfCancel(state.roster, entry),
+            p: state.p,
+            dtsd: state.dtsd + price(SELF_CANCEL_OUTCOME, entry.target, { untappedBefore }),
+            allDefeated: false,
+            label: state.label === '' ? note : `${state.label}; ${note}`,
+            ...pin,
+          });
+          continue;
+        }
+
         const canceller = cancellerFor(state.roster, entry, profile);
         if (canceller && wouldCancel(entry, canceller, profile, untappedBefore, state.allDefeated, excess)) {
           const note = `${canceller.target.name} taps to cancel the strike on ${entry.target.name}`;
