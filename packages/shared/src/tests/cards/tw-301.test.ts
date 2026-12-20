@@ -24,7 +24,7 @@
  * | 5 | Tap: duplicate Annúminas' ability (sage-only fetch)| grant-action osgiliath-duplicate-annuminas, when Annúminas in play → enqueue-pending-fetch filter keywords sage-only |
  * | 6 | Tap: duplicate Elostirion's ability (remove corr.) | grant-action osgiliath-duplicate-elostirion, when Elostirion in play + bearer sage → own-hazard-corruption-cards + discard-target-corruption-card |
  * | 7 | Tap: duplicate Orthanc's ability (discard fetch)   | grant-action osgiliath-duplicate-orthanc, when Orthanc in play + playDeckSize >= 5 → enqueue-pending-fetch from discard-pile to deck |
- * | 8 | Tap: duplicate Minas Tirith's ability (shuffle top)| grant-action osgiliath-duplicate-minas-tirith, when Minas Tirith in play → shuffle-deck-top own + opponent |
+ * | 8 | Tap: duplicate Minas Tirith's ability (look at top 5)| grant-action osgiliath-duplicate-minas-tirith, when Minas Tirith in play → shuffle-deck-top own + opponent, each a peek-deck-view look then shuffle-back |
  * | - | Bearer makes a corruption check (every mode)       | enqueue-corruption-check / postCorruptionCheck in every mode's apply      |
  *
  * All five "duplicate" abilities (4-8) are modeled as sibling `grant-action`s
@@ -58,7 +58,7 @@ import {
   findCharInstanceId, attachHazardToChar,
   ARAGORN, LEGOLAS, SARUMAN, RIVENDELL, MORIA, MINAS_TIRITH, LORIEN,
 } from '../test-helpers.js';
-import type { ActivateGrantedAction, GameState, StoreItemAction, CardInPlay, CardInstanceId } from '../../index.js';
+import type { ActivateGrantedAction, FinishPeekDeckAction, GameState, StoreItemAction, CardInPlay, CardInstanceId } from '../../index.js';
 import { computeLegalActions } from '../../index.js';
 
 const OSGILIATH = 'tw-301' as CardDefinitionId;
@@ -455,26 +455,52 @@ describe('Palantír of Osgiliath (tw-301)', () => {
     expect(grantActions(withIt, 'osgiliath-duplicate-minas-tirith').length).toBe(1);
   });
 
-  test('activating duplicate-Minas-Tirith shuffles the top 5 of both play decks (same cards, unchanged length) and enqueues a corruption check', () => {
+  // The borrowed Minas Tirith ability is a *look*, not a blind shuffle: each
+  // deck's top 5 is put in front of the player (a `peek-deck-view` resolution
+  // / `finish-peek-deck` action), own deck first, then the opponent's, and
+  // only then the bearer's corruption check. See tw-299 and bug report
+  // 1957bda441e7ec82 (game mxv63igo-quaz51, seq 1117).
+  test('activating duplicate-Minas-Tirith lets the player look at own then opponent top 5, shuffles both back on top, and enqueues a corruption check', () => {
     const deckCards = [ARAGORN, LEGOLAS, MORIA, RIVENDELL, MINAS_TIRITH, ARAGORN, LEGOLAS] as CardDefinitionId[];
     const state = buildOrgState({ bearerItems: [OSGILIATH, PAL_MINAS_TIRITH], playDeck: deckCards });
     const ownDeckBefore = state.players[RESOURCE_PLAYER].playDeck;
     const oppDeckBefore = state.players[HAZARD_PLAYER].playDeck;
 
     const action = grantActions(state, 'osgiliath-duplicate-minas-tirith')[0];
-    const after = dispatch(state, action);
+    const afterTap = dispatch(state, action);
+
+    // Step 1: looking at own deck's top 5, ahead of the corruption check.
+    const ownTop5 = ownDeckBefore.slice(0, 5).map(c => c.instanceId);
+    const ownLook = viableActions(afterTap, PLAYER_1, 'finish-peek-deck');
+    expect(ownLook).toHaveLength(1);
+    const ownLookAction = ownLook[0].action as FinishPeekDeckAction;
+    expect(ownLookAction.deckOwner).toBe('self');
+    expect(ownLookAction.cardInstanceIds).toEqual(ownTop5);
+    expect(viableActions(afterTap, PLAYER_1, 'corruption-check')).toHaveLength(0);
+
+    // Step 2: looking at the opponent deck's top 5.
+    const afterOwn = dispatch(afterTap, ownLookAction);
+    const oppTop5 = oppDeckBefore.slice(0, 5).map(c => c.instanceId);
+    const oppLook = viableActions(afterOwn, PLAYER_1, 'finish-peek-deck');
+    expect(oppLook).toHaveLength(1);
+    const oppLookAction = oppLook[0].action as FinishPeekDeckAction;
+    expect(oppLookAction.deckOwner).toBe('opponent');
+    expect(oppLookAction.cardInstanceIds).toEqual(oppTop5);
+
+    // Step 3: both top-5 sets are back on top (same cards, unchanged length,
+    // untouched remainder) and the corruption check is the only thing left.
+    const after = dispatch(afterOwn, oppLookAction);
+    expect(viableActions(after, PLAYER_1, 'finish-peek-deck')).toHaveLength(0);
 
     const ownDeckAfter = after.players[RESOURCE_PLAYER].playDeck;
     expect(ownDeckAfter).toHaveLength(ownDeckBefore.length);
-    expect(ownDeckAfter.slice(0, 5).map(c => c.definitionId).sort())
-      .toEqual(ownDeckBefore.slice(0, 5).map(c => c.definitionId).sort());
-    expect(ownDeckAfter.slice(5).map(c => c.definitionId))
-      .toEqual(ownDeckBefore.slice(5).map(c => c.definitionId));
+    expect(ownDeckAfter.slice(0, 5).map(c => c.instanceId).sort()).toEqual([...ownTop5].sort());
+    expect(ownDeckAfter.slice(5).map(c => c.instanceId)).toEqual(ownDeckBefore.slice(5).map(c => c.instanceId));
 
     const oppDeckAfter = after.players[HAZARD_PLAYER].playDeck;
     expect(oppDeckAfter).toHaveLength(oppDeckBefore.length);
-    expect(oppDeckAfter.slice(0, 5).map(c => c.definitionId).sort())
-      .toEqual(oppDeckBefore.slice(0, 5).map(c => c.definitionId).sort());
+    expect(oppDeckAfter.slice(0, 5).map(c => c.instanceId).sort()).toEqual([...oppTop5].sort());
+    expect(oppDeckAfter.slice(5).map(c => c.instanceId)).toEqual(oppDeckBefore.slice(5).map(c => c.instanceId));
 
     const pending = after.pendingResolutions.filter(r => r.actor === PLAYER_1);
     expect(pending.length).toBe(1);
