@@ -9,13 +9,19 @@
  * non-viable play-character reason, so the player could not bring him in
  * to play Paths of the Dead. Clicking the hand card now opens a menu naming
  * the character being replaced.
+ *
+ * Bug 02c29db58cf2aa76: with Folco Boffin (dm-180) at Rivendell and Sam
+ * Gamgee (tw-180) in hand, the engine offered both a normal `play-character`
+ * and a `discard-to-recruit`, but the renderer's play-character branch took
+ * precedence and the recruit was unreachable. The hand card now opens a menu
+ * offering both choices.
  */
 
 import './test-dom-bootstrap.js'; // must precede the render-hand import (load-time window access)
 import { describe, test, expect } from 'vitest';
 import { loadCardPool } from '@meccg/shared';
 import type { CardDefinitionId, CardInstanceId, GameAction, PlayerId } from '@meccg/shared';
-import { characterReplaceMenuItems } from './render-hand.js';
+import { characterReplaceMenuItems, playOrReplaceCharacterMenuItems } from './render-hand.js';
 import { setCachedInstanceLookup } from './render-text-format.js';
 
 const pool = loadCardPool();
@@ -45,5 +51,39 @@ describe('a hand character that can replace an in-play manifestation', () => {
     expect(items[0].label).toBe('Replace Strider (removed from the game)');
     items[0].onClick?.();
     expect(dispatched).toEqual([swapAction]);
+  });
+});
+
+describe('a hand character that can be played normally or replace an in-play character', () => {
+  const FOLCO = 'p1-152' as CardInstanceId;
+  const SAM = 'p1-153' as CardInstanceId;
+  const recruitAction: GameAction = {
+    type: 'discard-to-recruit',
+    player: PLAYER,
+    characterId: FOLCO,
+    cardInstanceId: SAM,
+  } as GameAction;
+
+  test('Sam Gamgee in hand offers both normal play and replacing Folco Boffin', () => {
+    setCachedInstanceLookup((id: CardInstanceId): CardDefinitionId | undefined =>
+      id === FOLCO ? ('dm-180' as CardDefinitionId)
+        : id === SAM ? ('tw-180' as CardDefinitionId)
+          : undefined);
+    const dispatched: GameAction[] = [];
+    let playedNormally = 0;
+
+    const items = playOrReplaceCharacterMenuItems(
+      'Sam Gamgee', () => { playedNormally++; }, [recruitAction], a => dispatched.push(a), pool,
+    );
+
+    expect(items.map(i => i.label)).toEqual([
+      'Play Sam Gamgee to a company',
+      'Replace Folco Boffin (discarded)',
+    ]);
+    items[0].onClick?.();
+    expect(playedNormally).toBe(1);
+    expect(dispatched).toEqual([]);
+    items[1].onClick?.();
+    expect(dispatched).toEqual([recruitAction]);
   });
 });
