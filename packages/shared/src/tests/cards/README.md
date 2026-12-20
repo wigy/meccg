@@ -1239,7 +1239,7 @@
 | tw-296 | Palantír of Amon Sûl | — | 17 | ☑ |
 | tw-297 | Palantír of Annúminas | — | 6 | ☑ |
 | tw-298 | Palantír of Elostirion | — | 12 | ☑ |
-| tw-299 | Palantír of Minas Tirith | — | 11 | ☑ |
+| tw-299 | Palantír of Minas Tirith | — | 12 | ☑ |
 | tw-300 | Palantír of Orthanc | — | 10 | ☑ |
 | tw-301 | Palantír of Osgiliath | — | 19 | ☑ |
 | tw-302 | Paths of the Dead | — | 6 | ☑ |

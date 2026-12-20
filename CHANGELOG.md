@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.283.0 — 2026-12-20
+
+Palantír of Minas Tirith Reveals Both Decks
+
+### Game Engine
+
+- Palantír of Minas Tirith: the player now looks at the top five cards of both play decks (own first, then the opponent's) before they are shuffled back on top, reusing the Mirror of Galadriel peek view, instead of the decks being shuffled unseen (#3768)
+
+### Documentation
+
+- Card effects DSL docs updated for the new look-then-shuffle behaviour of `shuffle-deck-top` (#3768)
+
+### Tests
+
+- Extended Palantír of Minas Tirith card test and updated the Palantír of Osgiliath duplicate-Minas-Tirith test for the new flow (#3768)
+
 ## 0.282.0 — 2026-12-20
 
 Combat Cards Become Clickable
