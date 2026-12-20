@@ -2049,11 +2049,13 @@ function applyForceCheckAllInPlay(state: GameState, entry: ChainEntry): GameStat
  * The card-player already chose *which* character when the permanent-event was
  * tapped (the target rides on the chain entry payload, and the emitter only
  * offered characters matching the effect's `targetFilter` that bear a
- * `itemFilter`-eligible item). The *item* is the target's own choice, so this
- * enqueues the shared `discard-one-company-item` pending resolution — narrowed
- * to that one character and carrying the item filter — for the target's
- * controller. Routing through that resolution also inherits the Leaf Brooch
- * (dm-171) `discard-substitute` interposition for free.
+ * `itemFilter`-eligible item). Per CRF 22 the hazard player also chooses
+ * *which item* ("the hazard player chooses which character and which item
+ * they bear"), so this enqueues the shared `discard-one-company-item` pending
+ * resolution — narrowed to that one character and carrying the item filter —
+ * for the card-player (the chain entry's declarer). Routing through that
+ * resolution also inherits the Leaf Brooch (dm-171) `discard-substitute`
+ * interposition, which is still offered to the item's owner.
  *
  * No-op if the card carries no such effect, no target rode along, the target is
  * gone (eliminated before the chain resolved), or nothing eligible remains on it.
@@ -2090,10 +2092,10 @@ function applyForceDiscardTargetItem(state: GameState, entry: ChainEntry): GameS
     return state;
   }
 
-  logDetail(`${cardLabel}: force-discard-target-item — ${charLabel} must discard one of ${eligible.length} eligible item(s), owner's choice`);
+  logDetail(`${cardLabel}: force-discard-target-item — ${charLabel} must discard one of ${eligible.length} eligible item(s), hazard player ${entry.declaredBy as string} chooses (CRF 22)`);
   return enqueueResolution(state, {
     source: card.instanceId,
-    actor: owner.id,
+    actor: entry.declaredBy,
     scope: companySubphaseScope(state.phaseState.phase, company.id),
     kind: {
       type: 'discard-one-company-item',
