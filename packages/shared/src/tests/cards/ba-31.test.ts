@@ -58,6 +58,7 @@ import type {
 const RUMOURS_OF_RINGS = 'ba-31' as CardDefinitionId;
 const LESSER_RING = 'tw-266' as CardDefinitionId; // hero-resource-item, subtype special, keywords [ring, lesser-ring]
 const THE_ONE_RING = 'tw-347' as CardDefinitionId; // excluded by name from the fetch filter
+const DWARVEN_RING_OF_DURINS_TRIBE = 'tw-216' as CardDefinitionId; // unique, keywords [ring, dwarven-ring]
 
 const RUMOURS_INSTANCE = 'rumours-inst' as CardInstanceId;
 
@@ -303,6 +304,59 @@ describe('Rumours of Rings (ba-31)', () => {
     expect(host.setAside).toBeUndefined();
 
     assertEveryInstanceReachable(after);
+  });
+
+  /**
+   * Set up a Precious Gold Ring test on Aragorn with a unique Dwarven Ring of
+   * Durin's Tribe cached with Rumours of Rings, roll 12 (Dwarven ring
+   * eligible), and return the post-roll state plus the cached ring's id.
+   */
+  function cachedDwarvenRingOffer(opponentBearsCopy: boolean) {
+    const cachedRingId = 'cached-dwarven-ring' as CardInstanceId;
+    const cardsInPlay: CardInPlay[] = [
+      rumoursCardInPlay([cachedRingId]),
+      { instanceId: cachedRingId, definitionId: DWARVEN_RING_OF_DURINS_TRIBE, status: CardStatus.Untapped, setAsideHost: RUMOURS_INSTANCE, setAsideNoMp: true },
+    ];
+    let state = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.Organization,
+      players: [
+        { id: PLAYER_1, companies: [{ site: RIVENDELL, characters: [ARAGORN] }], hand: [], siteDeck: [MORIA], cardsInPlay },
+        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand: [], siteDeck: [MORIA] },
+      ],
+    });
+    if (opponentBearsCopy) state = attachItemToChar(state, 1, LEGOLAS, DWARVEN_RING_OF_DURINS_TRIBE);
+
+    const aragornId = findCharInstanceId(state, RESOURCE_PLAYER, ARAGORN);
+    state = attachItemToChar(state, RESOURCE_PLAYER, ARAGORN, PRECIOUS_GOLD_RING);
+    const goldRingId = state.players[RESOURCE_PLAYER].characters[aragornId].items[0].instanceId;
+
+    const withPending = enqueueGoldRingTest(state, PLAYER_1, goldRingId, aragornId);
+    const afterRoll = dispatch(
+      { ...withPending, cheatRollTotal: 12 },
+      viableActions(withPending, PLAYER_1, 'gold-ring-test-roll')[0].action,
+    );
+    return { afterRoll, cachedRingId, aragornId };
+  }
+
+  test('a cached unique Dwarven Ring is not blocked by its own set-aside copy (game mxvrql2h-3my6dl)', () => {
+    const { afterRoll, cachedRingId, aragornId } = cachedDwarvenRingOffer(false);
+
+    const plays = viableActions(afterRoll, PLAYER_1, 'play-ring-after-test')
+      .filter(a => (a.action as PlayRingAfterTestAction).ringInstanceId === cachedRingId);
+    expect(plays).toHaveLength(1);
+
+    const after = dispatch(afterRoll, plays[0].action);
+    expect(after.players[RESOURCE_PLAYER].characters[aragornId].items.some(i => i.instanceId === cachedRingId)).toBe(true);
+    assertEveryInstanceReachable(after);
+  });
+
+  test('a cached unique Dwarven Ring is still refused while another copy is in play', () => {
+    const { afterRoll, cachedRingId } = cachedDwarvenRingOffer(true);
+
+    const plays = viableActions(afterRoll, PLAYER_1, 'play-ring-after-test')
+      .filter(a => (a.action as PlayRingAfterTestAction).ringInstanceId === cachedRingId);
+    expect(plays).toHaveLength(0);
   });
 
   // ── Rule 7: may start the game with this card in lieu of a minor item ──
