@@ -73,7 +73,7 @@ import { resolveItemClick, isSelfDiscardGrantedAction, type BlockedMoveToInfluen
 import { switchToAllCompanies } from './company-view.js';
 import { showConfirm } from './dialog.js';
 import type { SelectionSlot } from './render-selection-state.js';
-import { findSetAsideItemPlayActions } from './set-aside-item-play.js';
+import { findSetAsideItemPlayActions, findSetAsideRingPlayActions } from './set-aside-item-play.js';
 
 /**
  * All viable influence-attempt actions for a given (faction, character) pair.
@@ -1680,7 +1680,16 @@ export function renderInPlayCardImage(
     // A single bearer plays directly; several enter the ordinary two-step
     // resource-play character targeting.
     const setAsideItemActs = findSetAsideItemPlayActions(viableActions(view.legalActions), card.instanceId);
-    if (setAsideItemActs.length > 0) {
+    // Special rings cached with Rumours of Rings (ba-31): after a gold-ring
+    // test the engine offers `play-ring-after-test` with `source: 'set-aside'`,
+    // but the ring sits in cardsInPlay, not in hand, so the hand renderer's
+    // ring-offer click never saw it and the ring could not be played (bug
+    // report c944214e6f438d4e). The bearer is fixed by the resolution, so a
+    // click plays it directly.
+    const setAsideRingActs = findSetAsideRingPlayActions(viableActions(view.legalActions), card.instanceId);
+    if (setAsideRingActs.length > 0) {
+      onClick('company-card--movable', () => onAction(setAsideRingActs[0]));
+    } else if (setAsideItemActs.length > 0) {
       const isSelected = resourcePlaySlot.get() === card.instanceId;
       if (isSelected) img.classList.add('company-card--influence-source');
       onClick('company-card--movable', () => {
