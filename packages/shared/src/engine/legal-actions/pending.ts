@@ -2611,8 +2611,9 @@ export function selectCardBearerActions(
 /**
  * Legal actions while a `discard-one-company-item` resolution is pending.
  *
- * The defending player must choose one item from any character in their
- * company to discard. One `discard-item-from-company` action is emitted
+ * The resolution's actor — normally the defending player, but the hazard
+ * player for Indûr Dawndeath tw-46 (CRF 22) — chooses one item from any
+ * character in the company to discard. One `discard-item-from-company` action is emitted
  * per available item.
  *
  * Two optional narrowings on the resolution kind restrict the candidate set

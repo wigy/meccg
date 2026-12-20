@@ -799,8 +799,8 @@ export interface PendingResolution {
         /**
          * Narrows the candidates to the items borne by this one character
          * (Indûr Dawndeath tw-46: "makes any wounded character discard an item
-         * of his choice" — the card-player picked the character, its controller
-         * picks the item). Absent = any item in the company (Brigands).
+         * of his choice" — per CRF 22 the hazard player picks both the character
+         * and the item). Absent = any item in the company (Brigands).
          */
         readonly characterId?: CardInstanceId;
         /**

@@ -33,7 +33,7 @@
  * | 4 | Permanent-event play mode (dual creature/PE)     | IMPLEMENTED | creature-alt-event (mode permanent-event)        |
  * | 5 | Tapped by opponent in their M/H (vs haz limit)   | IMPLEMENTED | tap-alt-permanent-event (counts vs haz limit)    |
  * | 6 | On tap → a wounded character is picked as victim | IMPLEMENTED | force-discard-target-item `targetFilter`         |
- * | 7 | The victim's controller chooses which item       | IMPLEMENTED | discard-one-company-item narrowed by characterId |
+ * | 7 | The hazard player chooses which item (CRF 22)    | IMPLEMENTED | discard-one-company-item narrowed by characterId |
  * | 8 | "but not a ring"                                 | IMPLEMENTED | force-discard-target-item `itemFilter`           |
  * | 9 | dm-36 "any Nazgûl permanent-event" auto-attack   | IMPLEMENTED | permanent-event-auto-attack (tw-2/tw-83 prec.)   |
  *
@@ -49,8 +49,9 @@
  * (tw-107/tw-2/tw-83 precedent). The on-tap conversion resolves the new
  * `force-discard-target-item` effect through the ordinary short-event chain
  * path: the card-player names a *wounded* character bearing a discardable item
- * (`targetFilter: { "target.status": "inverted" }`), and the victim's own
- * controller then picks which item to give up via the shared
+ * (`targetFilter: { "target.status": "inverted" }`), and — per CRF 22 ("the
+ * hazard player chooses which character and which item they bear") — the
+ * hazard player then also picks which item is given up via the shared
  * `discard-one-company-item` pending resolution, narrowed to that character and
  * filtered by `itemFilter` so rings are never eligible.
  */
@@ -268,7 +269,7 @@ describe('Indûr Dawndeath (tw-46)', () => {
 
   // ─── On tap: the forced discard ─────────────────────────────────────────────
 
-  test('tapping counts against the hazard limit, discards Indûr, and queues the victim\'s item choice', () => {
+  test('tapping counts against the hazard limit, discards Indûr, and queues the hazard player\'s item choice', () => {
     const state = setup();
     const aragorn = findCharInstanceId(state, RESOURCE_PLAYER, ARAGORN);
     const { afterTap, indurId, playedCount } = playAndTap(state, aragorn);
@@ -279,14 +280,16 @@ describe('Indûr Dawndeath (tw-46)', () => {
     expect(afterTap.players[1].discardPile.some(c => c.instanceId === indurId)).toBe(true);
     expect((afterTap.phaseState as MovementHazardPhaseState).hazardsPlayedThisCompany).toBe(playedCount + 1);
 
-    // The choice belongs to the victim's controller, not the card-player.
+    // CRF 22: "the hazard player chooses which character and which item they
+    // bear" — the item choice belongs to the card-player, not the victim's
+    // controller (bug report: game mxv0nlzs-9l16k8, the defender chose).
     const pending = afterTap.pendingResolutions.filter(r => r.kind.type === 'discard-one-company-item');
     expect(pending).toHaveLength(1);
-    expect(pending[0].actor).toBe(PLAYER_1);
-    expect(viableActions(afterTap, PLAYER_2, 'discard-item-from-company')).toHaveLength(0);
+    expect(pending[0].actor).toBe(PLAYER_2);
+    expect(viableActions(afterTap, PLAYER_1, 'discard-item-from-company')).toHaveLength(0);
   });
 
-  test('the victim chooses among his own NON-ring items only', () => {
+  test('the hazard player chooses among the victim\'s NON-ring items only', () => {
     const state = setup();
     const aragorn = findCharInstanceId(state, RESOURCE_PLAYER, ARAGORN);
     const { afterTap } = playAndTap(state, aragorn);
@@ -295,7 +298,7 @@ describe('Indûr Dawndeath (tw-46)', () => {
     const ring = findItemInstanceId(afterTap, RESOURCE_PLAYER, PRECIOUS_GOLD_RING);
     const sting = findItemInstanceId(afterTap, RESOURCE_PLAYER, STING);
 
-    const offered = viableActions(afterTap, PLAYER_1, 'discard-item-from-company')
+    const offered = viableActions(afterTap, PLAYER_2, 'discard-item-from-company')
       .map(a => (a.action as DiscardItemFromCompanyAction).itemInstanceId);
     // Only Aragorn's Glamdring: the ring is excluded by "but not a ring", and
     // Legolas's Sting belongs to a character who was not the named victim.
@@ -310,7 +313,7 @@ describe('Indûr Dawndeath (tw-46)', () => {
     const { afterTap } = playAndTap(state, aragorn);
     const glamdring = findItemInstanceId(afterTap, RESOURCE_PLAYER, GLAMDRING);
 
-    const choose = viableActions(afterTap, PLAYER_1, 'discard-item-from-company')[0];
+    const choose = viableActions(afterTap, PLAYER_2, 'discard-item-from-company')[0];
     const done = dispatch(afterTap, choose.action);
 
     expect(done.players[0].characters[aragorn].items.some(i => i.instanceId === glamdring)).toBe(false);
@@ -320,6 +323,19 @@ describe('Indûr Dawndeath (tw-46)', () => {
     expect(done.pendingResolutions.filter(r => r.kind.type === 'discard-one-company-item')).toHaveLength(0);
   });
 
+  test('the victim\'s controller may NOT pick the item (CRF 22: hazard player chooses)', () => {
+    const state = setup();
+    const aragorn = findCharInstanceId(state, RESOURCE_PLAYER, ARAGORN);
+    const { afterTap } = playAndTap(state, aragorn);
+    const glamdring = findItemInstanceId(afterTap, RESOURCE_PLAYER, GLAMDRING);
+
+    const forged = reduce(afterTap, {
+      type: 'discard-item-from-company', player: PLAYER_1, itemInstanceId: glamdring,
+    });
+    expect(forged.error).toBeDefined();
+    expect(forged.state.players[0].characters[aragorn].items.some(i => i.instanceId === glamdring)).toBe(true);
+  });
+
   test('a forged attempt to give up the ring instead is rejected', () => {
     const state = setup();
     const aragorn = findCharInstanceId(state, RESOURCE_PLAYER, ARAGORN);
@@ -327,7 +343,7 @@ describe('Indûr Dawndeath (tw-46)', () => {
     const ring = findItemInstanceId(afterTap, RESOURCE_PLAYER, PRECIOUS_GOLD_RING);
 
     const forged = reduce(afterTap, {
-      type: 'discard-item-from-company', player: PLAYER_1, itemInstanceId: ring,
+      type: 'discard-item-from-company', player: PLAYER_2, itemInstanceId: ring,
     });
     expect(forged.error).toBeDefined();
     expect(forged.state.players[0].characters[aragorn].items.some(i => i.instanceId === ring)).toBe(true);
@@ -340,7 +356,7 @@ describe('Indûr Dawndeath (tw-46)', () => {
     const sting = findItemInstanceId(afterTap, RESOURCE_PLAYER, STING);
 
     const forged = reduce(afterTap, {
-      type: 'discard-item-from-company', player: PLAYER_1, itemInstanceId: sting,
+      type: 'discard-item-from-company', player: PLAYER_2, itemInstanceId: sting,
     });
     expect(forged.error).toBeDefined();
     const legolas = findCharInstanceId(afterTap, RESOURCE_PLAYER, LEGOLAS);
