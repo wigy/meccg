@@ -296,6 +296,27 @@ export function characterReplaceMenuItems(
 }
 
 /**
+ * Menu for a hand character that can both be played normally (two-step
+ * company targeting) and enter play by replacing an in-play character
+ * (e.g. Sam Gamgee in hand while Folco Boffin dm-180 sits at a Haven). The
+ * first entry starts the normal play-character flow; the remaining entries
+ * are the {@link characterReplaceMenuItems}. Without this menu the normal
+ * play flow shadowed the replacement, leaving it unreachable.
+ */
+export function playOrReplaceCharacterMenuItems(
+  characterName: string,
+  onPlayNormally: () => void,
+  replaceActions: readonly GameAction[],
+  onAction: (action: GameAction) => void,
+  cardPool: Readonly<Record<string, CardDefinition>>,
+): TooltipMenuItem[] {
+  return [
+    { label: `Play ${characterName} to a company`, onClick: onPlayNormally },
+    ...characterReplaceMenuItems(replaceActions, onAction, cardPool),
+  ];
+}
+
+/**
  * Check whether a card in the hand arc has assign-starting-item actions
  * (needs the two-step target selection flow).
  */
@@ -1279,6 +1300,22 @@ export function renderHand(
       img.dataset.defId = cardDefId as string;
       wireSelectToggle(img, itemDraftSlot, cardDefId, !!onAction,
         `Click a highlighted character to assign ${def.name}`, reRenderItemDraft);
+    } else if (isPlayChar && characterReplaceActions.length > 0 && !characterPlaySlot.isSelected(cardInstanceId)) {
+      // The character can be played normally AND can replace an in-play
+      // character (Folco Boffin dm-180 discard-to-recruit, Strider ba-1
+      // manifestation swap). Offer both via a menu so the replacement is not
+      // shadowed by the normal play flow.
+      img.className = 'hand-card hand-card-playable';
+      if (onAction && cardInstanceId) {
+        img.addEventListener('click', (e) => {
+          showCursorTooltipMenu(e, playOrReplaceCharacterMenuItems(def.name, () => {
+            characterPlaySlot.set(cardInstanceId);
+            setTargetingInstruction(`Click a highlighted company to play ${def.name}`);
+            void import('./company-view.js').then(m => m.switchToAllCompanies());
+            reRenderFromCache(characterPlaySlot);
+          }, characterReplaceActions, onAction, cardPool));
+        });
+      }
     } else if (isPlayChar) {
       // Play-character two-step flow: click to select, then click a target company
       wireSelectToggle(img, characterPlaySlot, cardInstanceId, !!onAction,
