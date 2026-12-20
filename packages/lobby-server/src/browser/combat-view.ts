@@ -28,6 +28,7 @@ import type {
   ModifyAttackAction,
   TapItemForStrikeAction,
   FaceStrikeOnTapAction,
+  DodgeStrikeAction,
   TapAllyCombatBoostAction,
   SalvageItemAction,
   DiscardItemFromCompanyAction,
@@ -44,6 +45,7 @@ import { buildTakeTrophyMap, trophyOfferBannerText } from './trophy-offer-target
 import { resolveAttackerCardInstanceId } from './attacker-card-instance.js';
 import { resolveCardElement } from './combat-arrow-card-el.js';
 import { resolveFaceStrikeOnTapAction } from './combat-face-strike-action.js';
+import { resolveDodgeStrikeAction } from './combat-dodge-strike-action.js';
 import { resolveCancelByTapAllyAction } from './combat-cancel-by-tap-ally-action.js';
 import { resolveTapCombatBoostAction, tapCombatBoostChoices } from './combat-tap-boost-action.js';
 import { assignStrikeChoices } from './combat-assign-strike-choices.js';
@@ -167,6 +169,9 @@ export function renderCombatView(
   const modifyAttackActions = viable.filter((a): a is ModifyAttackAction => a.type === 'modify-attack');
   const tapItemForStrikeActions = viable.filter((a): a is TapItemForStrikeAction => a.type === 'tap-item-for-strike');
   const faceStrikeOnTapActions = viable.filter((a): a is FaceStrikeOnTapAction => a.type === 'face-strike-on-tap');
+  // Self-tap dodge items (Great-shield of Rohan): clicked on the item under
+  // the struck character during resolve-strike.
+  const dodgeStrikeActions = viable.filter((a): a is DodgeStrikeAction => a.type === 'dodge-strike');
   // Tap-to-boost-company abilities (Great Lord of Goblin-gate, Lore of the
   // Ages): clicked on the source ally/item under its character.
   const tapCombatBoostActions = viable.filter((a): a is TapAllyCombatBoostAction => a.type === 'tap-ally-combat-boost');
@@ -215,7 +220,7 @@ export function renderCombatView(
 
   // Build attacker row and defender row
   const attackerRow = renderAttackerRow(combat, view, cardPool, assignActions, selectedCvCCAttacker, selectedCvCCDefender, iAmDefender, onAction);
-  const defenderRow = renderDefenderRow(combat, view, cardPool, assignActions, supportActions, chooseOrderActions, cancelByTapActions, cancelStrikeActions, cancelAttackActions, modifyAttackActions, tapItemForStrikeActions, faceStrikeOnTapActions, tapCombatBoostActions, takeTrophyActions, selectedCvCCAttacker, selectedCvCCDefender, onAction);
+  const defenderRow = renderDefenderRow(combat, view, cardPool, assignActions, supportActions, chooseOrderActions, cancelByTapActions, cancelStrikeActions, cancelAttackActions, modifyAttackActions, tapItemForStrikeActions, faceStrikeOnTapActions, dodgeStrikeActions, tapCombatBoostActions, takeTrophyActions, selectedCvCCAttacker, selectedCvCCDefender, onAction);
 
   // Top row is the "opponent" side, bottom row is "my" side
   const topRow = document.createElement('div');
@@ -626,6 +631,7 @@ function renderDefenderRow(
   modifyAttackActions: ModifyAttackAction[],
   tapItemForStrikeActions: TapItemForStrikeAction[],
   faceStrikeOnTapActions: FaceStrikeOnTapAction[],
+  dodgeStrikeActions: DodgeStrikeAction[],
   tapCombatBoostActions: TapAllyCombatBoostAction[],
   takeTrophyActions: TakeTrophyAction[],
   selectedCvCCAttacker: CardInstanceId | null,
@@ -752,7 +758,7 @@ function renderDefenderRow(
     const char = charMap[charId];
     if (!char) continue;
 
-    const col = renderCombatCharacterColumn(char, cardPool, combat, strikeMap, assignableIds, supportableIds, cancelByTapIds, cancelStrikeMap, cancelAttackScoutMap, cancelAttackInPlayMap, chooseOrderMap, modifyAttackMap, tapItemForStrikeMap, faceStrikeOnTapActions, tapCombatBoostActions, effectiveAssignActions, supportActions, cancelByTapActions, isCvCCAttackerPhase, isCvCCDefenderPhase, cvccDefenderPhaseEligibleIds, selectedCvCCDefender, takeTrophyMap, onAction);
+    const col = renderCombatCharacterColumn(char, cardPool, combat, strikeMap, assignableIds, supportableIds, cancelByTapIds, cancelStrikeMap, cancelAttackScoutMap, cancelAttackInPlayMap, chooseOrderMap, modifyAttackMap, tapItemForStrikeMap, faceStrikeOnTapActions, dodgeStrikeActions, tapCombatBoostActions, effectiveAssignActions, supportActions, cancelByTapActions, isCvCCAttackerPhase, isCvCCDefenderPhase, cvccDefenderPhaseEligibleIds, selectedCvCCDefender, takeTrophyMap, onAction);
     container.appendChild(col);
   }
 
@@ -785,6 +791,7 @@ function renderCombatCharacterColumn(
   modifyAttackMap: Map<string, ModifyAttackAction>,
   tapItemForStrikeMap: Map<string, TapItemForStrikeAction>,
   faceStrikeOnTapActions: FaceStrikeOnTapAction[],
+  dodgeStrikeActions: DodgeStrikeAction[],
   tapCombatBoostActions: TapAllyCombatBoostAction[],
   assignActions: AssignStrikeAction[],
   supportActions: SupportStrikeAction[],
@@ -1016,6 +1023,7 @@ function renderCombatCharacterColumn(
       const modifyAction = modifyAttackMap.get(allyIdStr);
       const tapForStrikeAction = tapItemForStrikeMap.get(allyIdStr);
       const faceStrikeAction = resolveFaceStrikeOnTapAction(faceStrikeOnTapActions, allyIdStr);
+      const dodgeStrikeAction = resolveDodgeStrikeAction(dodgeStrikeActions, allyIdStr);
       const tapCombatBoostAction = resolveTapCombatBoostAction(tapCombatBoostActions, allyIdStr);
 
       const allyCancelAttackInPlay = cancelAttackInPlayMap.get(allyIdStr);
@@ -1054,6 +1062,16 @@ function renderCombatCharacterColumn(
         itemEl.addEventListener('click', (e) => {
           e.stopPropagation();
           onAction(tapForStrikeAction);
+        });
+      } else if (dodgeStrikeAction) {
+        // Item can be tapped so its bearer faces the strike at full prowess
+        // without tapping unless wounded (Great-shield of Rohan).
+        itemEl.classList.add('combat-card--assignable');
+        itemEl.style.cursor = 'pointer';
+        itemEl.title = dodgeStrikeAction.explanation;
+        itemEl.addEventListener('click', (e) => {
+          e.stopPropagation();
+          onAction(dodgeStrikeAction);
         });
       } else if (faceStrikeAction) {
         // Item can be tapped to let its bearer face a strike regardless of the
