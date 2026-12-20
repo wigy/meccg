@@ -682,3 +682,26 @@ describe('the only character a strike can go to', () => {
     expect(decision.action.type).toBe('assign-strike');
   });
 });
+
+describe('a strike the target can cancel with his own item', () => {
+  // mxvqw4l2-bwc1gb seq 119: a Giant (prowess 13, one strike) keyed to
+  // Wilderness against Balin, Anborn, Bard Bowman, Galdor and Bergil. Balin
+  // wears an untapped Elven Cloak, which taps to cancel exactly this strike.
+  // The sequence model only knew company-mate cancels (Fatty Bolger), so it
+  // priced every target as a roll needing 10+ to 12+ and handed the strike to
+  // Galdor, who was wounded; Balin would have cancelled it for a tapped cloak.
+  const SCENARIO = 'combat/elven-cloak-cancels-giant';
+  const BALIN = 'p2-198';
+
+  test('assigns the strike to the character whose Elven Cloak cancels it', () => {
+    const evaluations = rank(SCENARIO);
+    expect(evaluations[0].action.type).toBe('assign-strike');
+    expect((evaluations[0].action as unknown as { characterId: string }).characterId).toBe(BALIN);
+  });
+
+  test('explains the assignment as a cancel, not a roll', () => {
+    const balin = find(rank(SCENARIO), a => a.type === 'assign-strike'
+      && (a as unknown as { characterId: string }).characterId === BALIN)!;
+    expect(balin.outcomes.some(o => /Elven Cloak cancels the strike on Balin/.test(o.label))).toBe(true);
+  });
+});

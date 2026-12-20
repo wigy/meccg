@@ -185,6 +185,85 @@ export function cancelProtects(
   return true;
 }
 
+/** The parts of a character in play that {@link selfStrikeCancelOf} reads. */
+interface BearerShape {
+  readonly definitionId: string;
+  readonly items: readonly { readonly definitionId: string; readonly status: string }[];
+  readonly allies: readonly { readonly definitionId: string; readonly status: string }[];
+}
+
+/** The parts of a combat that a `cancel-strike` `when` clause may read. */
+interface CancelCombatShape {
+  readonly attackSource: { readonly type: string };
+  readonly creatureRace?: string;
+  readonly creatureRaces?: readonly string[];
+  readonly attackKeying?: readonly string[];
+  readonly attackSiteKeyingTypes?: readonly string[];
+  readonly attackKeyingRegionNames?: readonly string[];
+}
+
+/**
+ * The name of an untapped item or ally a character bears that could tap to
+ * cancel a strike of *this* combat against him, or null.
+ *
+ * Mirrors the engine's self-protecting scan (`selfCancelStrikeActions` in
+ * `legal-actions/combat.ts`): a `cancel-strike` effect on the bearer's own
+ * item or ally, costing `{ tap: "self" }`, with `target` absent or `"self"`,
+ * whose `when` holds against the bearer and the attack's keying and race —
+ * Elven Cloak (tw-225) against a creature keyed to Wilderness, Enruned Shield,
+ * Noble Steed. The corruption-check variant (The One Ring) is left out: its
+ * price is a check, not a tap, and is not modelled here.
+ *
+ * Without this the defence assigned a Giant keyed to Wilderness to an
+ * unprotected character instead of to the dwarf wearing an Elven Cloak, who
+ * would have cancelled it for the price of a tapped cloak (game
+ * mxvqw4l2-bwc1gb seq 120).
+ */
+export function selfStrikeCancelOf(
+  character: BearerShape,
+  cardPool: Readonly<Record<string, CardDefinition>>,
+  combat: CancelCombatShape,
+): string | null {
+  const bearerDef = cardPool[character.definitionId] as unknown as
+    { race?: string; skills?: readonly string[]; name?: string } | undefined;
+  let ctx: Record<string, unknown> | undefined;
+  const contextFor = (): Record<string, unknown> => {
+    if (ctx) return ctx;
+    const attack: Record<string, unknown> = { source: combat.attackSource.type };
+    if (combat.attackKeying && combat.attackKeying.length > 0) attack.keying = combat.attackKeying;
+    if (combat.attackSiteKeyingTypes && combat.attackSiteKeyingTypes.length > 0) {
+      attack.siteKeyingTypes = combat.attackSiteKeyingTypes;
+    }
+    if (combat.attackKeyingRegionNames && combat.attackKeyingRegionNames.length > 0) {
+      attack.keyingRegionNames = combat.attackKeyingRegionNames;
+    }
+    ctx = {
+      bearer: { skills: bearerDef?.skills ?? [], race: bearerDef?.race, name: bearerDef?.name },
+      attack,
+    };
+    if (combat.creatureRace) {
+      ctx.enemy = {
+        race: combat.creatureRace,
+        ...(combat.creatureRaces !== undefined ? { races: combat.creatureRaces } : {}),
+      };
+    }
+    return ctx;
+  };
+  for (const card of [...character.items, ...character.allies]) {
+    if (card.status !== 'untapped') continue;
+    const def = cardPool[card.definitionId] as unknown as
+      { name?: string; effects?: readonly EffectShape[] } | undefined;
+    for (const effect of def?.effects ?? []) {
+      if (effect.type !== 'cancel-strike') continue;
+      if (effect.target && effect.target !== 'self') continue;
+      if (effect.cost?.tap !== 'self') continue;
+      if (effect.when && !matchesCondition(effect.when, contextFor())) continue;
+      return def?.name ?? card.definitionId;
+    }
+  }
+  return null;
+}
+
 /**
  * Whether this creature's own printed rule lets the **attacker** assign its
  * strikes ("Attacker chooses defending characters").

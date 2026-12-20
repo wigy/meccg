@@ -29,7 +29,7 @@
 import { CardStatus, hasPlayFlag, stayUntappedPenalty } from '@meccg/shared';
 import type { CardDefinition, CardInstanceId, CombatState, PlayerView } from '@meccg/shared';
 import type { CombatAbilities, StrikeCancelGuard } from './ability.js';
-import { combatAbilitiesOf, strikeCancelGuardOf } from './ability.js';
+import { combatAbilitiesOf, selfStrikeCancelOf, strikeCancelGuardOf } from './ability.js';
 
 /** A character or ally that could face a strike. */
 export interface StrikeTarget {
@@ -67,6 +67,17 @@ export interface StrikeTarget {
    * worth to whoever aimed it.
    */
   readonly strikeCancel?: StrikeCancelGuard | null;
+  /**
+   * The name of an untapped item or ally this character bears that can tap to
+   * cancel a strike of the current combat against him (Elven Cloak tw-225
+   * against a creature keyed to Wilderness), or absent.
+   *
+   * Only {@link strikeTargets} fills it in, because whether the cancel applies
+   * depends on the live attack's keying and race. The sequence enumeration
+   * models the defence spending it instead of rolling, which is what makes the
+   * protected character the right one to hand the strike to.
+   */
+  readonly selfCancel?: string | null;
 }
 
 /** Modifiers that apply to one particular strike assignment. */
@@ -89,7 +100,12 @@ export function strikeTargets(
 ): StrikeTarget[] {
   const company = view.self.companies.find(c => c.id === combat.companyId);
   if (!company) return [];
-  return rosterOf(company, view.self.characters, cardPool);
+  return rosterOf(company, view.self.characters, cardPool).map(target => {
+    if (target.isAlly) return target;
+    const character = view.self.characters[target.instanceId];
+    const selfCancel = character ? selfStrikeCancelOf(character, cardPool, combat) : null;
+    return selfCancel ? { ...target, selfCancel } : target;
+  });
 }
 
 /**
