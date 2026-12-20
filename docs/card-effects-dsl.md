@@ -2562,9 +2562,9 @@ cards they look at and shuffle back on top:
 
 The deck look itself is deliberately **not** recorded in `revealedInstances`:
 that map is public to both players, so recording it would show the peeked cards
-to the player who may not see them. This matches the certified Palantír of Minas
-Tirith (tw-299 / le-333), which models "look at the top five cards …; shuffle
-these 5 cards and return them to the top" as the `shuffle-deck-top` alone.
+to the player who may not see them. The Palantír of Minas
+Tirith (tw-299 / le-333) `shuffle-deck-top` apply reuses the same
+`peek-deck-view` step for its look.
 
 The event card itself is discarded on play (before the choice resolves). The
 resolution lives in `legal-actions/pending.ts` (`choosePeekDeckActions`) and
@@ -9184,11 +9184,16 @@ use a Palantír. Used by *Palantír of Minas Tirith* (le-333).
   } }
 ```
 
-**Apply type `shuffle-deck-top`:** Shuffles the top `count` (default 5) cards
-of the target player's play deck, keeping them at the top in a new random order.
-`toOwner` controls the target: omitted or `"source-owner"` = bearer's player;
-`"opponent"` = the opposing player. If the deck has fewer than `count` cards, all
-available cards are shuffled. Implemented in `reducer-organization.ts`
+**Apply type `shuffle-deck-top`:** Lets the activating player look at the top
+`count` (default 5) cards of the target player's play deck, then shuffles them
+and returns them to the top. The look is a `peek-deck-view` pending resolution
+(shared with Mirror of Galadriel): the projection unmasks the cards for the
+activating player only, and the shuffle happens when they send
+`finish-peek-deck`. `toOwner` controls the target: omitted or `"source-owner"` =
+bearer's player; `"opponent"` = the opposing player. If the deck has fewer than
+`count` cards, all available cards are looked at; an empty deck is skipped.
+Looks are queued in `sequence` order, ahead of any later
+`enqueue-corruption-check`. Implemented in `grant-action-apply.ts`
 `runGrantApply()`.
 
 ### 23. `play-condition`
