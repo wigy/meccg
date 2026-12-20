@@ -1738,8 +1738,8 @@ export interface RevealChooseShuffleEffect extends EffectBase {
  *    least one card are offered; when neither deck has any, no resolution is
  *    enqueued at all.
  * 3. On resolution the top `min(count, deckSize)` cards of the chosen deck are
- *    shuffled in place and stay on top of that deck — the same modelling the
- *    certified Palantír of Minas Tirith (tw-299 / le-333) uses for "look at the
+ *    shuffled in place and stay on top of that deck — the same `peek-deck-view`
+ *    step Palantír of Minas Tirith (tw-299 / le-333) uses for "look at the
  *    top five cards …; shuffle these 5 cards and return them to the top". The
  *    look itself is deliberately **not** recorded in `revealedInstances`:
  *    that map is public to both players, so recording it would leak the cards
@@ -4066,7 +4066,11 @@ export interface DeclareVirtualSiteMovementAction extends TriggeredActionBase {
   readonly type: 'declare-virtual-site-movement';
 }
 
-/** `shuffle-deck-top` — shuffle the top `count` cards of a player's play deck in place. */
+/**
+ * `shuffle-deck-top` — the activating player looks at the top `count` cards of
+ * a player's play deck (a `peek-deck-view` pending resolution), then those cards
+ * are shuffled and returned to the top (Palantír of Minas Tirith tw-299/le-333).
+ */
 export interface ShuffleDeckTopAction extends TriggeredActionBase {
   readonly type: 'shuffle-deck-top';
   /** How many top cards to shuffle (default 5). */

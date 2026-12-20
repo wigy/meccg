@@ -985,27 +985,53 @@ function runGrantApply(
   }
 
   if (apply.type === 'shuffle-deck-top') {
-    // Shuffle the top N cards of the target player's play deck, keeping
-    // them at the top in a new random order. Used by Palantír of Minas
-    // Tirith to randomise the top 5 of both players' decks.
+    // Look at the top N cards of the target player's play deck, then shuffle
+    // them and return them to the top. Used by Palantír of Minas Tirith
+    // (tw-299 / le-333): "look at the top five cards of your play deck;
+    // shuffle these 5 cards and return them to the top … Do the same to your
+    // opponent's play deck." The look is a `peek-deck-view` pending resolution
+    // (shared with Mirror of Galadriel tw-282): the projection unmasks the
+    // cards for the activating player only, and the shuffle happens when they
+    // finish looking (`finish-peek-deck`). Enqueued via a state op so a
+    // `sequence` keeps own-deck look → opponent-deck look → corruption check
+    // in card order. Bug report 1957bda441e7ec82 (game mxv63igo-quaz51,
+    // seq 1117): the cards used to be shuffled immediately, unseen.
     const n = apply.count ?? 5;
     const isOpponent = apply.toOwner === 'opponent';
     const targetIndex = isOpponent ? 1 - ctx.playerIndex : ctx.playerIndex;
-    const targetPlayer = newPlayers[targetIndex];
-    if (!targetPlayer) {
+    if (!newPlayers[targetIndex]) {
       return { error: `shuffle-deck-top: player at index ${targetIndex} not found` };
     }
-    const sliceSize = Math.min(n, targetPlayer.playDeck.length);
-    if (sliceSize > 0) {
-      const topN = targetPlayer.playDeck.slice(0, sliceSize);
-      const [shuffled, newRng] = shuffle(topN, rngRef.rng);
-      rngRef.rng = newRng;
-      const newDeck = [...shuffled, ...targetPlayer.playDeck.slice(sliceSize)];
-      const label = isOpponent ? "opponent's" : 'own';
-      logDetail(`Grant-action ${ctx.action.actionId}: shuffling top ${sliceSize} of ${label} play deck`);
-      newPlayers[targetIndex] = { ...newPlayers[targetIndex], playDeck: newDeck };
-    }
-    return { updatedChar: char, effects: [], stateOps: [] };
+    const label = isOpponent ? "opponent's" : 'own';
+    const actor = ctx.action.player;
+    const sourceId = ctx.action.sourceCardId;
+    const sourceDefinitionId = ctx.sourceCardDefinitionId;
+    return {
+      updatedChar: char,
+      effects: [],
+      stateOps: [
+        s => {
+          const deck = s.players[targetIndex].playDeck;
+          const sliceSize = Math.min(n, deck.length);
+          if (sliceSize === 0) {
+            logDetail(`Grant-action ${ctx.action.actionId}: ${label} play deck is empty — nothing to look at`);
+            return s;
+          }
+          logDetail(`Grant-action ${ctx.action.actionId}: looking at top ${sliceSize} of ${label} play deck`);
+          return enqueueResolution(s, {
+            source: sourceId,
+            actor,
+            scope: { kind: 'phase', phase: s.phaseState.phase },
+            kind: {
+              type: 'peek-deck-view',
+              deckOwnerIndex: targetIndex,
+              lookedInstanceIds: deck.slice(0, sliceSize).map(c => c.instanceId),
+              sourceDefinitionId,
+            },
+          });
+        },
+      ],
+    };
   }
 
   // `draw-cards` — draw N cards from the top of the activating player's play

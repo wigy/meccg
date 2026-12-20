@@ -15,7 +15,7 @@
  * | # | Feature                               | Status      | Notes                                           |
  * |---|---------------------------------------|-------------|-------------------------------------------------|
  * | 1 | Playable only at Minas Tirith         | IMPLEMENTED | item-play-site restricts to site by name        |
- * | 2 | Tap ability: shuffle top 5 own deck   | IMPLEMENTED | grant-action palantir-peek-shuffle, shuffle-deck-top apply |
+ * | 2 | Tap ability: look at + shuffle top 5 own deck | IMPLEMENTED | shuffle-deck-top apply → peek-deck-view / finish-peek-deck |
  * | 3 | Tap ability: shuffle top 5 opp deck   | IMPLEMENTED | shuffle-deck-top with toOwner: "opponent"       |
  * | 4 | Corruption check after tap            | IMPLEMENTED | enqueue-corruption-check in sequence apply      |
  * | 5 | Condition: bearer can use Palantír    | IMPLEMENTED | when: { bearer.canUsePalantir: true }           |
@@ -36,7 +36,7 @@ import {
   CardStatus,
 } from '../test-helpers.js';
 import { Alignment } from '../../index.js';
-import type { CardDefinitionId, ActivateGrantedAction } from '../../index.js';
+import type { CardDefinitionId, ActivateGrantedAction, FinishPeekDeckAction } from '../../index.js';
 
 // ─── Local card-ID constants ───────────────────────────────────────────────
 const PALANTIR_MINAS_TIRITH = 'tw-299' as CardDefinitionId;
@@ -303,6 +303,71 @@ describe('Palantír of Minas Tirith (tw-299)', () => {
     const restBefore = oppDeckBefore.slice(5).map(c => c.definitionId);
     const restAfter  = oppDeckAfter.slice(5).map(c => c.definitionId);
     expect(restAfter).toEqual(restBefore);
+  });
+
+  // Bug report 1957bda441e7ec82 (game mxv63igo-quaz51, seq 1117): tapping the
+  // Palantír shuffled both decks immediately — the player never got to look
+  // at the cards. Each deck's top 5 must be put in front of the player (a
+  // `peek-deck-view` resolution / `finish-peek-deck` action), own deck first,
+  // then the opponent's, and only then the bearer's corruption check.
+  test('activating lets the player look at own then opponent top 5 before the corruption check', () => {
+    const deckCards = [ARAGORN, LEGOLAS, MORIA_HERO, RIVENDELL, MINAS_TIRITH_HERO,
+                       ARAGORN, LEGOLAS] as CardDefinitionId[];
+    const base = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.Organization,
+      players: [
+        {
+          id: PLAYER_1,
+          alignment: Alignment.Wizard,
+          companies: [{ site: MINAS_TIRITH_HERO, characters: [{ defId: SARUMAN, items: [PALANTIR_MINAS_TIRITH] }] }],
+          hand: [],
+          siteDeck: [RIVENDELL],
+          playDeck: deckCards,
+        },
+        {
+          id: PLAYER_2,
+          alignment: Alignment.Wizard,
+          companies: [{ site: RIVENDELL, characters: [LEGOLAS] }],
+          hand: [],
+          siteDeck: [MORIA_HERO],
+          playDeck: deckCards,
+        },
+      ],
+    });
+
+    const peekAction = viableActions(base, PLAYER_1, 'activate-granted-action').find(
+      ea => (ea.action as ActivateGrantedAction).actionId === 'palantir-peek-shuffle',
+    );
+    expect(peekAction).toBeDefined();
+    const afterTap = dispatch(base, peekAction!.action);
+
+    // Step 1: looking at own deck's top 5 — offered as finish-peek-deck.
+    const ownTop5 = base.players[RESOURCE_PLAYER].playDeck.slice(0, 5).map(c => c.instanceId);
+    const ownLook = viableActions(afterTap, PLAYER_1, 'finish-peek-deck');
+    expect(ownLook).toHaveLength(1);
+    const ownLookAction = ownLook[0].action as FinishPeekDeckAction;
+    expect(ownLookAction.deckOwner).toBe('self');
+    expect(ownLookAction.cardInstanceIds).toEqual(ownTop5);
+    expect(viableActions(afterTap, PLAYER_1, 'corruption-check')).toHaveLength(0);
+
+    // Step 2: looking at the opponent deck's top 5.
+    const afterOwn = dispatch(afterTap, ownLookAction);
+    const oppTop5 = base.players[1].playDeck.slice(0, 5).map(c => c.instanceId);
+    const oppLook = viableActions(afterOwn, PLAYER_1, 'finish-peek-deck');
+    expect(oppLook).toHaveLength(1);
+    const oppLookAction = oppLook[0].action as FinishPeekDeckAction;
+    expect(oppLookAction.deckOwner).toBe('opponent');
+    expect(oppLookAction.cardInstanceIds).toEqual(oppTop5);
+
+    // Step 3: the corruption check follows; both top-5 sets are still on top.
+    const afterOpp = dispatch(afterOwn, oppLookAction);
+    expect(viableActions(afterOpp, PLAYER_1, 'finish-peek-deck')).toHaveLength(0);
+    expect(afterOpp.pendingResolutions.some(r => r.kind.type === 'corruption-check')).toBe(true);
+    expect(afterOpp.players[RESOURCE_PLAYER].playDeck.slice(0, 5).map(c => c.instanceId).sort())
+      .toEqual([...ownTop5].sort());
+    expect(afterOpp.players[1].playDeck.slice(0, 5).map(c => c.instanceId).sort())
+      .toEqual([...oppTop5].sort());
   });
 
   // ─── Grant-action: corruption check ──────────────────────────────────────
