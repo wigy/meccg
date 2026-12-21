@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.286.0 — 2026-12-21
+
+Indûr Dawndeath's Item Discard Unfrozen
+
+### Web Client
+
+- Indûr Dawndeath: the hazard player can now click the opponent's item to choose which one Indûr discards (per CRF 22), in both the single-company and overview views, instead of the game freezing with nothing clickable (#3773)
+
+### Tests
+
+- New browser test for resolving a forced item discard from an opponent's company (#3773)
+
 ## 0.285.0 — 2026-12-21
 
 Cached Rings and Folco's Recruit Made Clickable
