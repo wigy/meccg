@@ -7,6 +7,7 @@ COPY packages/shared/package.json packages/shared/
 COPY packages/game-server/package.json packages/game-server/
 COPY packages/text-client/package.json packages/text-client/
 COPY packages/lobby-server/package.json packages/lobby-server/
+COPY packages/sim/package.json packages/sim/
 
 RUN npm ci
 
