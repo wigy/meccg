@@ -26,8 +26,9 @@ export function initTelemetry(): void {
       logRecordProcessors: [new BatchLogRecordProcessor({ exporter: new OTLPLogExporter() })],
     });
     sdk.start();
-    process.once('SIGTERM', () => { void sdk.shutdown().catch(() => { /* exiting anyway */ }); });
-  } catch {
+    process.once('SIGTERM', () => { void sdk.shutdown().catch((err: unknown) => { reportError(err, 'initTelemetry.shutdown'); }); });
+  } catch (err) {
+    reportError(err, 'initTelemetry');
     // Telemetry must never stop the lobby from starting.
   }
 }

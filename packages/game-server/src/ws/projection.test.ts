@@ -1295,12 +1295,31 @@ describe('projectGodReplayView', () => {
     expect(view.opponent.sideboard.map(c => c.definitionId)).toEqual([ARAGORN]);
     expect(view.opponent.discardPile.map(c => c.definitionId)).toEqual([GLAM]);
     expect(view.opponent.companies[0].onGuardCards.map(c => c.definitionId)).toEqual([BALIN]);
+    expect(view.opponent.companies[0].onGuardCards.every(c => (c as { revealed?: boolean }).revealed === true)).toBe(true);
     expect(view.legalActions).toEqual([]);
   });
 
-  test("leaves the self slot as projectReplayView has it, and replay still redacts", () => {
-    const state = godState();
-    expect(projectGodReplayView(state, ALICE).self).toEqual(projectReplayView(state, ALICE).self);
+  test("reveals the self slot's play deck and on-guard cards, and replay still redacts", () => {
+    const base = godState();
+    const alice = base.players[0];
+    const state: GameState = {
+      ...base,
+      players: [
+        {
+          ...alice,
+          playDeck: [{ instanceId: 'p1-901' as CardInstanceId, definitionId: GLAM }],
+          companies: alice.companies.map((c, i) => i === 0
+            ? { ...c, onGuardCards: [{ instanceId: 'p1-902' as CardInstanceId, definitionId: BALIN, revealed: false }] }
+            : c),
+        },
+        base.players[1],
+      ],
+    };
+    const god = projectGodReplayView(state, ALICE);
+    expect(god.self.playDeck.map(c => c.definitionId)).toEqual([GLAM]);
+    expect(god.self.companies[0].onGuardCards.map(c => [c.definitionId, (c as { revealed?: boolean }).revealed])).toEqual([[BALIN, true]]);
+    expect(projectReplayView(state, ALICE).self.playDeck.every(c => c.definitionId === UNKNOWN_CARD)).toBe(true);
+    expect(projectReplayView(state, ALICE).self.companies[0].onGuardCards[0].definitionId).toBe(UNKNOWN_CARD);
     const redacted = projectReplayView(state, ALICE).opponent;
     expect(redacted.hand.every(c => c.definitionId === UNKNOWN_CARD)).toBe(true);
     expect(redacted.sideboard.every(c => c.definitionId === UNKNOWN_CARD)).toBe(true);

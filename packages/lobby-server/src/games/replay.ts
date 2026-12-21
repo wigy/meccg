@@ -251,7 +251,10 @@ function cachedIndex(gameId: string): CachedIndex | null {
   try {
     stat = fs.statSync(file);
   } catch (err) {
-    reportError(err, 'cachedIndex');
+    // A missing log is an ordinary unknown game id; for anything else report
+    // only the code, since the message carries the absolute log path.
+    const code = (err as NodeJS.ErrnoException | null)?.code;
+    if (code !== 'ENOENT') reportError(new Error(`stat failed: ${code ?? 'unknown'}`), 'cachedIndex');
     return null;
   }
 
