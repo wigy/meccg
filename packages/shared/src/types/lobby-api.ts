@@ -299,6 +299,8 @@ export interface ReplayIndex {
   readonly gameId: string;
   readonly seats: readonly ReplaySeat[];
   readonly frames: readonly ReplayFrameMeta[];
+  /** True when the last recorded frame is in the game-over phase; only then is the god view available. */
+  readonly finished: boolean;
 }
 
 // ---- Sealed play ----

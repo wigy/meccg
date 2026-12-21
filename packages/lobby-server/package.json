@@ -13,10 +13,18 @@
   "dependencies": {
     "@meccg/game-server": "*",
     "@meccg/shared": "*",
+    "@opentelemetry/api": "^1.9.1",
+    "@opentelemetry/api-logs": "^0.223.0",
+    "@opentelemetry/exporter-logs-otlp-http": "^0.303.0",
+    "@opentelemetry/exporter-trace-otlp-http": "^0.303.0",
+    "@opentelemetry/sdk-logs": "^3.2.0",
+    "@opentelemetry/sdk-node": "^0.303.0",
+    "@opentelemetry/sdk-trace-base": "^2.12.2",
     "nodemailer": "^10.1.7",
     "ws": "^8.19.0"
   },
   "devDependencies": {
+    "@opentelemetry/context-async-hooks": "^3.2.0",
     "@types/nodemailer": "^8.0.2",
     "esbuild": "^0.25.0"
   }

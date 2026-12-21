@@ -8,6 +8,10 @@
  * Usage: npx tsx src/server.ts [--dev]
  */
 
+import { initTelemetry } from './telemetry.js';
+
+initTelemetry();
+
 import * as http from 'http';
 import * as net from 'net';
 import type { Duplex } from 'stream';

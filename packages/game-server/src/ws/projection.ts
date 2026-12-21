@@ -736,3 +736,31 @@ function movementPreviewFor(state: GameState, playerId: PlayerId): SelfView['mov
 export function projectReplayView(state: GameState, playerId: PlayerId): PlayerView {
   return buildPlayerView(state, playerId, []);
 }
+
+/**
+ * Projects a recorded state for the replay viewer's "god view" of a finished
+ * game: seat `playerId`'s own piles as in {@link projectReplayView}, plus every
+ * hidden pile of the opponent — hand, play deck (in deck order), site deck,
+ * discard pile, sideboard and on-guard cards — as real cards, with no masking
+ * or stand-in ids. Legal actions stay empty. Callers must only use this for
+ * games that are over.
+ */
+export function projectGodReplayView(state: GameState, playerId: PlayerId): PlayerView {
+  const view = buildPlayerView(state, playerId, []);
+  const opponentPlayer = state.players[1 - getPlayerIndex(state, playerId)];
+  return {
+    ...view,
+    opponent: {
+      ...view.opponent,
+      hand: toViewCards(opponentPlayer.hand),
+      playDeck: toViewCards(opponentPlayer.playDeck),
+      siteDeck: toViewCards(opponentPlayer.siteDeck),
+      discardPile: toViewCards(opponentPlayer.discardPile),
+      sideboard: toViewCards(opponentPlayer.sideboard),
+      companies: view.opponent.companies.map((c, i) => ({
+        ...c,
+        onGuardCards: toViewCards(opponentPlayer.companies[i].onGuardCards),
+      })),
+    },
+  };
+}

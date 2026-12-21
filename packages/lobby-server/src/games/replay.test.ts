@@ -232,3 +232,35 @@ describe('loadReplayFrame', () => {
     expect(loadReplayIndex(gameId)).toBeNull();
   });
 });
+
+describe('god view', () => {
+  /** The recorded game's last state, ended, with a card in Bob's hand. */
+  function finishedStates(): GameState[] {
+    const last = recorded.states[2];
+    const bob = last.players[1];
+    return [recorded.states[1], {
+      ...last,
+      stateSeq: last.stateSeq + 1,
+      phaseState: { phase: 'game-over', winner: ALICE, finalScores: {}, finishedPlayers: [], winReason: 'last-player' },
+      players: [last.players[0], { ...bob, hand: [{ instanceId: 'p2-901' as CardInstanceId, definitionId: BALIN }] }],
+    } as unknown as GameState];
+  }
+
+  test('finished is true only when the last frame is game-over', () => {
+    const [mid, over] = finishedStates();
+    writeLog('mtest07-over', [stateLine(mid, null, 'new-game'), stateLine(over, null, 'game-over')]);
+    writeLog('mtest08-live', [stateLine(mid, null, 'new-game')]);
+    expect(loadReplayIndex('mtest07-over')!.finished).toBe(true);
+    expect(loadReplayIndex('mtest08-live')!.finished).toBe(false);
+    expect(loadReplayIndex(GAME)!.finished).toBe(false);
+  });
+
+  test('loadReplayFrame with god reveals cards for a finished game and returns null otherwise', () => {
+    const view = loadReplayFrame('mtest07-over', 1, 'p1', { god: true })!;
+    expect(view.opponent.hand.map(c => c.definitionId)).toEqual([BALIN]);
+    expect(view.legalActions).toEqual([]);
+    expect(loadReplayFrame('mtest07-over', 1, 'p1')!.opponent.hand.every(c => c.definitionId === UNKNOWN_CARD)).toBe(true);
+    expect(loadReplayFrame('mtest08-live', 0, 'p1', { god: true })).toBeNull();
+    expect(loadReplayFrame('mtest08-live', 0, 'p1')).not.toBeNull();
+  });
+});
