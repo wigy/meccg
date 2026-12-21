@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.287.0 — 2026-12-21
+
+Card Effect Drift Guard and QA Runner Setup
+
+### Tests
+
+- New integrity test that keeps card effect `type` strings in agreement across card JSON, the `CardEffect` type, the card effects DSL doc and the engine source, so a mistyped or undocumented effect type fails the build instead of silently doing nothing (#3775)
+- New lobby-server test validating the QA Runner configuration (#3774)
+
+### Documentation
+
+- Card effects DSL doc gains a section covering eleven effect types used by certified cards that had no dedicated section (e.g. `force-check-all-company`, `flattery-cancel-attack`, `agent-tap-influence`) (#3775)
+- README gains a QA section describing how QA Runner builds and runs the lobby server for every commit (#3774)
+- New `VISION.md` describing the project's vision
+
+### Infrastructure
+
+- New `qa-runner.yml` so QA Runner can build the `Dockerfile` and run the lobby server on port 8080 (#3774)
+- Dockerfile now copies the sim package's `package.json` before `npm ci`, fixing the workspace install (#3774)
+
 ## 0.286.0 — 2026-12-21
 
 Indûr Dawndeath's Item Discard Unfrozen
