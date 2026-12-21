@@ -9,7 +9,7 @@
 
 import { createRequire } from 'module';
 import { playGame } from './runner.js';
-import { listApprovedDecks, listDecks, loadDeck } from './decks.js';
+import { cachedDeckLoader, listApprovedDecks, listDecks } from './decks.js';
 import type { LoadedDeck } from './decks.js';
 import type { Agent } from './types.js';
 
@@ -72,7 +72,7 @@ function reportException(error: unknown, functionName: string): void {
 /** Play one mirror match per alignment and seed. Never throws on a game failure. */
 export function smokeAlignments(opts: AlignmentSmokeOptions): AlignmentSmokeRow[] {
   const rows: AlignmentSmokeRow[] = [];
-  const load = cachedLoader();
+  const load = cachedDeckLoader();
   for (const alignment of opts.alignments ?? SMOKE_ALIGNMENTS) {
     let deckId = opts.deckIds?.[alignment] ?? alignment;
     let deck: LoadedDeck | undefined;
@@ -113,16 +113,6 @@ export function smokeAlignments(opts: AlignmentSmokeOptions): AlignmentSmokeRow[
     }
   }
   return rows;
-}
-
-/** Loads each deck from disk at most once per call. */
-function cachedLoader(): (id: string) => LoadedDeck {
-  const cache = new Map<string, LoadedDeck>();
-  return id => {
-    let d = cache.get(id);
-    if (!d) { d = loadDeck(id); cache.set(id, d); }
-    return d;
-  };
 }
 
 function errorMessage(error: unknown): string {

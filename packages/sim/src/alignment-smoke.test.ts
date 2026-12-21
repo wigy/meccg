@@ -43,10 +43,25 @@ describe('smokeAlignments', () => {
     }
   });
 
-  test('the same seed gives identical decision counts', () => {
-    const run = () => smokeAlignments({ agents: heuristics(), seeds: [3], maxDecisions: 300 }).map(r => r.decisions);
-    expect(run()).toEqual(run());
+  test('a missing deck is recorded per row without stopping the others', () => {
+    const rows = smokeAlignments({ agents: heuristics(), seeds: [1], maxDecisions: 5, deckIds: { minion: 'no-such-deck' } });
+    expect(rows).toHaveLength(4);
+    const minion = rows.find(r => r.alignment === 'minion');
+    expect(minion?.finished).toBe(false);
+    expect(minion?.error).toBeDefined();
+    expect(rows.filter(r => r.alignment !== 'minion').every(r => r.error === undefined)).toBe(true);
   });
+
+  test('the same seed gives identical finished games, a different seed does not', () => {
+    const run = (seed: number) =>
+      smokeAlignments({ agents: heuristics(), seeds: [seed], alignments: ['hero'] })[0];
+    const a = run(3);
+    const b = run(3);
+    expect(a.finished).toBe(true);
+    expect(a.decisions).toBeGreaterThan(300);
+    expect(b.decisions).toBe(a.decisions);
+    expect(run(4).decisions).not.toBe(a.decisions);
+  }, GAME_TIMEOUT);
 
   // Real-engine games: all four alignments currently finish.
   describe('real heuristic games', () => {

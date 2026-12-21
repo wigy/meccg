@@ -29,7 +29,7 @@ const rows = smokeAlignments({ agents: [resolveAgent(a), resolveAgent(b)], seeds
 
 console.log('alignment      deck                  seed  decisions  status');
 for (const row of rows) {
-  const status = row.finished ? 'ok' : `FAIL${row.error ? `: ${row.error}` : ' (not finished)'}`;
+  const status = row.finished ? 'ok' : `FAIL${row.error ? `: ${row.error.split('\n')[0]}` : ' (not finished)'}`;
   console.log(`${row.alignment.padEnd(14)} ${row.deckId.padEnd(21)} ${String(row.seed).padStart(4)}  ${String(row.decisions ?? '-').padStart(9)}  ${status}`);
 }
 const failed = rows.filter(row => !row.finished).length;
