@@ -269,6 +269,10 @@ export type MeccgSharedState = {
   loadDecks: (() => Promise<void>) | undefined;
   /** Open the deck editor for the given deck ID. */
   openDeckEditor: ((deckId: string) => Promise<void>) | undefined;
+
+  // ---- Registered by the lobby bundle (used by the deck-editor bundle) ----
+  /** Start a Heuristic-AI game with the current deck (registered by app). */
+  playtestLauncher: (() => void | Promise<void>) | undefined;
 };
 
 declare global {
@@ -309,6 +313,7 @@ const _shared: MeccgSharedState = window.__meccg ?? {
   startReplay: undefined,
   loadDecks: undefined,
   openDeckEditor: undefined,
+  playtestLauncher: undefined,
 };
 if (!window.__meccg) window.__meccg = _shared;
 

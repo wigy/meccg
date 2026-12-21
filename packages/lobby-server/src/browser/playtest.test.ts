@@ -22,6 +22,7 @@ beforeEach(() => {
   calls.length = 0;
   alerts.length = 0;
   vi.resetModules();
+  delete (globalThis as unknown as { window?: { __meccg?: unknown } }).window?.__meccg;
   (globalThis as unknown as { document: unknown }).document = {
     getElementById: (id: string) => id === 'nav-lobby' ? { click: () => calls.push('nav-lobby') } : null,
   };
@@ -33,8 +34,8 @@ afterEach(() => {
 
 describe('playtestDeck', () => {
   test('selects the deck, shows the lobby, then calls the launcher once, in that order', async () => {
-    const { playtestDeck, registerPlaytestLauncher } = await import('./playtest.js');
-    registerPlaytestLauncher(() => { calls.push('launch'); });
+    const { playtestDeck } = await import('./playtest.js');
+    window.__meccg!.playtestLauncher = () => { calls.push('launch'); };
     await playtestDeck('d1');
     expect(calls).toEqual(['select:d1', 'nav-lobby', 'launch']);
   });
