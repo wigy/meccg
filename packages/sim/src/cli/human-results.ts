@@ -19,8 +19,10 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { cliPreamble, stringFlag } from './common.js';
-import { categoryTable, paceTable, playedOut, resultsByMonth, seatsOf } from './human-results-core.js';
+import { cliPreamble, numberFlag, stringFlag } from './common.js';
+import {
+  categoryTable, paceTable, playedOut, resultsByMonth, seatsOf, verdictOf, winRateOf,
+} from './human-results-core.js';
 import type { FinishedGame, Pace } from './human-results-core.js';
 
 const USAGE = `Usage: human-results --dir <corpus> [--agent <name>] [--since <YYYY-MM>]
@@ -28,7 +30,9 @@ const USAGE = `Usage: human-results --dir <corpus> [--agent <name>] [--since <YY
 How each AI is doing against people, from a recorded corpus.
   --dir    corpus directory holding games/ and logs/games/
   --agent  the AI seat the category and pace tables describe (default AI-Modular)
-  --since  leave out games started before this month, in those two tables`;
+  --since  leave out games started before this month, in the win-rate line and those two tables
+  --target the win rate against humans to reach (default 0.30)
+  --min-games  the fewest finished games a verdict needs (default 30)`;
 
 const args = cliPreamble(USAGE);
 const dir = stringFlag(args, 'dir');
@@ -38,6 +42,8 @@ if (!dir) {
 }
 const agent = stringFlag(args, 'agent') ?? 'AI-Modular';
 const since = stringFlag(args, 'since') ?? '';
+const target = numberFlag(args, 'target', 0.3);
+const minGames = numberFlag(args, 'min-games', 30);
 
 const games: FinishedGame[] = fs.readdirSync(path.join(dir, 'games'))
   .filter(file => file.endsWith('.json'))
@@ -49,6 +55,11 @@ for (const row of resultsByMonth(games)) {
 }
 
 const chosen = games.filter(game => playedOut(game) && game.startedAt >= since && seatsOf(game)?.ai.name === agent);
+const record = winRateOf(games, agent, since);
+const pct = (value: number): string => (value * 100).toFixed(1);
+console.log(`\n${agent}: ${record.aiWins}/${record.games} = ${pct(record.rate)}% `
+  + `(95% CI ${pct(record.low)}–${pct(record.high)}%), target ${Number((target * 100).toFixed(1))}% `
+  + `over ${minGames}+ games: ${verdictOf(record, target, minGames).toUpperCase()}`);
 console.log(`\n${agent}${since ? ` since ${since}` : ''}: ${chosen.length} games\n`);
 console.log('category   human median/mean   AI median/mean   AI games at zero');
 for (const row of categoryTable(chosen)) {

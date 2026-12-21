@@ -323,9 +323,20 @@ Recorded because they cost real time and are easy to repeat.
 - PIMC-style determinization cannot represent bluffing over on-guard
   cards or hidden agent identities. This ceiling is accepted for now.
 - All ratings are relative to a small pool (heuristic, BC, prior
-  champions). No human-strength calibration exists; the lobby now
-  supports playing against a trained model, which is the intended way to
-  obtain one.
+  champions). No human-strength calibration exists beyond the recorded
+  human-vs-AI results that `human-results` reports against the success
+  target below.
+
+### Success target
+
+Win rate against human players is the "Super Good AI" epic's definition of
+done. The target is a win rate of at least 30% over at least 30 finished
+human-vs-AI games, and it counts as met only when the lower bound of the 95%
+Wilson interval is at or above 30%. It is `not-met` when the upper bound is
+below 30%, and `undecided` when the sample is smaller or the interval
+straddles the target. Forfeited games never count. `human-results` prints the
+verdict; `--target` and `--min-games` change the thresholds and `--since`
+limits the games counted.
 
 ## 12. Reproducing
 
