@@ -251,7 +251,13 @@ function applyAgentAttackOutcome(state: GameState, combat: CombatState): GameSta
       source: null,
       actor: combat.attackingPlayerId,
       scope: companySubphaseScope(state.phaseState.phase, combat.companyId),
-      kind: { type: 'force-discard-card', candidateInstanceIds: ringIds, sourceDefinitionId: agent.character.definitionId },
+      kind: {
+        type: 'force-discard-card',
+        candidateInstanceIds: ringIds,
+        sourceDefinitionId: agent.character.definitionId,
+        // The attacker chooses, but the rings are the defender's cards.
+        ownerPlayerId: combat.defendingPlayerId,
+      },
     });
     return next;
   }
