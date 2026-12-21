@@ -175,6 +175,22 @@ describe('Flotsam and Jetsam (wh-18)', () => {
     viableActions(state, PLAYER_1, 'activate-granted-action')
       .filter(ea => (ea.action as ActivateGrantedAction).actionId === LOBELIA_FETCH);
 
+  /**
+   * Forces the Lobelia fetch on a state where Flotsam cancels it. The generator
+   * no longer offers a canceled fetch, so the action is taken from the same
+   * state without Flotsam (identical instance ids) and fed to the reducer: the
+   * reducer still refuses it, as a defence.
+   */
+  const forceCanceledLobeliaFetch = (opts: Parameters<typeof lobeliaState>[0]) => {
+    resetMint();
+    const control = lobeliaState({ ...opts, withFlotsam: false });
+    const action = lobeliaFetchAction(control)[0].action;
+    resetMint();
+    const state = lobeliaState(opts);
+    expect(lobeliaFetchAction(state)).toHaveLength(0);
+    return reduce(state, action);
+  };
+
   test('control: with no Flotsam in play the hero tutor opens a deck+discard fetch', () => {
     const state = lobeliaState({ deckSize: 15, withFlotsam: false });
     const after = dispatch(state, lobeliaFetchAction(state)[0].action);
@@ -185,9 +201,7 @@ describe('Flotsam and Jetsam (wh-18)', () => {
   });
 
   test('a hero player with 15 cards left has the whole tutor canceled', () => {
-    const state = lobeliaState({ deckSize: 15 });
-    const activate = lobeliaFetchAction(state)[0];
-    const result = reduce(state, activate.action);
+    const result = forceCanceledLobeliaFetch({ deckSize: 15 });
 
     // Every source of the search is a play deck / discard pile → nothing is
     // left to search, so the ability cannot resolve and no fetch is enqueued.
@@ -209,8 +223,7 @@ describe('Flotsam and Jetsam (wh-18)', () => {
   });
 
   test('a Fallen-wizard gets the higher threshold: 20 cards left is still canceled', () => {
-    const state = lobeliaState({ align: Alignment.FallenWizard, deckSize: 20 });
-    const result = reduce(state, lobeliaFetchAction(state)[0].action);
+    const result = forceCanceledLobeliaFetch({ align: Alignment.FallenWizard, deckSize: 20 });
 
     expect(result.error).toBeDefined();
     expect(result.state.pendingEffects).toHaveLength(0);
@@ -236,8 +249,7 @@ describe('Flotsam and Jetsam (wh-18)', () => {
   // ─── #9: the controller's own searches are canceled too ───────────────────
 
   test('the cancel hits the searching player even when he owns the card himself', () => {
-    const state = lobeliaState({ deckSize: 15, flotsamOwner: RESOURCE_PLAYER });
-    const result = reduce(state, lobeliaFetchAction(state)[0].action);
+    const result = forceCanceledLobeliaFetch({ deckSize: 15, flotsamOwner: RESOURCE_PLAYER });
 
     expect(result.error).toBeDefined();
     expect(result.state.pendingEffects).toHaveLength(0);

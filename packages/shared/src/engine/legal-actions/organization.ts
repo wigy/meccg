@@ -42,7 +42,7 @@ import { buildBearerContext, resolveDef, collectCharacterEffects, checkCondition
 import { buildInPlayNames, buildControllerInPlayNames, buildPlayerItemNamesInPlay } from '../recompute-derived.js';
 import { buildSiteFilterContext, getEffectiveRegionType } from '../effective.js';
 import { controlCostOf } from '../control-cost.js';
-import { activePlayerState, companyMHPhaseOptionSpent, cardName, characterEntries, companyAttemptSupportBonus, companyEffectiveSize, companyEffectiveSizeOf, companySiteName, defById, defNamesOf, effectiveInPlayDef, findCharacterCompany, findPlayerAvatar, findFallenWizardAvatarName, getCardEffects, isCorruptionCardDef, itemKeywordsOf, itemsMatchingFilter, matchesDefinition, playerById, stagePointsOfCard, toCardInstance, findDuplicationLimitEffect, findPlayConditionEffect, playerHasProtectedWizardhaven, protectedWizardhavenCount, parseHomesiteNames, siteRegionTypeOf, isCardNameInPlayForPlayer, altShortEventReshuffleEffect, playerHasReshuffleMatch, playerPlaysAsSauron, findAttachment, findCardEffect, hasCardEffect } from '../reducer-utils.js';
+import { activePlayerState, companyMHPhaseOptionSpent, cardName, characterEntries, companyAttemptSupportBonus, companyEffectiveSize, companyEffectiveSizeOf, companySiteName, defById, defNamesOf, effectiveInPlayDef, findCharacterCompany, findPlayerAvatar, findFallenWizardAvatarName, getCardEffects, isCorruptionCardDef, itemKeywordsOf, itemsMatchingFilter, matchesDefinition, playerById, stagePointsOfCard, toCardInstance, findDuplicationLimitEffect, findPlayConditionEffect, playerHasProtectedWizardhaven, protectedWizardhavenCount, parseHomesiteNames, siteRegionTypeOf, isCardNameInPlayForPlayer, altShortEventReshuffleEffect, playerHasReshuffleMatch, playerPlaysAsSauron, findAttachment, findCardEffect, hasCardEffect, gateDeckSearchFetch } from '../reducer-utils.js';
 import { constraintFromCard, countConstraintsFromDefinition } from '../pending.js';
 import { isUntapLocked } from '../character-status.js';
 import { fetchZoneItemInstanceIds, hasSitePlayableFetchCandidate, isUniqueCharacterInPlay, hasSiteFlag, isUnderDeepsSiteRef, getOnEventEffects, collectTapTakeItemCandidates, characterHasCannotUntapConstraint } from '../reducer-utils.js';
@@ -1385,7 +1385,7 @@ export function siteRingwraithReanimateActivations(state: GameState, playerId: P
  * - `extra-region-movement` — discard an item during organization to grant
  *   the bearer's company +1 max region distance for movement this turn.
  */
-export function grantedActionActivations(state: GameState, playerId: PlayerId, phaseFilter?: GrantActionPhaseFilter): EvaluatedAction[] {
+function collectGrantedActionActivations(state: GameState, playerId: PlayerId, phaseFilter?: GrantActionPhaseFilter): EvaluatedAction[] {
   const player = playerById(state, playerId);
   if (!player) return [];
 
@@ -2010,7 +2010,7 @@ function grantActionTargetCompanies(
  *    to take a minion non-unique weapon/armor/shield/helmet major item from
  *    your sideboard or discard pile to your hand."
  */
-export function bareCardGrantActions(state: GameState, playerId: PlayerId): EvaluatedAction[] {
+function collectBareCardGrantActions(state: GameState, playerId: PlayerId): EvaluatedAction[] {
   const player = playerById(state, playerId);
   if (!player) return [];
   const actions: EvaluatedAction[] = [];
@@ -5249,4 +5249,47 @@ export function playResourceShortEventActions(
   }
 
   return actions;
+}
+
+/**
+ * Drops granted actions whose `enqueue-pending-fetch` the reducer would refuse
+ * because an in-play `cancel-deck-search` card (Lady of the Golden Wood as-13,
+ * Bane of the Ithil-stone tw-13, Flotsam and Jetsam wh-18) cancels every
+ * play-deck / discard-pile source of the fetch for this player
+ * (`gateDeckSearchFetch`, applied by `grant-action-apply.ts`). The generator
+ * must not offer an action the reducer rejects.
+ */
+function withoutCanceledFetches(state: GameState, playerId: PlayerId, actions: EvaluatedAction[]): EvaluatedAction[] {
+  return actions.filter(ea => {
+    const action = ea.action;
+    if (action.type !== 'activate-granted-action') return true;
+    const def = defById(state, action.sourceCardDefinitionId);
+    const effect = getCardEffects(def).find(e => e.type === 'grant-action' && e.action === action.actionId);
+    if (!effect || effect.type !== 'grant-action' || !effect.apply) return true;
+    const applies = effect.apply.type === 'sequence' ? effect.apply.apps ?? [] : [effect.apply];
+    for (const apply of applies) {
+      if (apply.type !== 'enqueue-pending-fetch') continue;
+      const canceled = gateDeckSearchFetch(state, playerId, {
+        type: 'fetch-to-deck',
+        source: apply.fetchFrom ?? ['discard-pile'],
+        filter: apply.filter ?? {},
+        count: apply.fetchCount ?? 1,
+        shuffle: apply.fetchShuffle ?? true,
+        to: apply.fetchTo ?? 'deck',
+      }) === null;
+      if (canceled) {
+        logDetail(`Grant-action ${action.actionId} on ${def?.name ?? '?'}: fetch is canceled by an in-play cancel-deck-search card — not offered`);
+        return false;
+      }
+    }
+    return true;
+  });
+}
+
+export function grantedActionActivations(state: GameState, playerId: PlayerId, phaseFilter?: GrantActionPhaseFilter): EvaluatedAction[] {
+  return withoutCanceledFetches(state, playerId, collectGrantedActionActivations(state, playerId, phaseFilter));
+}
+
+export function bareCardGrantActions(state: GameState, playerId: PlayerId): EvaluatedAction[] {
+  return withoutCanceledFetches(state, playerId, collectBareCardGrantActions(state, playerId));
 }

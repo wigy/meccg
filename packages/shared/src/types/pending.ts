@@ -883,6 +883,14 @@ export interface PendingResolution {
          * choose-N-of-M machinery for a shuffle instead of a discard.
          */
         readonly destination?: 'discard' | 'play-deck';
+        /**
+         * The player whose cards are being discarded, when that is not the
+         * actor who chooses (My Precious dm-29: the attacker chooses which of
+         * the *defender's* rings is discarded). Absent = the actor's own
+         * cards. Candidates are located among, and discarded to, this
+         * player's zones.
+         */
+        readonly ownerPlayerId?: PlayerId;
       }
     | {
         /**

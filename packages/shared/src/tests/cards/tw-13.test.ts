@@ -275,9 +275,16 @@ describe('Bane of the Ithil-stone (tw-13)', () => {
   });
 
   test('the same hero tutor is canceled outright while the Bane is in play', () => {
+    // The generator no longer offers a canceled fetch; take the action from the
+    // same state without the Bane (identical instance ids) and force it through
+    // the reducer, which still refuses it as a defence.
+    resetMint();
+    const control = lobeliaState(false);
+    const forced = lobeliaFetchAction(control)[0].action;
+    resetMint();
     const state = lobeliaState(true);
-    const activate = lobeliaFetchAction(state)[0];
-    const result = reduce(state, activate.action);
+    expect(lobeliaFetchAction(state)).toHaveLength(0);
+    const result = reduce(state, forced);
 
     // Every source of the search is a play deck / discard pile → nothing is
     // left to search, so the ability cannot resolve and no fetch is enqueued.

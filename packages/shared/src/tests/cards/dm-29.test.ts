@@ -175,6 +175,43 @@ describe('My Precious (dm-29)', () => {
     expect(after.pendingResolutions.some(r => r.kind.type === 'force-discard-card')).toBe(true);
   });
 
+  test('regression: every offered ring discard reduces — the attacker picks a ring from the defender\'s company', () => {
+    const state = buildTestState({
+      activePlayer: PLAYER_1, phase: Phase.MovementHazard, recompute: true,
+      players: [
+        { id: PLAYER_1, companies: [{ site: MORIA, characters: [{ defId: ARAGORN, items: [GOLD_RING] }] }], hand: [], siteDeck: [MINAS_TIRITH] },
+        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [] }], hand: [], siteDeck: [RIVENDELL] },
+      ],
+    });
+    const companyId = state.players[0].companies[0].id;
+    const defCharId = state.players[0].companies[0].characters[0];
+    const ringId = state.players[0].characters[defCharId].items[0].instanceId;
+    const withCombat: GameState = {
+      ...state,
+      phaseState: makeMHState({}),
+      players: [state.players[0], { ...state.players[1], agents: [myPreciousAgent(true)] }] as typeof state.players,
+      combat: {
+        ...makeCombatState(state, {
+          attackSource: { type: 'agent', instanceId: 'p2-precious-char' as CardInstanceId },
+          companyId, defendingPlayerId: PLAYER_1, attackingPlayerId: PLAYER_2,
+          strikesTotal: 1, strikeProwess: 2, creatureBody: 9,
+          assignmentPhase: 'attacker', detainment: false,
+        }),
+        strikeAssignments: [{ characterId: defCharId, excessStrikes: 0, resolved: true, result: 'wounded' }],
+      },
+    };
+    const after = finalizeCombat(withCombat).state;
+    const discards = viableActions(after, PLAYER_2, 'force-discard-card');
+    expect(discards).toHaveLength(1);
+    for (const ea of discards) {
+      const result = dispatch(after, ea.action);
+      // The ring leaves the defender's character and lands in the defender's discard pile.
+      expect(result.players[0].characters[defCharId].items.some(i => i.instanceId === ringId)).toBe(false);
+      expect(result.players[0].discardPile.some(c => c.instanceId === ringId)).toBe(true);
+      expect(result.pendingResolutions.some(r => r.kind.type === 'force-discard-card')).toBe(false);
+    }
+  });
+
   // ─── Rule 6: failed attack, survives → defender may play Gollum ─────────────
 
   test('failed attack (no wound): defender may tap a character to play Gollum, discarding My Precious', () => {
