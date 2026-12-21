@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.285.0 — 2026-12-21
+
+Cached Rings and Folco's Recruit Made Clickable
+
+### Web Client
+
+- Rumours of Rings: a ring kept off to the side with Rumours of Rings is now clickable after a gold-ring test and can be played directly from the browser, since the play offer refers to a card in play rather than in hand (#3771)
+- Folco Boffin: when a hobbit in hand can be both played normally and used for Folco's discard-to-recruit, clicking it now opens a menu offering both normal play to a company and replacing the in-play character, instead of the recruit option being unreachable (#3772)
+
+### Tests
+
+- New browser tests for clicking a Rumours of Rings cached ring and for the character-replace menu alongside normal play (#3771, #3772)
+
+### Documentation
+
+- Card tests README progress refreshed
+
 ## 0.284.0 — 2026-12-20
 
 Rumours of Rings Cache Unlocks Unique Rings

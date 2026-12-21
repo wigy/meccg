@@ -191,7 +191,7 @@
 | ba-28 | Ungoliant's Foul Issue | — | 9 | ☑ |
 | ba-29 | Crept Along Carefully | — | 18 | ☑ |
 | ba-30 | Longbottom Leaf | — | 9 | ☑ |
-| ba-31 | Rumours of Rings | — | 8 | ☑ |
+| ba-31 | Rumours of Rings | — | 10 | ☑ |
 | ba-32 | Show Things Unbidden | — | 7 | ☑ |
 | ba-33 | To Fealty Sworn | — | 14 | ☑ |
 | ba-34 | Elven Rope | — | 11 | ☑ |
