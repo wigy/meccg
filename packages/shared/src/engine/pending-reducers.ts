@@ -4175,7 +4175,11 @@ export function applyForceDiscardCardResolution(
 
   const actorIdx = state.players.findIndex(p => p.id === action.player);
   if (actorIdx < 0) return { state, error: 'Player not found for force-discard-card' };
-  const actorPlayer = state.players[actorIdx];
+  // The cards being discarded normally belong to the actor; when the chooser
+  // discards another player's card (My Precious dm-29) they belong to the owner.
+  const ownerIdx = fdKind.ownerPlayerId ? state.players.findIndex(p => p.id === fdKind.ownerPlayerId) : actorIdx;
+  if (ownerIdx < 0) return { state, error: 'Owner not found for force-discard-card' };
+  const actorPlayer = state.players[ownerIdx];
 
   if (anyFromHand) {
     if (!actorPlayer.hand.some(c => c.instanceId === cardInstanceId)) {
@@ -4252,7 +4256,7 @@ export function applyForceDiscardCardResolution(
   }
 
   const newPlayers = clonePlayers(workingState);
-  newPlayers[actorIdx] = {
+  newPlayers[ownerIdx] = {
     ...actorPlayer,
     hand: newHand,
     cardsInPlay: newCardsInPlay,
