@@ -48,13 +48,11 @@ describe('smokeAlignments', () => {
     expect(run()).toEqual(run());
   });
 
-  // Real-engine games. An alignment the engine cannot yet finish is marked
-  // with test.fails (see the PR description) so the suite stays green.
+  // Real-engine games: all four alignments currently finish.
   describe('real heuristic games', () => {
     for (const alignment of SMOKE_ALIGNMENTS) {
       test(`${alignment} mirror game finishes`, () => {
-        const rows = smokeAlignments({ agents: heuristics(), seeds: [1], deckIds: undefined })
-          .filter(r => r.alignment === alignment);
+        const rows = smokeAlignments({ agents: heuristics(), seeds: [1], alignments: [alignment] });
         expect(rows).toHaveLength(1);
         expect(rows[0].error).toBeUndefined();
         expect(rows[0].finished).toBe(true);

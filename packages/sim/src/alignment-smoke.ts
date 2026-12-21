@@ -37,13 +37,15 @@ export interface AlignmentSmokeOptions {
   readonly maxDecisions?: number;
   /** Deck id per alignment label, overriding the catalog default. */
   readonly deckIds?: Record<string, string>;
+  /** Alignments to check (default all four). */
+  readonly alignments?: readonly string[];
 }
 
 /** The first approved catalog deck of an alignment, else the first deck of it at all. */
-function defaultDeckId(alignment: string): string {
-  const approved = listApprovedDecks().map(d => loadDeck(d.id)).find(d => d.alignmentLabel === alignment);
+function defaultDeckId(alignment: string, load: (id: string) => LoadedDeck): string {
+  const approved = listApprovedDecks().map(d => load(d.id)).find(d => d.alignmentLabel === alignment);
   if (approved) return approved.id;
-  const any = listDecks().map(d => loadDeck(d.id)).find(d => d.alignmentLabel === alignment);
+  const any = listDecks().map(d => load(d.id)).find(d => d.alignmentLabel === alignment);
   if (!any) throw new Error(`no catalog deck for alignment ${alignment}`);
   return any.id;
 }
@@ -70,12 +72,14 @@ function reportException(error: unknown, functionName: string): void {
 /** Play one mirror match per alignment and seed. Never throws on a game failure. */
 export function smokeAlignments(opts: AlignmentSmokeOptions): AlignmentSmokeRow[] {
   const rows: AlignmentSmokeRow[] = [];
-  for (const alignment of SMOKE_ALIGNMENTS) {
-    const deckId = opts.deckIds?.[alignment] ?? defaultDeckId(alignment);
+  const load = cachedLoader();
+  for (const alignment of opts.alignments ?? SMOKE_ALIGNMENTS) {
+    let deckId = opts.deckIds?.[alignment] ?? alignment;
     let deck: LoadedDeck | undefined;
     let loadError: unknown;
     try {
-      deck = loadDeck(deckId);
+      deckId = opts.deckIds?.[alignment] ?? defaultDeckId(alignment, load);
+      deck = load(deckId);
     } catch (error) {
       reportException(error, 'smokeAlignments');
       loadError = error;
@@ -93,6 +97,10 @@ export function smokeAlignments(opts: AlignmentSmokeOptions): AlignmentSmokeRow[
           maxDecisions: opts.maxDecisions,
         });
         const { outcome, decisions, error } = run.result;
+        // The runner returns engine failures as values; report them here.
+        if (outcome !== 'completed' && outcome !== 'decision-limit') {
+          reportException(new Error(error ?? `game ended with ${outcome}`), 'smokeAlignments');
+        }
         rows.push({
           alignment, deckId, seed, decisions,
           finished: outcome === 'completed',
@@ -105,6 +113,16 @@ export function smokeAlignments(opts: AlignmentSmokeOptions): AlignmentSmokeRow[
     }
   }
   return rows;
+}
+
+/** Loads each deck from disk at most once per call. */
+function cachedLoader(): (id: string) => LoadedDeck {
+  const cache = new Map<string, LoadedDeck>();
+  return id => {
+    let d = cache.get(id);
+    if (!d) { d = loadDeck(id); cache.set(id, d); }
+    return d;
+  };
 }
 
 function errorMessage(error: unknown): string {
