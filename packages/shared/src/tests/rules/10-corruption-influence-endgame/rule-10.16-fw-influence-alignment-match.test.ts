@@ -19,32 +19,17 @@
  */
 
 import { describe, test, expect } from 'vitest';
-import type { CardDefinitionId, OpponentInfluenceAttemptAction } from '../../test-helpers.js';
+import type { CardDefinitionId } from '../../test-helpers.js';
 import {
-  buildFallenWizardInfluenceState, buildTargetState, addCardInPlay, attachAllyToChar, viableActions,
-  PLAYER_1, HAZARD_PLAYER, ARAGORN, LEGOLAS, GWAIHIR, DAGGER_OF_WESTERNESSE, MORIA,
+  buildFallenWizardInfluenceState, buildTargetState, addCardInPlay, attachAllyToChar,
+  influenceRevealSplit, buildFwItemRevealState,
+  HAZARD_PLAYER, ARAGORN, LEGOLAS, GWAIHIR, DAGGER_OF_WESTERNESSE, MORIA,
 } from '../../test-helpers.js';
 import { ETTENMOORS_HERO, ETTENMOORS_MINION, THE_WHITE_TOWERS_FW, RANGERS_OF_THE_NORTH } from '../../../card-ids.js';
 
 const MINION_ITEM = 'le-345' as CardDefinitionId; // Strange Rations — minion minor item
 const DUAL_ITEM = 'le-419' as CardDefinitionId;   // Deadly Dart — dual alignment
 const BREE_MINION = 'le-356' as CardDefinitionId;
-
-function reveals(state: Parameters<typeof viableActions>[0]) {
-  const all = viableActions(state, PLAYER_1, 'opponent-influence-attempt') as { action: OpponentInfluenceAttemptAction }[];
-  return {
-    withReveal: all.filter(a => a.action.revealedCardInstanceId !== undefined),
-    base: all.filter(a => a.action.revealedCardInstanceId === undefined),
-  };
-}
-
-function fwItem(site: CardDefinitionId, itemDef: CardDefinitionId) {
-  return buildFallenWizardInfluenceState({
-    avatar: ARAGORN, p1Site: site, p2Site: site,
-    p2Chars: [{ defId: LEGOLAS, items: [DAGGER_OF_WESTERNESSE] }],
-    p1Hand: [itemDef],
-  });
-}
 
 describe('Rule 10.16 — Fallen-Wizard Influence Alignment Match', () => {
   test('[FALLEN-WIZARD] hero item cannot be revealed at a minion site; base attempt still offered', () => {
@@ -53,13 +38,13 @@ describe('Rule 10.16 — Fallen-Wizard Influence Alignment Match', () => {
       p2Chars: [{ defId: LEGOLAS, items: [DAGGER_OF_WESTERNESSE] }],
       p1Hand: [DAGGER_OF_WESTERNESSE],
     });
-    const { withReveal, base } = reveals(state);
+    const { withReveal, base } = influenceRevealSplit(state);
     expect(withReveal).toHaveLength(0);
     expect(base.length).toBeGreaterThan(0);
   });
 
   test('[FALLEN-WIZARD] hero item can be revealed at a hero site', () => {
-    expect(reveals(fwItem(ETTENMOORS_HERO, DAGGER_OF_WESTERNESSE)).withReveal.length).toBeGreaterThan(0);
+    expect(influenceRevealSplit(buildFwItemRevealState(ETTENMOORS_HERO, DAGGER_OF_WESTERNESSE)).withReveal.length).toBeGreaterThan(0);
   });
 
   test('[FALLEN-WIZARD] minion item can be revealed at a minion site (identical minion item in play)', () => {
@@ -68,7 +53,7 @@ describe('Rule 10.16 — Fallen-Wizard Influence Alignment Match', () => {
       p2Chars: [{ defId: LEGOLAS, items: [MINION_ITEM] }],
       p1Hand: [MINION_ITEM],
     });
-    expect(reveals(state).withReveal.length).toBeGreaterThan(0);
+    expect(influenceRevealSplit(state).withReveal.length).toBeGreaterThan(0);
   });
 
   test('[FALLEN-WIZARD] dual item can be revealed at either site', () => {
@@ -78,35 +63,48 @@ describe('Rule 10.16 — Fallen-Wizard Influence Alignment Match', () => {
         p2Chars: [{ defId: LEGOLAS, items: [DUAL_ITEM] }],
         p1Hand: [DUAL_ITEM],
       });
-      expect(reveals(state).withReveal.length).toBeGreaterThan(0);
+      expect(influenceRevealSplit(state).withReveal.length).toBeGreaterThan(0);
     }
   });
 
   test('[FALLEN-WIZARD] any alignment may be revealed at a Fallen-wizard site', () => {
-    const state = fwItem(THE_WHITE_TOWERS_FW, DAGGER_OF_WESTERNESSE);
-    expect(reveals(state).withReveal.length).toBeGreaterThan(0);
+    const state = buildFwItemRevealState(THE_WHITE_TOWERS_FW, DAGGER_OF_WESTERNESSE);
+    expect(influenceRevealSplit(state).withReveal.length).toBeGreaterThan(0);
   });
 
   test('[FALLEN-WIZARD] identical ally cannot be revealed at a mismatched site', () => {
     const mismatched = attachAllyToChar(buildFallenWizardInfluenceState({
       avatar: ARAGORN, p1Site: ETTENMOORS_MINION, p2Site: ETTENMOORS_MINION, p1Hand: [GWAIHIR],
     }), HAZARD_PLAYER, LEGOLAS, GWAIHIR);
-    const { withReveal, base } = reveals(mismatched);
+    const { withReveal, base } = influenceRevealSplit(mismatched);
     expect(withReveal.filter(a => a.action.targetKind === 'ally')).toHaveLength(0);
     expect(base.some(a => a.action.targetKind === 'ally')).toBe(true);
     const matched = attachAllyToChar(buildFallenWizardInfluenceState({
       avatar: ARAGORN, p1Site: ETTENMOORS_HERO, p2Site: ETTENMOORS_HERO, p1Hand: [GWAIHIR],
     }), HAZARD_PLAYER, LEGOLAS, GWAIHIR);
-    expect(reveals(matched).withReveal.some(a => a.action.targetKind === 'ally')).toBe(true);
+    expect(influenceRevealSplit(matched).withReveal.some(a => a.action.targetKind === 'ally')).toBe(true);
   });
 
   test('[FALLEN-WIZARD] identical faction cannot be revealed at a mismatched site', () => {
     const mismatched = addCardInPlay(buildFallenWizardInfluenceState({
       avatar: ARAGORN, p1Site: BREE_MINION, p2Site: BREE_MINION, p1Hand: [RANGERS_OF_THE_NORTH],
     }), HAZARD_PLAYER, RANGERS_OF_THE_NORTH);
-    const { withReveal, base } = reveals(mismatched);
+    const { withReveal, base } = influenceRevealSplit(mismatched);
     expect(base.some(a => a.action.targetKind === 'faction')).toBe(true);
     expect(withReveal.filter(a => a.action.targetKind === 'faction')).toHaveLength(0);
+  });
+
+  test('[FALLEN-WIZARD] identical character cannot be revealed when its alignment mismatches the site', () => {
+    const mismatched = buildFallenWizardInfluenceState({
+      avatar: ARAGORN, p1Site: ETTENMOORS_MINION, p2Site: ETTENMOORS_MINION, p1Hand: [LEGOLAS],
+    });
+    const { withReveal, base } = influenceRevealSplit(mismatched);
+    expect(withReveal).toHaveLength(0);
+    expect(base.length).toBeGreaterThan(0);
+    const matched = buildFallenWizardInfluenceState({
+      avatar: ARAGORN, p1Site: ETTENMOORS_HERO, p2Site: ETTENMOORS_HERO, p1Hand: [LEGOLAS],
+    });
+    expect(influenceRevealSplit(matched).withReveal.length).toBeGreaterThan(0);
   });
 
   test('a non-Fallen-wizard player may reveal an identical card regardless of site alignment', () => {
@@ -115,9 +113,9 @@ describe('Rule 10.16 — Fallen-Wizard Influence Alignment Match', () => {
       p2Chars: [{ defId: LEGOLAS, items: [DAGGER_OF_WESTERNESSE] }],
       p1Hand: [DAGGER_OF_WESTERNESSE],
     });
-    expect(reveals(state).withReveal.length).toBeGreaterThan(0);
+    expect(influenceRevealSplit(state).withReveal.length).toBeGreaterThan(0);
     const moria = buildTargetState({ p1Site: MORIA, p2Site: MORIA, p1Hand: [LEGOLAS] });
-    expect(reveals(moria).withReveal.length).toBeGreaterThan(0);
+    expect(influenceRevealSplit(moria).withReveal.length).toBeGreaterThan(0);
   });
 
   // Second sentence: matching manifestation revealed at a site where marshalling-point

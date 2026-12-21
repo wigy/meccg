@@ -2128,6 +2128,30 @@ export function attemptInfluence(state: GameState, targetDefId?: string) {
   return { state: result.state, action: attempt!.action, effects: result.effects };
 }
 
+/**
+ * Split the opponent-influence attempts available to player 1 into those that
+ * reveal a card from hand (`withReveal`) and the plain attempts (`base`).
+ */
+export function influenceRevealSplit(state: GameState) {
+  const all = viableActions(state, PLAYER_1, 'opponent-influence-attempt') as { action: OpponentInfluenceAttemptAction }[];
+  return {
+    withReveal: all.filter(a => a.action.revealedCardInstanceId !== undefined),
+    base: all.filter(a => a.action.revealedCardInstanceId === undefined),
+  };
+}
+
+/**
+ * Fallen-wizard influence scenario where both companies stand at `site`, the
+ * opponent's character carries `itemDef`, and player 1 holds an identical copy.
+ */
+export function buildFwItemRevealState(site: CardDefinitionId, itemDef: CardDefinitionId): GameState {
+  return buildFallenWizardInfluenceState({
+    avatar: ARAGORN, p1Site: site, p2Site: site,
+    p2Chars: [{ defId: LEGOLAS, items: [itemDef] }],
+    p1Hand: [itemDef],
+  });
+}
+
 /** Execute the defender's roll using the legal action (which includes the explanation). */
 export function defendInfluence(state: GameState) {
   const actions = viableActions(state, PLAYER_2, 'opponent-influence-defend');
