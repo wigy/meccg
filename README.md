@@ -81,6 +81,10 @@ bin/run-dev-server
 
 Open **<http://localhost:8080>**, register an account, and start a game against another player or against AI.
 
+## QA
+
+`qa-runner.yml` tells QA Runner how to build (using the `Dockerfile`) and run the lobby server for every commit, so the card data and the DSL-driven game can be tried by hand. Testers register their own players through the UI; no data is seeded and state is lost when the deployment is replaced.
+
 ## Project Structure
 
 ```text

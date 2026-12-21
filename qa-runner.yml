@@ -1,0 +1,14 @@
+version: 1
+service:
+  build:
+    context: .
+    dockerfile: Dockerfile
+  port: 8080
+  env:
+    LOBBY_PORT: "8080"
+    GAME_PORT_BASE: "4000"
+  ready:
+    path: /
+    timeout: 120s
+  dependencies:
+    embedded: []
