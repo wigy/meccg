@@ -70,6 +70,48 @@ export function resultsByMonth(games: readonly FinishedGame[]): {
     }));
 }
 
+/** The AI's overall record against humans, with its Wilson interval. */
+export interface WinRate { games: number; aiWins: number; rate: number; low: number; high: number }
+
+/** Whether a win rate meets a target with confidence. */
+export type Verdict = 'met' | 'not-met' | 'undecided';
+
+/**
+ * The Wilson score interval of a win rate. Unlike the normal approximation it
+ * stays inside 0–1 and is sensible when the AI wins few games.
+ */
+export function wilsonInterval(wins: number, games: number, z = 1.96): { low: number; high: number } {
+  if (games <= 0) return { low: 0, high: 1 };
+  const p = wins / games;
+  const z2 = z * z;
+  const denominator = 1 + z2 / games;
+  const centre = (p + z2 / (2 * games)) / denominator;
+  const margin = (z * Math.sqrt(p * (1 - p) / games + z2 / (4 * games * games))) / denominator;
+  return { low: Math.max(0, centre - margin), high: Math.min(1, centre + margin) };
+}
+
+/** The named AI's record in played-out games against one human, started on or after `since`. */
+export function winRateOf(games: readonly FinishedGame[], agent: string, since: string): WinRate {
+  let finished = 0;
+  let aiWins = 0;
+  for (const game of games) {
+    const seats = seatsOf(game);
+    if (!seats || !playedOut(game) || game.startedAt < since || seats.ai.name !== agent) continue;
+    finished++;
+    if (game.winner === seats.ai.name) aiWins++;
+  }
+  const { low, high } = wilsonInterval(aiWins, finished);
+  return { games: finished, aiWins, rate: finished === 0 ? 0 : aiWins / finished, low, high };
+}
+
+/** Whether the win rate has met, or clearly missed, the target. */
+export function verdictOf(rate: WinRate, target: number, minGames: number): Verdict {
+  if (rate.games < minGames) return 'undecided';
+  if (rate.low >= target) return 'met';
+  if (rate.high < target) return 'not-met';
+  return 'undecided';
+}
+
 /** Where each seat's points came from, per category. */
 export function categoryTable(games: readonly FinishedGame[]): {
   category: string; humanMedian: number; humanMean: number; aiMedian: number; aiMean: number; aiZero: number;
