@@ -93,20 +93,31 @@ interface LogLine {
  * difference between an instant index and a multi-second one on a long game.
  * Any surprise in the layout falls back to a full parse.
  */
+function reportParseError(err: unknown, fn: string): void {
+  // JSON.parse messages and stacks quote the input (player ids, names), so
+  // report only the error type and position.
+  const type = err instanceof Error ? err.name : 'Error';
+  const pos = err instanceof Error ? /position (\d+)/.exec(err.message)?.[1] : undefined;
+  const safe = new Error(`${type} parsing game log line${pos ? ` at position ${pos}` : ''}`);
+  safe.name = type;
+  safe.stack = `${type}: ${safe.message}\n    at ${fn}`;
+  reportError(safe, fn);
+}
+
 function parseMeta(line: string): LogLine | null {
   const cut = line.indexOf(',"legalActions"');
   if (cut > 0) {
     try {
       return JSON.parse(line.slice(0, cut) + '}') as LogLine;
     } catch (err) {
-      reportError(err, 'parseMeta');
+      reportParseError(err, 'parseMeta');
       // Fall through to the full parse below.
     }
   }
   try {
     return JSON.parse(line) as LogLine;
   } catch (err) {
-    reportError(err, 'parseMeta');
+    reportParseError(err, 'parseMeta');
     return null;
   }
 }
@@ -238,7 +249,7 @@ function readState(file: string, offset: number, length: number): GameState | nu
     if (!state) return null;
     return normaliseRecordedState(state as unknown as Record<string, unknown>) as unknown as GameState;
   } catch (err) {
-    reportError(err, 'readState');
+    reportParseError(err, 'readState');
     return null;
   }
 }
@@ -251,10 +262,9 @@ function cachedIndex(gameId: string): CachedIndex | null {
   try {
     stat = fs.statSync(file);
   } catch (err) {
-    // A missing log is an ordinary unknown game id; for anything else report
-    // only the code, since the message carries the absolute log path.
+    // Report only the code, since the message carries the absolute log path.
     const code = (err as NodeJS.ErrnoException | null)?.code;
-    if (code !== 'ENOENT') reportError(new Error(`stat failed: ${code ?? 'unknown'}`), 'cachedIndex');
+    reportError(new Error(`stat failed: ${code ?? 'unknown'}`), 'cachedIndex');
     return null;
   }
 

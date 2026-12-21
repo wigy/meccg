@@ -17,6 +17,20 @@ import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
 import { OTLPLogExporter } from '@opentelemetry/exporter-logs-otlp-http';
 import { BatchLogRecordProcessor } from '@opentelemetry/sdk-logs';
 
+let activeSdk: NodeSDK | undefined;
+
+/** Flush and stop the SDK; resolves even on failure. Call before exiting. */
+export async function shutdownTelemetry(): Promise<void> {
+  const sdk = activeSdk;
+  activeSdk = undefined;
+  if (!sdk) return;
+  try {
+    await sdk.shutdown();
+  } catch (err) {
+    reportError(err, 'shutdownTelemetry');
+  }
+}
+
 /** Start the OpenTelemetry SDK when the deployment configured it; otherwise do nothing. */
 export function initTelemetry(): void {
   if (!Object.keys(process.env).some(k => k.startsWith('OTEL_'))) return;
@@ -26,7 +40,7 @@ export function initTelemetry(): void {
       logRecordProcessors: [new BatchLogRecordProcessor({ exporter: new OTLPLogExporter() })],
     });
     sdk.start();
-    process.once('SIGTERM', () => { void sdk.shutdown().catch((err: unknown) => { reportError(err, 'initTelemetry.shutdown'); }); });
+    activeSdk = sdk;
   } catch (err) {
     reportError(err, 'initTelemetry');
     // Telemetry must never stop the lobby from starting.

@@ -747,21 +747,12 @@ export function projectReplayView(state: GameState, playerId: PlayerId): PlayerV
  */
 export function projectGodReplayView(state: GameState, playerId: PlayerId): PlayerView {
   const view = buildPlayerView(state, playerId, []);
-  const selfPlayer = state.players[getPlayerIndex(state, playerId)];
   const opponentPlayer = state.players[1 - getPlayerIndex(state, playerId)];
   // `revealed: true` makes the board draw on-guard cards face-up.
-  const faceUpOnGuard = (cards: typeof selfPlayer.companies[number]['onGuardCards']) =>
+  const faceUpOnGuard = (cards: typeof opponentPlayer.companies[number]['onGuardCards']) =>
     cards.map(og => ({ ...og, revealed: true }));
   return {
     ...view,
-    self: {
-      ...view.self,
-      playDeck: toViewCards(selfPlayer.playDeck),
-      companies: view.self.companies.map((c, i) => ({
-        ...c,
-        onGuardCards: faceUpOnGuard(selfPlayer.companies[i].onGuardCards),
-      })),
-    },
     opponent: {
       ...view.opponent,
       hand: toViewCards(opponentPlayer.hand),

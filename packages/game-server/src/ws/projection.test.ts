@@ -1299,7 +1299,7 @@ describe('projectGodReplayView', () => {
     expect(view.legalActions).toEqual([]);
   });
 
-  test("reveals the self slot's play deck and on-guard cards, and replay still redacts", () => {
+  test("leaves the self slot equal to projectReplayView's, and replay still redacts", () => {
     const base = godState();
     const alice = base.players[0];
     const state: GameState = {
@@ -1316,8 +1316,7 @@ describe('projectGodReplayView', () => {
       ],
     };
     const god = projectGodReplayView(state, ALICE);
-    expect(god.self.playDeck.map(c => c.definitionId)).toEqual([GLAM]);
-    expect(god.self.companies[0].onGuardCards.map(c => [c.definitionId, (c as { revealed?: boolean }).revealed])).toEqual([[BALIN, true]]);
+    expect(god.self).toEqual(projectReplayView(state, ALICE).self);
     expect(projectReplayView(state, ALICE).self.playDeck.every(c => c.definitionId === UNKNOWN_CARD)).toBe(true);
     expect(projectReplayView(state, ALICE).self.companies[0].onGuardCards[0].definitionId).toBe(UNKNOWN_CARD);
     const redacted = projectReplayView(state, ALICE).opponent;
