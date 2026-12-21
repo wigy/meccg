@@ -6,7 +6,7 @@
 
 | Total Rules | Implemented | Remaining | Progress |
 |:-----------:|:-----------:|:---------:|:--------:|
-| 355 | 308 | 47 | 86.8% |
+| 355 | 309 | 46 | 87.0% |
 
 ## Section Breakdown
 
@@ -22,7 +22,7 @@
 | 07 | [End-of-Turn Phase](07-end-of-turn-phase/) | 3 | 3 | 100.0% |
 | 08 | [Combat](08-combat/) | 43 | 35 | 81.4% |
 | 09 | [Agents, Events, Items & Rings](09-agents-events-items/) | 31 | 29 | 93.5% |
-| 10 | [Corruption, Influence, Actions/Timing & Ending the Game](10-corruption-influence-endgame/) | 53 | 32 | 60.4% |
+| 10 | [Corruption, Influence, Actions/Timing & Ending the Game](10-corruption-influence-endgame/) | 53 | 33 | 62.3% |
 | — | Against the Shadow (MEAS) | 5 | 5 | 100.0% |
 | — | The Balrog (MEBA) | 2 | 2 | 100.0% |
 | — | The White Hand (MEWH) | 14 | 14 | 100.0% |
@@ -327,7 +327,7 @@
 | 10.13 | Corruption, Influence, Actions/Timing & Ending the Game | [Influence Success Play](10-corruption-influence-endgame/rule-10.13-influence-success-play.test.ts) | ☑ |
 | 10.14 | Corruption, Influence, Actions/Timing & Ending the Game | [Agent Influence](10-corruption-influence-endgame/rule-10.14-agent-influence.test.ts) | ☑ |
 | 10.15 | Corruption, Influence, Actions/Timing & Ending the Game | [Cross Alignment Influence](10-corruption-influence-endgame/rule-10.15-cross-alignment-influence.test.ts) | ☑ |
-| 10.16 | Corruption, Influence, Actions/Timing & Ending the Game | [Fw Influence Alignment Match](10-corruption-influence-endgame/rule-10.16-fw-influence-alignment-match.test.ts) | ☐ |
+| 10.16 | Corruption, Influence, Actions/Timing & Ending the Game | [Fw Influence Alignment Match](10-corruption-influence-endgame/rule-10.16-fw-influence-alignment-match.test.ts) | ☑ |
 | 10.17 | Corruption, Influence, Actions/Timing & Ending the Game | [Actions Definition](10-corruption-influence-endgame/rule-10.17-actions-definition.test.ts) | ☐ |
 | 10.18 | Corruption, Influence, Actions/Timing & Ending the Game | [Resource Hazard Action Types](10-corruption-influence-endgame/rule-10.18-resource-hazard-action-types.test.ts) | ☐ |
 | 10.19 | Corruption, Influence, Actions/Timing & Ending the Game | [Optional Effects](10-corruption-influence-endgame/rule-10.19-optional-effects.test.ts) | ☑ |

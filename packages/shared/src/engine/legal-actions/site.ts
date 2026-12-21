@@ -95,6 +95,23 @@ function siteTapCrossAlignmentBlocked(
   siteDef: CardDefinition | undefined,
 ): boolean {
   if (!isItemCard(def) && !isAllyCard(def) && !isFactionCard(def)) return false;
+  return cardAlignmentMismatchesSite(state, playerId, def, siteDef);
+}
+
+/**
+ * Pure alignment comparison shared by the resource-play rule (CoE 6.21, via
+ * {@link siteTapCrossAlignmentBlocked}) and the Fallen-wizard influence reveal
+ * rule (CoE 10.16): true when a hero card meets a minion site or vice versa.
+ * Fallen-wizard / stage / dual cards, Fallen-wizard sites and Wizardhaven
+ * conversions are exempt. Works on any card with an `alignment` field
+ * (characters included).
+ */
+function cardAlignmentMismatchesSite(
+  state: GameState,
+  playerId: PlayerId,
+  def: CardDefinition,
+  siteDef: CardDefinition | undefined,
+): boolean {
   if (!siteDef || !isSiteCard(siteDef)) return false;
   const resAlign = (def as { alignment?: string }).alignment;
   const siteAlign = (siteDef as { alignment?: string }).alignment;
@@ -3306,6 +3323,19 @@ function opponentInfluenceActions(
     ? ''
     : `, cross-alignment penalty: ${crossAlignmentPenalty}`;
 
+  // CoE 10.16: a Fallen-wizard may reveal a matching card only if it also
+  // matches the alignment of the site where the attempt is declared.
+  const canRevealForSite = (h: import('../../index.js').CardInstance): boolean => {
+    if (player.alignment !== 'fallen-wizard') return true;
+    const hDef = defById(state, h.definitionId);
+    if (!hDef) return false;
+    if (cardAlignmentMismatchesSite(state, playerId, hDef, siteDef)) {
+      logDetail(`Opponent influence: cannot reveal ${hDef.name} — alignment does not match site ${siteDef.name} (rule 10.16)`);
+      return false;
+    }
+    return true;
+  };
+
   // Prophet of Doom (wh-106): while the override is in play, its named influencer
   // (Pallando, an untapped character in this company) "need not be at the
   // appropriate site" — he may target the opponent's cards at any site. Other
@@ -3425,7 +3455,7 @@ function opponentInfluenceActions(
         // Identical card reveal variant (rule 10.11): same name, any alignment
         const identicalInHand = player.hand.find(h => {
           const hDef = defById(state, h.definitionId);
-          return hDef && (isCharacterCard(hDef) || isAllyCard(hDef)) && hDef.name === oppCharDef.name;
+          return hDef && (isCharacterCard(hDef) || isAllyCard(hDef)) && hDef.name === oppCharDef.name && canRevealForSite(h);
         });
         if (identicalInHand) {
           const revealExplanation = `${explanation} (reveal identical → mind treated as 0)`;
@@ -3475,7 +3505,7 @@ function opponentInfluenceActions(
           // Identical card reveal variant
           const identicalAllyInHand = player.hand.find(h => {
             const hDef = defById(state, h.definitionId);
-            return hDef && (isCharacterCard(hDef) || isAllyCard(hDef)) && hDef.name === allyDef.name;
+            return hDef && (isCharacterCard(hDef) || isAllyCard(hDef)) && hDef.name === allyDef.name && canRevealForSite(h);
           });
           if (identicalAllyInHand) {
             const revealExplanation = `${explanation} (reveal identical → mind treated as 0)`;
@@ -3514,7 +3544,7 @@ function opponentInfluenceActions(
         }
         const identicalItemInHand = player.hand.find(h => {
           const hDef = defById(state, h.definitionId);
-          return hDef && isItemCard(hDef) && hDef.name === itemDef.name;
+          return hDef && isItemCard(hDef) && hDef.name === itemDef.name && canRevealForSite(h);
         });
         if (!identicalItemInHand) {
           logDetail(`Opponent influence: no identical ${itemDef.name} in hand — cannot influence item`);
@@ -3593,7 +3623,7 @@ function opponentInfluenceActions(
       // CoE rule 8.2: identical card reveal is allowed for factions too.
       const identicalFactionInHand = player.hand.find(h => {
         const hDef = defById(state, h.definitionId);
-        return hDef && isFactionCard(hDef) && hDef.name === factionDef.name;
+        return hDef && isFactionCard(hDef) && hDef.name === factionDef.name && canRevealForSite(h);
       });
       if (identicalFactionInHand) {
         const revealExplanation = `${explanation} (reveal identical → target treated as 0)`;
