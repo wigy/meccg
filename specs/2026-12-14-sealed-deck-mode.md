@@ -367,10 +367,11 @@ draws not counted, with the popularity of the 172 human decks on the live server
 So popularity helps in every mode (overall 57.2 % ± 2.6). With only the 41 decks of a
 development machine it was 54 %.
 
-Two engine errors came up that are not fixed yet, each an offered action that the engine
-then refuses. Both reproduce with `--pools 1`: `--mode le-mixed --seed 6009`
-(`force-discard-card`, card not found) and `--mode tw-4tw --seed 6016`
-(`activate-granted-action`, a fetch that is canceled).
+Two engine errors came up (`--mode le-mixed --seed 6009` and `--mode tw-4tw --seed 6016`,
+both with `--pools 1`). Both are fixed in the generic engine: My Precious's forced ring
+discard now takes the rings from the defender's cards although the attacker chooses
+(`force-discard-card` `ownerPlayerId`), and granted fetches that an in-play
+`cancel-deck-search` card cancels are no longer offered.
 
 #### 8.3 Schedule and storage (implemented, `sealed/ai-deck.ts`)
 

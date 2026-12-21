@@ -41,7 +41,7 @@ import {
   MORIA, LORIEN, MINAS_TIRITH,
   pool,
   getCharacter, findCharInstanceId,
-  viableActions, dispatch,
+  viableActions, dispatch, mint, addP2CardsInPlay,
 } from '../test-helpers.js';
 import { recomputeDerived } from '../../engine/recompute-derived.js';
 import type { CardDefinitionId, CharacterCard } from '../../index.js';
@@ -166,5 +166,20 @@ describe("Dwarven Ring of Thélor's Tribe (tw-218)", () => {
     const check = s.pendingResolutions.find(r => r.kind.type === 'corruption-check');
     expect(check).toBeDefined();
     if (check?.kind.type === 'corruption-check') expect(check.kind.modifier).toBe(2);
+  });
+
+  // ── Regression (sealed-deck win-rate tool, seed 6016): a canceled search is not offered ──
+
+  test('search ability is not offered while Bane of the Ithil-stone cancels the hero\'s deck/discard searches; every offered action reduces', () => {
+    const BANE_OF_THE_ITHIL_STONE = 'tw-13' as CardDefinitionId;
+    const base = recomputeDerived(buildTestState({ activePlayer: PLAYER_1, phase: Phase.Organization, players: [{ id: PLAYER_1, companies: [{ site: MORIA, characters: [{ defId: GIMLI, items: [DWARVEN_RING] }] }], hand: [], siteDeck: [MINAS_TIRITH], playDeck: [HORN_OF_ANOR], discardPile: [DAGGER] }, { id: PLAYER_2, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand: [], siteDeck: [MINAS_TIRITH] }] }));
+    // Without the canceller the search is offered.
+    expect(viableActions(base, PLAYER_1, 'activate-granted-action').map(ea => ea.action as ActivateGrantedAction).filter(a => a.actionId === 'tw218-search-items')).toHaveLength(1);
+
+    const state = addP2CardsInPlay(base, [{ instanceId: mint(), definitionId: BANE_OF_THE_ITHIL_STONE, status: CardStatus.Untapped }]);
+    const offered = viableActions(state, PLAYER_1, 'activate-granted-action').map(ea => ea.action as ActivateGrantedAction);
+    expect(offered.filter(a => a.actionId === 'tw218-search-items')).toHaveLength(0);
+    // Everything that is offered is accepted by the reducer.
+    for (const action of offered) expect(() => dispatch(state, action)).not.toThrow();
   });
 });
