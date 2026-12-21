@@ -172,7 +172,12 @@ export function renderSingleView(
   const blockedInfluenceActions = owner === 'self' ? getBlockedMoveToInfluenceActions(view) : undefined;
   const transferActions = owner === 'self' ? getTransferItemActions(view) : undefined;
   const storeItemActs = owner === 'self' ? getStoreItemActions(view) : undefined;
-  const discardItemFromCompanyActs = owner === 'self' ? getDiscardItemFromCompanyActions(view) : undefined;
+  // Not gated on `owner`: a forced item discard may be resolved by the hazard
+  // player on the *opponent's* company (Indûr Dawndeath tw-46 — per CRF 22 the
+  // hazard player chooses the wounded character's item), so the opponent's
+  // items must be clickable too. The engine only ever offers these actions to
+  // the resolution's actor, so the map is empty whenever it is not ours to pick.
+  const discardItemFromCompanyActs = getDiscardItemFromCompanyActions(view);
   const splitActions = owner === 'self' ? getSplitCompanyActions(view) : undefined;
   const moveToCompanyActs = owner === 'self' ? getMoveToCompanyActions(view) : undefined;
   const mergeActions = owner === 'self' ? getMergeCompaniesActions(view) : undefined;
@@ -459,7 +464,9 @@ export function renderAllCompaniesView(
 
   for (const company of view.opponent.companies) {
     if (visibleCompanyIds && !visibleCompanyIds.has(company.id)) continue;
-    const block = renderCompanyBlock(company, view.opponent.characters, view, cardPool, 'opponent', { onAction: lastOnAction, renderedSiteInstances });
+    // discardItemFromCompanyActions: the hazard player resolves Indûr
+    // Dawndeath's (tw-46) forced discard by clicking the opponent's item.
+    const block = renderCompanyBlock(company, view.opponent.characters, view, cardPool, 'opponent', { onAction: lastOnAction, discardItemFromCompanyActions: discardItemFromCompanyActs, renderedSiteInstances });
 
     // Rule 2.IV.6.1: when the opponent's companies cannot legally join at a
     // shared site, the hazard player (the viewer) picks the one that remains
