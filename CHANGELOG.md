@@ -4,6 +4,10 @@
 
 Card Effect Drift Guard and QA Runner Setup
 
+### Tutorial
+
+- The guided tutorial now plays the whole script: after the player's first End Turn the Mentor's turn begins and rounds 2 and 3 follow, ending with a new "Tutorial complete" card recapping every lesson. Saves from the old chapter-one ending resume on the Mentor's first turn
+
 ### Tests
 
 - New integrity test that keeps card effect `type` strings in agreement across card JSON, the `CardEffect` type, the card effects DSL doc and the engine source, so a mistyped or undocumented effect type fails the build instead of silently doing nothing (#3775)
