@@ -16,6 +16,7 @@
  * - lobby-screens: screen management, auth, lobby WS, init
  */
 
+import { registerPlaytestLauncher } from './playtest.js';
 import {
   appState, cardPool, LOBBY_MODE, switchLobbyView,
   VIEWING_INBOX_KEY, VIEWING_DECKS_KEY, VIEWING_CREDITS_KEY, VIEWING_SCOREBOARD_KEY,
@@ -286,6 +287,10 @@ document.addEventListener('DOMContentLoaded', () => {
     playHeuristicAiBtn.addEventListener('click', () => {
       void launchAiGame('AI-Heuristic', 'Heuristic-AI', playHeuristicAiBtn, deckId => ({ type: 'play-heuristic-ai', deckId }));
     });
+    // The deck editor's "Playtest vs AI" button starts the same game.
+    registerPlaytestLauncher(() => launchAiGame(
+      'AI-Heuristic', 'Heuristic-AI', playHeuristicAiBtn, deckId => ({ type: 'play-heuristic-ai', deckId }),
+    ));
 
     // ---- MC-AI (flat Monte-Carlo search) ----
     const playMcAiBtn = document.getElementById('play-mc-ai-btn') as HTMLButtonElement | null;

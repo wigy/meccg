@@ -19,6 +19,7 @@ import { openModal, showAlert, showConfirm } from './dialog.js';
 import { apiGet, apiSend } from './api.js';
 import { loadOpenCardRequests, requestCertification } from './card-requests.js';
 import { downloadDeck } from './deck-utils.js';
+import { playtestDeck } from './playtest.js';
 import { renderMarkdown } from './markdown.js';
 import {
   availableCopies, isInPool, newSealedDeck, openedCopies, takeCopy, usedCopies, type SealedSectionId,
@@ -415,6 +416,19 @@ function renderTitle(editing = false): void {
     downloadBtn.title = 'Download this deck as a .meccg-json file';
     downloadBtn.addEventListener('click', () => downloadDeck(deck));
     titleEl.appendChild(downloadBtn);
+    if (!sealedEdit) {
+      const playtestBtn = document.createElement('button');
+      playtestBtn.className = 'deck-editor-title-edit-btn';
+      playtestBtn.textContent = 'Playtest vs AI';
+      playtestBtn.title = 'Start a game against the Heuristic-AI with this deck';
+      playtestBtn.addEventListener('click', () => {
+        // Save first so the game uses the deck exactly as it appears here.
+        void saveEditingDeck().then(ok => {
+          if (ok) void playtestDeck(deck.id);
+        });
+      });
+      titleEl.appendChild(playtestBtn);
+    }
     return;
   }
 
