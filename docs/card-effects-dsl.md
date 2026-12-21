@@ -21625,3 +21625,50 @@ side" and turns it into a site-keyed attack. Mechanics live in
 ```
 
 Used by Come at Need (as-25).
+
+### 98. Effect types certified without a dedicated section
+
+These types are in use on certified cards and declared in `CardEffect`
+(`packages/shared/src/types/effects.ts`, where each has full field docs). They
+are listed here so the DSL doc stays complete; `card-effect-types-integrity.test.ts`
+fails when a used type is missing from this document.
+
+- **`force-check-all-company`** — every character in the company makes a `check`
+  (`"corruption"` or `"body"`) with an optional `modifier` (Veils Flung Away, le-146).
+- **`passive-movement-bonus`** — a company whose characters each control an ally
+  named in `allyNames` may move `value` extra regions (Noble Steed, wh-33).
+- **`flattery-cancel-attack`** — a character makes an influence roll to cancel a
+  creature attack; per-race `thresholds`, `diplomatBonus`, `hazardLimitReduction`
+  (Flatter a Foe, td-116).
+- **`goodwill-cancel-attack`** — a diplomat discards an item of the listed rank
+  to make an influence roll that cancels the attack and fetches a resource
+  (Token of Goodwill, dm-160).
+- **`combat-body-check-modifier`** — adds `value` to every body check produced by
+  this attack (Carrion Feeders, ba-11).
+- **`combat-tap-to-cancel-strike`** — untapped defenders may tap to cancel a
+  strike against a wounded character (Carrion Feeders, ba-11).
+- **`agent-tap-influence`** — an agent may tap to make an influence attempt
+  against a character, ally or faction (`targetKinds`, rule 10.14).
+- **`agent-tap-multi-influence`** — grants the hazard player's agents a tap
+  influence attempt with `attemptBonus` (and `attemptBonusAtHomeSite`)
+  (Good Sense Revolts dm-61, Will not Come Down dm-101).
+- **`agent-influence-boost`** — banks an `attemptBonus` onto an agent's next
+  influence attempt (Good Sense Revolts, dm-61).
+- **`agent-attack-outcome`** — bespoke post-attack outcomes for My Precious
+  (dm-29).
+- **`attached-faction-mp-bonus`** — an event attached to a faction adds `value`
+  marshalling points of `category` to its owner (Tribute Garnered, as-104).
+
+```json
+{ "type": "force-check-all-company", "check": "body", "modifier": -1 }
+{ "type": "passive-movement-bonus", "value": 2, "allyNames": ["Noble Steed"] }
+{ "type": "flattery-cancel-attack", "diplomatBonus": 2, "hazardLimitReduction": 2, "thresholds": [] }
+{ "type": "goodwill-cancel-attack", "thresholds": [] }
+{ "type": "combat-body-check-modifier", "value": 1 }
+{ "type": "combat-tap-to-cancel-strike" }
+{ "type": "agent-tap-influence", "targetKinds": ["character", "ally", "faction"] }
+{ "type": "agent-tap-multi-influence", "targetKinds": ["character"], "attemptBonus": 4 }
+{ "type": "agent-influence-boost", "attemptBonus": 4 }
+{ "type": "agent-attack-outcome", "onSuccessVsRing": "discard-self-and-ring" }
+{ "type": "attached-faction-mp-bonus", "value": 1, "category": "misc" }
+```

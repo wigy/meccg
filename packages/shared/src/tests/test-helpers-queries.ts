@@ -15,6 +15,8 @@
  */
 
 import { expect } from 'vitest';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { computeLegalActions, computePlayerFacingActions } from '../index.js';
 import type { PlayerId, GameState, CardDefinitionId, CardInstanceId, CardInstance, GameAction, PlayCharacterAction, CharacterCard, ActivateGrantedAction, ActiveConstraint, CompanyId, OnGuardCard, MetaActionOptions, WithdrawSupportAction, ResolveStrikeAction, CorruptionCheckAction, PlayHazardAction, DeclarePathAction } from '../index.js';
 import type { EvaluatedAction } from '../rules/types.js';
@@ -523,4 +525,95 @@ export function hazardCharacterTargets(state: GameState, playerId: PlayerId): Ca
     .filter(a => a.viable && a.action.type === 'play-hazard')
     .map(a => (a.action as Extract<GameAction, { type: 'play-hazard' }>).targetCharacterId)
     .filter((id): id is CardInstanceId => id !== undefined);
+}
+
+// ---- Card effect type drift guards (card-effect-types-integrity) ----
+
+const SHARED_SRC = join(__dirname, '..');
+const REPO_ROOT = join(__dirname, '../../../..');
+
+/** Recursively collect `.ts` file paths under a directory (skipping `types/` dirs and tests). */
+function listEngineSourceFiles(dir: string): string[] {
+  const out: string[] = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (entry.name === 'types' || entry.name === 'tests') continue;
+      out.push(...listEngineSourceFiles(full));
+    } else if (entry.name.endsWith('.ts') && !entry.name.endsWith('.test.ts')) {
+      out.push(full);
+    }
+  }
+  return out;
+}
+
+/**
+ * Map every top-level effect `type` used in the card pool to the ids of the
+ * cards using it. Only members of `def.effects` are inspected; nested
+ * condition/target `type` fields are ignored.
+ */
+export function collectUsedEffectTypes(poolDefs: Record<string, unknown>): Map<string, string[]> {
+  const used = new Map<string, string[]>();
+  for (const [id, def] of Object.entries(poolDefs)) {
+    const effects = (def as { effects?: unknown }).effects;
+    if (!Array.isArray(effects)) continue;
+    for (const eff of effects) {
+      const t = (eff as { type?: unknown } | null)?.type;
+      if (typeof t !== 'string') continue;
+      const ids = used.get(t) ?? [];
+      if (!ids.includes(id)) ids.push(id);
+      used.set(t, ids);
+    }
+  }
+  return used;
+}
+
+/**
+ * Effect types declared by the `CardEffect` union in `types/effects.ts`,
+ * derived by reading the source text: first the union member names, then the
+ * first `readonly type: '...'` literal in each member's interface body.
+ */
+export function declaredEffectTypes(): Set<string> {
+  const mainText = readFileSync(join(SHARED_SRC, 'types/effects.ts'), 'utf8');
+  // Some union members live in sibling files under types/effects/.
+  const splitDir = join(SHARED_SRC, 'types/effects');
+  const splitText = existsSync(splitDir)
+    ? readdirSync(splitDir).filter(f => f.endsWith('.ts')).map(f => readFileSync(join(splitDir, f), 'utf8')).join('\n')
+    : '';
+  const text = `${mainText}\n${splitText}`;
+  const unionStart = text.indexOf('export type CardEffect =');
+  if (unionStart < 0) throw new Error('CardEffect union not found in types/effects.ts');
+  const unionBody = text.slice(unionStart + 'export type CardEffect ='.length).split(/\n\n|;\n/)[0];
+  const members = [...unionBody.matchAll(/\|\s*([A-Za-z0-9_]+)/g)].map(m => m[1]);
+  const types = new Set<string>();
+  for (const name of members) {
+    const m = new RegExp(`(?:interface|type)\\s+${name}\\b[\\s\\S]*?readonly type:\\s*'([^']+)'`).exec(text);
+    if (!m) throw new Error(`No effect type literal found for CardEffect member ${name}`);
+    types.add(m[1]);
+  }
+  return types;
+}
+
+/** Text of `docs/card-effects-dsl.md`. */
+export function readDslDoc(): string {
+  return readFileSync(join(REPO_ROOT, 'docs/card-effects-dsl.md'), 'utf8');
+}
+
+/**
+ * Concatenated text of all non-test `.ts` files under `src/engine/` and
+ * `src/effects/`, plus the top-level shared modules (e.g. `item-corruption.ts`)
+ * and the game-server sources, which also consume effects (view projection).
+ * `types/` directories are excluded.
+ */
+export function engineSourceText(): string {
+  const topLevel = readdirSync(SHARED_SRC)
+    .filter(f => f.endsWith('.ts') && !f.endsWith('.test.ts'))
+    .map(f => join(SHARED_SRC, f));
+  return [
+    ...['engine', 'effects'].flatMap(d => listEngineSourceFiles(join(SHARED_SRC, d))),
+    ...topLevel,
+    ...listEngineSourceFiles(join(REPO_ROOT, 'packages/game-server/src')),
+  ]
+    .map(f => readFileSync(f, 'utf8'))
+    .join('\n');
 }
