@@ -274,7 +274,7 @@ const LATER_STEPS: readonly TutorialStepInfo[] = [
   { id: 'mentor-untap-3', title: 'Corruption comes due', body: 'Watch: Thorin II makes the corruption check from Lure of the Senses — and passes. Had he failed, he would have been discarded.' },
   { id: 'mentor-mh-3', title: 'Hazards that are not creatures', body: 'The dwarves march for Dimrill Dale. Draw, then play River on their destination: their company must do nothing during its site phase. A ranger could tap to cancel it — the Mentor has none.' },
   { id: 'mentor-site-3', title: 'Stopped by the River', body: 'Watch: the dwarves arrive… and can do nothing. Hazards need not kill to hurt.' },
-  { id: 'tutorial-complete', title: 'Tutorial complete', body: 'You have played three full rounds: drafting, movement, combat, wounds and healing, allies, corruption, factions and the chain of effects. Next: a real game against the AI — and the player guide when you need it.' },
+  { id: 'mentor-eot-3', title: 'The last end of turn', body: 'The Mentor ends its third turn. Pass priority when it is yours, and the tutorial is done.' },
 ];
 
 /**
@@ -509,10 +509,10 @@ const LATER_BEATS: readonly TutorialBeat[] = [
   b('mentor-mh-3', 'mentor', { type: 'discard-card', cardDef: DAGGER_OF_WESTERNESSE }),
   b('mentor-site-3', 'mentor', { type: 'select-company' }),
   b('mentor-site-3', 'mentor', { type: 'pass' }),
-  b('tutorial-complete', 'human', { type: 'pass' }),
-  b('tutorial-complete', 'mentor', { type: 'pass' }),
-  b('tutorial-complete', 'human', { type: 'pass' }),
-  b('tutorial-complete', 'mentor', { type: 'pass' }),
+  b('mentor-eot-3', 'human', { type: 'pass' }),
+  b('mentor-eot-3', 'mentor', { type: 'pass' }),
+  b('mentor-eot-3', 'human', { type: 'pass' }),
+  b('mentor-eot-3', 'mentor', { type: 'pass' }),
 ];
 
 /** Presentation text per step of the whole tutorial, in presentation order. */

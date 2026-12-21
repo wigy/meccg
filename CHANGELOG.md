@@ -1,12 +1,14 @@
 # Changelog
 
-## 0.287.0 — 2026-12-21
-
-Card Effect Drift Guard and QA Runner Setup
+## Unreleased
 
 ### Tutorial
 
 - The guided tutorial now plays the whole script: after the player's first End Turn the Mentor's turn begins and rounds 2 and 3 follow, ending with a new "Tutorial complete" card recapping every lesson. Saves from the old chapter-one ending resume on the Mentor's first turn
+
+## 0.287.0 — 2026-12-21
+
+Card Effect Drift Guard and QA Runner Setup
 
 ### Tests
 
