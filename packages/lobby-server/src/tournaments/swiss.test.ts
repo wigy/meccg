@@ -92,6 +92,14 @@ describe('pairRound', () => {
     expect(r2.map(pairKey)).toEqual(['A|B', 'C|D']);
   });
 
+  test('swaps to the nearest partner when top v bottom would be a rematch', () => {
+    const players = mk(['A', 'B', 'C', 'D']);
+    // After two rounds everyone is 1-1; A met C and D, B met C and D.
+    const prior = [m(1, 'A', 'C', 'A'), m(1, 'B', 'D', 'B'), m(2, 'A', 'D', 'D'), m(2, 'B', 'C', 'C')];
+    // Plain pairing would be A|C and B|D (both rematches).
+    expect(pairRound(players, prior, 3).map(pairKey)).toEqual(['A|B', 'C|D']);
+  });
+
   test('allows a rematch when unavoidable', () => {
     const players = mk(['A', 'B']);
     const r = pairRound(players, [m(1, 'A', 'B', 'A')], 2);
@@ -116,6 +124,13 @@ describe('simulated event', () => {
     let all: SwissMatch[] = [];
     for (let round = 1; round <= 5; round++) {
       const r = pairRound(players, all, round);
+      const st = new Map(computeStandings(players, all).map(x => [x.name, `${x.wins}-${x.losses}`]));
+      const cross = r.filter(x => x.b !== null && st.get(x.a) !== st.get(x.b));
+      expect(cross.length).toBeLessThanOrEqual(new Set(st.values()).size - 1);
+      for (const x of r) {
+        if (x.b === null || st.get(x.a) !== st.get(x.b)) continue; // floaters may be forced into a rematch
+        expect(all.some(o => o.b !== null && pairKey(o) === pairKey(x))).toBe(false);
+      }
       const seen = r.flatMap(x => (x.b === null ? [x.a] : [x.a, x.b]));
       expect(seen.sort()).toEqual([...names].sort());
       expect(new Set(seen).size).toBe(12);
