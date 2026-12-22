@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.291.0 — 2026-12-22
+
+### Features
+
+- **Tournament system**: Launch tournament round games and advance rounds from game results
+- **Rule explanations, scenarios & puzzles**: Add "Why?" explanations to non-viable and viable actions
+
+### Other changes
+
+- Remove the .dev Docker image; build releases from Dockerfile (#3790)
+
 ## 0.290.0 — 2026-12-22
 
 ### Features
