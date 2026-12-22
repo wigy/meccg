@@ -22,7 +22,8 @@ import * as os from 'os';
 import * as path from 'path';
 import type { CardDefinition, GameAction, GameState, PlayerId, PlayerView, ReplayFrameMeta, ReplayIndex, ReplaySeat } from '@meccg/shared';
 import { loadCardPool } from '@meccg/shared';
-import { projectReplayView } from '@meccg/game-server';
+import { projectReplayView, projectGodReplayView } from '@meccg/game-server';
+import { reportError } from '../telemetry.js';
 
 /**
  * Directory holding the per-game JSONL state logs written by the game server.
@@ -92,18 +93,31 @@ interface LogLine {
  * difference between an instant index and a multi-second one on a long game.
  * Any surprise in the layout falls back to a full parse.
  */
+function reportParseError(err: unknown, fn: string): void {
+  // JSON.parse messages and stacks quote the input (player ids, names), so
+  // report only the error type and position.
+  const type = err instanceof Error ? err.name : 'Error';
+  const pos = err instanceof Error ? /position (\d+)/.exec(err.message)?.[1] : undefined;
+  const safe = new Error(`${type} parsing game log line${pos ? ` at position ${pos}` : ''}`);
+  safe.name = type;
+  safe.stack = `${type}: ${safe.message}\n    at ${fn}`;
+  reportError(safe, fn);
+}
+
 function parseMeta(line: string): LogLine | null {
   const cut = line.indexOf(',"legalActions"');
   if (cut > 0) {
     try {
       return JSON.parse(line.slice(0, cut) + '}') as LogLine;
-    } catch {
+    } catch (err) {
+      reportParseError(err, 'parseMeta');
       // Fall through to the full parse below.
     }
   }
   try {
     return JSON.parse(line) as LogLine;
-  } catch {
+  } catch (err) {
+    reportParseError(err, 'parseMeta');
     return null;
   }
 }
@@ -156,7 +170,7 @@ function buildIndex(gameId: string, file: string, stat: fs.Stats): CachedIndex {
     size: stat.size,
     offsets,
     lengths,
-    index: { gameId, seats, frames },
+    index: { gameId, seats, frames, finished: frames.at(-1)?.phase === 'game-over' },
   };
 }
 
@@ -234,7 +248,8 @@ function readState(file: string, offset: number, length: number): GameState | nu
     const state = (JSON.parse(buffer.toString('utf-8')) as LogLine).state;
     if (!state) return null;
     return normaliseRecordedState(state as unknown as Record<string, unknown>) as unknown as GameState;
-  } catch {
+  } catch (err) {
+    reportParseError(err, 'readState');
     return null;
   }
 }
@@ -246,7 +261,10 @@ function cachedIndex(gameId: string): CachedIndex | null {
   let stat: fs.Stats;
   try {
     stat = fs.statSync(file);
-  } catch {
+  } catch (err) {
+    // Report only the code, since the message carries the absolute log path.
+    const code = (err as NodeJS.ErrnoException | null)?.code;
+    reportError(new Error(`stat failed: ${code ?? 'unknown'}`), 'cachedIndex');
     return null;
   }
 
@@ -295,9 +313,12 @@ export function loadReplayFrame(
   gameId: string,
   frameIndex: number,
   playerId: string,
+  options?: { god?: boolean },
 ): PlayerView | null {
   const cached = cachedIndex(gameId);
   if (!cached) return null;
+  // The god view reveals hidden cards, so it exists only once the game is over.
+  if (options?.god && !cached.index.finished) return null;
   if (!Number.isInteger(frameIndex) || frameIndex < 0 || frameIndex >= cached.offsets.length) {
     return null;
   }
@@ -312,8 +333,11 @@ export function loadReplayFrame(
   // enormous); the projection needs it back to resolve card definitions.
   const withPool = { ...state, cardPool: cardPool() } as unknown as GameState;
   try {
-    return projectReplayView(withPool, playerId as PlayerId);
-  } catch {
+    return options?.god
+      ? projectGodReplayView(withPool, playerId as PlayerId)
+      : projectReplayView(withPool, playerId as PlayerId);
+  } catch (err) {
+    reportError(err, 'loadReplayFrame');
     return null;
   }
 }

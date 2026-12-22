@@ -35,14 +35,19 @@ const SPEEDS: readonly { readonly label: string; readonly ms: number }[] = [
   { label: 'Fastest', ms: 150 },
 ];
 
+/** Select value of the finished-game "Both hands" entry. */
+const GOD_VALUE = '__god__';
+
 /** Frames to pull ahead of the cursor so playback does not stall on the network. */
 const PREFETCH_AHEAD = 3;
 
 /** Everything about the replay currently on screen. Null when not replaying. */
 interface ReplaySession {
   readonly index: ReplayIndex;
-  /** Seat the board is drawn from. */
+  /** Seat the board is drawn from (seat 0 in god view). */
   seat: string;
+  /** True while the finished-game "Both hands" view is selected. */
+  god: boolean;
   /** Frame currently rendered, or -1 before the first render. */
   cursor: number;
   /** Fetched views, keyed `<seat>:<frameIndex>`. */
@@ -71,15 +76,15 @@ export function isReplaying(): boolean {
 // ---- Frame loading ----
 
 /** Fetch one frame's projected view, memoised per seat. */
-async function loadFrame(index: number, seat: string): Promise<PlayerView | null> {
+async function loadFrame(index: number, seat: string, god: boolean): Promise<PlayerView | null> {
   if (!session) return null;
-  const key = `${seat}:${index}`;
+  const key = `${god ? 'god' : 'seat'}:${seat}:${index}`;
   const cached = session.cache.get(key);
   if (cached) return cached;
 
   const r = await apiGet<{ view: PlayerView }>(
     `/api/replay/${encodeURIComponent(session.index.gameId)}/frames/${index}`
-    + `?seat=${encodeURIComponent(seat)}`);
+    + `?seat=${encodeURIComponent(seat)}${god ? '&god=1' : ''}`);
   if (!r.ok) return null;
   // The session may have been torn down while the request was in flight.
   session?.cache.set(key, r.data.view);
@@ -91,11 +96,11 @@ async function loadFrame(index: number, seat: string): Promise<PlayerView | null
  * step. Deliberately fire-and-forget: a failed prefetch simply means the real
  * fetch happens when the cursor arrives.
  */
-function prefetchAhead(from: number, seat: string): void {
+function prefetchAhead(from: number, seat: string, god: boolean): void {
   if (!session) return;
   const last = Math.min(from + PREFETCH_AHEAD, session.index.frames.length - 1);
   for (let i = from + 1; i <= last; i++) {
-    void loadFrame(i, seat);
+    void loadFrame(i, seat, god);
   }
 }
 
@@ -123,7 +128,8 @@ function buildBar(index: ReplayIndex): HTMLElement {
   const bar = document.createElement('div');
   bar.id = 'replay-bar';
   const seats = index.seats
-    .map(s => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)}</option>`).join('');
+    .map(s => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)}</option>`).join('')
+    + (index.finished ? `<option value="${GOD_VALUE}">Both hands</option>` : '');
   const speeds = SPEEDS
     .map(s => `<option value="${s.ms}">${s.label}</option>`).join('');
   bar.innerHTML = `
@@ -167,7 +173,10 @@ function buildBar(index: ReplayIndex): HTMLElement {
 
   bar.querySelector<HTMLSelectElement>('.replay-seat')?.addEventListener('change', (event) => {
     if (!session) return;
-    session.seat = (event.target as HTMLSelectElement).value;
+    const value = (event.target as HTMLSelectElement).value;
+    session.god = value === GOD_VALUE;
+    // God view is drawn from seat 0's side of the table.
+    session.seat = session.god ? session.index.seats[0].id : value;
     // Redraw the same moment from the other side of the table.
     void seek(session.cursor, { force: true });
   });
@@ -226,11 +235,12 @@ async function seek(index: number, opts?: { force?: boolean }): Promise<void> {
   if (index === session.cursor && !opts?.force) return;
 
   const seat = session.seat;
+  const god = session.god;
   const token = ++session.renderToken;
   // Any move other than the next frame breaks the log's narrative — it is an
   // append-only trail of what just happened, so a jump starts a fresh one.
   const sequential = index === session.cursor + 1;
-  const view = await loadFrame(index, seat);
+  const view = await loadFrame(index, seat, god);
   // A newer seek (or an exit) landed while this frame was loading.
   if (!session || session.renderToken !== token) return;
   if (!view) {
@@ -260,7 +270,7 @@ async function seek(index: number, opts?: { force?: boolean }): Promise<void> {
     renderLog(`>> ${describeFrame(frame)}`, cardPool);
   }
   updateBar();
-  prefetchAhead(index, seat);
+  prefetchAhead(index, seat, god);
 }
 
 /** Schedule the next frame while playing. */
@@ -359,6 +369,7 @@ export async function startReplay(
   session = {
     index,
     seat: (match ?? index.seats[0]).id,
+    god: false,
     cursor: -1,
     cache: new Map(),
     timer: null,

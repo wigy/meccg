@@ -31,6 +31,26 @@ let alice = '';
 let admin = '';
 let mailId = '';
 
+/** Two minimal recorded games: `gdone-1` ends in game-over, `glive-1` does not. */
+function writeReplayFixtures(): void {
+  const dir = path.join(home, '.meccg', 'logs', 'games');
+  fs.mkdirSync(dir, { recursive: true });
+  const players = ['p1', 'p2'].map(id => ({
+    id, name: id, hand: [], playDeck: [], siteDeck: [], discardPile: [], sideboard: [], siteDiscardPile: [],
+    killPile: [], outOfPlayPile: [], companies: [], characters: {}, agents: [],
+  }));
+  const line = (stateSeq: number, phase: string): string => JSON.stringify({
+    ts: '2026-08-01T10:00:00.000Z', event: 'state', stateSeq, reason: 'x', turn: 1, phase, activePlayer: 'p1',
+    legalActions: {},
+    state: {
+      gameId: 'g', stateSeq, players, activePlayer: 'p1', turnNumber: 1, startingPlayer: 'p1',
+      phaseState: { phase, winner: null, finalScores: {}, finishedPlayers: [], winReason: 'last-player' },
+    },
+  });
+  fs.writeFileSync(path.join(dir, 'gdone-1.jsonl'), [line(1, 'game-over')].join('\n') + '\n');
+  fs.writeFileSync(path.join(dir, 'glive-1.jsonl'), [line(1, 'organization')].join('\n') + '\n');
+}
+
 beforeAll(async () => {
   const { handleRequest } = await import('./routes.js');
   const { createPlayer } = await import('../players/store.js');
@@ -47,6 +67,7 @@ beforeAll(async () => {
     headers: { authorization: 'Bearer test-master-key' },
     body: JSON.stringify({ recipients: ['alice'], from: 'sys', sender: 'system', topic: 'general', body: 'b', subject: 's' }),
   });
+  writeReplayFixtures();
   mailId = (await sent.json() as { id: string }).id;
 });
 
@@ -120,5 +141,22 @@ describe('lobby pattern routes', () => {
       expected.push(`${method} ${urlPath} -> ${status} ${body}`);
     }
     expect(results).toEqual(expected);
+  });
+});
+
+describe('replay god view route', () => {
+  test('200 for a finished game, 404 for an unfinished one, 400 without a seat', async () => {
+    const get = async (p: string): Promise<{ status: number; body: string }> => {
+      const res = await fetch(base + p, { headers: { cookie: alice } });
+      return { status: res.status, body: await res.text() };
+    };
+    const done = await get('/api/replay/gdone-1/frames/0?seat=p1&god=1');
+    expect(done.status).toBe(200);
+    expect(done.body).toContain('"legalActions":[]');
+    const live = await get('/api/replay/glive-1/frames/0?seat=p1&god=1');
+    expect(live.status).toBe(404);
+    expect(live.body).toContain('God view is only available for finished games');
+    expect((await get('/api/replay/glive-1/frames/0?seat=p1')).status).toBe(200);
+    expect((await get('/api/replay/gdone-1/frames/0?god=1')).status).toBe(400);
   });
 });

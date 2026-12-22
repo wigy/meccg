@@ -12,7 +12,7 @@ import {
 import type {
   GameState, GameConfig, GameAction, PlayerId, CardDefinitionId, CardInstanceId, CompanyId, ViewCard,
 } from '@meccg/shared';
-import { projectPlayerView, projectReplayView, projectSpectatorView } from './projection.js';
+import { projectPlayerView, projectReplayView, projectGodReplayView, projectSpectatorView } from './projection.js';
 
 const ALICE = 'p1' as PlayerId;
 const BOB = 'p2' as PlayerId;
@@ -1250,5 +1250,78 @@ describe('Mirror of Galadriel deck look (bug 5c0f64e61057c7f1)', () => {
     // The deck owner learns nothing new about their own deck.
     const bobView = projectPlayerView(state, BOB);
     expect(bobView.self.playDeck.every(c => c.definitionId === UNKNOWN_CARD)).toBe(true);
+  });
+});
+
+describe('projectGodReplayView', () => {
+  const GLAM = GLAMDRING;
+  const SITE = 'tw-421' as CardDefinitionId;
+  const godState = (): GameState => {
+    const base = createGameQuickStart({
+      players: [
+        { id: ALICE, name: 'Alice', alignment: Alignment.Wizard, startingCharacters: [ARAGORN],
+          playDeck: [], siteDeck: [SITE], sideboard: [] },
+        { id: BOB, name: 'Bob', alignment: Alignment.Wizard, startingCharacters: [BALIN],
+          playDeck: [], siteDeck: [SITE], sideboard: [] },
+      ],
+      seed: 7,
+    }, pool);
+    const bob = base.players[1];
+    const card = (id: string, def: CardDefinitionId) => ({ instanceId: id as CardInstanceId, definitionId: def });
+    return {
+      ...base,
+      players: [
+        base.players[0],
+        {
+          ...bob,
+          hand: [card('p2-901', GLAM)],
+          playDeck: [card('p2-902', ARAGORN), card('p2-903', BALIN)],
+          discardPile: [card('p2-904', GLAM)],
+          sideboard: [card('p2-905', ARAGORN)],
+          siteDeck: [card('p2-906', RIVENDELL)],
+          companies: bob.companies.map((c, i) => i === 0
+            ? { ...c, onGuardCards: [{ ...card('p2-907', BALIN), revealed: false }] }
+            : c),
+        },
+      ],
+    };
+  };
+
+  test("reveals the opponent's hidden piles with real ids, in deck order", () => {
+    const view = projectGodReplayView(godState(), ALICE);
+    expect(view.opponent.hand.map(c => c.definitionId)).toEqual([GLAM]);
+    expect(view.opponent.playDeck.map(c => [c.instanceId, c.definitionId])).toEqual([['p2-902', ARAGORN], ['p2-903', BALIN]]);
+    expect(view.opponent.siteDeck.map(c => c.definitionId)).toEqual([RIVENDELL]);
+    expect(view.opponent.sideboard.map(c => c.definitionId)).toEqual([ARAGORN]);
+    expect(view.opponent.discardPile.map(c => c.definitionId)).toEqual([GLAM]);
+    expect(view.opponent.companies[0].onGuardCards.map(c => c.definitionId)).toEqual([BALIN]);
+    expect(view.opponent.companies[0].onGuardCards.every(c => (c as { revealed?: boolean }).revealed === true)).toBe(true);
+    expect(view.legalActions).toEqual([]);
+  });
+
+  test("leaves the self slot equal to projectReplayView's, and replay still redacts", () => {
+    const base = godState();
+    const alice = base.players[0];
+    const state: GameState = {
+      ...base,
+      players: [
+        {
+          ...alice,
+          playDeck: [{ instanceId: 'p1-901' as CardInstanceId, definitionId: GLAM }],
+          companies: alice.companies.map((c, i) => i === 0
+            ? { ...c, onGuardCards: [{ instanceId: 'p1-902' as CardInstanceId, definitionId: BALIN, revealed: false }] }
+            : c),
+        },
+        base.players[1],
+      ],
+    };
+    const god = projectGodReplayView(state, ALICE);
+    expect(god.self).toEqual(projectReplayView(state, ALICE).self);
+    expect(projectReplayView(state, ALICE).self.playDeck.every(c => c.definitionId === UNKNOWN_CARD)).toBe(true);
+    expect(projectReplayView(state, ALICE).self.companies[0].onGuardCards[0].definitionId).toBe(UNKNOWN_CARD);
+    const redacted = projectReplayView(state, ALICE).opponent;
+    expect(redacted.hand.every(c => c.definitionId === UNKNOWN_CARD)).toBe(true);
+    expect(redacted.sideboard.every(c => c.definitionId === UNKNOWN_CARD)).toBe(true);
+    expect(redacted.companies[0].onGuardCards.every(c => c.definitionId === UNKNOWN_CARD)).toBe(true);
   });
 });

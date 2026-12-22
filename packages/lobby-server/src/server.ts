@@ -8,6 +8,10 @@
  * Usage: npx tsx src/server.ts [--dev]
  */
 
+import { initTelemetry, shutdownTelemetry } from './telemetry.js';
+
+initTelemetry();
+
 import * as http from 'http';
 import * as net from 'net';
 import type { Duplex } from 'stream';
@@ -144,9 +148,10 @@ function shutdown(): void {
   shutdownAllGames();
   closeLiveReloadStreams();
   wss.close();
+  const flushed = shutdownTelemetry();
   server.close(() => {
     lobbyLog.close();
-    process.exit(0);
+    void flushed.then(() => process.exit(0));
   });
   setTimeout(() => process.exit(0), 500);
 }

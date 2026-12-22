@@ -30,7 +30,7 @@
  * - GET /api/games/mine — the caller's own games: in progress, unfinished (saved but not
  *   currently connected), and recently finished
  * - GET /api/replay/:gameId — the replay timeline (seats + one entry per recorded transition)
- * - GET /api/replay/:gameId/frames/:index?seat=ID — one recorded state, projected for that seat
+ * - GET /api/replay/:gameId/frames/:index?seat=ID[&god=1] — one recorded state, projected for that seat (god=1: both hands, finished games only)
  * - GET /api/admin/users — all accounts with name, display name, email, credits (admin session)
  * - GET /api/admin/users/:name — one account's full data, credit history, games (admin session)
  * - POST /api/admin/users/:name/credits/top-up — add 1.5× consumption-since-last-addition, rounded
@@ -915,9 +915,13 @@ const API_PATTERN_ROUTES: readonly PatternRoute[] = [
       sendJson(res, 400, { error: 'A seat is required' });
       return;
     }
-    const view = loadReplayFrame(gameId, frameIndex, seat);
+    const god = url.searchParams.get('god') === '1';
+    const view = loadReplayFrame(gameId, frameIndex, seat, { god });
     if (!view) {
-      sendJson(res, 404, { error: 'No such replay frame' });
+      const finished = loadReplayIndex(gameId)?.finished;
+      sendJson(res, 404, {
+        error: god && finished === false ? 'God view is only available for finished games' : 'No such replay frame',
+      });
       return;
     }
     sendJson(res, 200, { view });
