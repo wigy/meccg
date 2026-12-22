@@ -67,7 +67,7 @@ export function renderActions(
         + (ea.reason ? ` <span class="action-reason">— ${ea.reason}</span>` : '');
       tagCardImages(btn, cardPool);
       addJsonToggle(btn, ea.action);
-      const reasonEl = btn.querySelector('.action-reason');
+      const reasonEl = btn.querySelector<HTMLElement>('.action-reason');
       if (ea.reason && reasonEl) attachWhy(reasonEl, 'Why not?', ea.reason);
       el.appendChild(btn);
     }
