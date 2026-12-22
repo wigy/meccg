@@ -629,16 +629,17 @@ move by whoever is to act now. Explaining the *opponent's* last move would mean
 rendering their view to someone who may not see it, which is the one thing this
 design does not do.
 
-The two that did not ship are below: both need a design decision this spec does
-not make.
+The two that did not ship are below. Replay asking has since been delivered;
+streaming progress still needs a design decision this spec does not make.
 
 ## Follow-ups (not in this spec)
 
-- **Ask from the replay viewer.** A replay has no game server, so there is no
-  socket to relay a question over and no observer attached to anything. The
-  explanation would have to come from an HTTP endpoint — which means deciding
-  *where the agent runs*, and the whole design above rests on it not being the
-  lobby or the game server. Needs its own spec.
+- **Ask from the replay viewer — delivered.** A replay has no game server and so
+  no observer socket, and the agent may not run in the lobby or game server. The
+  lobby's `POST /api/replay/:gameId/frames/:index/ask-ai` spawns a short-lived
+  `text-client/src/explain-position.ts` child (allowlisted agents, one question
+  at a time, 30 s timeout, 256 KB output cap) for finished games, and the replay
+  bar shows the answer in the same panel.
 - **Streaming progress** for slow agents (`mc` rollout counts) instead of a
   spinner. Needs a partial-answer message and a decision about what a partial
   ranking means before it is complete.

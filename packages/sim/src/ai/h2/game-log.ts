@@ -45,9 +45,13 @@ export interface GameLogRecord {
   readonly state: GameState;
 }
 
-/** Default directory the game server writes logs to. */
+/**
+ * Directory the game server writes logs to. `GAME_LOG_DIR` overrides the
+ * default, the same variable the lobby's replay reader honours, so a child the
+ * lobby spawns reads the logs the lobby is serving.
+ */
 export function gameLogDir(): string {
-  return path.join(os.homedir(), '.meccg', 'logs', 'games');
+  return process.env.GAME_LOG_DIR ?? path.join(os.homedir(), '.meccg', 'logs', 'games');
 }
 
 /** Resolve a game reference — either a bare game ID or a path to a log file. */
