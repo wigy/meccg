@@ -957,10 +957,14 @@ const API_PATTERN_ROUTES: readonly PatternRoute[] = [
         sendJson(res, 429, { error: 'Another question is being answered; try again shortly' });
         return;
       case 'timeout':
-        sendJson(res, 504, { status: 'timeout', agent: body.agent ?? REPLAY_ASK_AGENTS[0], message: 'The AI ran out of time' });
+        sendJson(res, 504, { error: 'The AI ran out of time', status: 'timeout', agent: body.agent ?? REPLAY_ASK_AGENTS[0], message: 'The AI ran out of time' });
         return;
       default:
-        sendJson(res, result.reason === 'not-found' ? 404 : result.reason === 'failed' ? 500 : 400, { error: result.message });
+        if (result.reason === 'failed') {
+          sendJson(res, 200, { status: 'error', message: result.message });
+          return;
+        }
+        sendJson(res, result.reason === 'not-found' ? 404 : 400, { error: result.message });
     }
   } },
   { method: 'GET', re: /^\/api\/replay\/([^/]+)$/, guard: 'session', context: 'replay', error: 'Failed to load replay', handle: ({ res, params }) => {

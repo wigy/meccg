@@ -189,7 +189,7 @@ describe('replay ask-ai route', () => {
       [{ status: 'error', reason: 'bad-seat', message: 'm' }, 400],
       [{ status: 'error', reason: 'unfinished', message: 'm' }, 400],
       [{ status: 'error', reason: 'not-found', message: 'm' }, 404],
-      [{ status: 'error', reason: 'failed', message: 'm' }, 500],
+      [{ status: 'error', reason: 'failed', message: 'm' }, 200],
       [{ status: 'busy' }, 429],
       [{ status: 'timeout' }, 504],
     ];
@@ -197,6 +197,13 @@ describe('replay ask-ai route', () => {
       askReplay.mockResolvedValueOnce(result);
       expect((await post(url, { seat: 'p1', agent: 'random' })).status).toBe(status);
     }
+
+    // The browser's apiSend reads `error` from a failed response, so a timeout must carry it.
+    askReplay.mockResolvedValueOnce({ status: 'timeout' });
+    const timeout = await post(url, { seat: 'p1' });
+    expect(JSON.parse(timeout.body)).toMatchObject({ error: 'The AI ran out of time', status: 'timeout' });
+    askReplay.mockResolvedValueOnce({ status: 'error', reason: 'failed', message: 'boom' });
+    expect(JSON.parse((await post(url, { seat: 'p1' })).body)).toEqual({ status: 'error', message: 'boom' });
   });
 
   test('refuses a missing seat or bad body, and requires a session', async () => {

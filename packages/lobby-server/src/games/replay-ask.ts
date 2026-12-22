@@ -132,7 +132,8 @@ function runChild(
       try {
         if (child.pid === undefined) child.kill('SIGKILL');
         else killGroup(child.pid);
-      } catch {
+      } catch (groupErr) {
+        reportError(groupErr, 'runChild');
         // No such group (already exited, or it never formed) — try the child itself.
         try { child.kill('SIGKILL'); } catch (err) { reportError(err, 'runChild'); }
       }
