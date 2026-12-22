@@ -1792,6 +1792,7 @@ export function renderHand(
       // weight: clicking offers the trade of it for any one sideboard card.
       img.className = 'hand-card hand-card-dimmed';
       if (nonViableReason) {
+        img.title = nonViableReason;
         attachWhy(img, def.name, nonViableReason);
       }
       if (onAction) {
@@ -1814,6 +1815,7 @@ export function renderHand(
     } else {
       img.className = 'hand-card hand-card-dimmed';
       if (nonViableReason) {
+        img.title = nonViableReason;
         attachWhy(img, def.name, nonViableReason);
       }
     }

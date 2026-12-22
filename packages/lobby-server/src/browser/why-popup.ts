@@ -120,8 +120,14 @@ export function attachWhy(el: HTMLElement, title: string, reason: string): void 
     }, 200);
     const r = el.getBoundingClientRect?.();
     if (r) {
-      tip.style.left = `${Math.max(4, r.left)}px`;
-      tip.style.top = `${r.bottom + 2}px`;
+      const tw = tip.offsetWidth || 0;
+      const th = tip.offsetHeight || 0;
+      const maxLeft = Math.max(4, window.innerWidth - tw - 4);
+      tip.style.left = `${Math.min(Math.max(4, r.left), maxLeft)}px`;
+      // Flip above the element when there is no room below (e.g. the hand arc).
+      const below = r.bottom + 2;
+      const top = below + th > window.innerHeight - 4 ? r.top - th - 2 : below;
+      tip.style.top = `${Math.max(4, top)}px`;
     }
   };
   el.addEventListener('mouseenter', show);

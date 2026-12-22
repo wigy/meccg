@@ -9055,7 +9055,7 @@ body.action-pending #actions {
 
 /* Why? popup */
 .why-popup-overlay {
-  position: fixed; inset: 0; z-index: 10000;
+  position: fixed; inset: 0; z-index: var(--z-modal);
   display: flex; align-items: center; justify-content: center;
   background: rgba(0, 0, 0, 0.5);
 }
@@ -9075,7 +9075,7 @@ body.action-pending #actions {
 
 .why-tooltip {
   position: fixed;
-  z-index: 10000;
+  z-index: var(--z-hover);
   max-width: 320px;
   padding: 6px 8px;
   background: #222;

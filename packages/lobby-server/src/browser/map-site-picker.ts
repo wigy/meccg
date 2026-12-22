@@ -439,7 +439,13 @@ function buildDestinationMarker(
     marker.classList.remove('map-site-marker--selectable');
     marker.classList.add('map-site-marker--unreachable');
     marker.disabled = true;
-    if (dest.action.reason) attachWhy(marker, def.name, dest.action.reason);
+    if (dest.action.reason) {
+      // Disabled buttons may not fire mouse events in some browsers (and the
+      // marker is absolutely positioned, so it cannot be wrapped): keep the
+      // native title as a fallback next to the Why? tooltip.
+      marker.title = dest.action.reason;
+      attachWhy(marker, def.name, dest.action.reason);
+    }
     return marker;
   }
 
