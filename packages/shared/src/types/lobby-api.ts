@@ -303,6 +303,30 @@ export interface ReplayIndex {
   readonly finished: boolean;
 }
 
+/**
+ * Agent specs the replay viewer may ask (`POST /api/replay/:gameId/frames/:index/ask-ai`).
+ * Kept to cheap, bounded agents: the lobby spawns a process per question.
+ * The first entry is the default.
+ */
+export const REPLAY_ASK_AGENTS = ['h2', 'heuristic', 'random', 'mc:ms=2000/turns=2'] as const;
+
+/** Body of `POST /api/replay/:gameId/frames/:index/ask-ai`. */
+export interface ReplayAskRequest {
+  /** Seat whose own projected view is explained. */
+  readonly seat: string;
+  /** One of {@link REPLAY_ASK_AGENTS}; absent means the first. */
+  readonly agent?: string;
+}
+
+/** Answer to a {@link ReplayAskRequest}; shaped like `AiExplanationMessage` so one panel renders both. */
+export interface ReplayAskResponse {
+  readonly status: 'ok' | 'error' | 'timeout';
+  readonly agent: string | null;
+  readonly lines?: readonly string[];
+  readonly elapsedMs?: number;
+  readonly message?: string;
+}
+
 // ---- Sealed play ----
 
 /** One product of a sealed session, as its owner sees it. */

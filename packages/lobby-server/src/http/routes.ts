@@ -31,6 +31,8 @@
  *   currently connected), and recently finished
  * - GET /api/replay/:gameId — the replay timeline (seats + one entry per recorded transition)
  * - GET /api/replay/:gameId/frames/:index?seat=ID[&god=1] — one recorded state, projected for that seat (god=1: both hands, finished games only)
+ * - POST /api/replay/:gameId/frames/:index/ask-ai — body `{ seat, agent? }`: what an allowlisted agent would do at that frame
+ *   of a finished game, from the seat's own view (one at a time: 429; 30 s limit: 504)
  * - GET /api/admin/users — all accounts with name, display name, email, credits (admin session)
  * - GET /api/admin/users/:name — one account's full data, credit history, games (admin session)
  * - POST /api/admin/users/:name/credits/top-up — add 1.5× consumption-since-last-addition, rounded
@@ -68,7 +70,7 @@ import * as https from 'https';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
-import { cardImageRawUrl, loadCardPool } from '@meccg/shared';
+import { cardImageRawUrl, loadCardPool, REPLAY_ASK_AGENTS } from '@meccg/shared';
 import { DEV, MASTER_KEY, PUBLIC_URL, REVIEWER_PLAYERS, isAdminPlayer } from '../config.js';
 import { broadcastNotification, broadcastForceReload, broadcastPlayerList, newestObserverTarget, getOwnActiveGame } from '../lobby/lobby.js';
 import { shutdownAllGames } from '../games/launcher.js';
@@ -76,8 +78,10 @@ import { listModels } from '../games/models.js';
 import { loadScoreboard, loadPlayerGames } from '../games/scoreboard.js';
 import { listMySavedGames } from '../games/my-games.js';
 import { gameLogDir, loadReplayIndex, loadReplayFrame } from '../games/replay.js';
+import { reportError } from '../telemetry.js';
+import { askReplay } from '../games/replay-ask.js';
 import { sendMail, isRecipientList, writeSentCopy, listInbox, listSent, listOpenRequests, peekMessage, readMessage, reviewFinalizeDisposition, deleteMessage, updateMessageStatus, countUnread, countUnreadAnnouncements, listUnhandledRequests } from '../mail/store.js';
-import type { AiSealedView, GameFormat, MailSender, MailStatus, MailTopic } from '@meccg/shared';
+import type { ReplayAskRequest, AiSealedView, GameFormat, MailSender, MailStatus, MailTopic } from '@meccg/shared';
 import { lobbyLog } from '../lobby-log.js';
 import { findPlayer, findPlayerByEmail, createPlayer, isValidPlayerName, listPlayerDecks, listCatalogDecks, findDeckById, savePlayerDeck, deletePlayerDeck, getCurrentDeck, setCurrentDeck, isSealedDeckId, getDisplayName, setDisplayName, touchLastMailView, getCredits, setPasswordHash, readCreditHistory, updateCredits, listPlayers, getPlayerProfile, pendingTopUp, DEFAULT_CREDITS } from '../players/store.js';
 import { currentAiSealedWeek } from '../sealed/ai-deck.js';
@@ -925,6 +929,39 @@ const API_PATTERN_ROUTES: readonly PatternRoute[] = [
       return;
     }
     sendJson(res, 200, { view });
+  } },
+  { method: 'POST', re: /^\/api\/replay\/([^/]+)\/frames\/(\d+)\/ask-ai$/, guard: 'session', context: 'replay-ask-ai', error: 'Failed to ask the AI', handle: async ({ req, res, params }) => {
+    let body: Partial<ReplayAskRequest>;
+    try {
+      body = await readJson<Partial<ReplayAskRequest>>(req);
+    } catch (err) {
+      reportError(err, 'replay-ask-ai');
+      sendJson(res, 400, { error: 'Invalid request body' });
+      return;
+    }
+    if (typeof body.seat !== 'string' || !body.seat || (body.agent !== undefined && typeof body.agent !== 'string')) {
+      sendJson(res, 400, { error: 'A seat is required' });
+      return;
+    }
+    const result = await askReplay({
+      gameId: decodeURIComponent(params[0]),
+      frameIndex: parseInt(params[1], 10),
+      seat: body.seat,
+      agent: body.agent ?? REPLAY_ASK_AGENTS[0],
+    });
+    switch (result.status) {
+      case 'ok':
+        sendJson(res, 200, result);
+        return;
+      case 'busy':
+        sendJson(res, 429, { error: 'Another question is being answered; try again shortly' });
+        return;
+      case 'timeout':
+        sendJson(res, 504, { status: 'timeout', agent: body.agent ?? REPLAY_ASK_AGENTS[0], message: 'The AI ran out of time' });
+        return;
+      default:
+        sendJson(res, result.reason === 'not-found' ? 404 : result.reason === 'failed' ? 500 : 400, { error: result.message });
+    }
   } },
   { method: 'GET', re: /^\/api\/replay\/([^/]+)$/, guard: 'session', context: 'replay', error: 'Failed to load replay', handle: ({ res, params }) => {
     const index = loadReplayIndex(decodeURIComponent(params[0]));

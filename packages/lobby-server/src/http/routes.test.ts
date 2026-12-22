@@ -18,7 +18,11 @@ import * as os from 'os';
 import * as path from 'path';
 import * as http from 'http';
 import type { AddressInfo } from 'net';
-import { describe, test, expect, beforeAll, afterAll } from 'vitest';
+import { describe, test, expect, beforeAll, afterAll, vi } from 'vitest';
+
+// The route is tested for its status codes; the child process is covered in replay-ask.test.ts.
+const { askReplay } = vi.hoisted(() => ({ askReplay: vi.fn() }));
+vi.mock('../games/replay-ask.js', () => ({ askReplay }));
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'meccg-routes-test-'));
 process.env.HOME = home;
@@ -158,5 +162,46 @@ describe('replay god view route', () => {
     expect(live.body).toContain('God view is only available for finished games');
     expect((await get('/api/replay/glive-1/frames/0?seat=p1')).status).toBe(200);
     expect((await get('/api/replay/gdone-1/frames/0?god=1')).status).toBe(400);
+  });
+});
+
+describe('replay ask-ai route', () => {
+  const post = async (p: string, body: unknown, cookie: string | null = alice): Promise<{ status: number; body: string }> => {
+    const res = await fetch(base + p, {
+      method: 'POST',
+      headers: cookie ? { cookie } : {},
+      body: typeof body === 'string' ? body : JSON.stringify(body),
+    });
+    return { status: res.status, body: await res.text() };
+  };
+  const url = '/api/replay/gdone-1/frames/3/ask-ai';
+
+  test('maps each askReplay outcome to its status code', async () => {
+    askReplay.mockResolvedValueOnce({ status: 'ok', agent: 'h2', lines: ['x'], elapsedMs: 5 });
+    const ok = await post(url, { seat: 'p1' });
+    expect(ok.status).toBe(200);
+    expect(JSON.parse(ok.body)).toMatchObject({ status: 'ok', lines: ['x'] });
+    // The default agent is h2 and the frame/seat reach askReplay.
+    expect(askReplay).toHaveBeenLastCalledWith({ gameId: 'gdone-1', frameIndex: 3, seat: 'p1', agent: 'h2' });
+
+    const cases: [unknown, number][] = [
+      [{ status: 'error', reason: 'bad-agent', message: 'm' }, 400],
+      [{ status: 'error', reason: 'bad-seat', message: 'm' }, 400],
+      [{ status: 'error', reason: 'unfinished', message: 'm' }, 400],
+      [{ status: 'error', reason: 'not-found', message: 'm' }, 404],
+      [{ status: 'error', reason: 'failed', message: 'm' }, 500],
+      [{ status: 'busy' }, 429],
+      [{ status: 'timeout' }, 504],
+    ];
+    for (const [result, status] of cases) {
+      askReplay.mockResolvedValueOnce(result);
+      expect((await post(url, { seat: 'p1', agent: 'random' })).status).toBe(status);
+    }
+  });
+
+  test('refuses a missing seat or bad body, and requires a session', async () => {
+    expect((await post(url, {})).status).toBe(400);
+    expect((await post(url, 'not json')).status).toBe(400);
+    expect((await post(url, { seat: 'p1' }, null)).status).toBe(401);
   });
 });
