@@ -29,6 +29,9 @@ const DEV = process.argv.includes('--dev') || process.env.DEV === '1';
 // Set by the lobby for a sealed game: the cards each player opened.
 const SEALED_POOLS = process.env.SEALED_POOLS
   ? JSON.parse(process.env.SEALED_POOLS) as GameSessionOptions['sealedPools'] : undefined;
+// Set by the lobby for a tournament game: the registered deck of each player.
+const LOCKED_DECKS = process.env.LOCKED_DECKS
+  ? JSON.parse(process.env.LOCKED_DECKS) as GameSessionOptions['lockedDecks'] : undefined;
 const TUTORIAL = process.argv.includes('--tutorial');
 
 const wss = new WebSocketServer({ port: PORT });
@@ -37,6 +40,7 @@ const session = new GameSession({
   tutorial: TUTORIAL,
   playerNames: [PLAYER1_NAME, PLAYER2_NAME],
   ...(SEALED_POOLS ? { sealedPools: SEALED_POOLS } : {}),
+  ...(LOCKED_DECKS ? { lockedDecks: LOCKED_DECKS } : {}),
   onIdle: () => {
     console.log('No human players connected — shutting down.');
     shutdown();

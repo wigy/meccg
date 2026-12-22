@@ -47,7 +47,7 @@ export { canonicalActionKey, stampActionIds } from './engine/action-id.js';
 export { startCapture, flushCapture, setEngineConsoleLog } from './engine/legal-actions/log.js';
 export { createGame, createGameQuickStart, applyDraftResults } from './engine/init.js';
 export type { GameConfig, PlayerConfig, QuickStartGameConfig, QuickStartPlayerConfig } from './engine/init.js';
-export { isUsableInSection, validateDeck } from './deck-validation.js';
+export { isUsableInSection, sameDeckContents, validateDeck } from './deck-validation.js';
 export type { DeckValidationError, DeckValidationOptions, DeckSection } from './deck-validation.js';
 export * from './tutorial/index.js';
 export * from './sealed/index.js';

@@ -137,6 +137,12 @@ export interface StopGameMessage {
   readonly type: 'stop-game';
 }
 
+/** Start the caller's pending match of a running tournament's current round. */
+export interface StartTournamentMatchMessage {
+  readonly type: 'start-tournament-match';
+  readonly tournamentId: string;
+}
+
 /** Request the lobby to relaunch a game server after the previous one died. */
 export interface RejoinGameMessage {
   readonly type: 'rejoin-game';
@@ -170,7 +176,8 @@ export type LobbyClientMessage =
   | PseudoAiPickMessage
   | RejoinGameMessage
   | WatchGameMessage
-  | StopGameMessage;
+  | StopGameMessage
+  | StartTournamentMatchMessage;
 
 // ---- Lobby → Client ----
 
@@ -243,6 +250,17 @@ export interface GameStartingMessage {
   readonly pseudoAi?: boolean;
   /** Game token for the AI player (pseudo-AI mode only — human controls both sides). */
   readonly aiToken?: string;
+  /** Tournament games: the id of the registered deck the browser must join with. */
+  readonly deckId?: string;
+}
+
+/** A new tournament round has been paired; `opponent` is null for a bye. */
+export interface TournamentRoundReadyMessage {
+  readonly type: 'tournament-round-ready';
+  readonly tournamentId: string;
+  readonly tournamentName: string;
+  readonly round: number;
+  readonly opponent: string | null;
 }
 
 /** A game is ready to watch — connect to the game server as a spectator. */
@@ -297,6 +315,7 @@ export type LobbyServerMessage =
   | ChallengeDeclinedMessage
   | ChallengeCancelledMessage
   | GameStartingMessage
+  | TournamentRoundReadyMessage
   | GameWatchingMessage
   | LobbyErrorMessage
   | SystemNotificationMessage
