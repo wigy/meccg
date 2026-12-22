@@ -649,8 +649,9 @@ function handleMessage(fromName: string, msg: LobbyClientMessage): void {
       }
 
       // Scenario games are never saved, so there is nothing to rejoin once the
-      // server is gone.
-      if (from.activeGame?.scenario) {
+      // server is gone. 'Opponent' is the reserved passive scenario seat; a live
+      // scenario was answered above, so reaching here means no live server.
+      if (opponentName === 'Opponent' || from.activeGame?.scenario) {
         send(from.ws, { type: 'error', message: 'Scenario games cannot be rejoined; start the scenario again' });
         break;
       }
