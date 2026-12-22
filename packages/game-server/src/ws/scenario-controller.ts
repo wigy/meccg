@@ -17,11 +17,11 @@ import { Phase, computeLegalActions } from '@meccg/shared';
 
 /**
  * Action types the passive opponent is willing to take, in order of
- * preference: yielding chain priority and passing, then the two mandatory
- * housekeeping steps that have no pass (untapping at its own turn and the
- * hazard draw during the human's movement). Nothing here plays a card.
+ * preference: yielding chain priority and passing, then the mandatory
+ * steps that have no pass (untapping at its own turn, the
+ * hazard draw during the human's movement, and the forced combat steps of an automatic attack: body-check and shield-discard rolls and assigning strikes the defender left unassigned). Nothing here plays a card.
  */
-const PASSIVE_ACTION_TYPES = ['pass-chain-priority', 'pass', 'untap', 'draw-cards', 'discard-card', 'select-company'] as const;
+const PASSIVE_ACTION_TYPES = ['pass-chain-priority', 'pass', 'untap', 'draw-cards', 'discard-card', 'select-company', 'body-check-roll', 'shield-discard-roll', 'assign-strike'] as const;
 
 export class ScenarioController {
   constructor(

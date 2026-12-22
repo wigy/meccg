@@ -8,8 +8,9 @@
  * imports (and re-exports) them from here.
  */
 
-import type { CardDefinitionId, CardInstanceId, CardInPlay, CompanyId, GameState } from '../index.js';
-import { CardStatus } from '../index.js';
+import type { CardDefinitionId, CardInstanceId, CompanyId } from '../types/common.js';
+import type { CardInPlay, GameState } from '../types/state.js';
+import { CardStatus } from '../types/common.js';
 
 let nextInstanceCounter = 1;
 

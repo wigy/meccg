@@ -8,7 +8,7 @@
  */
 
 import { describe, test, expect } from 'vitest';
-import { buildScenarioState, computeLegalActions, getScenario, reduce } from '@meccg/shared';
+import { BARROW_DOWNS, buildScenarioState, computeLegalActions, getScenario, reduce } from '@meccg/shared';
 import type { GameAction, GameState, PlayerId } from '@meccg/shared';
 import { ScenarioController } from './scenario-controller.js';
 
@@ -16,7 +16,7 @@ const HUMAN = 'p1' as PlayerId;
 const OPPONENT = 'p2' as PlayerId;
 const RHOSGOBEL = 'tw-420';
 
-const PASSIVE = new Set(['pass', 'pass-chain-priority', 'untap', 'draw-cards', 'discard-card', 'select-company']);
+const PASSIVE = new Set(['pass', 'pass-chain-priority', 'untap', 'draw-cards', 'discard-card', 'select-company', 'body-check-roll', 'shield-discard-roll', 'assign-strike']);
 
 describe('ScenarioController', () => {
   const controller = new ScenarioController(HUMAN, OPPONENT);
@@ -95,5 +95,37 @@ describe('ScenarioController', () => {
     // While the human holds priority the opponent waits.
     const humanPriority = { ...withChain, chain: { ...withChain.chain!, priority: HUMAN } } as GameState;
     expect(controller.opponentAction(humanPriority)).toBeNull();
+  });
+  test('survive-the-strike: the opponent resolves the automatic attack without freezing the game', () => {
+    const strike = getScenario('survive-the-strike')!;
+    let state = buildScenarioState(strike);
+    const BARROW = BARROW_DOWNS as string;
+    const siteOf = (id: string): string | undefined => state.players[0].siteDeck.find(c => c.instanceId === id)?.definitionId;
+    const oppTypes = new Set<string>();
+    let sawCombat = false;
+    let combatDone = false;
+    for (let i = 0; i < 300 && !combatDone; i++) {
+      const opp = opponentTurn(state);
+      opp.taken.forEach(a => oppTypes.add(a.type));
+      state = opp.state;
+      if (state.combat) sawCombat = true;
+      else if (sawCombat) combatDone = true;
+      if (combatDone) break;
+      const viable = computeLegalActions(state, HUMAN).filter(a => a.viable && a.action.type !== 'concede');
+      // The game must never wait on the opponent: the human always has a move.
+      expect(viable.length).toBeGreaterThan(0);
+      const pick = viable.find(a => a.action.type === 'plan-movement'
+          && siteOf((a.action as { destinationSite: string }).destinationSite) === BARROW
+          && !(a.action as { regress?: boolean }).regress)
+        ?? viable.find(a => a.action.type === 'enter-site')
+        ?? viable.find(a => a.action.type === 'pass')
+        ?? viable[0];
+      const result = reduce(state, pick.action);
+      if (result.error) throw new Error(result.error);
+      state = result.state;
+    }
+    expect(sawCombat).toBe(true);
+    expect(combatDone).toBe(true);
+    for (const t of oppTypes) expect(PASSIVE.has(t)).toBe(true);
   });
 });
