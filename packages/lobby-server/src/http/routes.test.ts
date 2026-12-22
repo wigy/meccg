@@ -194,3 +194,96 @@ describe('replay god view route', () => {
     expect((await get('/api/replay/gdone-1/frames/0?god=1')).status).toBe(400);
   });
 });
+
+describe('tournament routes', () => {
+  const call = (method: string, p: string, cookie?: string, body?: unknown) =>
+    fetch(base + p, { method, headers: cookie ? { cookie } : {}, body: body === undefined ? undefined : JSON.stringify(body) });
+  const names = ['alice', 'bob', 'carol', 'dave', 'erin'];
+  const cookies: Record<string, string> = {};
+
+  async function legalDeck(): Promise<Record<string, unknown>> {
+    const { findDeckById } = await import('../players/store.js');
+    return findDeckById('x', 'challenge-deck-1') as unknown as Record<string, unknown>;
+  }
+
+  async function create(name: string): Promise<string> {
+    const r = await call('POST', '/api/tournaments', admin, { name });
+    expect(r.status).toBe(201);
+    return ((await r.json()) as { id: string }).id;
+  }
+
+  beforeAll(async () => {
+    const { createPlayer, savePlayerDeck } = await import('../players/store.js');
+    const { signLobbyToken } = await import('../auth/jwt.js');
+    const deck = await legalDeck();
+    for (const n of names) {
+      if (n !== 'alice') createPlayer({ name: n, email: `${n}@example.com`, passwordHash: 'x', createdAt: '2026-01-01T00:00:00.000Z' });
+      cookies[n] = `meccg-session=${signLobbyToken(n)}`;
+      savePlayerDeck(n, { ...deck, id: 'mine' });
+    }
+  });
+
+  test('only admins create, start and cancel', async () => {
+    expect((await call('POST', '/api/tournaments', alice, { name: 'x' })).status).toBe(403);
+    expect((await call('POST', '/api/tournaments', undefined, { name: 'x' })).status).toBe(401);
+    expect((await call('POST', '/api/tournaments', admin, {})).status).toBe(400);
+    const id = await create('Guarded');
+    expect((await call('POST', `/api/tournaments/${id}/start`, alice)).status).toBe(403);
+    expect((await call('POST', `/api/tournaments/${id}/cancel`, alice)).status).toBe(403);
+    expect((await call('GET', '/api/tournaments/unknown', alice)).status).toBe(404);
+  });
+
+  test('registers a legal deck, refuses illegal and sealed ones', async () => {
+    const id = await create('Register');
+    const { savePlayerDeck, sealedDeckId } = await import('../players/store.js');
+    savePlayerDeck('bob', { id: 'bad', name: 'Bad', pool: [], deck: { characters: [], resources: [], hazards: [] }, sites: [] } as { id: string });
+    const bad = await call('POST', `/api/tournaments/${id}/register`, cookies.bob, { deckId: 'bad' });
+    expect(bad.status).toBe(400);
+    expect(((await bad.json()) as { error: string }).error).toContain('not legal');
+    const sealed = await call('POST', `/api/tournaments/${id}/register`, cookies.bob, { deckId: sealedDeckId('bob') });
+    expect(sealed.status).toBe(409);
+    expect((await call('POST', `/api/tournaments/${id}/register`, cookies.bob, {})).status).toBe(400);
+    const ok = await call('POST', `/api/tournaments/${id}/register`, cookies.bob, { deckId: 'mine' });
+    expect(ok.status).toBe(200);
+    expect((await call('POST', `/api/tournaments/${id}/register`, cookies.bob, { deckId: 'mine' })).status).toBe(409);
+    const list = (await (await call('GET', '/api/tournaments', cookies.bob)).json()) as { id: string; players: number; myEntry: unknown }[];
+    expect(list.find(t => t.id === id)).toMatchObject({ players: 1, myEntry: { deckId: 'mine' } });
+  });
+
+  test('hides other decks during registration and shows them when running', async () => {
+    const id = await create('Hidden');
+    for (const n of names.slice(0, 4)) await call('POST', `/api/tournaments/${id}/register`, cookies[n], { deckId: 'mine' });
+    const view = async (c: string) => (await (await call('GET', `/api/tournaments/${id}`, c)).json()) as
+      { entries: { player: string; deck?: unknown }[]; matches: unknown[]; standings: unknown[] };
+    const before = await view(cookies.alice);
+    expect(before.entries.find(e => e.player === 'alice')!.deck).toBeDefined();
+    expect(before.entries.find(e => e.player === 'bob')!.deck).toBeUndefined();
+    const start = await call('POST', `/api/tournaments/${id}/start`, admin);
+    expect(start.status).toBe(200);
+    const after = await view(cookies.alice);
+    expect(after.entries.find(e => e.player === 'bob')!.deck).toBeDefined();
+    expect(after.matches).toHaveLength(2);
+    expect(after.standings).toHaveLength(4);
+  });
+
+  test('start needs 4 players', async () => {
+    const id = await create('Small');
+    await call('POST', `/api/tournaments/${id}/register`, cookies.carol, { deckId: 'mine' });
+    expect((await call('POST', `/api/tournaments/${id}/start`, admin)).status).toBe(409);
+  });
+
+  test('the registered deck is locked until the event is cancelled', async () => {
+    const id = await create('Locked');
+    expect((await call('POST', `/api/tournaments/${id}/register`, cookies.erin, { deckId: 'mine' })).status).toBe(200);
+    const deck = await legalDeck();
+    const put = await call('POST', '/api/my-decks', cookies.erin, { ...deck, id: 'mine', name: 'Edited' });
+    expect(put.status).toBe(409);
+    expect(((await put.json()) as { error: string }).error).toBe('The deck is locked by tournament Locked');
+    expect((await call('DELETE', '/api/my-decks/mine', cookies.erin)).status).toBe(409);
+    // A copy is allowed.
+    expect((await call('POST', '/api/my-decks', cookies.erin, { ...deck, id: 'copy', name: 'Copy' })).status).toBe(201);
+    expect((await call('POST', `/api/tournaments/${id}/cancel`, admin)).status).toBe(200);
+    expect((await call('POST', '/api/my-decks', cookies.erin, { ...deck, id: 'mine', name: 'Edited' })).status).toBe(201);
+    expect((await call('DELETE', '/api/my-decks/mine', cookies.erin)).status).toBe(200);
+  });
+});

@@ -56,6 +56,9 @@ export const MASTER_KEY = secrets.masterKey;
 /** Directory where player account files are stored. */
 export const PLAYERS_DIR = process.env.PLAYERS_DIR ?? path.join(os.homedir(), '.meccg', 'players');
 
+/** Directory where tournament records are stored, one JSON file per event. */
+export const TOURNAMENTS_DIR = process.env.TOURNAMENTS_DIR ?? path.join(os.homedir(), '.meccg', 'tournaments');
+
 /** JWT expiry for lobby session cookies. */
 export const LOBBY_TOKEN_EXPIRY = '7d';
 

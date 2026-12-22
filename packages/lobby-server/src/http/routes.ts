@@ -44,6 +44,13 @@
  * - POST /api/admin/requests/:inbox/:id/renew — set a request back to 'new', re-queueing it (admin session)
  * - POST /api/admin/yell — broadcast a message toast to every player online (admin session)
  * - POST /api/admin/mail-all — send a mail to every non-system player (admin session)
+ * - GET /api/tournaments — all tournaments with status, player count and the caller's own entry
+ * - GET /api/tournaments/:id — one tournament: entries, matches, standings (others' decks hidden until it runs)
+ * - POST /api/tournaments — create a tournament {name, rounds?, maxPlayers?} (admin session)
+ * - POST /api/tournaments/:id/register — register with a legal deck {deckId}; the deck is locked
+ * - DELETE /api/tournaments/:id/register — withdraw (before the start) or drop out (after it)
+ * - POST /api/tournaments/:id/start — fix the rounds and pair round 1; needs 4 players (admin session)
+ * - POST /api/tournaments/:id/cancel — cancel an open or running tournament (admin session)
  * - GET /api/saves/check?opponent=NAME — check if a saved game exists
  * - POST /api/saves/delete — delete saved game files for an opponent
  * - GET /api/system/mail/:player/unread — unread count of a player's inbox, as the Mail badge counts it (master key)
@@ -88,6 +95,13 @@ import { autoBuildSealedDeck, getSealedSession, openSealedProduct, saveSealedDec
 import { hashPassword, verifyPassword } from '../auth/password.js';
 import { signLobbyToken, signPasswordResetToken, verifyPasswordResetToken, passwordFingerprint } from '../auth/jwt.js';
 import { isEmailEnabled, sendEmail } from '../email/smtp.js';
+import { reportError } from '../telemetry.js';
+import {
+  cancelTournament, createTournament, deckLockedBy, getTournament, listTournaments, registerPlayer, startTournament,
+  swissPlayers, withdrawPlayer, type Tournament, type TournamentResult,
+} from '../tournaments/store.js';
+import { computeStandings } from '../tournaments/swiss.js';
+import { loadRatings } from '../games/ratings.js';
 import { getSessionPlayer, setSessionCookie, clearSessionCookie } from '../auth/session.js';
 
 const IMAGE_CACHE_DIR = process.env.IMAGE_CACHE_DIR ?? path.join(os.homedir(), '.meccg', 'image-cache');
@@ -179,6 +193,46 @@ function sendSealedResult(res: http.ServerResponse, result: SealedResult): void 
   else sendJson(res, result.status, { error: result.error, expiresAt: result.expiresAt });
 }
 
+/** Scoreboard Elo of constructed games by lowercase player name. */
+function constructedRatings(): Map<string, number> {
+  return new Map([...loadRatings('constructed')].map(([name, r]) => [name, r.rating]));
+}
+
+/** Answer with a tournament as `viewer` may see it, or with why the request was refused. */
+function sendTournamentResult(res: http.ServerResponse, result: TournamentResult, viewer: string, okStatus = 200): void {
+  if (result.ok) sendJson(res, okStatus, tournamentDetails(result.tournament, viewer));
+  else sendJson(res, result.status, { error: result.error });
+}
+
+/** Summary row of the tournament list. */
+function tournamentSummary(t: Tournament, viewer: string): unknown {
+  const mine = t.entries.find(e => e.player === viewer);
+  return {
+    id: t.id, name: t.name, status: t.status, rounds: t.rounds, currentRound: t.currentRound,
+    maxPlayers: t.maxPlayers, players: t.entries.length, createdAt: t.createdAt,
+    myEntry: mine ? { deckId: mine.deck.id, deckName: mine.deck.name, registeredAt: mine.registeredAt, dropped: mine.dropped } : null,
+  };
+}
+
+/**
+ * A tournament with standings. Deck snapshots of other players are shown only
+ * once the event runs (or has ended); the viewer's own is always shown.
+ */
+function tournamentDetails(t: Tournament, viewer: string): unknown {
+  const decksVisible = t.status !== 'registration';
+  const standings = computeStandings(swissPlayers({ ...t, entries: t.entries.map(e => ({ ...e, dropped: false })) }, constructedRatings()), t.matches);
+  return {
+    id: t.id, name: t.name, status: t.status, createdBy: t.createdBy, createdAt: t.createdAt,
+    rounds: t.rounds, currentRound: t.currentRound, maxPlayers: t.maxPlayers,
+    entries: t.entries.map(e => ({
+      player: e.player, registeredAt: e.registeredAt, dropped: e.dropped,
+      ...(decksVisible || e.player === viewer ? { deck: e.deck } : {}),
+    })),
+    matches: t.matches,
+    standings,
+  };
+}
+
 /** The session info the browser gets on login, password reset and GET /api/me. */
 function sessionPayload(name: string): { name: string; isReviewer: boolean; isAdmin: boolean; credits: number } {
   return { name, isReviewer: REVIEWER_PLAYERS.includes(name), isAdmin: isAdminPlayer(name), credits: getCredits(name) };
@@ -217,6 +271,7 @@ async function tryRoute(
   try {
     await handler();
   } catch (err) {
+    reportError(err, context);
     lobbyLog.log('error', { context, error: String(err) });
     sendJson(res, 500, { error: errorMessage });
   }
@@ -750,12 +805,23 @@ const API_ROUTES: Partial<Record<string, ExactRoute>> = {
       sendJson(res, 409, { error: 'The sealed deck can only be changed in the sealed deck editor' });
       return;
     }
+    const lockedBy = deckLockedBy(playerName, deck.id);
+    if (lockedBy) { sendJson(res, 409, { error: `The deck is locked by tournament ${lockedBy}` }); return; }
     // A copy or re-import of a sealed deck is an ordinary deck.
     const { sealed: _sealed, gameLength, ...rest } = deck;
     const ordinary = { ...rest, ...(gameLength !== undefined && gameLength !== 'sealed' ? { gameLength } : {}) };
     savePlayerDeck(playerName, ordinary as { id: string });
     sendJson(res, 201, { ok: true });
     lobbyLog.log('deck-saved', { player: playerName, deck: deck.id });
+  } },
+  'GET /api/tournaments': { guard: 'session', context: 'tournaments', error: 'Failed to load tournaments', handle: ({ res }, playerName) => {
+    sendJson(res, 200, listTournaments().map(t => tournamentSummary(t, playerName)));
+  } },
+  'POST /api/tournaments': { guard: 'admin', context: 'tournament-create', error: 'Failed to create tournament', handle: async ({ req, res }, adminName) => {
+    const body = await readJson<{ name?: unknown; rounds?: unknown; maxPlayers?: unknown }>(req);
+    const result = createTournament(adminName, body);
+    sendTournamentResult(res, result, adminName, 201);
+    if (result.ok) lobbyLog.log('tournament-created', { admin: adminName, tournament: result.tournament.id });
   } },
   'GET /api/sealed': { guard: 'session', context: 'sealed', error: 'Failed to load sealed session', handle: ({ res }, playerName) => {
     sendSealedResult(res, getSealedSession(playerName));
@@ -1012,6 +1078,8 @@ const API_PATTERN_ROUTES: readonly PatternRoute[] = [
     const deckId = decodeURIComponent(params[0]);
     if (!deckId) { sendJson(res, 400, { error: 'Deck ID required' }); return; }
     if (isSealedDeckId(playerName, deckId)) { sendJson(res, 409, { error: 'The sealed deck is replaced by starting a new sealed session' }); return; }
+    const lockedBy = deckLockedBy(playerName, deckId);
+    if (lockedBy) { sendJson(res, 409, { error: `The deck is locked by tournament ${lockedBy}` }); return; }
     const deleted = deletePlayerDeck(playerName, deckId);
     if (deleted) {
       lobbyLog.log('deck-deleted', { player: playerName, deck: deckId });
@@ -1019,6 +1087,33 @@ const API_PATTERN_ROUTES: readonly PatternRoute[] = [
     } else {
       sendJson(res, 404, { error: 'Deck not found' });
     }
+  } },
+  { method: 'GET', re: /^\/api\/tournaments\/([a-zA-Z0-9-]+)$/, guard: 'session', context: 'tournament', error: 'Failed to load tournament', handle: ({ res, params }, playerName) => {
+    const t = getTournament(params[0]);
+    if (!t) { sendJson(res, 404, { error: 'Tournament not found' }); return; }
+    sendJson(res, 200, tournamentDetails(t, playerName));
+  } },
+  { method: 'POST', re: /^\/api\/tournaments\/([a-zA-Z0-9-]+)\/register$/, guard: 'session', context: 'tournament-register', error: 'Failed to register', handle: async ({ req, res, params }, playerName) => {
+    const body = await readJson<{ deckId?: unknown }>(req);
+    if (typeof body.deckId !== 'string' || !body.deckId) { sendJson(res, 400, { error: 'deckId is required' }); return; }
+    const result = registerPlayer(params[0], playerName, body.deckId);
+    sendTournamentResult(res, result, playerName);
+    if (result.ok) lobbyLog.log('tournament-registered', { player: playerName, tournament: params[0], deck: body.deckId });
+  } },
+  { method: 'DELETE', re: /^\/api\/tournaments\/([a-zA-Z0-9-]+)\/register$/, guard: 'session', context: 'tournament-withdraw', error: 'Failed to withdraw', handle: ({ res, params }, playerName) => {
+    const result = withdrawPlayer(params[0], playerName);
+    sendTournamentResult(res, result, playerName);
+    if (result.ok) lobbyLog.log('tournament-withdrawn', { player: playerName, tournament: params[0] });
+  } },
+  { method: 'POST', re: /^\/api\/tournaments\/([a-zA-Z0-9-]+)\/start$/, guard: 'admin', context: 'tournament-start', error: 'Failed to start tournament', handle: ({ res, params }, adminName) => {
+    const result = startTournament(params[0], constructedRatings());
+    sendTournamentResult(res, result, adminName);
+    if (result.ok) lobbyLog.log('tournament-started', { admin: adminName, tournament: params[0] });
+  } },
+  { method: 'POST', re: /^\/api\/tournaments\/([a-zA-Z0-9-]+)\/cancel$/, guard: 'admin', context: 'tournament-cancel', error: 'Failed to cancel tournament', handle: ({ res, params }, adminName) => {
+    const result = cancelTournament(params[0]);
+    sendTournamentResult(res, result, adminName);
+    if (result.ok) lobbyLog.log('tournament-cancelled', { admin: adminName, tournament: params[0] });
   } },
   { method: 'POST', re: /^\/api\/sealed\/open\/(\d{1,3})$/, guard: 'session', context: 'sealed-open', error: 'Failed to open product', handle: ({ res, params }, playerName) => {
     sendSealedResult(res, openSealedProduct(playerName, Number(params[0])));
