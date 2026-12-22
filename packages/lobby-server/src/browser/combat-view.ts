@@ -1463,7 +1463,7 @@ function renderCombatActionButtons(
   onAction: (action: GameAction) => void,
 ): void {
   // Remove any previously rendered combat action buttons
-  for (const old of document.querySelectorAll('.combat-visual-btn')) old.remove();
+  for (const old of document.querySelectorAll('.combat-visual-btn')) (old.closest('.why-wrap') ?? old).remove();
 
   const buttonEvals = evaluated.filter(ea => isCombatActionButton(ea.action)
     && (ea.viable === true

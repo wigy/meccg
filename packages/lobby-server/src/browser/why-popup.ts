@@ -77,10 +77,15 @@ export function groupEngineLog(lines: readonly string[]): { heading: string; det
 let tipEl: HTMLElement | null = null;
 let tipTimer: ReturnType<typeof setTimeout> | undefined;
 
+let tipOwner: HTMLElement | null = null;
+let tipWatch: ReturnType<typeof setInterval> | undefined;
+
 function hideTip(): void {
   clearTimeout(tipTimer);
+  clearInterval(tipWatch);
   tipEl?.remove();
   tipEl = null;
+  tipOwner = null;
 }
 
 /**
@@ -90,7 +95,10 @@ function hideTip(): void {
 export function attachWhy(el: HTMLElement, title: string, reason: string): void {
   const show = (): void => {
     clearTimeout(tipTimer);
-    if (tipEl) return;
+    if (tipEl) {
+      if (tipOwner === el && el.isConnected) return;
+      hideTip();
+    }
     const tip = document.createElement('div');
     tip.className = 'why-tooltip';
     tip.innerHTML = `<span class="why-tooltip-text">${escapeHtml(reason)}</span> `
@@ -105,6 +113,11 @@ export function attachWhy(el: HTMLElement, title: string, reason: string): void 
     });
     document.body.appendChild(tip);
     tipEl = tip;
+    tipOwner = el;
+    // Re-renders remove the hovered element without a mouseleave; drop the stale tooltip.
+    tipWatch = setInterval(() => {
+      if (tipOwner && !tipOwner.isConnected) hideTip();
+    }, 200);
     const r = el.getBoundingClientRect?.();
     if (r) {
       tip.style.left = `${Math.max(4, r.left)}px`;
