@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.290.0 — 2026-12-22
+
+### Features
+
+- **Card data & effects DSL**: Add qa-runner.yml so QA Runner can build and run the lobby server
+- **Card data & effects DSL**: Guard card effect types against drift between card JSON, the DSL doc and the engine
+- **Deck editor & validation**: Add a Playtest vs AI button to the deck editor
+- **Game engine (rules reducer)**: Gate Fallen-wizard influence-attempt card reveals by site alignment (rule 10.16)
+- **AI agents & simulation harness**: Add a human win-rate target verdict to human-results
+- **Sealed deck mode**: Fix the two engine errors found by the sealed-deck win-rate tool
+- **Tournament system**: Add the pure Swiss pairing and standings engine
+- **Spectating, observing & replay**: Add replay god view for finished games
+- **Guided tutorial**: Play the whole scripted tutorial (Mentor's turns and rounds 2–3), not just chapter one
+- **Rule explanations, scenarios & puzzles**: Add rule lookup: searchable Council of Elrond rules page
+- **AI agents & simulation harness**: Smoke-test self-play for every alignment in the sim harness
+- **Spectating, observing & replay**: Ask AI from the replay viewer
+- **Tournament system**: Add tournament storage, registration with locked decks and the tournament HTTP API
+
 ## 0.289.0 — 2026-12-22
 
 Ask the AI About Replays and Look Up the Rules
