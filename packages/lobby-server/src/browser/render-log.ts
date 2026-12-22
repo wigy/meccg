@@ -149,18 +149,21 @@ function buildEntryElement(msg: GameMessage): HTMLElement {
   entry.className = `toast${kindClass}`;
   entry.innerHTML = msg.html;
   if (msg.details && msg.details.length > 0) {
-    const details = msg.details;
-    const heading = msg.heading ?? '';
-    const btn = document.createElement('button');
-    btn.className = 'game-log-why';
-    btn.textContent = 'Why?';
-    btn.addEventListener('click', (e: Event) => {
-      e.stopPropagation();
-      openWhyPopup({ title: heading, reason: '', details });
-    });
-    entry.appendChild(btn);
+    entry.appendChild(buildWhyButton(msg.heading ?? '', msg.details));
   }
   return entry;
+}
+
+/** Build a "Why?" button opening the popup with the given detail lines. */
+function buildWhyButton(title: string, details: string[]): HTMLButtonElement {
+  const btn = document.createElement('button');
+  btn.className = 'game-log-why';
+  btn.textContent = 'Why?';
+  btn.addEventListener('click', (e: Event) => {
+    e.stopPropagation();
+    openWhyPopup({ title, reason: '', details });
+  });
+  return btn;
 }
 
 /** Append a message to the debug-view log. Auto-scrolls to bottom. */
@@ -174,14 +177,7 @@ export function renderLog(
   line.innerHTML = textToHtml(`[${new Date().toLocaleTimeString()}] ${message}`);
   if (cardPool) tagCardImages(line, cardPool);
   if (why && why.details.length > 0) {
-    const btn = document.createElement('button');
-    btn.className = 'game-log-why';
-    btn.textContent = 'Why?';
-    btn.addEventListener('click', (e: Event) => {
-      e.stopPropagation();
-      openWhyPopup({ title: message, reason: '', details: why.details });
-    });
-    line.appendChild(btn);
+    line.appendChild(buildWhyButton(message, why.details));
   }
   el.appendChild(line);
   el.scrollTop = el.scrollHeight;

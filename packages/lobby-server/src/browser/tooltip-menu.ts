@@ -7,7 +7,6 @@
  * positioning scaffolding that was previously repeated at every call site.
  */
 
-
 import { openWhyPopup } from './why-popup.js';
 /** One selectable entry in a tooltip menu. */
 export interface TooltipMenuItem {
@@ -64,20 +63,25 @@ export function tooltipButton(label: string, onClick: () => void): HTMLButtonEle
  * Create a disabled tooltip menu button showing `label` with `reason`
  * underneath. Clicks are swallowed so the menu stays open for reading.
  */
-export function disabledTooltipButton(label: string, reason: string): HTMLElement {
+export function disabledTooltipButton(label: string, reason: string): HTMLButtonElement {
   const btn = document.createElement('button');
   btn.className = 'char-action-tooltip__btn char-action-tooltip__btn--disabled';
   btn.disabled = true;
   btn.textContent = label;
+  btn.title = reason;
   const why = document.createElement('span');
   why.className = 'char-action-tooltip__reason';
   why.textContent = reason;
   btn.appendChild(why);
   btn.addEventListener('click', (e) => e.stopPropagation());
-  // Disabled buttons get no pointer events, so attach the Why? link on a wrapper.
-  const wrap = document.createElement('span');
-  wrap.className = 'char-action-tooltip__why-wrap';
-  wrap.appendChild(btn);
+  return btn;
+}
+
+/**
+ * Build the "Why?" link shown after a disabled entry. It is a sibling of the
+ * disabled button because disabled buttons receive no pointer events.
+ */
+function whyLink(label: string, reason: string): HTMLAnchorElement {
   const link = document.createElement('a');
   link.href = '#';
   link.className = 'char-action-tooltip__why';
@@ -87,9 +91,7 @@ export function disabledTooltipButton(label: string, reason: string): HTMLElemen
     e.stopPropagation();
     openWhyPopup({ title: label, reason });
   });
-  wrap.appendChild(link);
-  return wrap;
-  return btn;
+  return link;
 }
 
 /**
@@ -115,6 +117,7 @@ export function showTooltipMenu(
   for (const item of items) {
     if (item.disabledReason !== undefined) {
       tooltip.appendChild(disabledTooltipButton(item.label, item.disabledReason));
+      tooltip.appendChild(whyLink(item.label, item.disabledReason));
       continue;
     }
     tooltip.appendChild(tooltipButton(item.label, () => {
