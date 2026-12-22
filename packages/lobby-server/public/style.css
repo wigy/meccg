@@ -9070,6 +9070,7 @@ body.action-pending #actions {
 .why-popup-rule { color: #8cf; }
 .game-log-why {
   margin-left: 0.5em; padding: 0 0.4em; font-size: 0.8em; cursor: pointer;
+  pointer-events: auto;
   background: transparent; color: #8cf; border: 1px solid #8cf; border-radius: 3px;
 }
 

@@ -966,6 +966,9 @@ export function connect(name: string): void {
         for (const g of groupEngineLog(msg.lines)) {
           renderLog(g.heading, undefined, { details: g.details });
           for (const d of g.details) renderLog(`  ${d}`);
+          // Only groups with detail lines get a visible entry, so the panel
+          // stays quiet; the debug log above keeps every line.
+          if (g.details.length > 0) showNotification(g.heading, { details: g.details });
         }
         break;
 
