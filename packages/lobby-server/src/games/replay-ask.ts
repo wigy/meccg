@@ -38,7 +38,7 @@ export type ReplayAskResult =
   | { readonly status: 'busy' };
 
 /** The slice of `child_process.spawn` this module uses; tests pass a fake. */
-export type SpawnFn = (command: string, args: string[], options: { env: NodeJS.ProcessEnv }) => ChildProcess;
+export type SpawnFn = (command: string, args: string[], options: { env: NodeJS.ProcessEnv; detached: boolean; stdio: ['ignore', 'pipe', 'ignore'] }) => ChildProcess;
 
 /** What to ask. */
 export interface ReplayAskParams {
@@ -64,6 +64,7 @@ function fail(reason: ReplayAskFailure, message: string): ReplayAskResult {
 export async function askReplay(
   params: ReplayAskParams,
   spawnFn: SpawnFn = nodeSpawn as unknown as SpawnFn,
+  killGroup: (pid: number) => void = pid => process.kill(-pid, 'SIGKILL'),
 ): Promise<ReplayAskResult> {
   const { gameId, frameIndex, seat, agent } = params;
   if (!isAllowedAgent(agent)) return fail('bad-agent', 'That agent is not available');
@@ -77,7 +78,7 @@ export async function askReplay(
   if (busy) return { status: 'busy' };
   busy = true;
   try {
-    return await runChild(spawnFn, gameId, frame.seq, seat, agent);
+    return await runChild(spawnFn, killGroup, gameId, frame.seq, seat, agent);
   } finally {
     busy = false;
   }
@@ -97,7 +98,7 @@ function parseChildOutput(out: string, code: number | null): ChildOutput | null 
 }
 
 function runChild(
-  spawnFn: SpawnFn, gameId: string, seq: number, seat: string, agent: string,
+  spawnFn: SpawnFn, killGroup: (pid: number) => void, gameId: string, seq: number, seat: string, agent: string,
 ): Promise<ReplayAskResult> {
   return new Promise<ReplayAskResult>(resolve => {
     let child: ChildProcess;
@@ -105,7 +106,14 @@ function runChild(
       child = spawnFn('npx', [
         'tsx', '--tsconfig', EXPLAIN_TSCONFIG, EXPLAIN_ENTRY,
         '--game', gameId, '--seq', String(seq), '--seat', seat, '--agent', agent,
-      ], { env: { ...process.env, GAME_LOG_DIR: gameLogDir() } });
+      ], {
+        env: { ...process.env, GAME_LOG_DIR: gameLogDir() },
+        // Own process group: npx/sh/tsx do not forward signals, so killing
+        // only the wrapper would leave the agent running (see launcher.ts killAiClient).
+        detached: true,
+        // stderr is not read; ignoring it keeps a chatty child from blocking on a full pipe.
+        stdio: ['ignore', 'pipe', 'ignore'],
+      });
     } catch (err) {
       reportError(err, 'runChild');
       resolve(fail('failed', 'The explanation process could not start'));
@@ -121,7 +129,13 @@ function runChild(
       resolve(result);
     };
     const kill = (): void => {
-      try { child.kill('SIGKILL'); } catch (err) { reportError(err, 'runChild'); }
+      try {
+        if (child.pid === undefined) child.kill('SIGKILL');
+        else killGroup(child.pid);
+      } catch {
+        // No such group (already exited, or it never formed) — try the child itself.
+        try { child.kill('SIGKILL'); } catch (err) { reportError(err, 'runChild'); }
+      }
     };
 
     const timer = setTimeout(() => {

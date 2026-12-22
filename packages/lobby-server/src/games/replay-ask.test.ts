@@ -46,17 +46,18 @@ afterAll(() => {
 class FakeChild extends EventEmitter {
   stdout = new EventEmitter();
   kill = vi.fn(() => true);
+  pid: number | undefined = undefined;
   say(text: string): void { this.stdout.emit('data', Buffer.from(text)); }
   exit(code: number): void { this.emit('close', code); }
 }
 
-function fakeSpawn(): { spawn: SpawnFn; children: FakeChild[]; calls: { args: string[]; env: NodeJS.ProcessEnv }[] } {
+function fakeSpawn(): { spawn: SpawnFn; children: FakeChild[]; calls: { args: string[]; env: NodeJS.ProcessEnv; options: Parameters<SpawnFn>[2] }[] } {
   const children: FakeChild[] = [];
-  const calls: { args: string[]; env: NodeJS.ProcessEnv }[] = [];
+  const calls: { args: string[]; env: NodeJS.ProcessEnv; options: Parameters<SpawnFn>[2] }[] = [];
   const spawn: SpawnFn = (_cmd, args, options) => {
     const child = new FakeChild();
     children.push(child);
-    calls.push({ args, env: options.env });
+    calls.push({ args, env: options.env, options });
     return child as unknown as ChildProcess;
   };
   return { spawn, children, calls };
@@ -122,6 +123,18 @@ describe('askReplay child handling', () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(await p).toEqual({ status: 'timeout' });
     expect(f.children[0].kill).toHaveBeenCalled();
+  });
+
+  test('kills the whole process group of a detached child', async () => {
+    const f = fakeSpawn();
+    const killGroup = vi.fn();
+    const p = askReplay(ask(), f.spawn, killGroup);
+    f.children[0].pid = 4242;
+    expect(f.calls[0].options).toMatchObject({ detached: true, stdio: ['ignore', 'pipe', 'ignore'] });
+    await vi.advanceTimersByTimeAsync(ASK_TIMEOUT_MS);
+    expect(await p).toEqual({ status: 'timeout' });
+    expect(killGroup).toHaveBeenCalledWith(4242);
+    expect(f.children[0].kill).not.toHaveBeenCalled();
   });
 
   test('oversized output kills the child and is rejected', async () => {
