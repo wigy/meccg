@@ -1054,6 +1054,8 @@ export class GameSession {
     this.openGameLog(this.state);
     this.logState('new-game');
     this.broadcastStateWithLogs();
+    // A position that starts with the opponent to act must not wait for the human.
+    this.runScenarioOpponent();
   }
 
   /** Display name of the passive opponent: the name the lobby gave the seat, as written. */

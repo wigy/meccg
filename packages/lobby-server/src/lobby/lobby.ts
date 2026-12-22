@@ -383,7 +383,8 @@ export interface OwnActiveGame {
  */
 export function getOwnActiveGame(name: string): OwnActiveGame | null {
   const info = activeGamesByName.get(name);
-  if (!info) return null;
+  // Scenario games are practice positions: never listed under "My Games".
+  if (!info || info.scenario) return null;
   return {
     opponent: info.opponent,
     opponentDisplayName: info.opponentDisplayName,
@@ -644,6 +645,14 @@ function handleMessage(fromName: string, msg: LobbyClientMessage): void {
       if (from.activeGame && from.activeGame.opponent === opponentName) {
         lobbyLog.log('rejoin-existing', { name: fromName, opponent: opponentName });
         send(from.ws, { type: 'game-starting', ...from.activeGame });
+        break;
+      }
+
+      // Scenario games are never saved, so there is nothing to rejoin once the
+      // server is gone; 'Opponent' is the scenarios' passive seat, never a
+      // real human to relaunch against.
+      if (opponentName === 'Opponent' || from.activeGame?.scenario) {
+        send(from.ws, { type: 'error', message: 'Scenario games cannot be rejoined; start the scenario again' });
         break;
       }
 

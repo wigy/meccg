@@ -59,7 +59,7 @@ vi.mock('../mail/store.js', () => ({
 }));
 vi.mock('../lobby-log.js', () => ({ lobbyLog: { log: () => {}, close: () => {} } }));
 
-import { playerConnected } from './lobby.js';
+import { playerConnected, getOwnActiveGame } from './lobby.js';
 
 /** A fake lobby WebSocket recording sent messages and exposing its handlers. */
 function makeWs() {
@@ -137,5 +137,23 @@ describe('play-scenario', () => {
     const starts = ws.sent.filter(m => m.type === 'game-starting');
     expect(starts).toHaveLength(2);
     expect(starts[1].port).not.toBe(oldPort);
+  });
+  test('a running scenario is not listed as the player\'s own active game', async () => {
+    const ws = makeWs();
+    playerConnected('merry', ws as unknown as WebSocket);
+    ws.message({ type: 'play-scenario', scenarioId: 'first-company-move' });
+    await settle();
+    expect(ws.sent.find(m => m.type === 'game-starting')).toBeDefined();
+    expect(getOwnActiveGame('merry')).toBeNull();
+  });
+
+  test('a rejoin to a scenario game is refused and launches nothing', async () => {
+    const ws = makeWs();
+    playerConnected('bilbo', ws as unknown as WebSocket);
+    const before = harness.launches.length;
+    ws.message({ type: 'rejoin-game', opponent: 'Opponent' });
+    await settle();
+    expect(harness.launches.length).toBe(before);
+    expect(ws.sent.filter(m => m.type === 'error').at(-1)?.message).toContain('Scenario games cannot be rejoined');
   });
 });
