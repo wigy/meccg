@@ -350,7 +350,14 @@ export function openMovementMap(
         btn.addEventListener('click', () => choose(dest));
       } else {
         btn.disabled = true;
-        if (dest.action.reason) attachWhy(btn, btn.textContent || 'Why?', dest.action.reason);
+        if (dest.action.reason) {
+          const wrap = document.createElement('span');
+          wrap.className = 'why-wrap';
+          wrap.appendChild(btn);
+          attachWhy(wrap, btn.textContent || 'Why?', dest.action.reason);
+          strip.appendChild(wrap);
+          continue;
+        }
       }
       strip.appendChild(btn);
     }

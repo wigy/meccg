@@ -8,9 +8,13 @@
 import './test-dom-bootstrap.js';
 import { describe, test, expect, beforeEach } from 'vitest';
 import { vi } from 'vitest';
-import { showNotification, gameMessageLog } from './render-log.js';
-import { groupEngineLog } from './why-popup.js';
-import * as popup from './why-popup.js';
+import { renderLog } from './render-log.js';
+import { groupEngineLog, openWhyPopup } from './why-popup.js';
+
+vi.mock('./why-popup.js', async (orig) => ({
+  ...(await orig<typeof import('./why-popup.js')>()),
+  openWhyPopup: vi.fn(),
+}));
 
 class StubEl {
   id = '';
@@ -23,45 +27,41 @@ class StubEl {
   children: StubEl[] = [];
   appendChild(c: StubEl): StubEl { this.children.push(c); return c; }
   replaceChildren(): void { this.children = []; }
+  scrollTop = 0;
+  scrollHeight = 0;
   handlers: Record<string, (e: unknown) => void> = {};
   addEventListener(t: string, h: (e: unknown) => void): void { this.handlers[t] = h; }
 }
 
-let entries: StubEl;
+let log: StubEl;
 
 beforeEach(() => {
-  const panel = new StubEl();
-  const header = new StubEl();
-  entries = new StubEl();
-  const byId: Record<string, StubEl> = { 'game-log-panel': panel, 'game-log-header': header, 'game-log-entries': entries };
+  log = new StubEl();
+  const byId: Record<string, StubEl> = { log };
   (globalThis as unknown as { document: unknown }).document = {
     getElementById: (id: string) => byId[id] ?? null,
     createElement: () => new StubEl(),
     addEventListener() { /* no-op */ },
   };
-  gameMessageLog.messages = [];
-  gameMessageLog.nextId = 1;
-  gameMessageLog.anchor = null;
+  vi.clearAllMocks();
 });
 
 describe('game log Why? button', () => {
   test('entry with details gets a button', () => {
-    showNotification('Hazard limit reached', { details: ['limit 4, played 4'], heading: 'Hazard limit' });
-    expect(entries.children[0].children.map(c => c.className)).toContain('game-log-why');
+    renderLog('Hazard limit reached', undefined, { details: ['limit 4, played 4'] });
+    expect(log.children[0].children.map(c => c.className)).toContain('game-log-why');
   });
 
   test('entry without details has no button', () => {
-    showNotification('Plain line');
-    expect(entries.children[0].children).toHaveLength(0);
+    renderLog('Plain line');
+    expect(log.children[0].children).toHaveLength(0);
   });
 
   test('clicking the button opens the popup with the detail lines', () => {
-    const spy = vi.spyOn(popup, 'openWhyPopup').mockImplementation(() => { /* stub */ });
-    showNotification('Hazard limit reached', { details: ['limit 4, played 4'], heading: 'Hazard limit' });
-    const btn = entries.children[0].children[0];
+    renderLog('Hazard limit reached', undefined, { details: ['limit 4, played 4'] });
+    const btn = log.children[0].children[0];
     btn.handlers.click({ stopPropagation() { /* no-op */ } });
-    expect(spy).toHaveBeenCalledWith({ title: 'Hazard limit', reason: '', details: ['limit 4, played 4'] });
-    spy.mockRestore();
+    expect(openWhyPopup).toHaveBeenCalledWith({ title: 'Hazard limit reached', reason: '', details: ['limit 4, played 4'] });
   });
 });
 

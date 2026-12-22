@@ -85,11 +85,9 @@ function hideTip(): void {
 
 /**
  * Make a non-viable element show its reason in a hover tooltip with a
- * "Why?" link that opens the popup. The native title is kept as a fallback
- * and right-click also opens the popup.
+ * "Why?" link that opens the popup. Right-click also opens the popup.
  */
 export function attachWhy(el: HTMLElement, title: string, reason: string): void {
-  el.title = reason;
   const show = (): void => {
     clearTimeout(tipTimer);
     if (tipEl) return;

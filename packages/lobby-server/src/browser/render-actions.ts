@@ -67,9 +67,17 @@ export function renderActions(
         + (ea.reason ? ` <span class="action-reason">— ${ea.reason}</span>` : '');
       tagCardImages(btn, cardPool);
       addJsonToggle(btn, ea.action);
-      const reasonEl = btn.querySelector<HTMLElement>('.action-reason');
-      if (ea.reason && reasonEl) attachWhy(reasonEl, 'Why not?', ea.reason);
-      el.appendChild(btn);
+      if (ea.reason) {
+        // Disabled buttons don't fire mouse events in all browsers: listen on a wrapper.
+        btn.title = '';
+        const wrap = document.createElement('span');
+        wrap.className = 'why-wrap';
+        wrap.appendChild(btn);
+        attachWhy(wrap, 'Why not?', ea.reason);
+        el.appendChild(wrap);
+      } else {
+        el.appendChild(btn);
+      }
     }
   }
 }

@@ -1489,7 +1489,14 @@ function renderCombatActionButtons(
       btn.addEventListener('click', () => onAction(ea.action));
     } else {
       btn.disabled = true;
-      if ('reason' in ea && typeof ea.reason === 'string') attachWhy(btn, combatButtonLabel(ea.action, hasStayUntappedOption), ea.reason);
+      if ('reason' in ea && typeof ea.reason === 'string') {
+        const wrap = document.createElement('span');
+        wrap.className = 'why-wrap';
+        wrap.appendChild(btn);
+        attachWhy(wrap, combatButtonLabel(ea.action, hasStayUntappedOption), ea.reason);
+        parent.appendChild(wrap);
+        continue;
+      }
     }
     parent.appendChild(btn);
   }

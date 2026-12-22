@@ -963,11 +963,9 @@ export function connect(name: string): void {
         break;
 
       case 'log':
-        for (const line of msg.lines) {
-          renderLog(line);
-        }
         for (const g of groupEngineLog(msg.lines)) {
-          if (g.details.length > 0) showNotification(g.heading, { details: g.details, heading: g.heading });
+          renderLog(g.heading, undefined, { details: g.details });
+          for (const d of g.details) renderLog(`  ${d}`);
         }
         break;
 

@@ -39,10 +39,6 @@ export interface GameMessage {
   at: number;
   kind: GameMessageKind;
   html: string;
-  /** Engine reasoning lines (logDetail/logResult) behind this entry; enables the Why? button. */
-  details?: string[];
-  /** Heading shown as the Why? popup title. */
-  heading?: string;
 }
 
 /** In-memory per-game message log. Cleared on new game. */
@@ -148,29 +144,29 @@ function buildEntryElement(msg: GameMessage): HTMLElement {
     : '';
   entry.className = `toast${kindClass}`;
   entry.innerHTML = msg.html;
-  if (msg.details && msg.details.length > 0) {
+  return entry;
+}
+
+/** Append a message to the debug-view log. Auto-scrolls to bottom. */
+export function renderLog(
+  message: string,
+  cardPool?: Readonly<Record<string, CardDefinition>>,
+  why?: { details: string[] },
+): void {
+  const el = $('log');
+  const line = document.createElement('div');
+  line.innerHTML = textToHtml(`[${new Date().toLocaleTimeString()}] ${message}`);
+  if (cardPool) tagCardImages(line, cardPool);
+  if (why && why.details.length > 0) {
     const btn = document.createElement('button');
     btn.className = 'game-log-why';
     btn.textContent = 'Why?';
     btn.addEventListener('click', (e: Event) => {
       e.stopPropagation();
-      openWhyPopup({
-        title: msg.heading ?? entry.textContent?.trim() ?? 'Why?',
-        reason: '',
-        details: msg.details,
-      });
+      openWhyPopup({ title: message, reason: '', details: why.details });
     });
-    entry.appendChild(btn);
+    line.appendChild(btn);
   }
-  return entry;
-}
-
-/** Append a message to the debug-view log. Auto-scrolls to bottom. */
-export function renderLog(message: string, cardPool?: Readonly<Record<string, CardDefinition>>): void {
-  const el = $('log');
-  const line = document.createElement('div');
-  line.innerHTML = textToHtml(`[${new Date().toLocaleTimeString()}] ${message}`);
-  if (cardPool) tagCardImages(line, cardPool);
   el.appendChild(line);
   el.scrollTop = el.scrollHeight;
 }
@@ -191,10 +187,6 @@ export interface NotificationOptions {
    * If non-empty, the message is prefixed with `"<name>: "`.
    */
   self?: string;
-  /** Engine detail/result lines explaining this entry; adds a Why? button. */
-  details?: string[];
-  /** Popup title for the Why? button (defaults to the message). */
-  heading?: string;
 }
 
 /**
@@ -213,7 +205,7 @@ export function showNotification(
   let options: NotificationOptions;
   if (opts === true) {
     options = { error: true };
-  } else if (opts && typeof opts === 'object' && !('error' in opts || 'cardPool' in opts || 'opponent' in opts || 'self' in opts || 'details' in opts)) {
+  } else if (opts && typeof opts === 'object' && !('error' in opts || 'cardPool' in opts || 'opponent' in opts || 'self' in opts)) {
     options = { cardPool: opts as Readonly<Record<string, CardDefinition>> };
   } else {
     options = (opts as NotificationOptions) ?? {};
@@ -236,10 +228,6 @@ export function showNotification(
   const html = tmp.innerHTML;
 
   const msg: GameMessage = { id: gameMessageLog.nextId++, at: Date.now(), kind, html };
-  if (options.details && options.details.length > 0) {
-    msg.details = options.details;
-    msg.heading = options.heading ?? message;
-  }
   gameMessageLog.messages.push(msg);
 
   // Anchored: store silently, don't touch the view.
