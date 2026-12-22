@@ -9052,3 +9052,23 @@ body.action-pending #actions {
 .rules-card-section { font-size: 0.8rem; opacity: 0.6; margin-left: 0.5rem; }
 .rules-card-text p { margin: 0.25rem 0; }
 .rules-card-text ul { margin: 0.25rem 0; padding-left: 1.4rem; }
+
+/* Why? popup */
+.why-popup-overlay {
+  position: fixed; inset: 0; z-index: 10000;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(0, 0, 0, 0.5);
+}
+.why-popup {
+  max-width: 480px; max-height: 70vh; overflow: auto;
+  padding: 1em 1.2em; border-radius: 6px;
+  background: #1c1c24; color: #eee; box-shadow: 0 8px 32px rgba(0, 0, 0, 0.8);
+}
+.why-popup-title { margin: 0 0 0.5em; font-size: 1.1em; }
+.why-popup-details { margin: 0.5em 0; padding-left: 1.2em; font-size: 0.9em; }
+.why-popup-rules { margin-top: 0.75em; display: flex; gap: 0.75em; flex-wrap: wrap; }
+.why-popup-rule { color: #8cf; }
+.game-log-why {
+  margin-left: 0.5em; padding: 0 0.4em; font-size: 0.8em; cursor: pointer;
+  background: transparent; color: #8cf; border: 1px solid #8cf; border-radius: 3px;
+}

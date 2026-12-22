@@ -32,6 +32,7 @@ import { findSelfIndex } from './render-debug-panels.js';
 import { actionsOfTypeFor, permanentEventCardTargetId } from './render-utils.js';
 import { combatButtonLabel } from './combat-button-label.js';
 import { cancelAttackTargetNoun } from './cancel-attack-targets.js';
+import { attachWhy } from './why-popup.js';
 import { showCursorTooltipMenu, type TooltipMenuItem } from './tooltip-menu.js';
 import { getFocusedCompanyId } from './company-view-state.js';
 import { isPlainCharTargetShortEvent, characterChoiceName } from './short-event-targets.js';
@@ -1791,7 +1792,7 @@ export function renderHand(
       // weight: clicking offers the trade of it for any one sideboard card.
       img.className = 'hand-card hand-card-dimmed';
       if (nonViableReason) {
-        img.title = nonViableReason;
+        attachWhy(img, def.name, nonViableReason);
       }
       if (onAction) {
         img.addEventListener('click', (e) => {
@@ -1813,7 +1814,7 @@ export function renderHand(
     } else {
       img.className = 'hand-card hand-card-dimmed';
       if (nonViableReason) {
-        img.title = nonViableReason;
+        attachWhy(img, def.name, nonViableReason);
       }
     }
     cardsEl.appendChild(img);

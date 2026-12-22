@@ -16,6 +16,7 @@ import { reRenderAllyPlaySelection } from './render-hand.js';
 import { getGrantedActions } from './company-actions.js';
 import { showInPlayGrantedActionMenu } from './company-modals.js';
 import { showTooltipMenu } from './tooltip-menu.js';
+import { attachWhy } from './why-popup.js';
 
 // ---- Deck pile rendering ----
 
@@ -422,7 +423,7 @@ function populateBrowserGrid(): void {
         }
       } else if (ea && !ea.viable) {
         img.classList.add('site-dimmed');
-        if (ea.reason) img.title = ea.reason;
+        if (ea.reason) attachWhy(img, 'Why?', ea.reason);
       } else {
         // Site not in legal actions at all — dim it
         img.classList.add('site-dimmed');
