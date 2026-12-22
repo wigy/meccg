@@ -113,6 +113,10 @@ describe('registration', () => {
     if (!id.ok) throw new Error(id.error);
     const r = store.registerPlayer(id.tournament.id, 'p1', 'missing');
     expect(!r.ok && r.status).toBe(404);
+    registerAll(id.tournament.id, 4);
+    const full = store.registerPlayer(id.tournament.id, 'p5', 'mine');
+    expect(!full.ok && full.status).toBe(409);
+    expect(!full.ok && full.error).toContain('full');
   });
 
   test('withdraw removes the entry during registration', () => {

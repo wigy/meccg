@@ -219,7 +219,7 @@ function tournamentSummary(t: Tournament, viewer: string): unknown {
  * once the event runs (or has ended); the viewer's own is always shown.
  */
 function tournamentDetails(t: Tournament, viewer: string): unknown {
-  const decksVisible = t.status !== 'registration';
+  const decksVisible = t.currentRound > 0;
   const standings = computeStandings(swissPlayers({ ...t, entries: t.entries.map(e => ({ ...e, dropped: false })) }, constructedRatings()), t.matches);
   return {
     id: t.id, name: t.name, status: t.status, createdBy: t.createdBy, createdAt: t.createdAt,

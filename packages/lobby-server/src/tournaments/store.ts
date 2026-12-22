@@ -101,7 +101,7 @@ export function createTournament(
   if (!name || name.length > 80) return refuse(400, 'name is required (at most 80 characters)');
   const rounds = input.rounds ?? 0;
   if (typeof rounds !== 'number' || !Number.isInteger(rounds) || rounds < 0 || rounds > 20) {
-    return refuse(400, 'rounds must be a whole number from 1 to 20');
+    return refuse(400, 'rounds must be a whole number from 1 to 20, or omitted to decide at start');
   }
   const maxPlayers = input.maxPlayers ?? MAX_PLAYERS;
   if (typeof maxPlayers !== 'number' || !Number.isInteger(maxPlayers) || maxPlayers < MIN_PLAYERS || maxPlayers > MAX_PLAYERS) {

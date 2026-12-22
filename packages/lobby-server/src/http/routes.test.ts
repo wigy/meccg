@@ -266,6 +266,14 @@ describe('tournament routes', () => {
     expect(after.standings).toHaveLength(4);
   });
 
+  test('keeps other decks hidden when cancelled before the start', async () => {
+    const id = await create('Never ran');
+    for (const n of names.slice(0, 2)) await call('POST', `/api/tournaments/${id}/register`, cookies[n], { deckId: 'mine' });
+    expect((await call('POST', `/api/tournaments/${id}/cancel`, admin)).status).toBe(200);
+    const v = (await (await call('GET', `/api/tournaments/${id}`, cookies.alice)).json()) as { entries: { player: string; deck?: unknown }[] };
+    expect(v.entries.find(e => e.player === 'bob')!.deck).toBeUndefined();
+  });
+
   test('start needs 4 players', async () => {
     const id = await create('Small');
     await call('POST', `/api/tournaments/${id}/register`, cookies.carol, { deckId: 'mine' });
