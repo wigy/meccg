@@ -34,11 +34,11 @@ type PuzzleStoreData = Record<string, Record<string, PuzzleProgress>>;
  * over the existing data.
  */
 function load(): PuzzleStoreData | null {
+  if (!fs.existsSync(PUZZLES_FILE)) return {};
   let text: string;
   try {
     text = fs.readFileSync(PUZZLES_FILE, 'utf-8');
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return {};
     reportError(err, 'puzzle-store.load');
     return null;
   }
