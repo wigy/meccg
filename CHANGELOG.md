@@ -1,10 +1,33 @@
 # Changelog
 
-## Unreleased
+## 0.288.0 — 2026-12-22
+
+Full Scripted Tutorial and Replay God View
 
 ### Tutorial
 
-- The guided tutorial now plays the whole script: after the player's first End Turn the Mentor's turn begins and rounds 2 and 3 follow, ending with a new "Tutorial complete" card recapping every lesson. Saves from the old chapter-one ending resume on the Mentor's first turn
+- The guided tutorial now plays the whole script: after the player's first End Turn the Mentor's turn begins and rounds 2 and 3 follow, ending with a new "Tutorial complete" card recapping every lesson. Saves from the old chapter-one ending resume on the Mentor's first turn (#3784)
+
+### Game Engine
+
+- My Precious: the attacker now chooses which of the defender's rings to discard, with candidates found in and discarded from the defender's zones (#3780)
+- Granted deck-search actions that an in-play cancel-deck-search card would cancel are no longer offered as legal actions (#3780)
+- Fallen-wizard influence attempts now gate revealing a matching card by site alignment (rule 10.16) (#3778)
+
+### Web Client
+
+- Replays of finished games gain a "Both hands" god view that shows both players' hands, piles and face-up on-guard cards (#3782)
+- The deck editor gains a Playtest vs AI button that starts a game against the AI with the deck being edited (#3776, #3777)
+
+### Lobby Server
+
+- New pure Swiss pairing and standings engine for tournaments (#3783)
+- Minimal OpenTelemetry setup (traces and logs over OTLP/HTTP, enabled only when `OTEL_*` variables are set) with errors from replay handling reported and telemetry flushed on shutdown (#3782)
+
+### AI and Simulation
+
+- New alignment smoke check and `alignments` CLI that runs self-play for every alignment and reports engine errors (#3781)
+- `human-results` now reports a verdict against the human win-rate target (#3779)
 
 ## 0.287.0 — 2026-12-21
 
