@@ -39,6 +39,10 @@ export interface GameMessage {
   at: number;
   kind: GameMessageKind;
   html: string;
+  /** Engine detail lines; when non-empty the entry gets a "Why?" button. */
+  details?: string[];
+  /** Plain-text heading used as the popup title. */
+  heading?: string;
 }
 
 /** In-memory per-game message log. Cleared on new game. */
@@ -144,6 +148,18 @@ function buildEntryElement(msg: GameMessage): HTMLElement {
     : '';
   entry.className = `toast${kindClass}`;
   entry.innerHTML = msg.html;
+  if (msg.details && msg.details.length > 0) {
+    const details = msg.details;
+    const heading = msg.heading ?? '';
+    const btn = document.createElement('button');
+    btn.className = 'game-log-why';
+    btn.textContent = 'Why?';
+    btn.addEventListener('click', (e: Event) => {
+      e.stopPropagation();
+      openWhyPopup({ title: heading, reason: '', details });
+    });
+    entry.appendChild(btn);
+  }
   return entry;
 }
 
@@ -187,6 +203,8 @@ export interface NotificationOptions {
    * If non-empty, the message is prefixed with `"<name>: "`.
    */
   self?: string;
+  /** Engine detail lines explaining the entry; adds a "Why?" button. */
+  details?: string[];
 }
 
 /**
@@ -205,7 +223,7 @@ export function showNotification(
   let options: NotificationOptions;
   if (opts === true) {
     options = { error: true };
-  } else if (opts && typeof opts === 'object' && !('error' in opts || 'cardPool' in opts || 'opponent' in opts || 'self' in opts)) {
+  } else if (opts && typeof opts === 'object' && !('error' in opts || 'cardPool' in opts || 'opponent' in opts || 'self' in opts || 'details' in opts)) {
     options = { cardPool: opts as Readonly<Record<string, CardDefinition>> };
   } else {
     options = (opts as NotificationOptions) ?? {};
@@ -228,6 +246,10 @@ export function showNotification(
   const html = tmp.innerHTML;
 
   const msg: GameMessage = { id: gameMessageLog.nextId++, at: Date.now(), kind, html };
+  if (options.details && options.details.length > 0) {
+    msg.details = options.details;
+    msg.heading = displayMessage;
+  }
   gameMessageLog.messages.push(msg);
 
   // Anchored: store silently, don't touch the view.

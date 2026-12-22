@@ -7,6 +7,8 @@
  * positioning scaffolding that was previously repeated at every call site.
  */
 
+
+import { openWhyPopup } from './why-popup.js';
 /** One selectable entry in a tooltip menu. */
 export interface TooltipMenuItem {
   label: string;
@@ -62,17 +64,31 @@ export function tooltipButton(label: string, onClick: () => void): HTMLButtonEle
  * Create a disabled tooltip menu button showing `label` with `reason`
  * underneath. Clicks are swallowed so the menu stays open for reading.
  */
-export function disabledTooltipButton(label: string, reason: string): HTMLButtonElement {
+export function disabledTooltipButton(label: string, reason: string): HTMLElement {
   const btn = document.createElement('button');
   btn.className = 'char-action-tooltip__btn char-action-tooltip__btn--disabled';
   btn.disabled = true;
-  btn.title = reason;
   btn.textContent = label;
   const why = document.createElement('span');
   why.className = 'char-action-tooltip__reason';
   why.textContent = reason;
   btn.appendChild(why);
   btn.addEventListener('click', (e) => e.stopPropagation());
+  // Disabled buttons get no pointer events, so attach the Why? link on a wrapper.
+  const wrap = document.createElement('span');
+  wrap.className = 'char-action-tooltip__why-wrap';
+  wrap.appendChild(btn);
+  const link = document.createElement('a');
+  link.href = '#';
+  link.className = 'char-action-tooltip__why';
+  link.textContent = 'Why?';
+  link.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    openWhyPopup({ title: label, reason });
+  });
+  wrap.appendChild(link);
+  return wrap;
   return btn;
 }
 

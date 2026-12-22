@@ -71,3 +71,27 @@ describe('groupEngineLog', () => {
     expect(g).toEqual([{ heading: 'Phase', details: ['why (rule 10.16)'] }, { heading: 'Other', details: [] }]);
   });
 });
+
+describe('player game log panel Why? button', () => {
+  test('notification with details gets a button, without does not', async () => {
+    const entries = new StubEl();
+    const panel = new StubEl();
+    const header = new StubEl();
+    const byId: Record<string, StubEl> = { log, 'game-log-panel': panel, 'game-log-header': header, 'game-log-entries': entries };
+    (globalThis as unknown as { document: unknown }).document = {
+      getElementById: (id: string) => byId[id] ?? null,
+      createElement: () => new StubEl(),
+      addEventListener() { /* no-op */ },
+    };
+    const { showNotification, clearGameMessageLog } = await import('./render-log.js');
+    clearGameMessageLog();
+    showNotification('Plain');
+    showNotification('Heading', { details: ['why (rule 10.16)'] });
+    expect(entries.children).toHaveLength(2);
+    expect(entries.children[0].children).toHaveLength(0);
+    const btn = entries.children[1].children[0];
+    expect(btn.className).toBe('game-log-why');
+    btn.handlers.click({ stopPropagation() { /* no-op */ } });
+    expect(openWhyPopup).toHaveBeenCalledWith({ title: 'Heading', reason: '', details: ['why (rule 10.16)'] });
+  });
+});
