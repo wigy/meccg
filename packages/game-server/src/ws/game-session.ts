@@ -1490,7 +1490,8 @@ export class GameSession {
     this.checkPuzzle();
     this.runScenarioOpponent();
     this.checkPuzzle();
-    this.sendPuzzleProgress();
+    // checkPuzzle already sent the result; only a running puzzle needs progress.
+    if (!this.scenario?.puzzleOver) this.sendPuzzleProgress();
   }
 
   /**
