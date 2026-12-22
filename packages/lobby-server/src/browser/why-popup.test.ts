@@ -12,7 +12,7 @@ import { describe, test, expect, beforeEach, vi } from 'vitest';
 const openRulesPage = vi.fn();
 vi.mock('./rules-page.js', () => ({ openRulesPage: (q?: string): void => { openRulesPage(q); } }));
 
-import { openWhyPopup } from './why-popup.js';
+import { openWhyPopup, attachWhy } from './why-popup.js';
 
 type Listener = (e: unknown) => void;
 
@@ -75,5 +75,27 @@ describe('openWhyPopup', () => {
     docListeners.keydown[0]({ key: 'Escape' });
     expect(overlay.removed).toBe(true);
     expect(docListeners.keydown).toHaveLength(0);
+  });
+});
+
+describe('attachWhy', () => {
+  test('hover shows the escaped reason and a Why? link; clicking it opens the popup', () => {
+    const created: StubEl[] = [];
+    (document as unknown as { createElement: () => StubEl }).createElement = () => {
+      const e = new StubEl();
+      created.push(e);
+      return e;
+    };
+    const el = new StubEl();
+    attachWhy(el as unknown as HTMLElement, 'Card', 'blocked <i>x</i> by rule 10.16');
+    el.listeners.mouseenter[0]({});
+    const tip = created[0];
+    expect(tip.className).toBe('why-tooltip');
+    expect(tip.innerHTML).toContain('&lt;i&gt;x&lt;/i&gt;');
+    expect(tip.innerHTML).toContain('Why?');
+    tip.listeners.click[0]({ preventDefault: () => { /* no-op */ }, stopPropagation: () => { /* no-op */ } });
+    const popup = created[1];
+    expect(popup.innerHTML).toContain('Rule 10.16');
+    expect(tip.removed).toBe(true);
   });
 });
