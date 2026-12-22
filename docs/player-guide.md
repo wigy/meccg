@@ -67,6 +67,12 @@ Feature requests are not guaranteed to be implemented, and implementation order 
 
 Click **Rules** in the navigation bar to look up the official Council of Elrond rules. Search by rule number (for example `1.3.2`) or by words (for example `hazard limit`); results appear as you type.
 
+## Scenarios
+
+The **Scenarios** page lists short practice situations: a company about to move, an attack at a site, a corruption check. Each card shows its difficulty, a description of the position and the goal to try for. Press **Play** and the game starts in exactly that position, with the goal shown in a banner at the top of the game screen.
+
+The opponent only passes — it never plays a hazard — so a scenario starts the same way every time and plays out only as your own moves decide. Scenario games are not saved, so leaving one ends it, and they do not count for the scoreboard, Elo ratings or **My Games**. A scenario has no pass/fail result yet; judge the goal yourself.
+
 ## Credits
 
 Your credit balance is visible in the lobby navigation bar. Credits exist solely to cap unintended AI expenses — they are not a payment of any kind. Each bug report or feature request you submit costs a small number of credits when the AI processes it.

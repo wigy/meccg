@@ -1,14 +1,14 @@
 /**
  * @module test-helpers-core
  *
- * The foundation of the test harness: the instance-id mint (module-level
- * nextInstanceCounter + mint/resetMint), the base game-state builder
+ * The foundation of the test harness: the base game-state builder
  * buildTestState with its setup option types (CharacterSetup, CharacterEntry,
  * CompanySetup, PlayerSetup, BuildTestStateOpts), and the card-placement helpers
  * (addCardInPlay, addToPile, pushCardInPlay, attachHazardToChar, attachItemToChar,
  * attachAllyToChar, addCardToHand, addCardToPlayDeck, addCardToDiscardPile,
- * setCharStatus). The mint counter and all its users live here together so the
- * shared minting state stays coherent in one module. Split out of test-helpers.ts
+ * setCharStatus). The instance-id mint and addCardInPlay/addCardToHand live in
+ * scenarios/placement.ts (shared with the scenario builder) and are re-exported
+ * from here. Split out of test-helpers.ts
  * (re-exported from the barrel); imports only engine modules and the
  * constant/query base layers, so nothing imports it back (no cycle). Every other
  * builder imports buildTestState/mint, the setup types, and the placement helpers
@@ -25,17 +25,8 @@ import { recomputeDerived } from '../engine/recompute-derived.js';
 import { accrueRevealedInstances } from '../engine/visibility.js';
 import { addConstraint } from '../engine/pending.js';
 
-let nextInstanceCounter = 1;
-
-/** Mint a fresh CardInstanceId. Call {@link resetMint} between tests. */
-export function mint(): CardInstanceId {
-  return `inst-${nextInstanceCounter++}` as CardInstanceId;
-}
-
-/** Reset the instance counter so tests get deterministic IDs. */
-export function resetMint(): void {
-  nextInstanceCounter = 1;
-}
+import { mint, resetMint, nextInstanceNumber } from '../scenarios/placement.js';
+export { mint, resetMint, addCardInPlay, addCardToHand } from '../scenarios/placement.js';
 
 /** Setup for a single character in a company. */
 export interface CharacterSetup {
@@ -318,7 +309,7 @@ export function attachHazardToChar(
   let instanceId: CardInstanceId;
   if (hazardOwnerIdx !== undefined) {
     const ownerPlayerId = state.players[hazardOwnerIdx].id as string;
-    instanceId = `${ownerPlayerId}-inst${nextInstanceCounter++}` as CardInstanceId;
+    instanceId = `${ownerPlayerId}-inst${nextInstanceNumber()}` as CardInstanceId;
   } else {
     instanceId = mint();
   }
@@ -447,29 +438,6 @@ export function addStoredCard(
 }
 
 /**
- * Append a CardInPlay entry to a player's `cardsInPlay` (e.g. a
- * permanent event). Mints a fresh `<playerId>-<n>` instance ID so
- * {@link ownerOf} resolves to the owning player. The counter starts
- * high (1000) to avoid colliding with IDs produced during initial state
- * setup. Pass `companyId` to bind the card to a specific company (e.g.
- * for testing CoE rule 2.07 — company permanent-events discarded when
- * the company loses all characters).
- */
-export function addCardInPlay(state: GameState, ownerIdx: 0 | 1, defId: CardDefinitionId, companyId?: CompanyId): GameState {
-  const ownerId = state.players[ownerIdx].id;
-  const counter = 1000 + state.players[ownerIdx].cardsInPlay.length;
-  const card: CardInPlay = {
-    instanceId: `${ownerId as string}-${counter}` as CardInstanceId,
-    definitionId: defId,
-    status: CardStatus.Untapped,
-    ...(companyId !== undefined ? { companyId } : {}),
-  };
-  const updated = { ...state.players[ownerIdx], cardsInPlay: [...state.players[ownerIdx].cardsInPlay, card] };
-  const players = ownerIdx === 0 ? [updated, state.players[1]] : [state.players[0], updated];
-  return { ...state, players: players as unknown as typeof state.players };
-}
-
-/**
  * Set the status of every card of definition `defId` in a player's
  * `cardsInPlay` — e.g. to put a company-bound permanent event into the tapped
  * or inverted state its own ability would have produced (Into the Smoking
@@ -577,23 +545,6 @@ export function lockCharacterUntap(
     target: { kind: 'character', characterId: charId },
     kind: { type: lock, cardInstanceId: lockCard.instanceId },
   });
-}
-
-/**
- * Add a card (by definition ID) to a player's hand. Mints a new
- * instance and appends it. Useful for post-build hand setup when the
- * card isn't known at `buildTestState` time.
- */
-export function addCardToHand(
-  state: GameState,
-  playerIdx: number,
-  defId: CardDefinitionId,
-): GameState {
-  const card = { instanceId: mint(), definitionId: defId };
-  const updated = { ...state.players[playerIdx], hand: [...state.players[playerIdx].hand, card] };
-  const p0 = playerIdx === 0 ? updated : state.players[0];
-  const p1 = playerIdx === 1 ? updated : state.players[1];
-  return { ...state, players: [p0, p1] as unknown as typeof state.players };
 }
 
 /**

@@ -6,10 +6,11 @@
  * can rejoin an active game without losing state.
  */
 
+import { renderScenarioBanner } from './scenarios-page.js';
 import {
   appState,
   GAME_PORT_KEY, GAME_TOKEN_KEY, GAME_OPPONENT_KEY,
-  PSEUDO_AI_KEY, PSEUDO_AI_TOKEN_KEY,
+  PSEUDO_AI_KEY, PSEUDO_AI_TOKEN_KEY, SCENARIO_KEY,
   STORAGE_KEY,
 } from './app-state.js';
 
@@ -29,6 +30,8 @@ export function saveGameSession(): void {
     sessionStorage.removeItem(PSEUDO_AI_KEY);
     sessionStorage.removeItem(PSEUDO_AI_TOKEN_KEY);
   }
+  if (appState.scenario) sessionStorage.setItem(SCENARIO_KEY, JSON.stringify(appState.scenario));
+  else sessionStorage.removeItem(SCENARIO_KEY);
 }
 
 /** Clear persisted game session on disconnect. */
@@ -38,6 +41,22 @@ export function clearGameSession(): void {
   sessionStorage.removeItem(GAME_OPPONENT_KEY);
   sessionStorage.removeItem(PSEUDO_AI_KEY);
   sessionStorage.removeItem(PSEUDO_AI_TOKEN_KEY);
+  sessionStorage.removeItem(SCENARIO_KEY);
+  appState.scenario = null;
+  renderScenarioBanner();
+}
+
+/** The scenario summary saved by {@link saveGameSession}, or null when absent or malformed. */
+function parseStoredScenario(raw: string | null): typeof appState.scenario {
+  if (!raw) return null;
+  try {
+    const v = JSON.parse(raw) as { id?: unknown; title?: unknown; goal?: unknown };
+    return typeof v.id === 'string' && typeof v.title === 'string' && typeof v.goal === 'string'
+      ? { id: v.id, title: v.title, goal: v.goal } : null;
+  } catch {
+    // Not valid JSON: treat as no scenario. Browser-only code; nothing to report.
+    return null;
+  }
 }
 
 /** Restore game connection info from sessionStorage (returns true if found). */
@@ -51,6 +70,8 @@ export function restoreGameSession(): boolean {
     appState.opponentName = opponent;
     appState.isPseudoAi = sessionStorage.getItem(PSEUDO_AI_KEY) === '1';
     appState.pseudoAiToken = sessionStorage.getItem(PSEUDO_AI_TOKEN_KEY);
+    appState.scenario = parseStoredScenario(sessionStorage.getItem(SCENARIO_KEY));
+    renderScenarioBanner();
     return true;
   }
   return false;

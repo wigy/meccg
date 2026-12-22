@@ -113,12 +113,14 @@ Options:
 /**
  * Seats the lobby drives itself.
  *
+ * `Opponent` is the scenarios' scripted pass-only seat; its moves are never
+ * human choices and must not become imitation targets.
  * `Mentor` is the server-driven teaching seat rather than an agent process,
  * but it is equally not a human, and its opponent's decisions are equally
  * human ones — the games it plays are kept unless `--exclude-bots Mentor`
  * says the guided setting makes them poor demonstrations.
  */
-const DEFAULT_BOT_SEATS = ['AI-Heuristic', 'AI-MC', 'AI-Modular', 'AI-Real', 'Mentor'];
+const DEFAULT_BOT_SEATS = ['AI-Heuristic', 'AI-MC', 'AI-Modular', 'AI-Real', 'Mentor', 'Opponent'];
 
 /**
  * Seats named `AI-…` are bots whether or not the list above knows them.
@@ -126,7 +128,7 @@ const DEFAULT_BOT_SEATS = ['AI-Heuristic', 'AI-MC', 'AI-Modular', 'AI-Real', 'Me
  * The corpus contains 16 games against an `AI-Pseudo` that no name list in
  * this repository mentions, and a bot mistaken for a human is the one error
  * this exporter must not make: it would feed the model exactly the policy the
- * human data is meant to replace. The list stays for `Mentor`, which the
+ * human data is meant to replace. The list stays for `Mentor` and `Opponent`, which the
  * prefix does not catch.
  */
 const BOT_NAME_PREFIX = /^ai-/i;

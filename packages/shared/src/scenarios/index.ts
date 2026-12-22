@@ -1,0 +1,15 @@
+/**
+ * @module scenarios
+ *
+ * Playable scenarios: preset game positions with a goal text. See
+ * {@link ScenarioDefinition}, the {@link SCENARIOS} catalog and
+ * {@link buildScenarioState}.
+ */
+
+export type {
+  ScenarioCharacter, ScenarioCompany, ScenarioDefinition, ScenarioDifficulty,
+  ScenarioPhase, ScenarioSetup, ScenarioSummary,
+} from './types.js';
+export { SCENARIOS, getScenario } from './catalog.js';
+export { buildScenarioState, validateScenario, SCENARIO_HUMAN_ID, SCENARIO_OPPONENT_ID } from './build.js';
+export type { BuildScenarioOptions } from './build.js';

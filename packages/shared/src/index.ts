@@ -52,3 +52,4 @@ export { isUsableInSection, sameDeckContents, validateDeck } from './deck-valida
 export type { DeckValidationError, DeckValidationOptions, DeckSection } from './deck-validation.js';
 export * from './tutorial/index.js';
 export * from './sealed/index.js';
+export * from './scenarios/index.js';

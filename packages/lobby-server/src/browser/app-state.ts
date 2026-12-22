@@ -47,7 +47,7 @@ export interface FullDeck extends DeckSummary {
 // ---- Screen type ----
 
 /** All screen IDs used in the lobby UI. */
-export type ScreenId = 'auth-screen' | 'lobby-screen' | 'decks-screen' | 'deck-editor-screen' | 'sealed-screen' | 'tournaments-screen' | 'inbox-screen' | 'credits-screen' | 'scoreboard-screen' | 'my-games-screen' | 'changelog-screen' | 'rules-screen' | 'admin-screen' | 'connect-form';
+export type ScreenId = 'auth-screen' | 'lobby-screen' | 'decks-screen' | 'deck-editor-screen' | 'sealed-screen' | 'tournaments-screen' | 'inbox-screen' | 'credits-screen' | 'scoreboard-screen' | 'my-games-screen' | 'changelog-screen' | 'rules-screen' | 'scenarios-screen' | 'admin-screen' | 'connect-form';
 
 // ---- Global mutable state ----
 
@@ -133,6 +133,8 @@ function createDefaultAppState() {
    * confirmation dialog after the first confirmed use. Reset on connect.
    */
   gameCheated: false,
+  /** The scenario being played (set on 'game-starting'), shown as a goal banner; null in other games. */
+  scenario: null as { id: string; title: string; goal: string } | null,
   /** Opponent player name (lobby mode, set on 'game-starting'). */
   opponentName: null as string | null,
 
@@ -339,6 +341,8 @@ export const GAME_PORT_KEY = 'meccg-game-port';
 export const GAME_TOKEN_KEY = 'meccg-game-token';
 export const GAME_OPPONENT_KEY = 'meccg-game-opponent';
 export const PSEUDO_AI_KEY = 'meccg-pseudo-ai';
+/** sessionStorage key of the JSON scenario summary of the current game, if it is a scenario. */
+export const SCENARIO_KEY = 'meccg-scenario';
 export const PSEUDO_AI_TOKEN_KEY = 'meccg-pseudo-ai-token';
 export const STORAGE_KEY = 'meccg-player-name';
 export const VIEW_KEY = 'meccg-view-mode';
@@ -358,6 +362,7 @@ export const VIEWING_TOURNAMENTS_KEY = 'meccg-viewing-tournaments';
 export const VIEWING_MY_GAMES_KEY = 'meccg-viewing-my-games';
 export const VIEWING_CHANGELOG_KEY = 'meccg-viewing-changelog';
 export const VIEWING_RULES_KEY = 'meccg-viewing-rules';
+export const VIEWING_SCENARIOS_KEY = 'meccg-viewing-scenarios';
 export const VIEWING_ADMIN_KEY = 'meccg-viewing-admin';
 export const MAIL_TAB_KEY = 'meccg-mail-tab';
 export const ADMIN_TAB_KEY = 'meccg-admin-tab';
@@ -382,6 +387,7 @@ export const LOBBY_VIEW_KEYS = [
   VIEWING_MY_GAMES_KEY,
   VIEWING_CHANGELOG_KEY,
   VIEWING_RULES_KEY,
+  VIEWING_SCENARIOS_KEY,
   VIEWING_ADMIN_KEY,
 ] as const;
 
