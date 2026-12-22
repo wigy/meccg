@@ -19,6 +19,9 @@ import {
   parseGccgDeck, parseMeccgJsonDeck, parsedCardCount, readDeckFile, toFullDeck,
 } from './deck-import.js';
 
+/** Ids of the player's decks locked by an open or running tournament, as of the last {@link loadDecks}. */
+let lockedDeckIds = new Set<string>();
+
 /** Max deck name length, matching the deck editor's rename input (`deck-editor.ts`). */
 const MAX_DECK_NAME_LENGTH = 60;
 
@@ -193,7 +196,15 @@ export function renderMyDeckItem(deck: FullDeck, isCurrent: boolean): HTMLElemen
   const btns = makeActionsRow();
   const showInfo = (): void => {
     infoSlot.innerHTML = '';
-    infoSlot.appendChild(buildDeckInfo(deck, deck.alignment + (isCurrent ? ' \u2014 selected' : ''), btns));
+    const info = buildDeckInfo(deck, deck.alignment + (isCurrent ? ' \u2014 selected' : ''), btns);
+    if (lockedDeckIds.has(deck.id)) {
+      const lock = document.createElement('span');
+      lock.className = 'lobby-deck-lock';
+      lock.textContent = '\u{1F512} Locked by a tournament';
+      lock.title = 'This deck is registered in a tournament and cannot be changed or deleted until it ends';
+      info.appendChild(lock);
+    }
+    infoSlot.appendChild(info);
   };
   item.appendChild(infoSlot);
 
@@ -334,10 +345,15 @@ export function renderCompactDeck(container: HTMLElement, deck: FullDeck): void 
 
 /** Fetch deck catalog and player's decks, then render both lists. */
 export async function loadDecks(): Promise<void> {
-  const [catalogResp, myResp] = await Promise.all([
+  const [catalogResp, myResp, tournamentsResp] = await Promise.all([
     apiGet<FullDeck[]>('/api/decks'),
     apiGet<{ decks: FullDeck[]; currentDeck: string | null; currentFullDeck: FullDeck | null }>('/api/my-decks'),
+    apiGet<{ status: string; myEntry: { deckId: string; dropped: boolean } | null }[]>('/api/tournaments'),
   ]);
+  lockedDeckIds = new Set(
+    (tournamentsResp.ok && Array.isArray(tournamentsResp.data) ? tournamentsResp.data : [])
+      .filter(t => (t.status === 'registration' || t.status === 'running') && t.myEntry && !t.myEntry.dropped)
+      .map(t => t.myEntry!.deckId));
   const catalog = catalogResp.ok ? catalogResp.data : [];
   appState.cachedCatalog = catalog;
   const myData = myResp.ok

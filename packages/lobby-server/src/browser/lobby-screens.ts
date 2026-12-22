@@ -11,7 +11,7 @@ import {
   appState, type ScreenId, type FullDeck,
   BACKGROUNDS, BG_KEY,
   EDITING_DECK_KEY, SEALED_EDITOR_ID, VIEWING_INBOX_KEY, VIEWING_DECKS_KEY, VIEWING_CREDITS_KEY,
-  VIEWING_SCOREBOARD_KEY, VIEWING_SEALED_KEY, VIEWING_MY_GAMES_KEY, VIEWING_CHANGELOG_KEY, VIEWING_RULES_KEY, VIEWING_SCENARIOS_KEY, VIEWING_ADMIN_KEY,
+  VIEWING_SCOREBOARD_KEY, VIEWING_SEALED_KEY, VIEWING_TOURNAMENTS_KEY, VIEWING_MY_GAMES_KEY, VIEWING_CHANGELOG_KEY, VIEWING_RULES_KEY, VIEWING_SCENARIOS_KEY, VIEWING_ADMIN_KEY,
   MAIL_TAB_KEY, MAIL_MSG_KEY,
 } from './app-state.js';
 import { apiGet } from './api.js';
@@ -20,6 +20,7 @@ import { openInbox, openSent, autoSelectMessage, updateMailBadge } from './inbox
 import { openCreditsPage, updateCreditsBadge } from './credits-page.js';
 import { openScoreboardPage } from './scoreboard-page.js';
 import { openSealedPage } from './sealed-page.js';
+import { openTournamentsPage, onTournamentRoundReady } from './tournaments-page.js';
 import { openMyGamesPage } from './my-games-page.js';
 import { openChangelogPage } from './changelog-page.js';
 import { openRulesPage } from './rules-page.js';
@@ -32,7 +33,7 @@ import { trackPage, trackScreen } from './stats.js';
 import { loadGameBundle, loadDeckEditorBundle } from './lazy-load.js';
 
 /** All screen IDs in the lobby UI. */
-const ALL_SCREENS: ScreenId[] = ['auth-screen', 'lobby-screen', 'decks-screen', 'deck-editor-screen', 'sealed-screen', 'inbox-screen', 'credits-screen', 'scoreboard-screen', 'my-games-screen', 'changelog-screen', 'rules-screen', 'scenarios-screen', 'admin-screen', 'connect-form'];
+const ALL_SCREENS: ScreenId[] = ['auth-screen', 'lobby-screen', 'decks-screen', 'deck-editor-screen', 'sealed-screen', 'tournaments-screen', 'inbox-screen', 'credits-screen', 'scoreboard-screen', 'my-games-screen', 'changelog-screen', 'rules-screen', 'scenarios-screen', 'admin-screen', 'connect-form'];
 
 /** Make the player's saved deck `deckId` the one the game join sends. */
 async function selectTournamentDeck(deckId: string): Promise<void> {
@@ -88,7 +89,7 @@ export function pendingResetToken(): string | null {
 }
 
 /** Screens that should show the persistent nav bar. */
-const NAV_SCREENS: ScreenId[] = ['lobby-screen', 'decks-screen', 'deck-editor-screen', 'sealed-screen', 'inbox-screen', 'credits-screen', 'scoreboard-screen', 'my-games-screen', 'changelog-screen', 'rules-screen', 'scenarios-screen', 'admin-screen'];
+const NAV_SCREENS: ScreenId[] = ['lobby-screen', 'decks-screen', 'deck-editor-screen', 'sealed-screen', 'tournaments-screen', 'inbox-screen', 'credits-screen', 'scoreboard-screen', 'my-games-screen', 'changelog-screen', 'rules-screen', 'scenarios-screen', 'admin-screen'];
 
 /** Show one screen, hiding all others. */
 export function showScreen(id: ScreenId): void {
@@ -108,6 +109,8 @@ export function showScreen(id: ScreenId): void {
     id === 'decks-screen' || (id === 'deck-editor-screen' && !sealedEditor));
   document.getElementById('nav-sealed')?.classList.toggle('lobby-nav-item--active',
     id === 'sealed-screen' || sealedEditor);
+  document.getElementById('nav-tournaments')?.classList.toggle('lobby-nav-item--active',
+    id === 'tournaments-screen');
   document.getElementById('nav-mail')?.classList.toggle('lobby-nav-item--active',
     id === 'inbox-screen');
   document.getElementById('nav-scoreboard')?.classList.toggle('lobby-nav-item--active',
@@ -337,6 +340,22 @@ function renderOnlineList(): void {
   }
 }
 
+/** Show a message in a reddish box centered on the screen until it is dismissed with its \u2715. */
+function showYell(message: string): void {
+  const container = document.getElementById('yell-container');
+  if (!container) return;
+  const box = document.createElement('div');
+  box.className = 'yell-box';
+  box.textContent = message;
+  const closeBtn = document.createElement('span');
+  closeBtn.className = 'yell-close';
+  closeBtn.title = 'Dismiss';
+  closeBtn.textContent = '\u2715';
+  closeBtn.addEventListener('click', () => box.remove());
+  box.appendChild(closeBtn);
+  container.appendChild(box);
+}
+
 /** Connect the lobby WebSocket for online presence and challenges. */
 export function connectLobbyWs(): void {
   if (appState.lobbyWs && appState.lobbyWs.readyState === WebSocket.OPEN) return;
@@ -348,6 +367,7 @@ export function connectLobbyWs(): void {
     switch (msg.type) {
       case 'online-players': {
         const players = (msg.players as OnlinePlayerRow[]);
+        appState.onlinePlayerNames = players.map(p => p.name);
         const games = (msg.games as OnlineGameRow[] | undefined) ?? [];
         // Update own credits from the broadcast
         const self = players.find(p => p.name === appState.lobbyPlayerName);
@@ -486,23 +506,18 @@ export function connectLobbyWs(): void {
         updateMailBadge(msg.unreadCount as number, (msg.unreadAnnouncements as number | undefined) ?? 0);
         break;
       }
+      case 'tournament-round-ready': {
+        const opponent = msg.opponent as string | null;
+        showYell(`${msg.tournamentName as string}: round ${msg.round as number} is ready. ${
+          opponent ? `Your opponent is ${opponent}.` : 'You have a bye.'}`);
+        onTournamentRoundReady();
+        break;
+      }
       case 'system-notification': {
         // Server announcements (admin yells, update warnings) go into a
         // reddish box centered on the screen, not the game-log toasts, so
         // they cannot be missed. Each stays until dismissed with its \u2715.
-        const container = document.getElementById('yell-container');
-        if (container) {
-          const box = document.createElement('div');
-          box.className = 'yell-box';
-          box.textContent = msg.message as string;
-          const closeBtn = document.createElement('span');
-          closeBtn.className = 'yell-close';
-          closeBtn.title = 'Dismiss';
-          closeBtn.textContent = '\u2715';
-          closeBtn.addEventListener('click', () => box.remove());
-          box.appendChild(closeBtn);
-          container.appendChild(box);
-        }
+        showYell(msg.message as string);
         break;
       }
       case 'force-reload': {
@@ -607,6 +622,13 @@ export async function initLobby(): Promise<void> {
       if (sessionStorage.getItem(VIEWING_SEALED_KEY)) {
         connectLobbyWs();
         void openSealedPage();
+        return;
+      }
+
+      // Restore the tournaments page if we were viewing it before reload
+      if (sessionStorage.getItem(VIEWING_TOURNAMENTS_KEY)) {
+        connectLobbyWs();
+        void openTournamentsPage();
         return;
       }
 
