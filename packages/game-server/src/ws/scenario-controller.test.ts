@@ -8,7 +8,7 @@
  */
 
 import { describe, test, expect } from 'vitest';
-import { BARROW_DOWNS, buildScenarioState, computeLegalActions, getScenario, reduce } from '@meccg/shared';
+import { BARROW_DOWNS, RIVENDELL, buildScenarioState, computeLegalActions, getScenario, reduce } from '@meccg/shared';
 import type { GameAction, GameState, PlayerId } from '@meccg/shared';
 import { ScenarioController } from './scenario-controller.js';
 
@@ -127,5 +127,66 @@ describe('ScenarioController', () => {
     expect(sawCombat).toBe(true);
     expect(combatDone).toBe(true);
     for (const t of oppTypes) expect(PASSIVE.has(t)).toBe(true);
+  });
+});
+
+describe('ScenarioController puzzle', () => {
+  const def = getScenario('reach-the-pass')!;
+  const spec = def.puzzle!;
+  const controller = (): ScenarioController => new ScenarioController(HUMAN, OPPONENT, spec);
+  const passAction = { type: 'pass', player: HUMAN } as GameAction;
+
+  test('a scenario without a puzzle never ends', () => {
+    const plain = new ScenarioController(HUMAN, OPPONENT);
+    plain.noteHumanAction(passAction);
+    expect(plain.humanActions).toBe(0);
+    expect(plain.checkPuzzle(buildScenarioState(getScenario('first-company-move')!))).toBeNull();
+    expect(plain.puzzleOver).toBe(false);
+  });
+
+  test('counts human actions but not chain-priority passes', () => {
+    const c = controller();
+    c.noteHumanAction(passAction);
+    c.noteHumanAction({ type: 'pass-chain-priority', player: HUMAN } as GameAction);
+    expect(c.humanActions).toBe(1);
+  });
+
+  test('is running while the goal is open', () => {
+    const c = controller();
+    expect(c.checkPuzzle(buildScenarioState(def))).toBeNull();
+    expect(c.puzzleOver).toBe(false);
+  });
+
+  test('produces one result when the budget is exceeded and then stops the opponent', () => {
+    const c = controller();
+    const state = buildScenarioState(def);
+    for (let i = 0; i < spec.maxPlayerActions!; i++) c.noteHumanAction(passAction);
+    expect(c.checkPuzzle(state)).toBeNull();
+    c.noteHumanAction(passAction);
+    expect(c.checkPuzzle(state)).toEqual({
+      outcome: 'failed', actions: spec.maxPlayerActions! + 1, reason: `more than ${spec.maxPlayerActions!} actions used`,
+    });
+    expect(c.puzzleOver).toBe(true);
+    // Once only, and no further actions are counted or taken.
+    expect(c.checkPuzzle(state)).toBeNull();
+    c.noteHumanAction(passAction);
+    expect(c.humanActions).toBe(spec.maxPlayerActions! + 1);
+    expect(c.opponentAction(state)).toBeNull();
+  });
+
+  test('produces a solved result once', () => {
+    const solved = { ...spec, goal: { type: 'company-at-site', site: RIVENDELL } } as typeof spec;
+    const solving = new ScenarioController(HUMAN, OPPONENT, solved);
+    solving.noteHumanAction(passAction);
+    expect(solving.checkPuzzle(buildScenarioState(def))).toEqual({ outcome: 'solved', actions: 1 });
+    expect(solving.checkPuzzle(buildScenarioState(def))).toBeNull();
+  });
+
+  test('keeps the result for a rejoining human', () => {
+    const c = controller();
+    expect(c.result).toBeNull();
+    for (let i = 0; i <= spec.maxPlayerActions!; i++) c.noteHumanAction(passAction);
+    const end = c.checkPuzzle(buildScenarioState(def));
+    expect(c.result).toEqual(end);
   });
 });

@@ -19,6 +19,16 @@ interface ScenarioEntry {
   description: string;
   goal: string;
   difficulty: string;
+  /** Present on puzzles. */
+  puzzle?: boolean;
+  /** Puzzles: the action budget, if any. */
+  maxActions?: number;
+  /** Puzzles: whether this player has solved it. */
+  solved?: boolean;
+  /** Puzzles: the fewest actions of a solving attempt (0 while unsolved). */
+  bestActions?: number;
+  /** Puzzles: finished attempts. */
+  attempts?: number;
 }
 
 let showScreenFn: ((id: ScreenId) => void) | null = null;
@@ -28,14 +38,33 @@ export function setScenariosPageCallbacks(showScreen: (id: ScreenId) => void): v
   showScreenFn = showScreen;
 }
 
+/** The solved mark and attempts count of a puzzle card; empty for other scenarios. */
+function renderPuzzleStatus(s: ScenarioEntry): string {
+  if (!s.puzzle) return '';
+  const best = s.bestActions ?? 0;
+  const solved = s.solved ? `<span class="scenario-card-solved">\u2714 Solved in ${best} action${best === 1 ? '' : 's'}</span> ` : '';
+  const attempts = s.attempts ?? 0;
+  return `<p class="scenario-card-puzzle-status">${solved}<span class="scenario-card-attempts">Attempts: ${attempts}</span></p>`;
+}
+
 /** Render one scenario card. */
 function renderCard(s: ScenarioEntry): string {
   return `<div class="scenario-card" data-scenario-id="${escapeHtml(s.id)}">`
     + `<div class="scenario-card-head"><strong class="scenario-card-title">${escapeHtml(s.title)}</strong>`
     + ` <span class="scenario-card-difficulty scenario-difficulty-${escapeHtml(s.difficulty)}">${escapeHtml(s.difficulty)}</span></div>`
     + `<p class="scenario-card-description">${escapeHtml(s.description)}</p>`
-    + `<p class="scenario-card-goal"><strong>Goal:</strong> ${escapeHtml(s.goal)}</p>`
+    + `<p class="scenario-card-goal"><strong>Goal:</strong> ${escapeHtml(s.goal)}`
+    + `${s.puzzle && s.maxActions !== undefined ? ` (at most ${s.maxActions} actions)` : ''}</p>`
+    + renderPuzzleStatus(s)
     + `<button class="scenario-play-btn" data-scenario-id="${escapeHtml(s.id)}">Play</button></div>`;
+}
+
+/** The plain scenarios first, then a "Puzzles" group of the scenarios with a checked goal. */
+function renderGroups(scenarios: ScenarioEntry[]): string {
+  const plain = scenarios.filter(s => !s.puzzle);
+  const puzzles = scenarios.filter(s => s.puzzle);
+  return plain.map(renderCard).join('')
+    + (puzzles.length > 0 ? `<h3 class="scenario-group-title">Puzzles</h3>${puzzles.map(renderCard).join('')}` : '');
 }
 
 /** Ask the lobby to start a scenario. */
@@ -58,7 +87,7 @@ export async function openScenariosPage(): Promise<void> {
   }
   listEl.innerHTML = r.data.scenarios.length === 0
     ? '<p class="lobby-empty">No scenarios available.</p>'
-    : r.data.scenarios.map(renderCard).join('');
+    : renderGroups(r.data.scenarios);
   for (const btn of listEl.querySelectorAll<HTMLElement>('.scenario-play-btn')) {
     btn.addEventListener('click', () => playScenario(btn.dataset.scenarioId ?? ''));
   }

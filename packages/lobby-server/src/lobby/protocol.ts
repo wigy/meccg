@@ -265,7 +265,7 @@ export interface GameStartingMessage {
   /** Tournament games: the id of the registered deck the browser must join with. */
   readonly deckId?: string;
   /** Scenario games: what the browser shows in the goal banner. */
-  readonly scenario?: { readonly id: string; readonly title: string; readonly goal: string };
+  readonly scenario?: { readonly id: string; readonly title: string; readonly goal: string; readonly puzzle?: boolean };
 }
 
 /** A new tournament round has been paired; `opponent` is null for a bye. */

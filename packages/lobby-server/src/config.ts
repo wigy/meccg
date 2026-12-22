@@ -59,6 +59,9 @@ export const PLAYERS_DIR = process.env.PLAYERS_DIR ?? path.join(os.homedir(), '.
 /** Directory where tournament records are stored, one JSON file per event. */
 export const TOURNAMENTS_DIR = process.env.TOURNAMENTS_DIR ?? path.join(os.homedir(), '.meccg', 'tournaments');
 
+/** The JSON file with every player's puzzle progress (see `puzzles/puzzle-store`). */
+export const PUZZLES_FILE = process.env.PUZZLES_FILE ?? path.join(os.homedir(), '.meccg', 'puzzles.json');
+
 /** JWT expiry for lobby session cookies. */
 export const LOBBY_TOKEN_EXPIRY = '7d';
 

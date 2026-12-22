@@ -13,6 +13,7 @@ import * as path from 'path';
 import type WebSocket from 'ws';
 import type { DeckList, ScenarioDefinition } from '@meccg/shared';
 import { getScenario } from '@meccg/shared';
+import { recordPuzzleResult } from '../puzzles/puzzle-store.js';
 import type { GameStartingMessage, LobbyClientMessage, LobbyServerMessage } from './protocol.js';
 import { killGame, launchGame } from '../games/launcher.js';
 import type { LaunchOptions, LaunchResult } from '../games/launcher.js';
@@ -164,7 +165,7 @@ interface ActiveGameInfo {
   /** Model file the Real-AI plays with (only set for Real-AI games), remembered for rejoin. */
   readonly aiModelFile?: string;
   /** Scenario games: the scenario being played, resent to the browser on a reconnect. */
-  readonly scenario?: { readonly id: string; readonly title: string; readonly goal: string };
+  readonly scenario?: { readonly id: string; readonly title: string; readonly goal: string; readonly puzzle?: boolean };
 }
 
 /** A connected player in the lobby. */
@@ -1099,8 +1100,14 @@ async function startTutorialGame(player: OnlinePlayer): Promise<void> {
  * the game server neither records nor autosaves them.
  */
 async function startScenarioGame(player: OnlinePlayer, scenario: ScenarioDefinition): Promise<void> {
-  const summary = { id: scenario.id, title: scenario.title, goal: scenario.goal };
-  await launchManagedGame(player, 'Opponent', { scenario: scenario.id }, {
+  const summary = { id: scenario.id, title: scenario.title, goal: scenario.goal, puzzle: scenario.puzzle !== undefined };
+  // A puzzle result is taken only from this game server's own report, for
+  // this player and this scenario: nothing a client sends can record one.
+  const onPuzzleResult = scenario.puzzle === undefined ? undefined : (result: { outcome: 'solved' | 'failed'; actions: number }): void => {
+    const progress = recordPuzzleResult(player.name, scenario.id, result.outcome, result.actions);
+    lobbyLog.log('puzzle-result', { player: player.name, scenario: scenario.id, outcome: result.outcome, actions: result.actions, recorded: progress !== null });
+  };
+  await launchManagedGame(player, 'Opponent', { scenario: scenario.id, onPuzzleResult }, {
     logFields: { scenario: scenario.id },
     errorContext: 'scenario-game-start',
     gameInfoExtra: { scenario: summary },

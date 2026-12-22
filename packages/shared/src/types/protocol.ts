@@ -607,4 +607,33 @@ export interface AiExplanationMessage {
   readonly message?: string;
 }
 
-export type ServerMessage = AssignedMessage | StateMessage | ErrorMessage | WaitingMessage | DisconnectedMessage | RestartMessage | DraftRevealMessage | EffectMessage | InfoMessage | LogMessage | SpectatorsMessage | ObserverMessage | AiQuestionMessage | AiExplanationMessage;
+/**
+ * Server → human, puzzle games only: the puzzle is over. Sent once; the server
+ * then refuses every further action of the human.
+ */
+export interface PuzzleResultMessage {
+  /** Message type discriminant. */
+  readonly type: 'puzzle-result';
+  /** The scenario (puzzle) that was played. */
+  readonly scenarioId: string;
+  /** How it ended. */
+  readonly outcome: 'solved' | 'failed';
+  /** How many actions the human applied. */
+  readonly actions: number;
+  /** Why the puzzle failed. Present when `outcome` is `failed`. */
+  readonly reason?: string;
+}
+
+/** Server → human, puzzle games only: the action count while the puzzle runs. */
+export interface PuzzleProgressMessage {
+  /** Message type discriminant. */
+  readonly type: 'puzzle-progress';
+  /** The scenario (puzzle) being played. */
+  readonly scenarioId: string;
+  /** Actions the human has applied so far. */
+  readonly actions: number;
+  /** The action budget, absent when the puzzle has none. */
+  readonly maxActions?: number;
+}
+
+export type ServerMessage = AssignedMessage | StateMessage | ErrorMessage | WaitingMessage | DisconnectedMessage | RestartMessage | DraftRevealMessage | EffectMessage | InfoMessage | LogMessage | SpectatorsMessage | ObserverMessage | AiQuestionMessage | AiExplanationMessage | PuzzleResultMessage | PuzzleProgressMessage;

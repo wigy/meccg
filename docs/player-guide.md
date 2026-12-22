@@ -71,7 +71,17 @@ Click **Rules** in the navigation bar to look up the official Council of Elrond 
 
 The **Scenarios** page lists short practice situations: a company about to move, an attack at a site, a corruption check. Each card shows its difficulty, a description of the position and the goal to try for. Press **Play** and the game starts in exactly that position, with the goal shown in a banner at the top of the game screen.
 
-The opponent only passes — it never plays a hazard — so a scenario starts the same way every time and plays out only as your own moves decide. Scenario games are not saved, so leaving one ends it, and they do not count for the scoreboard, Elo ratings or **My Games**. A scenario has no pass/fail result yet; judge the goal yourself.
+The opponent only passes — it never plays a hazard — so a scenario starts the same way every time and plays out only as your own moves decide. Scenario games are not saved, so leaving one ends it, and they do not count for the scoreboard, Elo ratings or **My Games**. A plain scenario has no pass/fail result; judge the goal yourself.
+
+### Puzzles
+
+A **puzzle** is a scenario whose goal the server checks. The **Puzzles** group of the Scenarios page lists them; each card shows the goal, the action budget, how many attempts you have made and, once solved, "Solved in N actions" (your best result). While you play, a banner shows your count ("Actions: 3 / 7"). Only your own actions count, not passing chain priority. When the goal is met within the budget the banner says **Solved in N actions**; when the budget runs out or a failure condition happens (for example a character is lost) it says **Failed** with the reason. After a result the game accepts no more moves: press **Retry** to start a fresh copy, or **Back to puzzles**. Your best result is only ever improved. Puzzles do not count for the scoreboard, Elo ratings or **My Games**.
+
+The starter puzzles are:
+
+- **Reach the pass** (easy): bring the company from Rivendell to Goblin-gate in at most 7 actions (the shortest route takes seven counted actions, so the budget is 7, not 6).
+- **Survive the strike** (medium): travel to the Barrow-downs and win the combat without losing a character, in at most 14 actions.
+- **The weight of temptation** (hard): pass Aragorn's corruption check and keep the Scroll of Isildur, in at most 3 actions. The dice are fixed, so the check fails unless Legolas lends his support.
 
 ## Credits
 

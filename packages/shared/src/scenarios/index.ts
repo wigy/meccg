@@ -9,7 +9,9 @@
 export type {
   ScenarioCharacter, ScenarioCompany, ScenarioDefinition, ScenarioDifficulty,
   ScenarioPhase, ScenarioSetup, ScenarioSummary,
+  PuzzleSpec, PuzzleGoal, PuzzleFailure, PuzzleOutcome,
 } from './types.js';
 export { SCENARIOS, getScenario } from './catalog.js';
 export { buildScenarioState, validateScenario, SCENARIO_HUMAN_ID, SCENARIO_OPPONENT_ID } from './build.js';
 export type { BuildScenarioOptions } from './build.js';
+export { PUZZLE_RESULT_PREFIX, evaluatePuzzle, puzzleFailureReason, countsAsPuzzleAction } from './puzzle.js';
