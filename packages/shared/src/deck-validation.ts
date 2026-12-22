@@ -10,7 +10,7 @@
  * (lobby server pre-game deck check so both players see the failure list).
  */
 
-import type { DeckList, CardDefinition } from './types/cards.js';
+import type { DeckList, DeckListEntry, CardDefinition } from './types/cards.js';
 import type { CardDefinitionId } from './types/common.js';
 import {
   isCharacterCard,
@@ -442,6 +442,39 @@ function sealedMinimums(
     hazards: Math.min(minimums.hazards, hazards),
     creatures: Math.min(minimums.creatures, Math.floor(creatures)),
   };
+}
+
+/** Card multiset of a deck section: copies per card id (or name when the id is unknown). */
+function sectionCounts(entries: readonly DeckListEntry[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const e of entries) {
+    const key = e.card ?? `name:${e.name}`;
+    counts.set(key, (counts.get(key) ?? 0) + e.qty);
+  }
+  return counts;
+}
+
+/** Whether two card multisets hold exactly the same cards. */
+function sameCounts(a: readonly DeckListEntry[], b: readonly DeckListEntry[]): boolean {
+  const ca = sectionCounts(a);
+  const cb = sectionCounts(b);
+  if (ca.size !== cb.size) return false;
+  for (const [key, qty] of ca) if (cb.get(key) !== qty) return false;
+  return true;
+}
+
+/**
+ * Whether two decks hold the same cards, section by section: pool, draw deck
+ * (characters, hazards and resources together), sideboard and sites. Order,
+ * names, notes and the split of the draw deck into categories do not matter.
+ */
+export function sameDeckContents(a: DeckList, b: DeckList): boolean {
+  const drawDeck = (d: DeckList): DeckListEntry[] =>
+    [...d.deck.characters, ...d.deck.hazards, ...d.deck.resources];
+  return sameCounts(a.pool, b.pool)
+    && sameCounts(drawDeck(a), drawDeck(b))
+    && sameCounts(a.sideboard, b.sideboard)
+    && sameCounts(a.sites, b.sites);
 }
 
 /**

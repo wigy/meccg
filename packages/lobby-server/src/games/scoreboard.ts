@@ -11,7 +11,7 @@
 
 import * as os from 'os';
 import * as path from 'path';
-import { readJsonDir } from '../json-store.js';
+import { readJson, readJsonDir } from '../json-store.js';
 import { loadRatingHistory, loadRatings } from './ratings.js';
 import type { PlayerRatingSummary, StoredRatingHistoryEntry } from './ratings.js';
 import type { DeckList, GameFormat, GameMp, PlayerGame, PlayerGameSide, ScoreboardRow } from '@meccg/shared';
@@ -63,6 +63,35 @@ export interface ScoreboardGameRecord {
 /** Where the game-server writes completed-game records. */
 function gameRecordsDir(): string {
   return process.env.GAME_RECORDS_DIR ?? path.join(os.homedir(), '.meccg', 'games');
+}
+
+/**
+ * The completed-game record written under `gameId` (`<GAME_RECORDS_DIR>/<gameId>.json`),
+ * or null when there is none or the file is not valid JSON.
+ */
+export function loadGameRecord(gameId: string): ScoreboardGameRecord | null {
+  if (!/^[a-zA-Z0-9_-]+$/.test(gameId)) return null;
+  const record = readJson<unknown>(path.join(gameRecordsDir(), `${gameId}.json`));
+  return record !== null && typeof record === 'object' && !Array.isArray(record) ? record as ScoreboardGameRecord : null;
+}
+
+/**
+ * The newest record of a game between the two named players that ended at or
+ * after `since`, or null. The game server names records by its own engine id,
+ * which the lobby does not learn when it launches a game, so a game just
+ * played is found by who played it and when it ended.
+ */
+export function findFinishedGame(playerA: string, playerB: string, since: Date): ScoreboardGameRecord | null {
+  const names = [playerA.toLowerCase(), playerB.toLowerCase()].sort().join('\n');
+  let best: ScoreboardGameRecord | null = null;
+  for (const record of readGameRecords()) {
+    const ended = record.endedAt ? Date.parse(record.endedAt) : NaN;
+    if (!(ended >= since.getTime())) continue;
+    const who = (record.players ?? []).map(p => (p.name ?? '').toLowerCase()).sort().join('\n');
+    if (who !== names) continue;
+    if (best === null || ended > Date.parse(best.endedAt ?? '')) best = record;
+  }
+  return best;
 }
 
 /**

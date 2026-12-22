@@ -81,7 +81,7 @@ import * as path from 'path';
 import * as os from 'os';
 import { cardImageRawUrl, loadCardPool, REPLAY_ASK_AGENTS } from '@meccg/shared';
 import { DEV, MASTER_KEY, PUBLIC_URL, REVIEWER_PLAYERS, isAdminPlayer } from '../config.js';
-import { broadcastNotification, broadcastForceReload, broadcastPlayerList, newestObserverTarget, getOwnActiveGame } from '../lobby/lobby.js';
+import { advanceTournament, broadcastNotification, broadcastForceReload, broadcastPlayerList, newestObserverTarget, getOwnActiveGame } from '../lobby/lobby.js';
 import { shutdownAllGames } from '../games/launcher.js';
 import { listModels } from '../games/models.js';
 import { loadScoreboard, loadPlayerGames } from '../games/scoreboard.js';
@@ -101,7 +101,7 @@ import { signLobbyToken, signPasswordResetToken, verifyPasswordResetToken, passw
 import { isEmailEnabled, sendEmail } from '../email/smtp.js';
 import {
   cancelTournament, createTournament, deckLockedBy, getTournament, listTournaments, registerPlayer, startTournament,
-  swissPlayers, withdrawPlayer, type Tournament, type TournamentResult,
+  setMatchResult, swissPlayers, withdrawPlayer, type Tournament, type TournamentResult,
 } from '../tournaments/store.js';
 import { computeStandings } from '../tournaments/swiss.js';
 import { loadRatings } from '../games/ratings.js';
@@ -199,6 +199,13 @@ function sendSealedResult(res: http.ServerResponse, result: SealedResult): void 
 /** Scoreboard Elo of constructed games by lowercase player name. */
 function constructedRatings(): Map<string, number> {
   return new Map([...loadRatings('constructed')].map(([name, r]) => [name, r.rating]));
+}
+
+/** A successful result with the tournament read again from disk, so it shows what advancing the round did. */
+function refreshed(result: TournamentResult): TournamentResult {
+  if (!result.ok) return result;
+  const t = getTournament(result.tournament.id);
+  return t ? { ok: true, tournament: t } : result;
 }
 
 /** Answer with a tournament as `viewer` may see it, or with why the request was refused. */
@@ -1142,7 +1149,8 @@ const API_PATTERN_ROUTES: readonly PatternRoute[] = [
   } },
   { method: 'DELETE', re: /^\/api\/tournaments\/([a-zA-Z0-9-]+)\/register$/, guard: 'session', context: 'tournament-withdraw', error: 'Failed to withdraw', handle: ({ res, params }, playerName) => {
     const result = withdrawPlayer(params[0], playerName);
-    sendTournamentResult(res, result, playerName);
+    if (result.ok) advanceTournament(params[0]);
+    sendTournamentResult(res, refreshed(result), playerName);
     if (result.ok) lobbyLog.log('tournament-withdrawn', { player: playerName, tournament: params[0] });
   } },
   { method: 'POST', re: /^\/api\/tournaments\/([a-zA-Z0-9-]+)\/start$/, guard: 'admin', context: 'tournament-start', error: 'Failed to start tournament', handle: ({ res, params }, adminName) => {
@@ -1154,6 +1162,16 @@ const API_PATTERN_ROUTES: readonly PatternRoute[] = [
     const result = cancelTournament(params[0]);
     sendTournamentResult(res, result, adminName);
     if (result.ok) lobbyLog.log('tournament-cancelled', { admin: adminName, tournament: params[0] });
+  } },
+  { method: 'POST', re: /^\/api\/tournaments\/([a-zA-Z0-9-]+)\/matches\/(\d{1,3})\/([^/]+)\/result$/, guard: 'admin', context: 'tournament-result', error: 'Failed to set result', handle: async ({ req, res, params }, adminName) => {
+    const body = await readJson<{ winner?: unknown; force?: unknown }>(req);
+    if (typeof body.winner !== 'string' || !body.winner) { sendJson(res, 400, { error: 'winner is required' }); return; }
+    const result = setMatchResult(params[0], Number(params[1]), decodeURIComponent(params[2]), body.winner, body.force === true);
+    if (result.ok) {
+      lobbyLog.log('tournament-result', { admin: adminName, tournament: params[0], round: Number(params[1]), player: params[2], winner: body.winner });
+      advanceTournament(params[0]);
+    }
+    sendTournamentResult(res, refreshed(result), adminName);
   } },
   { method: 'POST', re: /^\/api\/sealed\/open\/(\d{1,3})$/, guard: 'session', context: 'sealed-open', error: 'Failed to open product', handle: ({ res, params }, playerName) => {
     sendSealedResult(res, openSealedProduct(playerName, Number(params[0])));

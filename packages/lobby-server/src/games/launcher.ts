@@ -172,6 +172,11 @@ export interface LaunchOptions {
    * The game server starts it only with decks built from these cards.
    */
   sealedPools?: Readonly<Record<string, readonly CardDefinitionId[]>>;
+  /**
+   * Makes the game a tournament game: the registered deck of each player, by
+   * player name. The game server refuses a join with any other deck.
+   */
+  lockedDecks?: Readonly<Record<string, DeckList>>;
 }
 
 /**
@@ -298,6 +303,7 @@ export async function launchGame(player1: string, player2: string, options?: Lau
     JWT_SECRET,
     DEV: DEV ? '1' : '',
     SEALED_POOLS: options?.sealedPools ? JSON.stringify(options.sealedPools) : '',
+    LOCKED_DECKS: options?.lockedDecks ? JSON.stringify(options.lockedDecks) : '',
   };
 
   const serverArgs = ['tsx', '--tsconfig', GAME_SERVER_TSCONFIG, GAME_SERVER_ENTRY, player1, player2, '--dev'];

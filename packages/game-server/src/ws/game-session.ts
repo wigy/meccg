@@ -27,7 +27,7 @@ import type {
   StateMessage,
   ActionMessage,
 } from '@meccg/shared';
-import { loadCardPool, createRng, buildMovementMap, createGame, reduce, startCapture, flushCapture, Phase, computeTournamentBreakdown, computeLegalActions, withMetaActions, stampActionIds, canonicalActionKey, extractActionCardDefs, redactActionForAudience, validateDeck, Alignment, CHARACTER_CARD_TYPES } from '@meccg/shared';
+import { loadCardPool, createRng, buildMovementMap, createGame, reduce, startCapture, flushCapture, Phase, computeTournamentBreakdown, computeLegalActions, withMetaActions, stampActionIds, canonicalActionKey, extractActionCardDefs, redactActionForAudience, validateDeck, sameDeckContents, Alignment, CHARACTER_CARD_TYPES } from '@meccg/shared';
 import type { MovementMap, PlayerConfig, GameConfig, DeckList, DeckListEntry, GameLength } from '@meccg/shared';
 import { TUTORIAL_HERO_DECK, TUTORIAL_MENTOR_DECK, TUTORIAL_BEATS } from '@meccg/shared';
 import { projectPlayerView, projectSpectatorView } from './projection.js';
@@ -189,6 +189,11 @@ export interface GameSessionOptions {
    */
   sealedPools?: Readonly<Record<string, readonly CardDefinitionId[]>>;
   /**
+   * Makes this a tournament game: the deck each player registered, by player
+   * name. A join whose cards differ from the player's entry is refused.
+   */
+  lockedDecks?: Readonly<Record<string, DeckList>>;
+  /**
    * Called once no human player has been connected for
    * {@link IDLE_EXIT_GRACE_MS} — including when none ever joined. The server
    * entry uses this to exit the process, which is what tells the lobby the
@@ -247,6 +252,8 @@ export class GameSession {
   private playerNames: Set<string>;
   /** Opened cards by lowercase player name in a sealed game, see {@link GameSessionOptions.sealedPools}. */
   private readonly sealedPools: ReadonlyMap<string, readonly CardDefinitionId[]> | null;
+  /** Registered tournament decks by lowercase player name, see {@link GameSessionOptions.lockedDecks}. */
+  private readonly lockedDecks: ReadonlyMap<string, DeckList> | null;
   private serverLog: ServerLog;
   private gameLog: GameLog;
   /** History of previous states for undo support. */
@@ -272,6 +279,8 @@ export class GameSession {
     this.playerNames = new Set(options.playerNames.map(n => n.toLowerCase()));
     this.sealedPools = options.sealedPools
       ? new Map(Object.entries(options.sealedPools).map(([name, cards]) => [name.toLowerCase(), cards])) : null;
+    this.lockedDecks = options.lockedDecks
+      ? new Map(Object.entries(options.lockedDecks).map(([name, deck]) => [name.toLowerCase(), deck])) : null;
     this.onIdle = options.onIdle;
     this.cardPool = loadCardPool();
     this.movementMap = buildMovementMap(this.cardPool);
@@ -583,6 +592,10 @@ export class GameSession {
    * client could send a different structured deck along with them.
    */
   private formatProblem(join: JoinMessage, name: string): string | null {
+    const locked = this.lockedDecks?.get(name.toLowerCase());
+    if (locked && !sameDeckContents(joinToDeckList(join, name, this.cardPool), locked)) {
+      return `${name}'s deck is not the one registered for the tournament`;
+    }
     const sealedPool = this.sealedPoolOf(name);
     const isSealed = join.deckList?.gameLength === 'sealed';
     if (!sealedPool) return isSealed ? `${name} has a sealed deck, which only plays other sealed decks` : null;

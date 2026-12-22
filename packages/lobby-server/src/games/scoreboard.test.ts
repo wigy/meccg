@@ -201,3 +201,41 @@ describe('loadScoreboard', () => {
     expect(loadScoreboard()).toEqual([]);
   });
 });
+
+describe('loadGameRecord', () => {
+  test('reads the record named after the game id', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'meccg-scoreboard-'));
+    process.env.GAME_RECORDS_DIR = dir;
+    fs.writeFileSync(path.join(dir, 'abc-123.json'), JSON.stringify(
+      record([{ name: 'Alice' }, { name: 'Bob' }], 'Bob', '2026-07-01T10:00:00.000Z')));
+
+    const { loadGameRecord } = await import('./scoreboard.js');
+    expect(loadGameRecord('abc-123')?.winner).toBe('Bob');
+  });
+
+  test('returns null for a missing record, a malformed one and an unsafe id', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'meccg-scoreboard-'));
+    process.env.GAME_RECORDS_DIR = dir;
+    fs.writeFileSync(path.join(dir, 'broken.json'), '{ not json');
+
+    const { loadGameRecord } = await import('./scoreboard.js');
+    expect(loadGameRecord('missing')).toBeNull();
+    expect(loadGameRecord('broken')).toBeNull();
+    expect(loadGameRecord('../broken')).toBeNull();
+  });
+});
+
+describe('findFinishedGame', () => {
+  test('finds the newest game of the two players that ended after the given time', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'meccg-scoreboard-'));
+    process.env.GAME_RECORDS_DIR = dir;
+    const players = [{ name: 'Alice' }, { name: 'Bob' }];
+    fs.writeFileSync(path.join(dir, 'old.json'), JSON.stringify(record(players, 'Alice', '2026-07-01T10:00:00.000Z')));
+    fs.writeFileSync(path.join(dir, 'new.json'), JSON.stringify(record(players, 'Bob', '2026-07-02T10:00:00.000Z')));
+    fs.writeFileSync(path.join(dir, 'other.json'), JSON.stringify(record([{ name: 'Alice' }, { name: 'Cy' }], 'Cy', '2026-07-03T10:00:00.000Z')));
+
+    const { findFinishedGame } = await import('./scoreboard.js');
+    expect(findFinishedGame('bob', 'ALICE', new Date('2026-07-01T12:00:00.000Z'))?.winner).toBe('Bob');
+    expect(findFinishedGame('Alice', 'Bob', new Date('2026-07-05T00:00:00.000Z'))).toBeNull();
+  });
+});

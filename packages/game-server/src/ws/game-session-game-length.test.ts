@@ -154,4 +154,33 @@ describe('GameSession reconciles declared deck game lengths at game creation', (
       }
     });
   });
+
+  describe('tournament games', () => {
+    const entries = (ids: CardDefinitionId[]) => ids.map(card => ({ name: String(card), card, qty: 1 }));
+    const registered = (): DeckList => ({
+      ...deckListWithLength('short'),
+      pool: entries([BALIN, THRAIN]),
+      deck: { characters: [], hazards: [], resources: entries([GANDALF]) },
+      sites: entries([RIVENDELL]),
+    });
+
+    test('the registered deck is accepted', () => {
+      const session = new GameSession({ playerNames: ['Alice', 'Bob'], lockedDecks: { Alice: registered(), Bob: registered() } });
+      const sockets = [joinAs(session, 'Alice', 'short'), joinAs(session, 'Bob', 'short')];
+
+      for (const ws of sockets) expect(ws.errors()).toEqual([]);
+      expect(sockets[0].sent.some(m => m.type === 'assigned')).toBe(true);
+    });
+
+    test('a modified deck is refused', () => {
+      const other: DeckList = { ...registered(), pool: entries([BALIN]) };
+      const session = new GameSession({ playerNames: ['Alice', 'Bob'], lockedDecks: { Alice: other, Bob: registered() } });
+      const sockets = [joinAs(session, 'Alice', 'short'), joinAs(session, 'Bob', 'short')];
+
+      for (const ws of sockets) {
+        expect(ws.errors()).toContain("Alice's deck is not the one registered for the tournament");
+        expect(ws.sent.some(m => m.type === 'assigned')).toBe(false);
+      }
+    });
+  });
 });

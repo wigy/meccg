@@ -197,3 +197,110 @@ describe('lockedDeckIds', () => {
     expect(store.deckLockedBy('p6', 'mine')).toBeNull();
   });
 });
+
+/** Start an event of `count` players with `rounds` rounds and return its id. */
+function started(count: number, rounds: number): string {
+  const r = store.createTournament('admin', { name: 'Run', rounds });
+  if (!r.ok) throw new Error(r.error);
+  registerAll(r.tournament.id, count);
+  store.startTournament(r.tournament.id);
+  return r.tournament.id;
+}
+
+/** Play every open match of the current round through the game path; `a` wins. */
+function playRound(id: string): void {
+  const t = store.getTournament(id)!;
+  for (const m of t.matches.filter(x => x.round === t.currentRound && x.state === 'pending')) {
+    expect(store.markMatchPlaying(id, m.round, m.a, `g-${m.round}-${m.a}`).ok).toBe(true);
+    expect(store.finishMatchGame(id, m.round, m.a, `g-${m.round}-${m.a}`, m.a).ok).toBe(true);
+  }
+}
+
+describe('advancing rounds', () => {
+  test('does nothing while a match of the round is open', () => {
+    const id = started(4, 2);
+    const first = store.getTournament(id)!.matches[0];
+    store.markMatchPlaying(id, 1, first.a, 'g');
+    store.finishMatchGame(id, 1, first.a, 'g', first.a);
+    const r = store.advanceIfRoundComplete(id);
+    expect(r.outcome).toBe('none');
+    expect(r.tournament!.currentRound).toBe(1);
+  });
+
+  test('pairs the next round once all matches are done', () => {
+    const id = started(4, 2);
+    playRound(id);
+    const r = store.advanceIfRoundComplete(id);
+    expect(r.outcome).toBe('round');
+    expect(r.tournament!.currentRound).toBe(2);
+    expect(r.tournament!.matches.filter(m => m.round === 2)).toHaveLength(2);
+    expect(r.tournament!.status).toBe('running');
+  });
+
+  test('finishes the event after the last round', () => {
+    const id = started(4, 2);
+    playRound(id);
+    store.advanceIfRoundComplete(id);
+    playRound(id);
+    const r = store.advanceIfRoundComplete(id);
+    expect(r.outcome).toBe('finished');
+    expect(r.tournament!.status).toBe('finished');
+    expect(store.advanceIfRoundComplete(id).outcome).toBe('none');
+  });
+
+  test('a dropped player is not paired in the next round', () => {
+    const id = started(6, 3);
+    store.withdrawPlayer(id, 'p1');
+    playRound(id);
+    const r = store.advanceIfRoundComplete(id);
+    expect(r.outcome).toBe('round');
+    const next = r.tournament!.matches.filter(m => m.round === 2);
+    expect(next.some(m => m.a === 'p1' || m.b === 'p1')).toBe(false);
+    expect(next.flatMap(m => [m.a, m.b]).filter(Boolean)).toHaveLength(5);
+  });
+
+  test('a game without a winner leaves the match pending with a note', () => {
+    const id = started(4, 2);
+    const m = store.getTournament(id)!.matches[0];
+    store.markMatchPlaying(id, 1, m.a, 'g1');
+    const r = store.finishMatchGame(id, 1, m.a, 'g1', null);
+    if (!r.ok) throw new Error(r.error);
+    const after = r.tournament.matches[0];
+    expect(after).toMatchObject({ state: 'pending', gameId: null, note: 'no result' });
+    expect(store.markMatchPlaying(id, 1, m.a, 'g2').ok).toBe(true);
+    expect(store.getTournament(id)!.matches[0].note).toBeUndefined();
+  });
+
+  test('a stale game cannot overwrite the match', () => {
+    const id = started(4, 2);
+    const m = store.getTournament(id)!.matches[0];
+    store.markMatchPlaying(id, 1, m.a, 'g1');
+    const r = store.finishMatchGame(id, 1, m.a, 'other', m.a);
+    expect(!r.ok && r.status).toBe(409);
+  });
+});
+
+describe('admin result override', () => {
+  test('sets the winner of an open match and advances', () => {
+    const id = started(4, 2);
+    const t = store.getTournament(id)!;
+    for (const m of t.matches) {
+      const r = store.setMatchResult(id, 1, m.a, m.b!);
+      expect(r.ok).toBe(true);
+    }
+    expect(store.getTournament(id)!.matches.every(m => m.winner === m.b)).toBe(true);
+    expect(store.advanceIfRoundComplete(id).outcome).toBe('round');
+  });
+
+  test('refuses a finished match unless forced, and a winner outside the match', () => {
+    const id = started(4, 2);
+    const m = store.getTournament(id)!.matches[0];
+    store.setMatchResult(id, 1, m.a, m.a);
+    const again = store.setMatchResult(id, 1, m.a, m.b!);
+    expect(!again.ok && again.status).toBe(409);
+    const forced = store.setMatchResult(id, 1, m.a, m.b!, true);
+    expect(forced.ok && forced.tournament.matches[0].winner).toBe(m.b);
+    const outsider = store.setMatchResult(id, 1, m.a, 'zed', true);
+    expect(!outsider.ok && outsider.status).toBe(400);
+  });
+});

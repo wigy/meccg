@@ -22,6 +22,13 @@ import { getDisplayName, getCredits, findOwnDeckById, findDeckById, listCatalogD
 import { AI_SEALED_DECK, aiGameProblem, aiSealedSeat, hasSealedDeckSelected, isAiSealedDeckId, pairPlayers, sealedPoolsOf } from '../sealed/play.js';
 import { mailNotification } from '../mail/store.js';
 import { modularAgentSpec } from '../runtime-config.js';
+import { findFinishedGame, loadGameRecord } from '../games/scoreboard.js';
+import { loadRatings } from '../games/ratings.js';
+import { reportError } from '../telemetry.js';
+import {
+  advanceIfRoundComplete, finishMatchGame, getTournament, markMatchPlaying,
+  type Tournament, type TournamentMatch,
+} from '../tournaments/store.js';
 
 /**
  * Sim agent spec for the "Play vs MC-AI" button.
@@ -711,6 +718,11 @@ function handleMessage(fromName: string, msg: LobbyClientMessage): void {
       break;
     }
 
+    case 'start-tournament-match': {
+      void startTournamentMatch(from, msg.tournamentId);
+      break;
+    }
+
     case 'stop-game': {
       // A rejoin relaunch is already tearing down/replacing this player's
       // game server — and has already cleared `activeGame` itself while it
@@ -767,6 +779,95 @@ async function startGame(player1: OnlinePlayer, player2: OnlinePlayer): Promise<
   await launchManagedGame(player1, player2, sealedPools && { sealedPools }, { errorContext: 'game-start' });
 }
 
+/** The deck each player of a tournament match is registered with, by player name. */
+function lockedDecksOf(t: Tournament, match: TournamentMatch): Record<string, DeckList> | null {
+  const deckA = t.entries.find(e => e.player === match.a)?.deck;
+  const deckB = t.entries.find(e => e.player === match.b)?.deck;
+  return deckA && deckB && match.b ? { [match.a]: deckA, [match.b]: deckB } : null;
+}
+
+/** Who won a game ended just now, if the game server recorded a winner of this match. */
+function winnerOfMatchGame(match: TournamentMatch, gameId: string, launchedAt: Date): string | null {
+  const record = loadGameRecord(gameId) ?? (match.b ? findFinishedGame(match.a, match.b, launchedAt) : null);
+  const winner = record?.winner;
+  return winner === match.a || winner === match.b ? winner : null;
+}
+
+/** Scoreboard Elo of constructed games by lowercase player name, for pairing tie-breaks. */
+function constructedRatings(): Map<string, number> {
+  return new Map([...loadRatings('constructed')].map(([name, r]) => [name, r.rating]));
+}
+
+/**
+ * Pair the next round or finish the event when the current round is complete,
+ * tell the players and log it. Call after any change to a match result.
+ */
+export function advanceTournament(id: string): void {
+  const { outcome, tournament } = advanceIfRoundComplete(id, constructedRatings());
+  if (!tournament || outcome === 'none') return;
+  if (outcome === 'finished') {
+    lobbyLog.log('tournament-finished', { tournament: id });
+    return;
+  }
+  lobbyLog.log('tournament-round', { tournament: id, round: tournament.currentRound });
+  for (const m of tournament.matches.filter(x => x.round === tournament.currentRound)) {
+    for (const [player, opponent] of [[m.a, m.b], ...(m.b ? [[m.b, m.a]] : [])] as [string, string | null][]) {
+      notifyPlayer(player, {
+        type: 'tournament-round-ready', tournamentId: id, tournamentName: tournament.name,
+        round: tournament.currentRound, opponent,
+      });
+    }
+  }
+}
+
+/** Start the pending match of `player` in the current round of a running tournament. */
+async function startTournamentMatch(player: OnlinePlayer, tournamentId: string): Promise<void> {
+  const fail = (message: string): void => send(player.ws, { type: 'error', message });
+  const t = typeof tournamentId === 'string' ? getTournament(tournamentId) : null;
+  if (!t || t.status !== 'running') { fail('That tournament is not running'); return; }
+  const match = t.matches.find(m => m.round === t.currentRound && m.b !== null && (m.a === player.name || m.b === player.name));
+  if (!match || match.b === null) { fail('You have no match to play in this round'); return; }
+  if (match.state !== 'pending') { fail('Your match has already been started or is finished'); return; }
+  if (player.inGame) { fail('You are already in a game'); return; }
+  const opponentName = match.a === player.name ? match.b : match.a;
+  const opponent = onlinePlayers.get(opponentName);
+  if (!opponent || opponent.inGame) { fail('Your opponent is not online'); return; }
+  const lockedDecks = lockedDecksOf(t, match);
+  if (!lockedDecks) { fail('The registered decks of this match are missing'); return; }
+  const [first, second] = match.a === player.name ? [player, opponent] : [opponent, player];
+  const launchedAt = new Date();
+  let gameId = '';
+  const registered = (name: string): string | undefined => lockedDecks[name]?.id;
+  await launchManagedGame(first, second, { lockedDecks }, {
+    errorContext: 'tournament-match-start',
+    logFields: { tournament: true },
+    seatExtra: (seat) => ({ deckId: registered(seat === 0 ? first.name : second.name) }),
+    onLaunched: (result) => {
+      gameId = result.gameId;
+      try {
+        const marked = markMatchPlaying(t.id, match.round, match.a, result.gameId);
+        lobbyLog.log('tournament-match-start', {
+          tournament: t.id, round: match.round, player1: match.a, player2: match.b, game: result.gameId, ok: marked.ok,
+        });
+      } catch (err) {
+        reportError(err, 'startTournamentMatch');
+        lobbyLog.log('error', { context: 'tournament-match-start', error: String(err) });
+      }
+    },
+    onGameEnd: () => {
+      try {
+        const winner = winnerOfMatchGame(match, gameId, launchedAt);
+        const res = finishMatchGame(t.id, match.round, match.a, gameId, winner);
+        lobbyLog.log('tournament-match-end', { tournament: t.id, round: match.round, player1: match.a, winner, ok: res.ok });
+        advanceTournament(t.id);
+      } catch (err) {
+        reportError(err, 'startTournamentMatch');
+        lobbyLog.log('error', { context: 'tournament-match-end', error: String(err) });
+      }
+    },
+  });
+}
+
 /** Per-variant details for a game launch (see {@link launchManagedGame}). */
 interface GameLaunchDetails {
   /**
@@ -780,6 +881,12 @@ interface GameLaunchDetails {
   gameInfoExtra?: Partial<ActiveGameInfo>;
   /** Extra fields for the `game-starting` message (e.g. the pseudo-AI token). */
   startingExtra?: (result: LaunchResult) => Partial<Omit<GameStartingMessage, 'type'>>;
+  /** Extra fields for the `game-starting` message of one human seat (0 or 1). */
+  seatExtra?: (seat: number) => Partial<Omit<GameStartingMessage, 'type'>>;
+  /** Called once the game server is up, before the players are told. */
+  onLaunched?: (result: LaunchResult) => void;
+  /** Called when the game server exits, after the players are free again. */
+  onGameEnd?: () => void;
 }
 
 /**
@@ -793,7 +900,7 @@ async function launchManagedGame(
   player1: OnlinePlayer,
   opponent: OnlinePlayer | string,
   launchOptions: LaunchOptions | undefined,
-  { logFields = {}, errorContext, gameInfoExtra, startingExtra }: GameLaunchDetails,
+  { logFields = {}, errorContext, gameInfoExtra, startingExtra, seatExtra, onLaunched, onGameEnd }: GameLaunchDetails,
 ): Promise<void> {
   const managedSeat = typeof opponent === 'string';
   const humans = managedSeat ? [player1] : [player1, opponent];
@@ -805,6 +912,7 @@ async function launchManagedGame(
   try {
     const result = await launchGame(names[0], names[1], launchOptions);
     lobbyLog.log('game-start', { player1: names[0], player2: names[1], ...logFields, port: result.port });
+    onLaunched?.(result);
 
     const gameInfos = humans.map((_, seat): ActiveGameInfo => ({
       port: result.port,
@@ -835,6 +943,7 @@ async function launchManagedGame(
       send(human.ws, {
         type: 'game-starting', port, token, opponent: opponentName, opponentDisplayName,
         ...startingExtra?.(result),
+        ...seatExtra?.(seat),
       });
     });
     broadcastPlayerList();
@@ -844,8 +953,10 @@ async function launchManagedGame(
       watchableGames.delete(result.port);
       broadcastPlayerList();
       lobbyLog.log('game-end', { player1: names[0], player2: names[1], ...logFields });
+      onGameEnd?.();
     });
   } catch (err) {
+    reportError(err, 'launchManagedGame');
     lobbyLog.log('error', { context: errorContext, error: String(err) });
     for (const human of humans) {
       human.inGame = false;

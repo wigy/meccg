@@ -30,6 +30,8 @@ export const MAX_PLAYERS = 64;
 export interface TournamentMatch extends SwissMatch {
   readonly gameId: string | null;
   readonly state: 'pending' | 'playing' | 'done';
+  /** Why the match is open again, e.g. `no result` after a game without a winner. */
+  readonly note?: string;
 }
 
 /** One registered player. */
@@ -209,4 +211,91 @@ export function lockedDeckIds(player: string): string[] {
 export function deckLockedBy(player: string, deckId: string): string | null {
   const norm = (s: string): string => s.replace(/[^a-z0-9-]/g, '-');
   return lockedDecks(player).find(l => norm(l.deckId) === norm(deckId))?.tournamentName ?? null;
+}
+
+/** What {@link advanceIfRoundComplete} did. */
+export type AdvanceOutcome = 'none' | 'round' | 'finished';
+
+function matchOf(t: Tournament, round: number, a: string): TournamentMatch | undefined {
+  return t.matches.find(m => m.round === round && m.a === a);
+}
+
+function replaceMatch(t: Tournament, match: TournamentMatch, next: TournamentMatch): Tournament {
+  return { ...t, matches: t.matches.map(m => (m === match ? next : m)) };
+}
+
+/** Mark a pending match of the current round as played in game `gameId`. */
+export function markMatchPlaying(id: string, round: number, a: string, gameId: string): TournamentResult {
+  const t = getTournament(id);
+  if (!t) return NOT_FOUND;
+  if (t.status !== 'running' || round !== t.currentRound) return refuse(409, 'That round is not being played');
+  const match = matchOf(t, round, a);
+  if (!match || match.b === null) return refuse(404, 'Match not found');
+  if (match.state !== 'pending') return refuse(409, 'The match has already been started');
+  const { note: _note, ...rest } = match;
+  return save(replaceMatch(t, match, { ...rest, state: 'playing', gameId }));
+}
+
+/**
+ * Record the end of the game `gameId` of a match: `winner` makes it done;
+ * without one (no record, no winner) the match is pending again with the note
+ * `no result`. A match that is no longer playing that game is left alone.
+ */
+export function finishMatchGame(id: string, round: number, a: string, gameId: string, winner: string | null): TournamentResult {
+  const t = getTournament(id);
+  if (!t) return NOT_FOUND;
+  const match = matchOf(t, round, a);
+  if (!match || match.b === null) return refuse(404, 'Match not found');
+  if (match.state !== 'playing' || match.gameId !== gameId) return refuse(409, 'The match is not being played in that game');
+  if (winner !== null && winner !== match.a && winner !== match.b) return refuse(400, 'The winner is not in the match');
+  const next: TournamentMatch = winner === null
+    ? { ...match, state: 'pending', gameId: null, note: 'no result' }
+    : { ...match, state: 'done', winner };
+  return save(replaceMatch(t, match, next));
+}
+
+/**
+ * Admin override: set the winner of a match by hand (forfeit, no-show). The
+ * match must not be done already unless `force`.
+ */
+export function setMatchResult(id: string, round: number, a: string, winner: string, force = false): TournamentResult {
+  const t = getTournament(id);
+  if (!t) return NOT_FOUND;
+  if (t.status !== 'running') return refuse(409, 'The tournament is not running');
+  const match = matchOf(t, round, a);
+  if (!match || match.b === null) return refuse(404, 'Match not found');
+  if (winner !== match.a && winner !== match.b) return refuse(400, 'The winner must be one of the players of the match');
+  if (match.state === 'done' && !force) return refuse(409, 'The match already has a result');
+  const { note: _note, ...rest } = match;
+  return save(replaceMatch(t, match, { ...rest, state: 'done', winner }));
+}
+
+/**
+ * If every match of the current round is done, pair the next round, or finish
+ * the event after the last one. Rounds made only of byes are passed through.
+ * Dropped players are not paired.
+ */
+export function advanceIfRoundComplete(
+  id: string,
+  ratings: ReadonlyMap<string, number> = new Map(),
+): { outcome: AdvanceOutcome; tournament: Tournament | null } {
+  let t = getTournament(id);
+  let outcome: AdvanceOutcome = 'none';
+  while (t && t.status === 'running') {
+    const current = t.currentRound;
+    const round = t.matches.filter(m => m.round === current);
+    if (round.some(m => m.state !== 'done')) break;
+    if (t.currentRound >= t.rounds) {
+      const res = save({ ...t, status: 'finished' });
+      t = res.ok ? res.tournament : t;
+      outcome = 'finished';
+      break;
+    }
+    const next = t.currentRound + 1;
+    const pairings = pairRound(swissPlayers(t, ratings), t.matches, next);
+    const res = save({ ...t, currentRound: next, matches: [...t.matches, ...toMatches(pairings)] });
+    t = res.ok ? res.tournament : t;
+    outcome = 'round';
+  }
+  return { outcome, tournament: t };
 }

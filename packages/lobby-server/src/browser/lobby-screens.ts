@@ -8,12 +8,13 @@
  */
 
 import {
-  appState, type ScreenId,
+  appState, type ScreenId, type FullDeck,
   BACKGROUNDS, BG_KEY,
   EDITING_DECK_KEY, SEALED_EDITOR_ID, VIEWING_INBOX_KEY, VIEWING_DECKS_KEY, VIEWING_CREDITS_KEY,
   VIEWING_SCOREBOARD_KEY, VIEWING_SEALED_KEY, VIEWING_MY_GAMES_KEY, VIEWING_CHANGELOG_KEY, VIEWING_RULES_KEY, VIEWING_ADMIN_KEY,
   MAIL_TAB_KEY, MAIL_MSG_KEY,
 } from './app-state.js';
+import { apiGet } from './api.js';
 import { restoreGameSession, saveGameSession } from './session.js';
 import { openInbox, openSent, autoSelectMessage, updateMailBadge } from './inbox.js';
 import { openCreditsPage, updateCreditsBadge } from './credits-page.js';
@@ -31,6 +32,13 @@ import { loadGameBundle, loadDeckEditorBundle } from './lazy-load.js';
 
 /** All screen IDs in the lobby UI. */
 const ALL_SCREENS: ScreenId[] = ['auth-screen', 'lobby-screen', 'decks-screen', 'deck-editor-screen', 'sealed-screen', 'inbox-screen', 'credits-screen', 'scoreboard-screen', 'my-games-screen', 'changelog-screen', 'rules-screen', 'admin-screen', 'connect-form'];
+
+/** Make the player's saved deck `deckId` the one the game join sends. */
+async function selectTournamentDeck(deckId: string): Promise<void> {
+  const resp = await apiGet<{ decks: FullDeck[] }>('/api/my-decks');
+  const deck = resp.ok ? resp.data.decks.find(d => d.id === deckId) : undefined;
+  if (deck) appState.currentFullDeck = deck;
+}
 
 /**
  * Pick a random hero background image for the auth screen and apply it.
@@ -419,7 +427,10 @@ export function connectLobbyWs(): void {
         appState.autoReconnect = true;
         renderLog(`Game starting vs ${opponentDisplay} on port ${appState.gamePort}...`);
         // Load the game bundle lazily, then connect.
-        void loadGameBundle().then(() => {
+        // A tournament game names the registered deck to join with, whatever
+        // deck is selected now.
+        const tournamentDeckId = typeof msg.deckId === 'string' ? msg.deckId : null;
+        void Promise.all([loadGameBundle(), tournamentDeckId ? selectTournamentDeck(tournamentDeckId) : undefined]).then(() => {
           window.__meccg!.connect!(appState.lobbyPlayerName!);
           if (appState.isPseudoAi && appState.opponentName) {
             window.__meccg!.connectPseudoAi!(appState.opponentName, appState.pendingAiDeck);
