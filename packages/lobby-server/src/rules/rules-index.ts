@@ -42,10 +42,10 @@ export function parseRules(markdown: string): RuleEntry[] {
   };
 
   for (const line of markdown.split(/\r?\n/)) {
-    const heading = /^##\s+(.*\S)\s*$/.exec(line);
+    const heading = /^(#{1,6})\s+(.*\S)\s*$/.exec(line);
     if (heading) {
       flush();
-      section = heading[1];
+      if (heading[1] === '##') section = heading[2];
       continue;
     }
     if (section === null) continue;

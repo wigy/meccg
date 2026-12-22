@@ -22,6 +22,8 @@ const FIXTURE = `# Title
 - first bullet
 - second bullet
 
+### 1.I. Sub heading
+
 ## 2. The Turn
 
 **1.3.3** Hazard limit applies to each company.
@@ -42,6 +44,12 @@ describe('parseRules', () => {
     expect(rules[1].tag).toBe('HERO');
     expect(rules[1].text).toBe("A Wizard player's avatar must be a Wizard.\n- first bullet\n- second bullet");
     expect(rules[0].tag).toBeUndefined();
+  });
+
+  test('a ### subheading ends the rule and does not change the section', () => {
+    expect(rules[1].text).not.toContain('###');
+    expect(rules.every(r => !r.text.includes('Sub heading'))).toBe(true);
+    expect(rules[1].section).toBe('1. Getting Ready');
   });
 });
 
