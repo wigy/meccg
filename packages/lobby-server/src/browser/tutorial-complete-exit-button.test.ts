@@ -60,8 +60,8 @@ function installFreshDom(): void {
 }
 
 const baseProgress: Omit<TutorialProgress, 'done'> = {
-  stepId: 'chapter-one-complete',
-  title: 'Chapter one complete',
+  stepId: 'tutorial-complete',
+  title: 'Tutorial complete',
   body: 'You have played a full turn of MECCG.',
   stepIndex: 33,
   stepCount: 34,
@@ -93,7 +93,7 @@ describe('tutorial completion card', () => {
 
     const card = body.children.find(c => c.id === 'tutorial-complete');
     expect(card, 'no completion card rendered').toBeDefined();
-    expect(card!.querySelector('.tutorial-complete-title')?.textContent).toBe('Chapter one complete');
+    expect(card!.querySelector('.tutorial-complete-title')?.textContent).toBe('Tutorial complete');
 
     const learned = card!.querySelector('.tutorial-complete-learned');
     expect(learned, 'the recap lists nothing the chapter taught').toBeDefined();

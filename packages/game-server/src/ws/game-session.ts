@@ -905,7 +905,9 @@ export class GameSession {
     // idle exit, lobby restart) resumes at the same step instead of
     // starting over. Non-tutorial saves have no cursor and are ignored, as
     // are saves of finished tutorials (script complete or game over) —
-    // those start a fresh run.
+    // those start a fresh run. The cursor indexes the whole concatenated
+    // script, so a save written when the tutorial stopped after chapter one
+    // resumes on the Mentor's first turn; no migration is needed.
     const save = this.loadSave(humanName.toLowerCase(), mentorName.toLowerCase());
     if (save && save.tutorialCursor !== undefined
       && save.tutorialCursor < TUTORIAL_BEATS.length

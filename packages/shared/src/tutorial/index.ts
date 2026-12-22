@@ -19,5 +19,5 @@ export type { TutorialSeats } from './driver.js';
 export { TutorialScriptError, applyBeat, runBeats } from './driver.js';
 export {
   TUTORIAL_STEPS, TUTORIAL_BEATS, TUTORIAL_STEP_BY_ID, TUTORIAL_COMPLETION,
-  LATER_CHAPTER_STEPS, LATER_CHAPTER_BEATS,
+  CHAPTER_ONE_BEAT_COUNT,
 } from './script.js';

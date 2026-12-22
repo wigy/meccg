@@ -3,9 +3,7 @@
  *
  * The guided tutorial's load-bearing test (specs/2026-07-30-tutorial-plan.md):
  * replays the ENTIRE six-turn scripted game — both seats — against the real
- * engine: chapter one ({@link TUTORIAL_BEATS}, what the tutorial plays today)
- * followed by the written-but-unplayed remainder
- * ({@link LATER_CHAPTER_BEATS}). Every beat must match a viable legal action
+ * engine: the full {@link TUTORIAL_BEATS} script. Every beat must match a viable legal action
  * when its turn comes; any engine change that invalidates the curriculum
  * fails here instead of confusing new players mid-tutorial.
  *
@@ -20,7 +18,7 @@ import {
   createGame, Phase, setEngineConsoleLog,
   TUTORIAL_HERO_DECK, TUTORIAL_MENTOR_DECK,
   TUTORIAL_BEATS, TUTORIAL_STEPS, TUTORIAL_STEP_BY_ID,
-  LATER_CHAPTER_BEATS, LATER_CHAPTER_STEPS,
+  CHAPTER_ONE_BEAT_COUNT,
   runBeats,
 } from '../../index.js';
 import type { GameConfig, CardDefinitionId } from '../../index.js';
@@ -47,7 +45,7 @@ describe('guided tutorial script', () => {
       let state = createGame(config, pool);
       state = runBeats(
         state,
-        [...TUTORIAL_BEATS, ...LATER_CHAPTER_BEATS],
+        TUTORIAL_BEATS,
         { human: PLAYER_1, mentor: PLAYER_2 },
       );
 
@@ -94,10 +92,10 @@ describe('guided tutorial script', () => {
         orderedDecks: true,
       };
       let state = createGame(config, pool);
-      state = runBeats(state, TUTORIAL_BEATS, { human: PLAYER_1, mentor: PLAYER_2 });
+      state = runBeats(state, TUTORIAL_BEATS.slice(0, CHAPTER_ONE_BEAT_COUNT), { human: PLAYER_1, mentor: PLAYER_2 });
 
-      // The player's End Turn handed the game to the Mentor: the tutorial
-      // stops here and shows the completion card instead of playing on.
+      // The player's End Turn handed the game to the Mentor: the script
+      // goes on with the Mentor's turn.
       expect(state.turnNumber).toBe(2);
       expect(state.activePlayer).toBe(PLAYER_2);
 
@@ -126,14 +124,12 @@ describe('guided tutorial script', () => {
   });
 
   test('beats reference known steps, in presentation order, covering every step', () => {
-    const steps = [...TUTORIAL_STEPS, ...LATER_CHAPTER_STEPS];
-    const beats = [...TUTORIAL_BEATS, ...LATER_CHAPTER_BEATS];
-    // Chapter one's beats must stay inside chapter one's steps, or the
-    // tutorial would end mid-instruction.
-    const chapterOne = new Set(TUTORIAL_STEPS.map(step => step.id));
-    for (const beat of TUTORIAL_BEATS) {
-      expect(chapterOne.has(beat.stepId), `chapter-one beat references later step "${beat.stepId}"`).toBe(true);
-    }
+    const steps = TUTORIAL_STEPS;
+    const beats = TUTORIAL_BEATS;
+    // The chapter-one boundary is the player's first End Turn.
+    expect(TUTORIAL_BEATS[CHAPTER_ONE_BEAT_COUNT - 1].stepId).toBe('eot-1-end');
+    expect(TUTORIAL_BEATS[CHAPTER_ONE_BEAT_COUNT].stepId).toBe('mentor-untap-1');
+    expect(new Set(steps.map(step => step.id)).size, 'duplicate step id').toBe(steps.length);
 
     const stepIndex = new Map(steps.map((step, i) => [step.id, i]));
     let cursor = 0;

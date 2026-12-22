@@ -11,13 +11,9 @@
  * beat against the real engine, so an engine change that invalidates the
  * curriculum fails CI instead of confusing new players.
  *
- * **Chapter one is what ships.** {@link TUTORIAL_STEPS} / {@link TUTORIAL_BEATS}
- * hold the player's own first turn — draft through End Turn — and the
- * tutorial ends there with {@link TUTORIAL_COMPLETION}. The rest of the
- * curriculum (the Mentor's turns and rounds 2–3) lives in
- * {@link LATER_CHAPTER_STEPS} / {@link LATER_CHAPTER_BEATS}: written, engine-
- * verified by the integration tests as a continuation of chapter one, but
- * not played by the tutorial until it is split into chapters of its own.
+ * The script plays straight through: the player's own first turn (draft
+ * through End Turn, "chapter one"), the Mentor's turn, then rounds 2 and 3,
+ * ending with the Mentor's third turn and {@link TUTORIAL_COMPLETION}.
  */
 
 import {
@@ -50,7 +46,7 @@ function b(stepId: string, actor: TutorialActor, match: ActionMatcher, cheatRoll
  * from the character draft to End Turn. Order follows the spec's curriculum
  * tables (steps are grouped: several beats share one step).
  */
-export const TUTORIAL_STEPS: readonly TutorialStepInfo[] = [
+const CHAPTER_ONE_STEPS: readonly TutorialStepInfo[] = [
   // ---- Part 1 — Setup ----
   { id: 'draft-first-pick', title: 'The character draft', body: 'Both players secretly pick starting characters, one per round. Your general influence — 20 mind — is the budget. Pick Glorfindel II, a mighty Elf-lord of Rivendell.',
     concepts: [
@@ -189,11 +185,11 @@ export const TUTORIAL_STEPS: readonly TutorialStepInfo[] = [
     ],
     pointers: [{ anchor: 'marshalling-points', label: 'Your marshalling points', side: 'right' }] },
   { id: 'eot-1', title: 'End of turn', body: 'You may discard a card you don’t need — let go of the spare Sword of Gondolin, its twin is already in Glorfindel’s hands: click the sword in your hand and choose Discard. Then press [[Draw]] to refill your hand to 8.' },
-  { id: 'eot-1-end', title: 'Turn over', body: 'All done — now click [[End Turn]]. That is a full turn played, and the end of chapter one.' },
+  { id: 'eot-1-end', title: 'Turn over', body: 'All done — now click [[End Turn]]. That is a full turn played, and the first round done.' },
 ];
 
 /**
- * The chapter-one closing card: shown centered on the board once the last
+ * The closing card: shown centered on the board once the last
  * beat of {@link TUTORIAL_BEATS} has been performed, with the tutorial's
  * only way out beside it. Not a {@link TutorialStepInfo} — no beat leads to
  * it; the script is over when it appears.
@@ -204,8 +200,8 @@ export const TUTORIAL_COMPLETION: {
   readonly learned: readonly string[];
   readonly footer: string;
 } = {
-  title: 'Chapter one complete',
-  body: 'That was a full turn of MECCG, from the character draft to End Turn. Along the way you learned:',
+  title: 'Tutorial complete',
+  body: 'You played three rounds: drafting, movement, combat, wounds and healing, allies, corruption, factions and the chain of effects. Along the way you learned:',
   learned: [
     'Drafting a company against your 20 general influence, and arming it with starting items.',
     'Bringing a character into play at a Haven, and moving another under a leader’s direct influence.',
@@ -213,17 +209,19 @@ export const TUTORIAL_COMPLETION: {
     'Playing a long-event, and how a chain of effects resolves last-declared first.',
     'Entering a ruin: its automatic-attack, assigning a strike, the body check and the corruption check that follow.',
     'Claiming the site’s treasure for your first marshalling points, then refilling your hand to eight.',
+    'The hazard player’s role: playing creatures against the Mentor’s company.',
+    'Healing a wounded character at a Haven.',
+    'Splitting a company in two so each half can go its own way.',
+    'Bringing an ally into play.',
+    'A faction influence attempt, with an on-guard card and a response in the chain.',
+    'A corruption hazard and its corruption check.',
+    'A site hazard that stops a company from doing anything at its destination.',
   ],
-  footer: 'Chapter two — the Mentor’s turn, where the hazards are yours to play — is still to come.',
+  footer: 'Ready for more? Start a real game against the AI, and keep docs/player-guide.md at hand for the rules.',
 };
 
-/**
- * The curriculum beyond chapter one: the Mentor's first turn and rounds 2–3.
- * Kept as a continuation of {@link TUTORIAL_STEPS} — the integration tests
- * replay it right after chapter one so it stays engine-verified — but the
- * tutorial does not play it yet.
- */
-export const LATER_CHAPTER_STEPS: readonly TutorialStepInfo[] = [
+/** The curriculum after chapter one: the Mentor's first turn and rounds 2–3. */
+const LATER_STEPS: readonly TutorialStepInfo[] = [
   { id: 'mentor-untap-1', title: 'Roles swap', body: 'On your opponent’s turn you are the hazard player: now it is your job to make the Mentor’s journey dangerous. Watch the Mentor untap, then click [[End Untap]].' },
   { id: 'mentor-org-1', title: 'The Mentor moves out', body: 'Watch: the Mentor’s dwarves head for Moria. You have no actions in your opponent’s organization phase.' },
   { id: 'mentor-mh-1', title: 'The dwarves march', body: 'The Mentor reveals its site path to you. Both players draw cards based on the destination’s draw numbers — press [[Draw]], then pass.' },
@@ -276,15 +274,15 @@ export const LATER_CHAPTER_STEPS: readonly TutorialStepInfo[] = [
   { id: 'mentor-untap-3', title: 'Corruption comes due', body: 'Watch: Thorin II makes the corruption check from Lure of the Senses — and passes. Had he failed, he would have been discarded.' },
   { id: 'mentor-mh-3', title: 'Hazards that are not creatures', body: 'The dwarves march for Dimrill Dale. Draw, then play River on their destination: their company must do nothing during its site phase. A ranger could tap to cancel it — the Mentor has none.' },
   { id: 'mentor-site-3', title: 'Stopped by the River', body: 'Watch: the dwarves arrive… and can do nothing. Hazards need not kill to hurt.' },
-  { id: 'tutorial-complete', title: 'Tutorial complete', body: 'You have played three full rounds: drafting, movement, combat, wounds and healing, allies, corruption, factions and the chain of effects. Next: a real game against the AI — and the player guide when you need it.' },
+  { id: 'mentor-eot-3', title: 'The last end of turn', body: 'The Mentor ends its third turn. Pass priority when it is yours, and the tutorial is done.' },
 ];
 
 /**
  * Chapter one's prescribed action sequence. Beats sharing a `stepId` are
  * performed while that step's instruction is on screen; order is strict.
- * The last beat is the player's End Turn — the tutorial ends there.
+ * The last beat is the player's first End Turn.
  */
-export const TUTORIAL_BEATS: readonly TutorialBeat[] = [
+const CHAPTER_ONE_BEATS: readonly TutorialBeat[] = [
   // ---- Part 1 — Setup ----
   b('draft-first-pick', 'human', { type: 'draft-pick', cardDef: GLORFINDEL_II }),
   b('draft-first-pick', 'mentor', { type: 'draft-pick', cardDef: THORIN_II }),
@@ -348,12 +346,8 @@ export const TUTORIAL_BEATS: readonly TutorialBeat[] = [
   b('eot-1-end', 'human', { type: 'pass' }),
 ];
 
-/**
- * The beats of {@link LATER_CHAPTER_STEPS}, continuing from the state
- * {@link TUTORIAL_BEATS} leaves behind. Replayed by the tutorial tests
- * immediately after chapter one, never by the tutorial itself.
- */
-export const LATER_CHAPTER_BEATS: readonly TutorialBeat[] = [
+/** The beats of {@link LATER_STEPS}, continuing from the end of chapter one. */
+const LATER_BEATS: readonly TutorialBeat[] = [
   // ---- Part 2 — Round 1: the Mentor's turn ----
   b('mentor-untap-1', 'mentor', { type: 'untap' }),
   b('mentor-untap-1', 'human', { type: 'pass' }),
@@ -515,12 +509,26 @@ export const LATER_CHAPTER_BEATS: readonly TutorialBeat[] = [
   b('mentor-mh-3', 'mentor', { type: 'discard-card', cardDef: DAGGER_OF_WESTERNESSE }),
   b('mentor-site-3', 'mentor', { type: 'select-company' }),
   b('mentor-site-3', 'mentor', { type: 'pass' }),
-  b('tutorial-complete', 'human', { type: 'pass' }),
-  b('tutorial-complete', 'mentor', { type: 'pass' }),
-  b('tutorial-complete', 'human', { type: 'pass' }),
-  b('tutorial-complete', 'mentor', { type: 'pass' }),
+  b('mentor-eot-3', 'human', { type: 'pass' }),
+  b('mentor-eot-3', 'mentor', { type: 'pass' }),
+  b('mentor-eot-3', 'human', { type: 'pass' }),
+  b('mentor-eot-3', 'mentor', { type: 'pass' }),
 ];
 
-/** Map from stepId to its presentation info, across every chapter. */
+/** Presentation text per step of the whole tutorial, in presentation order. */
+export const TUTORIAL_STEPS: readonly TutorialStepInfo[] = [...CHAPTER_ONE_STEPS, ...LATER_STEPS];
+
+/** The whole tutorial's prescribed action sequence; order is strict. */
+export const TUTORIAL_BEATS: readonly TutorialBeat[] = [...CHAPTER_ONE_BEATS, ...LATER_BEATS];
+
+/**
+ * Number of beats in chapter one (the player's first turn). A script cursor
+ * is an index into the concatenated script, so it stays valid across the
+ * merge of the two parts.
+ * @internal
+ */
+export const CHAPTER_ONE_BEAT_COUNT: number = CHAPTER_ONE_BEATS.length;
+
+/** Map from stepId to its presentation info. */
 export const TUTORIAL_STEP_BY_ID: ReadonlyMap<string, TutorialStepInfo> =
-  new Map([...TUTORIAL_STEPS, ...LATER_CHAPTER_STEPS].map(step => [step.id, step]));
+  new Map(TUTORIAL_STEPS.map(step => [step.id, step]));

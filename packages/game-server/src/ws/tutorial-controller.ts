@@ -69,7 +69,7 @@ export class TutorialController {
     return this.cursor < TUTORIAL_BEATS.length ? TUTORIAL_BEATS[this.cursor] : null;
   }
 
-  /** True once chapter one's last beat (the player's End Turn) is done. */
+  /** True once the script's last beat (the Mentor's end of turn 3) is done. */
   isDone(): boolean {
     return this.cursor >= TUTORIAL_BEATS.length;
   }
@@ -128,11 +128,11 @@ export class TutorialController {
   /** Progress snapshot for the human's view (drives the browser panel). */
   progress(): TutorialProgress {
     const done = this.isDone();
-    // Chapter one is over: the panel gives way to the completion card, whose
-    // text belongs to the chapter rather than to any one step.
+    // The tutorial is over: the panel gives way to the completion card, whose
+    // text belongs to the whole tutorial rather than to any one step.
     if (done) {
       return {
-        stepId: 'chapter-one-complete',
+        stepId: 'tutorial-complete',
         title: TUTORIAL_COMPLETION.title,
         body: TUTORIAL_COMPLETION.body,
         learned: TUTORIAL_COMPLETION.learned,

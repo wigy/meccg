@@ -1,8 +1,8 @@
 /**
  * @module tutorial-completion-idle.test
  *
- * The end of a tutorial chapter, driven through the real session: the human
- * seat plays chapter one action by action (the script's gate leaves exactly
+ * The end of the tutorial, driven through the real session: the human
+ * seat plays the whole script action by action (the script's gate leaves exactly
  * one viable choice at a time), the Mentor's beats run on the paced pump,
  * and the last beat must leave the player with a completion snapshot on the
  * view — `done`, plus the recap the card renders.
@@ -48,7 +48,7 @@ const MENTOR_DELAY_MS = 1000;
 /**
  * A stand-in for the `ws` WebSocket that keeps the latest player view: the
  * tutorial gate publishes the one legal action per beat there, so the test
- * plays the chapter straight out of the frames the session sends.
+ * plays the tutorial straight out of the frames the session sends.
  */
 class FakeSocket extends EventEmitter {
   readonly OPEN = 1;
@@ -85,14 +85,15 @@ class FakeSocket extends EventEmitter {
 }
 
 /**
- * Play the tutorial to the end of the chapter and return the human's final
+ * Play the tutorial to the end of the whole tutorial and return the human's final
  * view. Each iteration takes the one action the gate left viable, answers a
  * continue gate, or lets the Mentor's paced pump tick.
  */
-function playChapter(ws: FakeSocket): PlayerView {
-  for (let guard = 0; guard < 500; guard++) {
+function playChapter(ws: FakeSocket, stopAtStepId?: string): PlayerView {
+  for (let guard = 0; guard < 5000; guard++) {
     const view = ws.view;
     if (view?.tutorial?.done === true) return view;
+    if (stopAtStepId && view?.tutorial?.stepId === stopAtStepId) return view;
     if (view?.tutorial?.awaitingContinue === true) {
       ws.post({ type: 'tutorial-continue' });
       continue;
@@ -107,12 +108,12 @@ function playChapter(ws: FakeSocket): PlayerView {
     }
     vi.advanceTimersByTime(MENTOR_DELAY_MS);
   }
-  throw new Error('the tutorial chapter never reported itself complete');
+  throw new Error('the tutorial never reported itself complete');
 }
 
 beforeEach(() => {
   vi.useFakeTimers();
-  // A finished chapter is only started fresh when no resumable save exists,
+  // A finished tutorial is only started fresh when no resumable save exists,
   // and disconnects autosave — wipe between tests.
   fs.rmSync(path.join(TMP_HOME, 'saves'), { recursive: true, force: true });
 });
@@ -121,7 +122,35 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe('finishing a tutorial chapter', () => {
+describe('finishing the tutorial', () => {
+  test('the player\'s first End Turn hands over to the Mentor instead of ending the tutorial', () => {
+    const session = new GameSession({ playerNames: ['Wigy', 'Mentor'], tutorial: true, onIdle: vi.fn() });
+    const ws = new FakeSocket();
+    session.addConnection(ws as never);
+    ws.join('Wigy');
+
+    const view = playChapter(ws, 'mentor-untap-1');
+    expect(view.tutorial?.done).toBe(false);
+    expect(view.tutorial?.stepId).toBe('mentor-untap-1');
+  });
+
+  test('quitting mid-script and rejoining resumes at the same step', () => {
+    const onIdle = vi.fn();
+    const first = new GameSession({ playerNames: ['Wigy', 'Mentor'], tutorial: true, onIdle });
+    const ws = new FakeSocket();
+    first.addConnection(ws as never);
+    ws.join('Wigy');
+    const mid = playChapter(ws, 'site-faction');
+    expect(mid.tutorial?.stepId).toBe('site-faction');
+    ws.close();
+
+    const second = new GameSession({ playerNames: ['Wigy', 'Mentor'], tutorial: true, onIdle: vi.fn() });
+    const ws2 = new FakeSocket();
+    second.addConnection(ws2 as never);
+    ws2.join('Wigy');
+    expect(ws2.view?.tutorial?.stepId).toBe('site-faction');
+  });
+
   test('the last beat leaves the player a completion recap, and quitting ends the session at once', () => {
     const onIdle = vi.fn();
     const session = new GameSession({ playerNames: ['Wigy', 'Mentor'], tutorial: true, onIdle });
@@ -130,7 +159,7 @@ describe('finishing a tutorial chapter', () => {
     ws.join('Wigy');
 
     const view = playChapter(ws);
-    expect(view.tutorial?.title).toBe('Chapter one complete');
+    expect(view.tutorial?.title).toBe('Tutorial complete');
     expect(view.tutorial?.learned?.length, 'the completion card has nothing to recap').toBeGreaterThan(0);
     // Nothing is left to do: every human action is gated off behind the card.
     expect(view.legalActions.filter(a => a.viable === true)).toEqual([]);
@@ -140,7 +169,7 @@ describe('finishing a tutorial chapter', () => {
     expect(onIdle, 'a finished tutorial should not hold the lobby seat').toHaveBeenCalledTimes(1);
   });
 
-  test('quitting mid-chapter still waits out the grace period', () => {
+  test('quitting mid-tutorial still waits out the grace period', () => {
     const onIdle = vi.fn();
     const session = new GameSession({ playerNames: ['Wigy', 'Mentor'], tutorial: true, onIdle });
     const ws = new FakeSocket();
