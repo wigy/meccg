@@ -24,6 +24,8 @@
  * - DELETE /api/mail/inbox/:id — delete a message (moves to deleted folder)
  * - POST /api/mail/bug-report — file a bug report or visual/play improvement suggestion (delivers to AI, copies to both players' sent)
  * - GET /api/changelog — the repository CHANGELOG.md as markdown (any session)
+ * - GET /api/rules?q=TEXT[&limit=N] — search the Council of Elrond rules by rule number or words (any session)
+ * - GET /api/rules/:id — one rule by id, e.g. 1.3.2 (any session)
  * - GET /api/scoreboard?format=sealed — per-player completed-game tallies, best rated first;
  *   constructed games without the parameter, here and below
  * - GET /api/scoreboard/players/:name — every completed game for one player, newest first (takes `format` too)
@@ -78,6 +80,7 @@ import { listMySavedGames } from '../games/my-games.js';
 import { gameLogDir, loadReplayIndex, loadReplayFrame } from '../games/replay.js';
 import { sendMail, isRecipientList, writeSentCopy, listInbox, listSent, listOpenRequests, peekMessage, readMessage, reviewFinalizeDisposition, deleteMessage, updateMessageStatus, countUnread, countUnreadAnnouncements, listUnhandledRequests } from '../mail/store.js';
 import type { AiSealedView, GameFormat, MailSender, MailStatus, MailTopic } from '@meccg/shared';
+import { parseRules, searchRules, type RuleEntry } from '../rules/rules-index.js';
 import { lobbyLog } from '../lobby-log.js';
 import { findPlayer, findPlayerByEmail, createPlayer, isValidPlayerName, listPlayerDecks, listCatalogDecks, findDeckById, savePlayerDeck, deletePlayerDeck, getCurrentDeck, setCurrentDeck, isSealedDeckId, getDisplayName, setDisplayName, touchLastMailView, getCredits, setPasswordHash, readCreditHistory, updateCredits, listPlayers, getPlayerProfile, pendingTopUp, DEFAULT_CREDITS } from '../players/store.js';
 import { currentAiSealedWeek } from '../sealed/ai-deck.js';
@@ -91,6 +94,16 @@ const IMAGE_CACHE_DIR = process.env.IMAGE_CACHE_DIR ?? path.join(os.homedir(), '
 const SAVE_DIR = process.env.SAVE_DIR ?? path.join(os.homedir(), '.meccg', 'saves');
 const WEB_CLIENT_PUBLIC = path.join(__dirname, '../../public');
 const CHANGELOG_PATH = path.join(__dirname, '../../../../CHANGELOG.md');
+const RULES_PATH = path.join(__dirname, '../../../../docs/coe-rules.md');
+
+/** The parsed rules, read once per process on first use. */
+let rulesIndex: RuleEntry[] | undefined;
+
+/** Parsed rulebook, built lazily from `docs/coe-rules.md` and cached in memory. */
+function getRulesIndex(): RuleEntry[] {
+  rulesIndex ??= parseRules(fs.readFileSync(RULES_PATH, 'utf-8'));
+  return rulesIndex;
+}
 
 const LOBBY_VERSION: string = (() => {
   try {
@@ -640,6 +653,20 @@ const API_ROUTES: Partial<Record<string, ExactRoute>> = {
   'GET /api/changelog': { guard: 'session', context: 'changelog', error: 'Failed to load changelog', handle: ({ res }) => {
     sendJson(res, 200, { markdown: fs.readFileSync(CHANGELOG_PATH, 'utf-8') });
   } },
+  'GET /api/rules': { guard: 'session', context: 'rules', error: 'Failed to load rules', handle: ({ res, url }) => {
+    const q = (url.searchParams.get('q') ?? '').trim();
+    if (q.length < 2 || q.length > 100) {
+      sendJson(res, 400, { error: 'Query must be 2-100 characters' });
+      return;
+    }
+    const rawLimit = url.searchParams.get('limit');
+    const limit = rawLimit === null ? 50 : Number(rawLimit);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+      sendJson(res, 400, { error: 'Limit must be 1-100' });
+      return;
+    }
+    sendJson(res, 200, { results: searchRules(getRulesIndex(), q, limit) });
+  } },
   'GET /api/scoreboard': { guard: 'session', context: 'scoreboard', error: 'Failed to load scoreboard', handle: ({ res, url }) => {
     sendJson(res, 200, { rows: loadScoreboard(requestedFormat(url)) });
   } },
@@ -896,6 +923,15 @@ const API_ROUTES: Partial<Record<string, ExactRoute>> = {
  * route whose method matches and whose `re` matches the path wins.
  */
 const API_PATTERN_ROUTES: readonly PatternRoute[] = [
+  { method: 'GET', re: /^\/api\/rules\/([0-9a-zA-Z.]+)$/, guard: 'session', context: 'rules-entry', error: 'Failed to load rule', handle: ({ res, params }) => {
+    const id = params[0].toLowerCase();
+    const entry = getRulesIndex().find(e => e.id.toLowerCase() === id);
+    if (!entry) {
+      sendJson(res, 404, { error: 'Rule not found' });
+      return;
+    }
+    sendJson(res, 200, { entry });
+  } },
   { method: 'GET', re: /^\/api\/scoreboard\/players\/(.*)$/, guard: 'session', context: 'scoreboard-player', error: 'Failed to load player games', handle: ({ res, url, params }) => {
     const name = decodeURIComponent(params[0]);
     if (!name) {
