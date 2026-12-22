@@ -13,10 +13,12 @@ import * as fs from 'fs';
 import * as net from 'net';
 import * as os from 'os';
 import * as path from 'path';
+import { PUZZLE_RESULT_PREFIX } from '@meccg/shared';
 import type { CardDefinitionId, DeckList, GameAction, EvaluatedAction } from '@meccg/shared';
 import { GAME_PORT_BASE, JWT_SECRET, DEV } from '../config.js';
 import { signGameToken } from '../auth/jwt.js';
 import { lobbyLog } from '../lobby-log.js';
+import { reportError } from '../telemetry.js';
 
 const GAME_SERVER_ENTRY = path.join(__dirname, '../../../game-server/src/ws/server.ts');
 
@@ -175,6 +177,12 @@ export interface LaunchOptions {
    */
   scenario?: string;
   /**
+   * Scenario games that are puzzles: called once with the result the game
+   * server reports on its stdout (the lobby's only way to learn it). A result
+   * for another scenario than `scenario` is ignored.
+   */
+  onPuzzleResult?: (result: { outcome: 'solved' | 'failed'; actions: number }) => void;
+  /**
    * Makes the game a sealed one: the cards each player opened, by player name.
    * The game server starts it only with decks built from these cards.
    */
@@ -293,6 +301,26 @@ export function cleanupAiDeckFile(deckFilePath: string | undefined): void {
   }
 }
 
+/**
+ * Parse the JSON after the puzzle-result prefix of a game server's stdout line.
+ * Null when it is malformed, names another scenario, or carries a bad outcome
+ * or action count.
+ */
+export function parsePuzzleResult(json: string, scenarioId: string | undefined): { outcome: 'solved' | 'failed'; actions: number } | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(json);
+  } catch (err) {
+    reportError(err, 'parsePuzzleResult');
+    return null;
+  }
+  if (typeof parsed !== 'object' || parsed === null) return null;
+  const { scenarioId: id, outcome, actions } = parsed as Record<string, unknown>;
+  if (id !== scenarioId || (outcome !== 'solved' && outcome !== 'failed')) return null;
+  if (typeof actions !== 'number' || !Number.isInteger(actions) || actions < 0) return null;
+  return { outcome, actions };
+}
+
 export async function launchGame(player1: string, player2: string, options?: LaunchOptions): Promise<LaunchResult> {
   // Skips ports that are still in use (e.g. orphaned game servers from a
   // previous lobby instance) — see createPortAllocator for why the claim
@@ -341,10 +369,18 @@ export async function launchGame(player1: string, player2: string, options?: Lau
         reject(new Error(`Game server on port ${port} failed to start within 15s`));
       }, 15000);
 
+      let puzzleReported = false;
       forwardChildLines(child.stdout, 'game-stdout', port, (line) => {
         if (line.includes('listening on port')) {
           clearTimeout(timeout);
           resolve();
+        }
+        if (!puzzleReported && options?.onPuzzleResult && line.startsWith(PUZZLE_RESULT_PREFIX)) {
+          const result = parsePuzzleResult(line.slice(PUZZLE_RESULT_PREFIX.length), options.scenario);
+          if (result) {
+            puzzleReported = true;
+            options.onPuzzleResult(result);
+          }
         }
       });
 

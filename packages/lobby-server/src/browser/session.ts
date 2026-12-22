@@ -50,9 +50,9 @@ export function clearGameSession(): void {
 function parseStoredScenario(raw: string | null): typeof appState.scenario {
   if (!raw) return null;
   try {
-    const v = JSON.parse(raw) as { id?: unknown; title?: unknown; goal?: unknown };
+    const v = JSON.parse(raw) as { id?: unknown; title?: unknown; goal?: unknown; puzzle?: unknown };
     return typeof v.id === 'string' && typeof v.title === 'string' && typeof v.goal === 'string'
-      ? { id: v.id, title: v.title, goal: v.goal } : null;
+      ? { id: v.id, title: v.title, goal: v.goal, ...(v.puzzle === true ? { puzzle: true } : {}) } : null;
   } catch {
     // Not valid JSON: treat as no scenario. Browser-only code; nothing to report.
     return null;

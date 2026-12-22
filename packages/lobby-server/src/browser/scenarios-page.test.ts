@@ -102,6 +102,34 @@ describe('scenarios page', () => {
   });
 });
 
+describe('puzzles group', () => {
+  const PUZZLES = [
+    { ...SCENARIOS[1], puzzle: true, maxActions: 14, solved: true, bestActions: 13, attempts: 3 },
+    { ...SCENARIOS[2], puzzle: true, maxActions: 3, solved: false, bestActions: 0, attempts: 1 },
+  ];
+
+  test('lists puzzles in their own group after the plain scenarios, with goal, mark and attempts', async () => {
+    apiGet.mockResolvedValue({ ok: true, data: { scenarios: [{ ...SCENARIOS[0], puzzle: false }, ...PUZZLES] } });
+    await openScenariosPage();
+    expect(list.buttons).toHaveLength(3);
+    const html = list.innerHTML;
+    expect(html.indexOf('Puzzles')).toBeGreaterThan(html.indexOf('Your first move'));
+    expect(html.indexOf('Puzzles')).toBeLessThan(html.indexOf('Survive the strike'));
+    expect(html).toContain('Solved in 13 actions');
+    expect(html).toContain('Attempts: 3');
+    expect(html).toContain('Attempts: 1');
+    expect(html).toContain('at most 14 actions');
+    // Only the solved puzzle carries the mark.
+    expect(html.match(/Solved in/g)).toHaveLength(1);
+  });
+
+  test('has no Puzzles group when there are no puzzles', async () => {
+    apiGet.mockResolvedValue({ ok: true, data: { scenarios: SCENARIOS } });
+    await openScenariosPage();
+    expect(list.innerHTML).not.toContain('Puzzles');
+  });
+});
+
 describe('scenario goal banner', () => {
   test('shows the goal during a scenario game and hides otherwise', () => {
     appState.scenario = { id: 'corruption-check', title: 'The weight of temptation', goal: 'Pass the check' };

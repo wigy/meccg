@@ -13,13 +13,15 @@ import type { CardDefinitionId, CardInstanceId, ClientMessage, EvaluatedAction, 
 import { buildAgentNames, buildCompanyNames, buildInstanceLookup, canonicalActionKey, describeAction, isMetaAction } from '@meccg/shared';
 import {
   appState, cardPool, LOBBY_MODE, buildJoinFromDeck,
-  MAX_RECONNECT_ATTEMPTS, AUTO_PASS_KEY, type ScreenId,
+  MAX_RECONNECT_ATTEMPTS, AUTO_PASS_KEY, VIEWING_SCENARIOS_KEY, type ScreenId,
 } from './app-state.js';
 import { clearGameSession, clearPlayerName, saveGameSession } from './session.js';
 import { connectPseudoAi } from './pseudo-ai.js';
 import { renderState, renderDraft, renderMHInfo, renderSiteInfo, renderFreeCouncilInfo, renderGameOverView, renderActions, renderLog, renderHand, renderOpponentHand, renderPlayerNames, renderPhaseMeter, renderDrafted, renderPassButton, renderDeckPiles, resetDeckPiles, showNotification, prepareSiteSelection, prepareFetchFromPile, prepareEmptyFetchNotice, prepareRevealRemoveFromDiscard, prepareArrangeDeckTop, prepareChooseRevealedCard, prepareRearrangeDefenderDeck, clearSelectionState, setTargetingInstruction, getTargetingInstruction, renderChainPanel, clearGameMessageLog } from './render.js';
 import { renderCompanyViews, resetCompanyViews } from './company-view.js';
 import { clearTutorialPanel, renderTutorialPanel, setExitTutorial } from './tutorial-panel.js';
+import { clearPuzzleBanner, setPuzzleBannerCallbacks, setPuzzleProgress, setPuzzleResult } from './puzzle-banner.js';
+import { openScenariosPage } from './scenarios-page.js';
 import { renderEarlyCouncil } from './early-council.js';
 import { renderWithdrawSupport } from './withdraw-support.js';
 import { rollDice, clearDice, waitForDice } from './dice.js';
@@ -203,6 +205,7 @@ export function disconnect(): void {
   appState.pseudoAiToken = null;
   if (appState.pseudoAiWs) { appState.pseudoAiWs.close(); appState.pseudoAiWs = null; }
   clearGameSession();
+  clearPuzzleBanner();
 
   // Pre-arm the loading cover for the next game: `#game` is about to be
   // hidden, and when it is next shown the cover must already be up.
@@ -247,6 +250,37 @@ export function disconnect(): void {
 // chapter; leaving is an ordinary disconnect. Registered here (rather than
 // imported there) because this module already imports the panel.
 setExitTutorial(disconnect);
+
+/** How long Retry waits for the lobby socket to reopen before giving up. */
+const RETRY_WAIT_MS = 10_000;
+
+/**
+ * Retry a puzzle: leave the finished game (which reconnects the lobby socket)
+ * and start the same scenario again. The lobby stops the old game server of
+ * this player's own scenario when it receives `play-scenario`.
+ */
+function retryPuzzle(scenarioId: string): void {
+  disconnect();
+  const startedAt = Date.now();
+  const timer = setInterval(() => {
+    const ws = appState.lobbyWs;
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      clearInterval(timer);
+      ws.send(JSON.stringify({ type: 'play-scenario', scenarioId }));
+    } else if (Date.now() - startedAt > RETRY_WAIT_MS) {
+      clearInterval(timer);
+    }
+  }, 100);
+}
+
+/** Back to puzzles: leave the game and show the Scenarios page. */
+function backToPuzzles(): void {
+  sessionStorage.setItem(VIEWING_SCENARIOS_KEY, '1');
+  disconnect();
+  void openScenariosPage();
+}
+
+setPuzzleBannerCallbacks(retryPuzzle, backToPuzzles);
 
 /**
  * Clear the visual board and restore its skeleton child elements
@@ -981,6 +1015,14 @@ export function connect(name: string): void {
 
       case 'ai-explanation':
         handleAiExplanation(msg);
+        break;
+
+      case 'puzzle-progress':
+        setPuzzleProgress(msg);
+        break;
+
+      case 'puzzle-result':
+        setPuzzleResult(msg);
         break;
 
       case 'restart':

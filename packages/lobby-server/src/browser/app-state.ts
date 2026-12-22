@@ -134,7 +134,7 @@ function createDefaultAppState() {
    */
   gameCheated: false,
   /** The scenario being played (set on 'game-starting'), shown as a goal banner; null in other games. */
-  scenario: null as { id: string; title: string; goal: string } | null,
+  scenario: null as { id: string; title: string; goal: string; puzzle?: boolean } | null,
   /** Opponent player name (lobby mode, set on 'game-starting'). */
   opponentName: null as string | null,
 

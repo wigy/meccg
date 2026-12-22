@@ -28,6 +28,7 @@ const home = fs.mkdtempSync(path.join(os.tmpdir(), 'meccg-routes-test-'));
 process.env.HOME = home;
 process.env.MASTER_KEY = 'test-master-key';
 process.env.JWT_SECRET = 'test-jwt-secret';
+process.env.PUZZLES_FILE = path.join(home, 'puzzles.json');
 
 let server: http.Server;
 let base = '';
@@ -115,15 +116,46 @@ describe('rules routes', () => {
 });
 
 describe('scenarios route', () => {
-  test('GET /api/scenarios lists the three scenarios without their setup data', async () => {
-    const res = await fetch(`${base}/api/scenarios`, { headers: { cookie: alice } });
+  const list = async (cookie: string): Promise<Record<string, unknown>[]> => {
+    const res = await fetch(`${base}/api/scenarios`, { headers: { cookie } });
     expect(res.status).toBe(200);
-    const { scenarios } = await res.json() as { scenarios: Record<string, unknown>[] };
-    expect(scenarios).toHaveLength(3);
+    return ((await res.json()) as { scenarios: Record<string, unknown>[] }).scenarios;
+  };
+
+  test('GET /api/scenarios lists the scenarios without their setup data', async () => {
+    const scenarios = await list(alice);
+    expect(scenarios).toHaveLength(4);
     for (const s of scenarios) {
-      expect(Object.keys(s).sort()).toEqual(['description', 'difficulty', 'goal', 'id', 'title']);
+      expect(Object.keys(s)).toEqual(expect.arrayContaining(['description', 'difficulty', 'goal', 'id', 'title', 'puzzle']));
+      expect(s).not.toHaveProperty('setup');
     }
     expect(scenarios.map(s => s.id)).toContain('survive-the-strike');
+    expect(scenarios.find(s => s.id === 'first-company-move')).toMatchObject({ puzzle: false });
+    expect(scenarios.find(s => s.id === 'reach-the-pass')).toMatchObject({ puzzle: true, solved: false, bestActions: 0, attempts: 0, maxActions: 7 });
+  });
+
+  test('GET /api/scenarios shows the logged-in player\'s own solved mark and best action count', async () => {
+    const { recordPuzzleResult } = await import('../puzzles/puzzle-store.js');
+    recordPuzzleResult('alice', 'reach-the-pass', 'solved', 6);
+    recordPuzzleResult('alice', 'reach-the-pass', 'failed', 8);
+    const mine = (await list(alice)).find(s => s.id === 'reach-the-pass');
+    expect(mine).toMatchObject({ solved: true, bestActions: 6, attempts: 2 });
+    const adminsView = (await list(admin)).find(s => s.id === 'reach-the-pass');
+    expect(adminsView).toMatchObject({ solved: false, bestActions: 0, attempts: 0 });
+  });
+
+  test('no route accepts a puzzle result', async () => {
+    const { getPuzzleProgress } = await import('../puzzles/puzzle-store.js');
+    const before = JSON.stringify(getPuzzleProgress('alice'));
+    const body = JSON.stringify({ scenarioId: 'reach-the-pass', outcome: 'solved', actions: 1 });
+    for (const [method, url] of [
+      ['POST', '/api/scenarios'], ['PUT', '/api/scenarios'], ['POST', '/api/scenarios/reach-the-pass/result'],
+      ['POST', '/api/puzzles'], ['POST', '/api/puzzles/reach-the-pass/result'], ['PUT', '/api/me/puzzles'],
+    ]) {
+      const res = await fetch(`${base}${url}`, { method, headers: { cookie: alice, 'content-type': 'application/json' }, body });
+      expect(res.status, `${method} ${url}`).toBeGreaterThanOrEqual(400);
+    }
+    expect(JSON.stringify(getPuzzleProgress('alice'))).toBe(before);
   });
 
   test('GET /api/scenarios requires a session', async () => {
