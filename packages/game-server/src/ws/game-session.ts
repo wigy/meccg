@@ -29,7 +29,7 @@ import type {
 } from '@meccg/shared';
 import { loadCardPool, createRng, buildMovementMap, createGame, reduce, startCapture, flushCapture, Phase, computeTournamentBreakdown, computeLegalActions, withMetaActions, stampActionIds, canonicalActionKey, extractActionCardDefs, redactActionForAudience, validateDeck, sameDeckContents, Alignment, CHARACTER_CARD_TYPES } from '@meccg/shared';
 import type { MovementMap, PlayerConfig, GameConfig, DeckList, DeckListEntry, GameLength } from '@meccg/shared';
-import { TUTORIAL_HERO_DECK, TUTORIAL_MENTOR_DECK, TUTORIAL_BEATS, buildScenarioState } from '@meccg/shared';
+import { TUTORIAL_HERO_DECK, TUTORIAL_MENTOR_DECK, TUTORIAL_BEATS, buildScenarioState, PUZZLE_RESULT_PREFIX } from '@meccg/shared';
 import type { ScenarioDefinition } from '@meccg/shared';
 import { projectPlayerView, projectSpectatorView } from './projection.js';
 import { TutorialController } from './tutorial-controller.js';
@@ -1043,7 +1043,7 @@ export class GameSession {
       [humanName.toLowerCase()]: humanId as string,
       [opponentName]: opponentId as string,
     };
-    this.scenario = new ScenarioController(humanId, opponentId);
+    this.scenario = new ScenarioController(humanId, opponentId, def.puzzle);
 
     this.players.set(humanId as string, { ws: p.ws, playerId: humanId, name: humanName });
     this.pending.clear();
@@ -1054,8 +1054,45 @@ export class GameSession {
     this.openGameLog(this.state);
     this.logState('new-game');
     this.broadcastStateWithLogs();
+    this.sendPuzzleProgress();
     // A position that starts with the opponent to act must not wait for the human.
     this.runScenarioOpponent();
+  }
+
+  /** Tell the human how many puzzle actions are used (puzzle games only). */
+  private sendPuzzleProgress(): void {
+    const puzzle = this.scenario?.puzzle;
+    if (!puzzle || !this.scenario || this.scenario.puzzleOver) return;
+    const human = this.players.get(this.scenario.humanId as string);
+    if (!human) return;
+    this.send(human.ws, {
+      type: 'puzzle-progress',
+      scenarioId: this.scenarioDef!.id,
+      actions: this.scenario.humanActions,
+      ...(puzzle.maxPlayerActions !== undefined ? { maxActions: puzzle.maxPlayerActions } : {}),
+    });
+  }
+
+  /**
+   * Check the puzzle goal. On the first solved/failed result the human is
+   * sent a `puzzle-result` and the lobby is told on stdout (the launcher
+   * watches the game server's output; see `PUZZLE_RESULT_PREFIX`). Further
+   * human actions are refused by {@link handleAction}.
+   */
+  private checkPuzzle(): void {
+    if (!this.scenario || !this.state || !this.scenarioDef) return;
+    const end = this.scenario.checkPuzzle(this.state);
+    if (!end) return;
+    const human = this.players.get(this.scenario.humanId as string);
+    const scenarioId = this.scenarioDef.id;
+    if (human) {
+      this.send(human.ws, {
+        type: 'puzzle-result', scenarioId, outcome: end.outcome, actions: end.actions,
+        ...(end.reason !== undefined ? { reason: end.reason } : {}),
+      });
+    }
+    this.serverLog.log('puzzle-result', { scenarioId, outcome: end.outcome, actions: end.actions });
+    process.stdout.write(`${PUZZLE_RESULT_PREFIX}${JSON.stringify({ scenarioId, outcome: end.outcome, actions: end.actions })}\n`);
   }
 
   /** Display name of the passive opponent: the name the lobby gave the seat, as written. */
@@ -1334,6 +1371,11 @@ export class GameSession {
       return;
     }
 
+    if (this.scenario?.puzzleOver) {
+      this.send(ws, { type: 'error', message: 'The puzzle is over; retry it from the Scenarios page' });
+      return;
+    }
+
     // Membership check against the legal-action set we last sent this
     // player. Derive the lookup key from the echoed actionId when the
     // client provides one, else re-canonicalize the submitted action.
@@ -1371,6 +1413,7 @@ export class GameSession {
     if (this.tutorial) this.tutorial.noteApplied(this.state, actionWithPlayer, playerId);
     this.stateHistory.push(this.state);
     this.state = result.state;
+    this.scenario?.noteHumanAction(actionWithPlayer);
     this.serverLog.log('action', { action: actionWithPlayer });
     this.logState(actionWithPlayer.type, actionWithPlayer as unknown as Record<string, unknown>);
 
@@ -1432,7 +1475,12 @@ export class GameSession {
     }
 
     this.runTutorialMentor();
+    // The goal may be reached by the action itself or by the opponent's
+    // forced steps that follow it; the check ends the puzzle only once.
+    this.checkPuzzle();
     this.runScenarioOpponent();
+    this.checkPuzzle();
+    this.sendPuzzleProgress();
   }
 
   /**

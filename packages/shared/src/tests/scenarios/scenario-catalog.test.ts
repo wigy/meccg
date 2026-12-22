@@ -13,8 +13,8 @@ import {
 import type { ScenarioDefinition } from '../../index.js';
 
 describe('scenario catalog', () => {
-  test('lists the three starter scenarios with unique kebab-case ids', () => {
-    expect(SCENARIOS.map(s => s.id)).toEqual(['first-company-move', 'survive-the-strike', 'corruption-check']);
+  test('lists the starter scenarios with unique kebab-case ids', () => {
+    expect(SCENARIOS.map(s => s.id)).toEqual(['first-company-move', 'survive-the-strike', 'corruption-check', 'reach-the-pass']);
     expect(new Set(SCENARIOS.map(s => s.id)).size).toBe(SCENARIOS.length);
     for (const s of SCENARIOS) expect(s.id).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
   });

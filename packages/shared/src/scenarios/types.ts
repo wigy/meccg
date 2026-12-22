@@ -9,6 +9,41 @@
 
 import type { CardDefinitionId } from '../types/common.js';
 
+/**
+ * What a puzzle asks of the player. Data, not code, so it can be validated and
+ * shown. Evaluated by `evaluatePuzzle` on the human seat of the game state.
+ */
+export type PuzzleGoal =
+  /** The human's marshalling points reach `value`. */
+  | { readonly type: 'marshalling-points-at-least'; readonly value: number }
+  /** A card with this definition is in play for the human (in a company's site, or at the named site). */
+  | { readonly type: 'card-in-play'; readonly cardDefinitionId: CardDefinitionId; readonly at?: CardDefinitionId }
+  /** A company of the human is at this site. */
+  | { readonly type: 'company-at-site'; readonly site: CardDefinitionId }
+  /** The character is still in play after the site's automatic attacks were faced. */
+  | { readonly type: 'character-survives-combat'; readonly character: CardDefinitionId }
+  /** The corruption check due after the untap phase is over and the character still carries the item. */
+  | { readonly type: 'character-keeps-item'; readonly character: CardDefinitionId; readonly item: CardDefinitionId };
+
+/** A condition that fails the puzzle at once. */
+export type PuzzleFailure =
+  /** The character (any of the human's characters when omitted) is no longer in play. */
+  | { readonly type: 'character-eliminated'; readonly character?: CardDefinitionId }
+  /** No character of the human carries the item any more. */
+  | { readonly type: 'item-lost'; readonly item: CardDefinitionId };
+
+/** The goal and limits that turn a scenario into a puzzle. */
+export interface PuzzleSpec {
+  readonly goal: PuzzleGoal;
+  /** The puzzle fails when the human has applied more actions than this. */
+  readonly maxPlayerActions?: number;
+  /** Conditions that fail the puzzle. */
+  readonly failWhen?: readonly PuzzleFailure[];
+}
+
+/** How a puzzle stands. */
+export type PuzzleOutcome = 'solved' | 'failed' | 'running';
+
 /** Phases a scenario may start in. */
 export type ScenarioPhase = 'untap' | 'organization' | 'long-event';
 
@@ -65,6 +100,8 @@ export interface ScenarioDefinition {
   readonly seed: number;
   /** The starting position. */
   readonly setup: ScenarioSetup;
+  /** Present when the scenario is a puzzle: a goal the server checks. */
+  readonly puzzle?: PuzzleSpec;
 }
 
 /** The scenario fields the lobby lists (no setup data). */

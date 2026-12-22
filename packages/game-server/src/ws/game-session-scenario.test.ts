@@ -32,9 +32,11 @@ class FakeSocket extends EventEmitter {
   readyState = 1;
   view: PlayerView | null = null;
   errors: string[] = [];
+  messages: Array<{ type: string; [key: string]: unknown }> = [];
 
   send(data: string): void {
     const msg = JSON.parse(data) as { type: string; view?: PlayerView; message?: string };
+    this.messages.push(msg);
     if (msg.type === 'state' && msg.view) this.view = msg.view;
     if (msg.type === 'error' && msg.message) this.errors.push(msg.message);
   }
@@ -100,5 +102,57 @@ describe('scenario game session', () => {
 
     const saves = fs.existsSync(path.join(TMP_HOME, 'saves')) ? fs.readdirSync(path.join(TMP_HOME, 'saves')) : [];
     expect(saves).toEqual([]);
+  });
+
+  describe('puzzle', () => {
+    const puzzle = getScenario('reach-the-pass')!;
+    const start = (): { session: GameSession; ws: FakeSocket; post: (type: string) => void } => {
+      const session = new GameSession({ playerNames: ['Wigy', 'Opponent'], scenario: puzzle, onIdle: vi.fn() });
+      const ws = new FakeSocket();
+      session.addConnection(ws as never);
+      ws.join('Wigy');
+      const post = (type: string): void => {
+        const a = ws.view!.legalActions.find(x => x.viable && x.action.type === type);
+        if (!a) throw new Error(`no ${type}; have ${ws.view!.legalActions.filter(x => x.viable).map(x => x.action.type).join()}`);
+        ws.post({ type: 'action', action: a.action });
+      };
+      return { session, ws, post };
+    };
+    const results = (ws: FakeSocket): Array<{ type: string; [key: string]: unknown }> => ws.messages.filter(m => m.type === 'puzzle-result');
+
+    test('reports the action count while it runs and one solved result when the goal is met', () => {
+      const { ws, post } = start();
+      expect(ws.messages.find(m => m.type === 'puzzle-progress')).toMatchObject({ scenarioId: 'reach-the-pass', actions: 0, maxActions: puzzle.puzzle!.maxPlayerActions });
+      const plan = ws.view!.legalActions.find(x => x.viable && x.action.type === 'plan-movement' && (x.action as { destinationSite: string }).destinationSite === 'p1-24')!;
+      ws.post({ type: 'action', action: plan.action });
+      post('pass'); post('pass'); post('select-company'); post('declare-path'); post('draw-cards');
+      expect(results(ws)).toHaveLength(0);
+      post('pass');
+      expect(ws.errors).toEqual([]);
+      expect(results(ws)).toEqual([{ type: 'puzzle-result', scenarioId: 'reach-the-pass', outcome: 'solved', actions: 7 }]);
+    });
+
+    test('refuses every later human action once the puzzle is over', () => {
+      const { ws, post } = start();
+      const plan = ws.view!.legalActions.find(x => x.viable && x.action.type === 'plan-movement' && (x.action as { destinationSite: string }).destinationSite === 'p1-24')!;
+      ws.post({ type: 'action', action: plan.action });
+      post('pass'); post('pass'); post('select-company'); post('declare-path'); post('draw-cards'); post('pass');
+      expect(results(ws)).toHaveLength(1);
+      const before = ws.errors.length;
+      const legal = ws.view!.legalActions.find(x => x.viable)!;
+      ws.post({ type: 'action', action: legal.action });
+      expect(ws.errors.length).toBe(before + 1);
+      expect(ws.errors.at(-1)).toMatch(/puzzle is over/);
+      expect(results(ws)).toHaveLength(1);
+    });
+
+    test('fails the puzzle when the budget is exceeded', () => {
+      const { ws, post } = start();
+      const budget = puzzle.puzzle!.maxPlayerActions!;
+      for (let i = 0; i <= budget && results(ws).length === 0; i++) {
+        post(i % 2 === 0 ? 'plan-movement' : 'cancel-movement');
+      }
+      expect(results(ws)).toMatchObject([{ outcome: 'failed', actions: budget + 1, reason: `more than ${budget} actions used` }]);
+    });
   });
 });

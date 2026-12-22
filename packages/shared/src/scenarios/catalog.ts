@@ -7,7 +7,7 @@
  */
 
 import {
-  ARAGORN, LEGOLAS, GIMLI, RIVENDELL, LORIEN, MORIA, OLD_FOREST, BARROW_DOWNS,
+  ARAGORN, LEGOLAS, RIVENDELL, LORIEN, MORIA, OLD_FOREST, BARROW_DOWNS,
   DAGGER_OF_WESTERNESSE, THE_MITHRIL_COAT, LURE_OF_THE_SENSES, SCROLL_OF_ISILDUR,
 } from '../card-ids.js';
 import { SHIELD_OF_IRON_BOUND_ASH } from '../tutorial/ids.js';
@@ -16,6 +16,9 @@ import type { ScenarioDefinition } from './types.js';
 
 /** Rhosgobel, a free-hold near Lórien where minor items may be played. */
 const RHOSGOBEL = 'tw-420' as CardDefinitionId;
+
+/** Goblin-gate, the shadow-hold at the foot of the High Pass. */
+const GOBLIN_GATE = 'tw-398' as CardDefinitionId;
 
 /** Twenty-odd copies of a harmless card, so the play deck never runs dry. */
 function filler(card: CardDefinitionId, count: number): CardDefinitionId[] {
@@ -46,11 +49,19 @@ export const SCENARIOS: readonly ScenarioDefinition[] = [
     goal: 'Travel to the Barrow-downs and win the combat without losing a character.',
     difficulty: 'medium',
     seed: 202,
+    puzzle: {
+      goal: { type: 'character-survives-combat', character: ARAGORN },
+      maxPlayerActions: 14,
+      failWhen: [
+        { type: 'character-eliminated', character: ARAGORN },
+        { type: 'character-eliminated', character: LEGOLAS },
+      ],
+    },
     setup: {
       phase: 'organization',
       companies: [{
         site: RIVENDELL,
-        characters: [{ card: ARAGORN, items: [DAGGER_OF_WESTERNESSE] }, { card: LEGOLAS }, { card: GIMLI }],
+        characters: [{ card: ARAGORN, items: [DAGGER_OF_WESTERNESSE] }, { card: LEGOLAS }],
       }],
       hand: [THE_MITHRIL_COAT],
       sites: [RIVENDELL, BARROW_DOWNS, OLD_FOREST, MORIA],
@@ -63,7 +74,12 @@ export const SCENARIOS: readonly ScenarioDefinition[] = [
     description: 'Aragorn carries the Scroll of Isildur while the Lure of the Senses weighs on his heart. His corruption check is due at the end of his untap phase; Legolas stands by and can lend support.',
     goal: 'Pass the corruption check and keep the item.',
     difficulty: 'hard',
-    seed: 303,
+    seed: 6,
+    puzzle: {
+      goal: { type: 'character-keeps-item', character: ARAGORN, item: SCROLL_OF_ISILDUR },
+      maxPlayerActions: 3,
+      failWhen: [{ type: 'character-eliminated', character: ARAGORN }, { type: 'item-lost', item: SCROLL_OF_ISILDUR }],
+    },
     setup: {
       phase: 'untap',
       companies: [{
@@ -72,6 +88,28 @@ export const SCENARIOS: readonly ScenarioDefinition[] = [
       }],
       hand: [],
       sites: [LORIEN, RIVENDELL, MORIA],
+      playDeck: filler(DAGGER_OF_WESTERNESSE, 20),
+    },
+  },
+  {
+    id: 'reach-the-pass',
+    title: 'Reach the pass',
+    description: 'A company stands in Rivendell with the way east open before it. Goblin-gate guards the foot of the High Pass.',
+    goal: 'Bring the company to Goblin-gate in as few actions as you can.',
+    difficulty: 'easy',
+    seed: 404,
+    puzzle: {
+      goal: { type: 'company-at-site', site: GOBLIN_GATE },
+      maxPlayerActions: 7,
+    },
+    setup: {
+      phase: 'organization',
+      companies: [{
+        site: RIVENDELL,
+        characters: [{ card: ARAGORN }, { card: LEGOLAS }],
+      }],
+      hand: [],
+      sites: [RIVENDELL, GOBLIN_GATE, OLD_FOREST, MORIA],
       playDeck: filler(DAGGER_OF_WESTERNESSE, 20),
     },
   },
