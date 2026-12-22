@@ -76,6 +76,40 @@ afterAll(() => {
   fs.rmSync(home, { recursive: true, force: true });
 });
 
+describe('rules routes', () => {
+  const get = (p: string, cookie?: string) => fetch(base + p, { headers: cookie ? { cookie } : {} });
+
+  test('GET /api/rules searches by rule number and words', async () => {
+    const byId = await get('/api/rules?q=10.3', alice);
+    expect(byId.status).toBe(200);
+    const { results } = await byId.json() as { results: { id: string }[] };
+    expect(results[0].id).toBe('10.3');
+
+    const words = await get('/api/rules?q=hazard%20limit', alice);
+    const found = await words.json() as { results: { text: string }[] };
+    expect(found.results.length).toBeGreaterThan(0);
+    expect(found.results.length).toBeLessThanOrEqual(50);
+
+    const limited = await (await get('/api/rules?q=the&limit=3', alice)).json() as { results: unknown[] };
+    expect(limited.results).toHaveLength(3);
+  });
+
+  test('GET /api/rules rejects bad queries and anonymous callers', async () => {
+    expect((await get('/api/rules?q=a', alice)).status).toBe(400);
+    expect((await get('/api/rules', alice)).status).toBe(400);
+    expect((await get('/api/rules?q=hazard&limit=0', alice)).status).toBe(400);
+    expect((await get('/api/rules?q=hazard')).status).toBe(401);
+  });
+
+  test('GET /api/rules/:id returns one rule or 404', async () => {
+    const ok = await get('/api/rules/1.3.2', alice);
+    expect(ok.status).toBe(200);
+    expect(((await ok.json()) as { entry: { id: string } }).entry.id).toBe('1.3.2');
+    expect((await get('/api/rules/99.99', alice)).status).toBe(404);
+    expect((await get('/api/rules/1.3.2')).status).toBe(401);
+  });
+});
+
 describe('lobby pattern routes', () => {
   test('dispatch, guards and fall-through match the request matrix', async () => {
     // [method, path, caller, expected status, expected body (substring)]

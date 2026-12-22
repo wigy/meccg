@@ -16,7 +16,7 @@ import { escapeHtml } from './html-utils.js';
  * Render one line's inline markdown (after HTML-escaping): `**bold**`
  * becomes `<strong>` and backtick spans become `<code>`.
  */
-function renderInline(text: string): string {
+export function renderInline(text: string): string {
   return escapeHtml(text)
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
     .replace(/`([^`]+)`/g, '<code>$1</code>');

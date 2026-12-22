@@ -11,7 +11,7 @@ import {
   appState, type ScreenId,
   BACKGROUNDS, BG_KEY,
   EDITING_DECK_KEY, SEALED_EDITOR_ID, VIEWING_INBOX_KEY, VIEWING_DECKS_KEY, VIEWING_CREDITS_KEY,
-  VIEWING_SCOREBOARD_KEY, VIEWING_SEALED_KEY, VIEWING_MY_GAMES_KEY, VIEWING_CHANGELOG_KEY, VIEWING_ADMIN_KEY,
+  VIEWING_SCOREBOARD_KEY, VIEWING_SEALED_KEY, VIEWING_MY_GAMES_KEY, VIEWING_CHANGELOG_KEY, VIEWING_RULES_KEY, VIEWING_ADMIN_KEY,
   MAIL_TAB_KEY, MAIL_MSG_KEY,
 } from './app-state.js';
 import { restoreGameSession, saveGameSession } from './session.js';
@@ -21,6 +21,7 @@ import { openScoreboardPage } from './scoreboard-page.js';
 import { openSealedPage } from './sealed-page.js';
 import { openMyGamesPage } from './my-games-page.js';
 import { openChangelogPage } from './changelog-page.js';
+import { openRulesPage } from './rules-page.js';
 import { openAdminPage, updateAdminNavVisibility } from './admin-page.js';
 import { renderLog } from './render-log.js';
 import { showAlert } from './dialog.js';
@@ -29,7 +30,7 @@ import { trackPage, trackScreen } from './stats.js';
 import { loadGameBundle, loadDeckEditorBundle } from './lazy-load.js';
 
 /** All screen IDs in the lobby UI. */
-const ALL_SCREENS: ScreenId[] = ['auth-screen', 'lobby-screen', 'decks-screen', 'deck-editor-screen', 'sealed-screen', 'inbox-screen', 'credits-screen', 'scoreboard-screen', 'my-games-screen', 'changelog-screen', 'admin-screen', 'connect-form'];
+const ALL_SCREENS: ScreenId[] = ['auth-screen', 'lobby-screen', 'decks-screen', 'deck-editor-screen', 'sealed-screen', 'inbox-screen', 'credits-screen', 'scoreboard-screen', 'my-games-screen', 'changelog-screen', 'rules-screen', 'admin-screen', 'connect-form'];
 
 /**
  * Pick a random hero background image for the auth screen and apply it.
@@ -78,7 +79,7 @@ export function pendingResetToken(): string | null {
 }
 
 /** Screens that should show the persistent nav bar. */
-const NAV_SCREENS: ScreenId[] = ['lobby-screen', 'decks-screen', 'deck-editor-screen', 'sealed-screen', 'inbox-screen', 'credits-screen', 'scoreboard-screen', 'my-games-screen', 'changelog-screen', 'admin-screen'];
+const NAV_SCREENS: ScreenId[] = ['lobby-screen', 'decks-screen', 'deck-editor-screen', 'sealed-screen', 'inbox-screen', 'credits-screen', 'scoreboard-screen', 'my-games-screen', 'changelog-screen', 'rules-screen', 'admin-screen'];
 
 /** Show one screen, hiding all others. */
 export function showScreen(id: ScreenId): void {
@@ -106,6 +107,8 @@ export function showScreen(id: ScreenId): void {
     id === 'my-games-screen');
   document.getElementById('nav-changelog')?.classList.toggle('lobby-nav-item--active',
     id === 'changelog-screen');
+  document.getElementById('nav-rules')?.classList.toggle('lobby-nav-item--active',
+    id === 'rules-screen');
   document.getElementById('nav-admin')?.classList.toggle('lobby-nav-item--active',
     id === 'admin-screen');
   // Update player name and credits on all screens
@@ -602,6 +605,13 @@ export async function initLobby(): Promise<void> {
       if (sessionStorage.getItem(VIEWING_CHANGELOG_KEY)) {
         connectLobbyWs();
         void openChangelogPage();
+        return;
+      }
+
+      // Restore the rules page if we were viewing it before reload
+      if (sessionStorage.getItem(VIEWING_RULES_KEY)) {
+        connectLobbyWs();
+        void openRulesPage();
         return;
       }
 

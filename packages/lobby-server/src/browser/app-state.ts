@@ -47,7 +47,7 @@ export interface FullDeck extends DeckSummary {
 // ---- Screen type ----
 
 /** All screen IDs used in the lobby UI. */
-export type ScreenId = 'auth-screen' | 'lobby-screen' | 'decks-screen' | 'deck-editor-screen' | 'sealed-screen' | 'inbox-screen' | 'credits-screen' | 'scoreboard-screen' | 'my-games-screen' | 'changelog-screen' | 'admin-screen' | 'connect-form';
+export type ScreenId = 'auth-screen' | 'lobby-screen' | 'decks-screen' | 'deck-editor-screen' | 'sealed-screen' | 'inbox-screen' | 'credits-screen' | 'scoreboard-screen' | 'my-games-screen' | 'changelog-screen' | 'rules-screen' | 'admin-screen' | 'connect-form';
 
 // ---- Global mutable state ----
 
@@ -354,6 +354,7 @@ export const SEALED_EDITOR_ID = ':sealed';
 export const VIEWING_SEALED_KEY = 'meccg-viewing-sealed';
 export const VIEWING_MY_GAMES_KEY = 'meccg-viewing-my-games';
 export const VIEWING_CHANGELOG_KEY = 'meccg-viewing-changelog';
+export const VIEWING_RULES_KEY = 'meccg-viewing-rules';
 export const VIEWING_ADMIN_KEY = 'meccg-viewing-admin';
 export const MAIL_TAB_KEY = 'meccg-mail-tab';
 export const ADMIN_TAB_KEY = 'meccg-admin-tab';
@@ -376,6 +377,7 @@ export const LOBBY_VIEW_KEYS = [
   VIEWING_SEALED_KEY,
   VIEWING_MY_GAMES_KEY,
   VIEWING_CHANGELOG_KEY,
+  VIEWING_RULES_KEY,
   VIEWING_ADMIN_KEY,
 ] as const;
 

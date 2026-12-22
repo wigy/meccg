@@ -9041,3 +9041,14 @@ body.action-pending #actions {
   color: #f5d98a;
   font-size: 0.7rem;
 }
+
+.rules-page { max-width: 900px; margin: 0 auto; padding: 1.5rem; }
+.rules-page-title { margin: 0 0 0.5rem; }
+.rules-page-note { opacity: 0.7; margin: 0 0 1rem; }
+.rules-page-search { width: 100%; box-sizing: border-box; padding: 0.5rem 0.75rem; margin-bottom: 1rem; font-size: 1rem; }
+.rules-card { border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 6px; padding: 0.6rem 0.9rem; margin-bottom: 0.6rem; }
+.rules-card-head { margin-bottom: 0.3rem; }
+.rules-card-tag { font-size: 0.75rem; opacity: 0.8; padding: 0 0.35rem; border: 1px solid currentColor; border-radius: 3px; }
+.rules-card-section { font-size: 0.8rem; opacity: 0.6; margin-left: 0.5rem; }
+.rules-card-text p { margin: 0.25rem 0; }
+.rules-card-text ul { margin: 0.25rem 0; padding-left: 1.4rem; }
