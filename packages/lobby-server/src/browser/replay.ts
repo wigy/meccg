@@ -15,9 +15,10 @@
  * legal-action list so no action buttons are offered in the first place.
  */
 
-import type { PlayerView, ReplayFrameMeta, ReplayIndex } from '@meccg/shared';
-import { describeAction } from '@meccg/shared';
-import { apiGet } from './api.js';
+import type { PlayerView, ReplayAskRequest, ReplayAskResponse, ReplayFrameMeta, ReplayIndex } from '@meccg/shared';
+import { describeAction, REPLAY_ASK_AGENTS } from '@meccg/shared';
+import { apiGet, apiSend } from './api.js';
+import { closeAskAiPanel, showReplayAskPending, showReplayAskResult } from './ask-ai.js';
 import { appState, cardPool } from './app-state.js';
 import { rejoinGame, renderStateMessage, setLoadingCover, setReplayExit } from './game-connection.js';
 import { renderLog, showNotification, clearGameMessageLog } from './render.js';
@@ -64,6 +65,10 @@ interface ReplaySession {
    * Exiting returns to that game instead of the scoreboard.
    */
   readonly returnToOpponent: string | null;
+  /** True while an Ask AI request is in flight. */
+  asking: boolean;
+  /** Bumped when the frame changes or the replay exits, so a late answer is dropped. */
+  askToken: number;
 }
 
 let session: ReplaySession | null = null;
@@ -132,6 +137,8 @@ function buildBar(index: ReplayIndex): HTMLElement {
     + (index.finished ? `<option value="${GOD_VALUE}">Both hands</option>` : '');
   const speeds = SPEEDS
     .map(s => `<option value="${s.ms}">${s.label}</option>`).join('');
+  const askAgents = REPLAY_ASK_AGENTS
+    .map(a => `<option value="${escapeHtml(a)}">${escapeHtml(a)}</option>`).join('');
   bar.innerHTML = `
     <div class="replay-transport">
       <button type="button" class="replay-btn" data-act="first" title="First frame">&#x23EE;</button>
@@ -153,6 +160,11 @@ function buildBar(index: ReplayIndex): HTMLElement {
     <label class="replay-select">Speed
       <select class="replay-speed">${speeds}</select>
     </label>
+    <label class="replay-select">Ask AI
+      <select class="replay-ask-agent">${askAgents}</select>
+    </label>
+    <button type="button" class="replay-ask" title="Ask the AI what it would do here (?)">Ask AI</button>
+    <span class="replay-ask-spinner" hidden>&#x23F3;</span>
     <button type="button" class="replay-exit">Exit replay</button>
   `;
 
@@ -184,6 +196,11 @@ function buildBar(index: ReplayIndex): HTMLElement {
   bar.querySelector<HTMLSelectElement>('.replay-speed')?.addEventListener('change', (event) => {
     if (!session) return;
     session.speedMs = parseInt((event.target as HTMLSelectElement).value, 10);
+  });
+
+  bar.querySelector('.replay-ask')?.addEventListener('click', () => {
+    const agent = bar.querySelector<HTMLSelectElement>('.replay-ask-agent')?.value;
+    void askAi(agent);
   });
 
   bar.querySelector('.replay-exit')?.addEventListener('click', () => { exitReplay(); });
@@ -223,6 +240,47 @@ function updateBar(): void {
   for (const [act, disabled] of Object.entries(disabledActions(session.cursor, total))) {
     bar.querySelector<HTMLButtonElement>(`[data-act="${act}"]`)?.toggleAttribute('disabled', disabled);
   }
+  updateAskControls();
+}
+
+// ---- Ask AI ----
+
+/** Whether a question may be asked now: finished game, a seat's own view, paused, none in flight. */
+function canAsk(): boolean {
+  return !!session && session.index.finished && !session.god && !session.timer && !session.asking;
+}
+
+/** Enable or disable the Ask AI controls and show the spinner while a request is out. */
+function updateAskControls(): void {
+  if (!session) return;
+  const bar = document.getElementById('replay-bar');
+  if (!bar) return;
+  bar.querySelector<HTMLButtonElement>('.replay-ask')?.toggleAttribute('disabled', !canAsk());
+  const spinner = bar.querySelector<HTMLElement>('.replay-ask-spinner');
+  if (spinner) spinner.hidden = !session.asking;
+}
+
+/** Ask an agent about the frame on screen, from the viewing seat's own view. */
+async function askAi(agent: string = REPLAY_ASK_AGENTS[0]): Promise<void> {
+  if (!session || !canAsk() || session.cursor < 0) return;
+  const { index, seat, cursor } = session;
+  const token = ++session.askToken;
+  session.asking = true;
+  updateAskControls();
+  showReplayAskPending(agent);
+  const body: ReplayAskRequest = { seat, agent };
+  const r = await apiSend<ReplayAskResponse>(
+    `/api/replay/${encodeURIComponent(index.gameId)}/frames/${cursor}/ask-ai`, 'POST', body);
+  // The frame changed or the replay closed while the agent was thinking.
+  if (!session || session.askToken !== token) return;
+  session.asking = false;
+  updateAskControls();
+  const seatName = index.seats.find(s => s.id === seat)?.name;
+  if (r.ok) {
+    showReplayAskResult(r.data, seatName);
+  } else {
+    showReplayAskResult({ status: r.error?.includes('ran out of time') ? 'timeout' : 'error', agent, message: r.error ?? 'No answer arrived.' });
+  }
 }
 
 // ---- Transport ----
@@ -237,6 +295,10 @@ async function seek(index: number, opts?: { force?: boolean }): Promise<void> {
   const seat = session.seat;
   const god = session.god;
   const token = ++session.renderToken;
+  // An answer is about one frame; invalidate any request in flight too.
+  session.askToken++;
+  session.asking = false;
+  closeAskAiPanel();
   // Any move other than the next frame breaks the log's narrative — it is an
   // append-only trail of what just happened, so a jump starts a fresh one.
   const sequential = index === session.cursor + 1;
@@ -327,6 +389,7 @@ function onKeyDown(event: KeyboardEvent): void {
   else if (event.key === 'ArrowRight') step('next');
   else if (event.key === ' ') { event.preventDefault(); togglePlay(); }
   else if (event.key === 'Escape') { exitReplay(); }
+  else if (event.key === '?') { void askAi(); }
   else return;
   event.stopPropagation();
 }
@@ -376,6 +439,8 @@ export async function startReplay(
     speedMs: SPEEDS[1].ms,
     renderToken: 0,
     returnToOpponent,
+    asking: false,
+    askToken: 0,
   };
 
   // Read-only board: spectator mode suppresses the hand's play affordances
@@ -408,6 +473,7 @@ export function exitReplay(): void {
   pause();
   const { returnToOpponent } = session;
   session = null;
+  closeAskAiPanel();
   document.removeEventListener('keydown', onKeyDown, true);
   document.getElementById('replay-bar')?.remove();
 

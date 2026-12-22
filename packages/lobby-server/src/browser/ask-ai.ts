@@ -19,7 +19,7 @@
  * which put a prompt in front of the one question that never needed one.
  */
 
-import type { AiExplanationMessage } from '@meccg/shared';
+import type { AiExplanationMessage, ReplayAskResponse } from '@meccg/shared';
 
 /** Observer presence, as last reported by the server. */
 export interface ObserverState {
@@ -287,6 +287,43 @@ export function handleAiExplanation(msg: AiExplanationMessage): void {
   // the other questions become worth offering, and they are only clickable once
   // nothing is in flight.
   if (showing) renderFollowUps(showing.agent, showing.mode);
+}
+
+// ---- Replay viewer ----
+//
+// The replay has no observer socket, so its answers arrive over HTTP
+// (`POST /api/replay/:gameId/frames/:index/ask-ai`) and are drawn into the same
+// panel. It offers no follow-up questions: the replay bar owns the agent choice.
+
+/** Clear the panel's follow-up buttons; the replay panel has none. */
+function clearFollowUps(): void {
+  const host = document.getElementById('ask-ai-followups');
+  if (host) host.innerHTML = '';
+}
+
+/** Show an answer that did not come from the observer socket. */
+export function showAnswer(lines: readonly string[], agent: string, elapsedMs?: number, seatName?: string): void {
+  clearFollowUps();
+  showPanel(formatAskAiPanel({
+    type: 'ai-explanation', requestId: '', status: 'ok', agent, lines, elapsedMs,
+    ...(seatName ? { forPlayer: seatName as AiExplanationMessage['forPlayer'] } : {}),
+  }));
+}
+
+/** Show the "thinking" text while a replay question is in flight. */
+export function showReplayAskPending(agent: string): void {
+  clearFollowUps();
+  showPanel(askAiPendingText(agent));
+}
+
+/** Show the outcome of a replay question: an answer, an error or a timeout. */
+export function showReplayAskResult(result: ReplayAskResponse, seatName?: string): void {
+  if (result.status === 'ok') {
+    showAnswer(result.lines ?? [], result.agent ?? 'the AI', result.elapsedMs, seatName);
+    return;
+  }
+  clearFollowUps();
+  showPanel(formatAskAiPanel({ type: 'ai-explanation', requestId: '', ...result }));
 }
 
 /** Whether the panel is currently on screen. */
