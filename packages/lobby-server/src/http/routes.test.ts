@@ -114,6 +114,23 @@ describe('rules routes', () => {
   });
 });
 
+describe('scenarios route', () => {
+  test('GET /api/scenarios lists the three scenarios without their setup data', async () => {
+    const res = await fetch(`${base}/api/scenarios`, { headers: { cookie: alice } });
+    expect(res.status).toBe(200);
+    const { scenarios } = await res.json() as { scenarios: Record<string, unknown>[] };
+    expect(scenarios).toHaveLength(3);
+    for (const s of scenarios) {
+      expect(Object.keys(s).sort()).toEqual(['description', 'difficulty', 'goal', 'id', 'title']);
+    }
+    expect(scenarios.map(s => s.id)).toContain('survive-the-strike');
+  });
+
+  test('GET /api/scenarios requires a session', async () => {
+    expect((await fetch(`${base}/api/scenarios`)).status).toBe(401);
+  });
+});
+
 describe('lobby pattern routes', () => {
   test('dispatch, guards and fall-through match the request matrix', async () => {
     // [method, path, caller, expected status, expected body (substring)]

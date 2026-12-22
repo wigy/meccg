@@ -24,6 +24,7 @@
  * - DELETE /api/mail/inbox/:id — delete a message (moves to deleted folder)
  * - POST /api/mail/bug-report — file a bug report or visual/play improvement suggestion (delivers to AI, copies to both players' sent)
  * - GET /api/changelog — the repository CHANGELOG.md as markdown (any session)
+ * - GET /api/scenarios — the playable scenarios: id, title, description, goal, difficulty (any session)
  * - GET /api/rules?q=TEXT[&limit=N] — search the Council of Elrond rules by rule number or words (any session)
  * - GET /api/rules/:id — one rule by id, e.g. 1.3.2 (any session)
  * - GET /api/scoreboard?format=sealed — per-player completed-game tallies, best rated first;
@@ -79,7 +80,7 @@ import * as https from 'https';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
-import { cardImageRawUrl, loadCardPool, REPLAY_ASK_AGENTS } from '@meccg/shared';
+import { cardImageRawUrl, loadCardPool, REPLAY_ASK_AGENTS, SCENARIOS } from '@meccg/shared';
 import { DEV, MASTER_KEY, PUBLIC_URL, REVIEWER_PLAYERS, isAdminPlayer } from '../config.js';
 import { advanceTournament, broadcastNotification, broadcastForceReload, broadcastPlayerList, newestObserverTarget, getOwnActiveGame } from '../lobby/lobby.js';
 import { shutdownAllGames } from '../games/launcher.js';
@@ -717,6 +718,11 @@ const API_ROUTES: Partial<Record<string, ExactRoute>> = {
   } },
   'GET /api/changelog': { guard: 'session', context: 'changelog', error: 'Failed to load changelog', handle: ({ res }) => {
     sendJson(res, 200, { markdown: fs.readFileSync(CHANGELOG_PATH, 'utf-8') });
+  } },
+  'GET /api/scenarios': { guard: 'session', context: 'scenarios', error: 'Failed to load scenarios', handle: ({ res }) => {
+    sendJson(res, 200, {
+      scenarios: SCENARIOS.map(({ id, title, description, goal, difficulty }) => ({ id, title, description, goal, difficulty })),
+    });
   } },
   'GET /api/rules': { guard: 'session', context: 'rules', error: 'Failed to load rules', handle: ({ res, url }) => {
     const q = (url.searchParams.get('q') ?? '').trim();

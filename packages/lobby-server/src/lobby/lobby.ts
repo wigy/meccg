@@ -11,7 +11,8 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import type WebSocket from 'ws';
-import type { DeckList } from '@meccg/shared';
+import type { DeckList, ScenarioDefinition } from '@meccg/shared';
+import { getScenario } from '@meccg/shared';
 import type { GameStartingMessage, LobbyClientMessage, LobbyServerMessage } from './protocol.js';
 import { killGame, launchGame } from '../games/launcher.js';
 import type { LaunchOptions, LaunchResult } from '../games/launcher.js';
@@ -162,6 +163,8 @@ interface ActiveGameInfo {
   readonly aiDeckId?: string;
   /** Model file the Real-AI plays with (only set for Real-AI games), remembered for rejoin. */
   readonly aiModelFile?: string;
+  /** Scenario games: the scenario being played, resent to the browser on a reconnect. */
+  readonly scenario?: { readonly id: string; readonly title: string; readonly goal: string };
 }
 
 /** A connected player in the lobby. */
@@ -580,6 +583,28 @@ function handleMessage(fromName: string, msg: LobbyClientMessage): void {
       break;
     }
 
+    case 'play-scenario': {
+      const scenario = typeof msg.scenarioId === 'string' ? getScenario(msg.scenarioId) : undefined;
+      if (!scenario) {
+        send(from.ws, { type: 'error', message: 'Unknown scenario' });
+        return;
+      }
+      // A still-live scenario game of this player's own (an abandoned tab)
+      // must not block a fresh start; any other live game does.
+      const lingeringScenarioPort = from.activeGame?.scenario ? from.activeGame.port : null;
+      if (from.inGame && lingeringScenarioPort === null) {
+        send(from.ws, { type: 'error', message: 'You are already in a game' });
+        return;
+      }
+      from.inGame = false;
+      from.activeGame = null;
+      void (async () => {
+        if (lingeringScenarioPort !== null) await killLingeringGame(lingeringScenarioPort);
+        await startScenarioGame(from, scenario);
+      })();
+      break;
+    }
+
     case 'watch-game': {
       const game = watchableGames.get(msg.port);
       if (!game) {
@@ -874,7 +899,7 @@ interface GameLaunchDetails {
    * Extra fields for the `game-start` log entry (inserted between the player
    * names and the port) and the `game-end` log entry.
    */
-  logFields?: Record<string, boolean>;
+  logFields?: Record<string, boolean | string>;
   /** `context` value for the error log entry when the launch fails. */
   errorContext: string;
   /** Extra {@link ActiveGameInfo} fields remembered for rejoin (e.g. the AI deck). */
@@ -1055,6 +1080,22 @@ async function startTutorialGame(player: OnlinePlayer): Promise<void> {
   await launchManagedGame(player, 'Mentor', { tutorial: true }, {
     logFields: { tutorial: true },
     errorContext: 'tutorial-game-start',
+  });
+}
+
+/**
+ * Launch a scenario: a preset position against the passive server-played
+ * "Opponent" seat (no AI client process). Scenario games are marked in the
+ * lobby log (`scenario`) and never reach the scoreboard, Elo or "my games":
+ * the game server neither records nor autosaves them.
+ */
+async function startScenarioGame(player: OnlinePlayer, scenario: ScenarioDefinition): Promise<void> {
+  const summary = { id: scenario.id, title: scenario.title, goal: scenario.goal };
+  await launchManagedGame(player, 'Opponent', { scenario: scenario.id }, {
+    logFields: { scenario: scenario.id },
+    errorContext: 'scenario-game-start',
+    gameInfoExtra: { scenario: summary },
+    startingExtra: () => ({ scenario: summary }),
   });
 }
 

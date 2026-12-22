@@ -107,6 +107,17 @@ export interface PlayTutorialMessage {
 }
 
 /**
+ * Start a scenario: a preset game position (see `@meccg/shared` scenarios)
+ * against a passive server-played opponent. Carries no deck — the position
+ * is fixed by the scenario. An unknown id is answered with an error.
+ */
+export interface PlayScenarioMessage {
+  readonly type: 'play-scenario';
+  /** Id of a scenario from `GET /api/scenarios`. */
+  readonly scenarioId: string;
+}
+
+/**
  * Start a game against the pseudo-AI (human controls both sides). Unlike
  * {@link AiDeckId}, this `deckId` is always a plain shared-catalog deck ID:
  * the browser itself builds the AI seat's join message from a deck it
@@ -169,6 +180,7 @@ export type LobbyClientMessage =
   | CancelChallengeMessage
   | PlayHeuristicAiMessage
   | PlayTutorialMessage
+  | PlayScenarioMessage
   | PlayMcAiMessage
   | PlayModularAiMessage
   | PlayRealAiMessage
@@ -252,6 +264,8 @@ export interface GameStartingMessage {
   readonly aiToken?: string;
   /** Tournament games: the id of the registered deck the browser must join with. */
   readonly deckId?: string;
+  /** Scenario games: what the browser shows in the goal banner. */
+  readonly scenario?: { readonly id: string; readonly title: string; readonly goal: string };
 }
 
 /** A new tournament round has been paired; `opponent` is null for a bye. */

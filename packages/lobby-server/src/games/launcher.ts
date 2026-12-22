@@ -168,6 +168,13 @@ export interface LaunchOptions {
    */
   tutorial?: boolean;
   /**
+   * Launch a scenario (preset position, see `@meccg/shared` scenarios): the
+   * game server runs with `--scenario <id>`, player2 is the passive opponent
+   * played server-side, and no AI client is spawned. Scenario games are not
+   * autosaved or recorded.
+   */
+  scenario?: string;
+  /**
    * Makes the game a sealed one: the cards each player opened, by player name.
    * The game server starts it only with decks built from these cards.
    */
@@ -308,6 +315,7 @@ export async function launchGame(player1: string, player2: string, options?: Lau
 
   const serverArgs = ['tsx', '--tsconfig', GAME_SERVER_TSCONFIG, GAME_SERVER_ENTRY, player1, player2, '--dev'];
   if (options?.tutorial) serverArgs.push('--tutorial');
+  if (options?.scenario) serverArgs.push('--scenario', options.scenario);
   const child = spawn('npx', serverArgs, {
     env,
     stdio: ['ignore', 'pipe', 'pipe'],

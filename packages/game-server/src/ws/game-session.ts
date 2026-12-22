@@ -29,9 +29,11 @@ import type {
 } from '@meccg/shared';
 import { loadCardPool, createRng, buildMovementMap, createGame, reduce, startCapture, flushCapture, Phase, computeTournamentBreakdown, computeLegalActions, withMetaActions, stampActionIds, canonicalActionKey, extractActionCardDefs, redactActionForAudience, validateDeck, sameDeckContents, Alignment, CHARACTER_CARD_TYPES } from '@meccg/shared';
 import type { MovementMap, PlayerConfig, GameConfig, DeckList, DeckListEntry, GameLength } from '@meccg/shared';
-import { TUTORIAL_HERO_DECK, TUTORIAL_MENTOR_DECK, TUTORIAL_BEATS } from '@meccg/shared';
+import { TUTORIAL_HERO_DECK, TUTORIAL_MENTOR_DECK, TUTORIAL_BEATS, buildScenarioState } from '@meccg/shared';
+import type { ScenarioDefinition } from '@meccg/shared';
 import { projectPlayerView, projectSpectatorView } from './projection.js';
 import { TutorialController } from './tutorial-controller.js';
+import { ScenarioController } from './scenario-controller.js';
 import { ServerLog, GameLog } from './game-log.js';
 import { writeFileAtomic } from './atomic-write.js';
 import { buildCompletedGameRecord, writeCompletedGameRecord, GAME_RECORDS_DIR } from './game-record.js';
@@ -181,6 +183,14 @@ export interface GameSessionOptions {
    * the human's legal actions are gated to the current script beat.
    */
   tutorial?: boolean;
+  /**
+   * Run a scenario (preset position, see `@meccg/shared` scenarios): the
+   * state is built from the definition (joined decks are ignored), the second
+   * named player is a passive opponent played server-side by the
+   * ScenarioController, and the game is neither autosaved nor recorded
+   * (no scoreboard, Elo or player history).
+   */
+  scenario?: ScenarioDefinition;
   playerNames: [string, string];
   /**
    * Makes this a sealed game: the cards each player opened, by player name. Both
@@ -249,6 +259,10 @@ export class GameSession {
   private tutorial: TutorialController | null = null;
   /** Set at construction when this session is a tutorial game. */
   private tutorialMode: boolean;
+  /** The scenario being played, or null in a normal game. */
+  private readonly scenarioDef: ScenarioDefinition | null;
+  /** Non-null while running a scenario: the passive opponent seat. */
+  private scenario: ScenarioController | null = null;
   private playerNames: Set<string>;
   /** Opened cards by lowercase player name in a sealed game, see {@link GameSessionOptions.sealedPools}. */
   private readonly sealedPools: ReadonlyMap<string, readonly CardDefinitionId[]> | null;
@@ -276,6 +290,7 @@ export class GameSession {
   constructor(options: GameSessionOptions) {
     this.dev = options.dev ?? false;
     this.tutorialMode = options.tutorial ?? false;
+    this.scenarioDef = options.scenario ?? null;
     this.playerNames = new Set(options.playerNames.map(n => n.toLowerCase()));
     this.sealedPools = options.sealedPools
       ? new Map(Object.entries(options.sealedPools).map(([name, cards]) => [name.toLowerCase(), cards])) : null;
@@ -287,7 +302,7 @@ export class GameSession {
     fs.mkdirSync(SAVE_DIR, { recursive: true });
     this.serverLog = new ServerLog();
     this.gameLog = new GameLog();
-    this.serverLog.log('boot', { players: options.playerNames, dev: this.dev });
+    this.serverLog.log('boot', { players: options.playerNames, dev: this.dev, ...(this.scenarioDef ? { scenario: this.scenarioDef.id } : {}) });
     // The grace clock starts at boot: a server whose players never join must
     // not outlive the grace period either.
     this.updateIdleTimer();
@@ -405,6 +420,12 @@ export class GameSession {
       case 'cheat-roll':
       case 'summon-card':
       case 'swap-hand':
+        if (this.scenarioDef) {
+          // Scenario games are repeatable and never saved; undo and the
+          // cheat tools would also leave the passive opponent out of step.
+          this.send(ws, { type: 'error', message: `'${msg.type}' is not available in a scenario` });
+          break;
+        }
         if (this.tutorialMode && msg.type !== 'save' && msg.type !== 'load') {
           // The script owns the dice and the state; any of these would
           // desynchronize the tutorial cursor. Save/load are the exception:
@@ -528,6 +549,12 @@ export class GameSession {
     // decks come from the shared tutorial module.
     if (this.tutorialMode) {
       this.startTutorialGame(this.pending.get(normalizedName)!, msg.name);
+      return;
+    }
+
+    // Scenario: the opponent seat is played server-side and never connects.
+    if (this.scenarioDef) {
+      this.startScenarioGame(this.pending.get(normalizedName)!, msg.name);
       return;
     }
 
@@ -995,6 +1022,73 @@ export class GameSession {
     this.runTutorialMentor();
   }
 
+  /**
+   * Start a scenario: the state is built from the definition with the human
+   * in seat 0 and the passive opponent in seat 1. Never restored from a save
+   * (scenario games are not autosaved) and the joined deck is ignored.
+   */
+  private startScenarioGame(p: PendingPlayer, humanName: string): void {
+    const def = this.scenarioDef!;
+    const opponentName = [...this.playerNames].find(n => n !== humanName.toLowerCase()) ?? 'opponent';
+    const opponentDisplay = this.opponentDisplayName(humanName, opponentName);
+
+    const built = buildScenarioState(def, { humanName, opponentName: opponentDisplay });
+    // A unique id per run: the game log and replays are keyed by it, and the
+    // builder's own id is the same for every run of a scenario.
+    this.state = { ...built, gameId: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}` };
+    const humanId = this.state.players[0].id;
+    const opponentId = this.state.players[1].id;
+    this.playerCounter = 2;
+    this.nameToPlayerId = {
+      [humanName.toLowerCase()]: humanId as string,
+      [opponentName]: opponentId as string,
+    };
+    this.scenario = new ScenarioController(humanId, opponentId);
+
+    this.players.set(humanId as string, { ws: p.ws, playerId: humanId, name: humanName });
+    this.pending.clear();
+    this.send(p.ws, { type: 'assigned', playerId: humanId, gameId: this.state.gameId });
+    this.broadcastSpectators();
+
+    this.serverLog.log('new-game', { gameId: this.state.gameId, player1: humanName, player2: opponentDisplay, scenario: def.id });
+    this.openGameLog(this.state);
+    this.logState('new-game');
+    this.broadcastStateWithLogs();
+  }
+
+  /** Display name of the passive opponent: the name the lobby gave the seat, as written. */
+  private opponentDisplayName(humanName: string, opponentLower: string): string {
+    return humanName.toLowerCase() === opponentLower ? 'Opponent' : opponentLower.charAt(0).toUpperCase() + opponentLower.slice(1);
+  }
+
+  /**
+   * Play the passive opponent's turns: apply its pass-type actions one after
+   * another until the game waits on the human. Not paced — the opponent never
+   * does anything the player needs to watch.
+   */
+  private runScenarioOpponent(): void {
+    if (!this.scenario || !this.state) return;
+    let acted = false;
+    // The bound is a runaway backstop, as in the tutorial Mentor pump.
+    for (let count = 0; count < 64; count++) {
+      const action = this.scenario.opponentAction(this.state);
+      if (!action) break;
+      const result = reduce(this.state, action);
+      if (result.error) {
+        this.serverLog.log('scenario-opponent-error', { action, error: result.error });
+        break;
+      }
+      const wasGameOver = this.state.phaseState.phase === Phase.GameOver;
+      this.stateHistory.push(this.state);
+      this.state = result.state;
+      acted = true;
+      this.serverLog.log('action', { action, scenarioOpponent: true });
+      this.logState(action.type, action as unknown as Record<string, unknown>);
+      if (!wasGameOver && this.state.phaseState.phase === Phase.GameOver) this.recordCompletedGame();
+    }
+    if (acted) this.broadcastStateWithLogs();
+  }
+
   private startNewGame(p1: PendingPlayer, p2: PendingPlayer, name1: string, name2: string): void {
     const p1Id = `p${++this.playerCounter}` as PlayerId;
     const p2Id = `p${++this.playerCounter}` as PlayerId;
@@ -1336,6 +1430,7 @@ export class GameSession {
     }
 
     this.runTutorialMentor();
+    this.runScenarioOpponent();
   }
 
   /**
@@ -1677,6 +1772,8 @@ export class GameSession {
    */
   private recordCompletedGame(): void {
     if (!this.state || this.state.phaseState.phase !== Phase.GameOver) return;
+    // Scenario games count for neither the scoreboard nor Elo.
+    if (this.scenarioDef) return;
     if (this.state.cheated) {
       this.serverLog.log('game-not-recorded-cheated', { gameId: this.state.gameId });
       return;
@@ -1720,6 +1817,7 @@ export class GameSession {
    */
   private recordGameResult(playerId: PlayerId): void {
     if (!this.state || this.state.phaseState.phase !== Phase.GameOver) return;
+    if (this.scenarioDef) return;
     if (this.state.cheated) {
       this.serverLog.log('game-not-recorded-cheated', { gameId: this.state.gameId, playerId });
       return;
@@ -1830,6 +1928,8 @@ export class GameSession {
 
   private writeSave(savePath: string): void {
     if (!this.state) return;
+    // Scenario games are never saved: a relaunch always starts the position afresh.
+    if (this.scenarioDef) return;
 
     const save: GameSave = {
       state: this.state,

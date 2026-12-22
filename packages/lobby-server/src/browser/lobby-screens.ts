@@ -11,7 +11,7 @@ import {
   appState, type ScreenId, type FullDeck,
   BACKGROUNDS, BG_KEY,
   EDITING_DECK_KEY, SEALED_EDITOR_ID, VIEWING_INBOX_KEY, VIEWING_DECKS_KEY, VIEWING_CREDITS_KEY,
-  VIEWING_SCOREBOARD_KEY, VIEWING_SEALED_KEY, VIEWING_MY_GAMES_KEY, VIEWING_CHANGELOG_KEY, VIEWING_RULES_KEY, VIEWING_ADMIN_KEY,
+  VIEWING_SCOREBOARD_KEY, VIEWING_SEALED_KEY, VIEWING_MY_GAMES_KEY, VIEWING_CHANGELOG_KEY, VIEWING_RULES_KEY, VIEWING_SCENARIOS_KEY, VIEWING_ADMIN_KEY,
   MAIL_TAB_KEY, MAIL_MSG_KEY,
 } from './app-state.js';
 import { apiGet } from './api.js';
@@ -23,6 +23,7 @@ import { openSealedPage } from './sealed-page.js';
 import { openMyGamesPage } from './my-games-page.js';
 import { openChangelogPage } from './changelog-page.js';
 import { openRulesPage } from './rules-page.js';
+import { openScenariosPage, renderScenarioBanner } from './scenarios-page.js';
 import { openAdminPage, updateAdminNavVisibility } from './admin-page.js';
 import { renderLog } from './render-log.js';
 import { showAlert } from './dialog.js';
@@ -31,7 +32,7 @@ import { trackPage, trackScreen } from './stats.js';
 import { loadGameBundle, loadDeckEditorBundle } from './lazy-load.js';
 
 /** All screen IDs in the lobby UI. */
-const ALL_SCREENS: ScreenId[] = ['auth-screen', 'lobby-screen', 'decks-screen', 'deck-editor-screen', 'sealed-screen', 'inbox-screen', 'credits-screen', 'scoreboard-screen', 'my-games-screen', 'changelog-screen', 'rules-screen', 'admin-screen', 'connect-form'];
+const ALL_SCREENS: ScreenId[] = ['auth-screen', 'lobby-screen', 'decks-screen', 'deck-editor-screen', 'sealed-screen', 'inbox-screen', 'credits-screen', 'scoreboard-screen', 'my-games-screen', 'changelog-screen', 'rules-screen', 'scenarios-screen', 'admin-screen', 'connect-form'];
 
 /** Make the player's saved deck `deckId` the one the game join sends. */
 async function selectTournamentDeck(deckId: string): Promise<void> {
@@ -87,7 +88,7 @@ export function pendingResetToken(): string | null {
 }
 
 /** Screens that should show the persistent nav bar. */
-const NAV_SCREENS: ScreenId[] = ['lobby-screen', 'decks-screen', 'deck-editor-screen', 'sealed-screen', 'inbox-screen', 'credits-screen', 'scoreboard-screen', 'my-games-screen', 'changelog-screen', 'rules-screen', 'admin-screen'];
+const NAV_SCREENS: ScreenId[] = ['lobby-screen', 'decks-screen', 'deck-editor-screen', 'sealed-screen', 'inbox-screen', 'credits-screen', 'scoreboard-screen', 'my-games-screen', 'changelog-screen', 'rules-screen', 'scenarios-screen', 'admin-screen'];
 
 /** Show one screen, hiding all others. */
 export function showScreen(id: ScreenId): void {
@@ -117,6 +118,8 @@ export function showScreen(id: ScreenId): void {
     id === 'changelog-screen');
   document.getElementById('nav-rules')?.classList.toggle('lobby-nav-item--active',
     id === 'rules-screen');
+  document.getElementById('nav-scenarios')?.classList.toggle('lobby-nav-item--active',
+    id === 'scenarios-screen');
   document.getElementById('nav-admin')?.classList.toggle('lobby-nav-item--active',
     id === 'admin-screen');
   // Update player name and credits on all screens
@@ -413,9 +416,11 @@ export function connectLobbyWs(): void {
         appState.gameToken = msg.token as string;
         appState.opponentName = (msg.opponent as string) ?? null;
         appState.isPseudoAi = (msg.pseudoAi as boolean) ?? false;
+        appState.scenario = (msg.scenario as typeof appState.scenario) ?? null;
         appState.pseudoAiToken = (msg.aiToken as string) ?? null;
         const opponentDisplay = (msg.opponentDisplayName as string) ?? (msg.opponent as string);
         saveGameSession();
+        renderScenarioBanner();
         // Close lobby WS during game
         if (appState.lobbyWs) { appState.lobbyWs.close(); appState.lobbyWs = null; }
         // Hide lobby, show game
@@ -623,6 +628,13 @@ export async function initLobby(): Promise<void> {
       if (sessionStorage.getItem(VIEWING_RULES_KEY)) {
         connectLobbyWs();
         void openRulesPage();
+        return;
+      }
+
+      // Restore the scenarios page if we were viewing it before reload
+      if (sessionStorage.getItem(VIEWING_SCENARIOS_KEY)) {
+        connectLobbyWs();
+        void openScenariosPage();
         return;
       }
 

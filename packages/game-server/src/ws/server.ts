@@ -9,18 +9,28 @@
  * the lobby watches the child exit to clear busy status and the watchable
  * game row, so a session must not outlive the humans playing it.
  *
- * Usage: npx tsx src/ws/server.ts <player1> <player2> [--dev] [--tutorial]
+ * Usage: npx tsx src/ws/server.ts <player1> <player2> [--dev] [--tutorial] [--scenario <id>]
  */
 
 import { WebSocketServer } from 'ws';
+import { getScenario } from '@meccg/shared';
 import { GameSession, type GameSessionOptions } from './game-session.js';
 
-const args = process.argv.filter(a => !a.startsWith('--'));
+// `--scenario <id>`: the id is the flag's value, not a player name.
+const scenarioFlag = process.argv.indexOf('--scenario');
+const SCENARIO_ID = scenarioFlag >= 0 ? process.argv[scenarioFlag + 1] : undefined;
+const args = process.argv.filter((a, i) => !a.startsWith('--') && !(scenarioFlag >= 0 && i === scenarioFlag + 1));
 const PLAYER1_NAME = args[2];
 const PLAYER2_NAME = args[3];
 
 if (!PLAYER1_NAME || !PLAYER2_NAME) {
   console.error('Usage: server <player1> <player2> [--dev]');
+  process.exit(1);
+}
+
+const SCENARIO = SCENARIO_ID === undefined ? undefined : getScenario(SCENARIO_ID);
+if (scenarioFlag >= 0 && !SCENARIO) {
+  console.error(`Unknown scenario '${SCENARIO_ID ?? ''}'.`);
   process.exit(1);
 }
 
@@ -38,6 +48,7 @@ const wss = new WebSocketServer({ port: PORT });
 const session = new GameSession({
   dev: DEV,
   tutorial: TUTORIAL,
+  ...(SCENARIO ? { scenario: SCENARIO } : {}),
   playerNames: [PLAYER1_NAME, PLAYER2_NAME],
   ...(SEALED_POOLS ? { sealedPools: SEALED_POOLS } : {}),
   ...(LOCKED_DECKS ? { lockedDecks: LOCKED_DECKS } : {}),
