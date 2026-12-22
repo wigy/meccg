@@ -102,6 +102,7 @@
     <button id="nav-lobby" class="lobby-nav-item lobby-nav-item--active">Lobby</button>
     <button id="nav-decks" class="lobby-nav-item">Decks</button>
     <button id="nav-sealed" class="lobby-nav-item">Sealed</button>
+    <button id="nav-tournaments" class="lobby-nav-item">Tournaments</button>
     <button id="nav-mail" class="lobby-nav-item">Mail <span id="nav-mail-badge" class="lobby-nav-badge"></span></button>
     <button id="nav-scoreboard" class="lobby-nav-item">Scores</button>
     <button id="nav-my-games" class="lobby-nav-item">My Games</button>
@@ -308,6 +309,17 @@
       <div id="scoreboard-page-list" class="scoreboard-page-list">
         <p class="lobby-empty">Loading...</p>
       </div>
+    </div>
+  </div>
+
+  <!-- Tournaments screen (lobby mode) -->
+  <div id="tournaments-screen" class="hidden">
+    <div class="lobby-stage">
+      <header class="lobby-stage-header">
+        <h1 class="lobby-stage-title">Tournaments</h1>
+        <p class="lobby-stage-subtitle">Swiss rounds with locked decks.</p>
+      </header>
+      <div id="tournaments-content"></div>
     </div>
   </div>
 
