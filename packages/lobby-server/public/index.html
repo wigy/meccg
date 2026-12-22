@@ -106,6 +106,7 @@
     <button id="nav-scoreboard" class="lobby-nav-item">Scores</button>
     <button id="nav-my-games" class="lobby-nav-item">My Games</button>
     <button id="nav-changelog" class="lobby-nav-item">Changelog</button>
+    <button id="nav-rules" class="lobby-nav-item">Rules</button>
     <button id="nav-admin" class="lobby-nav-item hidden">Admin</button>
     <span class="lobby-nav-spacer"></span>
     <button id="nav-bug-report-btn" class="lobby-nav-icon-btn" title="Report Bug"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2l1.88 1.88"/><path d="M14.12 3.88L16 2"/><path d="M9 7.13v-1a3.003 3.003 0 1 1 6 0v1"/><path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6"/><path d="M12 20v-9"/><path d="M6.53 9C4.6 8.8 3 7.1 3 5"/><path d="M6 13H2"/><path d="M3 21c0-2.1 1.7-3.9 3.8-4"/><path d="M20.97 5c0 2.1-1.6 3.8-3.5 4"/><path d="M22 13h-4"/><path d="M17.2 17c2.1.1 3.8 1.9 3.8 4"/></svg></button>
@@ -283,6 +284,18 @@
       <p class="changelog-page-note">What's new in each release. Click the version number in the nav bar to return here any time.</p>
       <div id="changelog-page-list" class="changelog-page-list">
         <p class="lobby-empty">Loading...</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Rules screen (lobby mode) -->
+  <div id="rules-screen" class="hidden">
+    <div class="rules-page">
+      <h2 class="rules-page-title">Rules</h2>
+      <p class="rules-page-note">Search the official Council of Elrond rules by rule number (for example 1.3.2) or by words.</p>
+      <input id="rules-page-search" class="rules-page-search" type="search" placeholder="Search the rules..." autocomplete="off">
+      <div id="rules-page-list" class="rules-page-list">
+        <p class="lobby-empty">Type at least 2 characters to search the rules.</p>
       </div>
     </div>
   </div>

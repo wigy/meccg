@@ -63,6 +63,10 @@ Processing flow:
 
 Feature requests are not guaranteed to be implemented, and implementation order is decided by the admin. You will be kept informed through replies in your inbox.
 
+## Rules
+
+Click **Rules** in the navigation bar to look up the official Council of Elrond rules. Search by rule number (for example `1.3.2`) or by words (for example `hazard limit`); results appear as you type.
+
 ## Credits
 
 Your credit balance is visible in the lobby navigation bar. Credits exist solely to cap unintended AI expenses — they are not a payment of any kind. Each bug report or feature request you submit costs a small number of credits when the AI processes it.

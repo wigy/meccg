@@ -19,7 +19,7 @@
 import {
   appState, cardPool, LOBBY_MODE, switchLobbyView,
   VIEWING_INBOX_KEY, VIEWING_DECKS_KEY, VIEWING_CREDITS_KEY, VIEWING_SCOREBOARD_KEY,
-  VIEWING_SEALED_KEY, VIEWING_MY_GAMES_KEY, VIEWING_CHANGELOG_KEY, VIEWING_ADMIN_KEY, MAIL_TAB_KEY, MAIL_MSG_KEY,
+  VIEWING_SEALED_KEY, VIEWING_MY_GAMES_KEY, VIEWING_CHANGELOG_KEY, VIEWING_RULES_KEY, VIEWING_ADMIN_KEY, MAIL_TAB_KEY, MAIL_MSG_KEY,
 } from './app-state.js';
 import { savePlayerName, loadPlayerName } from './session.js';
 import { openInbox, openSent } from './inbox.js';
@@ -29,6 +29,7 @@ import { openScoreboardPage, setScoreboardPageCallbacks } from './scoreboard-pag
 import { openSealedPage, setSealedPageCallbacks } from './sealed-page.js';
 import { openMyGamesPage, setMyGamesPageCallbacks } from './my-games-page.js';
 import { openChangelogPage, setChangelogPageCallbacks } from './changelog-page.js';
+import { openRulesPage, setRulesPageCallbacks } from './rules-page.js';
 import { openAdminPage, setAdminPageCallbacks } from './admin-page.js';
 import { showAlert, showConfirm } from './dialog.js';
 import { shownChallengeResolved } from './challenge-queue.js';
@@ -57,6 +58,7 @@ setScoreboardPageCallbacks(showScreen);
 setSealedPageCallbacks(showScreen);
 setMyGamesPageCallbacks(showScreen);
 setChangelogPageCallbacks(showScreen);
+setRulesPageCallbacks(showScreen);
 setAdminPageCallbacks(showScreen);
 
 // ---- UI Setup ----
@@ -458,6 +460,10 @@ document.addEventListener('DOMContentLoaded', () => {
     };
     document.getElementById('nav-changelog')!.addEventListener('click', goToChangelog);
     document.getElementById('lobby-nav-version')!.addEventListener('click', goToChangelog);
+    document.getElementById('nav-rules')!.addEventListener('click', () => {
+      switchLobbyView(VIEWING_RULES_KEY);
+      void openRulesPage();
+    });
     document.getElementById('nav-admin')!.addEventListener('click', () => {
       switchLobbyView(VIEWING_ADMIN_KEY);
       void openAdminPage();
