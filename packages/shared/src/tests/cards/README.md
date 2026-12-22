@@ -290,7 +290,7 @@
 | dm-26 | Woffung | — | 3 | ☑ |
 | dm-27 | Wormtongue | — | 4 | ☑ |
 | dm-28 | Lobelia Sackville-Baggins | — | 6 | ☑ |
-| dm-29 | My Precious | — | 7 | ☑ |
+| dm-29 | My Precious | — | 8 | ☑ |
 | dm-30 | The Gem-deeps | — | 15 | ☑ |
 | dm-31 | Haudh-in-Gwanûr | — | 8 | ☑ |
 | dm-32 | Hermit’s Hill | — | 10 | ☑ |
@@ -1162,7 +1162,7 @@
 | tw-215 | Dwarven Ring of Drúin’s Tribe | — | 16 | ☑ |
 | tw-216 | Dwarven Ring of Durin’s Tribe | — | 15 | ☑ |
 | tw-217 | Dwarven Ring of Dwálin’s Tribe | — | 16 | ☑ |
-| tw-218 | Dwarven Ring of Thélor’s Tribe | — | 8 | ☑ |
+| tw-218 | Dwarven Ring of Thélor’s Tribe | — | 9 | ☑ |
 | tw-219 | Dwarven Ring of Thrár’s Tribe | — | 9 | ☑ |
 | tw-220 | Eagle-mounts | — | 9 | ☑ |
 | tw-221 | Earth of Galadriel’s Orchard | — | 11 | ☑ |
