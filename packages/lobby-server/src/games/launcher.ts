@@ -369,6 +369,9 @@ export async function launchGame(player1: string, player2: string, options?: Lau
         reject(new Error(`Game server on port ${port} failed to start within 15s`));
       }, 15000);
 
+      // Deviation from the spec's `puzzleResult` game-record field: scenario
+      // games write no game record, so the game server reports the result as a
+      // PUZZLE_RESULT stdout line, accepted once and only for this launch.
       let puzzleReported = false;
       forwardChildLines(child.stdout, 'game-stdout', port, (line) => {
         if (line.includes('listening on port')) {

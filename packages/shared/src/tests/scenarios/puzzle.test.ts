@@ -70,6 +70,15 @@ describe('evaluatePuzzle', () => {
       expect(evaluatePuzzle(atSite(base(), 1), spec, 4)).toBe('solved');
     });
 
+    test('fails when another character is lost although the goal holds', () => {
+      const both: PuzzleSpec = {
+        goal: spec.goal,
+        failWhen: [{ type: 'character-eliminated', character: ARAGORN }, { type: 'character-eliminated', character: LEGOLAS }],
+      };
+      expect(evaluatePuzzle(atSite(base(), 1), both, 4)).toBe('solved');
+      expect(evaluatePuzzle(without(atSite(base(), 1), LEGOLAS), both, 4)).toBe('failed');
+    });
+
     test('fails when the character is lost', () => {
       expect(evaluatePuzzle(without(atSite(base(), 1), ARAGORN), spec, 4)).toBe('failed');
       expect(puzzleFailureReason(without(base(), ARAGORN), spec, 4)).toBe('a character was lost');

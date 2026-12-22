@@ -101,12 +101,13 @@ export function countsAsPuzzleAction(action: GameAction): boolean {
  *
  * The budget comes first: more than `maxPlayerActions` actions is `failed`
  * even when the goal is met, so the budget is exceeded exactly at N+1. Then
- * the goal (`solved`), then the failure conditions (`failed`).
+ * the failure conditions (`failed`, even when the goal is met in the same
+ * step), then the goal (`solved`).
  */
 export function evaluatePuzzle(state: GameState, spec: PuzzleSpec, actionCount: number): PuzzleOutcome {
   if (spec.maxPlayerActions !== undefined && actionCount > spec.maxPlayerActions) return 'failed';
-  if (goalMet(state, spec.goal)) return 'solved';
   if (failureOf(state, spec.failWhen ?? [])) return 'failed';
+  if (goalMet(state, spec.goal)) return 'solved';
   return 'running';
 }
 

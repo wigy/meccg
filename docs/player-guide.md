@@ -79,7 +79,7 @@ A **puzzle** is a scenario whose goal the server checks. The **Puzzles** group o
 
 The starter puzzles are:
 
-- **Reach the pass** (easy): bring the company from Rivendell to Goblin-gate in at most 7 actions.
+- **Reach the pass** (easy): bring the company from Rivendell to Goblin-gate in at most 7 actions (the shortest route takes seven counted actions, so the budget is 7, not 6).
 - **Survive the strike** (medium): travel to the Barrow-downs and win the combat without losing a character, in at most 14 actions.
 - **The weight of temptation** (hard): pass Aragorn's corruption check and keep the Scroll of Isildur, in at most 3 actions. The dice are fixed, so the check fails unless Legolas lends his support.
 

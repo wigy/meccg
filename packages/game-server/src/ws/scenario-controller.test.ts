@@ -181,4 +181,12 @@ describe('ScenarioController puzzle', () => {
     expect(solving.checkPuzzle(buildScenarioState(def))).toEqual({ outcome: 'solved', actions: 1 });
     expect(solving.checkPuzzle(buildScenarioState(def))).toBeNull();
   });
+
+  test('keeps the result for a rejoining human', () => {
+    const c = controller();
+    expect(c.result).toBeNull();
+    for (let i = 0; i <= spec.maxPlayerActions!; i++) c.noteHumanAction(passAction);
+    const end = c.checkPuzzle(buildScenarioState(def));
+    expect(c.result).toEqual(end);
+  });
 });

@@ -35,6 +35,7 @@ const PASSIVE_ACTION_TYPES = ['pass-chain-priority', 'pass', 'untap', 'draw-card
 export class ScenarioController {
   private actionCount = 0;
   private ended = false;
+  private end: PuzzleEnd | null = null;
 
   constructor(
     readonly humanId: PlayerId,
@@ -53,6 +54,11 @@ export class ScenarioController {
     return this.ended;
   }
 
+  /** The result of an ended puzzle, kept so it can be re-sent when the human rejoins. */
+  get result(): PuzzleEnd | null {
+    return this.end;
+  }
+
   /** Count an applied human action. Call before {@link checkPuzzle}. */
   noteHumanAction(action: GameAction): void {
     if (this.puzzle && !this.ended && countsAsPuzzleAction(action)) this.actionCount++;
@@ -68,9 +74,10 @@ export class ScenarioController {
     const outcome = evaluatePuzzle(state, this.puzzle, this.actionCount);
     if (outcome === 'running') return null;
     this.ended = true;
-    return outcome === 'solved'
+    this.end = outcome === 'solved'
       ? { outcome, actions: this.actionCount }
       : { outcome, actions: this.actionCount, reason: puzzleFailureReason(state, this.puzzle, this.actionCount) };
+    return this.end;
   }
 
   /**

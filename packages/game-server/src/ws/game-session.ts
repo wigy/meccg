@@ -517,6 +517,7 @@ export class GameSession {
         this.send(ws, { type: 'assigned', playerId: playerId as PlayerId, gameId: this.state?.gameId ?? 'unknown' });
         this.broadcastSpectators();
         if (this.state) this.broadcastState();
+        this.sendPuzzleProgress();
         return;
       }
     }
@@ -537,6 +538,7 @@ export class GameSession {
         this.send(ws, { type: 'assigned', playerId: playerId as PlayerId, gameId: this.state.gameId ?? 'unknown' });
         this.broadcastSpectators();
         this.broadcastState();
+        this.sendPuzzleProgress();
         return;
       }
     }
@@ -1062,9 +1064,17 @@ export class GameSession {
   /** Tell the human how many puzzle actions are used (puzzle games only). */
   private sendPuzzleProgress(): void {
     const puzzle = this.scenario?.puzzle;
-    if (!puzzle || !this.scenario || this.scenario.puzzleOver) return;
+    if (!puzzle || !this.scenario) return;
     const human = this.players.get(this.scenario.humanId as string);
     if (!human) return;
+    const end = this.scenario.result;
+    if (end) {
+      this.send(human.ws, {
+        type: 'puzzle-result', scenarioId: this.scenarioDef!.id, outcome: end.outcome, actions: end.actions,
+        ...(end.reason !== undefined ? { reason: end.reason } : {}),
+      });
+      return;
+    }
     this.send(human.ws, {
       type: 'puzzle-progress',
       scenarioId: this.scenarioDef!.id,

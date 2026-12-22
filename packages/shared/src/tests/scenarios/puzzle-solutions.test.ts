@@ -117,6 +117,17 @@ describe('starter puzzles', () => {
     expect(play('reach-the-pass', wasted)).toEqual({ outcome: 'failed', count: budget + 1 });
   });
 
+  test('survive-the-strike fails when the budget is wasted before the strike', () => {
+    const budget = getScenario('survive-the-strike')!.puzzle!.maxPlayerActions!;
+    const wasted: GameAction[] = [];
+    for (let i = 0; i <= budget; i++) {
+      wasted.push(i % 2 === 0
+        ? A({ type: 'plan-movement', companyId: COMPANY, destinationSite: 'p1-25' })
+        : A({ type: 'cancel-movement', companyId: COMPANY, regress: true }));
+    }
+    expect(play('survive-the-strike', wasted)).toEqual({ outcome: 'failed', count: budget + 1 });
+  });
+
   test('the corruption check fails without the support of Legolas', () => {
     const unsupported = [SOLUTIONS['corruption-check'][0], A({
       type: 'corruption-check', characterId: 'p1-1', corruptionPoints: 5, corruptionModifier: 0, possessions: ['p1-2', 'p2-0'], need: 6,

@@ -100,6 +100,7 @@ export const SCENARIOS: readonly ScenarioDefinition[] = [
     seed: 404,
     puzzle: {
       goal: { type: 'company-at-site', site: GOBLIN_GATE },
+      // Seven, not six: the shortest line (plan, two passes, select company, declare path, draw, pass) takes seven counted actions.
       maxPlayerActions: 7,
     },
     setup: {
