@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.289.0 — 2026-12-22
+
+Ask the AI About Replays and Look Up the Rules
+
+### Web Client
+
+- Replays gain an Ask AI control in the replay bar: the lobby runs a one-shot explain process on the current position and shows the AI's analysis. The explain child's whole process group is killed on timeout or output cap, and timeouts and child failures are reported as readable errors (#3786)
+- New searchable Rules page with a nav link for browsing and searching the Council of Elrond rules (#3785)
+
+### Lobby Server
+
+- New `POST /api/replay/:id/frames/:n/ask-ai` endpoint that spawns the explain process for a replay frame (#3786)
+- New `GET /api/rules` and `GET /api/rules/:id` endpoints backed by a Council of Elrond rules parser and search index; rules now end at `###` subheadings (#3785)
+
+### Text Client
+
+- New explain-position mode used by the replay Ask AI feature (#3786)
+
+### Infrastructure
+
+- The Docker image now includes `docs/coe-rules.md` for the rules lookup (#3785)
+
 ## 0.288.0 — 2026-12-22
 
 Full Scripted Tutorial and Replay God View
