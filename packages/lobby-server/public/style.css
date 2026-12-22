@@ -9072,3 +9072,20 @@ body.action-pending #actions {
   margin-left: 0.5em; padding: 0 0.4em; font-size: 0.8em; cursor: pointer;
   background: transparent; color: #8cf; border: 1px solid #8cf; border-radius: 3px;
 }
+
+.why-tooltip {
+  position: fixed;
+  z-index: 10000;
+  max-width: 320px;
+  padding: 6px 8px;
+  background: #222;
+  color: #eee;
+  border: 1px solid #666;
+  border-radius: 4px;
+  font-size: 12px;
+}
+.why-tooltip-link {
+  color: #8cf;
+  font-weight: bold;
+  cursor: pointer;
+}

@@ -423,7 +423,7 @@ function populateBrowserGrid(): void {
         }
       } else if (ea && !ea.viable) {
         img.classList.add('site-dimmed');
-        if (ea.reason) attachWhy(img, 'Why?', ea.reason);
+        if (ea.reason) attachWhy(img, def?.name ?? 'Why?', ea.reason);
       } else {
         // Site not in legal actions at all — dim it
         img.classList.add('site-dimmed');

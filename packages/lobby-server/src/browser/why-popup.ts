@@ -62,14 +62,65 @@ export function openWhyPopup(opts: WhyPopupOptions): void {
   document.body.appendChild(overlay);
 }
 
+/** Group engine log lines (heading + indented detail/result lines) for the game log. */
+export function groupEngineLog(lines: readonly string[]): { heading: string; details: string[] }[] {
+  const groups: { heading: string; details: string[] }[] = [];
+  for (const raw of lines) {
+    const text = raw.replace(/^\[legal-actions\]\s?/, '');
+    if (!text.trim()) continue;
+    if (/^\s/.test(text) && groups.length > 0) groups[groups.length - 1].details.push(text.trim());
+    else groups.push({ heading: text.trim(), details: [] });
+  }
+  return groups;
+}
+
+let tipEl: HTMLElement | null = null;
+let tipTimer: ReturnType<typeof setTimeout> | undefined;
+
+function hideTip(): void {
+  clearTimeout(tipTimer);
+  tipEl?.remove();
+  tipEl = null;
+}
+
 /**
- * Make a dimmed card show its reason with a Why? affordance: the tooltip
- * hints at it and a right-click (long-press) opens the popup.
+ * Make a non-viable element show its reason in a hover tooltip with a
+ * "Why?" link that opens the popup. The native title is kept as a fallback
+ * and right-click also opens the popup.
  */
 export function attachWhy(el: HTMLElement, title: string, reason: string): void {
-  el.title = `${reason} — right-click for Why?`;
+  el.title = reason;
+  const show = (): void => {
+    clearTimeout(tipTimer);
+    if (tipEl) return;
+    const tip = document.createElement('div');
+    tip.className = 'why-tooltip';
+    tip.innerHTML = `<span class="why-tooltip-text">${escapeHtml(reason)}</span> `
+      + `<a href="#" class="why-tooltip-link">Why?</a>`;
+    tip.addEventListener('mouseenter', () => clearTimeout(tipTimer));
+    tip.addEventListener('mouseleave', hideTip);
+    tip.addEventListener('click', (e: Event) => {
+      e.preventDefault();
+      e.stopPropagation();
+      hideTip();
+      openWhyPopup({ title, reason });
+    });
+    document.body.appendChild(tip);
+    tipEl = tip;
+    const r = el.getBoundingClientRect?.();
+    if (r) {
+      tip.style.left = `${Math.max(4, r.left)}px`;
+      tip.style.top = `${r.bottom + 2}px`;
+    }
+  };
+  el.addEventListener('mouseenter', show);
+  el.addEventListener('mouseleave', () => {
+    clearTimeout(tipTimer);
+    tipTimer = setTimeout(hideTip, 250);
+  });
   el.addEventListener('contextmenu', (e: Event) => {
     e.preventDefault();
+    hideTip();
     openWhyPopup({ title, reason });
   });
 }
