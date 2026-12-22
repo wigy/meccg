@@ -56,7 +56,7 @@ echo "$DOCKER_PASSWORD" | docker login -u "$DOCKER_USER" --password-stdin
 trap 'docker logout >/dev/null 2>&1 || true' EXIT
 
 log "Building image $IMAGE..."
-docker build -f Dockerfile.dev -t "$IMAGE" .
+docker build -t "$IMAGE" .
 
 log "Pushing image $IMAGE..."
 docker push "$IMAGE"
