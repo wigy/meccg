@@ -220,8 +220,12 @@ function forwardChildLines(
   port: number,
   onLine?: (line: string) => void,
 ): void {
+  let pending = '';
   stream?.on('data', (data: Buffer) => {
-    for (const line of data.toString().split('\n').filter(Boolean)) {
+    // Buffer a trailing partial line until its newline arrives in a later chunk.
+    const parts = (pending + data.toString()).split('\n');
+    pending = parts.pop() ?? '';
+    for (const line of parts.filter(Boolean)) {
       lobbyLog.log(event, { port, line });
       onLine?.(line);
     }

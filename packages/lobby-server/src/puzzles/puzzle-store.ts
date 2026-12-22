@@ -9,8 +9,9 @@
  * no client message can record one.
  */
 
+import * as fs from 'fs';
 import { PUZZLES_FILE } from '../config.js';
-import { readJson, writeJson } from '../json-store.js';
+import { writeJson } from '../json-store.js';
 import { reportError } from '../telemetry.js';
 
 /** How one player has fared on one puzzle. */
@@ -27,14 +28,33 @@ export interface PuzzleProgress {
 
 type PuzzleStoreData = Record<string, Record<string, PuzzleProgress>>;
 
-function load(): PuzzleStoreData {
-  const data = readJson<PuzzleStoreData>(PUZZLES_FILE);
-  return data !== null && typeof data === 'object' && !Array.isArray(data) ? data : {};
+/**
+ * Read the store. A missing file is an empty store; any other failure (corrupt
+ * or unreadable file) is reported and yields null so that nothing is written
+ * over the existing data.
+ */
+function load(): PuzzleStoreData | null {
+  let text: string;
+  try {
+    text = fs.readFileSync(PUZZLES_FILE, 'utf-8');
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return {};
+    reportError(err, 'puzzle-store.load');
+    return null;
+  }
+  try {
+    const data: unknown = JSON.parse(text);
+    if (data !== null && typeof data === 'object' && !Array.isArray(data)) return data as PuzzleStoreData;
+    throw new Error('puzzle store is not a JSON object');
+  } catch (err) {
+    reportError(err, 'puzzle-store.load');
+    return null;
+  }
 }
 
 /** The player's progress on every puzzle they have attempted, by scenario id. */
 export function getPuzzleProgress(player: string): Readonly<Record<string, PuzzleProgress>> {
-  const data = load();
+  const data = load() ?? {};
   return Object.hasOwn(data, player) ? data[player] : {};
 }
 
@@ -52,6 +72,7 @@ export function recordPuzzleResult(
 ): PuzzleProgress | null {
   try {
     const data = load();
+    if (data === null) return null;
     const mine = Object.hasOwn(data, player) ? data[player] : {};
     const old = Object.hasOwn(mine, scenarioId) ? mine[scenarioId] : undefined;
     const solvedNow = outcome === 'solved';

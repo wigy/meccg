@@ -10,7 +10,7 @@
 import type { GameAction } from '../types/actions.js';
 import type { CardDefinitionId } from '../types/common.js';
 import type { GameState, CharacterInPlay, PlayerState } from '../types/state.js';
-import { Phase } from '../types/index.js';
+import { Phase, CardStatus } from '../types/index.js';
 import { totalMarshallingPoints } from '../state-utils.js';
 import { SCENARIO_HUMAN_ID } from './build.js';
 import type { PuzzleFailure, PuzzleGoal, PuzzleOutcome, PuzzleSpec } from './types.js';
@@ -59,7 +59,7 @@ function goalMet(state: GameState, goal: PuzzleGoal): boolean {
         && phase.automaticAttacksResolved >= 1
         && phase.step === 'play-resources'
         && state.combat === null
-        && charactersOf(human, goal.character).length > 0;
+        && charactersOf(human, goal.character).some(c => c.status !== CardStatus.Inverted);
     }
     case 'character-keeps-item': {
       const phase = state.phaseState.phase;

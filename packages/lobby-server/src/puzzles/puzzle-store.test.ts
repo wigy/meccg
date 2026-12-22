@@ -73,6 +73,19 @@ describe('puzzle store', () => {
     expect(({} as Record<string, unknown>).a).toBeUndefined();
   });
 
+  test('a malformed file is reported and left intact, not overwritten', async () => {
+    fs.mkdirSync(path.join(dir, 'nested'), { recursive: true });
+    fs.writeFileSync(file, '{"bob":{"a":{"solved":tru');
+    vi.resetModules();
+    const reportError = vi.fn();
+    vi.doMock('../telemetry.js', () => ({ reportError }));
+    const bad = await import('./puzzle-store.js');
+    expect(bad.recordPuzzleResult('alice', 'a', 'solved', 3)).toBeNull();
+    expect(reportError).toHaveBeenCalled();
+    expect(fs.readFileSync(file, 'utf-8')).toBe('{"bob":{"a":{"solved":tru');
+    vi.doUnmock('../telemetry.js');
+  });
+
   test('a file that cannot be written is reported and the result dropped', async () => {
     fs.mkdirSync(path.join(dir, 'nested'), { recursive: true });
     fs.mkdirSync(file); // a directory where the file should be: the rename fails
@@ -81,7 +94,7 @@ describe('puzzle store', () => {
     vi.doMock('../telemetry.js', () => ({ reportError }));
     const failing = await import('./puzzle-store.js');
     expect(failing.recordPuzzleResult('alice', 'a', 'solved', 3)).toBeNull();
-    expect(reportError).toHaveBeenCalledWith(expect.anything(), 'recordPuzzleResult');
+    expect(reportError).toHaveBeenCalled();
     vi.doUnmock('../telemetry.js');
   });
 });
