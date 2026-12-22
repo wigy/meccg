@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.293.0 — 2026-12-22
+
+### Features
+
+- **Tournament system**: Add the Tournaments page to the lobby browser UI
+- **Rule explanations, scenarios & puzzles**: Add playable scenarios: preset game positions with a goal text
+
+## 0.292.0 — 2026-12-22
+
+Playable Scenarios and a Tournaments Page
+
+### Game Engine
+
+- Playable scenarios: shared scenario definitions with a goal text, a catalog of three hero starter positions and a builder on top of the engine's quick-start skeleton; placement helpers moved out of the test helpers (#3792)
+
+### Game Server
+
+- New `--scenario <id>` mode with a passive server-played opponent that takes forced combat steps and starts acting at scenario start; scenario games are not autosaved, recorded or rated (#3792)
+
+### Web Client
+
+- New Scenarios page and an in-game goal banner for scenario games (#3792)
+- New Tournaments page: tournament list, detail view with standings and matches, register/withdraw with a deck picker, start match over the lobby socket, admin controls, a round-ready toast and a lock note in the deck browser (#3791)
+
+### Lobby Server
+
+- `play-scenario` message, `GET /api/scenarios` and a launcher option for scenario games (#3792)
+- Scenario games stay out of My Games and human-game export; rejoining the reserved scenario Opponent seat is refused, including when no live scenario server exists (#3792)
+
 ## 0.291.0 — 2026-12-22
 
 ### Features
