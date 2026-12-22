@@ -19,6 +19,7 @@
  * route itself is still declared in the movement/hazard phase).
  */
 
+import { attachWhy } from './why-popup.js';
 import type {
   PlayerView,
   CardDefinition,
@@ -349,7 +350,14 @@ export function openMovementMap(
         btn.addEventListener('click', () => choose(dest));
       } else {
         btn.disabled = true;
-        if (dest.action.reason) btn.title = dest.action.reason;
+        if (dest.action.reason) {
+          const wrap = document.createElement('span');
+          wrap.className = 'why-wrap';
+          wrap.appendChild(btn);
+          attachWhy(wrap, btn.textContent || 'Why?', dest.action.reason);
+          strip.appendChild(wrap);
+          continue;
+        }
       }
       strip.appendChild(btn);
     }
@@ -431,7 +439,13 @@ function buildDestinationMarker(
     marker.classList.remove('map-site-marker--selectable');
     marker.classList.add('map-site-marker--unreachable');
     marker.disabled = true;
-    if (dest.action.reason) marker.title = dest.action.reason;
+    if (dest.action.reason) {
+      // Disabled buttons may not fire mouse events in some browsers (and the
+      // marker is absolutely positioned, so it cannot be wrapped): keep the
+      // native title as a fallback next to the Why? tooltip.
+      marker.title = dest.action.reason;
+      attachWhy(marker, def.name, dest.action.reason);
+    }
     return marker;
   }
 

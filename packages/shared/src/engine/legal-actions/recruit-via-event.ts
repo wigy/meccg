@@ -297,7 +297,7 @@ export function recruitViaEventActions(state: GameState, playerId: PlayerId): Ev
           continue;
         }
         if (agentsAreHazardsFor(player.alignment)) {
-          logDetail(`${event.name}: ${recruitDef.name} is an agent — a ${player.alignment} player treats agent cards as hazards (rule 1.3.W2/1.3.B2)`);
+          logDetail(`${event.name}: ${recruitDef.name} is an agent — a ${player.alignment} player treats agent cards as hazards (rule 1.3.W2 / rule 1.3.B2)`);
           continue;
         }
       }

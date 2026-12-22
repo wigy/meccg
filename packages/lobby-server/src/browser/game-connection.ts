@@ -7,6 +7,7 @@
  * dies and the lobby relaunches it.
  */
 
+import { groupEngineLog } from './why-popup.js';
 import { playedCardDefIdForPopup, showPlayedCardPopup } from './played-card-popup.js';
 import type { CardDefinitionId, CardInstanceId, ClientMessage, EvaluatedAction, GameAction, ServerMessage, StateMessage } from '@meccg/shared';
 import { buildAgentNames, buildCompanyNames, buildInstanceLookup, canonicalActionKey, describeAction, isMetaAction } from '@meccg/shared';
@@ -962,8 +963,9 @@ export function connect(name: string): void {
         break;
 
       case 'log':
-        for (const line of msg.lines) {
-          renderLog(line);
+        for (const g of groupEngineLog(msg.lines)) {
+          renderLog(g.heading, undefined, { details: g.details });
+          for (const d of g.details) renderLog(`  ${d}`);
         }
         break;
 

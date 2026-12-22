@@ -11,6 +11,7 @@
  * the creature you played is on the bottom and defenders are on top.
  */
 
+import { attachWhy } from './why-popup.js';
 import type {
   PlayerView,
   GameAction,
@@ -1462,7 +1463,7 @@ function renderCombatActionButtons(
   onAction: (action: GameAction) => void,
 ): void {
   // Remove any previously rendered combat action buttons
-  for (const old of document.querySelectorAll('.combat-visual-btn')) old.remove();
+  for (const old of document.querySelectorAll('.combat-visual-btn')) (old.closest('.why-wrap') ?? old).remove();
 
   const buttonEvals = evaluated.filter(ea => isCombatActionButton(ea.action)
     && (ea.viable === true
@@ -1488,7 +1489,14 @@ function renderCombatActionButtons(
       btn.addEventListener('click', () => onAction(ea.action));
     } else {
       btn.disabled = true;
-      if ('reason' in ea && typeof ea.reason === 'string') btn.title = ea.reason;
+      if ('reason' in ea && typeof ea.reason === 'string') {
+        const wrap = document.createElement('span');
+        wrap.className = 'why-wrap';
+        wrap.appendChild(btn);
+        attachWhy(wrap, combatButtonLabel(ea.action, hasStayUntappedOption), ea.reason);
+        parent.appendChild(wrap);
+        continue;
+      }
     }
     parent.appendChild(btn);
   }
