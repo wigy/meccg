@@ -19,6 +19,10 @@ COPY docs/coe-rules.md ./docs/coe-rules.md
 
 RUN npm run build
 
+# The server runs as uid 1000 in production (the node user here) and
+# writes its browser bundles into packages/lobby-server/public as it starts.
+RUN chown -R node:node /app
+
 ENV HOME=/data
 RUN mkdir -p /data && chmod 777 /data
 
