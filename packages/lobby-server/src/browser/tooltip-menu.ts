@@ -7,6 +7,7 @@
  * positioning scaffolding that was previously repeated at every call site.
  */
 
+import { openWhyPopup } from './why-popup.js';
 /** One selectable entry in a tooltip menu. */
 export interface TooltipMenuItem {
   label: string;
@@ -66,14 +67,31 @@ export function disabledTooltipButton(label: string, reason: string): HTMLButton
   const btn = document.createElement('button');
   btn.className = 'char-action-tooltip__btn char-action-tooltip__btn--disabled';
   btn.disabled = true;
-  btn.title = reason;
   btn.textContent = label;
+  btn.title = reason;
   const why = document.createElement('span');
   why.className = 'char-action-tooltip__reason';
   why.textContent = reason;
   btn.appendChild(why);
   btn.addEventListener('click', (e) => e.stopPropagation());
   return btn;
+}
+
+/**
+ * Build the "Why?" link shown after a disabled entry. It is a sibling of the
+ * disabled button because disabled buttons receive no pointer events.
+ */
+function whyLink(label: string, reason: string): HTMLAnchorElement {
+  const link = document.createElement('a');
+  link.href = '#';
+  link.className = 'char-action-tooltip__why';
+  link.textContent = 'Why?';
+  link.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    openWhyPopup({ title: label, reason });
+  });
+  return link;
 }
 
 /**
@@ -99,6 +117,7 @@ export function showTooltipMenu(
   for (const item of items) {
     if (item.disabledReason !== undefined) {
       tooltip.appendChild(disabledTooltipButton(item.label, item.disabledReason));
+      tooltip.appendChild(whyLink(item.label, item.disabledReason));
       continue;
     }
     tooltip.appendChild(tooltipButton(item.label, () => {

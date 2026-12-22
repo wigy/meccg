@@ -10,6 +10,7 @@
  * `isMetaAction`) is additionally tagged `.action-meta` for the same reason.
  */
 
+import { attachWhy } from './why-popup.js';
 import type { EvaluatedAction, CardDefinition, CardDefinitionId, CardInstanceId, GameAction } from '@meccg/shared';
 import { describeAction, isMetaAction } from '@meccg/shared';
 import { $, addJsonToggle } from './render-utils.js';
@@ -66,7 +67,17 @@ export function renderActions(
         + (ea.reason ? ` <span class="action-reason">— ${ea.reason}</span>` : '');
       tagCardImages(btn, cardPool);
       addJsonToggle(btn, ea.action);
-      el.appendChild(btn);
+      if (ea.reason) {
+        // Disabled buttons don't fire mouse events in all browsers: listen on a wrapper.
+        btn.title = '';
+        const wrap = document.createElement('span');
+        wrap.className = 'why-wrap';
+        wrap.appendChild(btn);
+        attachWhy(wrap, 'Why not?', ea.reason);
+        el.appendChild(wrap);
+      } else {
+        el.appendChild(btn);
+      }
     }
   }
 }
