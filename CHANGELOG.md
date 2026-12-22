@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.293.0 — 2026-12-22
+
+### Features
+
+- **Tournament system**: Add the Tournaments page to the lobby browser UI
+- **Rule explanations, scenarios & puzzles**: Add playable scenarios: preset game positions with a goal text
+
 ## 0.292.0 — 2026-12-22
 
 Playable Scenarios and a Tournaments Page
