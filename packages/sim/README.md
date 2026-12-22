@@ -22,6 +22,10 @@ npm run bench -w @meccg/sim -- --games 1000 --seed 20000 \
 npm run play -w @meccg/sim -- --agents heuristic,heuristic --seed 7 \
   [--games N] [--replay-dir DIR] [--quiet] [--no-candidates] [--max-candidates N]
 
+# Smoke-test one seeded mirror game per alignment (hero, minion, fallen-wizard,
+# balrog); exits 1 if any is unfinished or errored
+npm run alignments -w @meccg/sim -- [--seeds 3] [--agents heuristic,heuristic] [--max-decisions 25000]
+
 # Play back a saved replay as a text transcript; verify by re-simulation
 npm run replay -w @meccg/sim -- path/to/replay.jsonl [--verify] [--steps] [--quiet]
 ```

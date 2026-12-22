@@ -316,6 +316,12 @@ Recorded because they cost real time and are easy to repeat.
   9 of 12 deck pairs are currently free of engine errors. Generalisation
   across decks is measured but not optimised.
 - Minion, Fallen-wizard, and Balrog play are untested by training.
+
+  **Alignment coverage.** `npm run alignments -w @meccg/sim` plays seeded
+  Heuristics-1 mirror games for hero, minion, fallen-wizard and balrog and
+  reports whether each runs to completion (it exits 1 otherwise). It is a
+  smoke check of the engine and harness only; nothing is trained or gated on
+  those alignments yet.
 - Search is unproven. The rebuilt value head has not yet been paired with
   the RL policy, and that combination remains the open experiment; swapping
   in the fitted Heuristics-2 win-probability model instead was tried and
