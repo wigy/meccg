@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.294.0 — 2026-12-23
+
+### Features
+
+- **Rule explanations, scenarios & puzzles**: Add puzzle mode: scenarios with a checked goal and solved tracking
+
+### Other changes
+
+- Release v0.292.0
+- Changelog for v0.293.0
+
 ## 0.293.0 — 2026-12-22
 
 ### Features
