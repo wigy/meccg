@@ -22,14 +22,15 @@
  *
  * Fixture alignment: hero-resource-item (wizard); site-play tests use hero
  * sites (TW). Grant-action tests use Saruman (tw-181) as the bearer — a hero
- * character with a native `can-use-palantir` play-flag.
+ * character who may tap to use a Palantír he bears (`enablePalantirUse`
+ * stands in for that tap where a test exercises only the Palantír).
  *
  * Playable: YES
  */
 
 import { describe, test, expect, beforeEach } from 'vitest';
 import {
-  buildTestState, buildSitePhaseState, resetMint, Phase,
+  buildTestState, enablePalantirUse, buildSitePhaseState, resetMint, Phase,
   PLAYER_1, PLAYER_2,
   viableActions, dispatch,
   RESOURCE_PLAYER,
@@ -40,7 +41,7 @@ import type { CardDefinitionId, ActivateGrantedAction, FinishPeekDeckAction } fr
 
 // ─── Local card-ID constants ───────────────────────────────────────────────
 const PALANTIR_MINAS_TIRITH = 'tw-299' as CardDefinitionId;
-const SARUMAN               = 'tw-181' as CardDefinitionId; // hero wizard with can-use-palantir
+const SARUMAN               = 'tw-181' as CardDefinitionId; // hero wizard; may tap to use a Palantír
 const ARAGORN               = 'tw-120' as CardDefinitionId; // hero character (no palantir ability)
 const LEGOLAS               = 'tw-168' as CardDefinitionId; // hero character
 const MINAS_TIRITH_HERO     = 'tw-412' as CardDefinitionId; // free-hold
@@ -114,8 +115,8 @@ describe('Palantír of Minas Tirith (tw-299)', () => {
     expect(peekActions).toHaveLength(0);
   });
 
-  test('palantir-peek-shuffle offered when bearer has native can-use-palantir (Saruman)', () => {
-    // Saruman (tw-181) has a native can-use-palantir play-flag; no extra item needed
+  test('palantir-peek-shuffle offered once Saruman taps to use the Palantír he bears', () => {
+    // Saruman (tw-181) "may tap to use a Palantír he bears"
     const base = buildTestState({
       activePlayer: PLAYER_1,
       phase: Phase.Organization,
@@ -131,17 +132,22 @@ describe('Palantír of Minas Tirith (tw-299)', () => {
       ],
     });
 
-    const actions = viableActions(base, PLAYER_1, 'activate-granted-action');
-    const peekActions = actions.filter(
-      ea => (ea.action as ActivateGrantedAction).actionId === 'palantir-peek-shuffle',
-    );
-    expect(peekActions).toHaveLength(1);
+    const peekActions = (st: typeof base) => viableActions(st, PLAYER_1, 'activate-granted-action')
+      .filter(ea => (ea.action as ActivateGrantedAction).actionId === 'palantir-peek-shuffle');
+    expect(peekActions(base)).toHaveLength(0);
+
+    const useAction = viableActions(base, PLAYER_1, 'activate-granted-action')
+      .find(ea => (ea.action as ActivateGrantedAction).actionId === 'saruman-use-palantir');
+    expect(useAction).toBeDefined();
+    const after = dispatch(base, useAction!.action);
+    expect(Object.values(after.players[RESOURCE_PLAYER].characters)[0].status).toBe(CardStatus.Tapped);
+    expect(peekActions(after)).toHaveLength(1);
   });
 
   // ─── Grant-action: tap cost and item state ────────────────────────────────
 
   test('activating palantir-peek-shuffle taps the Palantír item (not the bearer)', () => {
-    const base = buildTestState({
+    const base = enablePalantirUse(buildTestState({
       activePlayer: PLAYER_1,
       phase: Phase.Organization,
       players: [
@@ -154,7 +160,7 @@ describe('Palantír of Minas Tirith (tw-299)', () => {
         },
         { id: PLAYER_2, alignment: Alignment.Wizard, companies: [{ site: RIVENDELL, characters: [LEGOLAS] }], hand: [], siteDeck: [MORIA_HERO] },
       ],
-    });
+    }), SARUMAN);
 
     const actions = viableActions(base, PLAYER_1, 'activate-granted-action');
     const peekActions = actions.filter(
@@ -175,7 +181,7 @@ describe('Palantír of Minas Tirith (tw-299)', () => {
   });
 
   test('tapped Palantír item cannot activate peek-shuffle again', () => {
-    const base = buildTestState({
+    const base = enablePalantirUse(buildTestState({
       activePlayer: PLAYER_1,
       phase: Phase.Organization,
       players: [
@@ -188,7 +194,7 @@ describe('Palantír of Minas Tirith (tw-299)', () => {
         },
         { id: PLAYER_2, alignment: Alignment.Wizard, companies: [{ site: RIVENDELL, characters: [LEGOLAS] }], hand: [], siteDeck: [MORIA_HERO] },
       ],
-    });
+    }), SARUMAN);
 
     const actions = viableActions(base, PLAYER_1, 'activate-granted-action');
     const peekAction = actions.find(
@@ -210,7 +216,7 @@ describe('Palantír of Minas Tirith (tw-299)', () => {
   test('activating shuffles own play deck top 5 (same cards, deck length unchanged)', () => {
     const deckCards = [ARAGORN, LEGOLAS, MORIA_HERO, RIVENDELL, MINAS_TIRITH_HERO,
                        ARAGORN, LEGOLAS] as CardDefinitionId[];
-    const base = buildTestState({
+    const base = enablePalantirUse(buildTestState({
       activePlayer: PLAYER_1,
       phase: Phase.Organization,
       players: [
@@ -231,7 +237,7 @@ describe('Palantír of Minas Tirith (tw-299)', () => {
           playDeck: deckCards,
         },
       ],
-    });
+    }), SARUMAN);
 
     const actions = viableActions(base, PLAYER_1, 'activate-granted-action');
     const peekAction = actions.find(
@@ -259,7 +265,7 @@ describe('Palantír of Minas Tirith (tw-299)', () => {
   test('activating shuffles opponent play deck top 5 (same cards, deck length unchanged)', () => {
     const deckCards = [ARAGORN, LEGOLAS, MORIA_HERO, RIVENDELL, MINAS_TIRITH_HERO,
                        ARAGORN, LEGOLAS] as CardDefinitionId[];
-    const base = buildTestState({
+    const base = enablePalantirUse(buildTestState({
       activePlayer: PLAYER_1,
       phase: Phase.Organization,
       players: [
@@ -280,7 +286,7 @@ describe('Palantír of Minas Tirith (tw-299)', () => {
           playDeck: deckCards,
         },
       ],
-    });
+    }), SARUMAN);
 
     const actions = viableActions(base, PLAYER_1, 'activate-granted-action');
     const peekAction = actions.find(
@@ -313,7 +319,7 @@ describe('Palantír of Minas Tirith (tw-299)', () => {
   test('activating lets the player look at own then opponent top 5 before the corruption check', () => {
     const deckCards = [ARAGORN, LEGOLAS, MORIA_HERO, RIVENDELL, MINAS_TIRITH_HERO,
                        ARAGORN, LEGOLAS] as CardDefinitionId[];
-    const base = buildTestState({
+    const base = enablePalantirUse(buildTestState({
       activePlayer: PLAYER_1,
       phase: Phase.Organization,
       players: [
@@ -334,7 +340,7 @@ describe('Palantír of Minas Tirith (tw-299)', () => {
           playDeck: deckCards,
         },
       ],
-    });
+    }), SARUMAN);
 
     const peekAction = viableActions(base, PLAYER_1, 'activate-granted-action').find(
       ea => (ea.action as ActivateGrantedAction).actionId === 'palantir-peek-shuffle',
@@ -373,7 +379,7 @@ describe('Palantír of Minas Tirith (tw-299)', () => {
   // ─── Grant-action: corruption check ──────────────────────────────────────
 
   test('activating enqueues a corruption check on the bearer', () => {
-    const base = buildTestState({
+    const base = enablePalantirUse(buildTestState({
       activePlayer: PLAYER_1,
       phase: Phase.Organization,
       players: [
@@ -386,7 +392,7 @@ describe('Palantír of Minas Tirith (tw-299)', () => {
         },
         { id: PLAYER_2, alignment: Alignment.Wizard, companies: [{ site: RIVENDELL, characters: [LEGOLAS] }], hand: [], siteDeck: [MORIA_HERO] },
       ],
-    });
+    }), SARUMAN);
 
     const actions = viableActions(base, PLAYER_1, 'activate-granted-action');
     const peekAction = actions.find(

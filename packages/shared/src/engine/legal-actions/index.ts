@@ -213,6 +213,9 @@ function referencedInstanceIds(evaluated: EvaluatedAction[]): Set<string> {
     if (typeof a['characterInstanceId'] === 'string') ids.add(a['characterInstanceId']);
     if (typeof a['viaEventInstanceId'] === 'string') ids.add(a['viaEventInstanceId']);
     if (typeof a['itemInstanceId'] === 'string') ids.add(a['itemInstanceId']);
+    // Old Road (tw-294): a remote influence-attempt plays the event card too.
+    const viaEvent = a['viaEvent'] as { eventInstanceId?: unknown } | undefined;
+    if (typeof viaEvent?.eventInstanceId === 'string') ids.add(viaEvent.eventInstanceId);
   }
   return ids;
 }

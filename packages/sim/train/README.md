@@ -110,7 +110,12 @@ npm run gate -w @meccg/sim -- --challenger apprentice:apprentice-g1.json \
   reports ranking metrics on the others only. A longer full-search horizon
   is the lever if the share stays that high.
 - The weights carry a self-test that `src/agents/apprentice-agent.ts`
-  replays on load, as the BC weights do.
+  replays on load, as the BC weights do. Apprentice weights also carry
+  `selfTestContent`: the content rows the trainer read for the cards those
+  samples reference. The self-test replays on those rows, so it keeps
+  measuring runtime parity when a card a sample touches is reprinted —
+  ordinary card-data work, which changes what the agent sees at the table
+  (the point of content vectors) but not whether the two runtimes agree.
 - **The raw agent mirrors the search.** Views the exporting search hands to
   Heuristics 1 (mid-chain, combat, pending effects) carry no targets, so the
   apprentice hands them over too. `apprentice:path@8` also ranks only

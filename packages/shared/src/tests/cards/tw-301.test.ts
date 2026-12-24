@@ -38,7 +38,8 @@
  * makes every mode mutually exclusive (only one grant-action can fire before
  * the item is tapped), so no shared-action-name / oncePerTurn lock is needed.
  *
- * Fixtures: Saruman (tw-181, Wizard/sage, native `can-use-palantir`) bears
+ * Fixtures: Saruman (tw-181, Wizard/sage, may tap to use a Palantír — pre-enabled
+ * via `enablePalantirUse`) bears
  * Osgiliath throughout. Legolas (tw-168, Elf) is a company-mate used for the
  * Elostirion-duplicate's "an Elf or a Wizard" target filter. Bane of the
  * Ithil-stone (tw-13, hazard-event/permanent, no character binding) is placed
@@ -53,7 +54,7 @@ import {
   PLAYER_1, PLAYER_2, RESOURCE_PLAYER, HAZARD_PLAYER,
   Phase, CardStatus,
   CardDefinitionId,
-  buildTestState, resetMint, makeMHState,
+  buildTestState, enablePalantirUse, resetMint, makeMHState,
   viableActions, dispatch, makePlayDeck,
   findCharInstanceId, attachHazardToChar,
   ARAGORN, LEGOLAS, SARUMAN, RIVENDELL, MORIA, MINAS_TIRITH, LORIEN,
@@ -90,7 +91,7 @@ function buildOrgState(opts: {
   site?: CardDefinitionId;
   opponentCardsInPlay?: CardInPlay[];
 }): GameState {
-  return buildTestState({
+  return enablePalantirUse(buildTestState({
     activePlayer: PLAYER_1,
     phase: Phase.Organization,
     players: [
@@ -117,7 +118,7 @@ function buildOrgState(opts: {
         cardsInPlay: opts.opponentCardsInPlay ?? [],
       },
     ],
-  });
+  }), SARUMAN);
 }
 
 /** All viable `activate-granted-action` actions carrying the given action id. */

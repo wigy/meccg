@@ -10,7 +10,7 @@
  * conducting influence attempts.
  */
 
-import type { PlayerId, CardInstanceId, CompanyId } from './common.js';
+import type { PlayerId, CardInstanceId, CompanyId, CardDefinitionId } from './common.js';
 
 /**
  * Declare that a company will enter its current site during the site phase.
@@ -280,6 +280,25 @@ export interface PlayHeroResourceAction {
 }
 
 /**
+ * A faction influence attempt made at a distance through a
+ * `remote-faction-influence` event (Old Road tw-294): the faction is played
+ * at {@link siteDefinitionId} (an available site card within range of the
+ * influencer's Haven) rather than at the company's own site. Threaded from
+ * the declared action onto the chain payload and the pending roll so every
+ * modifier computation sees the same terms.
+ */
+export interface RemoteFactionInfluence {
+  /** The event card definition enabling the attempt (Old Road). */
+  readonly eventDefinitionId: CardDefinitionId;
+  /** The site card at which the faction is brought into play. */
+  readonly siteDefinitionId: CardDefinitionId;
+  /** Modifier the event applies to the influence check. */
+  readonly checkModifier: number;
+  /** When true, the influencer's direct influence does not count. */
+  readonly ignoresDirectInfluence: boolean;
+}
+
+/**
  * Attempt to influence a faction card using a character's influence.
  *
  * The influencing character rolls 2d6 and must meet or exceed the faction's
@@ -329,6 +348,15 @@ export interface InfluenceAttemptAction {
    * `handleInfluenceAttemptDeclare`.
    */
   readonly supportCharacterId?: CardInstanceId;
+  /**
+   * Old Road (tw-294) `remote-faction-influence`: the short-event card in hand
+   * played with this attempt (discarded on declare) and the remote terms of
+   * the attempt. Set by the legal-action emitter; `need` already reflects them.
+   */
+  readonly viaEvent?: {
+    /** The event card instance in hand. */
+    readonly eventInstanceId: CardInstanceId;
+  } & RemoteFactionInfluence;
 }
 
 /**

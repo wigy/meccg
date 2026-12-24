@@ -29,7 +29,8 @@
  * able to use a Palantír" already scopes the whole ability to Amon Sûl's
  * bearer before the borrowing clause.
  *
- * Fixtures: Saruman (tw-181, Wizard/sage, native `can-use-palantir`) bears
+ * Fixtures: Saruman (tw-181, Wizard/sage, may tap to use a Palantír — pre-enabled
+ * via `enablePalantirUse`) bears
  * Amon Sûl throughout. Legolas (tw-168, Elf) and Aragorn II (tw-120,
  * Dúnadan) are company-mates used to test the "an Elf or a Wizard" target
  * filter on the borrowed Elostirion ability. Align Palantír (tw-190, a
@@ -44,7 +45,7 @@ import {
   PLAYER_1, PLAYER_2, RESOURCE_PLAYER,
   Phase, CardStatus,
   CardDefinitionId,
-  buildTestState, resetMint, makeMHState,
+  buildTestState, enablePalantirUse, resetMint, makeMHState,
   viableActions, dispatch, makePlayDeck,
   findCharInstanceId, attachHazardToChar,
   ARAGORN, LEGOLAS, SARUMAN, RIVENDELL, MORIA, MINAS_TIRITH,
@@ -70,7 +71,7 @@ function buildOrgState(opts: {
   discardPile?: CardDefinitionId[];
   site?: CardDefinitionId;
 }): GameState {
-  return buildTestState({
+  return enablePalantirUse(buildTestState({
     activePlayer: PLAYER_1,
     phase: Phase.Organization,
     players: [
@@ -90,7 +91,7 @@ function buildOrgState(opts: {
       },
       { id: PLAYER_2, companies: [{ site: LORIEN, characters: [] }], hand: ['tw-347' as CardDefinitionId], siteDeck: [MORIA] },
     ],
-  });
+  }), SARUMAN);
 }
 
 /** All viable `activate-granted-action` actions carrying the given action id. */
