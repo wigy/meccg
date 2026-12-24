@@ -7,7 +7,7 @@
  */
 
 import { hoardFreeItemAtSite, applyHoardItemPlay } from './legendary-hoard.js';
-import type { GameState, PlayerState, CardDefinition, CardInstanceId, CardDefinitionId, CompanyId, CharacterInPlay, CardInstance, SitePhaseState, CombatState, OnGuardCard, GameAction, GameEffect, PlayerId, Company, AutomaticAttack, TwoDiceSix } from '../index.js';
+import type { GameState, PlayerState, CardDefinition, CardInstanceId, CardDefinitionId, CompanyId, CharacterInPlay, CardInstance, SitePhaseState, CombatState, OnGuardCard, GameAction, GameEffect, PlayerId, Company, AutomaticAttack, TwoDiceSix, RemoteFactionInfluence } from '../index.js';
 import { matchesCondition } from '../effects/condition-matcher.js';
 import { formatSignedNumber } from '../format-helpers.js';
 import { getPlayerIndex, requirePhaseState } from '../state-utils.js';
@@ -37,8 +37,6 @@ import { shuffle } from '../rng.js';
 import { buildInPlayNames } from './recompute-derived.js';
 import { sweepExpired, enqueueResolution, removeConstraint, enqueueCorruptionCheck, characterPossessions, addConstraint, companyStoresAsDarkhaven, matchingCheckModifiers, consumeOneShotCheckModifiers } from './pending.js';
 import { factionInfluenceModifier } from './faction-influence-modifier.js';
-import { validateRemoteInfluence, reachableFactionSites, remoteInfluenceTerms } from './legal-actions/remote-faction-influence.js';
-import type { RemoteFactionInfluenceTerms } from '../types/actions-site.js';
 import { resolveEffective, getEffectiveSiteType, siteAutoAttacksForcedDetainment, siteAttacksCanceled } from './effective.js';
 import { parseConstraintScope, buildConstraintKind } from './constraint-kind.js';
 import { getActiveAutoAttacks, isReduceAttacksToOneInPlay, consumePendingAttackModifier, installPendingAttackModifier } from './manifestations.js';
@@ -3911,26 +3909,26 @@ function handleInfluenceAttemptDeclare(
   let newHand = [...player.hand];
   newHand.splice(cardIdx, 1);
 
-  // Old Road (tw-294) `remote-faction-influence`: validate the chosen event and
-  // faction site, then discard the event (revealed with the faction).
-  let remoteInfluence: RemoteFactionInfluenceTerms | undefined;
-  let remoteEventCard: CardInstance | undefined;
-  if (action.viaRemoteInfluence) {
-    if (!charInPlay) return { state, error: 'Remote influence requires a character influencer' };
-    const remote = validateRemoteInfluence(state, player, charId, action.viaRemoteInfluence);
-    if ('error' in remote) return { state, error: remote.error };
-    if (!isFactionCard(def) || !reachableFactionSites(state, def, [remote.site]).length) {
-      return { state, error: `${def.name} is not playable at ${remote.site.name}` };
+  // Old Road (tw-294) `remote-faction-influence`: the short-event is revealed
+  // with the faction and discarded as it is played; the remote terms ride on
+  // the chain payload so the roll uses the faction's own site.
+  let remote: RemoteFactionInfluence | undefined;
+  const discardedEvents: CardInstance[] = [];
+  if (action.viaEvent) {
+    const { eventInstanceId, ...terms } = action.viaEvent;
+    const eventCard = newHand.find(c => c.instanceId === eventInstanceId);
+    if (!eventCard || !hasCardEffect(defById(state, eventCard.definitionId), 'remote-faction-influence')) {
+      return { state, error: 'Remote faction influence event not found in hand' };
     }
-    remoteInfluence = remoteInfluenceTerms(remote.effect, remote.site.id);
-    remoteEventCard = toCardInstance(remote.eventCard);
-    newHand = newHand.filter(c => c.instanceId !== remote.eventCard.instanceId);
-    logDetail(`Site: ${def.name} influenced remotely via ${cardName(state, remote.eventCard.definitionId, '?')} — faction site ${remote.site.name} (modifier ${formatSignedNumber(remoteInfluence.modifier)}${remoteInfluence.ignoreDirectInfluence ? ', DI not counted' : ''})`);
+    newHand = newHand.filter(c => c.instanceId !== eventInstanceId);
+    discardedEvents.push(toCardInstance(eventCard));
+    remote = terms;
+    logDetail(`Site: ${cardName(state, eventCard.definitionId, '?')} played — ${def.name} attempted at ${cardName(state, terms.siteDefinitionId, '?')} (check ${formatSignedNumber(terms.checkModifier)}${terms.ignoresDirectInfluence ? ', DI not counted' : ''})`);
   }
 
   // Tap the influencer (character or influencing ally)
   let newState: GameState = updatePlayer(state, playerIndex, p => {
-    const withHand = { ...p, hand: newHand, ...(remoteEventCard ? { discardPile: [...p.discardPile, remoteEventCard] } : {}) };
+    const withHand = { ...p, hand: newHand, discardPile: [...p.discardPile, ...discardedEvents] };
     if (charInPlay) {
       return { ...withHand, characters: { ...withHand.characters, [charId as string]: { ...withHand.characters[charId], status: CardStatus.Tapped } } };
     }
@@ -3989,7 +3987,7 @@ function handleInfluenceAttemptDeclare(
     influencingCharacterId: charId,
     placeUnderLeaderControl: action.placeUnderLeaderControl,
     bonusModifier,
-    ...(remoteInfluence ? { remoteInfluence } : {}),
+    ...(remote ? { remote } : {}),
   });
 
   return { state: chainState };
@@ -4149,7 +4147,7 @@ export function fireBearerInfluenceCheckTriggers(
 
 export function resolveInfluenceAttemptRoll(
   state: GameState,
-  entry: { readonly card: CardInstance | null; readonly declaredBy: import('../index.js').PlayerId; readonly payload: { readonly type: 'influence-attempt'; readonly influencingCharacterId: CardInstanceId; readonly placeUnderLeaderControl?: boolean; readonly bonusModifier?: number; readonly remoteInfluence?: RemoteFactionInfluenceTerms } },
+  entry: { readonly card: CardInstance | null; readonly declaredBy: import('../index.js').PlayerId; readonly payload: { readonly type: 'influence-attempt'; readonly influencingCharacterId: CardInstanceId; readonly placeUnderLeaderControl?: boolean; readonly bonusModifier?: number; readonly remote?: RemoteFactionInfluence } },
 ): { state: GameState; effects: GameEffect[] } {
   const siteState = requirePhaseState(state, Phase.Site);
   const playerIndex = getPlayerIndex(state, entry.declaredBy);
@@ -4189,13 +4187,12 @@ export function resolveInfluenceAttemptRoll(
 
   // The modifier is computed by the same function as the declare-time and
   // pending-roll `need` previews, so the roll can never drift from them.
-  // A remote attempt (Old Road tw-294) reads region/site modifiers for the
-  // faction's site, not the Haven the influencer stands at.
-  const remoteInfluence = entry.payload.remoteInfluence;
-  const influenceSiteDefId = remoteInfluence?.siteDefinitionId
-    ?? player.companies[siteState.activeCompanyIndex]?.currentSite?.definitionId;
+  // Old Road (tw-294): a remote attempt is made at the faction's own site, not
+  // the influencer's Haven.
+  const remote = entry.payload.remote;
+  const influenceSiteDefId = remote?.siteDefinitionId ?? player.companies[siteState.activeCompanyIndex]?.currentSite?.definitionId;
   const influence = factionInfluenceModifier(
-    state, player, def, entry.card.instanceId, charId, influenceSiteDefId, entry.payload.bonusModifier ?? 0, remoteInfluence,
+    state, player, def, entry.card.instanceId, charId, influenceSiteDefId, entry.payload.bonusModifier ?? 0, remote,
   )!;
   const { modifier, autoInfluence, shuffleFactionOnFailure, drawCardOnSuccess } = influence;
   state = consumeOneShotCheckModifiers(state, influence.spentBoosters);
@@ -4301,7 +4298,8 @@ export function resolveInfluenceAttemptRoll(
     // is a persistent fact about the site, so record it by definitionId
     // (any version of this site) and never clear it — see
     // PlayerState.factionsPlayedAtSites.
-    const siteDefIdForHistory = remoteInfluence?.siteDefinitionId ?? siteInPlay?.definitionId;
+    // A remote attempt (Old Road tw-294) plays the faction at its own site.
+    const siteDefIdForHistory = remote?.siteDefinitionId ?? siteInPlay?.definitionId;
     const newFactionsPlayedAtSites = siteDefIdForHistory
       ? { ...player.factionsPlayedAtSites, [siteDefIdForHistory]: true as const }
       : player.factionsPlayedAtSites;
@@ -4526,27 +4524,27 @@ function handleOpponentInfluenceAttempt(
   let effectiveTargetMind = targetMind;
   let newHand = [...player.hand];
 
-  // Old Road (tw-294): re-influence an opponent's faction from a Haven — only
-  // with the identical faction revealed. The event is discarded; the
-  // influencer's DI does not count and the card's modifier applies.
-  let remoteInfluence: RemoteFactionInfluenceTerms | undefined;
-  let remoteEventCard: CardInstance | undefined;
-  if (action.viaRemoteInfluence) {
-    if (action.targetKind !== 'faction') return { state, error: 'Remote influence only targets a faction' };
-    const remote = validateRemoteInfluence(state, player, charId, action.viaRemoteInfluence);
-    if ('error' in remote) return { state, error: remote.error };
-    if (remote.effect.opponentFactionRequiresReveal && !action.revealedCardInstanceId) {
-      return { state, error: `${cardName(state, remote.eventCard.definitionId, '?')} may influence an opponent's faction only while revealing your copy` };
+  // Old Road (tw-294) `remote-faction-influence`: the attempt is made from the
+  // influencer's Haven against an opponent's faction — "only when you are
+  // attempting to bring your copy of the faction into play", i.e. always with
+  // the identical copy revealed. The event is discarded as it is played; its
+  // terms drop the influencer's direct influence, modify the check and tap the
+  // Haven on success.
+  let remote: RemoteFactionInfluence | undefined;
+  const discardedEvents: CardInstance[] = [];
+  if (action.viaEvent) {
+    if (action.targetKind !== 'faction') return { state, error: 'Remote influence may only target a faction' };
+    const { eventInstanceId, ...terms } = action.viaEvent;
+    const eventCard = newHand.find(c => c.instanceId === eventInstanceId);
+    const eventEffect = eventCard ? findCardEffect(defById(state, eventCard.definitionId), 'remote-faction-influence') : undefined;
+    if (!eventCard || !eventEffect) return { state, error: 'Remote faction influence event not found in hand' };
+    if (eventEffect.opponentFactionRequiresReveal && !action.revealedCardInstanceId) {
+      return { state, error: `${cardName(state, eventCard.definitionId, '?')} may influence an opponent's faction only while revealing your copy` };
     }
-    const tf = findById(opponent.cardsInPlay, action.targetInstanceId);
-    const tfDef = tf ? defById(state, tf.definitionId) : undefined;
-    if (!tfDef || !isFactionCard(tfDef) || !reachableFactionSites(state, tfDef, [remote.site]).length) {
-      return { state, error: `Target faction is not playable at ${remote.site.name}` };
-    }
-    remoteInfluence = remoteInfluenceTerms(remote.effect, remote.site.id);
-    remoteEventCard = toCardInstance(remote.eventCard);
-    newHand = newHand.filter(c => c.instanceId !== remote.eventCard.instanceId);
-    logDetail(`Opponent influence: via ${cardName(state, remote.eventCard.definitionId, '?')} from the Haven to ${remote.site.name}`);
+    newHand = newHand.filter(c => c.instanceId !== eventInstanceId);
+    discardedEvents.push(toCardInstance(eventCard));
+    remote = terms;
+    logDetail(`Opponent influence: ${cardName(state, eventCard.definitionId, '?')} played — ${targetName} contested from the Haven to be brought into play at ${cardName(state, terms.siteDefinitionId, '?')} (check ${formatSignedNumber(terms.checkModifier)}${terms.ignoresDirectInfluence ? ', DI not counted' : ''})`);
   }
 
   if (action.revealedCardInstanceId) {
@@ -4579,7 +4577,7 @@ function handleOpponentInfluenceAttempt(
   const stateAfterTap = updatePlayer(state, playerIndex, p => ({
     ...p,
     hand: newHand,
-    ...(remoteEventCard ? { discardPile: [...p.discardPile, remoteEventCard] } : {}),
+    discardPile: [...p.discardPile, ...discardedEvents],
     characters: { ...p.characters, [charId as string]: updatedChar },
   }));
 
@@ -4747,18 +4745,21 @@ function handleOpponentInfluenceAttempt(
     : checkConditionalEffects(collectCharacterEffects(state, charInPlay, oppInfluenceCtx));
   const conditionalInfluencerDI = resolveStatModifiers(conditionalInfluencerEffects, 'direct-influence', 0, oppInfluenceCtx)
     - conditionalDISpentOnFollowers(state, charId, player, conditionalInfluencerEffects, oppInfluenceCtx);
-  if (remoteInfluence?.ignoreDirectInfluence) {
-    // Old Road: "not modified by the influencing character's direct influence".
+  if (remote?.ignoresDirectInfluence) {
+    // Old Road (tw-294): "not modified by the influencing character's direct
+    // influence" — neither the unused DI nor any DI bonus counts.
     influencerContribution = 0;
-    logDetail(`Opponent influence: remote attempt — influencer DI not counted`);
+    logDetail(`Opponent influence: remote attempt — influencer DI not counted (was ${influencerDI})`);
   } else if (conditionalInfluencerDI !== 0) {
     influencerContribution += conditionalInfluencerDI;
     logDetail(`Opponent influence: conditional influencer DI ${formatSignedNumber(conditionalInfluencerDI)} (target ${action.targetKind}) → contribution ${influencerContribution}`);
   }
 
-  if (remoteInfluence && !nullifyMods) {
-    boostModifier += remoteInfluence.modifier;
-    logDetail(`Opponent influence: remote attempt modifier ${formatSignedNumber(remoteInfluence.modifier)}`);
+  // Old Road (tw-294): the event's own modification to the check. A le-150
+  // nullification strips it like every other card-sourced modification.
+  if (remote && !nullifyMods && remote.checkModifier !== 0) {
+    boostModifier += remote.checkModifier;
+    logDetail(`Opponent influence: remote attempt check modifier ${formatSignedNumber(remote.checkModifier)} → boost ${formatSignedNumber(boostModifier)}`);
   }
 
   logDetail(`Opponent influence attempt: ${charName} rolls ${roll.die1} + ${roll.die2} = ${attackerRoll} (contribution: ${influencerContribution}, opponent GI: ${opponentGI}, target mind: ${effectiveTargetMind}${revealedCard ? ' [revealed]' : ''}, controller DI: ${controllerDI}, cross-alignment penalty: ${crossAlignmentPenalty}, region penalty: ${regionPenalty}, boost: ${formatSignedNumber(boostModifier)})`);
@@ -4797,7 +4798,7 @@ function handleOpponentInfluenceAttempt(
           regionPenalty,
           boostModifier,
           revealedCard,
-          ...(remoteInfluence ? { tapInfluencerSiteOnSuccess: true } : {}),
+          ...(remote ? { tapInfluencerSiteOnSuccess: true } : {}),
         },
       },
     }),
@@ -4926,13 +4927,21 @@ export function resolveOpponentInfluenceDefend(
 
     discardInfluencedCard(newPlayers, opponentIndex, attempt, state);
 
-    // Old Road (tw-294): "If the attempt is successful tap the character's site."
+    // Old Road (tw-294): "If the attempt is successful tap the character's
+    // site" — the Haven the remote influencer stands at. Only a remote attempt
+    // taps a site; an ordinary opponent-influence attempt taps the influencing
+    // character alone.
     if (attempt.tapInfluencerSiteOnSuccess) {
-      const attackerNow = newPlayers[playerIndex];
-      const influencerSite = findCharacterCompany(attackerNow.companies, attempt.influencerId)?.currentSite;
+      const attacker = newPlayers[playerIndex];
+      const influencerSite = findCharacterCompany(attacker.companies, attempt.influencerId)?.currentSite;
       if (influencerSite) {
-        logDetail(`Opponent influence: remote attempt succeeded — tapping the influencer's site ${influencerSite.instanceId as string}`);
-        newPlayers[playerIndex] = { ...attackerNow, companies: setCompaniesSiteStatus(attackerNow.companies, influencerSite.instanceId, CardStatus.Tapped) };
+        logDetail(`Opponent influence: remote attempt succeeded — tapping the influencer's site ${cardName(state, influencerSite.definitionId, '?')}`);
+        newPlayers[playerIndex] = {
+          ...attacker,
+          companies: setCompaniesSiteStatus(attacker.companies, influencerSite.instanceId, CardStatus.Tapped),
+        };
+      } else {
+        logDetail(`Opponent influence: remote attempt succeeded but the influencer is no longer at a site — no site tapped`);
       }
     }
 

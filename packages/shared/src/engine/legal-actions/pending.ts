@@ -31,7 +31,6 @@ import type {
   PlayerState,
   Company,
 } from '../../index.js';
-import type { RemoteFactionInfluenceTerms } from '../../types/actions-site.js';
 import { matchesCondition, matchesContext } from '../../effects/condition-matcher.js';
 import { formatSignedNumber } from '../../format-helpers.js';
 import { isCharacterCard, isAllyCard, isFactionCard, isAvatarCharacter, isSiteCard, isResourceEventCard, isItemCard, printedMind } from '../../types/cards.js';
@@ -64,6 +63,7 @@ import { normalizeCreatureRace } from '../effects/resolver.js';
 import { sitePlayTargetContext, buildInPlayNames } from '../recompute-derived.js';
 import { revealAgentActions, findCreatureKeyingMatches, creatureKeyingWhenContext } from './movement-hazard.js';
 import type { RevealAgentAction } from '../../types/actions-movement-hazard.js';
+import type { RemoteFactionInfluence } from '../../types/actions-site.js';
 import { findHuntCandidates } from '../hunt.js';
 import { isSetAsideCard } from '../set-aside.js';
 
@@ -515,7 +515,7 @@ export function computeFactionInfluenceRollAction(
   factionDefinitionId: CardDefinitionId,
   influencingCharacterId: CardInstanceId,
   bonusModifier = 0,
-  remoteInfluence?: RemoteFactionInfluenceTerms,
+  remote?: RemoteFactionInfluence,
 ): EvaluatedAction['action'] | null {
   const player = playerById(state, playerId);
   if (!player) return null;
@@ -527,8 +527,7 @@ export function computeFactionInfluenceRollAction(
   // and the roll itself (reducer-site.ts), so the three never drift.
   const influence = factionInfluenceModifier(
     state, player, def, factionInstanceId, influencingCharacterId,
-    remoteInfluence?.siteDefinitionId ?? activeCompany(state)?.currentSite?.definitionId, bonusModifier,
-    remoteInfluence,
+    remote?.siteDefinitionId ?? activeCompany(state)?.currentSite?.definitionId, bonusModifier, remote,
   );
   if (!influence) {
     // The influencer left play before the roll. Offer the resolution anyway —
@@ -583,8 +582,8 @@ export function factionInfluenceRollActions(
   top: PendingResolution,
 ): EvaluatedAction[] {
   if (top.kind.type !== 'faction-influence-roll') return [];
-  const { factionInstanceId, factionDefinitionId, influencingCharacterId, bonusModifier, remoteInfluence } = top.kind;
-  const action = computeFactionInfluenceRollAction(state, playerId, factionInstanceId, factionDefinitionId, influencingCharacterId, bonusModifier, remoteInfluence);
+  const { factionInstanceId, factionDefinitionId, influencingCharacterId, bonusModifier, remote } = top.kind;
+  const action = computeFactionInfluenceRollAction(state, playerId, factionInstanceId, factionDefinitionId, influencingCharacterId, bonusModifier, remote);
   if (!action) return [];
   return [viableAction(action)];
 }
@@ -621,7 +620,7 @@ export function factionInfluenceRollPreview(state: GameState): EvaluatedAction |
     entry.card.definitionId,
     entry.payload.influencingCharacterId,
     entry.payload.bonusModifier,
-    entry.payload.remoteInfluence,
+    entry.payload.remote,
   );
   if (!action) return null;
   return { action, viable: false };

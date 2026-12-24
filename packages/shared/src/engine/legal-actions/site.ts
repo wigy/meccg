@@ -9,7 +9,7 @@
  * CoE rules section 2.V (lines 340–393).
  */
 
-import type { GameState, PlayerId, GameAction, EvaluatedAction, SitePhaseState, HeroItemCard, HeroResourceEventCard, MinionResourceEventCard, FactionCard, DenyItemSiteRule, ItemPlaySiteEffect, CardDefinition, CardDefinitionId, CardInstanceId, CardEffect, SiteCard, SiteItemRemovalCostEffect } from '../../index.js';
+import type { GameState, PlayerId, GameAction, EvaluatedAction, SitePhaseState, HeroItemCard, HeroResourceEventCard, MinionResourceEventCard, FactionCard, DenyItemSiteRule, ItemPlaySiteEffect, CardDefinition, CardDefinitionId, CardInstanceId, CardEffect, SiteCard, SiteItemRemovalCostEffect, PlayerState, Company, CharacterInPlay } from '../../index.js';
 import { getEffectiveSiteType, siteAttacksCanceled, resolveSiteInstanceTransform, buildSiteFilterContext } from '../effective.js';
 import { allyEffectiveMind } from '../ally-stats.js';
 import { matchesCondition, matchesContext } from '../../effects/condition-matcher.js';
@@ -38,7 +38,6 @@ import { wizardSpecificName } from '../fallen-wizard-specific.js';
 import { isUnderDeepsSurfaceSite, isDeepMinesSite, isUnderDeepsAdjacent, storeItemActions } from './organization-companies.js';
 import { companyStoresAsDarkhaven } from '../pending.js';
 import { factionInfluenceModifier } from '../faction-influence-modifier.js';
-import { remoteFactionInfluenceActions } from './remote-faction-influence.js';
 import { buildInPlayNames } from '../recompute-derived.js';
 import { crossAlignmentInfluencePenalty } from '../../alignment-rules.js';
 import { getActiveAutoAttacks, manifestationOfEntityInPlay, manifestationInCardsInPlay, manifestIdOf } from '../manifestations.js';
@@ -3061,21 +3060,9 @@ export function playResourcesActions(
     }
   }
 
-  // Old Road (tw-294) `remote-faction-influence`: a character at an untapped
-  // Haven influences a faction playable at a nearby site. Emitted before the
-  // short-event pass so the event is not offered as a plain short event; a
-  // faction reached this way drops its "not playable at this Haven" entry.
-  const remote = remoteFactionInfluenceActions(state, playerId, siteState, company, player);
-  if (remote.actions.length > 0) {
-    const remoteFactionIds = new Set(remote.actions
-      .filter(ea => ea.viable && ea.action.type === 'influence-attempt')
-      .map(ea => (ea.action as { factionInstanceId: string }).factionInstanceId));
-    const kept = actions.filter(ea => ea.viable
-      || !remoteFactionIds.has((ea.action as { cardInstanceId?: string }).cardInstanceId ?? ''));
-    actions.length = 0;
-    actions.push(...kept, ...remote.actions);
-    for (const id of remote.evaluated) evaluatedInstances.add(id);
-  }
+  // Old Road (tw-294) `remote-faction-influence`: influence a faction at a
+  // nearby site from the company's Haven.
+  actions.push(...remoteFactionInfluenceActions(state, player, siteState, company, siteDef, siteIsTapped, untappedCharacters, evaluatedInstances));
 
   // Resource short-events (e.g. Marvels Told) — per CoE 2.1.1 the resource
   // player may play these during any phase of their turn unless a rule or
@@ -3151,6 +3138,220 @@ export function playResourcesActions(
   // Pass to end this company's site phase
   actions.push(passAction(playerId));
 
+  return actions;
+}
+
+/**
+ * Old Road (tw-294) and other `remote-faction-influence` short-events: "Tap a
+ * character at a Haven during the site phase. The character makes an attempt
+ * to bring a faction into play (reveal the faction with the card). The length
+ * of the site path from this Haven to the site at which the faction can be
+ * played must be two or less (this must be verified by an available site
+ * card)."
+ *
+ * For each such event in hand, emits one `influence-attempt` (carrying
+ * `viaEvent`) per untapped character × faction in hand × qualifying site card
+ * in the player's location deck: a site whose `nearestHaven` is the
+ * company's (untapped) Haven, whose `sitePath` has at most
+ * `maxSitePathLength` regions, and at which the faction is playable. The
+ * faction's own uniqueness, manifestation and card-in-play gates apply as for
+ * a normal faction play. Every evaluated event is added to
+ * `evaluatedInstances`; an event with no viable attempt is reported as not
+ * playable with the reason.
+ *
+ * With `opponentFactionRequiresReveal` the same reachable-site set also yields
+ * reveal-only `opponent-influence-attempt` variants against an opponent's
+ * in-play faction — Old Road's "may be used to influence an opponent's faction
+ * only when you are attempting to bring your copy of the faction into play":
+ * the identical faction must be in hand and is always revealed (rule 10.11),
+ * and the rule 10.10 gates of {@link opponentInfluenceActions} (site entered,
+ * not the first turn, no prior opponent interaction) apply unchanged.
+ */
+function remoteFactionInfluenceActions(
+  state: GameState,
+  player: PlayerState,
+  siteState: SitePhaseState,
+  company: Company,
+  siteDef: CardDefinition | undefined,
+  siteIsTapped: boolean,
+  untappedCharacters: readonly CharacterInPlay[],
+  evaluatedInstances: Set<string>,
+): EvaluatedAction[] {
+  const actions: EvaluatedAction[] = [];
+  const playerId = player.id;
+  for (const eventCard of player.hand) {
+    const eventDef = defById(state, eventCard.definitionId);
+    const effect = findCardEffect(eventDef, 'remote-faction-influence');
+    if (!eventDef || !effect) continue;
+    evaluatedInstances.add(eventCard.instanceId as string);
+
+    const reject = (reason: string): void => {
+      logDetail(`${eventDef.name}: ${reason} — not playable`);
+      actions.push(notPlayable(playerId, eventCard.instanceId, `${eventDef.name}: ${reason}`));
+    };
+    if (!siteDef || !isSiteCard(siteDef) || !isHavenForPlayer(siteDef, player.alignment, { state, siteDefinitionId: siteDef.id, playerId })) {
+      reject('the company must be at a Haven');
+      continue;
+    }
+    if (siteIsTapped) {
+      reject(`${siteDef.name} is tapped`);
+      continue;
+    }
+    if (untappedCharacters.length === 0) {
+      reject('no untapped character in company');
+      continue;
+    }
+
+    // "Verified by an available site card": a site card in the location deck
+    // whose path from this Haven is short enough.
+    const reachableSites = player.siteDeck
+      .map(c => defById(state, c.definitionId))
+      .filter((d): d is SiteCard => isSiteCard(d)
+        && d.siteType !== 'haven'
+        && d.nearestHaven === siteDef.name
+        && d.sitePath.length <= effect.maxSitePathLength)
+      .filter((d, i, all) => all.findIndex(o => o.id === d.id) === i);
+
+    /** The reachable sites at which `f` is playable (agent home-site locks excluded). */
+    const playableTargetSites = (f: FactionCard): SiteCard[] => reachableSites.filter(target =>
+      f.playableAt.some(entry => siteMatchesEntry(
+        target, entry, getEffectiveSiteType(state, target.id, target.siteType), siteRegionTypeOf(state, target),
+        isUnderDeepsSurfaceSite(state, target), siteHasDragonAtHomeVictory(state, target.id),
+      ))
+      && !siteFactionLockedByAgentHomeSite(state, target.name));
+
+    let offered = 0;
+    for (const factionCard of player.hand) {
+      const factionDef = defById(state, factionCard.definitionId);
+      if (!isFactionCard(factionDef)) continue;
+      if (factionDef.unique && countCopiesInPlay(state, factionDef.name) > 0) {
+        logDetail(`${eventDef.name}: ${factionDef.name} is unique and already in play`);
+        continue;
+      }
+      if (manifestIdOf(factionDef) !== undefined
+        && (manifestationOfEntityInPlay(state, factionDef) ?? manifestationInCardsInPlay(state, factionDef))) {
+        logDetail(`${eventDef.name}: ${factionDef.name} blocked by a manifestation already in play`);
+        continue;
+      }
+      const controllerInPlay = buildControllerInPlayNames(state, playerId);
+      if (findPlayConditionEffects(factionDef, 'card-in-play').some(cond => cond.cardName && !controllerInPlay.includes(cond.cardName))) {
+        logDetail(`${eventDef.name}: ${factionDef.name} requires a card in play that is missing`);
+        continue;
+      }
+      if (findPlayConditionEffect(factionDef, 'site-protected') || findPlayConditionEffect(factionDef, 'active-company')) {
+        logDetail(`${eventDef.name}: ${factionDef.name} has site/company play conditions — not offered remotely`);
+        continue;
+      }
+      const targetSites = playableTargetSites(factionDef);
+      if (targetSites.length === 0) {
+        logDetail(`${eventDef.name}: no available site card within ${effect.maxSitePathLength} regions of ${siteDef.name} where ${factionDef.name} is playable`);
+        continue;
+      }
+
+      const influencers = factionDef.requiredInfluencerName !== undefined
+        ? untappedCharacters.filter(c => defById(state, c.definitionId)?.name === factionDef.requiredInfluencerName)
+        : untappedCharacters;
+      for (const target of targetSites) {
+        const remote = {
+          eventDefinitionId: eventDef.id,
+          siteDefinitionId: target.id,
+          checkModifier: effect.checkModifier,
+          ignoresDirectInfluence: effect.ignoresDirectInfluence === true,
+        };
+        for (const ch of influencers) {
+          const influence = factionInfluenceModifier(
+            state, player, factionDef, factionCard.instanceId, ch.instanceId, target.id, 0, remote,
+          );
+          if (!influence) continue;
+          const charName = defById(state, ch.definitionId)?.name ?? ch.instanceId;
+          const need = influence.autoInfluence ? 0 : factionDef.influenceNumber - influence.modifier;
+          const parts = [`influence # ${factionDef.influenceNumber}`, ...influence.parts].join(', ');
+          logDetail(`${eventDef.name}: ${charName} may influence ${factionDef.name} at ${target.name} (need ${need})`);
+          offered++;
+          actions.push(viableAction({
+            type: 'influence-attempt',
+            player: playerId,
+            factionInstanceId: factionCard.instanceId,
+            influencingCharacterId: ch.instanceId,
+            need,
+            explanation: influence.autoInfluence
+              ? `${eventDef.name}: automatic influence at ${target.name} (${parts})`
+              : `${eventDef.name}: influence at ${target.name} — need roll >= ${need} (${parts})`,
+            viaEvent: { eventInstanceId: eventCard.instanceId, ...remote },
+          }));
+        }
+      }
+    }
+
+    // "May be used to influence an opponent's faction only when you are
+    // attempting to bring your copy of the faction into play" — a rule 10.10
+    // opponent-influence attempt against the opponent's in-play faction, always
+    // declared with the identical copy from hand revealed (rule 10.11), so the
+    // attempt is by construction an attempt to play your own copy. The rule
+    // 10.10 gates of `opponentInfluenceActions` apply unchanged; the faction
+    // need only be playable at the *remote* site, not at the Haven.
+    if (effect.opponentFactionRequiresReveal) {
+      const opponent = state.players[1 - getPlayerIndex(state, playerId)];
+      const blockedBy = !siteState.siteEntered
+        ? `company hasn't entered ${siteDef.name}`
+        : state.turnNumber <= 2
+          ? `first turn (turnNumber ${state.turnNumber})`
+          : siteState.opponentInteractionThisTurn !== null
+            ? `already made ${siteState.opponentInteractionThisTurn} this turn`
+            : undefined;
+      if (blockedBy !== undefined) {
+        logDetail(`${eventDef.name}: no opponent faction offered — ${blockedBy}`);
+      } else {
+        const opponentGI = effectiveGeneralInfluence(state, opponent.id) - opponent.generalInfluenceUsed;
+        const crossPenalty = crossAlignmentInfluencePenalty(player.alignment, opponent.alignment);
+        for (const factionInPlay of opponent.cardsInPlay) {
+          const oppFactionDef = defById(state, factionInPlay.definitionId);
+          if (!oppFactionDef || !isFactionCard(oppFactionDef)) continue;
+          if (oppFactionDef.noOpponentInfluence) {
+            logDetail(`${eventDef.name}: ${oppFactionDef.name} may not be influenced by an opponent — skip`);
+            continue;
+          }
+          const ownCopy = player.hand.find(c => {
+            const d = defById(state, c.definitionId);
+            return !!d && isFactionCard(d) && d.name === oppFactionDef.name;
+          });
+          if (!ownCopy) {
+            logDetail(`${eventDef.name}: ${oppFactionDef.name} is in play for ${opponent.name} but no identical copy is in hand — may not be targeted`);
+            continue;
+          }
+          const [target] = playableTargetSites(oppFactionDef);
+          if (target === undefined) {
+            logDetail(`${eventDef.name}: no available site card within ${effect.maxSitePathLength} regions of ${siteDef.name} where ${oppFactionDef.name} is playable`);
+            continue;
+          }
+          const remote = {
+            eventDefinitionId: eventDef.id,
+            siteDefinitionId: target.id,
+            checkModifier: effect.checkModifier,
+            ignoresDirectInfluence: effect.ignoresDirectInfluence === true,
+          };
+          const diNote = remote.ignoresDirectInfluence ? 'influencer DI not counted' : 'influencer DI counted';
+          for (const ch of untappedCharacters) {
+            const charName = defById(state, ch.definitionId)?.name ?? ch.instanceId;
+            logDetail(`${eventDef.name}: ${charName} may influence ${opponent.name}'s ${oppFactionDef.name} (playable at ${target.name}) revealing the identical copy`);
+            offered++;
+            actions.push(viableAction({
+              type: 'opponent-influence-attempt',
+              player: playerId,
+              influencingCharacterId: ch.instanceId,
+              targetPlayer: opponent.id,
+              targetInstanceId: factionInPlay.instanceId,
+              targetKind: 'faction',
+              revealedCardInstanceId: ownCopy.instanceId,
+              explanation: `${eventDef.name}: identical ${oppFactionDef.name} revealed (comparison value 0), ${diNote}, check ${formatSignedNumber(effect.checkModifier)}, opponent GI: ${opponentGI}, played at ${target.name}${crossPenalty === 0 ? '' : `, cross-alignment penalty: ${crossPenalty}`}`,
+              viaEvent: { eventInstanceId: eventCard.instanceId, ...remote },
+            }));
+          }
+        }
+      }
+    }
+    if (offered === 0) reject(`no faction in hand playable at an available site within ${effect.maxSitePathLength} regions of ${siteDef.name}`);
+  }
   return actions;
 }
 

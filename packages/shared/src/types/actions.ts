@@ -167,6 +167,7 @@ export type {
   DeclareAgentAttackAction,
   PlayHeroResourceAction,
   InfluenceAttemptAction,
+  RemoteFactionInfluence,
   OpponentInfluenceAttemptAction,
   OpponentInfluenceDefendAction,
   CancelInfluenceAction,
@@ -177,8 +178,6 @@ export type {
   PaySiteTaxAction,
   PlayRevealedCardAction,
   PlayDragonAmbushCreatureAction,
-  RemoteInfluenceChoice,
-  RemoteFactionInfluenceTerms,
 } from './actions-site.js';
 
 // ---- Universal / cross-phase actions ----

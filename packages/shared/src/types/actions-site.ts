@@ -280,6 +280,25 @@ export interface PlayHeroResourceAction {
 }
 
 /**
+ * A faction influence attempt made at a distance through a
+ * `remote-faction-influence` event (Old Road tw-294): the faction is played
+ * at {@link siteDefinitionId} (an available site card within range of the
+ * influencer's Haven) rather than at the company's own site. Threaded from
+ * the declared action onto the chain payload and the pending roll so every
+ * modifier computation sees the same terms.
+ */
+export interface RemoteFactionInfluence {
+  /** The event card definition enabling the attempt (Old Road). */
+  readonly eventDefinitionId: CardDefinitionId;
+  /** The site card at which the faction is brought into play. */
+  readonly siteDefinitionId: CardDefinitionId;
+  /** Modifier the event applies to the influence check. */
+  readonly checkModifier: number;
+  /** When true, the influencer's direct influence does not count. */
+  readonly ignoresDirectInfluence: boolean;
+}
+
+/**
  * Attempt to influence a faction card using a character's influence.
  *
  * The influencing character rolls 2d6 and must meet or exceed the faction's
@@ -330,39 +349,14 @@ export interface InfluenceAttemptAction {
    */
   readonly supportCharacterId?: CardInstanceId;
   /**
-   * Old Road (tw-294) `remote-faction-influence`: the attempt is made from the
-   * influencer's untapped Haven against a faction playable at a site whose
-   * path from that Haven is short enough (verified by an available site
-   * card). The declare handler discards the event card from hand and stamps
-   * the card's {@link RemoteFactionInfluenceTerms} on the chain payload.
+   * Old Road (tw-294) `remote-faction-influence`: the short-event card in hand
+   * played with this attempt (discarded on declare) and the remote terms of
+   * the attempt. Set by the legal-action emitter; `need` already reflects them.
    */
-  readonly viaRemoteInfluence?: RemoteInfluenceChoice;
-}
-
-/**
- * The player's choice of a `remote-faction-influence` event (Old Road
- * tw-294) and the faction site the attempt reaches, carried on
- * {@link InfluenceAttemptAction} / {@link OpponentInfluenceAttemptAction}.
- */
-export interface RemoteInfluenceChoice {
-  /** The `remote-faction-influence` event card in hand, discarded on declare. */
-  readonly eventInstanceId: CardInstanceId;
-  /** Definition of the faction's site, verified by an available site card. */
-  readonly siteDefinitionId: CardDefinitionId;
-}
-
-/**
- * The resolved terms of a remote faction influence attempt, threaded from the
- * declare handler through the chain payload and the pending roll so the
- * roll applies them after the event card has already left the hand.
- */
-export interface RemoteFactionInfluenceTerms {
-  /** The faction's site — region/site-scoped modifiers are read for it. */
-  readonly siteDefinitionId: CardDefinitionId;
-  /** Flat modifier to the influence check (Old Road: -1). */
-  readonly modifier: number;
-  /** When true the influencer's direct influence does not count (Old Road). */
-  readonly ignoreDirectInfluence: boolean;
+  readonly viaEvent?: {
+    /** The event card instance in hand. */
+    readonly eventInstanceId: CardInstanceId;
+  } & RemoteFactionInfluence;
 }
 
 /**
@@ -405,12 +399,19 @@ export interface OpponentInfluenceAttemptAction {
   /** Human-readable breakdown of modifiers for the influence check. */
   readonly explanation: string;
   /**
-   * Old Road (tw-294): re-influence an opponent's faction from a Haven, only
-   * while revealing your identical copy. The event card is discarded on
-   * declare; the influencer's DI is not counted and the card's modifier
-   * applies.
+   * Old Road (tw-294) `remote-faction-influence`: the attempt is made from the
+   * influencer's untapped Haven against an opponent's faction playable at
+   * {@link RemoteFactionInfluence.siteDefinitionId}. Only ever set together
+   * with {@link revealedCardInstanceId} (the card may target an opponent's
+   * faction "only when you are attempting to bring your copy of the faction
+   * into play"). The declare handler discards the event from hand, drops the
+   * influencer's direct influence and folds the check modifier into the
+   * attempt's boost; the Haven taps on success.
    */
-  readonly viaRemoteInfluence?: RemoteInfluenceChoice;
+  readonly viaEvent?: {
+    /** The event card instance in hand. */
+    readonly eventInstanceId: CardInstanceId;
+  } & RemoteFactionInfluence;
 }
 
 /**
