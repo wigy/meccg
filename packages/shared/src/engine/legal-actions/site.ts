@@ -3125,25 +3125,6 @@ export function playResourcesActions(
 }
 
 /**
- * Emit `activate-granted-action` actions for `grant-action` effects declared
- * directly on the company's current site. Handles two patterns:
- *
- * - `"sage-and-scout-in-company"` cost (The Worthy Hills as-142): taps one
- *   untapped sage AND one untapped scout to untap a tapped site. Only offered
- *   when the site is already tapped.
- *
- * - `"discard-minors-for-major"` action (Hermit's Hill dm-32): discards two
- *   minor items from the company to unlock major/hoard item playability for
- *   the rest of the company's site phase. Only offered when the site is
- *   untapped and the company holds at least two minor items.
- *
- * - `"discard-minors-for-gold-ring"` action (Hermit's Hill le-382): the
- *   minion sibling — discards two minor items to unlock gold ring
- *   playability (regardless of the ring's text restrictions) for the rest
- *   of the company's site phase. Same preconditions, plus the company must
- *   be covert.
- */
-/**
  * Old Road (tw-294) and other `remote-faction-influence` short-events: "Tap a
  * character at a Haven during the site phase. The character makes an attempt
  * to bring a faction into play (reveal the faction with the card). The length
@@ -3277,6 +3258,25 @@ function remoteFactionInfluenceActions(
   return actions;
 }
 
+/**
+ * Emit `activate-granted-action` actions for `grant-action` effects declared
+ * directly on the company's current site. Handles two patterns:
+ *
+ * - `"sage-and-scout-in-company"` cost (The Worthy Hills as-142): taps one
+ *   untapped sage AND one untapped scout to untap a tapped site. Only offered
+ *   when the site is already tapped.
+ *
+ * - `"discard-minors-for-major"` action (Hermit's Hill dm-32): discards two
+ *   minor items from the company to unlock major/hoard item playability for
+ *   the rest of the company's site phase. Only offered when the site is
+ *   untapped and the company holds at least two minor items.
+ *
+ * - `"discard-minors-for-gold-ring"` action (Hermit's Hill le-382): the
+ *   minion sibling — discards two minor items to unlock gold ring
+ *   playability (regardless of the ring's text restrictions) for the rest
+ *   of the company's site phase. Same preconditions, plus the company must
+ *   be covert.
+ */
 function sitePhaseGrantActions(
   state: GameState,
   playerId: PlayerId,
