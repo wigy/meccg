@@ -11428,6 +11428,51 @@ export interface TapTakeItemEffect extends EffectBase {
 }
 
 /**
+ * One mode of a {@link SiteCreatureKeyingGrantEffect}.
+ */
+export interface SiteCreatureKeyingGrantOption {
+  /** Stable identifier carried on the play action as `optionId`. */
+  readonly id: string;
+  /** Race of the hazard creature the mode lets the hazard player key to the site. */
+  readonly race: Race;
+  /**
+   * When set, only the hazard creature with this exact name is enabled
+   * (e.g. "Daelomin"); otherwise any creature of {@link race} is.
+   */
+  readonly creatureName?: string;
+  /**
+   * Play cost of the mode. `hazard-creature-playable-at-site`: the hazard
+   * player must discard from hand a hazard creature that is itself playable
+   * at the company's site (one of its active `keyedTo` entries names the
+   * site's type, the site's name, or the site's region via
+   * `siteInRegionNames`). The chosen card rides on the action as
+   * `costDiscardInstanceId`.
+   */
+  readonly discardCost?: 'hazard-creature-playable-at-site';
+}
+
+/**
+ * A hazard short-event played on a company's site that lets **one** hazard
+ * creature be played this turn keyed to that site, regardless of its normal
+ * keying. The hazard player picks one of the `options` at play time
+ * (`optionId` on the `play-hazard` action); the reducer then installs a
+ * turn-scoped `creature-keying-bypass` constraint bound to the resource
+ * player and the site's definition, so it serves any of that player's
+ * companies at the site this turn and is consumed by the first matching
+ * creature played through it.
+ *
+ * Used by Frenzy of Madness (td-26): "If you discard (from your hand) a hazard
+ * creature playable at the site, one Dragon hazard creature may be played
+ * this turn keyed to the site. Alternatively, Daelomin may be played at the
+ * site this turn (without discarding a creature)."
+ */
+export interface SiteCreatureKeyingGrantEffect extends EffectBase {
+  readonly type: 'site-creature-keying-grant';
+  /** Mutually-exclusive modes; exactly one is chosen when the card is played. */
+  readonly options: readonly SiteCreatureKeyingGrantOption[];
+}
+
+/**
  * Discriminated union of all card effect types.
  * The `type` field serves as the discriminant for type narrowing.
  */
@@ -11543,6 +11588,7 @@ export type CardEffect =
   | DeckRestrictionEffect
   | PlayConditionEffect
   | CreatureRaceChoiceEffect
+  | SiteCreatureKeyingGrantEffect
   | OnGuardRevealEffect
   | FetchToDeckEffect
   | AgentRevealSiteOverrideEffect

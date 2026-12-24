@@ -1229,7 +1229,26 @@
     "rarity": "R3",
     "unique": false,
     "eventType": "short",
-    "effects": [],
+    "effects": [
+      {
+        "type": "play-condition",
+        "requires": "company-site",
+        "condition": {
+          "$and": [
+            { "site.siteType": "shadow-hold" },
+            { "$not": { "site.region": { "$in": ["Gorgoroth", "Nurn", "Udûn", "Imlad Morgul"] } } }
+          ]
+        }
+      },
+      {
+        "type": "site-creature-keying-grant",
+        "options": [
+          { "id": "dragon", "race": "dragon", "discardCost": "hazard-creature-playable-at-site" },
+          { "id": "daelomin", "race": "dragon", "creatureName": "Daelomin" }
+        ]
+      }
+    ],
+    "certified": "2026-12-25",
     "text": "Playable on a Shadow-hold [{S}] not in Gorgoroth, Nurn, Udûn, or Imlad Morgul. If you discard (from your hand) a hazard creature playable at the site, one Dragon hazard creature may be played this turn keyed to the site.Alternatively, Daelomin may be played at the site this turn (without discarding a creature)."
   },
   {

@@ -51,6 +51,7 @@ import { sweepExpired, addConstraint, removeConstraint, enqueueCorruptionCheck, 
 import { discardCharacterToDiscardPile } from './pending-reducers.js';
 import { resolveAdjacency, isUnderDeepsAdjacent, getUnderDeepsReachable, ringwraithHasModeCard, wouldViolateLeaderRestriction } from './legal-actions/organization-companies.js';
 import { buildInPlayNames } from './recompute-derived.js';
+import { creatureKeyingBypassApplies, isCreaturePlayableAtSite } from './creature-keying-bypass.js';
 import { collectRegionNameKeyingGrants, computeCandidateRegionPaths, extraKeyedToFromRegionNameGrants } from './region-keying.js';
 import { resolveCreatureKeyingSiteType, resolveCreatureKeyingSiteInstanceId } from './effective.js';
 import { handleAgentMove, handleAgentMoveBack, handleAgentReturnHome, handleAgentHeal, handleAgentUntap, handleAgentTurnFaceDown, handleAgentKeyCreatures, handleAgentInfluenceAttempt, handleAgentTapAttack, handleAgentTapGrantCreatureKeying, handleTapAgentAtSite, handleAgentTapReturnCharacter, handleAgentGrantedInfluence, handleAgentInfluenceBoost, commitHazardEventPlay } from './mh-agents.js';
@@ -817,7 +818,7 @@ export function handlePlayHazardCard(
     // Consume one charge of any matching creature-keying-bypass constraint
     // on the target company when the creature was keyed via bypass.
     if (viaKeyingBypass) {
-      newState = consumeCreatureKeyingBypass(newState, action.targetCompanyId, def.race);
+      newState = consumeCreatureKeyingBypass(newState, action.targetCompanyId, def);
     }
 
     // Host of Bats (td-31): consume one charge of the game-wide
@@ -968,6 +969,39 @@ export function handlePlayHazardCard(
       return { state, error: `${def.name} requires discarding a matching card from hand to play` };
     }
 
+    // site-creature-keying-grant (Frenzy of Madness td-26): validate the
+    // chosen mode and, for a mode with a discard cost, pay it with a hazard
+    // creature playable at the company's site.
+    const siteKeyingGrant = findCardEffect(def, 'site-creature-keying-grant');
+    let siteKeyingOption: import('../types/effects.js').SiteCreatureKeyingGrantOption | undefined;
+    let siteKeyingSiteDef: SiteCard | undefined;
+    if (siteKeyingGrant) {
+      const optionId = action.type === 'play-hazard' ? action.optionId : undefined;
+      siteKeyingOption = siteKeyingGrant.options.find(o => o.id === optionId);
+      if (!siteKeyingOption) {
+        return { state, error: `${def.name}: choose one of its modes (${siteKeyingGrant.options.map(o => o.id).join(', ')})` };
+      }
+      const { company: grantCompany } = activeCompanyAt(state, mhState.activeCompanyIndex);
+      const grantSiteInst = grantCompany ? (grantCompany.destinationSite ?? grantCompany.currentSite) : null;
+      const grantSiteDef = grantSiteInst ? defById(state, grantSiteInst.definitionId) : undefined;
+      if (!grantSiteDef || !isSiteCard(grantSiteDef)) {
+        return { state, error: `${def.name}: the company has no site` };
+      }
+      siteKeyingSiteDef = grantSiteDef;
+      if (siteKeyingOption.discardCost === 'hazard-creature-playable-at-site') {
+        const costId = action.type === 'play-hazard' ? action.costDiscardInstanceId : undefined;
+        const chosen = costId && costId !== handCard.instanceId ? findById(hazardPlayer.hand, costId) : undefined;
+        const costDef = chosen ? defById(state, chosen.definitionId) : undefined;
+        if (!chosen || !costDef || costDef.cardType !== 'hazard-creature' || !isCreaturePlayableAtSite(state, costDef, grantSiteDef)) {
+          logDetail(`Play-hazards: rejecting "${def.name}" mode "${siteKeyingOption.id}" — no hazard creature playable at ${grantSiteDef.name} chosen to discard`);
+          return { state, error: `${def.name} requires discarding a hazard creature playable at ${grantSiteDef.name}` };
+        }
+        costDiscardCard = chosen;
+        newHand = removeById(newHand, chosen.instanceId);
+        logDetail(`Play-hazards: "${def.name}" mode "${siteKeyingOption.id}" cost paid — discarding "${costDef.name}" (playable at ${grantSiteDef.name}) from hand`);
+      }
+    }
+
     // CoE rule 7.2.1: only one corruption card may be played per character per
     // turn. Corruption-keyword short-events played on a character (e.g.
     // Weariness of the Heart le-149) mark the target so a second corruption
@@ -1025,6 +1059,28 @@ export function handlePlayHazardCard(
           }
         }
       }
+    }
+
+    // site-creature-keying-grant (Frenzy of Madness td-26): one creature of
+    // the mode's race (optionally one named creature) may be played this
+    // turn keyed to the site — a turn-scoped bypass bound to the resource
+    // player and the site definition, so it serves any of that player's
+    // companies at the site and is consumed by the first matching play.
+    if (siteKeyingOption && siteKeyingSiteDef && newState.activePlayer) {
+      logDetail(`Short-event "${def.name}": mode "${siteKeyingOption.id}" — one ${siteKeyingOption.creatureName ?? `${siteKeyingOption.race} creature`} may be played this turn keyed to ${siteKeyingSiteDef.name}`);
+      newState = addConstraint(newState, {
+        source: handCard.instanceId,
+        sourceDefinitionId: handCard.definitionId,
+        scope: { kind: 'turn' },
+        target: { kind: 'player', playerId: newState.activePlayer },
+        kind: {
+          type: 'creature-keying-bypass',
+          race: siteKeyingOption.race,
+          remainingPlays: 1,
+          ...(siteKeyingOption.creatureName ? { creatureName: siteKeyingOption.creatureName } : {}),
+          siteDefinitionId: siteKeyingSiteDef.id,
+        },
+      });
     }
 
     // region-keying-boost (Withered Lands): the short-event leaves a
@@ -4705,14 +4761,10 @@ export function isCreatureRaceExempt(state: GameState, action: GameAction, def: 
 export function consumeCreatureKeyingBypass(
   state: GameState,
   companyId: CompanyId,
-  race: Race,
+  creatureDef: CreatureCard,
 ): GameState {
   const idx = state.activeConstraints.findIndex(
-    c => c.target.kind === 'company'
-      && c.target.companyId === companyId
-      && c.kind.type === 'creature-keying-bypass'
-      && c.kind.race === race
-      && c.kind.remainingPlays > 0,
+    c => creatureKeyingBypassApplies(state, c, companyId, creatureDef),
   );
   if (idx < 0) return state;
   const existing = state.activeConstraints[idx];
@@ -4720,10 +4772,10 @@ export function consumeCreatureKeyingBypass(
   const next = existing.kind.remainingPlays - 1;
   const updated = [...state.activeConstraints];
   if (next <= 0) {
-    logDetail(`Creature-keying-bypass constraint consumed and removed (race "${race}", company ${companyId as string})`);
+    logDetail(`Creature-keying-bypass constraint consumed and removed by "${creatureDef.name}" (race "${creatureDef.race}", company ${companyId as string})`);
     updated.splice(idx, 1);
   } else {
-    logDetail(`Creature-keying-bypass constraint consumed (race "${race}", company ${companyId as string}, remainingPlays ${existing.kind.remainingPlays} → ${next})`);
+    logDetail(`Creature-keying-bypass constraint consumed by "${creatureDef.name}" (race "${creatureDef.race}", company ${companyId as string}, remainingPlays ${existing.kind.remainingPlays} → ${next})`);
     updated[idx] = { ...existing, kind: { ...existing.kind, remainingPlays: next } };
   }
   return { ...state, activeConstraints: updated };

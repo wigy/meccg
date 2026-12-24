@@ -9795,6 +9795,36 @@ Implemented in `legal-actions/movement-hazard.ts` (action generation,
 `reducer-movement-hazard.ts` (constraint creation + consumption via
 `consumeCreatureKeyingBypass`).
 
+### 24-site. `site-creature-keying-grant`
+
+A hazard short-event played on a company's site (its destination when
+moving, else its current site — gate the site with a `company-site`
+`play-condition`) that lets **one** hazard creature be played this turn
+keyed to that site. The hazard player picks one of `options` at play time;
+each option yields one `play-hazard` action carrying `optionId`. Fields per
+option: `id`, `race`, optional `creatureName` (only that named creature),
+optional `discardCost: "hazard-creature-playable-at-site"` (discard from
+hand a hazard creature whose active `keyedTo` names the site's type, name
+or region via `siteInRegionNames`; one action per candidate, carried as
+`costDiscardInstanceId`).
+
+On play the reducer installs a `creature-keying-bypass` constraint with
+scope `turn`, target the resource **player**, and `siteDefinitionId` (plus
+`creatureName` when set) — it serves any of that player's companies at the
+site this turn, and the first matching creature played via `keying-bypass`
+consumes it. Matching is shared by both sides through
+`creatureKeyingBypassApplies` (`engine/creature-keying-bypass.ts`).
+
+```json
+{ "type": "site-creature-keying-grant",
+  "options": [
+    { "id": "dragon", "race": "dragon", "discardCost": "hazard-creature-playable-at-site" },
+    { "id": "daelomin", "race": "dragon", "creatureName": "Daelomin" }
+  ] }
+```
+
+Used by Frenzy of Madness (td-26).
+
 ### 24a. `nazgul-boost-pending` — a pre-play boost for the next Nazgûl creature
 
 An `add-constraint` kind for a hazard short-event played *standalone*
