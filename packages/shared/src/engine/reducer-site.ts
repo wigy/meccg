@@ -2475,9 +2475,28 @@ function handleSitePlaySiteAutoAttack(
   const inPlayNames = buildInPlayNames(state);
   const creatureRace = creatureDef.race;
   const sitePlayedBoostCtx = { companyId: company.id, creatureInstanceId: creatureCard.instanceId, hazardCreature: true };
-  const effectiveProwess = resolveAttackProwess(state, creatureDef.prowess, inPlayNames, creatureRace, false, undefined, sitePlayedBoostCtx);
+  let effectiveProwess = resolveAttackProwess(state, creatureDef.prowess, inPlayNames, creatureRace, false, undefined, sitePlayedBoostCtx);
   const effectiveStrikes = resolveAttackStrikes(state, creatureDef.strikes, inPlayNames, creatureRace, false, sitePlayedBoostCtx);
   const effectiveSiteDynBody = resolveAttackBody(state, creatureDef.body, inPlayNames, creatureRace, sitePlayedBoostCtx);
+
+  // The played creature is "treated in all ways as the site's
+  // automatic-attack" (Framsburg td-175), so a pending single-use
+  // `auto-attack-boost` on this company (Arouse Denizens tw-6, Arouse
+  // Defenders le-101) applies to it exactly as it would to a printed
+  // automatic-attack — consumed here if no printed attack took it first.
+  let stateAfterBoost: GameState = stateAfterMove;
+  let dynArouseUncancelable = false;
+  const dynArouseBoost = stateAfterMove.activeConstraints.find(
+    c => c.target.kind === 'company'
+      && c.target.companyId === company.id
+      && c.kind.type === 'auto-attack-boost',
+  );
+  if (dynArouseBoost && dynArouseBoost.kind.type === 'auto-attack-boost') {
+    effectiveProwess += dynArouseBoost.kind.prowessBonus;
+    dynArouseUncancelable = dynArouseBoost.kind.uncancelable;
+    logDetail(`Site: consuming auto-attack-boost (+${dynArouseBoost.kind.prowessBonus} prowess${dynArouseBoost.kind.uncancelable ? ', cannot be canceled' : ''}) from "${cardName(state, dynArouseBoost.sourceDefinitionId, '?')}" for dynamic auto-attack "${creatureDef.name}"`);
+    stateAfterBoost = removeConstraint(stateAfterBoost, dynArouseBoost.id);
+  }
 
   logDetail(`Site: hazard plays "${creatureDef.name}" as dynamic auto-attack (${effectiveStrikes} strikes, ${effectiveProwess} prowess) vs company ${company.id as string}`);
 
@@ -2495,7 +2514,7 @@ function handleSitePlaySiteAutoAttack(
   const dynFreeStrikeAssignment = resolveDefenderFreeStrikeAssignment(state, 'played-auto-attack', creatureRace);
   const dynAttackerChooses = dynAttackerChoosesRaw && !dynFreeStrikeAssignment;
 
-  const combat: CombatState = makeCombatState(stateAfterMove, {
+  const combat: CombatState = makeCombatState(stateAfterBoost, {
     attackSource: {
       type: 'played-auto-attack',
       instanceId: creatureCard.instanceId,
@@ -2511,6 +2530,7 @@ function handleSitePlaySiteAutoAttack(
     assignmentPhase: dynAttackerChooses ? 'cancel-window' : 'defender',
     ...(dynAttackerChooses ? { attackerChoosesDefenders: true } : {}),
     ...(dynFreeStrikeAssignment ? { defenderFreeStrikeAssignment: true } : {}),
+    ...(dynArouseUncancelable ? { uncancelable: true } : {}),
     detainment: (() => {
       const dynSiteType = company.currentSite && siteDef && isSiteCard(siteDef)
         ? getEffectiveSiteType(state, company.currentSite.definitionId, siteDef.siteType, company.currentSite.instanceId)
@@ -2544,7 +2564,7 @@ function handleSitePlaySiteAutoAttack(
 
   return {
     state: {
-      ...stateAfterMove,
+      ...stateAfterBoost,
       combat,
       phaseState: { ...siteState, step: 'automatic-attacks' as const, dynamicAutoAttackDone: true },
     },
