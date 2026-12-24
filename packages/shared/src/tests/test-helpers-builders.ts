@@ -630,12 +630,14 @@ export function buildSitePhaseState(opts: {
   alignment?: Alignment;
   /** Player 2's (hazard/opponent) hand. Defaults to empty. */
   opponentHand?: CardDefinitionId[];
+  /** Player 1's location deck. Defaults to `[MORIA]`. */
+  siteDeck?: CardDefinitionId[];
 }) {
   const state = buildTestState({
     activePlayer: PLAYER_1,
     recompute: true,
     players: [
-      { id: PLAYER_1, alignment: opts.alignment, companies: [{ site: opts.site, characters: opts.characters ?? [ARAGORN] }], hand: opts.hand ?? [], siteDeck: [MORIA], discardPile: opts.discardPile ?? [], ...(opts.playDeck ? { playDeck: opts.playDeck } : {}), ...(opts.sideboard ? { sideboard: opts.sideboard } : {}) },
+      { id: PLAYER_1, alignment: opts.alignment, companies: [{ site: opts.site, characters: opts.characters ?? [ARAGORN] }], hand: opts.hand ?? [], siteDeck: opts.siteDeck ?? [MORIA], discardPile: opts.discardPile ?? [], ...(opts.playDeck ? { playDeck: opts.playDeck } : {}), ...(opts.sideboard ? { sideboard: opts.sideboard } : {}) },
       { id: PLAYER_2, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand: opts.opponentHand ?? [], siteDeck: [MINAS_TIRITH] },
     ],
     phase: Phase.Site,

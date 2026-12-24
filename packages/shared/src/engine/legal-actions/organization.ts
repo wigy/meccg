@@ -4334,6 +4334,8 @@ export function withdrawAgentTargetActions(
  *   extra movement/hazard phase grants (Forced March le-185, Bridge tw-202 —
  *   gated by `extraMHPhaseResourceActions`). Offering them here would discard
  *   the card for no effect or bypass their window check;
+ * - `remote-faction-influence` events (Old Road tw-294) are offered only as
+ *   site-phase `influence-attempt` actions (`legal-actions/site.ts`);
  * - cards whose every effect is `cancel-influence` (Wizard's Laughter tw-362,
  *   Poisonous Despair le-219) only act in response to an opponent's influence
  *   attempt, where `pending.ts` offers them as a `cancel-influence` action.
@@ -4353,6 +4355,7 @@ export function shortEventEntryGate(
   def: ResourceEventCard,
 ): EvaluatedAction[] | null {
   if (hasCardEffect(def, 'recruit-character')) return [];
+  if (hasCardEffect(def, 'remote-faction-influence')) return [];
   if (hasCardEffect(def, 'burglary-attempt')) return [];
   if (hasCardEffect(def, 'grant-extra-mh-phase')) return [];
   const effects = getCardEffects(def);

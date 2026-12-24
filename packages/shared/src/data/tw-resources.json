@@ -4138,6 +4138,12 @@
     "marshallingCategory": "misc",
     "effects": [
       {
+        "type": "remote-faction-influence",
+        "maxSitePathLength": 2,
+        "checkModifier": -1,
+        "ignoresDirectInfluence": true
+      },
+      {
         "type": "deck-restriction",
         "rule": "excluded-from-deck",
         "when": {
