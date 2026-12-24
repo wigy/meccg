@@ -38,6 +38,7 @@ import { wizardSpecificName } from '../fallen-wizard-specific.js';
 import { isUnderDeepsSurfaceSite, isDeepMinesSite, isUnderDeepsAdjacent, storeItemActions } from './organization-companies.js';
 import { companyStoresAsDarkhaven } from '../pending.js';
 import { factionInfluenceModifier } from '../faction-influence-modifier.js';
+import { remoteFactionInfluenceActions } from './remote-faction-influence.js';
 import { buildInPlayNames } from '../recompute-derived.js';
 import { crossAlignmentInfluencePenalty } from '../../alignment-rules.js';
 import { getActiveAutoAttacks, manifestationOfEntityInPlay, manifestationInCardsInPlay, manifestIdOf } from '../manifestations.js';
@@ -3058,6 +3059,22 @@ export function playResourcesActions(
         }
       }
     }
+  }
+
+  // Old Road (tw-294) `remote-faction-influence`: a character at an untapped
+  // Haven influences a faction playable at a nearby site. Emitted before the
+  // short-event pass so the event is not offered as a plain short event; a
+  // faction reached this way drops its "not playable at this Haven" entry.
+  const remote = remoteFactionInfluenceActions(state, playerId, siteState, company, player);
+  if (remote.actions.length > 0) {
+    const remoteFactionIds = new Set(remote.actions
+      .filter(ea => ea.viable && ea.action.type === 'influence-attempt')
+      .map(ea => (ea.action as { factionInstanceId: string }).factionInstanceId));
+    const kept = actions.filter(ea => ea.viable
+      || !remoteFactionIds.has((ea.action as { cardInstanceId?: string }).cardInstanceId ?? ''));
+    actions.length = 0;
+    actions.push(...kept, ...remote.actions);
+    for (const id of remote.evaluated) evaluatedInstances.add(id);
   }
 
   // Resource short-events (e.g. Marvels Told) — per CoE 2.1.1 the resource

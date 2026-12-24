@@ -7226,6 +7226,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
         influencingCharacterId: entry.payload.influencingCharacterId,
         placeUnderLeaderControl: entry.payload.placeUnderLeaderControl,
         bonusModifier: entry.payload.bonusModifier,
+        remoteInfluence: entry.payload.remoteInfluence,
       },
     });
     return { state: current, needsInput: true };

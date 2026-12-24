@@ -9892,6 +9892,43 @@ export interface FactionSelfInfluenceBoostBlockEffect extends EffectBase {
 }
 
 /**
+ * Short resource event that lets a character at an untapped Haven make a
+ * faction influence attempt *from the Haven* (Old Road tw-294): "Tap a
+ * character at a untapped Haven during the site phase. The character makes an
+ * attempt to bring a faction into play (reveal the faction with the card). The
+ * length of the site path from this Haven to the site at which the faction can
+ * be played must be two or less (this must be verified by an available site
+ * card). The influence check for this attempt is modified by -1 and is not
+ * modified by the influencing character's direct influence. If the attempt is
+ * successful tap the character's site. May be used to influence an opponent's
+ * faction only when you are attempting to bring your copy of the faction into
+ * play."
+ *
+ * Emitted by `legal-actions/remote-faction-influence.ts` during the site
+ * phase's play-resources step as `influence-attempt` (and, for an opponent's
+ * in-play faction, reveal-only `opponent-influence-attempt`) variants carrying
+ * `viaRemoteInfluence`. A site is reachable when a hero site card in the
+ * player's location deck (or a site the player's companies are at) has the
+ * current Haven as its nearest Haven and a site path of at most
+ * `maxSitePathLength` regions — or is a Haven whose haven path to the current
+ * Haven is that short — and the faction is playable there. The declare
+ * handler discards the event; the roll gets `checkModifier` and, with
+ * `ignoreDirectInfluence`, none of the influencer's direct influence. The
+ * Haven (the influencer's site) taps on success.
+ */
+export interface RemoteFactionInfluenceEffect extends EffectBase {
+  readonly type: 'remote-faction-influence';
+  /** Maximum number of regions in the verifying site path (Old Road: 2). */
+  readonly maxSitePathLength: number;
+  /** Flat modifier to the influence check (Old Road: -1). */
+  readonly checkModifier: number;
+  /** When true, the influencer's direct influence is not counted. */
+  readonly ignoreDirectInfluence?: boolean;
+  /** When true, an opponent's faction may be targeted only with the identical-faction reveal. */
+  readonly opponentFactionRequiresReveal?: boolean;
+}
+
+/**
  * Environment effect carried by a bare in-play hazard event that strips every
  * **card-sourced modification** from every influence attempt in the game, for
  * either player.
@@ -11701,6 +11738,7 @@ export type CardEffect =
   | FactionInfluenceRestrictionEffect
   | ContainInfluencedFactionsEffect
   | FactionSelfInfluenceBoostBlockEffect
+  | RemoteFactionInfluenceEffect
   | NullifyInfluenceModificationsEffect
   | MultiplyStandardModificationsEffect
   | TapDiscardInPlayEffect

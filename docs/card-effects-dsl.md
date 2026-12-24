@@ -10063,6 +10063,39 @@ in `reducer-site.ts`).
 Used by Angmarim (as-58) and Nûrniags (as-64): "Playable at Carn Dûm if the
 influence check is greater than 11 (Muster has no effect on this attempt)."
 
+### 25a3. `remote-faction-influence`
+
+Short resource event that lets an untapped character at an untapped Haven make
+a faction influence attempt from the Haven during the site phase's
+play-resources step. The faction's site must be verified by an *available*
+site card — a hero site card in the player's location deck (or a site the
+player's companies are at / moving to) whose nearest Haven is the current
+Haven with a site path of at most `maxSitePathLength` regions (a Haven target
+uses its haven path instead) — and the faction must be playable there.
+
+```json
+{
+  "type": "remote-faction-influence",
+  "maxSitePathLength": 2,
+  "checkModifier": -1,
+  "ignoreDirectInfluence": true,
+  "opponentFactionRequiresReveal": true
+}
+```
+
+The event is discarded on declaration and the attempt proceeds as a normal
+`influence-attempt` chain entry; the roll adds `checkModifier`, and with
+`ignoreDirectInfluence` neither the influencer's unused DI nor any DI bonus
+counts (standard modifications and other check modifiers still apply). Region-
+and site-scoped modifiers are read for the faction's site. On success the
+influencer's site (the Haven) taps. With `opponentFactionRequiresReveal`, an
+opponent's in-play faction reachable this way may be targeted only as an
+`opponent-influence-attempt` revealing your identical faction. Pair it with a
+`play-window` (`phase: "site"`) so the card is never offered as a plain
+short event.
+
+Used by Old Road (tw-294).
+
 ### 25b. `influence-modification`
 
 An optional, cost-bearing modification the influencer may apply when attempting

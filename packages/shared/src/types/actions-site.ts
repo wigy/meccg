@@ -10,7 +10,7 @@
  * conducting influence attempts.
  */
 
-import type { PlayerId, CardInstanceId, CompanyId } from './common.js';
+import type { PlayerId, CardInstanceId, CompanyId, CardDefinitionId } from './common.js';
 
 /**
  * Declare that a company will enter its current site during the site phase.
@@ -329,6 +329,40 @@ export interface InfluenceAttemptAction {
    * `handleInfluenceAttemptDeclare`.
    */
   readonly supportCharacterId?: CardInstanceId;
+  /**
+   * Old Road (tw-294) `remote-faction-influence`: the attempt is made from the
+   * influencer's untapped Haven against a faction playable at a site whose
+   * path from that Haven is short enough (verified by an available site
+   * card). The declare handler discards the event card from hand and stamps
+   * the card's {@link RemoteFactionInfluenceTerms} on the chain payload.
+   */
+  readonly viaRemoteInfluence?: RemoteInfluenceChoice;
+}
+
+/**
+ * The player's choice of a `remote-faction-influence` event (Old Road
+ * tw-294) and the faction site the attempt reaches, carried on
+ * {@link InfluenceAttemptAction} / {@link OpponentInfluenceAttemptAction}.
+ */
+export interface RemoteInfluenceChoice {
+  /** The `remote-faction-influence` event card in hand, discarded on declare. */
+  readonly eventInstanceId: CardInstanceId;
+  /** Definition of the faction's site, verified by an available site card. */
+  readonly siteDefinitionId: CardDefinitionId;
+}
+
+/**
+ * The resolved terms of a remote faction influence attempt, threaded from the
+ * declare handler through the chain payload and the pending roll so the
+ * roll applies them after the event card has already left the hand.
+ */
+export interface RemoteFactionInfluenceTerms {
+  /** The faction's site — region/site-scoped modifiers are read for it. */
+  readonly siteDefinitionId: CardDefinitionId;
+  /** Flat modifier to the influence check (Old Road: -1). */
+  readonly modifier: number;
+  /** When true the influencer's direct influence does not count (Old Road). */
+  readonly ignoreDirectInfluence: boolean;
 }
 
 /**
@@ -370,6 +404,13 @@ export interface OpponentInfluenceAttemptAction {
   readonly revealedCardInstanceId?: CardInstanceId;
   /** Human-readable breakdown of modifiers for the influence check. */
   readonly explanation: string;
+  /**
+   * Old Road (tw-294): re-influence an opponent's faction from a Haven, only
+   * while revealing your identical copy. The event card is discarded on
+   * declare; the influencer's DI is not counted and the card's modifier
+   * applies.
+   */
+  readonly viaRemoteInfluence?: RemoteInfluenceChoice;
 }
 
 /**

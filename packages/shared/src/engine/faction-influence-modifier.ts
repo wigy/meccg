@@ -22,6 +22,7 @@ import type { GameState, PlayerState, CardInstanceId, CardDefinitionId } from '.
 import { formatSignedNumber } from '../format-helpers.js';
 import { isCharacterCard, isAllyCard } from '../types/cards.js';
 import type { FactionCard } from '../types/cards.js';
+import type { RemoteFactionInfluenceTerms } from '../types/actions-site.js';
 import { Alignment } from '../types/common.js';
 import { logDetail } from './legal-actions/log.js';
 import {
@@ -65,8 +66,11 @@ export interface FactionInfluenceModifier {
  * factions as if a character" — Radagast's Black Bird wh-114) attempting to
  * influence `factionDef` at the site `siteDefId`. `bonusModifier` is the
  * declare-time bonus already paid for on the attempt (Palm to Palm support,
- * a Dragon "Roused" faction's item discard). Returns null when the
- * influencer is no longer in play.
+ * a Dragon "Roused" faction's item discard). `remote` carries the terms of
+ * an attempt made from a Haven via a `remote-faction-influence` event (Old
+ * Road tw-294: -1, the influencer's direct influence not counted); callers
+ * pass the faction's site as `siteDefId` for such an attempt. Returns null
+ * when the influencer is no longer in play.
  */
 export function factionInfluenceModifier(
   state: GameState,
@@ -76,6 +80,7 @@ export function factionInfluenceModifier(
   influencerId: CardInstanceId,
   siteDefId: CardDefinitionId | undefined,
   bonusModifier = 0,
+  remote?: RemoteFactionInfluenceTerms,
 ): FactionInfluenceModifier | null {
   const charInPlay = player.characters[influencerId];
   const influencerAlly = charInPlay ? null : findAttachment(player, 'allies', influencerId);
@@ -136,11 +141,16 @@ export function factionInfluenceModifier(
     // Under nullification only the influencer's own card text counts.
     const ownCardEffects = charEffects.filter(e => e.sourceInstance === influencerId);
 
-    const freeDI = nullifyMods
-      ? normalUnusedDI(state, influencerId, player, ownCardEffects, resolverCtx)
-      : availableDI(state, influencerId, player);
+    // Old Road (tw-294): "not modified by the influencing character's direct
+    // influence" — neither the unused DI nor any DI bonus counts.
+    const ignoreDI = remote?.ignoreDirectInfluence === true;
+    const freeDI = ignoreDI
+      ? 0
+      : nullifyMods
+        ? normalUnusedDI(state, influencerId, player, ownCardEffects, resolverCtx)
+        : availableDI(state, influencerId, player);
     modifier += freeDI;
-    parts.push(nullifyMods ? `normal DI ${freeDI}` : `DI ${freeDI}`);
+    parts.push(ignoreDI ? 'DI not counted' : nullifyMods ? `normal DI ${freeDI}` : `DI ${freeDI}`);
 
     add(resolveCheckModifier(nullifyMods ? ownCardEffects : charEffects, 'influence'), 'check bonus');
 
@@ -149,7 +159,7 @@ export function factionInfluenceModifier(
     // here (see `checkConditionalEffects`); ally / player-scoped /
     // faction-card effects are never in effective DI and pass unfiltered.
     const diEffects = [...checkConditionalEffects(ownEffects), ...charEffects.slice(ownEffects.length)];
-    const dslDI = nullifyMods
+    const dslDI = nullifyMods || ignoreDI
       ? 0
       : resolveStatModifiers(diEffects, 'direct-influence', 0, resolverCtx)
         - conditionalDISpentOnFollowers(state, influencerId, player, diEffects, resolverCtx);
@@ -226,6 +236,8 @@ export function factionInfluenceModifier(
     // Bonus paid at declaration (Palm to Palm dm-153 support, Smaug Roused
     // le-285 item discard).
     add(bonusModifier, 'paid bonus');
+    // Old Road (tw-294): the remote attempt's own modifier.
+    if (remote) add(remote.modifier, 'remote attempt');
   } else {
     parts.push('all other modifications nullified');
   }

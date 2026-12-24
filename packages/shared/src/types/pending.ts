@@ -171,6 +171,11 @@ export interface OpponentInfluenceAttempt {
    */
   readonly autoSuccess?: boolean;
   /**
+   * Old Road (tw-294): a remote attempt made from a Haven — on success the
+   * influencer's site (the Haven) is tapped.
+   */
+  readonly tapInfluencerSiteOnSuccess?: boolean;
+  /**
    * The card instance revealed from hand for a comparison value of 0.
    * Null if no card was revealed.
    */
@@ -378,6 +383,8 @@ export interface PendingResolution {
          * the chain entry's payload; added by the roll resolver.
          */
         readonly bonusModifier?: number;
+        /** Old Road (tw-294): terms of a remote attempt made from a Haven. */
+        readonly remoteInfluence?: import('./actions-site.js').RemoteFactionInfluenceTerms;
       }
     | {
         /**
