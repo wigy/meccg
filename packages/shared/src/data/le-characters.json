@@ -21,8 +21,26 @@
     "homesite": "Dol Guldur",
     "effects": [
       {
-        "type": "play-flag",
-        "flag": "can-use-palantir"
+        "type": "grant-action",
+        "action": "calendal-use-palantir",
+        "cost": {
+          "tap": "self"
+        },
+        "targets": {
+          "scope": "bearer-items",
+          "filter": {
+            "keywords": {
+              "$includes": "palantir"
+            }
+          }
+        },
+        "apply": {
+          "type": "add-constraint",
+          "constraint": "can-use-palantir",
+          "scope": "turn",
+          "target": "bearer",
+          "sourceFrom": "action-target"
+        }
       },
       {
         "type": "stat-modifier",

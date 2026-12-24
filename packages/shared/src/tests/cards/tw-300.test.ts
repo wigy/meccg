@@ -25,7 +25,7 @@ import {
   SARUMAN, ARAGORN, LEGOLAS,
   PALANTIR_OF_ORTHANC,
   LORIEN, MORIA, MINAS_TIRITH,
-  buildTestState, buildSitePhaseState, resetMint,
+  buildTestState, enablePalantirUse, buildSitePhaseState, resetMint,
   viableActions, dispatch, makePlayDeck,
 } from '../test-helpers.js';
 import type { ActivateGrantedAction, GameState } from '../../index.js';
@@ -92,7 +92,7 @@ describe('Palantír of Orthanc (tw-300)', () => {
   // ── Effect 2: grant-action palantir-fetch-discard ──
 
   test('grant-action available when Saruman bears Palantír with 5+ cards in deck', () => {
-    const state = buildTestState({
+    const state = enablePalantirUse(buildTestState({
       activePlayer: PLAYER_1,
       phase: Phase.Organization,
       players: [
@@ -106,7 +106,7 @@ describe('Palantír of Orthanc (tw-300)', () => {
         },
         { id: PLAYER_2, companies: [{ site: MINAS_TIRITH, characters: [LEGOLAS] }], hand: [], siteDeck: [LORIEN] },
       ],
-    });
+    }), SARUMAN);
 
     const actions = viableActions(state, PLAYER_1, 'activate-granted-action');
     const palantirActions = actions.filter(ea => (ea.action as ActivateGrantedAction).actionId === 'palantir-fetch-discard');
@@ -114,7 +114,7 @@ describe('Palantír of Orthanc (tw-300)', () => {
   });
 
   test('grant-action NOT available when item is tapped', () => {
-    const state = buildTestState({
+    const state = enablePalantirUse(buildTestState({
       activePlayer: PLAYER_1,
       phase: Phase.Organization,
       players: [
@@ -128,7 +128,7 @@ describe('Palantír of Orthanc (tw-300)', () => {
         },
         { id: PLAYER_2, companies: [{ site: MINAS_TIRITH, characters: [LEGOLAS] }], hand: [], siteDeck: [LORIEN] },
       ],
-    });
+    }), SARUMAN);
 
     // Tap the palantir item
     const char = Object.values(state.players[0].characters)[0];
@@ -171,7 +171,7 @@ describe('Palantír of Orthanc (tw-300)', () => {
   });
 
   test('grant-action NOT available when play deck has fewer than 5 cards', () => {
-    const state = buildTestState({
+    const state = enablePalantirUse(buildTestState({
       activePlayer: PLAYER_1,
       phase: Phase.Organization,
       players: [
@@ -185,7 +185,7 @@ describe('Palantír of Orthanc (tw-300)', () => {
         },
         { id: PLAYER_2, companies: [{ site: MINAS_TIRITH, characters: [LEGOLAS] }], hand: [], siteDeck: [LORIEN] },
       ],
-    });
+    }), SARUMAN);
 
     const actions = viableActions(state, PLAYER_1, 'activate-granted-action');
     const palantirActions = actions.filter(ea => (ea.action as ActivateGrantedAction).actionId === 'palantir-fetch-discard');
@@ -193,7 +193,7 @@ describe('Palantír of Orthanc (tw-300)', () => {
   });
 
   test('activating grant-action taps Palantír and enqueues fetch from discard', () => {
-    const state = buildTestState({
+    const state = enablePalantirUse(buildTestState({
       activePlayer: PLAYER_1,
       phase: Phase.Organization,
       players: [
@@ -207,7 +207,7 @@ describe('Palantír of Orthanc (tw-300)', () => {
         },
         { id: PLAYER_2, companies: [{ site: MINAS_TIRITH, characters: [LEGOLAS] }], hand: [], siteDeck: [LORIEN] },
       ],
-    });
+    }), SARUMAN);
 
     const actions = viableActions(state, PLAYER_1, 'activate-granted-action');
     const palantirAction = actions.find(ea => (ea.action as ActivateGrantedAction).actionId === 'palantir-fetch-discard')!;
@@ -227,7 +227,7 @@ describe('Palantír of Orthanc (tw-300)', () => {
   });
 
   test('after activation, player can fetch a card from discard pile', () => {
-    const state = buildTestState({
+    const state = enablePalantirUse(buildTestState({
       activePlayer: PLAYER_1,
       phase: Phase.Organization,
       players: [
@@ -241,7 +241,7 @@ describe('Palantír of Orthanc (tw-300)', () => {
         },
         { id: PLAYER_2, companies: [{ site: MINAS_TIRITH, characters: [LEGOLAS] }], hand: [], siteDeck: [LORIEN] },
       ],
-    });
+    }), SARUMAN);
 
     // Activate the palantir
     const actions = viableActions(state, PLAYER_1, 'activate-granted-action');
