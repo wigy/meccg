@@ -37,7 +37,11 @@
         "type": "play-condition",
         "requires": "target-company",
         "condition": {
-          "company.alignment": "ringwraith"
+          "$or": [
+            { "company.alignment": "ringwraith" },
+            { "company.alignment": "balrog" },
+            { "$and": [{ "company.alignment": "fallen-wizard" }, { "company.covert": false }] }
+          ]
         }
       },
       {
@@ -45,7 +49,10 @@
         "mode": "short-event",
         "requiresMovingCompany": true,
         "targetCompany": {
-          "company.alignment": "hero"
+          "$or": [
+            { "company.alignment": "hero" },
+            { "$and": [{ "company.alignment": "fallen-wizard" }, { "company.covert": true }] }
+          ]
         }
       },
       {

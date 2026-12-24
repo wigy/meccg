@@ -42,7 +42,7 @@ import { buildBearerContext, resolveDef, collectCharacterEffects, checkCondition
 import { buildInPlayNames, buildControllerInPlayNames, buildPlayerItemNamesInPlay } from '../recompute-derived.js';
 import { buildSiteFilterContext, getEffectiveRegionType } from '../effective.js';
 import { controlCostOf } from '../control-cost.js';
-import { activePlayerState, companyMHPhaseOptionSpent, cardName, characterEntries, companyAttemptSupportBonus, companyEffectiveSize, companyEffectiveSizeOf, companySiteName, defById, defNamesOf, effectiveInPlayDef, findCharacterCompany, findPlayerAvatar, findFallenWizardAvatarName, getCardEffects, isCorruptionCardDef, itemKeywordsOf, itemsMatchingFilter, matchesDefinition, playerById, stagePointsOfCard, toCardInstance, findDuplicationLimitEffect, findPlayConditionEffect, playerHasProtectedWizardhaven, protectedWizardhavenCount, parseHomesiteNames, siteRegionTypeOf, isCardNameInPlayForPlayer, altShortEventReshuffleEffect, playerHasReshuffleMatch, playerPlaysAsSauron, findAttachment, findCardEffect, hasCardEffect, gateDeckSearchFetch } from '../reducer-utils.js';
+import { activePlayerState, companyMHPhaseOptionSpent, cardName, characterEntries, companyAttemptSupportBonus, companyEffectiveSize, companyEffectiveSizeOf, companySiteName, defById, defNamesOf, effectiveInPlayDef, isAttackingCreatureCard, findCharacterCompany, findPlayerAvatar, findFallenWizardAvatarName, getCardEffects, isCorruptionCardDef, itemKeywordsOf, itemsMatchingFilter, matchesDefinition, playerById, stagePointsOfCard, toCardInstance, findDuplicationLimitEffect, findPlayConditionEffect, playerHasProtectedWizardhaven, protectedWizardhavenCount, parseHomesiteNames, siteRegionTypeOf, isCardNameInPlayForPlayer, altShortEventReshuffleEffect, playerHasReshuffleMatch, playerPlaysAsSauron, findAttachment, findCardEffect, hasCardEffect, gateDeckSearchFetch } from '../reducer-utils.js';
 import { constraintFromCard, countConstraintsFromDefinition } from '../pending.js';
 import { isUntapLocked } from '../character-status.js';
 import { fetchZoneItemInstanceIds, hasSitePlayableFetchCandidate, isUniqueCharacterInPlay, hasSiteFlag, isUnderDeepsSiteRef, getOnEventEffects, collectTapTakeItemCandidates, characterHasCannotUntapConstraint } from '../reducer-utils.js';
@@ -1827,6 +1827,7 @@ function collectGrantedActionActivations(state: GameState, playerId: PlayerId, p
         if (effect.targets?.scope === 'opponent-cards-in-play') {
           const opponent = state.players.find(p => p.id !== playerId);
           const inPlayTargets = (opponent?.cardsInPlay ?? []).filter(c => {
+            if (isAttackingCreatureCard(state, c.instanceId)) return false;
             const cDef = defById(state, c.definitionId);
             return !!cDef && (!effect.targets?.filter || matchesDefinition(effectiveInPlayDef(cDef), effect.targets.filter));
           });
@@ -2361,11 +2362,16 @@ export function buildGrantActionContext(
       && c.target.characterId === char.instanceId
       && c.source === sourceInstanceId);
 
+  // A borne card bound to one host item (Align Palantír tw-190, played "on a
+  // Palantír") grants the ability for that Palantír only — a bearer of two
+  // Palantíri needs one Align per Palantír. Unbound (legacy) copies keep
+  // granting it for every Palantír the bearer holds.
   const canUsePalantir = hasPlayFlag(charDef, 'can-use-palantir') ||
     palantirConstraint ||
     char.items.some(item => {
       const itemDef = defById(state, item.definitionId)!;
-      return 'effects' in itemDef && hasPlayFlag(itemDef, 'can-use-palantir');
+      if (!('effects' in itemDef) || !hasPlayFlag(itemDef, 'can-use-palantir')) return false;
+      return item.hostItemInstanceId === undefined || item.hostItemInstanceId === sourceInstanceId;
     });
 
   const siteDef = company?.currentSite
@@ -3161,6 +3167,13 @@ export function collectDiscardInPlayTargets(
       // card" — immune to a short-event declared in its `playedDuring` phase.
       if (isImmuneToShortEventsInPhase(cDef, state.phaseState.phase)) {
         logDetail(`${cDef?.name ?? c.definitionId as string} is immune to short-events played during ${state.phaseState.phase} — not a discard target`);
+        continue;
+      }
+      // A dual creature/permanent-event card played as a creature sits in
+      // `cardsInPlay` while it attacks, but it is a creature, not a
+      // permanent-event — Marvels Told (td-134) cannot discard it.
+      if (isAttackingCreatureCard(state, c.instanceId)) {
+        logDetail(`${cDef?.name ?? c.definitionId as string} (${c.instanceId as string}) is the attacking creature, not an in-play event — not a discard target`);
         continue;
       }
       if (cDef && matchesDefinition(effectiveInPlayDef(cDef), filter)) {
@@ -4334,6 +4347,8 @@ export function withdrawAgentTargetActions(
  *   extra movement/hazard phase grants (Forced March le-185, Bridge tw-202 —
  *   gated by `extraMHPhaseResourceActions`). Offering them here would discard
  *   the card for no effect or bypass their window check;
+ * - `remote-faction-influence` events (Old Road tw-294) are offered only as
+ *   site-phase `influence-attempt` actions (`legal-actions/site.ts`);
  * - cards whose every effect is `cancel-influence` (Wizard's Laughter tw-362,
  *   Poisonous Despair le-219) only act in response to an opponent's influence
  *   attempt, where `pending.ts` offers them as a `cancel-influence` action.
@@ -4353,6 +4368,7 @@ export function shortEventEntryGate(
   def: ResourceEventCard,
 ): EvaluatedAction[] | null {
   if (hasCardEffect(def, 'recruit-character')) return [];
+  if (hasCardEffect(def, 'remote-faction-influence')) return [];
   if (hasCardEffect(def, 'burglary-attempt')) return [];
   if (hasCardEffect(def, 'grant-extra-mh-phase')) return [];
   const effects = getCardEffects(def);

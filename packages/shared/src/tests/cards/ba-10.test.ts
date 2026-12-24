@@ -37,6 +37,11 @@
  * mechanism (`returnedToOrigin` + a `site-phase-do-nothing` constraint). The
  * `play-flag: playable-as-event` is retained only for the deck-construction
  * ½-creature weighting.
+ *
+ * Fallen-wizard companies (CoE 2.IV.vii.F1): for hazards a covert
+ * Fallen-wizard company is a hero company (short-event target) and an overt
+ * one is a minion company (creature target), so both alignment conditions
+ * also match `fallen-wizard` gated on `company.covert`.
  */
 
 import { describe, test, expect, beforeEach } from 'vitest';
@@ -61,6 +66,7 @@ const BEORN = 'tw-126' as CardDefinitionId; // hero warrior, prowess 7
 
 const BEORNING_SKINCHANGERS = 'ba-10' as CardDefinitionId;
 const MIONID = 'as-3' as CardDefinitionId; // minion-character (Man)
+const GORBAG = 'le-11' as CardDefinitionId; // minion-character (Orc) — makes a company overt
 
 const NAMED_REGIONS = ['Anduin Vales', 'Western Mirkwood', 'Wold & Foothills'] as const;
 
@@ -386,6 +392,67 @@ describe('Beorning Skin-changers (ba-10)', () => {
       targetCompanyId: companyId, altEventMode: 'short-event',
     }));
     expect((afterChain.phaseState as { returnedToOrigin?: boolean }).returnedToOrigin).toBeFalsy();
+  });
+
+  // ─── Fallen-wizard companies: covert = hero, overt = minion (CoE 2.IV.vii.F1) ─
+
+  // Regression (game my0oqda0-tugxd8): a Fallen-wizard player's covert moving
+  // company is a hero company for hazard purposes, but the short-event mode
+  // was never offered because the target check matched only Wizard players.
+  test('offered as a short-event against a moving covert Fallen-wizard company', () => {
+    const state = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.MovementHazard,
+      recompute: true,
+      players: [
+        { id: PLAYER_1, alignment: Alignment.FallenWizard,
+          companies: [{ site: MORIA, characters: [FRODO], destinationSite: MINAS_TIRITH }],
+          hand: [], siteDeck: [RIVENDELL] },
+        { id: PLAYER_2, alignment: Alignment.FallenWizard,
+          companies: [{ site: LORIEN, characters: [LEGOLAS] }],
+          hand: [BEORNING_SKINCHANGERS], siteDeck: [RIVENDELL] },
+      ],
+    });
+    const ready: GameState = { ...state, phaseState: makeMHState({ destinationSiteName: 'Minas Tirith' }) };
+    const plays = viableActions(ready, PLAYER_2, 'play-hazard');
+    expect(plays.some(p => (p.action as { altEventMode?: string }).altEventMode === 'short-event')).toBe(true);
+    expect(plays.some(p => (p.action as { keyedBy?: unknown }).keyedBy)).toBe(false);
+
+    const cardId = handCardId(ready, HAZARD_PLAYER);
+    const companyId = companyIdAt(ready, RESOURCE_PLAYER);
+    const afterChain = resolveChain(dispatch(ready, {
+      type: 'play-hazard', player: PLAYER_2, cardInstanceId: cardId,
+      targetCompanyId: companyId, altEventMode: 'short-event',
+    }));
+    expect((afterChain.phaseState as { returnedToOrigin?: boolean }).returnedToOrigin).toBe(true);
+  });
+
+  test('overt Fallen-wizard company: playable as a creature, not as the short-event', () => {
+    const state = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.MovementHazard,
+      recompute: true,
+      players: [
+        { id: PLAYER_1, alignment: Alignment.FallenWizard,
+          companies: [{ site: MORIA, characters: [GORBAG], destinationSite: MINAS_TIRITH }],
+          hand: [], siteDeck: [RIVENDELL] },
+        { id: PLAYER_2, alignment: Alignment.FallenWizard,
+          companies: [{ site: LORIEN, characters: [LEGOLAS] }],
+          hand: [BEORNING_SKINCHANGERS], siteDeck: [RIVENDELL] },
+      ],
+    });
+    const ready: GameState = {
+      ...state,
+      phaseState: makeMHState({
+        resolvedSitePath: [RegionType.Wilderness, RegionType.Wilderness],
+        resolvedSitePathNames: ['Heart of Mirkwood', 'Anórien'],
+        destinationSiteType: SiteType.RuinsAndLairs,
+        destinationSiteName: 'Some Lair',
+      }),
+    };
+    const plays = viableActions(ready, PLAYER_2, 'play-hazard');
+    expect(plays.some(p => (p.action as { keyedBy?: unknown }).keyedBy)).toBe(true);
+    expect(plays.some(p => (p.action as { altEventMode?: string }).altEventMode === 'short-event')).toBe(false);
   });
 
   // ─── Kill MP is 1* — worth MP to a minion defender (CoE 8.22) ─────────────
