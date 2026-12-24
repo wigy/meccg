@@ -687,11 +687,16 @@
               }
             }
           ]
+        },
+        "itemFilter": {
+          "keywords": {
+            "$includes": "palantir"
+          }
         }
       },
       {
         "type": "duplication-limit",
-        "scope": "character",
+        "scope": "item",
         "max": 1
       },
       {

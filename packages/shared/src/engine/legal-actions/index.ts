@@ -12,11 +12,11 @@
  */
 
 import type { GameState, PlayerId, EvaluatedAction, FetchToDeckEffect, CardInstanceId, CompanyId } from '../../index.js';
-import type { PlayRestrictionEffect, TapDiscardInPlayEffect, TapTakeItemEffect } from '../../types/effects.js';
+import type { PlayRestrictionEffect, PlayTargetEffect, TapDiscardInPlayEffect, TapTakeItemEffect } from '../../types/effects.js';
 import { Alignment, CardStatus } from '../../types/common.js';
 import { Phase } from '../../types/state-phases.js';
 import { matchesContext } from '../../effects/condition-matcher.js';
-import { playerById, defById, getCardEffects, findFallenWizardAvatarName, collectTapDiscardInPlayTargets, collectTapTakeItemCandidates, collectFetchFromPileCandidates } from '../reducer-utils.js';
+import { playerById, defById, getCardEffects, findDuplicationLimitEffect, itemsMatchingFilter, findFallenWizardAvatarName, collectTapDiscardInPlayTargets, collectTapTakeItemCandidates, collectFetchFromPileCandidates } from '../reducer-utils.js';
 import { isAvatarCharacter } from '../../types/cards.js';
 import { resolveInstanceId } from '../../types/state.js';
 import { getPlayerIndex, canNegotiateEarlyCouncil } from '../../state-utils.js';
@@ -342,10 +342,77 @@ export function computeLegalActions(state: GameState, playerId: PlayerId): Evalu
       state, playerId,
       applyCharacterPlayProhibitions(
         state, playerId,
-        applyCardPlayProhibitions(state, playerId, computePhaseLegalActions(state, playerId)),
+        applyCardPlayProhibitions(state, playerId, applyItemHostedPermanentTargets(state, playerId, computePhaseLegalActions(state, playerId))),
       ),
     ),
   );
+}
+
+/**
+ * Expands character-targeting permanent-event plays whose `play-target`
+ * carries an `itemFilter` into one action per qualifying item the target
+ * character bears (Align Palantír tw-190: "Playable on a Palantír ...
+ * Cannot be duplicated on a given Palantír").
+ *
+ * The phase emitters (organization, site, end-of-turn, …) decide *whether*
+ * the card may be played on a character; this pass decides *which item* it
+ * is played on, so a character bearing two Palantíri gets one choice per
+ * Palantír and may later receive a second copy on the other one. The chosen
+ * item flows through `targetItemInstanceId` and is stamped on the resolved
+ * card as `hostItemInstanceId` (see chain-reducer).
+ *
+ * The card's `duplication-limit` scope `"item"` is enforced here by counting
+ * same-named cards on the bearer already bound to the candidate item. Legacy
+ * copies with no binding each occupy one otherwise-free qualifying item.
+ */
+function applyItemHostedPermanentTargets(
+  state: GameState,
+  playerId: PlayerId,
+  evaluated: EvaluatedAction[],
+): EvaluatedAction[] {
+  const player = playerById(state, playerId);
+  if (!player) return evaluated;
+  const out: EvaluatedAction[] = [];
+  for (const ea of evaluated) {
+    const a = ea.action;
+    if (!ea.viable || a.type !== 'play-permanent-event' || !a.targetCharacterId || a.targetItemInstanceId) {
+      out.push(ea);
+      continue;
+    }
+    const handCard = player.hand.find(c => c.instanceId === a.cardInstanceId);
+    const def = handCard ? defById(state, handCard.definitionId) : undefined;
+    const playTarget = getCardEffects(def).find(
+      (e): e is PlayTargetEffect => e.type === 'play-target' && e.target === 'character',
+    );
+    const ch = player.characters[a.targetCharacterId];
+    if (!def || !playTarget?.itemFilter || !ch) {
+      out.push(ea);
+      continue;
+    }
+    const itemDupLimit = findDuplicationLimitEffect(def, 'item');
+    const copies = ch.items.filter(i => defById(state, i.definitionId)?.name === def.name);
+    const legacyCopies = copies.filter(c => c.hostItemInstanceId === undefined).length;
+    const candidates = itemsMatchingFilter(state, ch.items, playTarget.itemFilter);
+    const free = candidates.filter(itemId => {
+      const bound = copies.filter(c => c.hostItemInstanceId === itemId).length;
+      if (itemDupLimit && bound >= itemDupLimit.max) {
+        logDetail(`${def.name}: item duplication limit reached on ${itemId as string} (${bound}/${itemDupLimit.max})`);
+        return false;
+      }
+      return true;
+    });
+    const eligible = itemDupLimit && legacyCopies >= free.length ? [] : free;
+    if (eligible.length === 0) {
+      logDetail(`${def.name}: no free qualifying item on ${a.targetCharacterId as string} (candidates ${candidates.length}, legacy unbound copies ${legacyCopies})`);
+      out.push(notPlayable(playerId, a.cardInstanceId, `${def.name}: cannot be duplicated on a given item`));
+      continue;
+    }
+    for (const itemId of eligible) {
+      logDetail(`${def.name}: playable on ${a.targetCharacterId as string} hosted by item ${itemId as string}`);
+      out.push(viableAction({ ...a, targetItemInstanceId: itemId }));
+    }
+  }
+  return out;
 }
 
 /**
