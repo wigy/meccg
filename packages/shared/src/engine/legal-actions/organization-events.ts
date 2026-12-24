@@ -25,14 +25,14 @@ import type {
 import { matchesCondition } from '../../effects/condition-matcher.js';
 import { cardsAttachedToCharacter } from '../../character-attachments.js';
 import { hasPlayFlag } from '../../effects/play-flags.js';
-import { isCharacterCard, isAvatarCharacter, isSiteCard, isFactionCard } from '../../types/cards.js';
+import { isCharacterCard, isAvatarCharacter, isSiteCard, isFactionCard, isItemCard } from '../../types/cards.js';
 import { CardStatus, Race } from '../../types/common.js';
 import { Phase } from '../../types/state-phases.js';
 import { getEffectiveSkills } from '../effects/index.js';
 import { buildSiteFilterContext } from '../effective.js';
 import { logDetail } from './log.js';
 import { notPlayable } from './action-builders.js';
-import { cardName, isSiteProtectedForPlayer, playerById, defById, countCopiesInPlay, countCopiesInPlayTargetedForDiscard, countCopiesDeclaredInChain, countPlayerHeldCopies, countAttachedInCompany, countCompanyBoundCopies, countCompanyBoundCopiesDeclaredInChain, countPermanentEventCopiesAtSite, countPermanentEventCopiesDeclaredInChainAtSite, countFactionAttachedCopies, defNamesOf, itemKeywordsOf, characterKeywordsOf, itemSubtypesOf, getCardEffects, isCardNameInPlayOrCharacters, isCardNameInPlayForPlayer, isCovertCompany, companyHasWizard, factionSiegeEligibleSites, findDuplicationLimitEffect, findPlayConditionEffect, findPlayConditionEffects, findFallenWizardAvatarName, keywordDiscardCandidates, namedDiscardCandidates, matchesCompanyContextCondition, isCompanyAtSite, isCompanyEventPlayProhibited, characterHomeSiteTypes, findPlayerAvatar, regionTypeCounts, activePlayerDeckSize, findCardEffect, hasCardEffect } from '../reducer-utils.js';
+import { cardName, isSiteProtectedForPlayer, playerById, defById, countCopiesInPlay, countCopiesInPlayTargetedForDiscard, countCopiesDeclaredInChain, countPlayerHeldCopies, countAttachedInCompany, countCompanyBoundCopies, countCompanyBoundCopiesDeclaredInChain, countPermanentEventCopiesAtSite, countPermanentEventCopiesDeclaredInChainAtSite, countFactionAttachedCopies, defNamesOf, itemKeywordsOf, characterKeywordsOf, itemSubtypesOf, getCardEffects, isCardNameInPlayOrCharacters, isCardNameInPlayForPlayer, isCovertCompany, companyHasWizard, factionSiegeEligibleSites, findDuplicationLimitEffect, findPlayConditionEffect, findPlayConditionEffects, findFallenWizardAvatarName, keywordDiscardCandidates, namedDiscardCandidates, matchesCompanyContextCondition, isCompanyAtSite, isCompanyEventPlayProhibited, characterHomeSiteTypes, findPlayerAvatar, regionTypeCounts, activePlayerDeckSize, findCardEffect, hasCardEffect, countItemAttachedCopies } from '../reducer-utils.js';
 import { wizardSpecificName } from '../fallen-wizard-specific.js';
 import { buildPlayerStateContext, playerStateGateMet } from './organization.js';
 import { buildFactionPlayableRegions } from '../recompute-derived.js';
@@ -253,6 +253,76 @@ export function factionTargetPermanentEventActions(
   if (!anyTarget) {
     logDetail(`Permanent event ${def.name}: no valid faction target`);
     actions.push(notPlayable(playerId, cardInstanceId, `${def.name} has no valid faction target`));
+  }
+  return actions;
+}
+
+/**
+ * One `play-permanent-event` action per item borne by a character of the
+ * given companies that a `play-target` `target: "item"` permanent event may
+ * be played on (the Barrow-blade dm-119 / Free to Choose dm-133 shape), or a
+ * single not-playable entry when no item qualifies. The `filter` is matched
+ * against `{ target: { name, keywords, subtype, corruptionPoints } }` —
+ * `corruptionPoints` is the item's **printed** value ("an item that normally
+ * gives 3 corruption points or more"). A `duplication-limit` `scope: "item"`
+ * caps copies per item, and `play-flag: tap-bearer-on-play` requires an
+ * untapped bearer (the play taps him).
+ *
+ * Shared by the any-phase emitter ({@link playPermanentEventActions}) and the
+ * site phase's play-resources step (`legal-actions/site.ts`).
+ */
+export function itemTargetPermanentEventActions(
+  state: GameState,
+  playerId: PlayerId,
+  cardInstanceId: CardInstanceId,
+  eventDef: CardDefinition,
+  companies: readonly Company[],
+): EvaluatedAction[] {
+  const actions: EvaluatedAction[] = [];
+  const player = playerById(state, playerId);
+  const itemPlayTarget = getCardEffects(eventDef).find(
+    (e): e is PlayTargetEffect => e.type === 'play-target' && e.target === 'item',
+  );
+  if (!player || !itemPlayTarget) return actions;
+  const itemDupLimit = findDuplicationLimitEffect(eventDef, 'item');
+  const requiresUntappedBearer = hasPlayFlag(eventDef, 'tap-bearer-on-play');
+  for (const company of companies) {
+    for (const charId of company.characters) {
+      const ch = player.characters[charId];
+      if (!ch) continue;
+      if (requiresUntappedBearer && ch.status !== CardStatus.Untapped) continue;
+      for (const item of ch.items) {
+        const itemDef = defById(state, item.definitionId);
+        if (!itemDef || !isItemCard(itemDef)) continue;
+        if (itemPlayTarget.filter) {
+          const ctx: Record<string, unknown> = {
+            target: {
+              name: itemDef.name,
+              keywords: (itemDef as { keywords?: readonly string[] }).keywords ?? [],
+              subtype: (itemDef as { subtype?: string }).subtype,
+              corruptionPoints: (itemDef as { corruptionPoints?: number }).corruptionPoints ?? 0,
+            },
+          };
+          if (!matchesCondition(itemPlayTarget.filter, ctx)) {
+            logDetail(`Permanent event ${eventDef.name}: item ${itemDef.name} (${item.instanceId as string}) does not match play-target filter`);
+            continue;
+          }
+        }
+        if (itemDupLimit && countItemAttachedCopies(state, item.instanceId, eventDef.name) >= itemDupLimit.max) {
+          logDetail(`Permanent event ${eventDef.name}: item duplication limit reached on ${itemDef.name} (${item.instanceId as string})`);
+          continue;
+        }
+        logDetail(`Permanent event ${eventDef.name}: playable on item ${itemDef.name} (${item.instanceId as string}) borne by ${cardName(state, ch.definitionId)}`);
+        actions.push(viableAction({
+          type: 'play-permanent-event', player: playerId, cardInstanceId,
+          targetItemInstanceId: item.instanceId,
+        }));
+      }
+    }
+  }
+  if (actions.length === 0) {
+    logDetail(`Permanent event ${eventDef.name}: no eligible item target`);
+    actions.push(notPlayable(playerId, cardInstanceId, `${eventDef.name}: no valid item target`));
   }
   return actions;
 }
@@ -895,8 +965,17 @@ export function playPermanentEventActions(state: GameState, playerId: PlayerId):
     // attaches the card to a specific item. Excluded here so rule 2.1.1's
     // "any phase" allowance does not let it fall through to the generic
     // untargeted fallback below and be offered without a site or item.
+    //
+    // An item-targeting event that declares no site restriction (Free to
+    // Choose dm-133: "Playable on an item that normally gives 3 corruption
+    // points or more") is playable in any phase of the player's turn (rule
+    // 2.1.1) on any item borne by one of their characters.
     if (playTarget?.target === 'item') {
-      logDetail(`Permanent event ${def.name}: item-targeting — only playable during the site phase`);
+      if (findPlayConditionEffect(def, 'site-type') || hasPlayFlag(def, 'tap-bearer-on-play')) {
+        logDetail(`Permanent event ${def.name}: item-targeting with site-phase timing — only playable during the site phase`);
+        continue;
+      }
+      actions.push(...itemTargetPermanentEventActions(state, playerId, cardInstanceId, def, player.companies));
       continue;
     }
 

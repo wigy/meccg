@@ -279,6 +279,34 @@ function applyTraitorTrigger(
   return { ...newState, combat };
 }
 
+/**
+ * Discards every permanent event bound to one of `itemIds`
+ * (`CardInPlay.attachedToItem`, either player's `cardsInPlay`) that carries
+ * `play-flag: discard-after-bearer-corruption-check`, once the items' bearer
+ * has rolled a corruption check. Free to Choose (dm-133): "Discard after its
+ * bearer makes a corruption check." Each card goes to its controller's
+ * discard pile.
+ */
+function discardItemEventsAfterCorruptionCheck(
+  state: GameState,
+  itemIds: readonly CardInstanceId[],
+  bearerName: string,
+): GameState {
+  if (itemIds.length === 0) return state;
+  const ids = new Set(itemIds.map(id => id as string));
+  let next = state;
+  state.players.forEach((p, playerIndex) => {
+    for (const cip of p.cardsInPlay) {
+      if (cip.attachedToItem === undefined || !ids.has(cip.attachedToItem as string)) continue;
+      const def = defById(state, cip.definitionId);
+      if (!hasPlayFlag(def, 'discard-after-bearer-corruption-check')) continue;
+      logDetail(`Corruption check made by ${bearerName}: discarding item-attached "${def?.name ?? (cip.definitionId as string)}" (discard-after-bearer-corruption-check, host item ${cip.attachedToItem as string})`);
+      next = discardEventCard(next, cip.instanceId, playerIndex);
+    }
+  });
+  return next;
+}
+
 export function applyCorruptionCheckResolution(
   state: GameState,
   action: GameAction,
@@ -465,6 +493,15 @@ export function applyCorruptionCheckResolution(
   const autoPass = consumed.some(c => c.kind.autoPass);
   const playersAfterRoll = clonePlayers(rolledState);
   let postRollState = consumeOneShotCheckModifiers({ ...rolledState, players: playersAfterRoll }, consumed);
+  // "Discard after its bearer makes a corruption check" (Free to Choose
+  // dm-133): the check has now been made, whatever its outcome. The
+  // character's own items count, plus any item whose transfer/store this
+  // check is for (its CP was part of the total).
+  postRollState = discardItemEventsAfterCorruptionCheck(postRollState, [
+    ...char.items.map(i => i.instanceId),
+    ...(transferredItemId ? [transferredItemId] : []),
+    ...(combinedTransferItemId ? [combinedTransferItemId] : []),
+  ], charName);
 
   // Classify against the controlling player's alignment (CoE 7.1 / 7.1.F1): a
   // minion character or the Fallen-wizard avatar *taps and succeeds* on a roll

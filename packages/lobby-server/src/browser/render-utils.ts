@@ -251,6 +251,24 @@ export function inPlayCardDefs(
 }
 
 /**
+ * Definitions of the permanent events bound to one specific item via
+ * `CardInPlay.attachedToItem` (either player's `cardsInPlay`). Fed to
+ * {@link effectiveItemCorruptionPoints} so item-bound corruption modifiers
+ * (Free to Choose dm-133: "Target item gives 2 fewer corruption points")
+ * reach that item's CP badge.
+ */
+export function itemAttachedEventDefs(
+  view: PlayerView,
+  cardPool: Readonly<Record<string, CardDefinition>>,
+  itemInstanceId: CardInstanceId,
+): CardDefinition[] {
+  return [...view.self.cardsInPlay, ...view.opponent.cardsInPlay]
+    .filter(c => c.attachedToItem === itemInstanceId)
+    .map(c => cardPool[c.definitionId as string])
+    .filter((d): d is CardDefinition => d != null);
+}
+
+/**
  * Definitions of every card in either player's marshalling-point pile. Fed to
  * {@link effectiveItemCorruptionPoints} so "if stored" item modifiers (Into
  * the Smoking Cone dm-146: "If stored, all ring items give one less corruption
@@ -307,7 +325,7 @@ export function appendItemCards(
     const itemDef = cardPool[item.definitionId as string];
     const itemEl = createCardImageFromDefId(item.definitionId, cardPool, 'drafted-card drafted-item', item.instanceId as string);
     if (!itemEl) continue;
-    const itemCp = itemDef && isItemCard(itemDef) ? effectiveItemCorruptionPoints(itemDef, inPlayDefs, bearerAlignment, bearerRace, storedDefs) : 0;
+    const itemCp = itemDef && isItemCard(itemDef) ? effectiveItemCorruptionPoints(itemDef, inPlayDefs, bearerAlignment, bearerRace, storedDefs, itemAttachedEventDefs(view, cardPool, item.instanceId)) : 0;
     if (itemCp > 0) {
       const itemWrap = document.createElement('div');
       itemWrap.className = 'item-card-wrap';

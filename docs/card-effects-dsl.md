@@ -1292,6 +1292,16 @@ Two optional fields refine the modifier:
   `itemFilter` `{ "item.keywords": { "$includes": "ring" } }`,
   `corruptionPoints: -1`, `activeWhileStored: true`. The browser CP badges pass
   both players' marshalling-point piles as `storedDefs`.
+- **`attachedItemOnly`** makes the modifier reach **only the item its card is
+  bound to** via `CardInPlay.attachedToItem` (a `play-target` `target: "item"`
+  permanent event), not every matching item; `itemFilter`, `bearerFilter`,
+  `marshallingPoints` and `corruptionMultiplier` are ignored, and the effect's
+  optional `when` is matched against `{ inPlay: string[] }`. The delta is
+  folded into the host item's own value (never below 0) by
+  `attachedItemCorruptionDelta`. Free to Choose (dm-133): "Target item gives 2
+  fewer corruption points (3 fewer if Gates of Morning is in play)" —
+  `corruptionPoints: -2` plus `corruptionPoints: -1` with
+  `when: { "inPlay": "Gates of Morning" }`.
 
 ```json
 { "type": "in-play-item-modifier",
@@ -7924,10 +7934,14 @@ Supported targets:
   counted by `countFactionAttachedCopies`). Hazard-side short events (Muster
   Disperses) use the same target kind against in-play factions of both players.
 - `item` — a resource permanent event played "with" / "on" an **item** borne by
-  one of the active player's own characters (site-phase only). One
-  `play-permanent-event` action is emitted per company-character item whose
+  one of the active player's own characters. A card with a `site-type`
+  play-condition or `tap-bearer-on-play` is site-phase only (active company);
+  otherwise it is playable in any phase of the player's turn (rule 2.1.1) on
+  any of the player's characters' items. One
+  `play-permanent-event` action is emitted per character item whose
   definition matches the `filter` (evaluated against `{ target: { name,
-  keywords, subtype } }`); the chosen item rides on the action's
+  keywords, subtype, corruptionPoints } }`, `corruptionPoints` being the
+  item's printed value); the chosen item rides on the action's
   `targetItemInstanceId`. On resolution the card enters its controller's
   `cardsInPlay` bound via `CardInPlay.attachedToItem`, and its `stat-modifier`
   effects flow to the item's bearer (collected in `collectCharacterEffects`
@@ -7939,7 +7953,10 @@ Supported targets:
   (so the bearer must be untapped). Used by Barrow-blade (dm-119): "Tap the
   bearer of a Dagger of Westernesse during the site phase at a Ruins & Lairs
   [{R}] and play this with the Dagger. Dagger receives +1 prowess (+3 versus
-  Undead and Nazgûl). Cannot be duplicated on a given Dagger."
+  Undead and Nazgûl). Cannot be duplicated on a given Dagger." Also Free to
+  Choose (dm-133), filter `{ "target.corruptionPoints": { "$gte": 3 } }`, with
+  `play-flag: "discard-after-bearer-corruption-check"` (the card is discarded
+  once the host item's bearer rolls any corruption check).
 - `long-event` — a resource permanent event played "on" one of the active
   player's own in-play **resource long-events** (any phase, via the chain of
   effects — not gated to the organization phase). One `play-permanent-event`

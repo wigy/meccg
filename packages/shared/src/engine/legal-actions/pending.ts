@@ -1392,6 +1392,11 @@ function corruptionCheckEntryActions(
         inPlayDefs,
         player.alignment,
         isCharacterCard(charDef) ? charDef.race : undefined,
+        [],
+        // Permanent events bound to the transferred item (Free to Choose dm-133).
+        state.players.flatMap(p => p.cardsInPlay
+          .filter(c => c.attachedToItem === id)
+          .map(c => resolveDef(state, c.instanceId))),
       );
     }
   }
