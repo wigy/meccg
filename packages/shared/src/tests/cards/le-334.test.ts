@@ -38,7 +38,7 @@ import {
   PLAYER_1, PLAYER_2, RESOURCE_PLAYER,
   Phase, CardStatus, Alignment,
   CardDefinitionId,
-  buildTestState, buildMinionSitePhaseState, resetMint,
+  buildTestState, enablePalantirUse, buildMinionSitePhaseState, resetMint,
   viableActions, dispatch, makePlayDeck,
   findCharInstanceId, MORIA, LORIEN,
 } from '../test-helpers.js';
@@ -57,7 +57,7 @@ function buildOrgState(opts: {
   playDeck?: CardDefinitionId[];
   discardPile?: CardDefinitionId[];
 }): GameState {
-  return buildTestState({
+  return enablePalantirUse(buildTestState({
     activePlayer: PLAYER_1,
     phase: Phase.Organization,
     players: [
@@ -72,7 +72,7 @@ function buildOrgState(opts: {
       },
       { id: PLAYER_2, alignment: Alignment.Ringwraith, companies: [{ site: DOL_GULDUR, characters: [] }], hand: [], siteDeck: [MINAS_MORGUL] },
     ],
-  });
+  }), CALENDAL);
 }
 
 describe('Palantír of Orthanc (le-334)', () => {

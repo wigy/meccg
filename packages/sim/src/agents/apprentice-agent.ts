@@ -16,8 +16,12 @@
  * Like the BC agent, every weights file carries a self-test block (real
  * inputs and the trainer's outputs); loading replays it and refuses a file
  * the TS forward pass disagrees with, so silent drift between the two
- * runtimes, or between the content table the net was trained on and the one
- * built from today's card pool, cannot pass for a weak apprentice.
+ * runtimes cannot pass for a weak apprentice. The block carries the content
+ * rows the trainer read for the cards it references, so editing a card the
+ * net was trained on changes what the agent sees (as it should — the net
+ * generalizes over printed content) without being mistaken for drift.
+ * The vocabulary hash and content version still refuse a file whose card
+ * *layout* no longer matches the pool.
  *
  * The raw apprentice is C2's "cheap gate" opponent and later its rollout
  * policy and root pruner; on its own it is not expected to beat the search
@@ -92,6 +96,17 @@ export interface ApprenticeWeightsFile {
   readonly qScale: number;
   readonly weights: Readonly<Record<string, TensorJson>>;
   readonly selfTest: readonly SelfTestCase[];
+  /**
+   * The content rows the trainer saw, by vocabulary index, for the cards the
+   * self-test's samples reference — the inputs half of the recorded
+   * (inputs, outputs) pairs. The self-test replays against these rows, so it
+   * keeps asking the one question it can answer ("does this forward pass
+   * reproduce the trainer?") when an ordinary card-data edit rewrites the
+   * printed content of a card a sample happens to touch. Absent in files the
+   * trainer wrote before this field, and in `id`-encoded files, which never
+   * read a content row: those replay against today's pool.
+   */
+  readonly selfTestContent?: Readonly<Record<string, readonly number[]>>;
 }
 
 /** A dense layer: `out = W·x + b`, W stored row-major [out, in]. */
@@ -266,13 +281,39 @@ export function apprenticeForward(
 }
 
 /**
+ * The model the self-test replays on: `model` with the trainer's own content
+ * rows put back for the cards its samples reference (and a cache of its own,
+ * since {@link cardVector} memoizes by vocabulary index). Without the file's
+ * `selfTestContent` the samples replay on today's rows, which is right for
+ * the runtimes but makes any card-data edit touching a sampled card look
+ * like forward-pass drift.
+ */
+function selfTestModel(model: ApprenticeModel): ApprenticeModel {
+  const pinned = model.file.selfTestContent;
+  if (pinned === undefined) return model;
+  const content = [...model.content];
+  for (const [key, row] of Object.entries(pinned)) {
+    const index = Number(key);
+    if (!Number.isInteger(index) || index < 0 || index >= content.length) {
+      throw new Error(`apprentice self-test: content row ${key} is outside the card vocabulary`);
+    }
+    if (row.length !== CARD_CONTENT_WIDTH) {
+      throw new Error(`apprentice self-test: content row ${key} is ${row.length} wide, runtime ${CARD_CONTENT_WIDTH}`);
+    }
+    content[index] = row;
+  }
+  return { ...model, content, cardCache: new Map() };
+}
+
+/**
  * Replays the file's self-test; returns the largest absolute deviation
  * between this forward pass and the trainer's recorded outputs.
  */
 export function runApprenticeSelfTest(model: ApprenticeModel): number {
+  const replay = selfTestModel(model);
   let worst = 0;
-  for (const test of model.file.selfTest) {
-    const out = apprenticeForward(model, test, test, test.prior);
+  for (const test of replay.file.selfTest) {
+    const out = apprenticeForward(replay, test, test, test.prior);
     out.q.forEach((q, i) => { worst = Math.max(worst, Math.abs(q - test.q[i])); });
     worst = Math.max(worst, Math.abs(out.value - test.value));
     out.aux.forEach((a, i) => { worst = Math.max(worst, Math.abs(a - test.aux[i])); });
