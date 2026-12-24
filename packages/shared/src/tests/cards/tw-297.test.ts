@@ -24,7 +24,8 @@
  * Note the ability has no sage requirement on the bearer — "sage only"
  * restricts the cards fetched, not who may tap the Palantír.
  *
- * Fixtures: Saruman (tw-181, Wizard/sage, native `can-use-palantir`) bears
+ * Fixtures: Saruman (tw-181, Wizard/sage, may tap to use a Palantír — pre-enabled
+ * via `enablePalantirUse`) bears
  * Annúminas. Aragorn II (tw-120, non-sage, no Palantír use) proves the
  * `bearer.canUsePalantir` gate; adding Align Palantír (tw-190, a
  * `can-use-palantir` play-flag carrier) proves a non-sage bearer may still
@@ -39,7 +40,7 @@ import {
   PLAYER_1, PLAYER_2, RESOURCE_PLAYER,
   Phase, CardStatus,
   CardDefinitionId,
-  buildTestState, resetMint,
+  buildTestState, enablePalantirUse, resetMint,
   viableActions, dispatch, makePlayDeck,
   findCharInstanceId,
   ARAGORN, SARUMAN, RIVENDELL, MORIA,
@@ -60,7 +61,7 @@ function buildOrgState(opts: {
   playDeck?: CardDefinitionId[];
   discardPile?: CardDefinitionId[];
 }): GameState {
-  return buildTestState({
+  return enablePalantirUse(buildTestState({
     activePlayer: PLAYER_1,
     phase: Phase.Organization,
     players: [
@@ -79,7 +80,7 @@ function buildOrgState(opts: {
       },
       { id: PLAYER_2, companies: [{ site: LORIEN, characters: [] }], hand: [], siteDeck: [MORIA] },
     ],
-  });
+  }), SARUMAN);
 }
 
 /** All viable `activate-granted-action` actions carrying the given action id. */
