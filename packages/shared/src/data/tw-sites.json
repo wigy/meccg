@@ -1647,7 +1647,7 @@
     "siteType": "ruins-and-lairs",
     "sitePath": [
       "free",
-      "coastal-sea"
+      "coastal"
     ],
     "nearestHaven": "Grey Havens",
     "region": "Elven Shores",
@@ -1689,8 +1689,8 @@
     "siteType": "ruins-and-lairs",
     "sitePath": [
       "free",
-      "coastal-sea",
-      "coastal-sea"
+      "coastal",
+      "coastal"
     ],
     "nearestHaven": "Grey Havens",
     "region": "Eriadoran Coast",
@@ -1808,7 +1808,7 @@
     "sitePath": [
       "wilderness",
       "free",
-      "coastal-sea",
+      "coastal",
       "wilderness",
       "shadow"
     ],
