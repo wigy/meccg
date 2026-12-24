@@ -31,9 +31,10 @@ import {
   Phase, Alignment,
   buildTestState, resetMint,
   viableActions, playPermanentEventAndResolve,
+  addToPile, mint, recomputeDerived,
   RIVENDELL, LORIEN, MORIA, MINAS_TIRITH,
 } from '../test-helpers.js';
-import type { CardDefinitionId, PlayPermanentEventAction } from '../../index.js';
+import type { CardDefinitionId, CardInstance, PlayPermanentEventAction } from '../../index.js';
 
 const THE_WHITE_COUNCIL = 'wh-35' as CardDefinitionId;
 const GANDALF = 'tw-156' as CardDefinitionId;
@@ -173,5 +174,25 @@ describe('The White Council (wh-35)', () => {
       ],
     });
     expect(viableActions(state, PLAYER_1, 'play-permanent-event')).toHaveLength(0);
+  });
+
+  test('each copy in the marshalling point pile scores 1 miscellaneous marshalling point', () => {
+    // The turn limit caps a player at one copy per turn, but copies accumulate
+    // across turns: three in the pile are worth 3 misc MP (the printed value is
+    // 1 per copy — the card data carried 0 and scored nothing before).
+    let state = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.Organization,
+      players: [
+        { id: PLAYER_1, alignment: Alignment.Wizard, companies: [{ site: RIVENDELL, characters: [GANDALF] }], hand: [], siteDeck: [MORIA] },
+        { id: PLAYER_2, alignment: Alignment.Wizard, companies: [{ site: MINAS_TIRITH, characters: [ARAGORN] }], hand: [], siteDeck: [LORIEN] },
+      ],
+    });
+    for (let i = 0; i < 3; i++) {
+      const copy: CardInstance = { instanceId: mint(), definitionId: THE_WHITE_COUNCIL };
+      state = addToPile(state, RESOURCE_PLAYER, 'killPile', copy);
+    }
+    state = recomputeDerived(state);
+    expect(state.players[RESOURCE_PLAYER].marshallingPoints.misc).toBe(3);
   });
 });
