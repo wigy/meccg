@@ -304,6 +304,41 @@ describe('Great Ship (tw-248)', () => {
     expect(actions.length).toBe(1);
   });
 
+  test('cancel-hazard-by-tap is NOT available for an untargeted hazard long-event (Wake of War)', () => {
+    // Regression (game mxy49zzw-fvsk28): Wake of War (tw-108) is a hazard
+    // long-event with no play-target — it does not target the company or an
+    // entity associated with it, so Great Ship cannot cancel it.
+    const WAKE_OF_WAR = 'tw-108' as CardDefinitionId;
+    const base = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.MovementHazard,
+      recompute: true,
+      players: [
+        { id: PLAYER_1, companies: [{ site: EDHELLOND, characters: [ARAGORN, GANDALF] }], hand: [], siteDeck: [MINAS_TIRITH] },
+        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand: [WAKE_OF_WAR], siteDeck: [RIVENDELL] },
+      ],
+    });
+
+    const companyId = companyIdAt(base, RESOURCE_PLAYER);
+    const mhState = makeMHState({
+      activeCompanyIndex: 0,
+      resolvedSitePath: [RegionType.Coastal, RegionType.Coastal],
+      resolvedSitePathNames: ['Anfalas', 'Lindon'],
+    });
+
+    const withChain = initiateChain(
+      { ...base, phaseState: mhState },
+      PLAYER_2,
+      { instanceId: mint(), definitionId: WAKE_OF_WAR },
+      { type: 'long-event' },
+    );
+    const constrained = addConstraint(withChain, makeGreatShipConstraint(mint(), companyId, GREAT_SHIP));
+
+    const actions = computeLegalActions(constrained, PLAYER_1)
+      .filter(ea => ea.viable && isCancelChainEntry(ea.action));
+    expect(actions.length).toBe(0);
+  });
+
   test('cancel-hazard-by-tap is NOT available when no chain exists', () => {
     const base = buildTestState({
       activePlayer: PLAYER_1,
