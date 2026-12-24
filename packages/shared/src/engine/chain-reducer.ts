@@ -6417,7 +6417,8 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
     );
     if (uimEffect?.when && matchesCondition(uimEffect.when, { attack: { automatic: true } })) {
       const company = activeCompany(current);
-      const destSiteInst = company?.destinationSite ?? null;
+      // A non-moving company faces its current site's automatic-attack.
+      const destSiteInst = company?.destinationSite ?? company?.currentSite ?? null;
       if (company && destSiteInst) {
         current = installPendingAttackModifier(
           current,
