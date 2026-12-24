@@ -1461,6 +1461,9 @@ export function isCombatReactiveShortEvent(def: CardDefinition | null | undefine
       || e.apply.type === 'modify-current-strike-prowess'
       || e.apply.type === 'force-attacker-kill-on-resolution'
       || e.apply.type === 'force-body-check-on-strike-failure',
+  ) || getCardEffects(def).some(
+    // Passion of Wrath (td-53): mutually-exclusive one-strike modifier modes.
+    e => e.type === 'play-option' && e.apply.type === 'modify-current-strike-prowess',
   );
 }
 
