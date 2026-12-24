@@ -34,7 +34,7 @@ import { matchesCondition } from '../../effects/condition-matcher.js';
 import { SiteType, Race, RegionType } from '../../types/common.js';
 import { resolveInstanceId } from '../../types/state.js';
 import { logDetail } from './log.js';
-import { playerById, defById, getCardEffects, companyEffectiveSizeExemptingLeaders, companyHasImmobileCharacter, isHavenForPlayer, generalInfluenceControlLimit, isSiteProtectedForPlayer, inPlayNamesForPlayerDeep, siteDeniesCompanyMove, siteForbidsStorage, fwSiteVersionForbidden, fwSiteUsageForbidden, wizardhavenUseDenied, wouldViolateRingwraithComposition, isDarkhavenSiteDef, companyAllyRingwraithMode, findCardEffect, hasCardEffect } from '../reducer-utils.js';
+import { playerById, defById, getCardEffects, companyEffectiveSizeExemptingLeaders, companyHasImmobileCharacter, companyHasPathlessMovement, isHavenForPlayer, generalInfluenceControlLimit, isSiteProtectedForPlayer, inPlayNamesForPlayerDeep, siteDeniesCompanyMove, siteForbidsStorage, fwSiteVersionForbidden, fwSiteUsageForbidden, wizardhavenUseDenied, wouldViolateRingwraithComposition, isDarkhavenSiteDef, companyAllyRingwraithMode, findCardEffect, hasCardEffect } from '../reducer-utils.js';
 import { siteHasOpponentCompany } from '../evil-hour.js';
 import { companyHasUnlimitedSize, buildCompanyCharacterContext } from '../company-composition.js';
 import { companyStoresAsDarkhaven } from '../pending.js';
@@ -848,6 +848,21 @@ export function computeCompanyMovementPreview(
         reachable.push(r);
       }
     }
+  }
+
+  // Winged Change-master (wh-116): a lone bearer of a `pathless-movement`
+  // effect may move to any surface site regardless of the region card
+  // maximum, as a pathless region movement.
+  if (companyHasPathlessMovement(state, player, company)) {
+    const haveRegion = new Set(reachable.filter(r => r.movementType === 'region').map(r => r.site.id as string));
+    let added = 0;
+    for (const siteDef of regularCandidates) {
+      if (siteDef.name === currentSiteDef.name) continue;
+      if (haveRegion.has(siteDef.id as string)) continue;
+      reachable.push({ site: siteDef, movementType: 'region' });
+      added++;
+    }
+    logDetail(`Company ${company.id as string}: pathless movement (no region card maximum) adds ${added} destination(s)`);
   }
 
   // MEWH §7: a Fallen-wizard's companies must use region movement — they may

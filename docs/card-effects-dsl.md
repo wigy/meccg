@@ -18982,6 +18982,25 @@ Both primitives compose in `getEffectiveSkills(state, char, charDef)`
 `charDef.skills` by hand. Skills granted by other cards still stack on top of an
 override: the override speaks for the character card, not for other cards.
 
+#### `pathless-movement`
+
+A lone bearer's **pathless** region movement: no region card maximum, no site
+path, and no regions moved through (Winged Change-master wh-116). It applies
+only while the bearer is the sole character in the company and every ally there
+is named in `exceptAllies`:
+
+```json
+{ "type": "pathless-movement", "exceptAllies": ["Radagast’s Black Bird"] }
+```
+
+`companyHasPathlessMovement` (`reducer-utils.ts`) checks the bearer and the
+cards attached to them. While it holds, the org-phase planner offers every
+surface site as a Region destination (Under-deeps sites still need Under-deeps
+movement). At reveal the company is also offered a Region `declare-path` with an
+empty `regionPath`, which gives an empty `resolvedSitePath` /
+`resolvedSitePathNames`, so only site-keyed hazards apply. Ordinary region
+paths are still offered.
+
 #### `play-flag: "bearer-cannot-move"`
 
 Character-level immobility ("Radagast may not move") — every other movement

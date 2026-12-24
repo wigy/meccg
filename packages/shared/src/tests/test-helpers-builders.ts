@@ -857,12 +857,15 @@ export function buildFallenWizardOrgPhaseState(opts: {
   /** Overrides P1's derived stage-point total (applied after recompute) —
    *  e.g. to cross Mask Torn's (wh-26) "more than 9 stage points" gate. */
   stagePoints?: number;
+  /** P1's location deck (default `[ISENGARD]`) — e.g. far destinations for
+   *  movement-planning tests (Winged Change-master wh-116). */
+  siteDeck?: CardDefinitionId[];
 }): GameState {
   const state = buildTestState({
     activePlayer: PLAYER_1,
     recompute: true,
     players: [
-      { id: PLAYER_1, alignment: Alignment.FallenWizard, companies: [{ site: opts.site, characters: opts.characters }], hand: opts.hand ?? [], playDeck: opts.playDeck, discardPile: opts.discardPile, siteDeck: [ISENGARD] },
+      { id: PLAYER_1, alignment: Alignment.FallenWizard, companies: [{ site: opts.site, characters: opts.characters }], hand: opts.hand ?? [], playDeck: opts.playDeck, discardPile: opts.discardPile, siteDeck: opts.siteDeck ?? [ISENGARD] },
       { id: PLAYER_2, alignment: Alignment.Wizard, companies: [{ site: RIVENDELL, characters: [] }], hand: [], siteDeck: [RIVENDELL], cardsInPlay: opts.opponentCardsInPlay ?? [] },
     ],
     phase: Phase.Organization,
@@ -1062,6 +1065,44 @@ export function buildMinionMHRevealState(opts: {
     ],
   });
   return { ...state, phaseState: makeMHState({ step: 'reveal-new-site', activeCompanyIndex: 0 }) };
+}
+
+/**
+ * Build a Fallen-wizard Movement/Hazard state stopped at the reveal-new-site
+ * step: one P1 company at `origin` with `destination` declared, P2 a Wizard
+ * hazard player holding `hazardHand`. Derived state is recomputed. Used by
+ * Fallen-wizard movement tests (Winged Change-master wh-116's pathless move).
+ */
+export function buildFallenWizardMHRevealState(opts: {
+  origin: CardDefinitionId;
+  destination: CardDefinitionId;
+  characters: CharacterEntry[];
+  hazardHand?: CardDefinitionId[];
+}): GameState {
+  const state = buildTestState({
+    activePlayer: PLAYER_1,
+    phase: Phase.MovementHazard,
+    recompute: true,
+    players: [
+      {
+        id: PLAYER_1,
+        alignment: Alignment.FallenWizard,
+        companies: [{ site: opts.origin, characters: opts.characters, destinationSite: opts.destination }],
+        hand: [],
+        siteDeck: [],
+        playDeck: makePlayDeck(),
+      },
+      {
+        id: PLAYER_2,
+        alignment: Alignment.Wizard,
+        companies: [{ site: RIVENDELL, characters: [] }],
+        hand: opts.hazardHand ?? [],
+        siteDeck: [RIVENDELL],
+        playDeck: makePlayDeck(),
+      },
+    ],
+  });
+  return { ...state, phaseState: makeMHState({ step: 'reveal-new-site', siteRevealed: false, activeCompanyIndex: 0 }) };
 }
 
 /**

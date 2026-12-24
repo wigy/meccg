@@ -3535,7 +3535,7 @@
     "cardType": "minion-resource-event",
     "alignment": "stage",
     "id": "wh-116",
-    "keywords": ["radagast-specific", "starting-item"],
+    "keywords": ["radagast-specific", "shapeshifter", "starting-item"],
     "name": "Winged Change-master",
     "image": "https://raw.githubusercontent.com/council-of-rivendell/meccg-remaster/master/en-remaster/wh/WingedChangemaster.jpg",
     "rarity": "R3",
@@ -3547,8 +3547,44 @@
       {
         "type": "stage-points",
         "value": 1
-      }
+      },
+      {
+        "type": "play-target",
+        "target": "character",
+        "filter": { "target.name": "Radagast" }
+      },
+      {
+        "type": "play-option",
+        "id": "no-radagast",
+        "untargeted": true,
+        "when": { "player.avatarInPlay": false },
+        "apply": { "type": "sequence", "apps": [] }
+      },
+      {
+        "type": "on-event",
+        "event": "avatar-enters-play",
+        "apply": {
+          "type": "move",
+          "select": "self",
+          "from": "self-location",
+          "to": "in-play-on-character"
+        }
+      },
+      {
+        "type": "return-to-hand",
+        "during": ["organization", "replaced-by-keyword"],
+        "replacedByKeyword": "shapeshifter"
+      },
+      { "type": "stat-modifier", "stat": "prowess", "op": "set", "value": 3 },
+      { "type": "stat-modifier", "stat": "body", "op": "set", "value": 9 },
+      { "type": "stat-modifier", "stat": "direct-influence", "op": "set", "value": 8 },
+      { "type": "stat-modifier", "stat": "general-influence", "op": "set", "value": 19 },
+      { "type": "stat-modifier", "stat": "corruption-points", "value": -2 },
+      { "type": "override-skills", "skills": ["scout", "diplomat"] },
+      { "type": "pathless-movement", "exceptAllies": ["Radagast’s Black Bird"] },
+      { "type": "play-flag", "flag": "bearer-cannot-use-items" }
     ],
+    "certified": "2026-12-24",
     "text": "Radagast specific. Shapeshifter. Place this card on Radagast if he is in play. Return this card to your hand: when you play another Shapeshifter card or, if you choose, during your organization phase. In addition to adopting the given attributes, Radagast’s skills become Scout/Diplomat. If no other characters or allies (except his Black Bird) are in his company: Radagast may move to a new site with no region card maximum, he has no site path, and he is considered to move through no regions. Radagast may bear, but may not use, items."
   },
   {
