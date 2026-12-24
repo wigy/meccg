@@ -32,8 +32,8 @@
  *
  * Fixtures are minion (LE) throughout: Layos (le-19) is a minion sage with no
  * native Palantír ability (so he must tap to focus), Calendal (le-4) is a
- * minion sage who "may tap to use a Palantír he bears" (`can-use-palantir`
- * play-flag), and Luitprand (le-23) is a minion non-sage.
+ * minion sage who "may tap to use a Palantír he bears" (pre-enabled via
+ * `enablePalantirUse`), and Luitprand (le-23) is a minion non-sage.
  *
  * Playable: YES.
  */
@@ -43,7 +43,7 @@ import {
   PLAYER_1, PLAYER_2, RESOURCE_PLAYER,
   Phase, CardStatus, Alignment,
   CardDefinitionId,
-  buildTestState, buildMinionSitePhaseState, resetMint,
+  buildTestState, enablePalantirUse, buildMinionSitePhaseState, resetMint,
   viableActions, dispatch, makePlayDeck, makeMHState,
   findCharInstanceId, getCharacter,
 } from '../test-helpers.js';
@@ -72,7 +72,7 @@ function buildOrgState(opts: {
   items?: CardDefinitionId[];
   discardPile?: CardDefinitionId[];
 }): GameState {
-  return buildTestState({
+  return enablePalantirUse(buildTestState({
     activePlayer: PLAYER_1,
     phase: Phase.Organization,
     recompute: true,
@@ -91,7 +91,7 @@ function buildOrgState(opts: {
       },
       { id: PLAYER_2, alignment: Alignment.Ringwraith, companies: [{ site: MINAS_MORGUL, characters: [] }], hand: [], siteDeck: [DOL_GULDUR] },
     ],
-  });
+  }), CALENDAL);
 }
 
 /** All viable `activate-granted-action` actions carrying the given action id. */

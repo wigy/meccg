@@ -25,8 +25,8 @@
  * le-334). Note the ability has no sage requirement on the bearer — "sage
  * only" restricts the cards fetched, not who may tap the Palantír.
  *
- * Fixtures are minion (LE) throughout: Calendal (le-4) natively "may tap to
- * use a Palantír he bears" (`can-use-palantir` play-flag), Luitprand (le-23)
+ * Fixtures are minion (LE) throughout: Calendal (le-4) "may tap to use a
+ * Palantír he bears" (pre-enabled via `enablePalantirUse`), Luitprand (le-23)
  * is a minion scout with no such ability, and Focus Palantír (le-184) is the
  * minion "Align Palantír" equivalent, granting `can-use-palantir` to a
  * non-Ringwraith bearer without a native ability. All Thought Bent upon It
@@ -41,7 +41,7 @@ import {
   PLAYER_1, PLAYER_2, RESOURCE_PLAYER,
   Phase, CardStatus, Alignment,
   CardDefinitionId,
-  buildTestState, resetMint,
+  buildTestState, enablePalantirUse, resetMint,
   viableActions, dispatch, makePlayDeck,
   findCharInstanceId,
 } from '../test-helpers.js';
@@ -52,7 +52,7 @@ const ANNUMINAS       = 'le-331' as CardDefinitionId;
 const FOCUS_PALANTIR  = 'le-184' as CardDefinitionId; // grants can-use-palantir, no native ability of its own
 const ALL_THOUGHT      = 'le-163' as CardDefinitionId; // "Sage only" resource event
 const BLACK_RAIN       = 'le-169' as CardDefinitionId; // "Sage only" resource event
-const CALENDAL         = 'le-4'   as CardDefinitionId; // minion sage, native can-use-palantir
+const CALENDAL         = 'le-4'   as CardDefinitionId; // minion sage, may tap to use a Palantír
 const LUITPRAND        = 'le-23'  as CardDefinitionId; // minion scout, not a sage, no Palantír ability
 const DOL_GULDUR       = 'le-367' as CardDefinitionId; // minion dark-hold
 const MINAS_MORGUL     = 'le-390' as CardDefinitionId; // minion darkhaven
@@ -64,7 +64,7 @@ function buildOrgState(opts: {
   playDeck?: CardDefinitionId[];
   discardPile?: CardDefinitionId[];
 }): GameState {
-  return buildTestState({
+  return enablePalantirUse(buildTestState({
     activePlayer: PLAYER_1,
     phase: Phase.Organization,
     recompute: true,
@@ -85,7 +85,7 @@ function buildOrgState(opts: {
       },
       { id: PLAYER_2, alignment: Alignment.Ringwraith, companies: [{ site: MINAS_MORGUL, characters: [] }], hand: [], siteDeck: [DOL_GULDUR] },
     ],
-  });
+  }), CALENDAL);
 }
 
 /** All viable `activate-granted-action` actions carrying the given action id. */
