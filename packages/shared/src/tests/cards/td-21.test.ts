@@ -54,7 +54,7 @@ const PATH_OLD_PUKEL_LAND = {
 } as const;
 const PATH_COASTAL_SEA = {
   pathNames: ['Some Coastal Region'],
-  pathTypes: ['coastal-sea' as RegionType],
+  pathTypes: [RegionType.Coastal],
 } as const;
 const PATH_ENEDHWAITH = {
   pathNames: ['Enedhwaith'],
@@ -134,7 +134,7 @@ describe('Eärcaraxë Ahunt (td-21)', () => {
     expect(next.combat!.attackSource.type).toBe('ahunt');
   });
 
-  test('coastal-sea region type triggers with Doors of Night in play', () => {
+  test('Coastal Sea region type triggers with Doors of Night in play', () => {
     const state = buildAhuntOrderEffectsState({
       ahuntDefId: EARCARAXE_AHUNT,
       ...PATH_COASTAL_SEA,
