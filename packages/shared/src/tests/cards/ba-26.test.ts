@@ -45,7 +45,7 @@ import {
   buildTestState, resetMint, Phase,
   viableActions, dispatch, nonViableOfType,
   makeCancelWindowCombat, makeMHState, placeOnGuard,
-  buildHazardMovingState, buildSitePhaseState, setupAutoAttackStep, playHazardAndResolve,
+  buildHazardMovingState, buildHazardCompanyMHState, buildSitePhaseState, setupAutoAttackStep, playHazardAndResolve,
   PLAYER_1, PLAYER_2,
   ARAGORN, LEGOLAS,
   ORC_PATROL,
@@ -261,6 +261,30 @@ describe('Unabated in Malice (ba-26)', () => {
     expect(pending.kind.firstCancelRemovesEffect).toBe(true);
     expect(pending.kind.siteDefinitionId).toBe(MORIA);
     expect(pending.scope.kind).toBe('company-site-phase');
+  });
+
+  test('regression (game mxziko3c-8bkp4c, seq 513): playable openly in M/H onto a non-moving company\'s current-site automatic-attack', () => {
+    // A company that stays at Moria (no destination declared) still faces
+    // Moria's automatic-attack in its site phase, so the site is "in play"
+    // for rule 9.3.2.3 and Unabated in Malice may target it.
+    const state = buildHazardCompanyMHState({
+      site: MORIA,
+      characters: [ARAGORN],
+      hazardHand: [UNABATED_IN_MALICE],
+      phaseState: makeMHState({ hazardsPlayedThisCompany: 0, hazardLimitAtReveal: 4, destinationSiteName: 'Moria' }),
+    });
+    const card = state.players[HAZARD_PLAYER].hand.find(c => c.definitionId === UNABATED_IN_MALICE)!;
+    const company = state.players[RESOURCE_PLAYER].companies[0];
+    expect(company.destinationSite).toBeNull();
+
+    const viable = viableActions(state, PLAYER_2, 'play-hazard')
+      .filter(a => a.action.type === 'play-hazard' && a.action.cardInstanceId === card.instanceId);
+    expect(viable).toHaveLength(1);
+
+    const after = playHazardAndResolve(state, PLAYER_2, card.instanceId, company.id);
+    const pending = after.activeConstraints.find(c => c.kind.type === 'pending-attack-modifier');
+    if (pending?.kind.type !== 'pending-attack-modifier') throw new Error('expected a pending-attack-modifier');
+    expect(pending.kind.siteDefinitionId).toBe(MORIA);
   });
 
   test('regression (game mx3azlk4-nwjkvo, seq 1358): not playable from hand on a site-phase automatic-attack (rule 3.i)', () => {
