@@ -43,6 +43,8 @@ const ALATAR_FW = 'wh-1' as CardDefinitionId; //  white-hand GI 17
 const RADAGAST_FW = 'wh-8' as CardDefinitionId; // white-hand GI 22
 const THE_WHITE_HAND_STAGE = 'wh-122' as CardDefinitionId; // saruman-specific stage resource
 const BOW_OF_ALATAR = 'wh-90' as CardDefinitionId; // alatar-specific stage resource
+const ISENGARD_WH = 'wh-56' as CardDefinitionId; // Wizardhaven version of Isengard
+const ISENGARD_MINION = 'le-384' as CardDefinitionId; // minion Ruins & Lairs Isengard
 
 /** Build a state with a single Fallen-wizard company holding `chars` at Isengard. */
 function fwState(chars: CardDefinitionId[]) {
@@ -138,6 +140,66 @@ describe('Rule 3.09 — Fallen-Wizard Avatar Play', () => {
     // … and nowhere else — not at the non-home haven where his company sits.
     expect(sarumanPlays.map(a => a.atSite)).not.toContain(rivendellInst);
     expect(sarumanPlays).toHaveLength(1);
+  });
+
+  describe('[FALLEN-WIZARD] home site may be any version of Isengard in the location deck (2.II.7.F1)', () => {
+    /** Saruman in hand; the location deck holds all three Isengard cards. */
+    function allIsengardsState(p1SiteDiscard: CardDefinitionId[] = []) {
+      return buildTestState({
+        activePlayer: PLAYER_1,
+        recompute: true,
+        phase: Phase.Organization,
+        players: [
+          {
+            id: PLAYER_1,
+            alignment: Alignment.FallenWizard,
+            companies: [{ site: RIVENDELL, characters: [ARAGORN] }],
+            hand: [SARUMAN_FW],
+            siteDeck: [ISENGARD_WH, ISENGARD_WH, ISENGARD_MINION, ISENGARD],
+            siteDiscardPile: p1SiteDiscard,
+          },
+          {
+            id: PLAYER_2,
+            alignment: Alignment.Wizard,
+            companies: [{ site: LORIEN, characters: [LEGOLAS] }],
+            hand: [],
+            siteDeck: [RIVENDELL],
+          },
+        ],
+      });
+    }
+
+    function sarumanSiteDefs(state: ReturnType<typeof allIsengardsState>): string[] {
+      const sarumanInst = state.players[0].hand.find(c => c.definitionId === SARUMAN_FW)!.instanceId;
+      return viablePlayCharacterActions(state, PLAYER_1)
+        .filter(a => a.characterInstanceId === sarumanInst)
+        .map(a => state.players[0].siteDeck.find(s => s.instanceId === a.atSite)!.definitionId as string)
+        .sort();
+    }
+
+    test('Saruman is offered at the Wizardhaven, hero and minion Isengard (one action each)', () => {
+      // Bug report (game my0pgrtc-c45j2c): only the Wizardhaven Isengard was
+      // offered; the Ruins & Lairs hero/minion versions were deduplicated away
+      // by site name.
+      expect(sarumanSiteDefs(allIsengardsState())).toEqual([ISENGARD_MINION, ISENGARD, ISENGARD_WH].sort());
+    });
+
+    test('playing Saruman at the hero Ruins & Lairs Isengard forms a new company there', () => {
+      const state = allIsengardsState();
+      const sarumanInst = state.players[0].hand.find(c => c.definitionId === SARUMAN_FW)!.instanceId;
+      const heroIsengard = state.players[0].siteDeck.find(s => s.definitionId === ISENGARD)!.instanceId;
+      const play = viablePlayCharacterActions(state, PLAYER_1)
+        .find(a => a.characterInstanceId === sarumanInst && a.atSite === heroIsengard);
+      expect(play).toBeDefined();
+      const after = dispatch(state, play!);
+      const company = after.players[0].companies.find(c => c.currentSite?.instanceId === heroIsengard);
+      expect(company).toBeDefined();
+      expect(company!.characters).toContain(sarumanInst);
+    });
+
+    test('2.II.7.F2: a discarded minion Isengard rules out the hero version', () => {
+      expect(sarumanSiteDefs(allIsengardsState([ISENGARD_MINION]))).toEqual([ISENGARD_MINION, ISENGARD_WH].sort());
+    });
   });
 
   test('[FALLEN-WIZARD] playing the avatar discards the opponent\'s Stage resources specific to that avatar', () => {

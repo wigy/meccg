@@ -3198,7 +3198,7 @@ function fwCardRestrictionGoverns(
  * as-160). A Wizardhaven (`fallen-wizard-site`) counts as both alignments
  * (MEWH §10) and therefore never commits the player to either version.
  */
-function fwCommittedSiteVersion(
+export function fwCommittedSiteVersion(
   state: GameState,
   player: PlayerState,
   siteName: string,
