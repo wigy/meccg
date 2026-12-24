@@ -490,6 +490,23 @@ export interface MpInPileEffect extends EffectBase {
   readonly category: MarshallingCategory;
   /** The flat marshalling-point value awarded while in the pile. */
   readonly value: number;
+  /**
+   * Opt-in: the card is *played directly into* its own player's
+   * marshalling-point pile, i.e. it never enters `cardsInPlay`. A resource
+   * permanent-event carrying this flag is diverted to the declaring player's
+   * `killPile` by `resolvePermanentEvent` (`chain-reducer.ts`) instead of being
+   * placed in play or attached to a target.
+   *
+   * Without the flag, `mp-in-pile` only states what the card is worth *if* it
+   * reaches a marshalling-point pile by some other route (being stored,
+   * displacing a stored item, being defeated) — Align Palantír (tw-190), for
+   * instance, attaches to a Palantír in play and only reaches the pile later,
+   * when its host item is stored.
+   *
+   * Used by The White Council (wh-35): "Playable during your organization phase
+   * in your marshalling point pile."
+   */
+  readonly playInPile?: boolean;
 }
 
 /**
