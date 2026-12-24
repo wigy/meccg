@@ -2837,6 +2837,17 @@ function resolvePermanentEvent(
       // discard-self-when-ally-leaves (Padding Feet as-96): bind the card to
       // the named ally in the bearer's company, if any, at play time.
       if (isResource) working = bindItemToCompanyAlly(working, targetCharId, card.instanceId);
+      // Played on one specific item of the bearer (a character play-target
+      // with an `itemFilter`, Align Palantír tw-190: "Playable on a
+      // Palantír"): record the host so the card's abilities and its
+      // per-item duplication limit apply to that item only.
+      if (isResource && targetItemId && bearerPi >= 0) {
+        logDetail(`"${def?.name ?? card.definitionId}" hosted by item ${targetItemId as string} on ${targetCharId as string}`);
+        working = updatePlayer(working, bearerPi, p => updateCharacter(p, targetCharId, c => ({
+          ...c,
+          items: c.items.map(i => i.instanceId === card.instanceId ? { ...i, hostItemInstanceId: targetItemId } : i),
+        })));
+      }
     }
   } else {
     // General permanent event — add to cardsInPlay. Site-targeting permanent

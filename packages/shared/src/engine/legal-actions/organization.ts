@@ -2362,11 +2362,16 @@ export function buildGrantActionContext(
       && c.target.characterId === char.instanceId
       && c.source === sourceInstanceId);
 
+  // A borne card bound to one host item (Align Palantír tw-190, played "on a
+  // Palantír") grants the ability for that Palantír only — a bearer of two
+  // Palantíri needs one Align per Palantír. Unbound (legacy) copies keep
+  // granting it for every Palantír the bearer holds.
   const canUsePalantir = hasPlayFlag(charDef, 'can-use-palantir') ||
     palantirConstraint ||
     char.items.some(item => {
       const itemDef = defById(state, item.definitionId)!;
-      return 'effects' in itemDef && hasPlayFlag(itemDef, 'can-use-palantir');
+      if (!('effects' in itemDef) || !hasPlayFlag(itemDef, 'can-use-palantir')) return false;
+      return item.hostItemInstanceId === undefined || item.hostItemInstanceId === sourceInstanceId;
     });
 
   const siteDef = company?.currentSite
