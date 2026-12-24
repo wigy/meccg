@@ -32,7 +32,7 @@ import {
   PLAYER_1, PLAYER_2,
   ARAGORN, LEGOLAS, GANDALF, CAVE_DRAKE,
   RIVENDELL, BREE, LORIEN, MORIA, MINAS_TIRITH, EDHELLOND,
-  mint,
+  mint, pool,
   makeMHState,
   handCardId, charIdAt, companyIdAt, dispatch, RESOURCE_PLAYER,
   makeGreatShipConstraint, isGrantedAction, findCharInstanceId,
@@ -41,9 +41,12 @@ import {
 import type {
   CardDefinitionId,
   PlayShortEventAction,
+  SiteCard,
 } from '../../index.js';
 
 const GREAT_SHIP = 'tw-248' as CardDefinitionId;
+const HIMRING = 'tw-401' as CardDefinitionId;
+const DESPAIR_OF_THE_HEART = 'tw-27' as CardDefinitionId;
 import { RegionType, SiteType, CardStatus } from '../../index.js';
 import { computeLegalActions } from '../../engine/legal-actions/index.js';
 import { addConstraint, sweepExpired } from '../../engine/pending.js';
@@ -302,6 +305,82 @@ describe('Great Ship (tw-248)', () => {
     const actions = computeLegalActions(constrained, PLAYER_1)
       .filter(ea => ea.viable && isCancelChainEntry(ea.action));
     expect(actions.length).toBe(1);
+  });
+
+  test('cancel is available on starter movement to Himring (site path Lindon/Elven Shores) against Despair of the Heart', () => {
+    // REGRESSION (game mxy49zzw-fvsk28): Himring's printed site path was
+    // imported as ["free", "coastal-sea"], so the `$includes: "coastal"`
+    // condition never matched and no cancel was offered.
+    const himring = pool[HIMRING as string] as SiteCard;
+    expect(himring.sitePath).toEqual([RegionType.Free, RegionType.Coastal]);
+
+    const base = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.MovementHazard,
+      recompute: true,
+      players: [
+        { id: PLAYER_1, companies: [{ site: EDHELLOND, characters: [ARAGORN, LEGOLAS] }], hand: [], siteDeck: [MINAS_TIRITH] },
+        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [GANDALF] }], hand: [DESPAIR_OF_THE_HEART], siteDeck: [RIVENDELL] },
+      ],
+    });
+
+    const companyId = companyIdAt(base, RESOURCE_PLAYER);
+    const legolasInstance = findCharInstanceId(base, RESOURCE_PLAYER, LEGOLAS);
+    const mhState = makeMHState({
+      activeCompanyIndex: 0,
+      resolvedSitePath: [...himring.sitePath],
+      resolvedSitePathNames: ['Lindon', 'Elven Shores'],
+      destinationSiteType: SiteType.RuinsAndLairs,
+      destinationSiteName: 'Himring',
+    });
+
+    const withChain = initiateChain(
+      { ...base, phaseState: mhState },
+      PLAYER_2,
+      { instanceId: mint(), definitionId: DESPAIR_OF_THE_HEART },
+      { type: 'permanent-event', targetCharacterId: legolasInstance },
+    );
+
+    const constrained = addConstraint(withChain, makeGreatShipConstraint(mint(), companyId, GREAT_SHIP));
+
+    const actions = computeLegalActions(constrained, PLAYER_1)
+      .filter(ea => ea.viable && isCancelChainEntry(ea.action));
+    expect(actions.length).toBe(2);
+  });
+
+  test('cancel-hazard-by-tap is NOT available for an untargeted hazard long-event (Wake of War)', () => {
+    // Regression (game mxy49zzw-fvsk28): Wake of War (tw-108) is a hazard
+    // long-event with no play-target — it does not target the company or an
+    // entity associated with it, so Great Ship cannot cancel it.
+    const WAKE_OF_WAR = 'tw-108' as CardDefinitionId;
+    const base = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.MovementHazard,
+      recompute: true,
+      players: [
+        { id: PLAYER_1, companies: [{ site: EDHELLOND, characters: [ARAGORN, GANDALF] }], hand: [], siteDeck: [MINAS_TIRITH] },
+        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand: [WAKE_OF_WAR], siteDeck: [RIVENDELL] },
+      ],
+    });
+
+    const companyId = companyIdAt(base, RESOURCE_PLAYER);
+    const mhState = makeMHState({
+      activeCompanyIndex: 0,
+      resolvedSitePath: [RegionType.Coastal, RegionType.Coastal],
+      resolvedSitePathNames: ['Anfalas', 'Lindon'],
+    });
+
+    const withChain = initiateChain(
+      { ...base, phaseState: mhState },
+      PLAYER_2,
+      { instanceId: mint(), definitionId: WAKE_OF_WAR },
+      { type: 'long-event' },
+    );
+    const constrained = addConstraint(withChain, makeGreatShipConstraint(mint(), companyId, GREAT_SHIP));
+
+    const actions = computeLegalActions(constrained, PLAYER_1)
+      .filter(ea => ea.viable && isCancelChainEntry(ea.action));
+    expect(actions.length).toBe(0);
   });
 
   test('cancel-hazard-by-tap is NOT available when no chain exists', () => {

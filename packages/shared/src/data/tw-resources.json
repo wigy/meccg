@@ -530,6 +530,9 @@
                   }
                 },
                 {
+                  "chain.targetsCompany": true
+                },
+                {
                   "path": {
                     "$includes": "coastal"
                   }

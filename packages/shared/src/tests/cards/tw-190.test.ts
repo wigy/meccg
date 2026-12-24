@@ -23,7 +23,7 @@ import {
   playPermanentEventAndResolve,
   findCharInstanceId, getCharacter, makeMHState, RESOURCE_PLAYER,
   makeShadowMHState, makeBodyCheckCombat, setCharStatus, companyIdAt,
-  recomputeDerived,
+  recomputeDerived, buildSitePhaseState,
 } from '../test-helpers.js';
 import type {
   PlayPermanentEventAction,
@@ -35,6 +35,9 @@ import type { CorruptionCheckAction } from '../../types/actions-universal.js';
 import { ISENGARD } from '../../index.js';
 
 const ALIGN_PALANTIR = 'tw-190' as CardDefinitionId;
+const BILBO = 'tw-131' as CardDefinitionId; // hobbit scout/sage
+const PALANTIR_OF_MINAS_TIRITH = 'tw-299' as CardDefinitionId;
+const MINAS_TIRITH_HERO = 'tw-412' as CardDefinitionId;
 
 describe('Align Palantír (tw-190)', () => {
   beforeEach(() => resetMint());
@@ -64,6 +67,33 @@ describe('Align Palantír (tw-190)', () => {
     expect(actions.length).toBe(1);
     const action = actions[0].action as PlayPermanentEventAction;
     expect(action.targetCharacterId).toBeDefined();
+  });
+
+  test('playable during the site phase on a sage bearing Palantír of Minas Tirith (bug mxy49zzw-fvsk28)', () => {
+    // Bilbo plays Palantír of Minas Tirith at Minas Tirith, then Align
+    // Palantír from hand in the same site phase (rule 2.1.1). The site-phase
+    // emitter previously omitted target.itemKeywords and company.skills from
+    // the play-target filter context, so the card was never offered.
+    const base = buildSitePhaseState({
+      site: MINAS_TIRITH_HERO,
+      characters: [{ defId: BILBO, items: [PALANTIR_OF_MINAS_TIRITH] }],
+      hand: [ALIGN_PALANTIR],
+    });
+    const state = { ...base, phaseState: { ...base.phaseState, resourcePlayed: true } } as typeof base;
+    const bilboId = findCharInstanceId(state, RESOURCE_PLAYER, BILBO);
+
+    const actions = viableActions(state, PLAYER_1, 'play-permanent-event');
+    expect(actions).toHaveLength(1);
+    expect((actions[0].action as PlayPermanentEventAction).targetCharacterId).toBe(bilboId);
+  });
+
+  test('NOT playable during the site phase when the company has no sage', () => {
+    const state = buildSitePhaseState({
+      site: MINAS_TIRITH_HERO,
+      characters: [{ defId: ARAGORN, items: [PALANTIR_OF_MINAS_TIRITH] }],
+      hand: [ALIGN_PALANTIR],
+    });
+    expect(viableActions(state, PLAYER_1, 'play-permanent-event')).toHaveLength(0);
   });
 
   test('NOT playable when no Palantír item on character', () => {
