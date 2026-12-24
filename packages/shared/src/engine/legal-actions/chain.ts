@@ -108,16 +108,19 @@ export function chainActions(state: GameState, playerId: PlayerId): EvaluatedAct
     const company = state.players[playerIndex].companies[mhState.activeCompanyIndex];
     if (company) {
       const hazardCount = countUnresolvedChainHazards(state);
+      // Great Ship (tw-248) only cancels "a hazard that targets the company or
+      // an entity associated with the company" — untargeted long-events like
+      // Wake of War (tw-108) must not qualify.
+      const targetsCompany = mostRecentUnresolvedHazardTargetsCompany(state);
       actions.push(...emitGrantedActionConstraintActions(state, playerId, company, 'movement-hazard', 'chain-declaring', {
         path: mhState.resolvedSitePath,
-        chain: { hazardCount },
+        chain: { hazardCount, targetsCompany },
       }));
       // Tom Bombadil (tw-350) / Leaflock (tw-265): an in-play ally taps itself
       // to cancel a hazard when its company is moving to one of the ally's
       // home regions.
       const destDef = company.destinationSite ? defById(state, company.destinationSite.definitionId) : undefined;
       const destinationRegion = destDef && isSiteCard(destDef) ? destDef.region : undefined;
-      const targetsCompany = mostRecentUnresolvedHazardTargetsCompany(state);
       actions.push(...emitAllyCancelChainActions(state, playerId, company, hazardCount, destinationRegion, targetsCompany));
       // Enchanted Stream (as-27): a hazard being played that carries its own
       // "a <skill> in the company may tap to cancel this card before it
