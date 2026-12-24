@@ -1697,6 +1697,8 @@ export type ChainEntryPayload =
        * chosen item and threads the modifier here; the roll resolver adds it.
        */
       readonly bonusModifier?: number;
+      /** Old Road (tw-294): the remote terms of the attempt, when made through it. */
+      readonly remote?: import('./actions-site.js').RemoteFactionInfluence;
     };
 
 /**

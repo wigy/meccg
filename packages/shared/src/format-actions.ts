@@ -470,7 +470,9 @@ export function describeAction(
         ? `Play ${instName(action.cardInstanceId)} on ${instName(action.attachToCharacterId)}`
         : `Play resource ${instName(action.cardInstanceId)} at ${compName(action.companyId)}`;
     case 'influence-attempt':
-      return `Influence faction ${instName(action.factionInstanceId)} with ${instName(action.influencingCharacterId)}`;
+      return action.viaEvent
+        ? `Play ${instName(action.viaEvent.eventInstanceId)}: influence faction ${instName(action.factionInstanceId)} with ${instName(action.influencingCharacterId)} at ${defName(action.viaEvent.siteDefinitionId)}`
+        : `Influence faction ${instName(action.factionInstanceId)} with ${instName(action.influencingCharacterId)}`;
     case 'opponent-influence-attempt':
       return action.revealedCardInstanceId
         ? `Influence opponent's ${instName(action.targetInstanceId)} with ${instName(action.influencingCharacterId)} (reveal ${instName(action.revealedCardInstanceId)})`

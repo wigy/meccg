@@ -182,6 +182,18 @@ export interface ItemInPlay {
    * company, `sweepAllyBoundItems` discards this card.
    */
   readonly boundToAllyInstanceId?: CardInstanceId;
+  /**
+   * For a non-item card borne alongside items that was played *on one
+   * specific item* of its bearer (a character `play-target` with an
+   * `itemFilter`, Align Palantír tw-190: "Playable on a Palantír ... Bearer
+   * now has the ability to use the Palantír ... Cannot be duplicated on a
+   * given Palantír"), the instance ID of that host item. Its abilities
+   * (`can-use-palantir`, store-alongside) apply to that item only, and the
+   * per-item duplication limit counts copies by this binding. Absent on
+   * cards played before the binding existed — those keep the legacy
+   * character-wide behaviour.
+   */
+  readonly hostItemInstanceId?: CardInstanceId;
 }
 
 /**

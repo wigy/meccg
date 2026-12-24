@@ -1435,6 +1435,15 @@ function handleTransferItem(state: GameState, action: GameAction): ReducerResult
       logDetail(`Transfer item: carrying combined ${combinedDef?.name ?? '?'} along with ${itemDef?.name ?? '?'}`);
     }
   }
+  // Cards played on this specific item (Align Palantír tw-190, "Playable on
+  // a Palantír") travel with it to the new bearer.
+  for (const hosted of (playerAfterRemoval.characters[fromCharId]?.items ?? []).filter(i => i.hostItemInstanceId === item.instanceId)) {
+    const hostedRemoved = removeAttachment(playerAfterRemoval, 'items', hosted.instanceId);
+    if (!hostedRemoved || hostedRemoved.charId !== fromCharId) continue;
+    playerAfterRemoval = hostedRemoved.player;
+    itemsToMove.push(hostedRemoved.attachment);
+    logDetail(`Transfer item: carrying hosted ${resolveDef(state, hosted.instanceId)?.name ?? '?'} along with ${itemDef?.name ?? '?'}`);
+  }
 
   // Move the item(s)
   const playerAfterTransfer = updateCharacter(playerAfterRemoval, toCharId, c => ({ ...c, items: [...c.items, ...itemsToMove] }));
@@ -1743,6 +1752,12 @@ export function handleStoreItem(state: GameState, action: GameAction): ReducerRe
         e => isSelfStoreMove(e.apply) && (!e.when || matchesCondition(e.when, hostItemStoredCtx)),
       );
       if (!storesToo) continue;
+      // A companion bound to a different host item (a second Align Palantír
+      // on the bearer's other Palantír) stays with its own host.
+      if (companion.hostItemInstanceId !== undefined && companion.hostItemInstanceId !== item.instanceId) {
+        logDetail(`Store item: ${companionDef?.name ?? '?'} is hosted by ${companion.hostItemInstanceId as string}, not ${item.instanceId as string} — not stored`);
+        continue;
+      }
       const removedCompanion = removeAttachment(playerAfterRemoval, 'items', companion.instanceId);
       if (!removedCompanion || removedCompanion.charId !== charId) continue;
       playerAfterRemoval = removedCompanion.player;
