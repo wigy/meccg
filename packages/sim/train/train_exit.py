@@ -412,6 +412,23 @@ def main():
                 "q": [round(float(x), 6) for x in q[0]], "value": round(float(v[0]), 6),
                 "aux": [round(float(x), 6) for x in a[0]],
             })
+    # The content rows those samples read, so the TS side replays the
+    # self-test on the trainer's own inputs. Card data keeps changing; a row
+    # rewritten by an ordinary card edit would otherwise read as forward-pass
+    # drift. An id-encoded net never touches a content row.
+    self_test_content = {}
+    if args.card_encoding != "id":
+        referenced = set()
+        for case in self_test:
+            for row in case["entities"]:
+                referenced.update((int(row[ENTITY_CARD_COL]), int(row[ENTITY_BEARER_COL])))
+            for row in case["candidates"]:
+                referenced.update(int(row[col]) for col in CAND_REF_COLS)
+        self_test_content = {
+            str(index): [float(x) for x in header["cardContent"][index]]
+            for index in sorted(referenced)
+            if 0 <= index < len(header["cardContent"])
+        }
     weights = {name: tensor_json(t) for name, t in net.state_dict().items() if name != "content"}
     payload = {
         "kind": "meccg-exit-weights",
@@ -433,6 +450,7 @@ def main():
                       "init": args.init},
         "weights": weights,
         "selfTest": self_test,
+        **({"selfTestContent": self_test_content} if self_test_content else {}),
     }
     with open(args.out, "w") as handle:
         json.dump(payload, handle)

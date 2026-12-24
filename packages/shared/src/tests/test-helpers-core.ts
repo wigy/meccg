@@ -706,3 +706,37 @@ export function revealOpponentPileInstances(
 }
 
 // ─── Effect / constraint fixture builders ───────────────────────────────────
+
+/**
+ * Enable every Palantír borne by the given characters for the rest of the
+ * turn, as if each bearer had already paid the cost of a "may tap to use a
+ * Palantír he bears" ability (Saruman tw-181/wh-9, Calendal le-4) or played
+ * Use Palantír (tw-355). Installs one turn-scoped `can-use-palantir`
+ * constraint per borne Palantír, sourced from that Palantír — exactly what
+ * those abilities leave behind — without tapping the bearer, so Palantír card
+ * tests can focus on the Palantír's own tap ability.
+ *
+ * With no `charDefIds`, every character of every player bearing a Palantír is
+ * enabled.
+ */
+export function enablePalantirUse(state: GameState, ...charDefIds: CardDefinitionId[]): GameState {
+  let next = state;
+  for (const player of state.players) {
+    for (const char of Object.values(player.characters)) {
+      if (charDefIds.length > 0 && !charDefIds.includes(char.definitionId)) continue;
+      for (const item of char.items) {
+        const def = state.cardPool[item.definitionId];
+        const keywords = def && 'keywords' in def ? (def as { keywords?: readonly string[] }).keywords : undefined;
+        if (!keywords?.includes('palantir')) continue;
+        next = addConstraint(next, {
+          source: item.instanceId,
+          sourceDefinitionId: item.definitionId,
+          scope: { kind: 'turn' },
+          target: { kind: 'character', characterId: char.instanceId },
+          kind: { type: 'can-use-palantir' },
+        });
+      }
+    }
+  }
+  return next;
+}

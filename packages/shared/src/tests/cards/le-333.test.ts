@@ -22,14 +22,15 @@
  *
  * Fixture alignment: minion-resource-item (ringwraith); site-play tests use
  * minion sites (LE). Grant-action tests use le-4 (Calendal) as the bearer —
- * a minion Elf with a native `can-use-palantir` play-flag.
+ * a minion Elf who may tap to use a Palantír he bears (`enablePalantirUse`
+ * stands in for that tap where a test exercises only the Palantír).
  *
  * Playable: YES
  */
 
 import { describe, test, expect, beforeEach } from 'vitest';
 import {
-  buildTestState, buildSitePhaseState, resetMint, Phase,
+  buildTestState, enablePalantirUse, buildSitePhaseState, resetMint, Phase,
   PLAYER_1, PLAYER_2,
   viableActions, dispatch,
   RESOURCE_PLAYER,
@@ -40,7 +41,7 @@ import type { CardDefinitionId, ActivateGrantedAction } from '../../index.js';
 
 // ─── Local card-ID constants ───────────────────────────────────────────────
 const PALANTIR_MINAS_TIRITH = 'le-333' as CardDefinitionId;
-const CALENDAL              = 'le-4'   as CardDefinitionId; // minion elf with can-use-palantir
+const CALENDAL              = 'le-4'   as CardDefinitionId; // minion elf; may tap to use a Palantír
 const GORBAG                = 'le-11'  as CardDefinitionId; // minion orc character (no palantir ability)
 const GRISHNAKH             = 'le-12'  as CardDefinitionId; // minion orc character
 const MINAS_TIRITH_MINION   = 'le-391' as CardDefinitionId; // free-hold
@@ -114,8 +115,8 @@ describe('Palantír of Minas Tirith (le-333)', () => {
     expect(peekActions).toHaveLength(0);
   });
 
-  test('palantir-peek-shuffle offered when bearer has native can-use-palantir (Calendal)', () => {
-    // Calendal (le-4) has a native can-use-palantir play-flag; no extra item needed
+  test('palantir-peek-shuffle offered once Calendal taps to use the Palantír he bears', () => {
+    // Calendal (le-4) "may tap to use a Palantír he bears"
     const base = buildTestState({
       activePlayer: PLAYER_1,
       phase: Phase.Organization,
@@ -131,17 +132,22 @@ describe('Palantír of Minas Tirith (le-333)', () => {
       ],
     });
 
-    const actions = viableActions(base, PLAYER_1, 'activate-granted-action');
-    const peekActions = actions.filter(
-      ea => (ea.action as ActivateGrantedAction).actionId === 'palantir-peek-shuffle',
-    );
-    expect(peekActions).toHaveLength(1);
+    const peekActions = (st: typeof base) => viableActions(st, PLAYER_1, 'activate-granted-action')
+      .filter(ea => (ea.action as ActivateGrantedAction).actionId === 'palantir-peek-shuffle');
+    expect(peekActions(base)).toHaveLength(0);
+
+    const useAction = viableActions(base, PLAYER_1, 'activate-granted-action')
+      .find(ea => (ea.action as ActivateGrantedAction).actionId === 'calendal-use-palantir');
+    expect(useAction).toBeDefined();
+    const after = dispatch(base, useAction!.action);
+    expect(Object.values(after.players[RESOURCE_PLAYER].characters)[0].status).toBe(CardStatus.Tapped);
+    expect(peekActions(after)).toHaveLength(1);
   });
 
   // ─── Grant-action: tap cost and item state ────────────────────────────────
 
   test('activating palantir-peek-shuffle taps the Palantír item (not the bearer)', () => {
-    const base = buildTestState({
+    const base = enablePalantirUse(buildTestState({
       activePlayer: PLAYER_1,
       phase: Phase.Organization,
       players: [
@@ -154,7 +160,7 @@ describe('Palantír of Minas Tirith (le-333)', () => {
         },
         { id: PLAYER_2, alignment: Alignment.Ringwraith, companies: [{ site: MINAS_MORGUL_SITE, characters: [GRISHNAKH] }], hand: [], siteDeck: [MORIA_MINION] },
       ],
-    });
+    }), CALENDAL);
 
     const actions = viableActions(base, PLAYER_1, 'activate-granted-action');
     const peekActions = actions.filter(
@@ -175,7 +181,7 @@ describe('Palantír of Minas Tirith (le-333)', () => {
   });
 
   test('tapped Palantír item cannot activate peek-shuffle again', () => {
-    const base = buildTestState({
+    const base = enablePalantirUse(buildTestState({
       activePlayer: PLAYER_1,
       phase: Phase.Organization,
       players: [
@@ -188,7 +194,7 @@ describe('Palantír of Minas Tirith (le-333)', () => {
         },
         { id: PLAYER_2, alignment: Alignment.Ringwraith, companies: [{ site: MINAS_MORGUL_SITE, characters: [GRISHNAKH] }], hand: [], siteDeck: [MORIA_MINION] },
       ],
-    });
+    }), CALENDAL);
 
     const actions = viableActions(base, PLAYER_1, 'activate-granted-action');
     const peekAction = actions.find(
@@ -210,7 +216,7 @@ describe('Palantír of Minas Tirith (le-333)', () => {
   test('activating shuffles own play deck top 5 (same cards, deck length unchanged)', () => {
     const deckCards = [GORBAG, GRISHNAKH, MORIA_MINION, MINAS_MORGUL_SITE, MINAS_TIRITH_MINION,
                        GORBAG, GRISHNAKH] as CardDefinitionId[];
-    const base = buildTestState({
+    const base = enablePalantirUse(buildTestState({
       activePlayer: PLAYER_1,
       phase: Phase.Organization,
       players: [
@@ -231,7 +237,7 @@ describe('Palantír of Minas Tirith (le-333)', () => {
           playDeck: deckCards,
         },
       ],
-    });
+    }), CALENDAL);
 
     const actions = viableActions(base, PLAYER_1, 'activate-granted-action');
     const peekAction = actions.find(
@@ -259,7 +265,7 @@ describe('Palantír of Minas Tirith (le-333)', () => {
   test('activating shuffles opponent play deck top 5 (same cards, deck length unchanged)', () => {
     const deckCards = [GORBAG, GRISHNAKH, MORIA_MINION, MINAS_MORGUL_SITE, MINAS_TIRITH_MINION,
                        GORBAG, GRISHNAKH] as CardDefinitionId[];
-    const base = buildTestState({
+    const base = enablePalantirUse(buildTestState({
       activePlayer: PLAYER_1,
       phase: Phase.Organization,
       players: [
@@ -280,7 +286,7 @@ describe('Palantír of Minas Tirith (le-333)', () => {
           playDeck: deckCards,
         },
       ],
-    });
+    }), CALENDAL);
 
     const actions = viableActions(base, PLAYER_1, 'activate-granted-action');
     const peekAction = actions.find(
@@ -308,7 +314,7 @@ describe('Palantír of Minas Tirith (le-333)', () => {
   // ─── Grant-action: corruption check ──────────────────────────────────────
 
   test('activating enqueues a corruption check on the bearer', () => {
-    const base = buildTestState({
+    const base = enablePalantirUse(buildTestState({
       activePlayer: PLAYER_1,
       phase: Phase.Organization,
       players: [
@@ -321,7 +327,7 @@ describe('Palantír of Minas Tirith (le-333)', () => {
         },
         { id: PLAYER_2, alignment: Alignment.Ringwraith, companies: [{ site: MINAS_MORGUL_SITE, characters: [GRISHNAKH] }], hand: [], siteDeck: [MORIA_MINION] },
       ],
-    });
+    }), CALENDAL);
 
     const actions = viableActions(base, PLAYER_1, 'activate-granted-action');
     const peekAction = actions.find(

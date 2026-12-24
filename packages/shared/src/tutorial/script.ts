@@ -233,7 +233,7 @@ const LATER_STEPS: readonly TutorialStepInfo[] = [
   { id: 'mentor-eot-1', title: 'Hands reset', body: 'Both players refill to 8 at the end of every turn.' },
   // ---- Part 3 — Round 2 ----
   { id: 'untap-2', title: 'Wounded stay wounded', body: 'Untap — but Elrohir stays wounded: healing happens at Havens during untap. Time to send him home.' },
-  { id: 'org-split', title: 'Split the company', body: 'First move Annalena from Glorfindel’s influence back under your general influence — you will need his full influence at Edoras next turn. Then split the company: the wounded Elrohir travels alone toward Rivendell to heal, while the rest head for the Old Forest. Declare movement for both companies.' },
+  { id: 'org-split', title: 'Split the company', body: 'First move Annalena from Glorfindel’s influence back under your general influence — you will need his full influence at Edoras next turn. Then split the company: the wounded Elrohir travels alone toward Rivendell to heal, while the rest head for the Old Forest. Declare movement for both companies: first send the main company (Glorfindel II, Annalena and Arwen) to the Old Forest, then send Elrohir to Rivendell.' },
   { id: 'long-event-2', title: 'Long-events expire', body: 'Star of High Hope is discarded now — long-events last exactly until your next long-event phase.' },
   { id: 'mh-2', title: 'Two companies travel', body: 'Each company resolves its movement in turn. The Mentor stays quiet — but note: a lone wounded character is exactly what hazard players prey on. Escorts matter.' },
   { id: 'site-goldberry', title: 'An ally at the Old Forest', body: 'Enter the Old Forest and play Goldberry — allies join a character and score marshalling points. Elrohir rests at Rivendell.',
@@ -395,8 +395,13 @@ const LATER_BEATS: readonly TutorialBeat[] = [
   b('untap-2', 'mentor', { type: 'pass' }),
   b('org-split', 'human', { type: 'move-to-influence', cardDef: ANNALENA, fields: { controlledBy: 'general' } }),
   b('org-split', 'human', { type: 'split-company', cardDef: ELROHIR }),
-  b('org-split', 'human', { type: 'plan-movement', cardDef: OLD_FOREST }),
-  b('org-split', 'human', { type: 'plan-movement', cardDef: RIVENDELL }),
+  // Pin each destination to its company: the main company (company-p1-0)
+  // heads for the Old Forest, Elrohir's split-off company (company-p1-1) for
+  // Rivendell. Matching on the site alone let the player send Elrohir to the
+  // Old Forest, after which the mh-2 beats could never match and the
+  // tutorial stalled.
+  b('org-split', 'human', { type: 'plan-movement', cardDef: OLD_FOREST, fields: { companyId: 'company-p1-0' } }),
+  b('org-split', 'human', { type: 'plan-movement', cardDef: RIVENDELL, fields: { companyId: 'company-p1-1' } }),
   b('org-split', 'human', { type: 'pass' }),
   b('long-event-2', 'human', { type: 'pass' }),
   b('mh-2', 'human', { type: 'select-company', fields: { companyId: 'company-p1-0' } }),

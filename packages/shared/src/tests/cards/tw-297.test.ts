@@ -24,7 +24,8 @@
  * Note the ability has no sage requirement on the bearer — "sage only"
  * restricts the cards fetched, not who may tap the Palantír.
  *
- * Fixtures: Saruman (tw-181, Wizard/sage, native `can-use-palantir`) bears
+ * Fixtures: Saruman (tw-181, Wizard/sage, may tap to use a Palantír — pre-enabled
+ * via `enablePalantirUse`) bears
  * Annúminas. Aragorn II (tw-120, non-sage, no Palantír use) proves the
  * `bearer.canUsePalantir` gate; adding Align Palantír (tw-190, a
  * `can-use-palantir` play-flag carrier) proves a non-sage bearer may still
@@ -39,7 +40,7 @@ import {
   PLAYER_1, PLAYER_2, RESOURCE_PLAYER,
   Phase, CardStatus,
   CardDefinitionId,
-  buildTestState, resetMint,
+  buildTestState, enablePalantirUse, resetMint,
   viableActions, dispatch, makePlayDeck,
   findCharInstanceId,
   ARAGORN, SARUMAN, RIVENDELL, MORIA,
@@ -52,6 +53,10 @@ const ALIGN_PALANTIR = 'tw-190' as CardDefinitionId; // grants can-use-palantir,
 const FAR_SIGHT = 'tw-238' as CardDefinitionId;       // "Sage only" resource event
 const RINGLORE = 'tw-318' as CardDefinitionId;        // "Sage only" resource event
 const LORIEN = 'tw-408' as CardDefinitionId;
+const FIREWORKS = 'dm-130' as CardDefinitionId;       // "Playable on an untapped sage" — sage only per CRF
+const WHEN_YOU_KNOW_MORE = 'dm-163' as CardDefinitionId; // "Playable on a sage"
+const DRAGON_LORE = 'td-108' as CardDefinitionId;        // "Playable on a sage"
+const WHEN_I_KNOW_ANYTHING = 'td-166' as CardDefinitionId; // "Playable on a sage"
 
 /** Hero organization-phase state; PLAYER_1's company bears Annúminas. */
 function buildOrgState(opts: {
@@ -60,7 +65,7 @@ function buildOrgState(opts: {
   playDeck?: CardDefinitionId[];
   discardPile?: CardDefinitionId[];
 }): GameState {
-  return buildTestState({
+  return enablePalantirUse(buildTestState({
     activePlayer: PLAYER_1,
     phase: Phase.Organization,
     players: [
@@ -79,7 +84,7 @@ function buildOrgState(opts: {
       },
       { id: PLAYER_2, companies: [{ site: LORIEN, characters: [] }], hand: [], siteDeck: [MORIA] },
     ],
-  });
+  }), SARUMAN);
 }
 
 /** All viable `activate-granted-action` actions carrying the given action id. */
@@ -182,5 +187,23 @@ describe('Palantír of Annúminas (tw-297)', () => {
     const pending = afterFetch.pendingResolutions.filter(r => r.actor === PLAYER_1);
     expect(pending.length).toBe(1);
     expect(pending[0].kind.type).toBe('corruption-check');
+  });
+
+  test('cards that require a sage to play without printing "Sage only" are fetchable (CRF: any card requiring a sage to play is a sage only card)', () => {
+    // Regression: Fireworks in the play deck could not be fetched because it
+    // lacked the sage-only keyword.
+    const state = buildOrgState({
+      playDeck: [FIREWORKS, WHEN_YOU_KNOW_MORE, DRAGON_LORE, ARAGORN],
+      discardPile: [WHEN_I_KNOW_ANYTHING],
+    });
+    const action = grantActions(state, 'annuminas-fetch-sage-only')[0];
+    const afterActivation = dispatch(state, action);
+
+    const piles = [...afterActivation.players[0].playDeck, ...afterActivation.players[0].discardPile];
+    const offered = computeLegalActions(afterActivation, PLAYER_1)
+      .filter(ea => ea.viable && ea.action.type === 'fetch-from-pile')
+      .map(ea => piles.find(c => c.instanceId === (ea.action as { cardInstanceId: string }).cardInstanceId)?.definitionId)
+      .sort();
+    expect(offered).toEqual([FIREWORKS, WHEN_YOU_KNOW_MORE, DRAGON_LORE, WHEN_I_KNOW_ANYTHING].sort());
   });
 });
