@@ -648,6 +648,7 @@
     "eventType": "permanent",
     "marshallingPoints": 1,
     "marshallingCategory": "misc",
+    "keywords": ["sage-only"],
     "effects": [
       {
         "type": "play-target",
@@ -2321,7 +2322,7 @@
     "rarity": "C2",
     "unique": false,
     "eventType": "permanent",
-    "keywords": ["light-enchantment"],
+    "keywords": ["light-enchantment", "sage-only"],
     "corruptionPoints": 1,
     "marshallingPoints": 1,
     "marshallingCategory": "misc",
