@@ -732,6 +732,32 @@ describe('Marvels Told (td-134)', () => {
     expect(action.discardTargetInstanceId).toBe(withAdunaphel.players[1].cardsInPlay[0].instanceId);
   });
 
+  test('cannot target Adûnaphel played as a creature while she attacks (bug 3451d81ab421eac2)', () => {
+    // Reported in bug 3451d81ab421eac2 (game mxzt0wt4-ug4ytb, seq 492-495):
+    // Adûnaphel was played as a hazard creature and her attack was at the
+    // strike-assignment step when Marvels Told was offered with Adûnaphel as
+    // its discard target. Played as a creature she is a creature, not a
+    // hazard permanent-event, so Marvels Told has nothing to discard.
+    const base = buildTestState({
+      phase: Phase.MovementHazard,
+      activePlayer: PLAYER_1,
+      players: [
+        { id: PLAYER_1, companies: [{ site: RIVENDELL, characters: [ELROND] }], hand: [MARVELS_TOLD], siteDeck: [MORIA] },
+        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand: [], siteDeck: [MINAS_TIRITH] },
+      ],
+    });
+    const state = makeCancelWindowCombat(base, {
+      creatureDefId: ADUNAPHEL,
+      creatureRace: Race.Ringwraith,
+      creatureUnique: true,
+      strikesTotal: 1,
+      strikeProwess: 15,
+    });
+    expect(state.players[HAZARD_PLAYER].cardsInPlay.map(c => c.definitionId)).toContain(ADUNAPHEL);
+
+    expect(viableActions(state, PLAYER_1, 'play-short-event')).toHaveLength(0);
+  });
+
   test('a sage ally (Treebeard) can tap to play it (rule 2.V.2.2, bug ed155762ed62402e)', () => {
     // Reported in bug ed155762ed62402e (game mqi3vh2z-32ok2s, seq 1065):
     // Treebeard — a Sage ally — could not be tapped to play Marvels Told even

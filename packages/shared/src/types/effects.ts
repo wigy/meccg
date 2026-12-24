@@ -1222,6 +1222,42 @@ export interface RecruitCharacterEffect extends EffectBase {
 }
 
 /**
+ * Marks a short resource-event as a "remote faction influence" event — Old
+ * Road (tw-294): "Tap a character at a Haven during the site phase. The
+ * character makes an attempt to bring a faction into play (reveal the faction
+ * with the card). The length of the site path from this Haven to the site at
+ * which the faction can be played must be two or less (this must be verified
+ * by an available site card). The influence check for this attempt is
+ * modified by -1 and is not modified by the influencing character's direct
+ * influence." (CoE IE 2018 erratum, CRF 22).
+ *
+ * - **Where.** Only during the site phase, by an untapped character in the
+ *   active company while that company is at a Haven.
+ * - **Which faction.** A faction in hand that is playable at some site card in
+ *   the player's location deck (the "available site card") whose
+ *   `nearestHaven` is the company's Haven and whose `sitePath` has at most
+ *   {@link maxSitePathLength} regions.
+ * - **Check.** The attempt's influence check gains {@link checkModifier} and,
+ *   when {@link ignoresDirectInfluence} is set, the influencer's direct
+ *   influence (unused DI and DI bonuses) does not count.
+ * - **Tapping.** A successful attempt taps the character's site (the Haven),
+ *   not the faction's site (CRF 22, Van 1999).
+ *
+ * Consumed by `remoteFactionInfluenceActions` (`legal-actions/site.ts`, one
+ * `influence-attempt` per influencer × faction × qualifying site carrying
+ * `viaEvent`) and `handleInfluenceAttemptDeclare` (discards the event).
+ */
+export interface RemoteFactionInfluenceEffect extends EffectBase {
+  readonly type: 'remote-faction-influence';
+  /** Maximum number of regions in the faction site's path from the Haven. */
+  readonly maxSitePathLength: number;
+  /** Modifier applied to the influence check (Old Road: -1). */
+  readonly checkModifier: number;
+  /** When true, the influencer's direct influence does not modify the check. */
+  readonly ignoresDirectInfluence?: boolean;
+}
+
+/**
  * Lifts the Fallen-wizard Orc/Troll character-play restriction (CoE
  * 2.II.2.2.F2: "A Fallen-wizard player cannot play Orc or Troll characters
  * unless they have a Stage resource in play that specifically allows them to
@@ -11668,6 +11704,7 @@ export type CardEffect =
   | PlayedAfterFactionMpPinEffect
   | RecruitmentVehicleEffect
   | RecruitCharacterEffect
+  | RemoteFactionInfluenceEffect
   | AllowCharacterPlayEffect
   | OrgPhaseFetchEffect
   | StayHerAppetiteEffect

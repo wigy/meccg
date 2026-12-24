@@ -378,6 +378,8 @@ export interface PendingResolution {
          * the chain entry's payload; added by the roll resolver.
          */
         readonly bonusModifier?: number;
+        /** Old Road (tw-294): the remote terms of the attempt, when made through it. */
+        readonly remote?: import('./actions-site.js').RemoteFactionInfluence;
       }
     | {
         /**

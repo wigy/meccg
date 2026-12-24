@@ -46,6 +46,15 @@ const RIVENDELL = 'tw-258' as CardDefinitionId;
 const MENTOR_DELAY_MS = 1000;
 
 /**
+ * Replaying the script is pure CPU work — every beat recomputes the legal
+ * actions for a real session — and takes a couple of seconds on an idle
+ * machine. On a loaded CI runner the same work has measured past vitest's
+ * 5s default, so the playthrough tests get their own budget: what they assert
+ * is the tutorial's behaviour, never how fast the engine replays it.
+ */
+const PLAYTHROUGH_TIMEOUT_MS = 30_000;
+
+/**
  * A stand-in for the `ws` WebSocket that keeps the latest player view: the
  * tutorial gate publishes the one legal action per beat there, so the test
  * plays the tutorial straight out of the frames the session sends.
@@ -132,7 +141,7 @@ describe('finishing the tutorial', () => {
     const view = playChapter(ws, 'mentor-untap-1');
     expect(view.tutorial?.done).toBe(false);
     expect(view.tutorial?.stepId).toBe('mentor-untap-1');
-  });
+  }, PLAYTHROUGH_TIMEOUT_MS);
 
   test('quitting mid-script and rejoining resumes at the same step', () => {
     const onIdle = vi.fn();
@@ -149,7 +158,7 @@ describe('finishing the tutorial', () => {
     second.addConnection(ws2 as never);
     ws2.join('Wigy');
     expect(ws2.view?.tutorial?.stepId).toBe('site-faction');
-  });
+  }, PLAYTHROUGH_TIMEOUT_MS);
 
   test('the last beat leaves the player a completion recap, and quitting ends the session at once', () => {
     const onIdle = vi.fn();
@@ -167,7 +176,7 @@ describe('finishing the tutorial', () => {
     expect(onIdle).not.toHaveBeenCalled();
     ws.close();
     expect(onIdle, 'a finished tutorial should not hold the lobby seat').toHaveBeenCalledTimes(1);
-  });
+  }, PLAYTHROUGH_TIMEOUT_MS);
 
   test('quitting mid-tutorial still waits out the grace period', () => {
     const onIdle = vi.fn();

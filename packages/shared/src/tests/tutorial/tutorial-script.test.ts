@@ -19,13 +19,15 @@ import {
   TUTORIAL_HERO_DECK, TUTORIAL_MENTOR_DECK,
   TUTORIAL_BEATS, TUTORIAL_STEPS, TUTORIAL_STEP_BY_ID,
   CHAPTER_ONE_BEAT_COUNT,
-  runBeats,
+  runBeats, computeLegalActions, gateHumanActions, resolveInstanceId,
 } from '../../index.js';
-import type { GameConfig, CardDefinitionId } from '../../index.js';
+import type { GameConfig, CardDefinitionId, CardInstanceId } from '../../index.js';
 
 const ANNALENA = 'tw-119' as CardDefinitionId;
 const GLORFINDEL_II = 'tw-161' as CardDefinitionId;
 const ELROHIR = 'tw-144' as CardDefinitionId;
+const OLD_FOREST = 'tw-417' as CardDefinitionId;
+const RIVENDELL = 'tw-421' as CardDefinitionId;
 
 describe('guided tutorial script', () => {
   beforeEach(() => resetMint());
@@ -106,6 +108,53 @@ describe('guided tutorial script', () => {
       expect(human.marshallingPoints.item).toBe(2);
       const elrohir = Object.values(human.characters).find(c => c.definitionId === ELROHIR);
       expect(elrohir?.status).toBe('inverted');
+    } finally {
+      setEngineConsoleLog(true);
+    }
+  });
+
+  test('turn-2 split gates each destination to its own company', () => {
+    // Regression (game mxzgt1oy-gadd5l): the plan-movement beats matched the
+    // site only, so the player could send the lone Elrohir to the Old Forest
+    // and the main company to Rivendell — after which the mh-2 beats (main
+    // company to the Old Forest via Cardolan) never matched and the tutorial
+    // stalled.
+    setEngineConsoleLog(false);
+    try {
+      const config: GameConfig = {
+        players: [
+          { id: PLAYER_1, name: 'You', ...TUTORIAL_HERO_DECK },
+          { id: PLAYER_2, name: 'Mentor', ...TUTORIAL_MENTOR_DECK },
+        ],
+        seed: 7,
+        orderedDecks: true,
+      };
+      const seats = { human: PLAYER_1, mentor: PLAYER_2 };
+      const firstPlanIndex = TUTORIAL_BEATS.findIndex(
+        beat => beat.stepId === 'org-split' && beat.match.type === 'plan-movement',
+      );
+      let state = runBeats(createGame(config, pool), TUTORIAL_BEATS.slice(0, firstPlanIndex), seats);
+
+      const viablePlans = (beatIndex: number) => gateHumanActions(
+        state, computeLegalActions(state, PLAYER_1), TUTORIAL_BEATS[beatIndex],
+      ).filter(e => e.viable && e.action.type === 'plan-movement')
+        .map(e => e.action as { companyId: string; destinationSite: string });
+      const siteDef = (id: string) => resolveInstanceId(state, id as CardInstanceId);
+
+      const oldForestPlans = viablePlans(firstPlanIndex);
+      expect(oldForestPlans.length).toBeGreaterThan(0);
+      for (const plan of oldForestPlans) {
+        expect(plan.companyId).toBe('company-p1-0');
+        expect(siteDef(plan.destinationSite)).toBe(OLD_FOREST);
+      }
+
+      state = runBeats(state, TUTORIAL_BEATS.slice(firstPlanIndex, firstPlanIndex + 1), seats);
+      const rivendellPlans = viablePlans(firstPlanIndex + 1);
+      expect(rivendellPlans.length).toBeGreaterThan(0);
+      for (const plan of rivendellPlans) {
+        expect(plan.companyId).toBe('company-p1-1');
+        expect(siteDef(plan.destinationSite)).toBe(RIVENDELL);
+      }
     } finally {
       setEngineConsoleLog(true);
     }
