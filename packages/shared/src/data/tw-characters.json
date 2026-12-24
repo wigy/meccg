@@ -846,8 +846,26 @@
     "certified": "2026-04-14",
     "effects": [
       {
-        "type": "play-flag",
-        "flag": "can-use-palantir"
+        "type": "grant-action",
+        "action": "saruman-use-palantir",
+        "cost": {
+          "tap": "self"
+        },
+        "targets": {
+          "scope": "bearer-items",
+          "filter": {
+            "keywords": {
+              "$includes": "palantir"
+            }
+          }
+        },
+        "apply": {
+          "type": "add-constraint",
+          "constraint": "can-use-palantir",
+          "scope": "turn",
+          "target": "bearer",
+          "sourceFrom": "action-target"
+        }
       },
       {
         "type": "grant-action",

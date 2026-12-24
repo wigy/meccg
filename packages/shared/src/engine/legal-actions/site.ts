@@ -23,7 +23,7 @@ import { resolveInstanceId, ownerOf } from '../../types/state.js';
 import { isSetAsideCard } from '../set-aside.js';
 import { companyAllyInstances, sameSiteOpponentHeroRaces as sameSiteOpponentHeroRaces_ } from '../site-entry-progress.js';
 import { openBonusItemUnlocks, unlocksForItem } from '../bonus-item-unlock.js';
-import { activeCompany, itemPlaySitePlayerContext, raceForCardTextFilter, hasSiteFlag, hasSiteFlagForPlayer, isSiteProtectedForPlayer, isWizardhavenConversionFor, canAttackAlignment, companyAttemptSupportBonus, cvccAttackPermitted, siteDeniesCompanyAttack, matchesDefinition, siteRuleAllowsCreatureByRace, siteRegionTypeOf, playerById, defById, getCardEffects, getLeaderControlEffect, leaderControlEligibility, countCopiesInPlay, countCopiesDeclaredInChain, countPlayerHeldCopies, countAttachedInCompany, countPermanentEventCopiesAtSite, countPermanentEventCopiesDeclaredInChainAtSite, countItemAttachedCopies, defNamesOf, isCardNameInPlayOrCharacters, isCardNameInPlayForPlayer, isCovertCompany, companyBlocksJoins, companyHasNoAllyRestriction, findDuplicationLimitEffect, countCompanyBoundCopies, countCompanyBoundCopiesDeclaredInChain, findAllyPlayGrant, allyPlayGrantAllowsAlly, findPlayerAllyPlayGrant, grantedActionUsedThisTurn, isHavenForPlayer, findPlayConditionEffect, findPlayConditionEffects, namedDiscardCandidates, companyKeywordDiscardCandidates, keywordDiscardCandidates, companyItemDiscardCandidates, siteEddyLock, effectiveGeneralInfluence, rescuablePrisonersAtSite, selectCompanyActions, parseHomesiteNames, matchesCompanyContextCondition, getOpponentInfluenceOverride, siteFactionLockedByAgentHomeSite, influenceModificationsNullified, activePlayerDeckSize, siteMatchesEntry, siteHasDragonAtHomeVictory, regionTypeCounts, regionTypesMatch, agentAttackIsMandatory, companySkipsSiteOnGuardCards, onGuardEventDuplicationBlocked, hasCardEffect, findCardEffect } from '../reducer-utils.js';
+import { activeCompany, itemKeywordsOf, itemPlaySitePlayerContext, raceForCardTextFilter, hasSiteFlag, hasSiteFlagForPlayer, isSiteProtectedForPlayer, isWizardhavenConversionFor, canAttackAlignment, companyAttemptSupportBonus, cvccAttackPermitted, siteDeniesCompanyAttack, matchesDefinition, siteRuleAllowsCreatureByRace, siteRegionTypeOf, playerById, defById, getCardEffects, getLeaderControlEffect, leaderControlEligibility, countCopiesInPlay, countCopiesDeclaredInChain, countPlayerHeldCopies, countAttachedInCompany, countPermanentEventCopiesAtSite, countPermanentEventCopiesDeclaredInChainAtSite, countItemAttachedCopies, defNamesOf, isCardNameInPlayOrCharacters, isCardNameInPlayForPlayer, isCovertCompany, companyBlocksJoins, companyHasNoAllyRestriction, findDuplicationLimitEffect, countCompanyBoundCopies, countCompanyBoundCopiesDeclaredInChain, findAllyPlayGrant, allyPlayGrantAllowsAlly, findPlayerAllyPlayGrant, grantedActionUsedThisTurn, isHavenForPlayer, findPlayConditionEffect, findPlayConditionEffects, namedDiscardCandidates, companyKeywordDiscardCandidates, keywordDiscardCandidates, companyItemDiscardCandidates, siteEddyLock, effectiveGeneralInfluence, rescuablePrisonersAtSite, selectCompanyActions, parseHomesiteNames, matchesCompanyContextCondition, getOpponentInfluenceOverride, siteFactionLockedByAgentHomeSite, influenceModificationsNullified, activePlayerDeckSize, siteMatchesEntry, siteHasDragonAtHomeVictory, regionTypeCounts, regionTypesMatch, agentAttackIsMandatory, companySkipsSiteOnGuardCards, onGuardEventDuplicationBlocked, hasCardEffect, findCardEffect } from '../reducer-utils.js';
 import { collectCharacterEffects, checkConditionalEffects, resolveStatModifiers, normalizeCreatureRace, getEffectiveSkills, resolveDef } from '../effects/index.js';
 import type { ResolverContext } from '../effects/index.js';
 import { logDetail, logHeading } from './log.js';
@@ -1854,6 +1854,15 @@ export function playResourcesActions(
             : [];
           const companyAllies = companyAllyInstances(player, company);
           const sameSiteOpponentHeroRaces = sameSiteOpponentHeroRaces_(state, getPlayerIndex(state, playerId), company);
+          // Effective skills of every character in the company — backs
+          // "with a sage in the company" play-target filters (Align Palantír
+          // tw-190), mirroring the organization-phase emitter.
+          const companySkills = company.characters.flatMap(cId => {
+            const memberChar = player.characters[cId];
+            if (!memberChar) return [];
+            const memberDef = defById(state, memberChar.definitionId);
+            return memberDef && isCharacterCard(memberDef) ? getEffectiveSkills(state, memberChar, memberDef) : [];
+          });
           for (const charId of company.characters) {
             const ch = player.characters[charId];
             if (!ch) continue;
@@ -1866,7 +1875,14 @@ export function playResourcesActions(
                 skills: getEffectiveSkills(state, ch, charDef),
                 status: ch.status,
                 name: charDef.name,
+                // Printed mind (null for avatars) — mirrors the
+                // organization-phase emitter (Awaiting the Call le-165).
+                mind: charDef.mind,
                 itemNames,
+                // Keywords of the items the character bears — backs
+                // "Playable on a Palantír" filters (Align Palantír tw-190),
+                // mirroring the organization-phase emitter.
+                itemKeywords: itemKeywordsOf(state, ch.items),
                 // Structural keywords ("leader", "uruk-hai", "agent", …) —
                 // exposed here as well as in the organization-phase emitter so
                 // a `target.keywords` filter behaves the same in both play
@@ -1881,6 +1897,7 @@ export function playResourcesActions(
               },
               company: {
                 covert: isCovertCompany(company, player, state),
+                skills: companySkills,
                 siteCharacterNames,
                 // Padding Feet (as-96): "lone … (no other characters or
                 // allies in his company) at the same site as an opponent hero

@@ -30,7 +30,7 @@ import { getActiveAutoAttacks, manifestationOfEntityInPlay } from '../manifestat
 import { isAtHomeDef } from '../legendary-hoard.js';
 import { normalizeCreatureRace } from '../effects/resolver.js';
 import { resolveHandSize, isWardedAgainst, resolveDef } from '../effects/index.js';
-import { activeCompany, activeCompanyAt, cardName, matchesDefinition, playerById, isNazgulPermanentEvent, untappedAltPermanentEvents, getCardEffects, defById, countCopiesInPlay, countCompanyBoundCopies, countCompanyBoundCopiesDeclaredInChain, countPermanentEventCopiesAtSite, defNamesOf, itemKeywordsOf, itemSubtypesOf, isCardNameInPlayOrCharacters, findDuplicationLimitEffect, findPlayConditionEffect, permanentEventSiteResourceSubtypes, activePlayerDeckSize, cardPlayerDeckSize, selectCompanyActions, parseHomesiteNames, filterSideboardByDef, buildTargetCompanyConditionContext, agentHomeSiteMatchesTypes, isAgentCharacter, siteRuleAllowsCreatureByRace, countSpawnCardsInPlay, stageCardsHeld, agentCurrentSiteName, agentMatchesFilter, regionTypeCounts, satisfiedRegionTypes, deriveFacedRaces, matchesFollowsAttackKeyedTo, raceForCardTextFilter, wouldViolateRingwraithComposition, countUnresolvedChainHazards, hazardPlayer, countFactionAttachedCopies, factionPlayableSiteTypes, isDarkhavenSiteDef, siteRegionTypeOf, findCardEffect, hasCardEffect, copiesOnCharacter, copiesInCompany } from '../reducer-utils.js';
+import { activeCompany, activeCompanyAt, cardName, matchesDefinition, playerById, isNazgulPermanentEvent, untappedAltPermanentEvents, getCardEffects, defById, countCopiesInPlay, countCompanyBoundCopies, countCompanyBoundCopiesDeclaredInChain, countPermanentEventCopiesAtSite, defNamesOf, itemKeywordsOf, itemSubtypesOf, isCardNameInPlayOrCharacters, findDuplicationLimitEffect, findPlayConditionEffect, permanentEventSiteResourceSubtypes, activePlayerDeckSize, cardPlayerDeckSize, selectCompanyActions, parseHomesiteNames, filterSideboardByDef, buildTargetCompanyConditionContext, agentHomeSiteMatchesTypes, isAgentCharacter, siteRuleAllowsCreatureByRace, countSpawnCardsInPlay, stageCardsHeld, agentCurrentSiteName, agentMatchesFilter, regionTypeCounts, satisfiedRegionTypes, deriveFacedRaces, matchesFollowsAttackKeyedTo, raceForCardTextFilter, wouldViolateRingwraithComposition, countUnresolvedChainHazards, mostRecentUnresolvedHazardTargetsCompany, hazardPlayer, countFactionAttachedCopies, factionPlayableSiteTypes, isDarkhavenSiteDef, siteRegionTypeOf, findCardEffect, hasCardEffect, copiesOnCharacter, copiesInCompany } from '../reducer-utils.js';
 import { isCardPlayProhibited } from '../card-play-prohibition.js';
 import { constraintFromCard, countConstraintsFromDefinition, hasCancelReturnAndSiteTap, hasNazgulBoostBeenUsed } from '../pending.js';
 import { buildInPlayNames, sitePlayTargetContext } from '../recompute-derived.js';
@@ -3989,7 +3989,10 @@ function playHazardsActionsForCompany(
         const targetsAutomaticAttack = !!modifyAttackEffect?.when
           && matchesCondition(modifyAttackEffect.when, { attack: { automatic: true } });
         if (modifyAttackEffect && targetsAutomaticAttack) {
-          const destSiteInst = targetCompany.destinationSite;
+          // A company that is not moving still faces its current site's
+          // automatic-attack in the site phase, so its current site is the
+          // target when no destination is declared.
+          const destSiteInst = targetCompany.destinationSite ?? targetCompany.currentSite;
           const destSiteDef = destSiteInst ? resolveDef(state, destSiteInst.instanceId) : undefined;
           if (destSiteDef && isSiteCard(destSiteDef) && getActiveAutoAttacks(state, destSiteDef, destSiteInst!.instanceId).length > 0) {
             logDetail(`Hazard short-event "${def.name}": from-hand modify-attack targets an automatic-attack — playable openly in M/H onto ${destSiteDef.name}'s automatic-attack (rule 9.3.2.3)`);
@@ -4740,6 +4743,7 @@ function playHazardsActionsForCompany(
         path: mhState.resolvedSitePath,
         chain: {
           hazardCount: countUnresolvedChainHazards(state),
+          targetsCompany: mostRecentUnresolvedHazardTargetsCompany(state),
         },
       }));
       actions.push(...tapDiscardAttachedHazardActions(state, playerId, company));

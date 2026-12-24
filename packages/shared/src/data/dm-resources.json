@@ -942,7 +942,7 @@
     "eventType": "permanent",
     "marshallingPoints": 0,
     "marshallingCategory": "misc",
-    "keywords": ["ritual"],
+    "keywords": ["ritual", "sage-only"],
     "effects": [
       {
         "type": "play-target",
@@ -1888,6 +1888,7 @@
     "eventType": "permanent",
     "marshallingPoints": 1,
     "marshallingCategory": "misc",
+    "keywords": ["sage-only"],
     "effects": [
       {
         "type": "play-target",

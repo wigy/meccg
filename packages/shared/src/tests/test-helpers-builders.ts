@@ -2896,7 +2896,8 @@ export function installRiverOnActiveCompany(
  * Build a Great Ship (tw-248) granted-action constraint payload. Mirrors
  * what the card's `self-enters-play` apply produces: a turn-scoped
  * `granted-action` that offers `cancel-chain-entry` to any untapped
- * character in the target company when the site path is coastal.
+ * character in the target company when the site path is coastal and the
+ * most-recent unresolved hazard targets the company (or an associated entity).
  */
 export function makeGreatShipConstraint(
   sourceId: CardInstanceId,
@@ -2916,6 +2917,7 @@ export function makeGreatShipConstraint(
       when: {
         $and: [
           { 'chain.hazardCount': { $gt: 0 } },
+          { 'chain.targetsCompany': true },
           { path: { $includes: 'coastal' } },
           { path: { $noConsecutiveOtherThan: 'coastal' } },
         ],
