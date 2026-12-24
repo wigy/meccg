@@ -38,6 +38,7 @@ const ALIGN_PALANTIR = 'tw-190' as CardDefinitionId;
 const BILBO = 'tw-131' as CardDefinitionId; // hobbit scout/sage
 const PALANTIR_OF_MINAS_TIRITH = 'tw-299' as CardDefinitionId;
 const MINAS_TIRITH_HERO = 'tw-412' as CardDefinitionId;
+const PALANTIR_OF_ANNUMINAS = 'tw-297' as CardDefinitionId;
 
 describe('Align Palantír (tw-190)', () => {
   beforeEach(() => resetMint());
@@ -85,6 +86,54 @@ describe('Align Palantír (tw-190)', () => {
     const actions = viableActions(state, PLAYER_1, 'play-permanent-event');
     expect(actions).toHaveLength(1);
     expect((actions[0].action as PlayPermanentEventAction).targetCharacterId).toBe(bilboId);
+  });
+
+  test('a sage bearing two Palantíri chooses which one to align, and each needs its own copy (bug my0hlh55-b8wcjb)', () => {
+    // Bilbo bears both Palantír of Annúminas and Palantír of Minas Tirith.
+    // Align Palantír is played on a Palantír, not on the character: the
+    // play offers one choice per Palantír, grants use of the chosen one
+    // only, and leaves the other open for a second Align Palantír.
+    const state = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.Organization,
+      players: [
+        {
+          id: PLAYER_1,
+          companies: [{ site: LORIEN, characters: [{ defId: BILBO, items: [PALANTIR_OF_ANNUMINAS, PALANTIR_OF_MINAS_TIRITH] }] }],
+          hand: [ALIGN_PALANTIR, ALIGN_PALANTIR],
+          siteDeck: [MORIA],
+          playDeck: makePlayDeck(),
+        },
+        { id: PLAYER_2, companies: [{ site: MINAS_TIRITH, characters: [LEGOLAS] }], hand: [], siteDeck: [LORIEN] },
+      ],
+    });
+    const bilboId = findCharInstanceId(state, RESOURCE_PLAYER, BILBO);
+    const bilbo = state.players[RESOURCE_PLAYER].characters[bilboId];
+    const annuminasId = bilbo.items.find(i => i.definitionId === PALANTIR_OF_ANNUMINAS)!.instanceId;
+    const minasTirithId = bilbo.items.find(i => i.definitionId === PALANTIR_OF_MINAS_TIRITH)!.instanceId;
+    const [firstAlign, secondAlign] = state.players[RESOURCE_PLAYER].hand;
+
+    const firstPlays = viableActions(state, PLAYER_1, 'play-permanent-event')
+      .map(ea => ea.action as PlayPermanentEventAction)
+      .filter(a => a.cardInstanceId === firstAlign.instanceId);
+    expect(firstPlays.map(a => a.targetItemInstanceId).sort()).toEqual([annuminasId, minasTirithId].sort());
+    expect(firstPlays.every(a => a.targetCharacterId === bilboId)).toBe(true);
+
+    const after = playPermanentEventAndResolve(state, PLAYER_1, firstAlign.instanceId, bilboId, { targetItemInstanceId: minasTirithId });
+    const aligned = after.players[RESOURCE_PLAYER].characters[bilboId].items.find(i => i.instanceId === firstAlign.instanceId);
+    expect(aligned?.hostItemInstanceId).toBe(minasTirithId);
+
+    // Only the aligned Palantír is usable.
+    const granted = viableActions(after, PLAYER_1, 'activate-granted-action')
+      .map(ea => ea.action as ActivateGrantedAction);
+    expect(granted.some(a => a.sourceCardId === minasTirithId)).toBe(true);
+    expect(granted.some(a => a.sourceCardId === annuminasId)).toBe(false);
+
+    // The second copy may still be played — on the other Palantír only.
+    const secondPlays = viableActions(after, PLAYER_1, 'play-permanent-event')
+      .map(ea => ea.action as PlayPermanentEventAction)
+      .filter(a => a.cardInstanceId === secondAlign.instanceId);
+    expect(secondPlays.map(a => a.targetItemInstanceId)).toEqual([annuminasId]);
   });
 
   test('NOT playable during the site phase when the company has no sage', () => {
