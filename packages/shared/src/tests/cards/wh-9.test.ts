@@ -18,10 +18,11 @@
  *     1. check-modifier (corruption, -1) — "-1 to all corruption checks".
  *        Collected for every corruption check Saruman makes (matches the
  *        certified Gandalf tw-156 pattern for a wizard's personal modifier).
- *     2. play-flag can-use-palantir — "May tap to use a Palantír he bears"
- *        (same modelling as Calendal le-4, which has the identical printed
- *        clause). Makes `bearer.canUsePalantir` true so any Palantír Saruman
- *        bears offers its grant-action.
+ *     2. grant-action saruman-use-palantir — "May tap to use a Palantír he
+ *        bears" (same modelling as Calendal le-4, which has the identical
+ *        printed clause): tap Saruman to place a turn-scoped
+ *        `can-use-palantir` constraint sourced from the chosen borne Palantír,
+ *        so that Palantír offers its own grant-action.
  *     3. fw-mp-full (cards: items) (filter: not weapon/armor/shield/helmet) — exempts
  *        Saruman-player items from the MEWH §4 1-MP clamp so non-combat items
  *        score their full printed MP.
@@ -173,7 +174,7 @@ describe('Saruman (wh-9)', () => {
 
   // ─── Rule: may tap to use a Palantír he bears ────────────────────────────
 
-  test('Palantír grant-action offered when Saruman bears the Palantír', () => {
+  test('Palantír grant-action offered only after Saruman taps to use the Palantír he bears', () => {
     const state = buildTestState({
       activePlayer: PLAYER_1,
       phase: Phase.Organization,
@@ -192,11 +193,16 @@ describe('Saruman (wh-9)', () => {
       ],
     });
 
-    const actions = viableActions(state, PLAYER_1, 'activate-granted-action');
-    const palantir = actions.filter(
-      ea => (ea.action as ActivateGrantedAction).actionId === 'palantir-fetch-discard',
-    );
-    expect(palantir).toHaveLength(1);
+    const palantir = (st: typeof state) => viableActions(st, PLAYER_1, 'activate-granted-action')
+      .filter(ea => (ea.action as ActivateGrantedAction).actionId === 'palantir-fetch-discard');
+    expect(palantir(state)).toHaveLength(0);
+
+    const use = viableActions(state, PLAYER_1, 'activate-granted-action')
+      .find(ea => (ea.action as ActivateGrantedAction).actionId === 'saruman-use-palantir');
+    expect(use).toBeDefined();
+    const after = dispatch(state, use!.action);
+    expect(getCharacter(after, RESOURCE_PLAYER, SARUMAN_FW).status).toBe(CardStatus.Tapped);
+    expect(palantir(after)).toHaveLength(1);
   });
 
   test('Palantír grant-action NOT offered to a bearer that cannot use a Palantír', () => {

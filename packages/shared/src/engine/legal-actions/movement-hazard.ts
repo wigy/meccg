@@ -3989,7 +3989,10 @@ function playHazardsActionsForCompany(
         const targetsAutomaticAttack = !!modifyAttackEffect?.when
           && matchesCondition(modifyAttackEffect.when, { attack: { automatic: true } });
         if (modifyAttackEffect && targetsAutomaticAttack) {
-          const destSiteInst = targetCompany.destinationSite;
+          // A company that is not moving still faces its current site's
+          // automatic-attack in the site phase, so its current site is the
+          // target when no destination is declared.
+          const destSiteInst = targetCompany.destinationSite ?? targetCompany.currentSite;
           const destSiteDef = destSiteInst ? resolveDef(state, destSiteInst.instanceId) : undefined;
           if (destSiteDef && isSiteCard(destSiteDef) && getActiveAutoAttacks(state, destSiteDef, destSiteInst!.instanceId).length > 0) {
             logDetail(`Hazard short-event "${def.name}": from-hand modify-attack targets an automatic-attack — playable openly in M/H onto ${destSiteDef.name}'s automatic-attack (rule 9.3.2.3)`);
