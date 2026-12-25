@@ -75,6 +75,7 @@ const FIFTEEN_BIRDS = 'dm-129' as CardDefinitionId;
 const STIRRING_BONES = 'dm-111' as CardDefinitionId; // Undead, non-unique, 2 strikes; keyed incl. 2x wilderness -> ruins-and-lairs
 const TOM_TUMA = 'tw-103' as CardDefinitionId; // Unique creature keyed to 2x wilderness, no site-type restriction
 const EAGLE_MOUNTS = 'tw-220' as CardDefinitionId;
+const SLAYER = 'tw-89' as CardDefinitionId; // Non-unique, two attacks of one strike each; keyed to border regions
 
 /** Builds the base M/H state: P1's company facing P2's creature hand card. */
 function baseState(hand: CardDefinitionId[], p1Hand: CardDefinitionId[] = [FIFTEEN_BIRDS]): GameState {
@@ -102,8 +103,11 @@ function baseStateWithWizard(hand: CardDefinitionId[]): GameState {
   });
 }
 
-/** Plays the given hazard creature against P1's company, keyed by 2x wilderness. */
-function faceCreature(state: GameState, creatureDefId: CardDefinitionId): GameState {
+/**
+ * Plays the given hazard creature against P1's company, keyed by the given
+ * region type (default 2x wilderness; the site path is two such regions).
+ */
+function faceCreature(state: GameState, creatureDefId: CardDefinitionId, region: RegionType = RegionType.Wilderness): GameState {
   const mhState = {
     phase: Phase.MovementHazard as const,
     step: 'play-hazards' as const,
@@ -115,9 +119,9 @@ function faceCreature(state: GameState, creatureDefId: CardDefinitionId): GameSt
     hazardsPlayedThisCompany: 0,
     hazardLimitAtReveal: 4,
     preRevealHazardLimitConstraintIds: [],
-    resolvedSitePath: [RegionType.Wilderness, RegionType.Wilderness],
+    resolvedSitePath: [region, region],
     resolvedSitePathNames: ['Hithaeglir', 'Rhûn'],
-    traveledSitePath: [RegionType.Wilderness, RegionType.Wilderness],
+    traveledSitePath: [region, region],
     destinationSiteType: SiteType.RuinsAndLairs,
     destinationSiteName: 'Moria',
     resourceDrawMax: 0,
@@ -140,7 +144,7 @@ function faceCreature(state: GameState, creatureDefId: CardDefinitionId): GameSt
   const targetCompanyId = companyIdAt(stateAtMH, RESOURCE_PLAYER);
   return playCreatureHazardAndResolve(
     stateAtMH, PLAYER_2, creatureId, targetCompanyId,
-    { method: 'region-type', value: 'wilderness' },
+    { method: 'region-type', value: region },
   );
 }
 
@@ -278,6 +282,41 @@ describe('alsoCancelLaterAttack: also cancels the next non-unique hazard creatur
     expect(afterSecond.combat).toBeNull();
     // The one-shot grant is consumed — no free-attack-cancel constraint remains.
     expect(afterSecond.activeConstraints.some(c => c.kind.type === 'free-attack-cancel')).toBe(false);
+  });
+
+  test('the free grant cancels BOTH attacks of a later Slayer (bug: only one of Slayer\'s two attacks was canceled)', () => {
+    const withGoM = addP1CardsInPlay(baseState([STIRRING_BONES, SLAYER]), [gomInPlay()]);
+    const firstAttack = faceCreature(withGoM, STIRRING_BONES);
+    const firstCancel = viableActions(firstAttack, PLAYER_1, 'cancel-attack')[0].action;
+    const afterFirst = resolveChain(dispatch(firstAttack, firstCancel));
+    expect(afterFirst.combat).toBeNull();
+
+    const slayerAttack = faceCreature(afterFirst, SLAYER, RegionType.Border);
+    expect(slayerAttack.combat).toBeDefined();
+    expect(slayerAttack.combat!.strikesTotal).toBe(2);
+
+    const freeCancel = viableActions(slayerAttack, PLAYER_1, 'cancel-attack')
+      .map(ea => ea.action as CancelAttackAction)
+      .find(a => a.mode === 'free-later-cancel');
+    expect(freeCancel).toBeDefined();
+
+    const afterCancel = resolveChain(dispatch(slayerAttack, freeCancel!));
+    expect(afterCancel.combat).toBeNull();
+    expectInDiscardPile(afterCancel, HAZARD_PLAYER, SLAYER);
+  });
+
+  test('playing the card against Slayer cancels BOTH of its attacks ("all attacks of the creature are cancelled")', () => {
+    const withGoM = addP1CardsInPlay(baseState([SLAYER]), [gomInPlay()]);
+    const state = faceCreature(withGoM, SLAYER, RegionType.Border);
+    expect(state.combat!.strikesTotal).toBe(2);
+
+    const cancelAction = viableActions(state, PLAYER_1, 'cancel-attack')
+      .map(ea => ea.action as CancelAttackAction)
+      .find(a => a.mode !== 'free-later-cancel' && a.cardInstanceId === findHandCardId(state, RESOURCE_PLAYER, FIFTEEN_BIRDS));
+    expect(cancelAction).toBeDefined();
+    const after = resolveChain(dispatch(state, cancelAction!));
+    expect(after.combat).toBeNull();
+    expectInDiscardPile(after, HAZARD_PLAYER, SLAYER);
   });
 
   test('the free grant is NOT offered against a unique creature (Tom Tûma)', () => {

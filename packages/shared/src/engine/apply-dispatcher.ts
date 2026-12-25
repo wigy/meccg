@@ -140,7 +140,9 @@ export function applyEffect(
     // automatic-attacks after its attack is canceled.
     const attackingPlayerId = state.combat?.attackingPlayerId;
     const attackSource = state.combat?.attackSource;
-    let next = resolveCancelAttackEntry(state);
+    // Fifteen Birds in Five Firtrees (dm-129): "All attacks of the creature
+    // are cancelled" — cancel every attack of a multi-attack creature at once.
+    let next = resolveCancelAttackEntry(state, {}, !!effect.cancelsAllAttacksOfCreature);
     if (effect.alsoCancelLaterAttack && defendingPlayerId) {
       const sourceDefinitionId = resolveInstanceId(next, ctx.sourceCardId);
       if (sourceDefinitionId) {
@@ -156,6 +158,7 @@ export function applyEffect(
               ? { restrictToCompanyId: defendingCompanyId }
               : {}),
             ...(effect.alsoCancelLaterAttackRequireNonUnique ? { requireNonUniqueCreature: true } : {}),
+            ...(effect.cancelsAllAttacksOfCreature ? { cancelAllAttacks: true } : {}),
           },
         });
         logDetail(`applyEffect: cancel-attack granted a deferred free cancellation this turn to ${defendingPlayerId as string} (source: ${sourceDefinitionId as string})`);
