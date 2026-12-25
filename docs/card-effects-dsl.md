@@ -21664,6 +21664,41 @@ inverted."
 The Lost Knowledge items (Forgotten Scrolls dm-169, Lost Tome dm-172) carry the
 new `lost-knowledge` keyword.
 
+**Variant — Fate of the Ithil-stone (dm-128).** "Playable on a company at
+Minas Tirith if the company discards (for no effect) a Lost Knowledge card it
+controls. Tap this card if the company plays a Palantír; this card never
+untaps. If this card is tapped, invert it … if the company enters Barad-dûr and
+plays a Stolen Knowledge card during the same site phase. … If stored, all
+Palantíri give one less corruption point. Once inverted, no other copy of this
+card can be inverted."
+
+- **`play-target` `alsoSitePhase: true`** on a `company` target without a
+  `play-window` — offered in the organization phase *and* on the company taking
+  its site phase (play-resources step). Both emitters expose
+  `target.siteName`, and the site-phase emitter now honours a
+  `discard-keyword-card` play-condition (one action per candidate).
+- **`invert-on-company-card-play`** `{ cardFilter, when?, singletonLock? }` —
+  inverts the carrying `Tapped` company-bound card when the company plays a
+  resource permanent-event matching `cardFilter` (`card.keywords`, `card.name`,
+  `card.cardType`) on the company or one of its characters, during its own site
+  phase after entering the site; `when` sees `site.name`. Fired from
+  permanent-event resolution (`invertCompanyCardsOnCardPlay`,
+  `chain-reducer.ts`). The automatic counterpart of the `cost.invert: "self"`
+  grant-action.
+
+```json
+{ "type": "play-target", "target": "company", "alsoSitePhase": true,
+  "filter": { "target.siteName": "Minas Tirith" } }
+{ "type": "play-condition", "requires": "discard-keyword-card",
+  "cardKeyword": "lost-knowledge", "sources": ["character-items", "cards-in-play"] }
+{ "type": "tap-on-company-item-play", "itemFilter": { "item.keywords": { "$includes": "palantir" } } }
+{ "type": "invert-on-company-card-play",
+  "cardFilter": { "card.keywords": { "$includes": "stolen-knowledge" } },
+  "when": { "site.name": "Barad-dûr" }, "singletonLock": true }
+{ "type": "in-play-item-modifier", "itemFilter": { "item.keywords": { "$includes": "palantir" } },
+  "corruptionPoints": -1, "activeWhileStored": true }
+```
+
 ### 90. `hold-creature-if-strike-not-defeated` + `held-creature-attack` (Foes Shall Fall)
 
 A combat-window corruption permanent-event that keeps the attacking creature

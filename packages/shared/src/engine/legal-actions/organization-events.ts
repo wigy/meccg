@@ -1284,7 +1284,7 @@ export function playPermanentEventActions(state: GameState, playerId: PlayerId):
           // (or special movement) this organization phase cannot also
           // declare movement to the resolving card itself.
           const moving = company.destinationSite !== null || !!company.specialMovement;
-          const ctx = { target: { siteType, memberCount, overt, orcCount, hasRingwraith, hasWizard, moving } };
+          const ctx = { target: { siteType, siteName: siteDef.name, memberCount, overt, orcCount, hasRingwraith, hasWizard, moving } };
           if (!matchesCondition(playTarget.filter, ctx)) {
             logDetail(`Permanent event ${def.name}: company ${company.id as string} filter not met (siteType=${siteType}, memberCount=${memberCount}, overt=${String(overt)}, orcCount=${orcCount}, hasRingwraith=${String(hasRingwraith)}, hasWizard=${String(hasWizard)}, moving=${String(moving)})`);
             continue;
