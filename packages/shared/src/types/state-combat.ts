@@ -114,6 +114,19 @@ export type AttackSource =
       readonly revealedCardInstanceIds: readonly CardInstanceId[];
     }
   /**
+   * Triggered by an item's `item-play-attack` effect (Forgotten Scrolls
+   * dm-169, Lost Tome dm-172: "After this item is played, the bearer faces an
+   * attack"). The strike is pre-assigned to the bearer. The item stays in
+   * play regardless of the outcome, so finalization disposes of nothing.
+   */
+  | {
+      readonly type: 'item-play-attack';
+      /** The item whose play triggered the attack. */
+      readonly itemInstanceId: CardInstanceId;
+      /** The character that bore the item when it was played. */
+      readonly bearerInstanceId: CardInstanceId;
+    }
+  /**
    * Triggered by Tidings of Bold Spies (le-143): a hazard short-event that
    * duplicates all automatic-attacks of the destination site as immediate
    * M/H-phase combat. `attackIndex` identifies which auto-attack is being

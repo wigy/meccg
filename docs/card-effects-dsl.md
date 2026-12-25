@@ -7187,8 +7187,26 @@ grant-action above). While active, a resource category (`subtype`, e.g.
 (e.g. `"shadow-hold"`) for the constraint's target player, even when
 those sites do not list the category in `playableResources`. Consulted by
 the `site-has-resource` play-condition check in
-`legal-actions/organization.ts`. Records Unread targets the discarding
-`player` and scopes the unlock to `turn`.
+`legal-actions/organization.ts` and by permanent events' `play-target` site
+filter in `legal-actions/site.ts` (the filter context's `playableResources`
+is widened via `playableResourcesWithUnlocks`, `engine/effective.ts`).
+Records Unread targets the discarding `player` and scopes the unlock to
+`turn`.
+
+With `atBearerSite: true` on the add-constraint (grant-action only), the
+unlock is bound to the bearer's current site (`siteDefinitionId`) instead of
+a site type — Forgotten Scrolls (dm-169): "If its bearer is at a Ruins &
+Lairs, discard Forgotten Scrolls to make information playable at the site
+until the end of the turn":
+
+```json
+{ "type": "grant-action", "action": "unlock-information-at-site",
+  "cost": { "discard": "self" }, "activeSitePhase": true,
+  "when": { "bearer.siteType": "ruins-and-lairs" },
+  "apply": { "type": "add-constraint", "constraint": "site-resource-unlocked",
+    "scope": "turn", "target": "player", "atBearerSite": true,
+    "subtype": "information" } }
+```
 
 ### 13b. `cross-alignment-resources-unlocked` active constraint
 
@@ -8851,6 +8869,22 @@ Implemented in `reducer-site.ts`.
 ```json
 { "type": "item-play-site", "sites": ["Barad-dûr"],
   "allowTapped": true, "doesNotTapSite": true }
+```
+
+The optional `additional: true` flag makes `sites`/`filter` an **extra** site
+on top of — not instead of — the item's normal playability: the item stays
+playable wherever its subtype is listed in `playableResources`, and at a
+matching extra site the tier gate is waived. With `onlyIfTapped: true` the
+extra site qualifies only while it is tapped (and the tapped-site gate is then
+waived there); an untapped matching site falls back to normal playability.
+Every "where is this item *only* playable" consumer ignores an `additional`
+effect. Used by *Forgotten Scrolls* (dm-169): "Can also be played at Minas
+Tirith if the site is tapped." Implemented in `legal-actions/site.ts`
+(`isCardPlayableAtSiteDef` counts only untapped-agnostic extra sites).
+
+```json
+{ "type": "item-play-site", "additional": true, "onlyIfTapped": true,
+  "sites": ["Minas Tirith"] }
 ```
 
 ```json
@@ -21835,6 +21869,34 @@ side" and turns it into a site-keyed attack. Mechanics live in
 ```
 
 Used by Come at Need (as-25).
+
+### 97a. `item-play-attack` (Forgotten Scrolls, Lost Tome)
+
+Declared on an item: "After this item is played, the bearer faces an attack".
+Once the item is attached during the site phase (`handleSitePlayHeroResource`
+in `engine/reducer-site.ts`), `triggerItemPlayAttack` starts a combat with
+`AttackSource` `item-play-attack` (`itemInstanceId`, `bearerInstanceId`). The
+printed target is the bearer alone, so every strike is pre-assigned to the
+bearer and the combat opens at `resolve-strike` — no strike-assignment window
+(same handling as Lucky Search's scout strike). The item stays with the bearer
+whatever the outcome, so finalization disposes of nothing; the site phase
+resumes at `play-resources`. When the same play would also start a site item
+trap re-face (Troll-purse dm-95), the item's own attack takes the combat slot.
+
+| Field | Required | Description |
+|-------|----------|-------------|
+| `creatureType` | yes | Printed attack type (e.g. `"Trap"`) — not a creature race. |
+| `strikes` | yes | Number of strikes, all on the bearer. |
+| `prowess` | yes | Prowess of each strike. |
+| `body` | no | Attack body, when printed (absent for a Trap → no body check against it). |
+| `combatRules` | no | `cannot-be-canceled` (sets `CombatState.uncancelable`), `weapons-ineffective` (sets `CombatState.weaponsIneffective`). |
+
+```json
+{ "type": "item-play-attack", "creatureType": "Trap", "strikes": 1, "prowess": 8,
+  "combatRules": ["cannot-be-canceled", "weapons-ineffective"] }
+```
+
+Used by Forgotten Scrolls (dm-169).
 
 ### 98. Effect types certified without a dedicated section
 

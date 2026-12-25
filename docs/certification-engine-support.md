@@ -1582,3 +1582,19 @@ Used by *Legendary Hoard* (td-127).
 ### Dual-mode combat + region-transform resource short-event (Stars tw-331)
 
 Stars (tw-331): "Environment. Modify the prowess of one Undead attack by -1. Alternatively, if Gates of Morning is in play, until the end of the turn, treat one Dark-domain as a Shadow-land or one Shadow-land as a Wilderness. Cannot be duplicated." — **fully implemented, no new engine code.** Combines the existing from-hand `modify-attack` (`player: defender`, `prowessModifier: -1`, `when: { enemy.race: undead }`, as Vanish in Sunlight td-162) with a `region-transform` (`when: { inPlay: Gates of Morning }`, `duration: "turn"`, options `dark → shadow` and `shadow → wilderness`). The `region-transform` stops `isCombatOnlyShortEvent` from classing the card as combat-only, so the generic short-event emitters offer the region mode outside combat (and block it without Gates of Morning), while `modifyAttackActions` offers the combat mode during an Undead attack. "Cannot be duplicated" is two `duplication-limit` effects: `scope: "attack"` (one Stars per attack, via the `attack-card-played` marker) and `scope: "turn"` (one region-mode Stars per turn).
+
+### `item-play-attack` + `item-play-site` `additional`/`onlyIfTapped` + `site-resource-unlocked` `atBearerSite` (Forgotten Scrolls dm-169)
+
+- `item-play-attack` — "After this item is played, the bearer faces an attack". `handleSitePlayHeroResource` (`reducer-site.ts`, `triggerItemPlayAttack`) starts an `item-play-attack` combat (`AttackSource` carries `itemInstanceId`/`bearerInstanceId`) with every strike pre-assigned to the bearer, opening at `resolve-strike`. `combatRules` `cannot-be-canceled` / `weapons-ineffective` map to `CombatState.uncancelable` / `weaponsIneffective`. Nothing to dispose of on finalization; the site phase resumes at `play-resources`. Takes the combat slot ahead of a site item trap re-face (Troll-purse).
+- `item-play-site` `additional: true` (+ `onlyIfTapped`) — an extra play site on top of normal `playableResources` playability (`legal-actions/site.ts`); a match waives the tier gate and, for `onlyIfTapped`, the tapped-site gate. "Only playable at" consumers (`isCardPlayableAtSiteDef`, sim evaluator) ignore it.
+- `site-resource-unlocked` `atBearerSite: true` — grant-action add-constraint bound to the bearer's current site (`siteDefinitionId`). `isSiteResourceUnlocked` moved to `effective.ts`; the new `playableResourcesWithUnlocks` widens a permanent event's `play-target` site-filter context, so Information permanent-events (Dreams of Lore) honour every unlock (Records Unread, Secret Book, A Panoply of Wings too), not just short events' `site-has-resource`.
+
+```json
+{ "type": "item-play-site", "additional": true, "onlyIfTapped": true, "sites": ["Minas Tirith"] },
+{ "type": "item-play-attack", "creatureType": "Trap", "strikes": 1, "prowess": 8,
+  "combatRules": ["cannot-be-canceled", "weapons-ineffective"] },
+{ "type": "grant-action", "action": "unlock-information-at-site", "cost": { "discard": "self" },
+  "activeSitePhase": true, "when": { "bearer.siteType": "ruins-and-lairs" },
+  "apply": { "type": "add-constraint", "constraint": "site-resource-unlocked", "scope": "turn",
+    "target": "player", "atBearerSite": true, "subtype": "information" } }
+```
