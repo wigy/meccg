@@ -1908,8 +1908,33 @@
     "marshallingCategory": "character",
     "corruptionModifier": 0,
     "homesite": "Minas Morgul",
-    "effects": [],
-    "text": "Unique. May tap to cancel a detainment attack against his company. +2 direct influence against Elves and Elf factions."
+    "effects": [
+      {
+        "type": "cancel-attack",
+        "cost": { "tap": "self" },
+        "when": { "attack.detainment": true }
+      },
+      {
+        "type": "stat-modifier",
+        "stat": "direct-influence",
+        "value": 2,
+        "when": {
+          "reason": "influence-check",
+          "target.race": "elf"
+        }
+      },
+      {
+        "type": "stat-modifier",
+        "stat": "direct-influence",
+        "value": 2,
+        "when": {
+          "reason": "faction-influence-check",
+          "faction.race": "elf"
+        }
+      }
+    ],
+    "text": "Unique. May tap to cancel a detainment attack against his company. +2 direct influence against Elves and Elf factions.",
+    "certified": "2026-12-25"
   },
   {
     "cardType": "minion-character",
