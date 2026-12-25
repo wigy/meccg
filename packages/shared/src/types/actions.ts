@@ -167,6 +167,7 @@ export type {
   DeclareAgentAttackAction,
   PlayHeroResourceAction,
   InfluenceAttemptAction,
+  RemoteFactionInfluence,
   OpponentInfluenceAttemptAction,
   OpponentInfluenceDefendAction,
   CancelInfluenceAction,

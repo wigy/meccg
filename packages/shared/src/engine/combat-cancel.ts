@@ -577,9 +577,10 @@ export function handleCancelAttack(state: GameState, action: GameAction, combat:
         && c.target.kind === 'player' && c.target.playerId === action.player,
     );
     if (!constraint) return { state, error: 'No free-attack-cancel grant available' };
-    logDetail(`Free-later-cancel: consuming ${constraint.sourceDefinitionId as string} grant to cancel this attack`);
+    const cancelAll = constraint.kind.type === 'free-attack-cancel' && constraint.kind.cancelAllAttacks === true;
+    logDetail(`Free-later-cancel: consuming ${constraint.sourceDefinitionId as string} grant to cancel ${cancelAll ? 'all attacks of this creature' : 'this attack'}`);
     const consumed = removeConstraint(state, constraint.id);
-    return { state: resolveCancelAttackEntry(consumed) };
+    return { state: resolveCancelAttackEntry(consumed, {}, cancelAll) };
   }
 
   const defPlayerIndex = getPlayerIndex(state, action.player);

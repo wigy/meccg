@@ -1213,6 +1213,7 @@ export function applyFactionInfluenceRollResolution(
       influencingCharacterId: top.kind.influencingCharacterId,
       placeUnderLeaderControl: top.kind.placeUnderLeaderControl,
       bonusModifier: top.kind.bonusModifier,
+      remote: top.kind.remote,
     },
   };
 

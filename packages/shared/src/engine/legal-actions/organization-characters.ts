@@ -17,7 +17,7 @@ import { logDetail } from './log.js';
 import { evaluateAction } from '../../rules/evaluator.js';
 import { CHARACTER_PLAY_RULES } from '../../rules/definitions/character-play.js';
 import { resolveDef } from '../effects/index.js';
-import { findPlayerAvatar, matchesDefinition, characterEntries, findCharacterCompany, playerById, defById, companyBlocksJoins, getCardEffects, isHavenForPlayer, generalInfluenceControlLimit, isUniqueCharacterInPlay, playerPlaysAsSauron, playerHasNoCharacterPlayLimit, wouldViolateRingwraithComposition, isDarkhavenSiteDef, siteRegionTypeOf, parseHomesiteNames, ringwraithFollowerSlotCount, hasCardEffect, wizardhavenUseDenied } from '../reducer-utils.js';
+import { findPlayerAvatar, matchesDefinition, characterEntries, findCharacterCompany, playerById, defById, companyBlocksJoins, getCardEffects, isHavenForPlayer, generalInfluenceControlLimit, isUniqueCharacterInPlay, playerPlaysAsSauron, playerHasNoCharacterPlayLimit, wouldViolateRingwraithComposition, isDarkhavenSiteDef, siteRegionTypeOf, parseHomesiteNames, ringwraithFollowerSlotCount, hasCardEffect, wizardhavenUseDenied, fwCommittedSiteVersion } from '../reducer-utils.js';
 import { blockingManifestationForCharacterPlay } from '../manifestations.js';
 import { companyAtSiteInstance, companyExemptsCharacterFromInfluence, companyExemptsCharacterFromPlayLimit } from '../company-composition.js';
 import { wouldViolateLeaderRestriction } from './organization-companies.js';
@@ -345,10 +345,31 @@ function findPlayableSites(
   if (avatarInPlay) {
     logDetail(`  avatar in play — site deck excluded (rule 2.II.2.2)`);
   }
+  //
+  // CoE 2.II.7.F1: a Fallen-wizard may use either the hero or the minion
+  // version of a Ruins & Lairs (including Isengard and The White Towers), and
+  // his deck may also hold the Wizardhaven version — distinct cards for one
+  // place. Those versions are deduplicated per card type rather than per name
+  // so each remains a choice (e.g. Saruman at the Wizardhaven, hero or minion
+  // Isengard). CoE 2.II.7.F2 still applies: once he has used one version of a
+  // location, the other version is unusable.
+  const seenSiteDeckKeys = new Set<string>();
   for (const siteCard of avatarInPlay ? [] : player.siteDeck) {
     const siteDef = defById(state, siteCard.definitionId);
     if (!siteDef || !isSiteCard(siteDef)) continue;
     if (seenSiteNames.has(siteDef.name)) continue;
+    const fwEitherVersion = player.alignment === Alignment.FallenWizard
+      && (siteDef.cardType === 'hero-site' || siteDef.cardType === 'minion-site')
+      && siteDef.siteType === SiteType.RuinsAndLairs;
+    const dedupeKey = fwEitherVersion ? `${siteDef.name}|${siteDef.cardType}` : siteDef.name;
+    if (seenSiteDeckKeys.has(dedupeKey)) continue;
+    if (fwEitherVersion) {
+      const committed = fwCommittedSiteVersion(state, player, siteDef.name);
+      if (committed !== undefined && committed !== siteDef.cardType) {
+        logDetail(`  rule 2.II.7.F2: ${siteDef.name} ${siteDef.cardType} unusable — already committed to the ${committed} version`);
+        continue;
+      }
+    }
     if (wizardhavenUseDenied(state, player, siteDef)) continue;
 
     let isHaven = siteDef.siteType === SiteType.Haven;
@@ -362,7 +383,7 @@ function findPlayableSites(
         continue;
       }
       results.push({ instanceId: siteCard.instanceId, siteDef, siteName: siteDef.name, directInfluenceOnly: false });
-      seenSiteNames.add(siteDef.name);
+      seenSiteDeckKeys.add(dedupeKey);
     }
   }
 

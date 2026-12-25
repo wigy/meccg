@@ -1461,6 +1461,9 @@ export function isCombatReactiveShortEvent(def: CardDefinition | null | undefine
       || e.apply.type === 'modify-current-strike-prowess'
       || e.apply.type === 'force-attacker-kill-on-resolution'
       || e.apply.type === 'force-body-check-on-strike-failure',
+  ) || getCardEffects(def).some(
+    // Passion of Wrath (td-53): mutually-exclusive one-strike modifier modes.
+    e => e.type === 'play-option' && e.apply.type === 'modify-current-strike-prowess',
   );
 }
 
@@ -1812,6 +1815,18 @@ export function effectiveInPlayDef(def: CardDefinition): CardDefinition {
 }
 
 /**
+ * True when `instanceId` is the creature card whose attack is currently being
+ * fought. A dual creature/permanent-event card (Adûnaphel tw-2, Ûvatha tw-107,
+ * …) played *as a creature* sits in its player's `cardsInPlay` for the
+ * duration of its attack, but it is a creature then — not a permanent-event —
+ * so it must never be treated as one (e.g. as a Marvels Told td-134 discard
+ * target, or as a permanent-event the hazard player may tap).
+ */
+export function isAttackingCreatureCard(state: GameState, instanceId: CardInstanceId): boolean {
+  return !!state.combat && attackSourceCreatureInstanceId(state.combat) === instanceId;
+}
+
+/**
  * One untapped dual-mode creature permanent-event in a player's `cardsInPlay`,
  * as yielded by {@link untappedAltPermanentEvents}.
  */
@@ -1848,10 +1863,9 @@ export function untappedAltPermanentEvents(
   // while its attack is being fought. It is not a permanent-event, so it
   // must never be offered as one (e.g. Hoarmûrath of Dír tapping itself to
   // give its own attack +1 strike).
-  const attackingCreatureId = state.combat ? attackSourceCreatureInstanceId(state.combat) : null;
   for (const card of player.cardsInPlay) {
     if (card.status !== CardStatus.Untapped) continue;
-    if (card.instanceId === attackingCreatureId) {
+    if (isAttackingCreatureCard(state, card.instanceId)) {
       logDetail(`${card.definitionId as string} (${card.instanceId as string}) is the attacking creature, not a permanent-event — skipped`);
       continue;
     }
@@ -3198,7 +3212,7 @@ function fwCardRestrictionGoverns(
  * as-160). A Wizardhaven (`fallen-wizard-site`) counts as both alignments
  * (MEWH §10) and therefore never commits the player to either version.
  */
-function fwCommittedSiteVersion(
+export function fwCommittedSiteVersion(
   state: GameState,
   player: PlayerState,
   siteName: string,
