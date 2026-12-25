@@ -687,11 +687,16 @@
               }
             }
           ]
+        },
+        "itemFilter": {
+          "keywords": {
+            "$includes": "palantir"
+          }
         }
       },
       {
         "type": "duplication-limit",
-        "scope": "character",
+        "scope": "item",
         "max": 1
       },
       {
@@ -4144,7 +4149,8 @@
         "type": "remote-faction-influence",
         "maxSitePathLength": 2,
         "checkModifier": -1,
-        "ignoresDirectInfluence": true
+        "ignoresDirectInfluence": true,
+        "opponentFactionRequiresReveal": true
       },
       {
         "type": "deck-restriction",
@@ -4155,7 +4161,8 @@
         "reason": "rule 1.18"
       }
     ],
-    "text": "Tap a character at a untapped Haven [{H}] during the site phase. The character makes an attempt to bring a faction into play (reveal the faction with the card). The length of the site path from this Haven to the site at which the faction can be played must be two or less (this must be verified by an available site card). The influence check for this attempt is modified by -1 and is not modified by the influencing character's direct influence. If the attempt is successful tap the character’s site. May be used to influence an opponent’s faction only when you are attempting to bring your copy of the faction into play.Cannot be included in a Fallen-wizard's deck."
+    "text": "Tap a character at a untapped Haven [{H}] during the site phase. The character makes an attempt to bring a faction into play (reveal the faction with the card). The length of the site path from this Haven to the site at which the faction can be played must be two or less (this must be verified by an available site card). The influence check for this attempt is modified by -1 and is not modified by the influencing character's direct influence. If the attempt is successful tap the character’s site. May be used to influence an opponent’s faction only when you are attempting to bring your copy of the faction into play.Cannot be included in a Fallen-wizard's deck.",
+    "certified": "2026-12-24"
   },
   {
     "cardType": "hero-resource-event",
@@ -4736,8 +4743,14 @@
     ],
     "marshallingPoints": 0,
     "marshallingCategory": "misc",
-    "effects": [],
-    "text": "Environment. Modify the prowess of one Undead attack by -1.Alternatively, if Gates of Morning is in play, until the end of the turn, treat oneDark-domain [{d}] as a Shadow-land [{s}] orone Shadow-land [{s}] as a Wilderness [{w}].Cannot be duplicated."
+    "effects": [
+      { "type": "duplication-limit", "scope": "attack", "max": 1 },
+      { "type": "duplication-limit", "scope": "turn", "max": 1 },
+      { "type": "modify-attack", "fromHand": true, "player": "defender", "prowessModifier": -1, "when": { "enemy.race": "undead" } },
+      { "type": "region-transform", "when": { "inPlay": "Gates of Morning" }, "duration": "turn", "options": [{ "from": "dark", "to": "shadow" }, { "from": "shadow", "to": "wilderness" }] }
+    ],
+    "text": "Environment. Modify the prowess of one Undead attack by -1.Alternatively, if Gates of Morning is in play, until the end of the turn, treat oneDark-domain [{d}] as a Shadow-land [{s}] orone Shadow-land [{s}] as a Wilderness [{w}].Cannot be duplicated.",
+    "certified": "2026-12-24"
   },
   {
     "cardType": "hero-resource-event",

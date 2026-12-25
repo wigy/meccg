@@ -908,6 +908,7 @@
         "alsoCancelLaterAttack": true,
         "alsoCancelLaterAttackSameCompanyOnly": true,
         "alsoCancelLaterAttackRequireNonUnique": true,
+        "cancelsAllAttacksOfCreature": true,
         "installsTapOnStrikeAssignment": true,
         "when": {
           "$and": [
@@ -1009,7 +1010,14 @@
     "eventType": "permanent",
     "marshallingPoints": 0,
     "marshallingCategory": "misc",
-    "effects": [],
+    "effects": [
+      { "type": "play-target", "target": "item", "filter": { "target.corruptionPoints": { "$gte": 3 } } },
+      { "type": "in-play-item-modifier", "attachedItemOnly": true, "corruptionPoints": -2 },
+      { "type": "in-play-item-modifier", "attachedItemOnly": true, "corruptionPoints": -1, "when": { "inPlay": "Gates of Morning" } },
+      { "type": "play-flag", "flag": "discard-after-bearer-corruption-check" },
+      { "type": "duplication-limit", "scope": "item", "max": 1 }
+    ],
+    "certified": "2026-12-24",
     "text": "Playable on an item that normally gives 3 corruption points or more. Target item gives 2 fewer corruption points (3 fewer if Gates of Morning is in play). Discard after its bearer makes a corruption check. Cannot be duplicated on a given item."
   },
   {

@@ -12,9 +12,13 @@
  *  -1 and is not modified by the influencing character's direct influence."
  *  (CoE IE 2018 erratum, CRF 22)
  *
+ * "If the attempt is successful tap the character's site. May be used to
+ *  influence an opponent's faction only when you are attempting to bring your
+ *  copy of the faction into play."
+ *
  * Effects:
  * - remote-faction-influence (maxSitePathLength 2, checkModifier -1,
- *   ignoresDirectInfluence)
+ *   ignoresDirectInfluence, opponentFactionRequiresReveal)
  *
  * Regression: game mxzus30n-g10j12 seq 468 — at the Grey Havens in the site
  * phase, Old Road was reported as "not playable during site phase".
@@ -22,13 +26,13 @@
 
 import { describe, test, expect, beforeEach } from 'vitest';
 import {
-  PLAYER_1, ARAGORN, RESOURCE_PLAYER,
-  BLUE_MOUNTAIN_DWARVES, BLUE_MOUNTAIN_DWARF_HOLD, RIVENDELL, MORIA,
-  buildSitePhaseState, resetMint, findHandCardId, dispatch, resolveChain,
-  viableActions, findCharInstanceId,
+  PLAYER_1, PLAYER_2, ARAGORN, ELROND, GALADRIEL, RESOURCE_PLAYER, HAZARD_PLAYER,
+  BLUE_MOUNTAIN_DWARVES, BLUE_MOUNTAIN_DWARF_HOLD, RIVENDELL, MORIA, LORIEN, MINAS_TIRITH,
+  buildSitePhaseState, buildTestState, makeSitePhase, addCardInPlay, addCardToHand, resetMint,
+  findHandCardId, dispatch, resolveChain, viableActions, findCharInstanceId,
 } from '../test-helpers.js';
-import { computeLegalActions, CardStatus, GREY_HAVENS } from '../../index.js';
-import type { GameState, CardDefinitionId, InfluenceAttemptAction, FactionInfluenceRollAction } from '../../index.js';
+import { computeLegalActions, CardStatus, Phase, GREY_HAVENS } from '../../index.js';
+import type { GameState, CardDefinitionId, InfluenceAttemptAction, FactionInfluenceRollAction, OpponentInfluenceAttemptAction } from '../../index.js';
 
 const OLD_ROAD = 'tw-294' as CardDefinitionId;
 
@@ -102,5 +106,78 @@ describe('Old Road (tw-294)', () => {
       siteDeck: [BLUE_MOUNTAIN_DWARF_HOLD],
     });
     expect(oldRoadAttempts(state)).toHaveLength(0);
+  });
+
+  // "May be used to influence an opponent's faction only when you are
+  // attempting to bring your copy of the faction into play." Elrond (mind 10)
+  // and Galadriel (mind 9) leave the opponent only 1 unused general influence,
+  // so a remote attempt can actually beat the check.
+  test("an opponent's in-play faction is only targeted while revealing your identical copy", () => {
+    const base = {
+      ...buildTestState({
+        activePlayer: PLAYER_1,
+        phase: Phase.Site,
+        recompute: true,
+        players: [
+          { id: PLAYER_1, companies: [{ site: GREY_HAVENS, characters: [ARAGORN] }], hand: [OLD_ROAD], siteDeck: [BLUE_MOUNTAIN_DWARF_HOLD] },
+          { id: PLAYER_2, companies: [{ site: LORIEN, characters: [ELROND, GALADRIEL] }], hand: [], siteDeck: [MINAS_TIRITH] },
+        ],
+      }),
+      phaseState: makeSitePhase(),
+      turnNumber: 3,
+    };
+    const withoutCopy = addCardInPlay(base, HAZARD_PLAYER, BLUE_MOUNTAIN_DWARVES);
+    expect(viableActions(withoutCopy, PLAYER_1, 'opponent-influence-attempt')
+      .filter(ea => (ea.action as OpponentInfluenceAttemptAction).viaEvent !== undefined)).toHaveLength(0);
+
+    const withCopy = addCardToHand(withoutCopy, RESOURCE_PLAYER, BLUE_MOUNTAIN_DWARVES);
+    const copyId = findHandCardId(withCopy, RESOURCE_PLAYER, BLUE_MOUNTAIN_DWARVES);
+    const remote = viableActions(withCopy, PLAYER_1, 'opponent-influence-attempt')
+      .map(ea => ea.action as OpponentInfluenceAttemptAction)
+      .filter(a => a.viaEvent !== undefined);
+    expect(remote).toHaveLength(1);
+    expect(remote[0].targetKind).toBe('faction');
+    expect(remote[0].revealedCardInstanceId).toBe(copyId);
+    expect(remote[0].viaEvent?.siteDefinitionId).toBe(BLUE_MOUNTAIN_DWARF_HOLD);
+  });
+
+  test("an opponent's faction: DI not counted, -1 applied, success taps the Haven", () => {
+    const state = addCardInPlay({
+      ...buildTestState({
+        activePlayer: PLAYER_1,
+        phase: Phase.Site,
+        recompute: true,
+        players: [
+          { id: PLAYER_1, companies: [{ site: GREY_HAVENS, characters: [ARAGORN] }], hand: [OLD_ROAD, BLUE_MOUNTAIN_DWARVES], siteDeck: [BLUE_MOUNTAIN_DWARF_HOLD] },
+          { id: PLAYER_2, companies: [{ site: LORIEN, characters: [ELROND, GALADRIEL] }], hand: [], siteDeck: [MINAS_TIRITH] },
+        ],
+      }),
+      phaseState: makeSitePhase(),
+      turnNumber: 3,
+    }, HAZARD_PLAYER, BLUE_MOUNTAIN_DWARVES);
+    const oldRoadId = findHandCardId(state, RESOURCE_PLAYER, OLD_ROAD);
+    const attempt = viableActions(state, PLAYER_1, 'opponent-influence-attempt')
+      .map(ea => ea.action as OpponentInfluenceAttemptAction)
+      .find(a => a.viaEvent !== undefined)!;
+    expect(attempt).toBeDefined();
+
+    // Declaring discards Old Road and queues the defence with the card's terms.
+    const declared = dispatch({ ...state, cheatRollTotal: 12 }, attempt);
+    expect(declared.players[RESOURCE_PLAYER].discardPile.map(c => c.instanceId)).toContain(oldRoadId);
+    const pending = declared.pendingResolutions.find(r => r.kind.type === 'opponent-influence-defend');
+    expect(pending).toBeDefined();
+    const queued = (pending!.kind as { attempt: { influencerDI: number; boostModifier?: number; targetMind: number; tapInfluencerSiteOnSuccess?: boolean } }).attempt;
+    // Aragorn's DI does not count, Old Road's -1 rides on the boost, and the
+    // revealed identical faction drops the comparison value to 0 (rule 10.11).
+    expect(queued.influencerDI).toBe(0);
+    expect(queued.boostModifier).toBe(-1);
+    expect(queued.targetMind).toBe(0);
+    expect(queued.tapInfluencerSiteOnSuccess).toBe(true);
+
+    // 12 (attack) + 0 (DI) - 1 (opponent GI) - 2 (defence) - 1 (Old Road) = 8 > 0.
+    const defend = viableActions(declared, PLAYER_2, 'opponent-influence-defend')[0].action;
+    const resolved = dispatch({ ...declared, cheatRollTotal: 2 }, defend);
+    expect(resolved.players[HAZARD_PLAYER].cardsInPlay.filter(c => c.definitionId === BLUE_MOUNTAIN_DWARVES)).toHaveLength(0);
+    expect(resolved.players[RESOURCE_PLAYER].companies[0].currentSite?.status).toBe(CardStatus.Tapped);
   });
 });

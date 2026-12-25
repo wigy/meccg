@@ -951,7 +951,8 @@ influence against one character with a mind and prowess less than the bearer's":
 
 ```json
 { "type": "remote-faction-influence", "maxSitePathLength": 2,
-  "checkModifier": -1, "ignoresDirectInfluence": true }
+  "checkModifier": -1, "ignoresDirectInfluence": true,
+  "opponentFactionRequiresReveal": true }
 ```
 
 Marks a short resource-event as a *remote* faction-influence event. Used by Old
@@ -960,14 +961,17 @@ makes an attempt to bring a faction into play (reveal the faction with the
 card). The length of the site path from this Haven to the site at which the
 faction can be played must be two or less (this must be verified by an
 available site card). The influence check for this attempt is modified by -1
-and is not modified by the influencing character's direct influence." (CoE IE
-2018 erratum, CRF 22.)
+and is not modified by the influencing character's direct influence. If the
+attempt is successful tap the character's site. May be used to influence an
+opponent's faction only when you are attempting to bring your copy of the
+faction into play." (CoE IE 2018 erratum, CRF 22.)
 
 | Field | Meaning |
 |---|---|
 | `maxSitePathLength` | Maximum number of regions in the faction site's `sitePath` (Old Road: 2) |
 | `checkModifier` | Modifier added to the influence check (Old Road: -1) |
 | `ignoresDirectInfluence` | When true, the influencer's direct influence is left out of the check |
+| `opponentFactionRequiresReveal` | When true, an opponent's in-play faction may also be targeted, but only while revealing your identical copy from hand |
 
 **Where it is offered.** `remoteFactionInfluenceActions`
 (`legal-actions/site.ts`, called from `playResourcesActions`) walks the hand
@@ -998,6 +1002,25 @@ is also used as the attempt's site everywhere the influencer's own site would
 be (region restrictions, and `factionsPlayedAtSites` history on success), so
 the faction enters play at its own site while the **Haven** — the character's
 site — is the one that taps (CRF 22, Van 1999).
+
+**An opponent's faction.** With `opponentFactionRequiresReveal` the same
+reachable-site set also yields `opponent-influence-attempt` variants against
+the opponent's **in-play** factions — Old Road's "may be used to influence an
+opponent's faction only when you are attempting to bring your copy of the
+faction into play". The identical faction must be in hand and is always set as
+`revealedCardInstanceId`, so the attempt is by construction an attempt to play
+your own copy (rule 10.11 then treats the comparison value as 0, and CoE 10.13
+offers the revealed copy on success). The faction need only be playable at the
+*remote* site, not at the Haven, but the rule 10.10 gates of
+`opponentInfluenceActions` are unchanged: the company must have entered its
+site, it cannot be the first turn, and no other opponent interaction may have
+happened this turn. `handleOpponentInfluenceAttempt` re-checks the event and
+the mandatory reveal, discards the event, zeroes the influencer's contribution
+for `ignoresDirectInfluence`, folds `checkModifier` into the attempt's
+`boostModifier` (both dropped by a Webs of Fear & Treachery le-150
+nullification, like every other card-sourced modification) and sets
+`tapInfluencerSiteOnSuccess`, which `resolveOpponentInfluenceDefend` honours by
+tapping the Haven.
 
 Because the card acts only through this site-phase action, it is excluded from
 generic short-event play (`shortEventEntryGate`, `legal-actions/organization.ts`)
@@ -1349,6 +1372,16 @@ Two optional fields refine the modifier:
   `itemFilter` `{ "item.keywords": { "$includes": "ring" } }`,
   `corruptionPoints: -1`, `activeWhileStored: true`. The browser CP badges pass
   both players' marshalling-point piles as `storedDefs`.
+- **`attachedItemOnly`** makes the modifier reach **only the item its card is
+  bound to** via `CardInPlay.attachedToItem` (a `play-target` `target: "item"`
+  permanent event), not every matching item; `itemFilter`, `bearerFilter`,
+  `marshallingPoints` and `corruptionMultiplier` are ignored, and the effect's
+  optional `when` is matched against `{ inPlay: string[] }`. The delta is
+  folded into the host item's own value (never below 0) by
+  `attachedItemCorruptionDelta`. Free to Choose (dm-133): "Target item gives 2
+  fewer corruption points (3 fewer if Gates of Morning is in play)" —
+  `corruptionPoints: -2` plus `corruptionPoints: -1` with
+  `when: { "inPlay": "Gates of Morning" }`.
 
 ```json
 { "type": "in-play-item-modifier",
@@ -1404,6 +1437,33 @@ holds the card.
 Used by Neither so Ancient Nor so Potent (dm-73): after returning an opponent's
 stored item to hand, the card is placed in the opponent's marshalling-point pile
 where "It gives 2 item marshalling points."
+
+A resource **permanent-event** carrying `mp-in-pile` with `playInPile: true` is
+"played in your marshalling point pile": when it resolves
+(`resolvePermanentEvent`, `chain-reducer.ts`) it skips `cardsInPlay` and goes
+straight into the declaring player's own marshalling-point pile, scoring `value`
+from there. The flag is what distinguishes *played into the pile* from the plain
+form of the effect, which only declares what a card is worth once it reaches a
+pile by some other route — Align Palantír (tw-190) attaches to a Palantír in play
+and only lands in the pile later, when its host item is stored, so it carries a
+bare `mp-in-pile`.
+
+Used by The White Council (wh-35), together with a `player-state` play-condition
+on the new context fields `player.avatarSiteType` (effective site type of the
+in-play avatar's site), `player.mpLead` (own raw MP total minus the opponent's)
+and `opponent.alignment`, and a turn-scoped `duplication-limit` (marker recorded
+at declaration by `handlePlayPermanentEvent`, checked in
+`playPermanentEventActions`):
+
+```json
+{ "type": "play-condition", "requires": "player-state",
+  "condition": { "$and": [
+    { "player.avatarSiteType": "haven" },
+    { "player.mpLead": { "$gt": 0 } },
+    { "opponent.alignment": { "$in": ["wizard", "fallen-wizard"] } } ] } },
+{ "type": "duplication-limit", "scope": "turn", "max": 1 },
+{ "type": "mp-in-pile", "category": "misc", "value": 1, "playInPile": true }
+```
 
 ### 3ab. `displace-stored-item`
 
@@ -4977,6 +5037,14 @@ next non-unique hazard creature the company faces this turn are also
 canceled" — `alsoCancelLaterAttackSameCompanyOnly` +
 `alsoCancelLaterAttackRequireNonUnique`, no Balrog restriction.
 
+`cancelsAllAttacksOfCreature` — the cancel removes **every** attack of a
+multi-attack creature at once (Slayer's two, Assassin's three) instead of one
+sub-attack, and the installed `free-attack-cancel` grant carries
+`cancelAllAttacks: true` so the deferred free cancel does the same. Used by
+Fifteen Birds in Five Firtrees (dm-129): "All attacks of the creature are
+cancelled and all attacks of the next non-unique hazard creature … are also
+canceled."
+
 **Tap-on-strike-assignment (`installsTapOnStrikeAssignment`).** When a
 `cancel-attack` effect carries `"installsTapOnStrikeAssignment": true`,
 cancelling this attack also installs a **turn-scoped `tap-on-strike-assignment`
@@ -7981,10 +8049,14 @@ Supported targets:
   counted by `countFactionAttachedCopies`). Hazard-side short events (Muster
   Disperses) use the same target kind against in-play factions of both players.
 - `item` — a resource permanent event played "with" / "on" an **item** borne by
-  one of the active player's own characters (site-phase only). One
-  `play-permanent-event` action is emitted per company-character item whose
+  one of the active player's own characters. A card with a `site-type`
+  play-condition or `tap-bearer-on-play` is site-phase only (active company);
+  otherwise it is playable in any phase of the player's turn (rule 2.1.1) on
+  any of the player's characters' items. One
+  `play-permanent-event` action is emitted per character item whose
   definition matches the `filter` (evaluated against `{ target: { name,
-  keywords, subtype } }`); the chosen item rides on the action's
+  keywords, subtype, corruptionPoints } }`, `corruptionPoints` being the
+  item's printed value); the chosen item rides on the action's
   `targetItemInstanceId`. On resolution the card enters its controller's
   `cardsInPlay` bound via `CardInPlay.attachedToItem`, and its `stat-modifier`
   effects flow to the item's bearer (collected in `collectCharacterEffects`
@@ -7996,7 +8068,10 @@ Supported targets:
   (so the bearer must be untapped). Used by Barrow-blade (dm-119): "Tap the
   bearer of a Dagger of Westernesse during the site phase at a Ruins & Lairs
   [{R}] and play this with the Dagger. Dagger receives +1 prowess (+3 versus
-  Undead and Nazgûl). Cannot be duplicated on a given Dagger."
+  Undead and Nazgûl). Cannot be duplicated on a given Dagger." Also Free to
+  Choose (dm-133), filter `{ "target.corruptionPoints": { "$gte": 3 } }`, with
+  `play-flag: "discard-after-bearer-corruption-check"` (the card is discarded
+  once the host item's bearer rolls any corruption check).
 - `long-event` — a resource permanent event played "on" one of the active
   player's own in-play **resource long-events** (any phase, via the chain of
   effects — not gated to the organization phase). One `play-permanent-event`
@@ -9795,6 +9870,36 @@ Implemented in `legal-actions/movement-hazard.ts` (action generation,
 `reducer-movement-hazard.ts` (constraint creation + consumption via
 `consumeCreatureKeyingBypass`).
 
+### 24-site. `site-creature-keying-grant`
+
+A hazard short-event played on a company's site (its destination when
+moving, else its current site — gate the site with a `company-site`
+`play-condition`) that lets **one** hazard creature be played this turn
+keyed to that site. The hazard player picks one of `options` at play time;
+each option yields one `play-hazard` action carrying `optionId`. Fields per
+option: `id`, `race`, optional `creatureName` (only that named creature),
+optional `discardCost: "hazard-creature-playable-at-site"` (discard from
+hand a hazard creature whose active `keyedTo` names the site's type, name
+or region via `siteInRegionNames`; one action per candidate, carried as
+`costDiscardInstanceId`).
+
+On play the reducer installs a `creature-keying-bypass` constraint with
+scope `turn`, target the resource **player**, and `siteDefinitionId` (plus
+`creatureName` when set) — it serves any of that player's companies at the
+site this turn, and the first matching creature played via `keying-bypass`
+consumes it. Matching is shared by both sides through
+`creatureKeyingBypassApplies` (`engine/creature-keying-bypass.ts`).
+
+```json
+{ "type": "site-creature-keying-grant",
+  "options": [
+    { "id": "dragon", "race": "dragon", "discardCost": "hazard-creature-playable-at-site" },
+    { "id": "daelomin", "race": "dragon", "creatureName": "Daelomin" }
+  ] }
+```
+
+Used by Frenzy of Madness (td-26).
+
 ### 24a. `nazgul-boost-pending` — a pre-play boost for the next Nazgûl creature
 
 An `add-constraint` kind for a hazard short-event played *standalone*
@@ -11351,6 +11456,35 @@ no `targetCharacterId`. `applyPostAttackPlayOfferResolution`
 card resolves via `resolvePermanentEvent`'s `in-play-general` placement (no
 character/site/company binding) and its own `self-enters-play` apply performs
 the actual effect and self-discard — see `mount-slain` below.
+
+**Mutually-exclusive single-strike modes via `play-option` (with body).** A
+combat-reactive `short` hazard-event may instead declare its one-strike
+modifiers as `play-option` effects whose `apply` is
+`modify-current-strike-prowess`. `combatHazardPermanentPlays` emits one
+`play-hazard` action per option whose `when` holds (evaluated against the same
+`{ target, attack }` context as the `play-target` filter), carrying
+`optionId`; `handleCombatPlayHazard` applies only the chosen option.
+`modify-current-strike-prowess` also takes an optional `bodyModifier`,
+added to the creature's body for that strike's own body check
+(`StrikeAssignment.strikeCreatureBodyModifier`). The combat context exposes
+`attack.manifestationOf` — the manifestation ids (`manifestId` chain) of
+the attack's source card: the hazard creature, an Ahunt long-event, or the
+augmented attack of an in-play "<Dragon> at Home" (never a lair's printed
+Dragon automatic-attack, g.man.3).
+
+```json
+{ "type": "play-window", "phase": "combat", "step": "resolve-strike" }
+{ "type": "play-target", "target": "character", "filter": { "attack.race": "dragon" } }
+{ "type": "play-option", "id": "dragon-attack",
+  "apply": { "type": "modify-current-strike-prowess", "value": 2, "bodyModifier": -1 } }
+{ "type": "play-option", "id": "smaug-manifestation",
+  "when": { "attack.manifestationOf": { "$includes": "tw-90" } },
+  "apply": { "type": "modify-current-strike-prowess", "value": 4, "bodyModifier": -2 } }
+```
+
+Used by Passion of Wrath (td-53): "A strike from a Dragon attack is modified
+by +2 prowess and -1 body. Alternatively, a strike from an attack by a
+manifestation of Smaug is modified by +4 prowess and -2 body."
 
 **Short-event single-strike prowess bonus + forced post-combat kill.** A
 `short` hazard-event may pair `modify-current-strike-prowess` directly (no
@@ -19038,6 +19172,25 @@ Both primitives compose in `getEffectiveSkills(state, char, charDef)`
 (`effects/resolver.ts`), which every engine consumer asks instead of spreading
 `charDef.skills` by hand. Skills granted by other cards still stack on top of an
 override: the override speaks for the character card, not for other cards.
+
+#### `pathless-movement`
+
+A lone bearer's **pathless** region movement: no region card maximum, no site
+path, and no regions moved through (Winged Change-master wh-116). It applies
+only while the bearer is the sole character in the company and every ally there
+is named in `exceptAllies`:
+
+```json
+{ "type": "pathless-movement", "exceptAllies": ["Radagast’s Black Bird"] }
+```
+
+`companyHasPathlessMovement` (`reducer-utils.ts`) checks the bearer and the
+cards attached to them. While it holds, the org-phase planner offers every
+surface site as a Region destination (Under-deeps sites still need Under-deeps
+movement). At reveal the company is also offered a Region `declare-path` with an
+empty `regionPath`, which gives an empty `resolvedSitePath` /
+`resolvedSitePathNames`, so only site-keyed hazards apply. Ordinary region
+paths are still offered.
 
 #### `play-flag: "bearer-cannot-move"`
 

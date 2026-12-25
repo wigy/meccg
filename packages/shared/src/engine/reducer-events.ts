@@ -166,6 +166,20 @@ export function handlePlayPermanentEvent(state: GameState, action: GameAction): 
   };
   newState = initiateOrPushChain(newState, action.player, handCard, payload);
 
+  // "Cannot be duplicated on a given turn" (The White Council wh-35): record a
+  // turn-scoped marker at declaration so a second copy — even one declared in
+  // response on the same chain — is refused by `playPermanentEventActions`.
+  if (findDuplicationLimitEffect(def, 'turn')) {
+    newState = addConstraint(newState, {
+      source: handCard.instanceId,
+      sourceDefinitionId: handCard.definitionId,
+      scope: { kind: 'turn' },
+      target: { kind: 'player', playerId: action.player },
+      kind: { type: 'attack-card-played' },
+    });
+    logDetail(`${def.name}: added turn-scoped duplication marker (cannot be duplicated on a given turn)`);
+  }
+
   return { state: newState };
 }
 

@@ -440,6 +440,21 @@ export interface InPlayItemModifierEffect extends EffectBase {
    * takes an item below 0 corruption points.
    */
   readonly activeWhileStored?: boolean;
+  /**
+   * When true the modifier reaches **only the item its card is bound to**
+   * via `CardInPlay.attachedToItem` (the Barrow-blade dm-119 item-attached
+   * permanent-event shape), never every matching item in play; `itemFilter`,
+   * `bearerFilter`, `marshallingPoints` and `corruptionMultiplier` are
+   * ignored. The effect's optional `when` is matched against
+   * `{ inPlay: string[] }` (names of every card in either player's
+   * `cardsInPlay`). Free to Choose (dm-133): "Target item gives 2 fewer
+   * corruption points (3 fewer if Gates of Morning is in play)" — a
+   * `corruptionPoints: -2` modifier plus a `corruptionPoints: -1` one with
+   * `when: { inPlay: "Gates of Morning" }`. Folded into the host item's own
+   * value (never below 0) by `attachedItemCorruptionDelta`
+   * (`item-corruption.ts`).
+   */
+  readonly attachedItemOnly?: boolean;
 }
 
 /**
@@ -490,6 +505,23 @@ export interface MpInPileEffect extends EffectBase {
   readonly category: MarshallingCategory;
   /** The flat marshalling-point value awarded while in the pile. */
   readonly value: number;
+  /**
+   * Opt-in: the card is *played directly into* its own player's
+   * marshalling-point pile, i.e. it never enters `cardsInPlay`. A resource
+   * permanent-event carrying this flag is diverted to the declaring player's
+   * `killPile` by `resolvePermanentEvent` (`chain-reducer.ts`) instead of being
+   * placed in play or attached to a target.
+   *
+   * Without the flag, `mp-in-pile` only states what the card is worth *if* it
+   * reaches a marshalling-point pile by some other route (being stored,
+   * displacing a stored item, being defeated) — Align Palantír (tw-190), for
+   * instance, attaches to a Palantír in play and only reaches the pile later,
+   * when its host item is stored.
+   *
+   * Used by The White Council (wh-35): "Playable during your organization phase
+   * in your marshalling point pile."
+   */
+  readonly playInPile?: boolean;
 }
 
 /**
@@ -1242,10 +1274,18 @@ export interface RecruitCharacterEffect extends EffectBase {
  *   influence (unused DI and DI bonuses) does not count.
  * - **Tapping.** A successful attempt taps the character's site (the Haven),
  *   not the faction's site (CRF 22, Van 1999).
+ * - **An opponent's faction.** "May be used to influence an opponent's faction
+ *   only when you are attempting to bring your copy of the faction into play."
+ *   With {@link opponentFactionRequiresReveal} the same event also offers
+ *   reveal-only `opponent-influence-attempt` variants against an opponent's
+ *   in-play faction (rule 10.10/10.11): the identical copy in hand must be
+ *   revealed, so the attempt is always an attempt to play your own copy.
  *
  * Consumed by `remoteFactionInfluenceActions` (`legal-actions/site.ts`, one
  * `influence-attempt` per influencer × faction × qualifying site carrying
- * `viaEvent`) and `handleInfluenceAttemptDeclare` (discards the event).
+ * `viaEvent`, plus the opponent-faction variants) and by
+ * `handleInfluenceAttemptDeclare` / `handleOpponentInfluenceAttempt` (both
+ * discard the event).
  */
 export interface RemoteFactionInfluenceEffect extends EffectBase {
   readonly type: 'remote-faction-influence';
@@ -1255,6 +1295,12 @@ export interface RemoteFactionInfluenceEffect extends EffectBase {
   readonly checkModifier: number;
   /** When true, the influencer's direct influence does not modify the check. */
   readonly ignoresDirectInfluence?: boolean;
+  /**
+   * When true, an opponent's in-play faction may also be targeted, but only
+   * while revealing your identical copy from hand (Old Road: "only when you
+   * are attempting to bring your copy of the faction into play").
+   */
+  readonly opponentFactionRequiresReveal?: boolean;
 }
 
 /**
@@ -4127,6 +4173,13 @@ export interface ModifyCurrentStrikeProwessAction extends TriggeredActionBase {
   readonly type: 'modify-current-strike-prowess';
   /** Prowess bonus. */
   readonly value?: number;
+  /**
+   * Optional amount added to the attacking creature's body for this strike's
+   * own body check only (`StrikeAssignment.strikeCreatureBodyModifier`).
+   * Used by Passion of Wrath (td-53): "a strike ... is modified by +2
+   * prowess and -1 body" (`value: 2, bodyModifier: -1`).
+   */
+  readonly bodyModifier?: number;
 }
 
 /**
@@ -5064,6 +5117,11 @@ export interface CombatStrikeEffectEffect extends EffectBase {
  *   item when the card resolves from the chain (e.g. Barrow-blade dm-119:
  *   "Tap the bearer of a Dagger of Westernesse … and play this with the
  *   Dagger").
+ * - `discard-after-bearer-corruption-check` — for an item-attached permanent
+ *   event (`CardInPlay.attachedToItem`), the card is discarded as soon as the
+ *   host item's bearer has rolled a corruption check, whatever its outcome
+ *   (`discardItemEventsAfterCorruptionCheck`, `pending-reducers.ts`). Free to
+ *   Choose (dm-133): "Discard after its bearer makes a corruption check."
  * - `healing-affects-all` — healing effects applied to one character in the
  *   company extend to all other wounded characters in the same company (e.g.
  *   Ioreth). Equivalent to the `healing-affects-all` site-rule but carried
@@ -5141,7 +5199,7 @@ export interface CombatStrikeEffectEffect extends EffectBase {
  *   by Ent-draughts (tw-227): "This item may not be … stored" and The One
  *   Ring (tw-347, le-326 — rule g.sto.1: "The One Ring cannot be stored").
  */
-export type PlayFlag = 'does-not-tap-site' | 'home-site-only' | 'playable-as-resource' | 'playable-as-hazard' | 'playable-as-event' | 'no-hazard-limit' | 'not-starting-character' | 'no-starting-company' | 'tapped-site-only' | 'untapped-site-required' | 'allow-store-eot' | 'tap-site-on-play' | 'tap-character-on-play' | 'tap-bearer-on-play' | 'healing-affects-all' | 'no-direct-influence' | 'no-attack' | 'no-attack-site-keyed' | 'playable-at-tapped-site' | 'no-auto-untap' | 'reduce-attacks-to-one' | 'combat-defender-prowess-from-mind' | 'can-use-palantir' | 'buddy-play' | 'block-company-joins' | 'no-allies-in-company' | 'bearer-cannot-untap-until-stored' | 'grants-followers' | 'hazard-agent-only' | 'no-tap-on-play' | 'influences-factions' | 'bearer-cannot-use-items' | 'bearer-cannot-move' | 'agent-may-move-to-haven' | 'remove-from-game' | 'rescues-prisoners' | 'no-transfer' | 'no-store' | 'bearer-never-untaps' | 'playable-any-time';
+export type PlayFlag = 'does-not-tap-site' | 'home-site-only' | 'playable-as-resource' | 'playable-as-hazard' | 'playable-as-event' | 'no-hazard-limit' | 'not-starting-character' | 'no-starting-company' | 'tapped-site-only' | 'untapped-site-required' | 'allow-store-eot' | 'tap-site-on-play' | 'tap-character-on-play' | 'tap-bearer-on-play' | 'healing-affects-all' | 'no-direct-influence' | 'no-attack' | 'no-attack-site-keyed' | 'playable-at-tapped-site' | 'no-auto-untap' | 'reduce-attacks-to-one' | 'combat-defender-prowess-from-mind' | 'can-use-palantir' | 'buddy-play' | 'block-company-joins' | 'no-allies-in-company' | 'bearer-cannot-untap-until-stored' | 'grants-followers' | 'hazard-agent-only' | 'no-tap-on-play' | 'influences-factions' | 'bearer-cannot-use-items' | 'bearer-cannot-move' | 'agent-may-move-to-haven' | 'remove-from-game' | 'rescues-prisoners' | 'no-transfer' | 'no-store' | 'bearer-never-untaps' | 'playable-any-time' | 'discard-after-bearer-corruption-check';
 
 /**
  * Declares a closed play-flag keyword on a card. See {@link PlayFlag}
@@ -7230,6 +7288,17 @@ export interface CancelAttackEffect extends EffectBase {
    * Birds in Five Firtrees (dm-129).
    */
   readonly alsoCancelLaterAttackRequireNonUnique?: true;
+  /**
+   * When true, the cancellation removes **all** attacks of the creature at
+   * once rather than a single attack of a multi-attack creature (e.g. the two
+   * attacks of Slayer or the three of Assassin) — and the deferred
+   * {@link alsoCancelLaterAttack} grant, when present, likewise cancels every
+   * attack of the later creature. Used by Fifteen Birds in Five Firtrees
+   * (dm-129): "All attacks of the creature are cancelled and all attacks of
+   * the next non-unique hazard creature the company faces this turn are also
+   * canceled."
+   */
+  readonly cancelsAllAttacksOfCreature?: true;
   /**
    * When true, cancelling this attack additionally installs a turn-scoped
    * `tap-on-strike-assignment` constraint on the defending company: "An
@@ -11428,6 +11497,51 @@ export interface TapTakeItemEffect extends EffectBase {
 }
 
 /**
+ * One mode of a {@link SiteCreatureKeyingGrantEffect}.
+ */
+export interface SiteCreatureKeyingGrantOption {
+  /** Stable identifier carried on the play action as `optionId`. */
+  readonly id: string;
+  /** Race of the hazard creature the mode lets the hazard player key to the site. */
+  readonly race: Race;
+  /**
+   * When set, only the hazard creature with this exact name is enabled
+   * (e.g. "Daelomin"); otherwise any creature of {@link race} is.
+   */
+  readonly creatureName?: string;
+  /**
+   * Play cost of the mode. `hazard-creature-playable-at-site`: the hazard
+   * player must discard from hand a hazard creature that is itself playable
+   * at the company's site (one of its active `keyedTo` entries names the
+   * site's type, the site's name, or the site's region via
+   * `siteInRegionNames`). The chosen card rides on the action as
+   * `costDiscardInstanceId`.
+   */
+  readonly discardCost?: 'hazard-creature-playable-at-site';
+}
+
+/**
+ * A hazard short-event played on a company's site that lets **one** hazard
+ * creature be played this turn keyed to that site, regardless of its normal
+ * keying. The hazard player picks one of the `options` at play time
+ * (`optionId` on the `play-hazard` action); the reducer then installs a
+ * turn-scoped `creature-keying-bypass` constraint bound to the resource
+ * player and the site's definition, so it serves any of that player's
+ * companies at the site this turn and is consumed by the first matching
+ * creature played through it.
+ *
+ * Used by Frenzy of Madness (td-26): "If you discard (from your hand) a hazard
+ * creature playable at the site, one Dragon hazard creature may be played
+ * this turn keyed to the site. Alternatively, Daelomin may be played at the
+ * site this turn (without discarding a creature)."
+ */
+export interface SiteCreatureKeyingGrantEffect extends EffectBase {
+  readonly type: 'site-creature-keying-grant';
+  /** Mutually-exclusive modes; exactly one is chosen when the card is played. */
+  readonly options: readonly SiteCreatureKeyingGrantOption[];
+}
+
+/**
  * Discriminated union of all card effect types.
  * The `type` field serves as the discriminant for type narrowing.
  */
@@ -11543,6 +11657,7 @@ export type CardEffect =
   | DeckRestrictionEffect
   | PlayConditionEffect
   | CreatureRaceChoiceEffect
+  | SiteCreatureKeyingGrantEffect
   | OnGuardRevealEffect
   | FetchToDeckEffect
   | AgentRevealSiteOverrideEffect
@@ -11654,6 +11769,7 @@ export type CardEffect =
   | RingCachePlaySourceEffect
   | GrantSkillEffect
   | OverrideSkillsEffect
+  | PathlessMovementEffect
   | ItemSlotModifierEffect
   | CompanyOvertEffect
   | AssignStrikeWhenTappedEffect
@@ -13645,6 +13761,34 @@ export interface OverrideSkillsEffect extends EffectBase {
   readonly type: 'override-skills';
   /** The bearer's complete skill set while this card is on them. */
   readonly skills: readonly string[];
+}
+
+/**
+ * Lets the bearer's company make a **pathless** region movement while the
+ * bearer travels alone: the move ignores the region card maximum, has no
+ * site path, and is considered to pass through no regions.
+ *
+ * Only applies while the bearer is the sole character in their company and
+ * every ally in the company is named in {@link exceptAllies}. The company
+ * may then plan movement to any surface site (not an Under-deeps site, which
+ * still needs Under-deeps movement). At the reveal-new-site step it is offered
+ * a Region `declare-path` with an empty `regionPath`, so the movement/hazard
+ * phase gets an empty `resolvedSitePath` / `resolvedSitePathNames`. Only
+ * site-keyed hazards can then be played on it. Ordinary region paths are
+ * still offered too ("may move").
+ *
+ * Resolved by `companyHasPathlessMovement` (`reducer-utils.ts`). Carried by
+ * the card itself or by a card attached to the bearer.
+ *
+ * Used by Winged Change-master (wh-116): "If no other characters or allies
+ * (except his Black Bird) are in his company: Radagast may move to a new site
+ * with no region card maximum, he has no site path, and he is considered to
+ * move through no regions."
+ */
+export interface PathlessMovementEffect extends EffectBase {
+  readonly type: 'pathless-movement';
+  /** Names of allies whose presence does not break the bearer's solitude. */
+  readonly exceptAllies?: readonly string[];
 }
 
 /**

@@ -171,6 +171,14 @@ export interface OpponentInfluenceAttempt {
    */
   readonly autoSuccess?: boolean;
   /**
+   * Old Road (tw-294): the attempt was made remotely from the influencer's
+   * Haven — "if the attempt is successful tap the character's site". Set by
+   * `handleOpponentInfluenceAttempt` for a `viaEvent` attempt and honoured by
+   * `resolveOpponentInfluenceDefend` (an ordinary opponent-influence attempt
+   * taps only the influencing character, never the site).
+   */
+  readonly tapInfluencerSiteOnSuccess?: boolean;
+  /**
    * The card instance revealed from hand for a comparison value of 0.
    * Null if no card was revealed.
    */
@@ -2335,6 +2343,19 @@ export interface ActiveConstraint {
         readonly race: Race;
         /** How many more creature plays this constraint permits. */
         readonly remainingPlays: number;
+        /**
+         * Frenzy of Madness (td-26) "Daelomin may be played at the site":
+         * when set, only the hazard creature with this exact name is
+         * enabled, not every creature of {@link race}.
+         */
+        readonly creatureName?: string;
+        /**
+         * Frenzy of Madness (td-26) "keyed to the site": when set, the
+         * constraint (then targeted at a `player`) serves any of that
+         * player's companies whose effective site (destination when moving,
+         * else current) is this site definition, instead of one company.
+         */
+        readonly siteDefinitionId?: CardDefinitionId;
       }
     | {
         /**
@@ -3336,6 +3357,14 @@ export interface ActiveConstraint {
          * (dm-129).
          */
         readonly requireNonUniqueCreature?: boolean;
+        /**
+         * When true, using the free cancel cancels **every** remaining attack
+         * of the creature (e.g. both of Slayer's attacks) instead of a single
+         * attack of a multi-attack creature. Used by Fifteen Birds in Five
+         * Firtrees (dm-129): "all attacks of the next non-unique hazard
+         * creature the company faces this turn are also canceled."
+         */
+        readonly cancelAllAttacks?: boolean;
       }
     | {
         /**

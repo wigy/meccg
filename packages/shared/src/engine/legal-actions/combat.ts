@@ -13,7 +13,7 @@
  */
 
 import type { GameState, PlayerId, EvaluatedAction, CombatState, CardInstanceId, CardDefinitionId, RollTerm } from '../../index.js';
-import type { CancelAttackEffect, FlatteryCancelAttackEffect, RiddlingAttemptEffect, ModifyAttackEffect, OnEventEffect, PlayTargetEffect, CompanyCombatBoostEffect, CombatTapCompanyBoostEffect, ForceOpponentDiscardEffect, TargetCharacterStatModifierEffect } from '../../types/effects.js';
+import type { CancelAttackEffect, FlatteryCancelAttackEffect, RiddlingAttemptEffect, ModifyAttackEffect, OnEventEffect, PlayTargetEffect, CompanyCombatBoostEffect, CombatTapCompanyBoostEffect, ForceOpponentDiscardEffect, TargetCharacterStatModifierEffect, PlayOptionEffect } from '../../types/effects.js';
 import type { AllyInPlay, Company } from '../../types/state-cards.js';
 import type { PlayerState } from '../../types/state-player.js';
 import { matchesCondition } from '../../effects/condition-matcher.js';
@@ -32,6 +32,7 @@ import { heroResourceShortEventActions } from './long-event.js';
 import { buildPlayOptionContext, getPlayTargetEffect, grantedActionActivations, playerStateGateMet } from './organization.js';
 import { attackSourceCreatureInstanceId, isHazardCreatureOrEventDef, findCharacterCompany, playerById, getCardEffects, getOnEventEffects, companyById, defById, defNamesOf, itemKeywordsOf, isCovertCompany, findDuplicationLimitEffect, findPlayConditionEffect, inPlayNamesForPlayerDeep, isCardNameInPlayForPlayer, isCardNameInPlayOrCharacters, isCombatReactiveShortEvent, untappedAltPermanentEvents, countCopiesInPlay, companyShadowMagicUsers, resolveCreatureBodyForCheck, findCardEffect, hasCardEffect, characterHasRequiredRace, unpairedResourcePairingCards, copiesOnCharacter } from '../reducer-utils.js';
 import { holdableAttackCreatureInstanceId } from '../held-creature.js';
+import { attackManifestationIds } from '../manifestations.js';
 import { countConstraintsFromDefinition, constraintsOnCompany, multiStrikeAllowance } from '../pending.js';
 import { Phase } from '../../types/state-phases.js';
 import { hazardLimitStatus } from '../hazard-limit.js';
@@ -5133,28 +5134,31 @@ function combatHazardPermanentPlays(
       const targetDef = defById(state, targetChar.definitionId);
       if (!targetDef || !isCharacterCard(targetDef)) continue;
 
+      const possessionNames = defNamesOf(state, targetChar.items);
+      const itemKeywords = itemKeywordsOf(state, targetChar.items);
+      // Include `attack` in context so filters like `{ "attack.race": "Spider" }` and
+      // `{ "attack.prowess": { "$gte": 12 } }` (Wound of Long Burden, dm-102) work.
+      // Also evaluated against each `play-option`'s `when` below.
+      const ctx = {
+        target: {
+          race: targetDef.race,
+          skills: targetDef.skills,
+          name: targetDef.name,
+          mind: targetDef.mind,
+          possessions: possessionNames,
+          itemKeywords,
+        },
+        attack: {
+          race: combat.creatureRace ?? null,
+          prowess: combat.strikeProwess,
+          // Foes Shall Fall (dm-59): "facing a strike from a ... hazard
+          // creature attack" whose creature card can be placed with it.
+          holdableCreature: holdableAttackCreatureInstanceId(combat) !== null,
+          // Passion of Wrath (td-53): "an attack by a manifestation of Smaug".
+          manifestationOf: attackManifestationIds(state, combat),
+        },
+      };
       if (playTarget && playTarget.target === 'character' && playTarget.filter) {
-        const possessionNames = defNamesOf(state, targetChar.items);
-        const itemKeywords = itemKeywordsOf(state, targetChar.items);
-        // Include `attack` in context so filters like `{ "attack.race": "Spider" }` and
-        // `{ "attack.prowess": { "$gte": 12 } }` (Wound of Long Burden, dm-102) work.
-        const ctx = {
-          target: {
-            race: targetDef.race,
-            skills: targetDef.skills,
-            name: targetDef.name,
-            mind: targetDef.mind,
-            possessions: possessionNames,
-            itemKeywords,
-          },
-          attack: {
-            race: combat.creatureRace ?? null,
-            prowess: combat.strikeProwess,
-            // Foes Shall Fall (dm-59): "facing a strike from a ... hazard
-            // creature attack" whose creature card can be placed with it.
-            holdableCreature: holdableAttackCreatureInstanceId(combat) !== null,
-          },
-        };
         if (!matchesCondition(playTarget.filter, ctx)) {
           logDetail(`Combat play-hazard "${def.name}" filter excludes ${targetDef.name}`);
           continue;
@@ -5199,6 +5203,31 @@ function combatHazardPermanentPlays(
           logDetail(`Combat play-hazard "${def.name}" already active on company ${companyId as string} (${copiesOnCompany}/${companyDupLimit.max})`);
           continue;
         }
+      }
+
+      // Mutually-exclusive `play-option` modes (Passion of Wrath td-53: the
+      // Dragon-attack +2/-1 mode, or the Smaug-manifestation +4/-2 mode):
+      // one action per option whose `when` holds, carrying `optionId`.
+      const playOptions = getCardEffects(def).filter(
+        (e): e is PlayOptionEffect => e.type === 'play-option',
+      );
+      if (playOptions.length > 0) {
+        for (const opt of playOptions) {
+          if (opt.when && !matchesCondition(opt.when, ctx)) {
+            logDetail(`Combat play-hazard "${def.name}" option "${opt.id}" condition not met for ${targetDef.name}`);
+            continue;
+          }
+          logDetail(`Combat play-hazard "${def.name}" option "${opt.id}" playable on ${targetDef.name}`);
+          results.push(viableAction({
+            type: 'play-hazard',
+            player: playerId,
+            cardInstanceId: handCard.instanceId,
+            targetCompanyId: companyId,
+            targetCharacterId: targetCharId,
+            optionId: opt.id,
+          }));
+        }
+        continue;
       }
 
       logDetail(`Combat play-hazard "${def.name}" playable on ${targetDef.name}`);

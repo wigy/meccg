@@ -52,7 +52,7 @@ import { resolveTapCombatBoostAction, tapCombatBoostChoices } from './combat-tap
 import { assignStrikeChoices } from './combat-assign-strike-choices.js';
 import { strikeResultDisplay, strikeArrowStyle } from './strike-result-display.js';
 import type { CardInstanceId, CardDefinitionId } from '@meccg/shared';
-import { createCardImage, createCardImageFromDefId, inPlayCardDefs, storedCardDefs, findIsolatingEventName } from './render-utils.js';
+import { createCardImage, createCardImageFromDefId, inPlayCardDefs, storedCardDefs, itemAttachedEventDefs, findIsolatingEventName } from './render-utils.js';
 import { showTooltipMenu, type TooltipMenuItem } from './tooltip-menu.js';
 import { cancelAttackSlot, cvccAttackerSlot, cvccDefenderSlot } from './render-selection-state.js';
 import { setAllCompaniesOverride, rerender } from './company-view-state.js';
@@ -135,7 +135,7 @@ export function renderCombatView(
       for (const item of char.items) {
         const def = cardPool[item.definitionId as string];
         if (def && isItemCard(def)) {
-          const cp = effectiveItemCorruptionPoints(def, inPlayDefs, player.alignment, bearerRace, storedDefs);
+          const cp = effectiveItemCorruptionPoints(def, inPlayDefs, player.alignment, bearerRace, storedDefs, itemAttachedEventDefs(view, cardPool, item.instanceId));
           if (cp > 0) cachedItemCp.set(item.instanceId as string, cp);
         }
       }

@@ -64,6 +64,8 @@ export interface Effect {
   readonly target?: string;
   readonly modifier?: number;
   readonly select?: string;
+  readonly toOwner?: string;
+  readonly corruptionCheck?: { readonly modifier?: number };
 }
 
 /** A DSL filter, as far as this module reads one. */
@@ -522,6 +524,15 @@ export function gainOf(
   // worth two draws — including the ones that discard our *own* Reaching
   // Shadow, which the AI then played in movement/hazard windows where the
   // human passed (mvv75dqs-d3mo1z seq 533, 78 such windows in one game).
+  //
+  // A card moved to the *opponent's* hand is not recovered — it is given
+  // back. Wizard Uncloaked (td-169) returns the hazard permanent-events on
+  // the Wizard's company to the opponent's hand, and read as a recovery it was
+  // worth a draw even with nothing attached, so the modular AI played it alone
+  // on a clean Saruman for nothing but the corruption check it forces
+  // (my0cqvxj-7jcfmb seq 181, where the double 1 eliminated him).
+  const returned = effects.find(e => e.type === 'move' && e.toOwner === 'opponent');
+  if (returned) return reliefFromReturn(returned, context, action);
   const recovery = namedDiscardTarget(action) === undefined
     ? effects.find(e => e.type === 'move' && (e.to === 'hand' || e.to === 'deck'))
     : undefined;
@@ -781,6 +792,43 @@ function reliefFromOwnCorruption(
   };
 }
 
+/**
+ * What returning the hazards on our target company to the opponent's hand is
+ * worth: Wizard Uncloaked (td-169), `move from: attached-to-target-company,
+ * toOwner: opponent`.
+ *
+ * With nothing matching on the company the play resolves for nothing, and that
+ * is a fact — the forced corruption check is then the whole of what it does,
+ * charged by {@link forcedCheckCost}. With something there, each returned
+ * card is credited the corruption relief `reliefFromOwnCorruption` reads for
+ * discarding it; a card whose relief cannot be read leaves the whole play
+ * declined, since what it was doing is the part this cannot price.
+ */
+function reliefFromReturn(
+  returned: Effect,
+  context: ModuleContext,
+  action: GameAction,
+): { tsd: number; reason: string } | null {
+  if (returned.from !== 'attached-to-target-company') return null;
+  const targetId = namedCharacter(action);
+  const company = targetId ? context.view.self.companies.find(c => c.characters.includes(targetId)) : undefined;
+  if (!company) return null;
+  const hazards = company.characters.flatMap(id => context.view.self.characters[id]?.hazards ?? [])
+    .filter(h => couldMatch(returned.filter, context.cardPool[h.definitionId]));
+  if (hazards.length === 0) {
+    return { tsd: 0, reason: 'there is nothing on that company it could return' };
+  }
+  let tsd = 0;
+  const reasons: string[] = [];
+  for (const hazard of hazards) {
+    const relief = reliefFromOwnCorruption(context, hazard.instanceId, hazard.definitionId as string);
+    if (!relief) return null;
+    tsd += relief.tsd;
+    reasons.push(relief.reason);
+  }
+  return { tsd, reason: reasons.join('; ') };
+}
+
 /** Whether anything the card declares will change the game when it resolves. */
 export function declaresAnEffect(effects: readonly Effect[]): boolean {
   return flatten(effects).some(effect => !DECLARATION_ONLY.has(effect.type ?? ''));
@@ -883,13 +931,21 @@ function forcedCheckCost(
   context: ModuleContext,
   action: GameAction,
 ): { tsd: number; reason: string } | null {
-  const checks = effects.filter(e => e.type === 'on-event' && e.event === 'self-enters-play'
-    && e.apply?.type === 'enqueue-corruption-check' && e.apply.target === undefined && e.when === undefined);
-  if (checks.length === 0) return null;
+  const modifiers = [
+    ...effects.filter(e => e.type === 'on-event' && e.event === 'self-enters-play'
+      && e.apply?.type === 'enqueue-corruption-check' && e.apply.target === undefined && e.when === undefined)
+      .map(e => e.apply?.modifier ?? 0),
+    // A `move` that makes its target roll as it resolves (Wizard Uncloaked:
+    // "Wizard makes a corruption check modified by -2") — the engine enqueues
+    // it on the target whether or not anything moved.
+    ...effects.filter(e => e.type === 'move' && e.corruptionCheck !== undefined)
+      .map(e => e.corruptionCheck?.modifier ?? 0),
+  ];
+  if (modifiers.length === 0) return null;
   const characterId = (action as unknown as { targetCharacterId?: CardInstanceId }).targetCharacterId;
   if (!characterId) return null;
   const value = computeCharacterValue(context.view, context.cardPool, context.standing, context.tunables);
-  const prices = checks.map(e => value.checkRisk(characterId, e.apply?.modifier ?? 0));
+  const prices = modifiers.map(modifier => value.checkRisk(characterId, modifier));
   return {
     tsd: prices.reduce((sum, p) => sum + p.tsd, 0),
     reason: prices.map(p => p.reason).join('; '),

@@ -6,6 +6,7 @@
  * sub-states further constrain available actions.
  */
 
+import { creatureKeyingBypassApplies, isCreaturePlayableAtSite } from '../creature-keying-bypass.js';
 import type { GameState, PlayerId, PlayerState, GameAction, EvaluatedAction, MovementHazardPhaseState, SiteCard, CardDefinition, CardDefinitionId, CardInstanceId, CompanyId, Company, CharacterCard, AgentInPlay, CreatureCard, CreatureKeyingMatch, PlayHazardAction, PlaceOnGuardAction, PlayConditionEffect, PlayAgentHazardAction, RevealAgentAction, AgentMoveAction, AgentMoveBackAction, AgentReturnHomeAction, AgentHealAction, AgentUntapAction, AgentTurnFaceDownAction, AgentKeyCreaturesAction, AgentInfluenceAttemptAction, AgentTapAttackAction, AgentTapGrantCreatureKeyingAction, AgentDiscardReturnToOriginAction } from '../../index.js';
 import type { TapAgentEffect, TapSelfExtraMHPhaseSource, AgentTapAttackEffect, AgentDiscardReturnToOriginEffect, ForceDiscardTargetItemEffect, TargetCharacterStatModifierEffect, GrantCreatureKeyingEffect, Condition, DiscardAgentAtSiteEffect } from '../../types/effects.js';
 import { GENERAL_INFLUENCE } from '../../constants.js';
@@ -30,7 +31,7 @@ import { getActiveAutoAttacks, manifestationOfEntityInPlay } from '../manifestat
 import { isAtHomeDef } from '../legendary-hoard.js';
 import { normalizeCreatureRace } from '../effects/resolver.js';
 import { resolveHandSize, isWardedAgainst, resolveDef } from '../effects/index.js';
-import { activeCompany, activeCompanyAt, cardName, matchesDefinition, playerById, isNazgulPermanentEvent, untappedAltPermanentEvents, getCardEffects, defById, countCopiesInPlay, countCompanyBoundCopies, countCompanyBoundCopiesDeclaredInChain, countPermanentEventCopiesAtSite, defNamesOf, itemKeywordsOf, itemSubtypesOf, isCardNameInPlayOrCharacters, findDuplicationLimitEffect, findPlayConditionEffect, permanentEventSiteResourceSubtypes, activePlayerDeckSize, cardPlayerDeckSize, selectCompanyActions, parseHomesiteNames, filterSideboardByDef, buildTargetCompanyConditionContext, agentHomeSiteMatchesTypes, isAgentCharacter, siteRuleAllowsCreatureByRace, countSpawnCardsInPlay, stageCardsHeld, agentCurrentSiteName, agentMatchesFilter, regionTypeCounts, satisfiedRegionTypes, deriveFacedRaces, matchesFollowsAttackKeyedTo, raceForCardTextFilter, wouldViolateRingwraithComposition, countUnresolvedChainHazards, mostRecentUnresolvedHazardTargetsCompany, hazardPlayer, countFactionAttachedCopies, factionPlayableSiteTypes, isDarkhavenSiteDef, siteRegionTypeOf, findCardEffect, hasCardEffect, copiesOnCharacter, copiesInCompany } from '../reducer-utils.js';
+import { activeCompany, activeCompanyAt, cardName, matchesDefinition, playerById, isNazgulPermanentEvent, untappedAltPermanentEvents, getCardEffects, defById, countCopiesInPlay, countCompanyBoundCopies, countCompanyBoundCopiesDeclaredInChain, countPermanentEventCopiesAtSite, defNamesOf, itemKeywordsOf, itemSubtypesOf, isCardNameInPlayOrCharacters, findDuplicationLimitEffect, findPlayConditionEffect, permanentEventSiteResourceSubtypes, activePlayerDeckSize, cardPlayerDeckSize, selectCompanyActions, parseHomesiteNames, filterSideboardByDef, buildTargetCompanyConditionContext, agentHomeSiteMatchesTypes, isAgentCharacter, siteRuleAllowsCreatureByRace, countSpawnCardsInPlay, stageCardsHeld, agentCurrentSiteName, agentMatchesFilter, regionTypeCounts, satisfiedRegionTypes, deriveFacedRaces, matchesFollowsAttackKeyedTo, raceForCardTextFilter, wouldViolateRingwraithComposition, countUnresolvedChainHazards, mostRecentUnresolvedHazardTargetsCompany, hazardPlayer, countFactionAttachedCopies, factionPlayableSiteTypes, isDarkhavenSiteDef, siteRegionTypeOf, findCardEffect, hasCardEffect, companyHasPathlessMovement, copiesOnCharacter, copiesInCompany } from '../reducer-utils.js';
 import { isCardPlayProhibited } from '../card-play-prohibition.js';
 import { constraintFromCard, countConstraintsFromDefinition, hasCancelReturnAndSiteTap, hasNazgulBoostBeenUsed } from '../pending.js';
 import { buildInPlayNames, sitePlayTargetContext } from '../recompute-derived.js';
@@ -673,6 +674,15 @@ function revealNewSiteActions(
   const noUnderDeepsRestriction = moveRestriction?.noUnderDeepsMovement === true;
   if (noUnderDeepsRestriction) {
     logDetail(`Company ${company.id as string}: a movement-restriction card forbids Under-deeps movement`);
+  }
+
+  // --- Pathless region movement (Winged Change-master wh-116) ---
+  // No region card maximum, no site path, no regions moved through: a Region
+  // declare-path with an empty region path.
+  if (!isUnderDeepsMovement && !balrogMovementLocked && !ringwraithRegionLocked
+    && companyHasPathlessMovement(state, player, company)) {
+    logDetail(`Pathless region movement available: ${originDef.name} → ${destDef.name} (no site path)`);
+    actions.push({ type: 'declare-path', player: playerId, movementType: MovementType.Region, regionPath: [] });
   }
 
   // --- Starter movement ---
@@ -3150,6 +3160,48 @@ function playHazardsActionsForCompany(
               actions.push({ action, viable: false, reason: `${def.name}: company's site does not satisfy play condition` });
               continue;
             }
+          }
+
+          // site-creature-keying-grant (Frenzy of Madness td-26): one action
+          // per mode. A mode with a `hazard-creature-playable-at-site`
+          // discard cost is cross-multiplied by every hazard creature in
+          // hand (other than this card) playable at the company's site.
+          const siteKeyingGrant = findCardEffect(def, 'site-creature-keying-grant');
+          if (siteKeyingGrant) {
+            const grantSiteInst = targetCompany.destinationSite ?? targetCompany.currentSite;
+            const grantSiteDef = grantSiteInst ? defById(state, grantSiteInst.definitionId) : undefined;
+            if (!grantSiteDef || !isSiteCard(grantSiteDef)) {
+              logDetail(`Hazard short-event "${def.name}": company has no site to key creatures to`);
+              actions.push({ action, viable: false, reason: `${def.name}: company has no site` });
+              continue;
+            }
+            let offered = false;
+            for (const opt of siteKeyingGrant.options) {
+              if (opt.discardCost === 'hazard-creature-playable-at-site') {
+                const costCards = player.hand.filter(c => {
+                  if (c.instanceId === cardInstId) return false;
+                  const cDef = defById(state, c.definitionId);
+                  return !!cDef && cDef.cardType === 'hazard-creature' && isCreaturePlayableAtSite(state, cDef, grantSiteDef);
+                });
+                if (costCards.length === 0) {
+                  logDetail(`Hazard short-event "${def.name}": option "${opt.id}" needs a hazard creature playable at ${grantSiteDef.name} to discard — none in hand`);
+                  continue;
+                }
+                for (const costCard of costCards) {
+                  logDetail(`Hazard short-event "${def.name}": option "${opt.id}" at ${grantSiteDef.name} (discard "${defById(state, costCard.definitionId)?.name ?? costCard.definitionId}")`);
+                  actions.push(viableAction({ ...action, optionId: opt.id, costDiscardInstanceId: costCard.instanceId }));
+                  offered = true;
+                }
+              } else {
+                logDetail(`Hazard short-event "${def.name}": option "${opt.id}" at ${grantSiteDef.name} (no cost)`);
+                actions.push(viableAction({ ...action, optionId: opt.id }));
+                offered = true;
+              }
+            }
+            if (!offered) {
+              actions.push({ action, viable: false, reason: `${def.name}: no mode is payable` });
+            }
+            continue;
           }
 
           // Creature-race-choice: generate one action per eligible race.
@@ -5843,7 +5895,7 @@ function resolveCreatureKeyings(
 ): readonly CreatureKeyingMatch[] {
   const matches = findCreatureKeyingMatches(creatureDef, mhState, state, targetCompany);
   if (matches.length > 0) return matches;
-  const bypassed = hasCreatureKeyingBypass(state, targetCompany.id, creatureDef.race)
+  const bypassed = hasCreatureKeyingBypass(state, targetCompany.id, creatureDef)
     || siteAllowsCreatureByRace(state, targetCompany, creatureDef)
     || siteAllowsCreatureByKeying(state, targetCompany, creatureDef)
     || keyingGrant.granted;
@@ -5853,24 +5905,19 @@ function resolveCreatureKeyings(
 }
 
 /**
- * Check whether a creature's race is whitelisted by an active
- * `creature-keying-bypass` constraint on the target company with at
- * least one remaining use. Used by Dragon's Desolation Mode B to allow
- * a Dragon creature that would otherwise fail its path-keying check.
+ * Check whether an active `creature-keying-bypass` constraint with at least
+ * one remaining use authorizes `creatureDef` against the target company —
+ * company-bound (Dragon's Desolation Mode B) or bound to the company's site
+ * (Frenzy of Madness td-26). Matching is shared with the reducer's consumer
+ * via {@link creatureKeyingBypassApplies}.
  */
 function hasCreatureKeyingBypass(
   state: GameState,
   companyId: CompanyId,
-  race: Race,
+  creatureDef: CreatureCard,
 ): boolean {
   if (!state.activeConstraints) return false;
-  return state.activeConstraints.some(
-    c => c.target.kind === 'company'
-      && c.target.companyId === companyId
-      && c.kind.type === 'creature-keying-bypass'
-      && c.kind.race === race
-      && c.kind.remainingPlays > 0,
-  );
+  return state.activeConstraints.some(c => creatureKeyingBypassApplies(state, c, companyId, creatureDef));
 }
 
 /**
