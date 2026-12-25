@@ -3154,6 +3154,13 @@ export interface ActiveConstraint {
          * non-Shadow-hold, non-Dark-hold site in a Wilderness".
          */
         readonly siteCondition?: Condition;
+        /**
+         * A single bound site — Forgotten Scrolls (dm-169): "make
+         * information playable at the site until the end of the turn".
+         * Set from the bearer's current site by an `atBearerSite`
+         * add-constraint; takes precedence over the other selectors.
+         */
+        readonly siteDefinitionId?: CardDefinitionId;
         /** Resource category unlocked (e.g. `"information"`). */
         readonly subtype: string;
       }
