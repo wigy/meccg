@@ -11692,6 +11692,7 @@ export type CardEffect =
   | RingCachePlaySourceEffect
   | GrantSkillEffect
   | OverrideSkillsEffect
+  | PathlessMovementEffect
   | ItemSlotModifierEffect
   | CompanyOvertEffect
   | AssignStrikeWhenTappedEffect
@@ -13683,6 +13684,34 @@ export interface OverrideSkillsEffect extends EffectBase {
   readonly type: 'override-skills';
   /** The bearer's complete skill set while this card is on them. */
   readonly skills: readonly string[];
+}
+
+/**
+ * Lets the bearer's company make a **pathless** region movement while the
+ * bearer travels alone: the move ignores the region card maximum, has no
+ * site path, and is considered to pass through no regions.
+ *
+ * Only applies while the bearer is the sole character in their company and
+ * every ally in the company is named in {@link exceptAllies}. The company
+ * may then plan movement to any surface site (not an Under-deeps site, which
+ * still needs Under-deeps movement). At the reveal-new-site step it is offered
+ * a Region `declare-path` with an empty `regionPath`, so the movement/hazard
+ * phase gets an empty `resolvedSitePath` / `resolvedSitePathNames`. Only
+ * site-keyed hazards can then be played on it. Ordinary region paths are
+ * still offered too ("may move").
+ *
+ * Resolved by `companyHasPathlessMovement` (`reducer-utils.ts`). Carried by
+ * the card itself or by a card attached to the bearer.
+ *
+ * Used by Winged Change-master (wh-116): "If no other characters or allies
+ * (except his Black Bird) are in his company: Radagast may move to a new site
+ * with no region card maximum, he has no site path, and he is considered to
+ * move through no regions."
+ */
+export interface PathlessMovementEffect extends EffectBase {
+  readonly type: 'pathless-movement';
+  /** Names of allies whose presence does not break the bearer's solitude. */
+  readonly exceptAllies?: readonly string[];
 }
 
 /**

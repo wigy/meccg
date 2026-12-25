@@ -8160,6 +8160,41 @@ export function companyHasImmobileCharacter(
 }
 
 /**
+ * True when `company` may make a pathless region movement (no region card
+ * maximum, no site path, no regions moved through) through a
+ * `pathless-movement` effect on its sole character or on a card attached to
+ * them. That character must be the only one in the company, and every ally
+ * there must be named in the effect's `exceptAllies` (Winged Change-master
+ * wh-116: "If no other characters or allies (except his Black Bird) are in
+ * his company").
+ */
+export function companyHasPathlessMovement(
+  state: GameState,
+  player: PlayerState,
+  company: Company,
+): boolean {
+  if (company.characters.length !== 1) return false;
+  const char = player.characters[company.characters[0]];
+  if (!char) return false;
+  const sources = [char.definitionId, ...char.items.map(i => i.definitionId)];
+  for (const defId of sources) {
+    const def = defById(state, defId);
+    if (!def || !('effects' in def) || !def.effects) continue;
+    for (const eff of def.effects) {
+      if (eff.type !== 'pathless-movement') continue;
+      const except = eff.exceptAllies ?? [];
+      const strayAlly = char.allies.find(a => !except.includes(defById(state, a.definitionId)?.name ?? ''));
+      if (strayAlly) {
+        logDetail(`Company ${company.id as string}: pathless movement unavailable — ally ${defById(state, strayAlly.definitionId)?.name ?? '?'} is in the company`);
+        continue;
+      }
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
  * True when a play-option would add a constraint scoped to the target
  * character's company's own movement/hazard phase (`scope: "company-mh-phase"`,
  * e.g. the hazard-limit decrease of Many Turns and Doublings td-132 / Deeper
