@@ -6,7 +6,7 @@
 
 | Total Cards | Certified | Remaining | Progress |
 |:-----------:|:---------:|:---------:|:--------:|
-| 1466 | 1466 | 0 | 100.0% |
+| 1475 | 1475 | 0 | 100.0% |
 
 ## Category Breakdown
 
@@ -14,11 +14,11 @@
 |:---------|:-----:|:----:|:-:|
 | AS | 138 | 138 | 100.0% |
 | BA | 101 | 101 | 100.0% |
-| DM | 165 | 165 | 100.0% |
+| DM | 167 | 167 | 100.0% |
 | LE | 357 | 357 | 100.0% |
-| TD | 161 | 161 | 100.0% |
-| TW | 439 | 439 | 100.0% |
-| WH | 105 | 105 | 100.0% |
+| TD | 163 | 163 | 100.0% |
+| TW | 442 | 442 | 100.0% |
+| WH | 107 | 107 | 100.0% |
 
 ## Detailed Test Matrix
 
@@ -171,7 +171,7 @@
 | ba-7 | Hill-troll | — | 3 | ☑ |
 | ba-8 | Mountain-maggot | — | 3 | ☑ |
 | ba-9 | Umagaur | — | 8 | ☑ |
-| ba-10 | Beorning Skin-changers | — | 9 | ☑ |
+| ba-10 | Beorning Skin-changers | — | 11 | ☑ |
 | ba-11 | Carrion Feeders | — | 9 | ☑ |
 | ba-12 | Olog Warlords | — | 5 | ☑ |
 | ba-13 | Shelob’s Brood | — | 7 | ☑ |
@@ -186,7 +186,7 @@
 | ba-23 | The Reek | — | 8 | ☑ |
 | ba-24 | Spawn of Ungoliant | — | 10 | ☑ |
 | ba-25 | The Sun Shone Fiercely | — | 8 | ☑ |
-| ba-26 | Unabated in Malice | — | 19 | ☑ |
+| ba-26 | Unabated in Malice | — | 20 | ☑ |
 | ba-27 | Ungoliant's Progeny | — | 11 | ☑ |
 | ba-28 | Ungoliant's Foul Issue | — | 9 | ☑ |
 | ba-29 | Crept Along Carefully | — | 18 | ☑ |
@@ -280,6 +280,7 @@
 | dm-15 | The Grimburgoth | — | 7 | ☑ |
 | dm-16 | Herion | — | 4 | ☑ |
 | dm-17 | Ivic | — | 4 | ☑ |
+| dm-18 | Jûoma | — | 4 | ☑ |
 | dm-19 | Leamon | — | 4 | ☑ |
 | dm-20 | Nimloth | — | 9 | ☑ |
 | dm-21 | Ôm-buri-Ôm | — | 3 | ☑ |
@@ -382,10 +383,11 @@
 | dm-124 | The Dwarves Are upon You! | — | 8 | ☑ |
 | dm-125 | Enduring Tales | — | 8 | ☑ |
 | dm-126 | Eyes of Mandos | — | 8 | ☑ |
-| dm-129 | Fifteen Birds in Five Firtrees | — | 17 | ☑ |
+| dm-129 | Fifteen Birds in Five Firtrees | — | 19 | ☑ |
 | dm-130 | Fireworks | — | 24 | ☑ |
 | dm-131 | First of the Order | — | 5 | ☑ |
 | dm-132 | Forewarned Is Forearmed | — | 18 | ☑ |
+| dm-133 | Free to Choose | — | 8 | ☑ |
 | dm-134 | Hall of Fire | — | 15 | ☑ |
 | dm-135 | Healing of Nimrodel | — | 10 | ☑ |
 | dm-136 | Herb-lore | — | 16 | ☑ |
@@ -804,6 +806,7 @@
 | td-21 | Eärcaraxë Ahunt | — | 11 | ☑ |
 | td-22 | Eärcaraxë at Home | — | 8 | ☑ |
 | td-25 | Foolish Words | — | 8 | ☑ |
+| td-26 | Frenzy of Madness | — | 9 | ☑ |
 | td-27 | From the Pits of Angband | — | 15 | ☑ |
 | td-28 | Gothmog | — | 8 | ☑ |
 | td-30 | Hobgoblins  | — | 4 | ☑ |
@@ -826,6 +829,7 @@
 | td-49 | Morgul-rats | — | 8 | ☑ |
 | td-51 | Noose of the Sea | — | 6 | ☑ |
 | td-52 | Parsimony of Seclusion | — | 11 | ☑ |
+| td-53 | Passion of Wrath | — | 12 | ☑ |
 | td-54 | Peril Returned | — | 5 | ☑ |
 | td-55 | Prowess of Age | — | 10 | ☑ |
 | td-57 | Rain-drake | — | 15 | ☑ |
@@ -899,7 +903,7 @@
 | td-131 | Many Foes He Fought | — | 11 | ☑ |
 | td-132 | Many Turns and Doublings | — | 13 | ☑ |
 | td-133 | Map to Mithril | — | 16 | ☑ |
-| td-134 | Marvels Told | — | 30 | ☑ |
+| td-134 | Marvels Told | — | 31 | ☑ |
 | td-135 | Master of Esgaroth | — | 11 | ☑ |
 | td-136 | Master of Wood, Water, or Hill | — | 16 | ☑ |
 | td-138 | Men of Dale | — | 3 | ☑ |
@@ -935,7 +939,7 @@
 | td-172 | Wormsbane | — | 9 | ☑ |
 | td-173 | Buhr Widu | — | 7 | ☑ |
 | td-174 | Dale | — | 6 | ☑ |
-| td-175 | Framsburg | — | 19 | ☑ |
+| td-175 | Framsburg | — | 20 | ☑ |
 | td-176 | Gold Hill | — | 10 | ☑ |
 | td-177 | Gondmaeglom | — | 8 | ☑ |
 | td-178 | Isle of the Ulond | — | 7 | ☑ |
@@ -1045,7 +1049,7 @@
 | tw-96 | The Nazgûl are Abroad | — | 17 | ☑ |
 | tw-97 | The Pale Sword | — | 18 | ☑ |
 | tw-98 | The Precious | — | 5 | ☑ |
-| tw-99 | The Ring’s Betrayal | — | 6 | ☑ |
+| tw-99 | The Ring’s Betrayal | — | 7 | ☑ |
 | tw-100 | The Will of Sauron | — | 14 | ☑ |
 | tw-101 | The Will of the Ring | — | 6 | ☑ |
 | tw-102 | Thief | — | 14 | ☑ |
@@ -1126,7 +1130,7 @@
 | tw-178 | Radagast | — | 7 | ☑ |
 | tw-179 | Robin Smallburrow | — | 4 | ☑ |
 | tw-180 | Sam Gamgee | — | 5 | ☑ |
-| tw-181 | Saruman | — | 9 | ☑ |
+| tw-181 | Saruman | — | 11 | ☑ |
 | tw-182 | Théoden | — | 3 | ☑ |
 | tw-183 | Thorin II | — | 8 | ☑ |
 | tw-184 | Thranduil | — | 2 | ☑ |
@@ -1135,7 +1139,7 @@
 | tw-187 | Wacho | — | 4 | ☑ |
 | tw-188 | A Chance Meeting | — | 19 | ☑ |
 | tw-189 | A Friend or Three | — | 13 | ☑ |
-| tw-190 | Align Palantír | — | 13 | ☑ |
+| tw-190 | Align Palantír | — | 16 | ☑ |
 | tw-191 | Anduin River | — | 14 | ☑ |
 | tw-192 | Andúril, the Flame of the West | — | 19 | ☑ |
 | tw-193 | Army of the Dead | — | 5 | ☑ |
@@ -1190,7 +1194,7 @@
 | tw-245 | Goldberry | — | 15 | ☑ |
 | tw-246 | Gollum | — | 17 | ☑ |
 | tw-247 | Gollum’s Fate | — | 4 | ☑ |
-| tw-248 | Great Ship | — | 12 | ☑ |
+| tw-248 | Great Ship | — | 14 | ☑ |
 | tw-249 | Great-road | — | 10 | ☑ |
 | tw-250 | Great-shield of Rohan | — | 13 | ☑ |
 | tw-251 | Gwaihir | — | 8 | ☑ |
@@ -1235,9 +1239,10 @@
 | tw-291 | Nenya | — | 10 | ☑ |
 | tw-292 | New Friendship | — | 13 | ☑ |
 | tw-293 | Old Friendship | — | 10 | ☑ |
+| tw-294 | Old Road | — | 5 | ☑ |
 | tw-295 | Orcrist | — | 5 | ☑ |
 | tw-296 | Palantír of Amon Sûl | — | 17 | ☑ |
-| tw-297 | Palantír of Annúminas | — | 6 | ☑ |
+| tw-297 | Palantír of Annúminas | — | 7 | ☑ |
 | tw-298 | Palantír of Elostirion | — | 12 | ☑ |
 | tw-299 | Palantír of Minas Tirith | — | 12 | ☑ |
 | tw-300 | Palantír of Orthanc | — | 10 | ☑ |
@@ -1270,6 +1275,7 @@
 | tw-328 | Skinbark | — | 5 | ☑ |
 | tw-329 | Southrons | — | 6 | ☑ |
 | tw-330 | Star-glass | — | 15 | ☑ |
+| tw-331 | Stars | — | 9 | ☑ |
 | tw-332 | Stealth | — | 16 | ☑ |
 | tw-333 | Sting | — | 3 | ☑ |
 | tw-334 | Stone of Erech | — | 8 | ☑ |
@@ -1297,6 +1303,7 @@
 | tw-356 | Vanishment | — | 5 | ☑ |
 | tw-357 | Variags of Khand | — | 5 | ☑ |
 | tw-358 | Vilya | — | 10 | ☑ |
+| tw-359 | White Mountains | — | 9 | ☑ |
 | tw-360 | Wizard’s Fire | — | 3 | ☑ |
 | tw-361 | Wizard’s Flame | — | 7 | ☑ |
 | tw-362 | Wizard’s Laughter | — | 5 | ☑ |
@@ -1416,6 +1423,7 @@
 | wh-31 | Whole Villages Roused | — | 17 | ☑ |
 | wh-33 | Noble Steed | — | 11 | ☑ |
 | wh-34 | Promptings of Wisdom | — | 9 | ☑ |
+| wh-35 | The White Council | — | 11 | ☑ |
 | wh-36 | The White Wizard | — | 8 | ☑ |
 | wh-37 | A Panoply of Wings | — | 11 | ☑ |
 | wh-38 | Beasts of the Wood | — | 16 | ☑ |
@@ -1485,6 +1493,7 @@
 | wh-113 | Pocketed Robes | — | 14 | ☑ |
 | wh-114 | Radagast’s Black Bird | — | 13 | ☑ |
 | wh-115 | Shifter of Hues | — | 24 | ☑ |
+| wh-116 | Winged Change-master | — | 20 | ☑ |
 | wh-117 | The Forge-master | — | 9 | ☑ |
 | wh-118 | Many-coloured Robes | — | 14 | ☑ |
 | wh-119 | Man of Skill | — | 9 | ☑ |

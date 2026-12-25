@@ -1,5 +1,44 @@
 # Changelog
 
+## 0.295.0 — 2026-12-25
+
+Palantíri Realigned, Old Road Opens
+
+### Game Engine
+
+- Implement Old Road (tw-294): remote faction influence from a Haven, and document the `remote-faction-influence` DSL effect
+- The White Council now scores 1 miscellaneous marshalling point; play-into-MP-pile is gated on an explicit `playInPile` flag (fixes a tw-190 regression)
+- Align Palantír is bound to a specific Palantír instead of its bearer, and is now playable during the site phase
+- Saruman and Calendal must tap to use a Palantír they bear
+- Sage-requiring resources are tagged sage-only so Palantír of Annúminas can fetch them
+- Fifteen Birds cancels all attacks of a multi-attack creature
+- Great Ship only cancels hazards that target the company
+- Marvels Told no longer targets a dual Nazgûl card attacking as a creature
+- Unabated in Malice can be played on a non-moving company's site automatic-attack
+- Arouse Denizens boost applies to Framsburg's played automatic-attack
+- Beorning Skin-changers correctly target Fallen-wizard companies
+- Every usable version of a Fallen-wizard's Ruins & Lairs site is offered for character play
+- Remove the spurious corruption keyword from The Ring's Betrayal (tw-99)
+- Normalize the "coastal-sea" region token to "coastal" in card data
+
+### Card Certification
+
+- Certified dm-18 Jûoma, dm-133 Free to Choose, td-26 Frenzy of Madness, td-53 Passion of Wrath, tw-294 Old Road, tw-331 Stars, tw-359 White Mountains, wh-35 The White Council and wh-116 Winged Change-master (pathless movement for a lone Radagast)
+
+### AI
+
+- Don't play Wizard Uncloaked when there is nothing to return
+- Replay the apprentice self-test on the trainer's own card rows
+
+### Tutorial
+
+- Pin turn-2 split destinations to their companies
+
+### Infrastructure
+
+- Give the tutorial playthrough tests their own time budget
+- Refresh README project status (1521 of 1683 cards certified)
+
 ## 0.294.0 — 2026-12-23
 
 ### Features
