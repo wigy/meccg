@@ -2343,6 +2343,19 @@ export interface ActiveConstraint {
         readonly race: Race;
         /** How many more creature plays this constraint permits. */
         readonly remainingPlays: number;
+        /**
+         * Frenzy of Madness (td-26) "Daelomin may be played at the site":
+         * when set, only the hazard creature with this exact name is
+         * enabled, not every creature of {@link race}.
+         */
+        readonly creatureName?: string;
+        /**
+         * Frenzy of Madness (td-26) "keyed to the site": when set, the
+         * constraint (then targeted at a `player`) serves any of that
+         * player's companies whose effective site (destination when moving,
+         * else current) is this site definition, instead of one company.
+         */
+        readonly siteDefinitionId?: CardDefinitionId;
       }
     | {
         /**
