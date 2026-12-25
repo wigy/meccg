@@ -104,10 +104,16 @@ function postReduce(state: GameState, prevState?: GameState, action?: GameAction
   const afterHandDiscardRecycleOffers = prevState
     ? applyHandDiscardRecycleOffers(prevState, afterHandDiscardChecks, action)
     : afterHandDiscardChecks;
+  // Knowledge of the Enemy (dm-147): offer a player with a stored
+  // `remove-discarded-hazard` card to remove a hazard their opponent just
+  // discarded from the game. Prev/next discard-pile diff, like the above.
+  const afterHazardRemovalOffers = prevState
+    ? applyDiscardedHazardRemovalOffers(prevState, afterHandDiscardRecycleOffers)
+    : afterHandDiscardRecycleOffers;
   // Sacrifice of Form (tw-321): once the attack it was played into has fully
   // ended (same prev/next `combat` diff as the after-attack window above),
   // discard the sacrificed Wizard and set his items aside.
-  const afterSacrifice = prevState ? sweepSacrificeOfForm(prevState, afterHandDiscardRecycleOffers) : afterHandDiscardRecycleOffers;
+  const afterSacrifice = prevState ? sweepSacrificeOfForm(prevState, afterHazardRemovalOffers) : afterHazardRemovalOffers;
   // Reverse direction: if a Wizard previously sacrificed this way is put back
   // into play by any means, reattach the host card and return his items.
   const afterSacrificeReturn = prevState ? sweepSacrificeOfFormReturn(prevState, afterSacrifice) : afterSacrifice;
@@ -158,6 +164,7 @@ import { recordCardPlayed } from './card-play-prohibition.js';
 import { rotateHoardsOnManifestationPlay, invertHoardedDragons, discardOrphanedHoards, releaseInvertedDragons } from './legendary-hoard.js';
 import { topResolutionFor } from './pending.js';
 import { applyEvilHourTaps } from './evil-hour.js';
+import { applyDiscardedHazardRemovalOffers } from './discarded-hazard-removal.js';
 import { applyDiscardOnCardLeaves, clearOrphanedContainedBy } from './discard-on-card-leaves.js';
 import { applyReturnControllerOnLeave } from './return-controller-on-leave.js';
 import { sweepRetainedHazardLongEvents } from './retain-hazard-long-events.js';

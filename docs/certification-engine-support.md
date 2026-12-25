@@ -1603,3 +1603,12 @@ Stars (tw-331): "Environment. Modify the prowess of one Undead attack by -1. Alt
   "apply": { "type": "add-constraint", "constraint": "site-resource-unlocked", "scope": "turn",
     "target": "player", "atBearerSite": true, "subtype": "information" } }
 ```
+
+### `play-window` `additional` + `attack.allStrikesFailed` + `remove-discarded-hazard` (Knowledge of the Enemy dm-147)
+
+Knowledge of the Enemy (dm-147): "Stolen Knowledge. Playable on an untapped character at a Shadow-hold [{S}] or Dark-hold [{D}] or if his company faced an agent attack and all of its strikes failed. Tap character. Can be stored at a Haven [{H}]—only if stored do you receive its marshalling point. If stored, you may discard this card and force one non-unique hazard to be removed from the game as you see your opponent discard it through a mechanism of the game." — **fully implemented.**
+
+- **`play-window.additional`** (`types/effects.ts`): an after-attack window that adds a play opportunity instead of replacing the ordinary paths. `organization-events.ts` and `site.ts` skip their play-window phase gate when it is set, so `play-condition site-type [shadow-hold, dark-hold]` + `play-target` character (`target.status untapped`, `cost.tap character`) handle the Shadow-/Dark-hold mode. `post-attack-play.ts` opens the window independently, and play-conditions do not gate it.
+- **`attack.allStrikesFailed`** in the after-attack `when` context (`post-attack-play.ts`): at least one strike, and every strike's result is `success`/`survived`. Ties, cancels, absorbs and wounds do not count.
+- **`remove-discarded-hazard`** (`filter` on the hazard definition): a stored-card reactive ability. `discarded-hazard-removal.ts` runs a prev/next diff in `postReduce`. A hazard counts as discarded when it is in the opponent's discard pile and not on the chain. The diff enqueues a `discarded-hazard-removal-offer`, which is resolved by the new `remove-hazard-from-game` action: stored card → owner's discard pile, hazard → opponent's `outOfPlayPile`. A `pass` declines. If another stored copy is available, the offer re-opens for the remaining hazards. The browser gets a button (`render-instructions.ts`) and the sim gets the action type.
+- Reused: `storable-at` haven with `marshallingPoints: 1` (card MP 0), the le-207/dm-123 precedent.
