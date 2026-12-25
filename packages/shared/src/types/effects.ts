@@ -3127,6 +3127,14 @@ export interface AddConstraintAction extends TriggeredActionBase {
    * hazard creatures played against this company is modified by +2."
    */
   readonly hazardCreaturesOnly?: boolean;
+  /**
+   * For a `creature-attack-boost` payload: body modifier (negative) given to
+   * each character a matching attack wounds, for the rest of the turn —
+   * applied as the wound lands, so the resulting body check already sees it.
+   * Wraith-lord (dm-103): "lowers the body of any characters it wounds by
+   * one (for the rest of the turn)".
+   */
+  readonly woundBodyModifier?: number;
   /** Site type for site-type-override / site-resource-unlocked / auto-attack-prowess-boost. */
   readonly siteType?: string;
   /**

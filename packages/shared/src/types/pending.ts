@@ -2081,6 +2081,13 @@ export interface ActiveConstraint {
          * card-triggered attacks are untouched. Horses (tw-260).
          */
         readonly hazardCreaturesOnly?: boolean;
+        /**
+         * When set, every character a matching attack wounds receives this
+         * body modifier for the rest of the turn (a turn-scoped
+         * `character-stat-modifier`, installed as the wound lands so the
+         * body check that follows already sees it). Wraith-lord (dm-103).
+         */
+        readonly woundBodyModifier?: number;
       }
     | {
         /**

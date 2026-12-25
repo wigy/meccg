@@ -1549,6 +1549,59 @@ export function applyCompanyMemberWoundedConstraints(
 }
 
 /**
+ * Apply every `creature-attack-boost` constraint's `woundBodyModifier` to a
+ * character the current attack just wounded.
+ *
+ * Wraith-lord (dm-103): "Each Nazgûl that attacks target company this turn
+ * … lowers the body of any characters it wounds by one (for the rest of the
+ * turn)." For each boost constraint that reaches the attacked company
+ * (company target, or a player target owning it), whose race filter matches
+ * the attack (any of `combat.creatureRaces`, else `combat.creatureRace`), and
+ * that carries a `woundBodyModifier`, a turn-scoped `character-stat-modifier`
+ * (body) is installed on the wounded character. Callers invoke this as the
+ * wound lands (CoE 3.iv.5) so the body check that follows reads the lowered
+ * `effectiveStats.body`. Each wound installs its own modifier, so a
+ * character wounded twice in one turn by such attacks is lowered twice.
+ */
+export function applyAttackWoundBodyModifiers(
+  state: GameState,
+  combat: CombatState,
+  woundedCharId: CardInstanceId,
+): GameState {
+  if (state.activeConstraints.length === 0) return state;
+  const defenderId = state.players.find(p => p.companies.some(c => c.id === combat.companyId))?.id;
+  const attackRaces: readonly Race[] = combat.creatureRaces
+    ?? (combat.creatureRace !== undefined ? [combat.creatureRace] : []);
+  let next = state;
+  for (const constraint of state.activeConstraints) {
+    if (constraint.kind.type !== 'creature-attack-boost') continue;
+    const modifier = constraint.kind.woundBodyModifier;
+    if (modifier === undefined || modifier === 0) continue;
+    if (constraint.target.kind === 'company') {
+      if (constraint.target.companyId !== combat.companyId) continue;
+    } else if (constraint.target.kind === 'player') {
+      if (constraint.target.playerId !== defenderId) continue;
+    } else {
+      continue;
+    }
+    const races = constraint.kind.race === undefined
+      ? undefined
+      : Array.isArray(constraint.kind.race) ? constraint.kind.race as readonly Race[] : [constraint.kind.race as Race];
+    if (races && !attackRaces.some(r => races.includes(r))) continue;
+    const sourceName = defById(state, constraint.sourceDefinitionId)?.name ?? (constraint.sourceDefinitionId as string);
+    logDetail(`${sourceName}: ${woundedCharId as string} wounded by a ${attackRaces.join('/') || 'matching'} attack — body ${formatSignedNumber(modifier)} for the rest of the turn`);
+    next = addConstraint(next, {
+      source: constraint.source,
+      sourceDefinitionId: constraint.sourceDefinitionId,
+      scope: { kind: 'turn' },
+      target: { kind: 'character', characterId: woundedCharId },
+      kind: { type: 'character-stat-modifier', stat: 'body', value: modifier, characterId: woundedCharId },
+    });
+  }
+  return next;
+}
+
+/**
  * Discard any of a wounded character's attached allies/items carrying an
  * `on-event: bearer-wounded` self-discard effect (Great Bats as-74, Regiment
  * of Black Crows as-76, Await the Advent of Allies dm-117). Per CoE rule

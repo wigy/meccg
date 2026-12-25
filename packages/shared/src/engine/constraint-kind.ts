@@ -543,8 +543,16 @@ export function buildConstraintKind(
         prowess: apply.prowess ?? 0,
         strikes: apply.strikes ?? 0,
         ...(apply.hazardCreaturesOnly ? { hazardCreaturesOnly: true } : {}),
+        ...(typeof apply.woundBodyModifier === 'number' ? { woundBodyModifier: apply.woundBodyModifier } : {}),
       };
     }
+    case 'creature-type-no-hazard-limit':
+      // Wraith-lord (dm-103): "Each Nazgûl so played does not count against
+      // the hazard limit" — a fixed-race exemption on the target company
+      // (Two or Three Tribes Present dm-97 builds the same kind from a
+      // chosen race instead).
+      if (!apply.race) return null;
+      return { type: 'creature-type-no-hazard-limit', exemptRace: apply.race };
     case 'granted-action': {
       const payload = apply.grantedAction;
       if (!payload) return null;
