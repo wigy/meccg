@@ -30,7 +30,7 @@ import type {
 import { hasPlayFlag } from '../../effects/play-flags.js';
 import { formatSignedNumber } from '../../format-helpers.js';
 import { isCharacterCard, isResourceEventCard, isSiteCard, isAvatarCharacter, isItemCard, isFactionCard, isAllyCard } from '../../types/cards.js';
-import { requirePhaseState, companyContainsBalrogAvatar, canCallEndgameNow, isMinionOrBalrog } from '../../state-utils.js';
+import { requirePhaseState, companyContainsBalrogAvatar, canCallEndgameNow, isMinionOrBalrog, totalMarshallingPoints } from '../../state-utils.js';
 import { CardStatus, cardStatusToName, Race, Skill, type RegionType } from '../../types/common.js';
 import { Phase } from '../../types/state-phases.js';
 import type { PlayTargetEffect, PlayOptionEffect, Condition, WithdrawAgentEffect, GrantActionEffect, RegionTransformEffect, UntapTargetEffect } from '../../types/effects.js';
@@ -40,7 +40,7 @@ import { hasSiteTransformModes, siteTransformShortEventActions } from './site-tr
 import { notPlayable } from './action-builders.js';
 import { buildBearerContext, resolveDef, collectCharacterEffects, checkConditionalEffects, resolveStatModifiers, getEffectiveSkills, normalizeCreatureRace } from '../effects/index.js';
 import { buildInPlayNames, buildControllerInPlayNames, buildPlayerItemNamesInPlay } from '../recompute-derived.js';
-import { buildSiteFilterContext, getEffectiveRegionType } from '../effective.js';
+import { buildSiteFilterContext, getEffectiveRegionType, getEffectiveSiteType } from '../effective.js';
 import { controlCostOf } from '../control-cost.js';
 import { activePlayerState, companyMHPhaseOptionSpent, cardName, characterEntries, companyAttemptSupportBonus, companyEffectiveSize, companyEffectiveSizeOf, companySiteName, defById, defNamesOf, effectiveInPlayDef, isAttackingCreatureCard, findCharacterCompany, findPlayerAvatar, findFallenWizardAvatarName, getCardEffects, isCorruptionCardDef, itemKeywordsOf, itemsMatchingFilter, matchesDefinition, playerById, stagePointsOfCard, toCardInstance, findDuplicationLimitEffect, findPlayConditionEffect, playerHasProtectedWizardhaven, protectedWizardhavenCount, parseHomesiteNames, siteRegionTypeOf, isCardNameInPlayForPlayer, altShortEventReshuffleEffect, playerHasReshuffleMatch, playerPlaysAsSauron, findAttachment, findCardEffect, hasCardEffect, gateDeckSearchFetch } from '../reducer-utils.js';
 import { constraintFromCard, countConstraintsFromDefinition } from '../pending.js';
@@ -3952,6 +3952,13 @@ export function buildActiveCompanyContext(
  * - `player.protectedWizardhavenCount` — how many *distinct* protected
  *   Wizardhavens the player controls. Used by Await the Onset (wh-96): "two
  *   protected Wizardhavens [{H}]".
+ * - `player.avatarSiteType` — the effective site type of the site the player's
+ *   in-play avatar is at (undefined when the avatar is not in play). Used by
+ *   The White Council (wh-35): "if your Wizard is in a Haven [{H}]".
+ * - `player.marshallingPoints` / `opponent.marshallingPoints` / `player.mpLead`
+ *   — raw MP totals (all categories, unadjusted) and own-minus-opponent. Used
+ *   by The White Council (wh-35): "you have more marshalling points than your
+ *   opponent" → `{ "player.mpLead": { "$gt": 0 } }`.
  * - `player.storedCardNames` — the names of cards the player has stored in
  *   their marshalling-point pile. Used by Mithril (dm-173): "if you have a
  *   stored Vein of Arda" → `{ "player.storedCardNames": { "$includes": "Vein of Arda" } }`.
@@ -4018,7 +4025,22 @@ export function buildPlayerStateContext(
   // signal a Wizard needs for "your Wizard is not revealed" (Saw Further and
   // Deeper dm-156): `findPlayerAvatar` returns the in-play avatar character or
   // undefined, so `false` means no avatar has been brought into play yet.
-  const avatarInPlay = findPlayerAvatar(state, player) !== undefined;
+  const avatarChar = findPlayerAvatar(state, player);
+  const avatarInPlay = avatarChar !== undefined;
+  // The effective site type of the site the player's in-play avatar is at
+  // (undefined while the avatar is not in play / not in a company). Backs
+  // "if your Wizard is in a Haven [{H}]" (The White Council wh-35); the
+  // effective type honours site-type conversions (e.g. Wizardhavens).
+  const avatarCompany = avatarChar ? findCharacterCompany(player.companies, avatarChar.instanceId) : undefined;
+  const avatarSiteDef = avatarCompany?.currentSite ? defById(state, avatarCompany.currentSite.definitionId) : undefined;
+  const avatarSiteType = avatarCompany?.currentSite && avatarSiteDef && isSiteCard(avatarSiteDef)
+    ? getEffectiveSiteType(state, avatarCompany.currentSite.definitionId, avatarSiteDef.siteType, avatarCompany.currentSite.instanceId)
+    : undefined;
+  // Raw marshalling-point totals (all six categories, unadjusted) and the
+  // player's lead over the opponent. Backs "if you have more marshalling
+  // points than your opponent" (The White Council wh-35): `player.mpLead > 0`.
+  const ownMp = totalMarshallingPoints(player);
+  const opponentMp = opponent ? totalMarshallingPoints(opponent) : 0;
   // Names of every site the player currently has characters at — a company's
   // characters are all at its `currentSite`. Backs "playable if any of your
   // characters are at <site>" (Mirror of Galadriel tw-282, "at Lórien"), which
@@ -4045,6 +4067,9 @@ export function buildPlayerStateContext(
       storedCardNames,
       avatar: avatarName,
       avatarInPlay,
+      avatarSiteType,
+      marshallingPoints: ownMp,
+      mpLead: ownMp - opponentMp,
       hasRingwraithInPlay,
       stagePoints: player.stagePoints,
       factionCount,
@@ -4057,7 +4082,7 @@ export function buildPlayerStateContext(
       playsAsSauron: playerPlaysAsSauron(state, player),
       sameLocationDeckTypeAsOpponent: opponent !== undefined && isMinionOrBalrog(player) === isMinionOrBalrog(opponent),
     },
-    opponent: { alignment: opponent?.alignment, avatarName: opponentAvatarName },
+    opponent: { alignment: opponent?.alignment, avatarName: opponentAvatarName, marshallingPoints: opponentMp },
     inPlay: buildControllerInPlayNames(state, playerId),
     inPlayAnywhere: buildInPlayNames(state),
     charactersInPlayAnywhere: charactersInPlayNames(state),

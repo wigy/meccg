@@ -40,6 +40,7 @@ import { isSetAsideCard, cardTargetsSetAside } from '../set-aside.js';
 import { findEnvironmentTargets } from '../environment-targets.js';
 import { isAtHomeDef } from '../legendary-hoard.js';
 import { viableAction } from './evaluated.js';
+import { countConstraintsFromDefinition } from '../pending.js';
 
 /**
  * The combined count of a player's supporters for Girdle of Radagast (wh-110):
@@ -461,6 +462,19 @@ export function playPermanentEventActions(state: GameState, playerId: PlayerId):
       if (copiesInPlay >= dupLimit.max) {
         logDetail(`Permanent event ${def.name}: cannot be duplicated (${copiesInPlay}/${dupLimit.max} in play)`);
         actions.push(notPlayable(playerId, cardInstanceId, `${def.name} cannot be duplicated`));
+        continue;
+      }
+    }
+
+    // Check duplication-limit with scope "turn": each play leaves a turn-scoped
+    // marker constraint (recorded at declaration in `handlePlayPermanentEvent`),
+    // so a copy already played this turn blocks another (The White Council wh-35).
+    const turnDupLimit = findDuplicationLimitEffect(def, 'turn');
+    if (turnDupLimit) {
+      const playedThisTurn = countConstraintsFromDefinition(state, def.id, 'turn');
+      if (playedThisTurn >= turnDupLimit.max) {
+        logDetail(`Permanent event ${def.name}: cannot be duplicated on a given turn (${playedThisTurn} played this turn)`);
+        actions.push(notPlayable(playerId, cardInstanceId, `${def.name} cannot be duplicated on a given turn`));
         continue;
       }
     }

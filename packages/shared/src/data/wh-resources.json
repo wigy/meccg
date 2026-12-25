@@ -440,9 +440,23 @@
         "type": "play-condition",
         "requires": "phase",
         "phases": ["organization"]
-      }
+      },
+      {
+        "type": "play-condition",
+        "requires": "player-state",
+        "condition": {
+          "$and": [
+            { "player.avatarSiteType": "haven" },
+            { "player.mpLead": { "$gt": 0 } },
+            { "opponent.alignment": { "$in": ["wizard", "fallen-wizard"] } }
+          ]
+        }
+      },
+      { "type": "duplication-limit", "scope": "turn", "max": 1 },
+      { "type": "mp-in-pile", "category": "misc", "value": 1, "playInPile": true }
     ],
-    "text": "Playable during your organization phase in your marshalling point pile if your Wizard is in a Haven [{H}] and you have more marshalling points than your opponent. Your opponent must be a Fallen-wizard or a Wizard. Cannot be duplicated on a given turn."
+    "text": "Playable during your organization phase in your marshalling point pile if your Wizard is in a Haven [{H}] and you have more marshalling points than your opponent. Your opponent must be a Fallen-wizard or a Wizard. Cannot be duplicated on a given turn.",
+    "certified": "2026-12-24"
   },
   {
     "cardType": "hero-resource-event",

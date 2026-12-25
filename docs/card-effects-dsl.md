@@ -1438,6 +1438,33 @@ Used by Neither so Ancient Nor so Potent (dm-73): after returning an opponent's
 stored item to hand, the card is placed in the opponent's marshalling-point pile
 where "It gives 2 item marshalling points."
 
+A resource **permanent-event** carrying `mp-in-pile` with `playInPile: true` is
+"played in your marshalling point pile": when it resolves
+(`resolvePermanentEvent`, `chain-reducer.ts`) it skips `cardsInPlay` and goes
+straight into the declaring player's own marshalling-point pile, scoring `value`
+from there. The flag is what distinguishes *played into the pile* from the plain
+form of the effect, which only declares what a card is worth once it reaches a
+pile by some other route — Align Palantír (tw-190) attaches to a Palantír in play
+and only lands in the pile later, when its host item is stored, so it carries a
+bare `mp-in-pile`.
+
+Used by The White Council (wh-35), together with a `player-state` play-condition
+on the new context fields `player.avatarSiteType` (effective site type of the
+in-play avatar's site), `player.mpLead` (own raw MP total minus the opponent's)
+and `opponent.alignment`, and a turn-scoped `duplication-limit` (marker recorded
+at declaration by `handlePlayPermanentEvent`, checked in
+`playPermanentEventActions`):
+
+```json
+{ "type": "play-condition", "requires": "player-state",
+  "condition": { "$and": [
+    { "player.avatarSiteType": "haven" },
+    { "player.mpLead": { "$gt": 0 } },
+    { "opponent.alignment": { "$in": ["wizard", "fallen-wizard"] } } ] } },
+{ "type": "duplication-limit", "scope": "turn", "max": 1 },
+{ "type": "mp-in-pile", "category": "misc", "value": 1, "playInPile": true }
+```
+
 ### 3ab. `displace-stored-item`
 
 Resolution effect for a hazard played on an opponent's stored item (paired with a

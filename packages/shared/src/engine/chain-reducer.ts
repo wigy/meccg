@@ -2789,6 +2789,22 @@ function resolvePermanentEvent(
   const comboResolved = resolveStoredComboEvent(state, entry);
   if (comboResolved) return comboResolved;
 
+  // mp-in-pile with `playInPile` (The White Council wh-35): "Playable … in your
+  // marshalling point pile". The card never enters `cardsInPlay`; it goes
+  // straight into the declaring player's marshalling-point pile (`killPile`),
+  // where `recompute-derived.ts` scores its flat `mp-in-pile` value. The flag is
+  // required: a bare `mp-in-pile` merely states the card's worth once it reaches
+  // a pile by another route (Align Palantír tw-190 attaches to a Palantír in
+  // play and only reaches the pile when that host item is stored).
+  const mpInPile = findCardEffect(def, 'mp-in-pile');
+  if (mpInPile?.playInPile) {
+    logDetail(`Permanent event resolves: "${def?.name ?? card.definitionId}" placed in ${entry.declaredBy as string}'s marshalling point pile`);
+    return updatePlayer(state, playerIndex, p => ({
+      ...p,
+      killPile: [...p.killPile, toCardInstance(card)],
+    }));
+  }
+
   logDetail(`Permanent event resolves: "${def?.name ?? card.definitionId}" enters play for player ${entry.declaredBy as string}`);
 
   // Place the resolving card via the move primitive. The card lives only on
