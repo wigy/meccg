@@ -77,6 +77,9 @@ export function collectItemModifiersFromDefs(
   for (const { def, stored } of sources) {
     for (const effect of effectsOf(def)) {
       if (effect.type !== 'in-play-item-modifier') continue;
+      // Item-bound modifiers reach only their host item — see
+      // {@link attachedItemCorruptionDelta}.
+      if (effect.attachedItemOnly) continue;
       if (!!effect.activeWhileStored !== stored) continue;
       out.push({
         itemFilter: effect.itemFilter,
@@ -195,6 +198,11 @@ function bearerConditionalItemCorruptionPoints(
  * `storedDefs` are the definitions of cards in either player's
  * marshalling-point pile, whose `activeWhileStored` modifiers apply (Into the
  * Smoking Cone dm-146). A negative modifier never takes an item below 0.
+ *
+ * `attachedDefs` are the definitions of the permanent events bound to this
+ * very item instance (`CardInPlay.attachedToItem`), whose `attachedItemOnly`
+ * modifiers apply (Free to Choose dm-133) — see
+ * {@link attachedItemCorruptionDelta}.
  */
 export function effectiveItemCorruptionPoints(
   itemDef: CardDefinition,
@@ -202,9 +210,42 @@ export function effectiveItemCorruptionPoints(
   bearerAlignment?: Alignment,
   bearerRace?: Race,
   storedDefs: readonly (CardDefinition | null | undefined)[] = [],
+  attachedDefs: readonly (CardDefinition | null | undefined)[] = [],
 ): number {
   const printed = (itemDef as { corruptionPoints?: number }).corruptionPoints ?? 0;
   const deltas = itemModifierDeltas(itemDef, collectItemModifiersFromDefs(inPlayDefs, storedDefs), bearerAlignment);
+  const attached = attachedItemCorruptionDelta(attachedDefs, inPlayNamesOf(inPlayDefs));
   const conditional = bearerConditionalItemCorruptionPoints(itemDef, bearerRace);
-  return Math.max(0, (printed + deltas.cp) * deltas.cpMultiplier) + conditional;
+  return Math.max(0, (printed + deltas.cp + attached) * deltas.cpMultiplier) + conditional;
+}
+
+/** Names of the given in-play card definitions (the `inPlay` condition context). */
+function inPlayNamesOf(defs: readonly (CardDefinition | null | undefined)[]): string[] {
+  return defs.filter((d): d is CardDefinition => d != null).map(d => d.name);
+}
+
+/**
+ * The corruption-point delta that permanent events **bound to one specific
+ * item** (`CardInPlay.attachedToItem`) give that host item: the sum of every
+ * `in-play-item-modifier` effect flagged `attachedItemOnly` on `attachedDefs`
+ * (the definitions of the cards attached to the item) whose optional `when`
+ * matches `{ inPlay: inPlayNames }`. Free to Choose (dm-133): "Target item
+ * gives 2 fewer corruption points (3 fewer if Gates of Morning is in play)."
+ *
+ * The caller folds the delta into the item's own value before clamping at 0,
+ * so the host item never gives negative corruption.
+ */
+export function attachedItemCorruptionDelta(
+  attachedDefs: readonly (CardDefinition | null | undefined)[],
+  inPlayNames: readonly string[],
+): number {
+  let delta = 0;
+  for (const def of attachedDefs) {
+    for (const effect of effectsOf(def)) {
+      if (effect.type !== 'in-play-item-modifier' || !effect.attachedItemOnly) continue;
+      if (effect.when && !matchesContext(effect.when, { inPlay: inPlayNames })) continue;
+      delta += effect.corruptionPoints ?? 0;
+    }
+  }
+  return delta;
 }

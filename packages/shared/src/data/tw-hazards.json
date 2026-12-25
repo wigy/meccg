@@ -808,9 +808,6 @@
     "text": "The bearer of a Ring must make a corruption check modified by -2. If the bearer fails this corruption check, his Ring is discarded, but he remains in play.",
     "unique": false,
     "eventType": "short",
-    "keywords": [
-      "corruption"
-    ],
     "certified": "2026-04-25",
     "effects": [
       {

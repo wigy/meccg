@@ -55,12 +55,13 @@ import {
   findCharInstanceId,
   findInPile,
 } from '../test-helpers.js';
+import { addConstraint } from '../../engine/pending.js';
 import {
   LORIEN, RIVENDELL,
   isSiteCard, buildMovementMap, getReachableSites,
   reduce,
 } from '../../index.js';
-import type { SiteCard, CardDefinitionId, GameState, SitePhaseState, PlaySiteAutoAttackAction } from '../../index.js';
+import type { SiteCard, CardDefinitionId, CardInstanceId, GameState, SitePhaseState, PlaySiteAutoAttackAction } from '../../index.js';
 
 const FRAMSBURG = 'td-175' as CardDefinitionId;
 const ADAMANT_HELMET = 'td-96' as CardDefinitionId;
@@ -248,6 +249,35 @@ describe('Framsburg (td-175)', () => {
     // Phase advances to automatic-attacks so static auto-attacks (if any)
     // resolve next, and then the site flow continues normally.
     expect((next.phaseState as SitePhaseState).step).toBe('automatic-attacks');
+  });
+
+  test('Arouse Denizens boost applies to the creature played as the automatic-attack', () => {
+    // Regression (game my0cqvxj-7jcfmb): Arouse Denizens (tw-6) played on a
+    // company entering Framsburg must add +3 prowess to the creature the
+    // hazard player plays as the site's automatic-attack.
+    const base = buildDualHandSitePhaseState({
+      site: FRAMSBURG,
+      resourceCharacters: [ARAGORN, BILBO],
+      step: 'play-site-auto-attack',
+      hazardHand: [CAVE_DRAKE],
+    });
+    const company = base.players[0].companies[0];
+    const state = addConstraint(base, {
+      source: 'tw6-src' as CardInstanceId,
+      sourceDefinitionId: 'tw-6' as CardDefinitionId,
+      scope: { kind: 'company-site-phase', companyId: company.id },
+      target: { kind: 'company', companyId: company.id },
+      kind: { type: 'auto-attack-boost', prowessBonus: 3, uncancelable: false, siteDefinitionId: FRAMSBURG },
+    });
+    const next = dispatch(state, {
+      type: 'play-site-auto-attack',
+      player: PLAYER_2,
+      cardInstanceId: state.players[1].hand[0].instanceId,
+    });
+    expect(next.combat).not.toBeNull();
+    expect(next.combat!.strikeProwess).toBe(13); // Cave-drake 10 + 3
+    expect(next.combat!.uncancelable ?? false).toBe(false);
+    expect(next.activeConstraints.some(c => c.kind.type === 'auto-attack-boost')).toBe(false);
   });
 
   // ─── Dynamic auto-attack: post-combat disposition ──────────────────────────

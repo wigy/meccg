@@ -9,7 +9,7 @@
  * CoE rules section 2.V (lines 340–393).
  */
 
-import type { GameState, PlayerId, GameAction, EvaluatedAction, SitePhaseState, HeroItemCard, HeroResourceEventCard, MinionResourceEventCard, FactionCard, DenyItemSiteRule, ItemPlaySiteEffect, CardDefinition, CardDefinitionId, CardInstanceId, CardEffect, SiteCard, SiteItemRemovalCostEffect } from '../../index.js';
+import type { GameState, PlayerId, GameAction, EvaluatedAction, SitePhaseState, HeroItemCard, HeroResourceEventCard, MinionResourceEventCard, FactionCard, DenyItemSiteRule, ItemPlaySiteEffect, CardDefinition, CardDefinitionId, CardInstanceId, CardEffect, SiteCard, SiteItemRemovalCostEffect, PlayerState, Company, CharacterInPlay } from '../../index.js';
 import { getEffectiveSiteType, siteAttacksCanceled, resolveSiteInstanceTransform, buildSiteFilterContext } from '../effective.js';
 import { allyEffectiveMind } from '../ally-stats.js';
 import { matchesCondition, matchesContext } from '../../effects/condition-matcher.js';
@@ -23,13 +23,13 @@ import { resolveInstanceId, ownerOf } from '../../types/state.js';
 import { isSetAsideCard } from '../set-aside.js';
 import { companyAllyInstances, sameSiteOpponentHeroRaces as sameSiteOpponentHeroRaces_ } from '../site-entry-progress.js';
 import { openBonusItemUnlocks, unlocksForItem } from '../bonus-item-unlock.js';
-import { activeCompany, itemKeywordsOf, itemPlaySitePlayerContext, raceForCardTextFilter, hasSiteFlag, hasSiteFlagForPlayer, isSiteProtectedForPlayer, isWizardhavenConversionFor, canAttackAlignment, companyAttemptSupportBonus, cvccAttackPermitted, siteDeniesCompanyAttack, matchesDefinition, siteRuleAllowsCreatureByRace, siteRegionTypeOf, playerById, defById, getCardEffects, getLeaderControlEffect, leaderControlEligibility, countCopiesInPlay, countCopiesDeclaredInChain, countPlayerHeldCopies, countAttachedInCompany, countPermanentEventCopiesAtSite, countPermanentEventCopiesDeclaredInChainAtSite, countItemAttachedCopies, defNamesOf, isCardNameInPlayOrCharacters, isCardNameInPlayForPlayer, isCovertCompany, companyBlocksJoins, companyHasNoAllyRestriction, findDuplicationLimitEffect, countCompanyBoundCopies, countCompanyBoundCopiesDeclaredInChain, findAllyPlayGrant, allyPlayGrantAllowsAlly, findPlayerAllyPlayGrant, grantedActionUsedThisTurn, isHavenForPlayer, findPlayConditionEffect, findPlayConditionEffects, namedDiscardCandidates, companyKeywordDiscardCandidates, keywordDiscardCandidates, companyItemDiscardCandidates, siteEddyLock, effectiveGeneralInfluence, rescuablePrisonersAtSite, selectCompanyActions, parseHomesiteNames, matchesCompanyContextCondition, getOpponentInfluenceOverride, siteFactionLockedByAgentHomeSite, influenceModificationsNullified, activePlayerDeckSize, siteMatchesEntry, siteHasDragonAtHomeVictory, regionTypeCounts, regionTypesMatch, agentAttackIsMandatory, companySkipsSiteOnGuardCards, onGuardEventDuplicationBlocked, hasCardEffect, findCardEffect } from '../reducer-utils.js';
+import { activeCompany, itemKeywordsOf, itemPlaySitePlayerContext, raceForCardTextFilter, hasSiteFlag, hasSiteFlagForPlayer, isSiteProtectedForPlayer, isWizardhavenConversionFor, canAttackAlignment, companyAttemptSupportBonus, cvccAttackPermitted, siteDeniesCompanyAttack, matchesDefinition, siteRuleAllowsCreatureByRace, siteRegionTypeOf, playerById, defById, getCardEffects, getLeaderControlEffect, leaderControlEligibility, countCopiesInPlay, countCopiesDeclaredInChain, countPlayerHeldCopies, countAttachedInCompany, countPermanentEventCopiesAtSite, countPermanentEventCopiesDeclaredInChainAtSite, defNamesOf, isCardNameInPlayOrCharacters, isCardNameInPlayForPlayer, isCovertCompany, companyBlocksJoins, companyHasNoAllyRestriction, findDuplicationLimitEffect, countCompanyBoundCopies, countCompanyBoundCopiesDeclaredInChain, findAllyPlayGrant, allyPlayGrantAllowsAlly, findPlayerAllyPlayGrant, grantedActionUsedThisTurn, isHavenForPlayer, findPlayConditionEffect, findPlayConditionEffects, namedDiscardCandidates, companyKeywordDiscardCandidates, keywordDiscardCandidates, companyItemDiscardCandidates, siteEddyLock, effectiveGeneralInfluence, rescuablePrisonersAtSite, selectCompanyActions, parseHomesiteNames, matchesCompanyContextCondition, getOpponentInfluenceOverride, siteFactionLockedByAgentHomeSite, influenceModificationsNullified, activePlayerDeckSize, siteMatchesEntry, siteHasDragonAtHomeVictory, regionTypeCounts, regionTypesMatch, agentAttackIsMandatory, companySkipsSiteOnGuardCards, onGuardEventDuplicationBlocked, hasCardEffect, findCardEffect } from '../reducer-utils.js';
 import { collectCharacterEffects, checkConditionalEffects, resolveStatModifiers, normalizeCreatureRace, getEffectiveSkills, resolveDef } from '../effects/index.js';
 import type { ResolverContext } from '../effects/index.js';
 import { logDetail, logHeading } from './log.js';
 import { notPlayable } from './action-builders.js';
 import { availableDI, conditionalDISpentOnFollowers, normalUnusedDI, grantedActionActivations, bareCardGrantActions, playResourceShortEventActions, playerStateGateMet, buildActiveCompanyContext } from './organization.js';
-import { playPermanentEventActions, bundledOrCombatOnlyPermanentEventReason, factionTargetPermanentEventActions } from './organization-events.js';
+import { playPermanentEventActions, bundledOrCombatOnlyPermanentEventReason, factionTargetPermanentEventActions, itemTargetPermanentEventActions } from './organization-events.js';
 import { heroResourceShortEventActions } from './long-event.js';
 import { recruitViaEventActions } from './recruit-via-event.js';
 import { manifestationSwapActions } from './manifestation-swap.js';
@@ -1738,44 +1738,14 @@ export function playResourcesActions(
               continue;
             }
           }
-          const itemDupLimit = findDuplicationLimitEffect(eventDef, 'item');
-          let anyItemTarget = false;
-          // The play taps the bearer as a cost (tap-bearer-on-play), so only an
-          // untapped bearer can pay it.
-          const requiresUntappedBearer = hasPlayFlag(eventDef, 'tap-bearer-on-play');
-          for (const charId of company.characters) {
-            const ch = player.characters[charId];
-            if (!ch) continue;
-            if (requiresUntappedBearer && ch.status !== CardStatus.Untapped) continue;
-            for (const item of ch.items) {
-              const itemDef = defById(state, item.definitionId);
-              if (!itemDef || !isItemCard(itemDef)) continue;
-              if (itemPlayTarget.filter) {
-                const ctx: Record<string, unknown> = {
-                  target: {
-                    name: itemDef.name,
-                    keywords: (itemDef as { keywords?: readonly string[] }).keywords ?? [],
-                    subtype: (itemDef as { subtype?: string }).subtype,
-                  },
-                };
-                if (!matchesCondition(itemPlayTarget.filter, ctx)) continue;
-              }
-              if (itemDupLimit && countItemAttachedCopies(state, item.instanceId, eventDef.name) >= itemDupLimit.max) {
-                logDetail(`Permanent event ${eventDef.name}: item duplication limit reached on ${itemDef.name} (${item.instanceId as string})`);
-                continue;
-              }
-              anyItemTarget = true;
-              logDetail(`Permanent event ${eventDef.name}: playable at ${siteName} on item ${itemDef.name} (${item.instanceId as string})`);
-              actions.push(viableAction({
-                type: 'play-permanent-event', player: playerId, cardInstanceId,
-                targetItemInstanceId: item.instanceId,
-              }));
-            }
-          }
-          if (!anyItemTarget) {
-            logDetail(`Permanent event ${eventDef.name}: no eligible item target in company`);
-            actions.push(notPlayable(playerId, cardInstanceId, `${eventDef.name}: no valid item target`));
-          }
+          // A site-bound play (site-type condition or tapping the bearer
+          // "during the site phase", Barrow-blade dm-119) targets the active
+          // company's items only; an unrestricted one (Free to Choose dm-133)
+          // may target an item in any of the player's companies.
+          const siteBound = !!siteTypeCond || hasPlayFlag(eventDef, 'tap-bearer-on-play');
+          actions.push(...itemTargetPermanentEventActions(
+            state, playerId, cardInstanceId, eventDef, siteBound ? [company] : player.companies,
+          ));
           continue;
         }
 
@@ -3060,6 +3030,10 @@ export function playResourcesActions(
     }
   }
 
+  // Old Road (tw-294) `remote-faction-influence`: influence a faction at a
+  // nearby site from the company's Haven.
+  actions.push(...remoteFactionInfluenceActions(state, player, company, siteDef, siteIsTapped, untappedCharacters, evaluatedInstances));
+
   // Resource short-events (e.g. Marvels Told) — per CoE 2.1.1 the resource
   // player may play these during any phase of their turn unless a rule or
   // effect restricts them.
@@ -3134,6 +3108,140 @@ export function playResourcesActions(
   // Pass to end this company's site phase
   actions.push(passAction(playerId));
 
+  return actions;
+}
+
+/**
+ * Old Road (tw-294) and other `remote-faction-influence` short-events: "Tap a
+ * character at a Haven during the site phase. The character makes an attempt
+ * to bring a faction into play (reveal the faction with the card). The length
+ * of the site path from this Haven to the site at which the faction can be
+ * played must be two or less (this must be verified by an available site
+ * card)."
+ *
+ * For each such event in hand, emits one `influence-attempt` (carrying
+ * `viaEvent`) per untapped character × faction in hand × qualifying site card
+ * in the player's location deck: a site whose `nearestHaven` is the
+ * company's (untapped) Haven, whose `sitePath` has at most
+ * `maxSitePathLength` regions, and at which the faction is playable. The
+ * faction's own uniqueness, manifestation and card-in-play gates apply as for
+ * a normal faction play. Every evaluated event is added to
+ * `evaluatedInstances`; an event with no viable attempt is reported as not
+ * playable with the reason.
+ */
+function remoteFactionInfluenceActions(
+  state: GameState,
+  player: PlayerState,
+  company: Company,
+  siteDef: CardDefinition | undefined,
+  siteIsTapped: boolean,
+  untappedCharacters: readonly CharacterInPlay[],
+  evaluatedInstances: Set<string>,
+): EvaluatedAction[] {
+  const actions: EvaluatedAction[] = [];
+  const playerId = player.id;
+  for (const eventCard of player.hand) {
+    const eventDef = defById(state, eventCard.definitionId);
+    const effect = findCardEffect(eventDef, 'remote-faction-influence');
+    if (!eventDef || !effect) continue;
+    evaluatedInstances.add(eventCard.instanceId as string);
+
+    const reject = (reason: string): void => {
+      logDetail(`${eventDef.name}: ${reason} — not playable`);
+      actions.push(notPlayable(playerId, eventCard.instanceId, `${eventDef.name}: ${reason}`));
+    };
+    if (!siteDef || !isSiteCard(siteDef) || !isHavenForPlayer(siteDef, player.alignment, { state, siteDefinitionId: siteDef.id, playerId })) {
+      reject('the company must be at a Haven');
+      continue;
+    }
+    if (siteIsTapped) {
+      reject(`${siteDef.name} is tapped`);
+      continue;
+    }
+    if (untappedCharacters.length === 0) {
+      reject('no untapped character in company');
+      continue;
+    }
+
+    // "Verified by an available site card": a site card in the location deck
+    // whose path from this Haven is short enough.
+    const reachableSites = player.siteDeck
+      .map(c => defById(state, c.definitionId))
+      .filter((d): d is SiteCard => isSiteCard(d)
+        && d.siteType !== 'haven'
+        && d.nearestHaven === siteDef.name
+        && d.sitePath.length <= effect.maxSitePathLength)
+      .filter((d, i, all) => all.findIndex(o => o.id === d.id) === i);
+
+    let offered = 0;
+    for (const factionCard of player.hand) {
+      const factionDef = defById(state, factionCard.definitionId);
+      if (!isFactionCard(factionDef)) continue;
+      if (factionDef.unique && countCopiesInPlay(state, factionDef.name) > 0) {
+        logDetail(`${eventDef.name}: ${factionDef.name} is unique and already in play`);
+        continue;
+      }
+      if (manifestIdOf(factionDef) !== undefined
+        && (manifestationOfEntityInPlay(state, factionDef) ?? manifestationInCardsInPlay(state, factionDef))) {
+        logDetail(`${eventDef.name}: ${factionDef.name} blocked by a manifestation already in play`);
+        continue;
+      }
+      const controllerInPlay = buildControllerInPlayNames(state, playerId);
+      if (findPlayConditionEffects(factionDef, 'card-in-play').some(cond => cond.cardName && !controllerInPlay.includes(cond.cardName))) {
+        logDetail(`${eventDef.name}: ${factionDef.name} requires a card in play that is missing`);
+        continue;
+      }
+      if (findPlayConditionEffect(factionDef, 'site-protected') || findPlayConditionEffect(factionDef, 'active-company')) {
+        logDetail(`${eventDef.name}: ${factionDef.name} has site/company play conditions — not offered remotely`);
+        continue;
+      }
+      const targetSites = reachableSites.filter(target =>
+        factionDef.playableAt.some(entry => siteMatchesEntry(
+          target, entry, getEffectiveSiteType(state, target.id, target.siteType), siteRegionTypeOf(state, target),
+          isUnderDeepsSurfaceSite(state, target), siteHasDragonAtHomeVictory(state, target.id),
+        ))
+        && !siteFactionLockedByAgentHomeSite(state, target.name));
+      if (targetSites.length === 0) {
+        logDetail(`${eventDef.name}: no available site card within ${effect.maxSitePathLength} regions of ${siteDef.name} where ${factionDef.name} is playable`);
+        continue;
+      }
+
+      const influencers = factionDef.requiredInfluencerName !== undefined
+        ? untappedCharacters.filter(c => defById(state, c.definitionId)?.name === factionDef.requiredInfluencerName)
+        : untappedCharacters;
+      for (const target of targetSites) {
+        const remote = {
+          eventDefinitionId: eventDef.id,
+          siteDefinitionId: target.id,
+          checkModifier: effect.checkModifier,
+          ignoresDirectInfluence: effect.ignoresDirectInfluence === true,
+        };
+        for (const ch of influencers) {
+          const influence = factionInfluenceModifier(
+            state, player, factionDef, factionCard.instanceId, ch.instanceId, target.id, 0, remote,
+          );
+          if (!influence) continue;
+          const charName = defById(state, ch.definitionId)?.name ?? ch.instanceId;
+          const need = influence.autoInfluence ? 0 : factionDef.influenceNumber - influence.modifier;
+          const parts = [`influence # ${factionDef.influenceNumber}`, ...influence.parts].join(', ');
+          logDetail(`${eventDef.name}: ${charName} may influence ${factionDef.name} at ${target.name} (need ${need})`);
+          offered++;
+          actions.push(viableAction({
+            type: 'influence-attempt',
+            player: playerId,
+            factionInstanceId: factionCard.instanceId,
+            influencingCharacterId: ch.instanceId,
+            need,
+            explanation: influence.autoInfluence
+              ? `${eventDef.name}: automatic influence at ${target.name} (${parts})`
+              : `${eventDef.name}: influence at ${target.name} — need roll >= ${need} (${parts})`,
+            viaEvent: { eventInstanceId: eventCard.instanceId, ...remote },
+          }));
+        }
+      }
+    }
+    if (offered === 0) reject(`no faction in hand playable at an available site within ${effect.maxSitePathLength} regions of ${siteDef.name}`);
+  }
   return actions;
 }
 

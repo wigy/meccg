@@ -47,7 +47,7 @@ import {
   getEffectiveSkills,
 } from './effects/index.js';
 import { matchesContext } from '../effects/condition-matcher.js';
-import { collectItemModifiersFromDefs, itemModifierDeltas } from '../item-corruption.js';
+import { collectItemModifiersFromDefs, itemModifierDeltas, attachedItemCorruptionDelta } from '../item-corruption.js';
 import type { InPlayItemModifier } from '../item-corruption.js';
 import type { CollectedEffect, ResolverContext } from './effects/index.js';
 import { playerById, findCharacterCompany, getLeaderControlEffect, getCardEffects, matchesDefinition, stagePointsOfCard, isStageCardDef, siteOccupancyStagePointsOfCard, findPlayerAvatar, permanentEventSiteResourceSubtypes, defById, playerHasKillMpExemption, hasEliminatedAvatar, collectEnvironmentOverride, isHavenForPlayer, characterBearsAttachedEffect, agentHomeSiteFactionLockState, companyAllyRingwraithMode, hasCardEffect, findCardEffect, inPlayEffects } from './reducer-utils.js';
@@ -1020,6 +1020,11 @@ function computeEffectiveStats(
   // point to all ring items). Applied to each borne matching item's corruption
   // total below, under the same Balrog-avatar exclusion as its printed CP.
   const inPlayItemMods = collectInPlayItemModifiers(state);
+  // Names of every card in either player's `cardsInPlay`, the `inPlay`
+  // context of item-bound (`attachedItemOnly`) modifiers' `when` clauses.
+  const inPlayCardNames = state.players.flatMap(p => p.cardsInPlay
+    .map(cip => resolveDef(state, cip.instanceId)?.name)
+    .filter((n): n is string => n !== undefined));
   // Whip of Many Thongs (ba-82): weapons whose effects were cancelled for the
   // current combat contribute no structural prowess/body either (the DSL-effect
   // path is filtered in `collectCharacterEffects`; this covers weapons that
@@ -1064,7 +1069,16 @@ function computeEffectiveStats(
         // multiplier (Bane of the Ithil-stone: "Corruption points for Palantíri
         // are doubled").
         const deltas = itemModifierDeltas(itemDef, inPlayItemMods, bearerPlayerAlignment);
-        const itemCp = Math.max(0, (printedCp + deltas.cp) * deltas.cpMultiplier);
+        // Item-bound modifiers from permanent events attached to this very
+        // item (Free to Choose dm-133: "Target item gives 2 fewer corruption
+        // points (3 fewer if Gates of Morning is in play)").
+        const attachedDelta = attachedItemCorruptionDelta(
+          state.players.flatMap(p => p.cardsInPlay
+            .filter(cip => cip.attachedToItem === item.instanceId)
+            .map(cip => resolveDef(state, cip.instanceId))),
+          inPlayCardNames,
+        );
+        const itemCp = Math.max(0, (printedCp + deltas.cp + attachedDelta) * deltas.cpMultiplier);
         corruptionPoints += itemCp;
         if (trackCorruptionSources && itemCp > 0) corruptionSources.push(itemCp);
       }

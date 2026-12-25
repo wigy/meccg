@@ -30,7 +30,7 @@ import { getActiveAutoAttacks, manifestationOfEntityInPlay } from '../manifestat
 import { isAtHomeDef } from '../legendary-hoard.js';
 import { normalizeCreatureRace } from '../effects/resolver.js';
 import { resolveHandSize, isWardedAgainst, resolveDef } from '../effects/index.js';
-import { activeCompany, activeCompanyAt, cardName, matchesDefinition, playerById, isNazgulPermanentEvent, untappedAltPermanentEvents, getCardEffects, defById, countCopiesInPlay, countCompanyBoundCopies, countCompanyBoundCopiesDeclaredInChain, countPermanentEventCopiesAtSite, defNamesOf, itemKeywordsOf, itemSubtypesOf, isCardNameInPlayOrCharacters, findDuplicationLimitEffect, findPlayConditionEffect, permanentEventSiteResourceSubtypes, activePlayerDeckSize, cardPlayerDeckSize, selectCompanyActions, parseHomesiteNames, filterSideboardByDef, buildTargetCompanyConditionContext, agentHomeSiteMatchesTypes, isAgentCharacter, siteRuleAllowsCreatureByRace, countSpawnCardsInPlay, stageCardsHeld, agentCurrentSiteName, agentMatchesFilter, regionTypeCounts, satisfiedRegionTypes, deriveFacedRaces, matchesFollowsAttackKeyedTo, raceForCardTextFilter, wouldViolateRingwraithComposition, countUnresolvedChainHazards, mostRecentUnresolvedHazardTargetsCompany, hazardPlayer, countFactionAttachedCopies, factionPlayableSiteTypes, isDarkhavenSiteDef, siteRegionTypeOf, findCardEffect, hasCardEffect, copiesOnCharacter, copiesInCompany } from '../reducer-utils.js';
+import { activeCompany, activeCompanyAt, cardName, matchesDefinition, playerById, isNazgulPermanentEvent, untappedAltPermanentEvents, getCardEffects, defById, countCopiesInPlay, countCompanyBoundCopies, countCompanyBoundCopiesDeclaredInChain, countPermanentEventCopiesAtSite, defNamesOf, itemKeywordsOf, itemSubtypesOf, isCardNameInPlayOrCharacters, findDuplicationLimitEffect, findPlayConditionEffect, permanentEventSiteResourceSubtypes, activePlayerDeckSize, cardPlayerDeckSize, selectCompanyActions, parseHomesiteNames, filterSideboardByDef, buildTargetCompanyConditionContext, agentHomeSiteMatchesTypes, isAgentCharacter, siteRuleAllowsCreatureByRace, countSpawnCardsInPlay, stageCardsHeld, agentCurrentSiteName, agentMatchesFilter, regionTypeCounts, satisfiedRegionTypes, deriveFacedRaces, matchesFollowsAttackKeyedTo, raceForCardTextFilter, wouldViolateRingwraithComposition, countUnresolvedChainHazards, mostRecentUnresolvedHazardTargetsCompany, hazardPlayer, countFactionAttachedCopies, factionPlayableSiteTypes, isDarkhavenSiteDef, siteRegionTypeOf, findCardEffect, hasCardEffect, companyHasPathlessMovement, copiesOnCharacter, copiesInCompany } from '../reducer-utils.js';
 import { isCardPlayProhibited } from '../card-play-prohibition.js';
 import { constraintFromCard, countConstraintsFromDefinition, hasCancelReturnAndSiteTap, hasNazgulBoostBeenUsed } from '../pending.js';
 import { buildInPlayNames, sitePlayTargetContext } from '../recompute-derived.js';
@@ -673,6 +673,15 @@ function revealNewSiteActions(
   const noUnderDeepsRestriction = moveRestriction?.noUnderDeepsMovement === true;
   if (noUnderDeepsRestriction) {
     logDetail(`Company ${company.id as string}: a movement-restriction card forbids Under-deeps movement`);
+  }
+
+  // --- Pathless region movement (Winged Change-master wh-116) ---
+  // No region card maximum, no site path, no regions moved through: a Region
+  // declare-path with an empty region path.
+  if (!isUnderDeepsMovement && !balrogMovementLocked && !ringwraithRegionLocked
+    && companyHasPathlessMovement(state, player, company)) {
+    logDetail(`Pathless region movement available: ${originDef.name} → ${destDef.name} (no site path)`);
+    actions.push({ type: 'declare-path', player: playerId, movementType: MovementType.Region, regionPath: [] });
   }
 
   // --- Starter movement ---

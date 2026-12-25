@@ -35,12 +35,12 @@ import { Race } from '../types/common.js';
 import { hasPlayFlag } from '../effects/play-flags.js';
 import { matchesCondition, matchesContext } from '../effects/condition-matcher.js';
 import { buildInPlayNames } from './recompute-derived.js';
-import { ownerOf } from '../types/state.js';
+import { ownerOf, resolveInstanceId } from '../types/state.js';
 import { isBalrogAvatarDef } from '../state-utils.js';
 import { logDetail } from './legal-actions/log.js';
 import { addConstraint, removeConstraint } from './pending.js';
 import { cardName, defById, getCardEffects, matchesDefinition, toCardInstance } from './reducer-utils.js';
-import { isFactionCard } from '../types/cards.js';
+import { isFactionCard, isSiteCard } from '../types/cards.js';
 import { factionRaceToAttackType, normalizeCreatureRace } from './effects/index.js';
 import { resolveSiteInstanceTransform } from './effective.js';
 import { hoardHeldManifestIds, isAtHomeHoarded } from './legendary-hoard.js';
@@ -879,4 +879,66 @@ export function installPendingAttackModifier(
       siteDefinitionId,
     },
   });
+}
+
+/**
+ * The manifestation entities an attack in combat is "an attack by a
+ * manifestation of" — every {@link ManifestId} the attack's source card
+ * belongs to (its own definition id plus its `manifestId` chain tag).
+ * Exposed to combat play-target filters as `attack.manifestationOf`, so
+ * `{ "attack.manifestationOf": { "$includes": "tw-90" } }` matches "an attack
+ * by a manifestation of Smaug" (Passion of Wrath td-53).
+ *
+ * - Hazard-creature attacks (played, on-guard, attacking in place via The
+ *   Hunt / Long Dark Reach): the creature card (Smaug tw-90).
+ * - Ahunt long-event attacks: the long-event (Smaug Ahunt td-70).
+ * - Site automatic-attacks: only the augmented attack an in-play
+ *   "<Dragon> at Home" permanent-event contributes (Smaug at Home td-71) —
+ *   g.man.3: a lair's printed Dragon automatic-attack is not a
+ *   manifestation.
+ *
+ * Returns `[]` for any other attack source.
+ */
+export function attackManifestationIds(
+  state: GameState,
+  combat: import('../index.js').CombatState,
+): readonly string[] {
+  const source = combat.attackSource;
+  let sourceInstanceId: CardInstanceId | undefined;
+  switch (source.type) {
+    case 'creature':
+    case 'played-auto-attack':
+      sourceInstanceId = source.instanceId;
+      break;
+    case 'on-guard-creature':
+      sourceInstanceId = source.cardInstanceId;
+      break;
+    case 'hunt-attack':
+    case 'long-dark-reach-attack':
+      sourceInstanceId = source.creatureInstanceId;
+      break;
+    case 'ahunt':
+      sourceInstanceId = source.longEventInstanceId;
+      break;
+    case 'automatic-attack': {
+      const siteDefId = resolveInstanceId(state, source.siteInstanceId);
+      const siteDef = siteDefId ? defById(state, siteDefId) : undefined;
+      if (!siteDef || !isSiteCard(siteDef)) return [];
+      const aa = getActiveAutoAttacks(state, siteDef, source.siteInstanceId)[source.attackIndex];
+      const atHomeId = aa?.sourceInstanceId;
+      if (!atHomeId) return [];
+      const atHomeDefId = resolveInstanceId(state, atHomeId);
+      const atHomeDef = atHomeDefId ? defById(state, atHomeDefId) : undefined;
+      if (!getCardEffects(atHomeDef).some(e => e.type === 'dragon-at-home')) return [];
+      sourceInstanceId = atHomeId;
+      break;
+    }
+    default:
+      return [];
+  }
+  const defId = resolveInstanceId(state, sourceInstanceId);
+  const def = defId ? defById(state, defId) : undefined;
+  if (!def) return [];
+  const m = manifestIdOf(def);
+  return m && m !== def.id ? [def.id as string, m as string] : [def.id as string];
 }

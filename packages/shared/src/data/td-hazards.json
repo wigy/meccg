@@ -1534,7 +1534,22 @@
     "rarity": "R3",
     "unique": false,
     "eventType": "short",
-    "effects": [],
+    "effects": [
+      { "type": "play-window", "phase": "combat", "step": "resolve-strike" },
+      { "type": "play-target", "target": "character", "filter": { "attack.race": "dragon" } },
+      {
+        "type": "play-option",
+        "id": "dragon-attack",
+        "apply": { "type": "modify-current-strike-prowess", "value": 2, "bodyModifier": -1 }
+      },
+      {
+        "type": "play-option",
+        "id": "smaug-manifestation",
+        "when": { "attack.manifestationOf": { "$includes": "tw-90" } },
+        "apply": { "type": "modify-current-strike-prowess", "value": 4, "bodyModifier": -2 }
+      }
+    ],
+    "certified": "2026-12-24",
     "text": "A strike from a Dragon attack is modified by +2 prowess and -1 body.Alternatively, a strike from an attack by a manifestation of Smaug is modified by +4 prowess and -2 body."
   },
   {

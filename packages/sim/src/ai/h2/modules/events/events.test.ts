@@ -601,6 +601,42 @@ describe('an event that makes its target check for corruption', () => {
   });
 });
 
+describe('an event that returns hazards to the opponent\'s hand', () => {
+  test('with nothing on the company to return, is worth only the check it forces', () => {
+    // Regression (game my0cqvxj-7jcfmb seq 181): Wizard Uncloaked's "return
+    // all hazard permanent-events on characters in your Wizard's company to
+    // opponent's hand" was read as a card recovered to *our* hand, worth a
+    // draw, and its -2 corruption check was not charged. So the modular AI
+    // played it on a lone Saruman carrying no hazards at all, and the double 1
+    // eliminated him.
+    const scenario = loadScenario('events/wizard-uncloaked-nothing-to-return');
+    const view = scenarioView(scenario);
+    const cardPool = loadCardPool();
+    const legalActions = computeLegalActions(scenario.state, scenario.actingPlayer)
+      .filter(legal => legal.viable)
+      .map(legal => legal.action);
+    const context: ModuleContext = {
+      view,
+      cardPool,
+      legalActions,
+      tunables: DEFAULT_TUNABLES,
+      standing: computeStanding(view, testWinProbModel(), DEFAULT_TUNABLES),
+    };
+    const uncloaked = legalActions.find(a => {
+      if (a.type !== 'play-short-event') return false;
+      const held = view.self.hand.find(c => c.instanceId === (a as unknown as { cardInstanceId: string }).cardInstanceId);
+      return (cardPool[held!.definitionId] as unknown as { name: string }).name === 'Wizard Uncloaked';
+    })!;
+    expect(uncloaked).toBeDefined();
+    const evaluation = eventsModule.evaluate(uncloaked, context)!;
+    const text = JSON.stringify(evaluation.rationale);
+    expect(text).toContain('nothing on that company it could return');
+    expect(text).toContain('the corruption check it forces');
+    expect(text).toContain('modified by -2');
+    expect(evaluation.expectedTsd).toBeLessThan(0);
+  });
+});
+
 describe('discarding a corruption card from our own character', () => {
   test('is priced by the corruption it relieves', () => {
     // Regression (game mv58g9u2-4shp4p): Marvels Told named at Alone and

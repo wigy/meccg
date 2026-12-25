@@ -177,7 +177,13 @@ function appendAttachmentCards(
     }
     // Wrap item in a container for CP badge positioning
     const bearerRace = isCharacterCard(bearerDef) ? bearerDef.race : undefined;
-    const attCp = isItemCard(attDef) ? effectiveItemCorruptionPoints(attDef, ctx.inPlayDefs, ctx.bearerAlignment, bearerRace, ctx.storedDefs) : 0;
+    const attCp = isItemCard(attDef) ? effectiveItemCorruptionPoints(
+      attDef, ctx.inPlayDefs, ctx.bearerAlignment, bearerRace, ctx.storedDefs,
+      // Permanent events bound to this item (Free to Choose dm-133 lowers its CP).
+      (ctx.attachedEventCandidates ?? [])
+        .filter(c => c.attachedToItem === att.instanceId)
+        .map(c => ctx.cardPool[c.definitionId as string]),
+    ) : 0;
     if (attCp > 0) {
       const itemWrap = document.createElement('div');
       itemWrap.className = 'item-card-wrap';

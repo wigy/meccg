@@ -63,6 +63,7 @@ import { normalizeCreatureRace } from '../effects/resolver.js';
 import { sitePlayTargetContext, buildInPlayNames } from '../recompute-derived.js';
 import { revealAgentActions, findCreatureKeyingMatches, creatureKeyingWhenContext } from './movement-hazard.js';
 import type { RevealAgentAction } from '../../types/actions-movement-hazard.js';
+import type { RemoteFactionInfluence } from '../../types/actions-site.js';
 import { findHuntCandidates } from '../hunt.js';
 import { isSetAsideCard } from '../set-aside.js';
 
@@ -514,6 +515,7 @@ export function computeFactionInfluenceRollAction(
   factionDefinitionId: CardDefinitionId,
   influencingCharacterId: CardInstanceId,
   bonusModifier = 0,
+  remote?: RemoteFactionInfluence,
 ): EvaluatedAction['action'] | null {
   const player = playerById(state, playerId);
   if (!player) return null;
@@ -525,7 +527,7 @@ export function computeFactionInfluenceRollAction(
   // and the roll itself (reducer-site.ts), so the three never drift.
   const influence = factionInfluenceModifier(
     state, player, def, factionInstanceId, influencingCharacterId,
-    activeCompany(state)?.currentSite?.definitionId, bonusModifier,
+    remote?.siteDefinitionId ?? activeCompany(state)?.currentSite?.definitionId, bonusModifier, remote,
   );
   if (!influence) {
     // The influencer left play before the roll. Offer the resolution anyway —
@@ -580,8 +582,8 @@ export function factionInfluenceRollActions(
   top: PendingResolution,
 ): EvaluatedAction[] {
   if (top.kind.type !== 'faction-influence-roll') return [];
-  const { factionInstanceId, factionDefinitionId, influencingCharacterId, bonusModifier } = top.kind;
-  const action = computeFactionInfluenceRollAction(state, playerId, factionInstanceId, factionDefinitionId, influencingCharacterId, bonusModifier);
+  const { factionInstanceId, factionDefinitionId, influencingCharacterId, bonusModifier, remote } = top.kind;
+  const action = computeFactionInfluenceRollAction(state, playerId, factionInstanceId, factionDefinitionId, influencingCharacterId, bonusModifier, remote);
   if (!action) return [];
   return [viableAction(action)];
 }
@@ -618,6 +620,7 @@ export function factionInfluenceRollPreview(state: GameState): EvaluatedAction |
     entry.card.definitionId,
     entry.payload.influencingCharacterId,
     entry.payload.bonusModifier,
+    entry.payload.remote,
   );
   if (!action) return null;
   return { action, viable: false };
@@ -1392,6 +1395,11 @@ function corruptionCheckEntryActions(
         inPlayDefs,
         player.alignment,
         isCharacterCard(charDef) ? charDef.race : undefined,
+        [],
+        // Permanent events bound to the transferred item (Free to Choose dm-133).
+        state.players.flatMap(p => p.cardsInPlay
+          .filter(c => c.attachedToItem === id)
+          .map(c => resolveDef(state, c.instanceId))),
       );
     }
   }
