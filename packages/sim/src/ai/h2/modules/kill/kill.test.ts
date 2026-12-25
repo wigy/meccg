@@ -9,7 +9,7 @@
 
 import { describe, test, expect } from 'vitest';
 import { computeLegalActions, loadCardPool } from '@meccg/shared';
-import type { CardDefinition, GameAction, PlayerView } from '@meccg/shared';
+import type { CardDefinition, CardInstanceId, GameAction, PlayerView } from '@meccg/shared';
 import type { ModuleContext } from '../../core/types.js';
 import { DEFAULT_TUNABLES } from '../../core/tunables.js';
 import { computeStanding } from '../../services/standing.js';
@@ -136,5 +136,32 @@ describe('a trophy after a won fight', () => {
     expect(decision.evaluations[0].action.type).toBe('take-trophy');
     const trophy = legalActions.find(a => a.type === 'take-trophy')!;
     expect(JSON.stringify(killModule.evaluate(trophy, context)!.rationale)).toContain('direct influence it adds');
+  });
+
+  test('goes to the company\'s influencer when several could keep it', () => {
+    // Regression (game my2zfno0-8qz8xf, seq 59): Orc Captain (+3 direct
+    // influence against Orcs and Orc factions) and Troll Lout both faced and
+    // beat Wargs. The 1-MP trophy adds +1 direct influence to either (CoE
+    // 3.IV.3), so both priced the same and the tie went to Troll Lout, who
+    // makes no influence checks of his own.
+    const scenario = loadScenario('kill/trophy-orc-captain-vs-troll-lout');
+    const view = scenarioView(scenario);
+    const legalActions = computeLegalActions(scenario.state, scenario.actingPlayer)
+      .filter(legal => legal.viable)
+      .map(legal => legal.action);
+    const context: ModuleContext = {
+      view,
+      cardPool: loadCardPool(),
+      legalActions,
+      tunables: DEFAULT_TUNABLES,
+      standing: computeStanding(view, testWinProbModel(), DEFAULT_TUNABLES),
+    };
+    const trophies = legalActions.filter(a => a.type === 'take-trophy');
+    expect(trophies).toHaveLength(2);
+    const decision = evaluateDecision(ALL_MODULES, context);
+    const best = decision.evaluations[0].action as unknown as { type: string; characterId: string };
+    expect(best.type).toBe('take-trophy');
+    const bearer = view.self.characters[best.characterId as CardInstanceId];
+    expect(context.cardPool[bearer.definitionId]?.name).toBe('Orc Captain');
   });
 });

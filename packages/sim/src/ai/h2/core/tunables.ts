@@ -308,6 +308,15 @@ export interface Tunables {
    */
   readonly influenceTapCost: number;
   /**
+   * The direct influence at which a trophy bearer's influencer premium reaches
+   * one half. A trophy's direct influence (CoE 3.IV.3) is credited a premium of
+   * `reach / (reach + trophyInfluencerReach)` on top of its flat worth, where
+   * `reach` is the influence the bearer already brings to his checks — so
+   * among Orcs and Trolls who all faced the creature, the one who makes the
+   * company's influence attempts keeps it. Bounded below doubling.
+   */
+  readonly trophyInfluencerReach: number;
+  /**
    * Cost in TSD per point of follower mind that reverts to the general
    * influence pool when its holder is eliminated. The reversion is a hard
    * consequence (CoE 2.II.2.2.3); this prices it.
@@ -860,6 +869,7 @@ export const DEFAULT_TUNABLES: Tunables = {
   attackStateCap: 192,
   regionCrossingCost: 0.4,
   influenceTapCost: 0.6,
+  trophyInfluencerReach: 3,
   revertedMindCost: 0.15,
   partialCoverageMargin: 0.005,
   decisiveMargin: 0,

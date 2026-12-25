@@ -1,0 +1,1961 @@
+{
+  "id": "kill/trophy-orc-captain-vs-troll-lout",
+  "description": "Orc Captain and Troll Lout both faced and beat Wargs; either may keep the 1-MP trophy",
+  "module": "kill",
+  "actingPlayer": "p2",
+  "expectation": "The trophy goes to Orc Captain, whose direct influence is used against Orcs and Orc factions",
+  "source": {
+    "kind": "game",
+    "gameId": "my2zfno0-8qz8xf",
+    "stateSeq": 59
+  },
+  "hash": "7b0d7b729dbaa07b",
+  "state": {
+    "gameId": "my2zfno0-8qz8xf",
+    "players": [
+      {
+        "id": "p1",
+        "name": "marric1976",
+        "alignment": "wizard",
+        "wizard": null,
+        "hand": [
+          {
+            "instanceId": "p1-43",
+            "definitionId": "dm-76"
+          },
+          {
+            "instanceId": "p1-8",
+            "definitionId": "tw-277"
+          },
+          {
+            "instanceId": "p1-9",
+            "definitionId": "tw-356"
+          },
+          {
+            "instanceId": "p1-11",
+            "definitionId": "tw-243"
+          },
+          {
+            "instanceId": "p1-23",
+            "definitionId": "tw-196"
+          }
+        ],
+        "playDeck": [
+          {
+            "instanceId": "p1-25",
+            "definitionId": "tw-273"
+          },
+          {
+            "instanceId": "p1-21",
+            "definitionId": "dm-137"
+          },
+          {
+            "instanceId": "p1-40",
+            "definitionId": "td-75"
+          },
+          {
+            "instanceId": "p1-42",
+            "definitionId": "tw-39"
+          },
+          {
+            "instanceId": "p1-24",
+            "definitionId": "tw-338"
+          },
+          {
+            "instanceId": "p1-18",
+            "definitionId": "tw-349"
+          },
+          {
+            "instanceId": "p1-36",
+            "definitionId": "tw-19"
+          },
+          {
+            "instanceId": "p1-46",
+            "definitionId": "as-9"
+          },
+          {
+            "instanceId": "p1-17",
+            "definitionId": "tw-242"
+          },
+          {
+            "instanceId": "p1-51",
+            "definitionId": "dm-68"
+          },
+          {
+            "instanceId": "p1-39",
+            "definitionId": "tw-020"
+          },
+          {
+            "instanceId": "p1-14",
+            "definitionId": "tw-288"
+          },
+          {
+            "instanceId": "p1-13",
+            "definitionId": "td-124"
+          },
+          {
+            "instanceId": "p1-7",
+            "definitionId": "tw-307"
+          },
+          {
+            "instanceId": "p1-165",
+            "definitionId": "td-92"
+          },
+          {
+            "instanceId": "p1-22",
+            "definitionId": "tw-196"
+          },
+          {
+            "instanceId": "p1-44",
+            "definitionId": "dm-74"
+          },
+          {
+            "instanceId": "p1-35",
+            "definitionId": "tw-67"
+          },
+          {
+            "instanceId": "p1-30",
+            "definitionId": "tw-40"
+          },
+          {
+            "instanceId": "p1-41",
+            "definitionId": "tw-39"
+          },
+          {
+            "instanceId": "p1-12",
+            "definitionId": "td-124"
+          },
+          {
+            "instanceId": "p1-19",
+            "definitionId": "tw-248"
+          },
+          {
+            "instanceId": "p1-161",
+            "definitionId": "tw-119"
+          },
+          {
+            "instanceId": "p1-15",
+            "definitionId": "tw-311"
+          },
+          {
+            "instanceId": "p1-50",
+            "definitionId": "tw-114"
+          },
+          {
+            "instanceId": "p1-4",
+            "definitionId": "tw-336"
+          },
+          {
+            "instanceId": "p1-34",
+            "definitionId": "tw-109"
+          },
+          {
+            "instanceId": "p1-5",
+            "definitionId": "tw-245"
+          },
+          {
+            "instanceId": "p1-38",
+            "definitionId": "td-13"
+          },
+          {
+            "instanceId": "p1-31",
+            "definitionId": "tw-57"
+          },
+          {
+            "instanceId": "p1-16",
+            "definitionId": "td-163"
+          },
+          {
+            "instanceId": "p1-162",
+            "definitionId": "tw-134"
+          },
+          {
+            "instanceId": "p1-37",
+            "definitionId": "tw-18"
+          },
+          {
+            "instanceId": "p1-20",
+            "definitionId": "tw-236"
+          },
+          {
+            "instanceId": "p1-27",
+            "definitionId": "dm-14"
+          },
+          {
+            "instanceId": "p1-32",
+            "definitionId": "tw-95"
+          },
+          {
+            "instanceId": "p1-6",
+            "definitionId": "tw-200"
+          },
+          {
+            "instanceId": "p1-26",
+            "definitionId": "tw-241"
+          },
+          {
+            "instanceId": "p1-48",
+            "definitionId": "tw-7"
+          },
+          {
+            "instanceId": "p1-49",
+            "definitionId": "tw-51"
+          },
+          {
+            "instanceId": "p1-0",
+            "definitionId": "tw-175"
+          },
+          {
+            "instanceId": "p1-47",
+            "definitionId": "tw-6"
+          },
+          {
+            "instanceId": "p1-166",
+            "definitionId": "tw-167"
+          },
+          {
+            "instanceId": "p1-2",
+            "definitionId": "tw-244"
+          },
+          {
+            "instanceId": "p1-3",
+            "definitionId": "tw-336"
+          },
+          {
+            "instanceId": "p1-1",
+            "definitionId": "tw-181"
+          },
+          {
+            "instanceId": "p1-10",
+            "definitionId": "tw-237"
+          }
+        ],
+        "discardPile": [],
+        "siteDeck": [
+          {
+            "instanceId": "p1-52",
+            "definitionId": "tw-371"
+          },
+          {
+            "instanceId": "p1-53",
+            "definitionId": "tw-372"
+          },
+          {
+            "instanceId": "p1-54",
+            "definitionId": "tw-373"
+          },
+          {
+            "instanceId": "p1-55",
+            "definitionId": "tw-374"
+          },
+          {
+            "instanceId": "p1-56",
+            "definitionId": "tw-375"
+          },
+          {
+            "instanceId": "p1-57",
+            "definitionId": "tw-376"
+          },
+          {
+            "instanceId": "p1-58",
+            "definitionId": "tw-377"
+          },
+          {
+            "instanceId": "p1-59",
+            "definitionId": "tw-378"
+          },
+          {
+            "instanceId": "p1-60",
+            "definitionId": "td-173"
+          },
+          {
+            "instanceId": "p1-61",
+            "definitionId": "tw-379"
+          },
+          {
+            "instanceId": "p1-62",
+            "definitionId": "tw-380"
+          },
+          {
+            "instanceId": "p1-63",
+            "definitionId": "tw-381"
+          },
+          {
+            "instanceId": "p1-64",
+            "definitionId": "as-137"
+          },
+          {
+            "instanceId": "p1-65",
+            "definitionId": "tw-382"
+          },
+          {
+            "instanceId": "p1-66",
+            "definitionId": "td-174"
+          },
+          {
+            "instanceId": "p1-67",
+            "definitionId": "tw-383"
+          },
+          {
+            "instanceId": "p1-68",
+            "definitionId": "tw-384"
+          },
+          {
+            "instanceId": "p1-69",
+            "definitionId": "tw-385"
+          },
+          {
+            "instanceId": "p1-70",
+            "definitionId": "tw-386"
+          },
+          {
+            "instanceId": "p1-71",
+            "definitionId": "tw-387"
+          },
+          {
+            "instanceId": "p1-72",
+            "definitionId": "tw-388"
+          },
+          {
+            "instanceId": "p1-73",
+            "definitionId": "tw-389"
+          },
+          {
+            "instanceId": "p1-74",
+            "definitionId": "tw-390"
+          },
+          {
+            "instanceId": "p1-75",
+            "definitionId": "tw-391"
+          },
+          {
+            "instanceId": "p1-76",
+            "definitionId": "tw-392"
+          },
+          {
+            "instanceId": "p1-77",
+            "definitionId": "tw-393"
+          },
+          {
+            "instanceId": "p1-78",
+            "definitionId": "tw-393"
+          },
+          {
+            "instanceId": "p1-79",
+            "definitionId": "tw-393"
+          },
+          {
+            "instanceId": "p1-80",
+            "definitionId": "tw-393"
+          },
+          {
+            "instanceId": "p1-81",
+            "definitionId": "tw-394"
+          },
+          {
+            "instanceId": "p1-82",
+            "definitionId": "tw-395"
+          },
+          {
+            "instanceId": "p1-83",
+            "definitionId": "td-175"
+          },
+          {
+            "instanceId": "p1-84",
+            "definitionId": "as-138"
+          },
+          {
+            "instanceId": "p1-85",
+            "definitionId": "tw-396"
+          },
+          {
+            "instanceId": "p1-86",
+            "definitionId": "tw-397"
+          },
+          {
+            "instanceId": "p1-87",
+            "definitionId": "as-139"
+          },
+          {
+            "instanceId": "p1-88",
+            "definitionId": "tw-398"
+          },
+          {
+            "instanceId": "p1-89",
+            "definitionId": "td-176"
+          },
+          {
+            "instanceId": "p1-90",
+            "definitionId": "td-177"
+          },
+          {
+            "instanceId": "p1-91",
+            "definitionId": "tw-399"
+          },
+          {
+            "instanceId": "p1-92",
+            "definitionId": "tw-399"
+          },
+          {
+            "instanceId": "p1-93",
+            "definitionId": "tw-399"
+          },
+          {
+            "instanceId": "p1-94",
+            "definitionId": "tw-399"
+          },
+          {
+            "instanceId": "p1-95",
+            "definitionId": "dm-31"
+          },
+          {
+            "instanceId": "p1-96",
+            "definitionId": "tw-400"
+          },
+          {
+            "instanceId": "p1-97",
+            "definitionId": "dm-32"
+          },
+          {
+            "instanceId": "p1-98",
+            "definitionId": "tw-401"
+          },
+          {
+            "instanceId": "p1-99",
+            "definitionId": "tw-402"
+          },
+          {
+            "instanceId": "p1-100",
+            "definitionId": "tw-403"
+          },
+          {
+            "instanceId": "p1-101",
+            "definitionId": "tw-404"
+          },
+          {
+            "instanceId": "p1-102",
+            "definitionId": "td-178"
+          },
+          {
+            "instanceId": "p1-103",
+            "definitionId": "tw-405"
+          },
+          {
+            "instanceId": "p1-104",
+            "definitionId": "tw-406"
+          },
+          {
+            "instanceId": "p1-105",
+            "definitionId": "tw-407"
+          },
+          {
+            "instanceId": "p1-106",
+            "definitionId": "tw-408"
+          },
+          {
+            "instanceId": "p1-107",
+            "definitionId": "tw-408"
+          },
+          {
+            "instanceId": "p1-108",
+            "definitionId": "tw-408"
+          },
+          {
+            "instanceId": "p1-109",
+            "definitionId": "tw-408"
+          },
+          {
+            "instanceId": "p1-110",
+            "definitionId": "tw-409"
+          },
+          {
+            "instanceId": "p1-111",
+            "definitionId": "tw-410"
+          },
+          {
+            "instanceId": "p1-112",
+            "definitionId": "tw-411"
+          },
+          {
+            "instanceId": "p1-113",
+            "definitionId": "tw-412"
+          },
+          {
+            "instanceId": "p1-114",
+            "definitionId": "tw-413"
+          },
+          {
+            "instanceId": "p1-115",
+            "definitionId": "tw-414"
+          },
+          {
+            "instanceId": "p1-116",
+            "definitionId": "tw-415"
+          },
+          {
+            "instanceId": "p1-117",
+            "definitionId": "tw-416"
+          },
+          {
+            "instanceId": "p1-118",
+            "definitionId": "as-140"
+          },
+          {
+            "instanceId": "p1-119",
+            "definitionId": "tw-417"
+          },
+          {
+            "instanceId": "p1-120",
+            "definitionId": "tw-418"
+          },
+          {
+            "instanceId": "p1-121",
+            "definitionId": "td-179"
+          },
+          {
+            "instanceId": "p1-122",
+            "definitionId": "tw-419"
+          },
+          {
+            "instanceId": "p1-123",
+            "definitionId": "as-141"
+          },
+          {
+            "instanceId": "p1-124",
+            "definitionId": "tw-420"
+          },
+          {
+            "instanceId": "p1-126",
+            "definitionId": "tw-421"
+          },
+          {
+            "instanceId": "p1-127",
+            "definitionId": "tw-421"
+          },
+          {
+            "instanceId": "p1-128",
+            "definitionId": "tw-421"
+          },
+          {
+            "instanceId": "p1-129",
+            "definitionId": "tw-422"
+          },
+          {
+            "instanceId": "p1-130",
+            "definitionId": "tw-423"
+          },
+          {
+            "instanceId": "p1-131",
+            "definitionId": "tw-424"
+          },
+          {
+            "instanceId": "p1-132",
+            "definitionId": "tw-425"
+          },
+          {
+            "instanceId": "p1-133",
+            "definitionId": "tw-426"
+          },
+          {
+            "instanceId": "p1-134",
+            "definitionId": "tw-427"
+          },
+          {
+            "instanceId": "p1-135",
+            "definitionId": "td-180"
+          },
+          {
+            "instanceId": "p1-136",
+            "definitionId": "dm-30"
+          },
+          {
+            "instanceId": "p1-137",
+            "definitionId": "dm-33"
+          },
+          {
+            "instanceId": "p1-138",
+            "definitionId": "tw-428"
+          },
+          {
+            "instanceId": "p1-139",
+            "definitionId": "dm-34"
+          },
+          {
+            "instanceId": "p1-140",
+            "definitionId": "tw-429"
+          },
+          {
+            "instanceId": "p1-141",
+            "definitionId": "dm-35"
+          },
+          {
+            "instanceId": "p1-142",
+            "definitionId": "dm-36"
+          },
+          {
+            "instanceId": "p1-143",
+            "definitionId": "dm-37"
+          },
+          {
+            "instanceId": "p1-144",
+            "definitionId": "dm-38"
+          },
+          {
+            "instanceId": "p1-145",
+            "definitionId": "dm-39"
+          },
+          {
+            "instanceId": "p1-146",
+            "definitionId": "dm-40"
+          },
+          {
+            "instanceId": "p1-147",
+            "definitionId": "dm-41"
+          },
+          {
+            "instanceId": "p1-148",
+            "definitionId": "tw-430"
+          },
+          {
+            "instanceId": "p1-149",
+            "definitionId": "tw-431"
+          },
+          {
+            "instanceId": "p1-150",
+            "definitionId": "as-142"
+          },
+          {
+            "instanceId": "p1-151",
+            "definitionId": "tw-432"
+          },
+          {
+            "instanceId": "p1-152",
+            "definitionId": "tw-433"
+          },
+          {
+            "instanceId": "p1-153",
+            "definitionId": "dm-42"
+          },
+          {
+            "instanceId": "p1-154",
+            "definitionId": "tw-434"
+          },
+          {
+            "instanceId": "p1-155",
+            "definitionId": "tw-435"
+          },
+          {
+            "instanceId": "p1-156",
+            "definitionId": "tw-436"
+          },
+          {
+            "instanceId": "p1-157",
+            "definitionId": "tw-437"
+          },
+          {
+            "instanceId": "p1-158",
+            "definitionId": "tw-438"
+          },
+          {
+            "instanceId": "p1-159",
+            "definitionId": "tw-439"
+          },
+          {
+            "instanceId": "p1-160",
+            "definitionId": "td-181"
+          }
+        ],
+        "siteDiscardPile": [],
+        "sideboard": [],
+        "killPile": [],
+        "outOfPlayPile": [
+          {
+            "instanceId": "p1-168",
+            "definitionId": "tw-170",
+            "removedFromGame": true
+          }
+        ],
+        "companies": [
+          {
+            "id": "company-p1-0",
+            "characters": [
+              "p1-167",
+              "p1-163",
+              "p1-164"
+            ],
+            "currentSite": {
+              "instanceId": "p1-125",
+              "definitionId": "tw-421",
+              "status": "untapped"
+            },
+            "siteCardOwned": true,
+            "destinationSite": null,
+            "movementPath": [],
+            "moved": false,
+            "siteOfOrigin": null,
+            "onGuardCards": [],
+            "hazards": []
+          }
+        ],
+        "agents": [
+          {
+            "id": "agent-0-0",
+            "character": {
+              "instanceId": "p1-28",
+              "definitionId": "dm-9",
+              "status": "untapped",
+              "items": [],
+              "allies": [],
+              "hazards": [],
+              "followers": [],
+              "controlledBy": "general",
+              "effectiveStats": {
+                "prowess": 0,
+                "body": 0,
+                "directInfluence": 0,
+                "corruptionPoints": 0
+              }
+            },
+            "revealed": false,
+            "siteStack": [],
+            "remainingActions": 0,
+            "inPlayAtTurnStart": false,
+            "attackedThisSitePhase": false,
+            "discardAtEndOfTurn": false
+          },
+          {
+            "id": "agent-1-1",
+            "character": {
+              "instanceId": "p1-29",
+              "definitionId": "dm-6",
+              "status": "untapped",
+              "items": [],
+              "allies": [],
+              "hazards": [],
+              "followers": [],
+              "controlledBy": "general",
+              "effectiveStats": {
+                "prowess": 0,
+                "body": 0,
+                "directInfluence": 0,
+                "corruptionPoints": 0
+              }
+            },
+            "revealed": false,
+            "siteStack": [],
+            "remainingActions": 0,
+            "inPlayAtTurnStart": false,
+            "attackedThisSitePhase": false,
+            "discardAtEndOfTurn": false
+          }
+        ],
+        "characters": {
+          "p1-167": {
+            "instanceId": "p1-167",
+            "definitionId": "tw-123",
+            "status": "untapped",
+            "items": [
+              {
+                "instanceId": "p1-170",
+                "definitionId": "tw-224",
+                "status": "untapped"
+              }
+            ],
+            "allies": [],
+            "hazards": [],
+            "followers": [],
+            "controlledBy": "general",
+            "effectiveStats": {
+              "prowess": 4,
+              "body": 7,
+              "directInfluence": 2,
+              "corruptionPoints": 1
+            }
+          },
+          "p1-163": {
+            "instanceId": "p1-163",
+            "definitionId": "tw-120",
+            "status": "untapped",
+            "items": [
+              {
+                "instanceId": "p1-169",
+                "definitionId": "tw-225",
+                "status": "untapped"
+              }
+            ],
+            "allies": [],
+            "hazards": [],
+            "followers": [],
+            "controlledBy": "general",
+            "effectiveStats": {
+              "prowess": 6,
+              "body": 9,
+              "directInfluence": 3,
+              "corruptionPoints": 1
+            }
+          },
+          "p1-164": {
+            "instanceId": "p1-164",
+            "definitionId": "tw-143",
+            "status": "untapped",
+            "items": [],
+            "allies": [],
+            "hazards": [],
+            "followers": [],
+            "controlledBy": "general",
+            "effectiveStats": {
+              "prowess": 5,
+              "body": 8,
+              "directInfluence": 0,
+              "corruptionPoints": 0
+            }
+          }
+        },
+        "cardsInPlay": [
+          {
+            "instanceId": "p1-45",
+            "definitionId": "tw-35",
+            "status": "untapped"
+          }
+        ],
+        "marshallingPoints": {
+          "character": 6,
+          "item": 0,
+          "faction": 0,
+          "ally": 0,
+          "kill": 0,
+          "misc": 0
+        },
+        "callableMarshallingPoints": {
+          "character": 6,
+          "item": 0,
+          "faction": 0,
+          "ally": 0,
+          "kill": 0,
+          "misc": 0
+        },
+        "stagePoints": 0,
+        "generalInfluenceUsed": 18,
+        "generalInfluenceBonus": 0,
+        "generalInfluenceControlPenalty": 0,
+        "deckExhaustionCount": 0,
+        "freeCouncilCalled": false,
+        "lastDiceRoll": {
+          "die1": 4,
+          "die2": 2
+        },
+        "sideboardAccessedDuringUntap": false,
+        "deckExhaustPending": false,
+        "deckExhaustExchangeCount": 0,
+        "reservedCreatures": []
+      },
+      {
+        "id": "p2",
+        "name": "AI-Modular",
+        "alignment": "ringwraith",
+        "wizard": null,
+        "hand": [
+          {
+            "instanceId": "p2-11",
+            "definitionId": "as-122"
+          },
+          {
+            "instanceId": "p2-39",
+            "definitionId": "le-77"
+          },
+          {
+            "instanceId": "p2-50",
+            "definitionId": "le-149"
+          },
+          {
+            "instanceId": "p2-23",
+            "definitionId": "le-295"
+          },
+          {
+            "instanceId": "p2-36",
+            "definitionId": "le-67"
+          },
+          {
+            "instanceId": "p2-34",
+            "definitionId": "dm-111"
+          },
+          {
+            "instanceId": "p2-3",
+            "definitionId": "dm-6"
+          },
+          {
+            "instanceId": "p2-32",
+            "definitionId": "le-86"
+          },
+          {
+            "instanceId": "p2-53",
+            "definitionId": "le-126"
+          }
+        ],
+        "playDeck": [
+          {
+            "instanceId": "p2-12",
+            "definitionId": "le-258"
+          },
+          {
+            "instanceId": "p2-48",
+            "definitionId": "le-111"
+          },
+          {
+            "instanceId": "p2-6",
+            "definitionId": "le-167"
+          },
+          {
+            "instanceId": "p2-4",
+            "definitionId": "dm-8"
+          },
+          {
+            "instanceId": "p2-10",
+            "definitionId": "le-188"
+          },
+          {
+            "instanceId": "p2-18",
+            "definitionId": "le-312"
+          },
+          {
+            "instanceId": "p2-22",
+            "definitionId": "le-286"
+          },
+          {
+            "instanceId": "p2-54",
+            "definitionId": "le-82"
+          },
+          {
+            "instanceId": "p2-45",
+            "definitionId": "le-73"
+          },
+          {
+            "instanceId": "p2-1",
+            "definitionId": "le-58"
+          },
+          {
+            "instanceId": "p2-2",
+            "definitionId": "as-1"
+          },
+          {
+            "instanceId": "p2-40",
+            "definitionId": "le-145"
+          },
+          {
+            "instanceId": "p2-28",
+            "definitionId": "le-207"
+          },
+          {
+            "instanceId": "p2-15",
+            "definitionId": "le-333"
+          },
+          {
+            "instanceId": "p2-0",
+            "definitionId": "le-52"
+          },
+          {
+            "instanceId": "p2-190",
+            "definitionId": "le-28"
+          },
+          {
+            "instanceId": "p2-21",
+            "definitionId": "le-339"
+          },
+          {
+            "instanceId": "p2-13",
+            "definitionId": "le-170"
+          },
+          {
+            "instanceId": "p2-31",
+            "definitionId": "le-59"
+          },
+          {
+            "instanceId": "p2-17",
+            "definitionId": "le-157"
+          },
+          {
+            "instanceId": "p2-30",
+            "definitionId": "le-83"
+          },
+          {
+            "instanceId": "p2-29",
+            "definitionId": "le-226"
+          },
+          {
+            "instanceId": "p2-41",
+            "definitionId": "le-110"
+          },
+          {
+            "instanceId": "p2-25",
+            "definitionId": "as-104"
+          },
+          {
+            "instanceId": "p2-42",
+            "definitionId": "le-112"
+          },
+          {
+            "instanceId": "p2-44",
+            "definitionId": "le-109"
+          },
+          {
+            "instanceId": "p2-43",
+            "definitionId": "le-105"
+          },
+          {
+            "instanceId": "p2-37",
+            "definitionId": "le-98"
+          },
+          {
+            "instanceId": "p2-46",
+            "definitionId": "le-117"
+          },
+          {
+            "instanceId": "p2-38",
+            "definitionId": "le-98"
+          },
+          {
+            "instanceId": "p2-9",
+            "definitionId": "le-210"
+          },
+          {
+            "instanceId": "p2-5",
+            "definitionId": "le-275"
+          },
+          {
+            "instanceId": "p2-33",
+            "definitionId": "le-72"
+          },
+          {
+            "instanceId": "p2-7",
+            "definitionId": "le-171"
+          },
+          {
+            "instanceId": "p2-14",
+            "definitionId": "le-247"
+          },
+          {
+            "instanceId": "p2-27",
+            "definitionId": "le-204"
+          },
+          {
+            "instanceId": "p2-24",
+            "definitionId": "le-165"
+          },
+          {
+            "instanceId": "p2-47",
+            "definitionId": "dm-108"
+          },
+          {
+            "instanceId": "p2-20",
+            "definitionId": "le-331"
+          },
+          {
+            "instanceId": "p2-16",
+            "definitionId": "le-334"
+          },
+          {
+            "instanceId": "p2-49",
+            "definitionId": "le-64"
+          },
+          {
+            "instanceId": "p2-19",
+            "definitionId": "le-315"
+          },
+          {
+            "instanceId": "p2-26",
+            "definitionId": "le-184"
+          },
+          {
+            "instanceId": "p2-35",
+            "definitionId": "le-92"
+          },
+          {
+            "instanceId": "p2-51",
+            "definitionId": "le-102"
+          },
+          {
+            "instanceId": "p2-52",
+            "definitionId": "le-102"
+          },
+          {
+            "instanceId": "p2-8",
+            "definitionId": "le-265"
+          }
+        ],
+        "discardPile": [],
+        "siteDeck": [
+          {
+            "instanceId": "p2-55",
+            "definitionId": "le-349"
+          },
+          {
+            "instanceId": "p2-56",
+            "definitionId": "le-350"
+          },
+          {
+            "instanceId": "p2-57",
+            "definitionId": "le-351"
+          },
+          {
+            "instanceId": "p2-58",
+            "definitionId": "le-352"
+          },
+          {
+            "instanceId": "p2-59",
+            "definitionId": "le-353"
+          },
+          {
+            "instanceId": "p2-60",
+            "definitionId": "le-354"
+          },
+          {
+            "instanceId": "p2-61",
+            "definitionId": "le-355"
+          },
+          {
+            "instanceId": "p2-62",
+            "definitionId": "le-356"
+          },
+          {
+            "instanceId": "p2-63",
+            "definitionId": "le-357"
+          },
+          {
+            "instanceId": "p2-64",
+            "definitionId": "le-358"
+          },
+          {
+            "instanceId": "p2-65",
+            "definitionId": "le-359"
+          },
+          {
+            "instanceId": "p2-66",
+            "definitionId": "le-359"
+          },
+          {
+            "instanceId": "p2-67",
+            "definitionId": "le-359"
+          },
+          {
+            "instanceId": "p2-68",
+            "definitionId": "le-359"
+          },
+          {
+            "instanceId": "p2-69",
+            "definitionId": "le-360"
+          },
+          {
+            "instanceId": "p2-70",
+            "definitionId": "le-361"
+          },
+          {
+            "instanceId": "p2-71",
+            "definitionId": "le-362"
+          },
+          {
+            "instanceId": "p2-72",
+            "definitionId": "le-363"
+          },
+          {
+            "instanceId": "p2-73",
+            "definitionId": "as-143"
+          },
+          {
+            "instanceId": "p2-74",
+            "definitionId": "le-364"
+          },
+          {
+            "instanceId": "p2-75",
+            "definitionId": "le-365"
+          },
+          {
+            "instanceId": "p2-76",
+            "definitionId": "le-366"
+          },
+          {
+            "instanceId": "p2-77",
+            "definitionId": "le-367"
+          },
+          {
+            "instanceId": "p2-78",
+            "definitionId": "le-367"
+          },
+          {
+            "instanceId": "p2-79",
+            "definitionId": "le-367"
+          },
+          {
+            "instanceId": "p2-80",
+            "definitionId": "le-367"
+          },
+          {
+            "instanceId": "p2-81",
+            "definitionId": "le-368"
+          },
+          {
+            "instanceId": "p2-82",
+            "definitionId": "le-369"
+          },
+          {
+            "instanceId": "p2-83",
+            "definitionId": "le-370"
+          },
+          {
+            "instanceId": "p2-84",
+            "definitionId": "as-144"
+          },
+          {
+            "instanceId": "p2-85",
+            "definitionId": "le-371"
+          },
+          {
+            "instanceId": "p2-86",
+            "definitionId": "as-145"
+          },
+          {
+            "instanceId": "p2-87",
+            "definitionId": "le-372"
+          },
+          {
+            "instanceId": "p2-88",
+            "definitionId": "le-373"
+          },
+          {
+            "instanceId": "p2-89",
+            "definitionId": "as-146"
+          },
+          {
+            "instanceId": "p2-90",
+            "definitionId": "le-374"
+          },
+          {
+            "instanceId": "p2-91",
+            "definitionId": "le-375"
+          },
+          {
+            "instanceId": "p2-92",
+            "definitionId": "le-376"
+          },
+          {
+            "instanceId": "p2-93",
+            "definitionId": "le-377"
+          },
+          {
+            "instanceId": "p2-94",
+            "definitionId": "le-378"
+          },
+          {
+            "instanceId": "p2-95",
+            "definitionId": "as-148"
+          },
+          {
+            "instanceId": "p2-96",
+            "definitionId": "le-379"
+          },
+          {
+            "instanceId": "p2-97",
+            "definitionId": "as-149"
+          },
+          {
+            "instanceId": "p2-98",
+            "definitionId": "le-380"
+          },
+          {
+            "instanceId": "p2-100",
+            "definitionId": "le-382"
+          },
+          {
+            "instanceId": "p2-101",
+            "definitionId": "as-150"
+          },
+          {
+            "instanceId": "p2-102",
+            "definitionId": "as-151"
+          },
+          {
+            "instanceId": "p2-103",
+            "definitionId": "le-383"
+          },
+          {
+            "instanceId": "p2-104",
+            "definitionId": "le-384"
+          },
+          {
+            "instanceId": "p2-105",
+            "definitionId": "as-153"
+          },
+          {
+            "instanceId": "p2-106",
+            "definitionId": "as-154"
+          },
+          {
+            "instanceId": "p2-107",
+            "definitionId": "le-385"
+          },
+          {
+            "instanceId": "p2-108",
+            "definitionId": "le-386"
+          },
+          {
+            "instanceId": "p2-109",
+            "definitionId": "as-155"
+          },
+          {
+            "instanceId": "p2-110",
+            "definitionId": "le-388"
+          },
+          {
+            "instanceId": "p2-111",
+            "definitionId": "le-389"
+          },
+          {
+            "instanceId": "p2-112",
+            "definitionId": "le-390"
+          },
+          {
+            "instanceId": "p2-114",
+            "definitionId": "le-390"
+          },
+          {
+            "instanceId": "p2-115",
+            "definitionId": "le-390"
+          },
+          {
+            "instanceId": "p2-116",
+            "definitionId": "le-391"
+          },
+          {
+            "instanceId": "p2-117",
+            "definitionId": "le-392"
+          },
+          {
+            "instanceId": "p2-118",
+            "definitionId": "le-393"
+          },
+          {
+            "instanceId": "p2-119",
+            "definitionId": "le-394"
+          },
+          {
+            "instanceId": "p2-120",
+            "definitionId": "le-395"
+          },
+          {
+            "instanceId": "p2-121",
+            "definitionId": "le-396"
+          },
+          {
+            "instanceId": "p2-122",
+            "definitionId": "as-156"
+          },
+          {
+            "instanceId": "p2-123",
+            "definitionId": "le-397"
+          },
+          {
+            "instanceId": "p2-124",
+            "definitionId": "as-157"
+          },
+          {
+            "instanceId": "p2-125",
+            "definitionId": "le-398"
+          },
+          {
+            "instanceId": "p2-126",
+            "definitionId": "le-399"
+          },
+          {
+            "instanceId": "p2-127",
+            "definitionId": "as-159"
+          },
+          {
+            "instanceId": "p2-128",
+            "definitionId": "as-160"
+          },
+          {
+            "instanceId": "p2-129",
+            "definitionId": "le-400"
+          },
+          {
+            "instanceId": "p2-130",
+            "definitionId": "le-401"
+          },
+          {
+            "instanceId": "p2-131",
+            "definitionId": "le-402"
+          },
+          {
+            "instanceId": "p2-132",
+            "definitionId": "le-403"
+          },
+          {
+            "instanceId": "p2-133",
+            "definitionId": "le-404"
+          },
+          {
+            "instanceId": "p2-134",
+            "definitionId": "le-405"
+          },
+          {
+            "instanceId": "p2-135",
+            "definitionId": "le-407"
+          },
+          {
+            "instanceId": "p2-136",
+            "definitionId": "as-147"
+          },
+          {
+            "instanceId": "p2-137",
+            "definitionId": "as-152"
+          },
+          {
+            "instanceId": "p2-138",
+            "definitionId": "le-387"
+          },
+          {
+            "instanceId": "p2-139",
+            "definitionId": "as-158"
+          },
+          {
+            "instanceId": "p2-140",
+            "definitionId": "le-406"
+          },
+          {
+            "instanceId": "p2-141",
+            "definitionId": "as-161"
+          },
+          {
+            "instanceId": "p2-142",
+            "definitionId": "as-163"
+          },
+          {
+            "instanceId": "p2-143",
+            "definitionId": "as-164"
+          },
+          {
+            "instanceId": "p2-144",
+            "definitionId": "as-165"
+          },
+          {
+            "instanceId": "p2-145",
+            "definitionId": "as-166"
+          },
+          {
+            "instanceId": "p2-146",
+            "definitionId": "as-167"
+          },
+          {
+            "instanceId": "p2-147",
+            "definitionId": "as-168"
+          },
+          {
+            "instanceId": "p2-148",
+            "definitionId": "le-412"
+          },
+          {
+            "instanceId": "p2-149",
+            "definitionId": "le-413"
+          },
+          {
+            "instanceId": "p2-150",
+            "definitionId": "le-415"
+          },
+          {
+            "instanceId": "p2-151",
+            "definitionId": "le-408"
+          },
+          {
+            "instanceId": "p2-152",
+            "definitionId": "as-162"
+          },
+          {
+            "instanceId": "p2-153",
+            "definitionId": "le-409"
+          },
+          {
+            "instanceId": "p2-154",
+            "definitionId": "le-410"
+          },
+          {
+            "instanceId": "p2-155",
+            "definitionId": "le-411"
+          },
+          {
+            "instanceId": "p2-156",
+            "definitionId": "as-169"
+          },
+          {
+            "instanceId": "p2-157",
+            "definitionId": "as-170"
+          },
+          {
+            "instanceId": "p2-158",
+            "definitionId": "le-414"
+          },
+          {
+            "instanceId": "p2-159",
+            "definitionId": "le-416"
+          },
+          {
+            "instanceId": "p2-160",
+            "definitionId": "le-417"
+          }
+        ],
+        "siteDiscardPile": [],
+        "sideboard": [
+          {
+            "instanceId": "p2-161",
+            "definitionId": "le-82"
+          },
+          {
+            "instanceId": "p2-162",
+            "definitionId": "le-68"
+          },
+          {
+            "instanceId": "p2-163",
+            "definitionId": "as-9"
+          },
+          {
+            "instanceId": "p2-164",
+            "definitionId": "dm-75"
+          },
+          {
+            "instanceId": "p2-165",
+            "definitionId": "le-119"
+          },
+          {
+            "instanceId": "p2-166",
+            "definitionId": "le-119"
+          },
+          {
+            "instanceId": "p2-167",
+            "definitionId": "le-119"
+          },
+          {
+            "instanceId": "p2-168",
+            "definitionId": "le-113"
+          },
+          {
+            "instanceId": "p2-169",
+            "definitionId": "dm-55"
+          },
+          {
+            "instanceId": "p2-170",
+            "definitionId": "le-132"
+          },
+          {
+            "instanceId": "p2-171",
+            "definitionId": "dm-89"
+          },
+          {
+            "instanceId": "p2-172",
+            "definitionId": "dm-51"
+          },
+          {
+            "instanceId": "p2-173",
+            "definitionId": "dm-51"
+          },
+          {
+            "instanceId": "p2-174",
+            "definitionId": "le-146"
+          },
+          {
+            "instanceId": "p2-175",
+            "definitionId": "le-70"
+          },
+          {
+            "instanceId": "p2-176",
+            "definitionId": "le-228"
+          },
+          {
+            "instanceId": "p2-177",
+            "definitionId": "le-235"
+          },
+          {
+            "instanceId": "p2-178",
+            "definitionId": "le-239"
+          },
+          {
+            "instanceId": "p2-179",
+            "definitionId": "le-76"
+          },
+          {
+            "instanceId": "p2-180",
+            "definitionId": "le-141"
+          },
+          {
+            "instanceId": "p2-181",
+            "definitionId": "le-63"
+          },
+          {
+            "instanceId": "p2-182",
+            "definitionId": "le-63"
+          },
+          {
+            "instanceId": "p2-183",
+            "definitionId": "dm-100"
+          },
+          {
+            "instanceId": "p2-184",
+            "definitionId": "le-118"
+          }
+        ],
+        "killPile": [
+          {
+            "instanceId": "p1-33",
+            "definitionId": "tw-109"
+          }
+        ],
+        "outOfPlayPile": [],
+        "companies": [
+          {
+            "id": "company-p2-0",
+            "characters": [
+              "p2-185",
+              "p2-186",
+              "p2-188",
+              "p2-187",
+              "p2-189",
+              "p2-191"
+            ],
+            "currentSite": {
+              "instanceId": "p2-113",
+              "definitionId": "le-390",
+              "status": "untapped"
+            },
+            "siteCardOwned": true,
+            "destinationSite": {
+              "instanceId": "p2-99",
+              "definitionId": "le-381",
+              "status": "untapped"
+            },
+            "movementPath": [],
+            "moved": false,
+            "siteOfOrigin": null,
+            "onGuardCards": [],
+            "hazards": [],
+            "facedHazardRaces": [
+              "wolf"
+            ],
+            "facedHazardNames": [
+              "Wargs"
+            ]
+          }
+        ],
+        "agents": [],
+        "characters": {
+          "p2-185": {
+            "instanceId": "p2-185",
+            "definitionId": "le-31",
+            "status": "tapped",
+            "items": [
+              {
+                "instanceId": "p2-192",
+                "definitionId": "le-348",
+                "status": "untapped"
+              },
+              {
+                "instanceId": "p2-193",
+                "definitionId": "le-310",
+                "status": "untapped"
+              }
+            ],
+            "allies": [],
+            "hazards": [],
+            "followers": [],
+            "controlledBy": "general",
+            "effectiveStats": {
+              "prowess": 5,
+              "body": 8,
+              "directInfluence": 0,
+              "corruptionPoints": 2
+            }
+          },
+          "p2-186": {
+            "instanceId": "p2-186",
+            "definitionId": "le-12",
+            "status": "tapped",
+            "items": [],
+            "allies": [],
+            "hazards": [],
+            "followers": [],
+            "controlledBy": "general",
+            "effectiveStats": {
+              "prowess": 4,
+              "body": 8,
+              "directInfluence": 0,
+              "corruptionPoints": 0
+            }
+          },
+          "p2-188": {
+            "instanceId": "p2-188",
+            "definitionId": "le-34",
+            "status": "tapped",
+            "items": [],
+            "allies": [],
+            "hazards": [],
+            "followers": [],
+            "controlledBy": "general",
+            "effectiveStats": {
+              "prowess": 3,
+              "body": 8,
+              "directInfluence": 0,
+              "corruptionPoints": 0
+            }
+          },
+          "p2-187": {
+            "instanceId": "p2-187",
+            "definitionId": "le-35",
+            "status": "tapped",
+            "items": [],
+            "allies": [],
+            "hazards": [],
+            "followers": [],
+            "controlledBy": "general",
+            "effectiveStats": {
+              "prowess": 4,
+              "body": 8,
+              "directInfluence": 0,
+              "corruptionPoints": 0
+            }
+          },
+          "p2-189": {
+            "instanceId": "p2-189",
+            "definitionId": "le-30",
+            "status": "untapped",
+            "items": [],
+            "allies": [],
+            "hazards": [],
+            "followers": [],
+            "controlledBy": "general",
+            "effectiveStats": {
+              "prowess": 3,
+              "body": 8,
+              "directInfluence": 0,
+              "corruptionPoints": 0
+            }
+          },
+          "p2-191": {
+            "instanceId": "p2-191",
+            "definitionId": "le-44",
+            "status": "tapped",
+            "items": [],
+            "allies": [],
+            "hazards": [],
+            "followers": [],
+            "controlledBy": "general",
+            "effectiveStats": {
+              "prowess": 4,
+              "body": 9,
+              "directInfluence": 0,
+              "corruptionPoints": 0
+            }
+          }
+        },
+        "cardsInPlay": [],
+        "marshallingPoints": {
+          "character": 5,
+          "item": 0,
+          "faction": 0,
+          "ally": 0,
+          "kill": 1,
+          "misc": 0
+        },
+        "callableMarshallingPoints": {
+          "character": 5,
+          "item": 0,
+          "faction": 0,
+          "ally": 0,
+          "kill": 1,
+          "misc": 0
+        },
+        "stagePoints": 0,
+        "generalInfluenceUsed": 17,
+        "generalInfluenceBonus": 0,
+        "generalInfluenceControlPenalty": 0,
+        "deckExhaustionCount": 0,
+        "freeCouncilCalled": false,
+        "lastDiceRoll": {
+          "die1": 3,
+          "die2": 6
+        },
+        "sideboardAccessedDuringUntap": false,
+        "deckExhaustPending": false,
+        "deckExhaustExchangeCount": 0,
+        "reservedCreatures": []
+      }
+    ],
+    "activePlayer": "p2",
+    "phaseState": {
+      "phase": "movement-hazard",
+      "step": "play-hazards",
+      "movementType": "starter",
+      "declaredRegionPath": [],
+      "maxRegionDistance": 4,
+      "hazardsPlayedThisCompany": 4,
+      "hazardLimitAtReveal": 6,
+      "preRevealHazardLimitConstraintIds": [],
+      "resolvedSitePath": [
+        "shadow",
+        "wilderness"
+      ],
+      "resolvedSitePathNames": [
+        "Imlad Morgul",
+        "Ithilien"
+      ],
+      "traveledSitePath": [
+        "shadow",
+        "wilderness"
+      ],
+      "destinationSiteType": "border-hold",
+      "destinationSiteName": "Henneth Annûn",
+      "resourceDrawMax": 1,
+      "hazardDrawMax": 1,
+      "resourceDrawCount": 1,
+      "hazardDrawCount": 1,
+      "resourceCardsDrawn": 1,
+      "resourcePlayerPassed": false,
+      "hazardPlayerPassed": false,
+      "siteRevealed": true,
+      "onGuardPlacedThisCompany": false,
+      "returnedToOrigin": false,
+      "hazardsEncountered": [
+        "Wargs"
+      ],
+      "hazardsEncounteredKeying": [
+        {
+          "name": "Wargs",
+          "regionTypes": [
+            "wilderness"
+          ],
+          "siteTypes": []
+        }
+      ],
+      "spawnReplayUsedSources": [],
+      "hazardLimitRaceGrantsUsed": [],
+      "ahuntAttacksResolved": 0,
+      "ahuntGroupOutcomes": [],
+      "heldCreatureAttacksFaced": [],
+      "heldAllyAttacksFaced": [],
+      "activeCompanyIndex": 0,
+      "handledCompanyIds": [],
+      "corruptionCardsPlayedPerChar": {},
+      "nazgulSideboardDestination": null,
+      "nazgulSideboardFetched": 0
+    },
+    "combat": {
+      "strikeAssignments": [
+        {
+          "characterId": "p2-191",
+          "excessStrikes": 0,
+          "resolved": true,
+          "supportCount": 1,
+          "result": "success",
+          "wasAlreadyWounded": false,
+          "strikeMode": "tap"
+        },
+        {
+          "characterId": "p2-185",
+          "excessStrikes": 0,
+          "resolved": true,
+          "supportCount": 2,
+          "result": "success",
+          "wasAlreadyWounded": false,
+          "strikeMode": "tap"
+        }
+      ],
+      "currentStrikeIndex": 0,
+      "phase": "trophy-offer",
+      "bodyCheckTarget": null,
+      "attackSource": {
+        "type": "creature",
+        "instanceId": "p1-33"
+      },
+      "companyId": "company-p2-0",
+      "defendingPlayerId": "p2",
+      "attackingPlayerId": "p1",
+      "strikesTotal": 2,
+      "strikeProwess": 9,
+      "creatureBody": null,
+      "creatureRace": "wolf",
+      "creatureUnique": false,
+      "attackKeying": [
+        "wilderness"
+      ],
+      "assignmentPhase": "done",
+      "detainment": false,
+      "attackLog": [
+        {
+          "kind": "base",
+          "strikes": 2,
+          "prowess": 9,
+          "body": null
+        }
+      ],
+      "attackerStep1Done": false,
+      "trophyEligibleCharacters": [
+        "p2-191",
+        "p2-185"
+      ]
+    },
+    "chain": null,
+    "turnNumber": 1,
+    "startingPlayer": "p2",
+    "pendingEffects": [],
+    "pendingResolutions": [],
+    "activeConstraints": [],
+    "hazardHosts": [],
+    "singletonTapLocks": [],
+    "dragonAtHomeVictorySiteIds": [],
+    "rng": {
+      "seed": 1798202658956,
+      "counter": 223
+    },
+    "stateSeq": 59,
+    "reverseActions": [],
+    "lastTurnFor": null,
+    "earlyCouncilProposal": null,
+    "cheatRollTotal": null,
+    "cheated": false,
+    "revealedInstances": {
+      "p1-167": "tw-123",
+      "p2-185": "le-31",
+      "p1-163": "tw-120",
+      "p2-186": "le-12",
+      "p1-164": "tw-143",
+      "p2-188": "le-34",
+      "p2-187": "le-35",
+      "p2-189": "le-30",
+      "p2-191": "le-44",
+      "p1-169": "tw-225",
+      "p1-170": "tw-224",
+      "p2-192": "le-348",
+      "p2-193": "le-310",
+      "p1-168": "tw-170",
+      "p1-125": "tw-421",
+      "p2-113": "le-390",
+      "p2-99": "le-381",
+      "p1-45": "tw-35",
+      "p1-33": "tw-109"
+    },
+    "handRevealedInstances": {},
+    "gameLength": "sealed",
+    "sitePathsThisTurn": {
+      "turnNumber": 1,
+      "byCompany": {
+        "company-p2-0": [
+          "shadow",
+          "wilderness"
+        ]
+      }
+    },
+    "cardsPlayedThisTurn": {
+      "turnNumber": 1,
+      "definitionIds": [
+        "tw-35",
+        "tw-109"
+      ]
+    },
+    "withdrawableSupport": []
+  }
+}
