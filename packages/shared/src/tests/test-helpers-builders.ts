@@ -279,7 +279,7 @@ export function runSetupToInitiativeRoll(config?: GameConfig): GameState {
 
 // ─── Shared state builder ────────────────────────────────────────────────────
 
-import type { CompanyId, CardInPlay, AgentInPlay, PlayerState, OnGuardCard } from '../index.js';
+import type { CompanyId, CardInPlay, AgentInPlay, PlayerState, OnGuardCard, AttackSource } from '../index.js';
 import { CardStatus, ZERO_EFFECTIVE_STATS } from '../index.js';
 import { recomputeDerived } from '../engine/recompute-derived.js';
 export { recomputeDerived };
@@ -2976,6 +2976,19 @@ export interface SingleCharCombatOpts {
   site?: CardDefinitionId;
   /** Site deck for the defending player. Defaults to Minas Tirith (hero copy). */
   siteDeck?: readonly CardDefinitionId[];
+  /** Hazard player's hand (e.g. a combat-reactive hazard to play). Defaults to empty. */
+  hazardHand?: readonly CardDefinitionId[];
+  /**
+   * Cards placed in the hazard player's `cardsInPlay` before combat starts —
+   * e.g. the real creature / Ahunt / At-Home card the attack comes from.
+   */
+  hazardCardsInPlay?: readonly CardInPlay[];
+  /**
+   * The attack's source. Defaults to a fabricated creature instance. A
+   * function receives the built state (so a site automatic-attack can name
+   * the defending company's current site instance).
+   */
+  attackSource?: AttackSource | ((state: GameState) => AttackSource);
 }
 
 /**
@@ -2988,7 +3001,7 @@ export interface SingleCharCombatOpts {
  * `alignment`/`site`/`siteDeck` to keep the fixture on their own alignment.
  */
 export function makeSingleCharCombatState(opts: SingleCharCombatOpts): GameState {
-  const state = buildTestState({
+  const built = buildTestState({
     phase: Phase.MovementHazard,
     activePlayer: PLAYER_1,
     recompute: true,
@@ -3000,15 +3013,19 @@ export function makeSingleCharCombatState(opts: SingleCharCombatOpts): GameState
         hand: [],
         siteDeck: [...(opts.siteDeck ?? [MINAS_TIRITH])],
       },
-      { id: PLAYER_2, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand: [], siteDeck: [RIVENDELL] },
+      { id: PLAYER_2, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand: [...(opts.hazardHand ?? [])], siteDeck: [RIVENDELL] },
     ],
   });
+  const state = opts.hazardCardsInPlay ? addP2CardsInPlay(built, [...opts.hazardCardsInPlay]) : built;
 
   const heroId = findCharInstanceId(state, RESOURCE_PLAYER, opts.heroDefId);
   const companyId = companyIdAt(state, RESOURCE_PLAYER);
+  const attackSource: AttackSource = typeof opts.attackSource === 'function'
+    ? opts.attackSource(state)
+    : opts.attackSource ?? { type: 'creature', instanceId: `fake-${opts.creatureRace}` as never };
 
   const combat: CombatState = {
-    attackSource: { type: 'creature', instanceId: `fake-${opts.creatureRace}` as never },
+    attackSource,
     companyId,
     defendingPlayerId: PLAYER_1,
     attackingPlayerId: PLAYER_2,

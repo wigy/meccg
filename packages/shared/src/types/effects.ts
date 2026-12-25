@@ -4127,6 +4127,13 @@ export interface ModifyCurrentStrikeProwessAction extends TriggeredActionBase {
   readonly type: 'modify-current-strike-prowess';
   /** Prowess bonus. */
   readonly value?: number;
+  /**
+   * Optional amount added to the attacking creature's body for this strike's
+   * own body check only (`StrikeAssignment.strikeCreatureBodyModifier`).
+   * Used by Passion of Wrath (td-53): "a strike ... is modified by +2
+   * prowess and -1 body" (`value: 2, bodyModifier: -1`).
+   */
+  readonly bodyModifier?: number;
 }
 
 /**

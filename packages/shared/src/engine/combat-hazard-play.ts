@@ -22,7 +22,7 @@ import { CardStatus, Race } from '../types/common.js';
 import { Phase } from '../types/state-phases.js';
 import { logDetail } from './legal-actions/log.js';
 import { resolveInstanceId } from '../types/state.js';
-import { defById, findById, findDuplicationLimitEffect, getOnEventEffects, isCombatReactiveShortEvent, removeById, ringwraithReclaimMark, toCardInstance, updateCharacter, updatePlayer, wrongActionType, findCardEffect } from './reducer-utils.js';
+import { defById, findById, findDuplicationLimitEffect, getOnEventEffects, isCombatReactiveShortEvent, removeById, ringwraithReclaimMark, toCardInstance, updateCharacter, updatePlayer, wrongActionType, findCardEffect, getCardEffects } from './reducer-utils.js';
 import { isWardedAgainst } from './effects/index.js';
 import { addConstraint } from './pending.js';
 import { parseConstraintScope } from './constraint-kind.js';
@@ -60,6 +60,33 @@ export function getAttackSourceCard(
     return defById(state, creatureDefId);
   }
   return undefined;
+}
+
+/**
+ * Applies a one-strike modifier to the current strike: `strikeDelta` to the
+ * strike's prowess (stored as the inverse defender bonus in
+ * `StrikeAssignment.strikeProwessBonus` — -1 to the strike is +1 to the
+ * defender) and `bodyDelta` to the creature's body for this strike's own body
+ * check (`StrikeAssignment.strikeCreatureBodyModifier`).
+ */
+function applyCurrentStrikeModifier(
+  combat: CombatState,
+  cardName: string,
+  strikeDelta: number,
+  bodyDelta: number,
+): CombatState {
+  const defenderProwessDelta = -strikeDelta;
+  logDetail(`Combat play-hazard: "${cardName}" modifies current strike's prowess by ${strikeDelta} (defender ${defenderProwessDelta >= 0 ? '+' : ''}${defenderProwessDelta})${bodyDelta ? ` and its body by ${bodyDelta}` : ''}`);
+  const newAssignments = combat.strikeAssignments.map((a, i) =>
+    i === combat.currentStrikeIndex
+      ? {
+        ...a,
+        strikeProwessBonus: (a.strikeProwessBonus ?? 0) + defenderProwessDelta,
+        ...(bodyDelta ? { strikeCreatureBodyModifier: (a.strikeCreatureBodyModifier ?? 0) + bodyDelta } : {}),
+      }
+      : a,
+  );
+  return { ...combat, strikeAssignments: newAssignments };
 }
 
 /**
@@ -182,6 +209,17 @@ export function handleCombatPlayHazard(
   // and forced-kill schedule both fire from the same play).
   {
     let workingCombat: CombatState = combat;
+    // Passion of Wrath (td-53): the hazard player chose one mutually-exclusive
+    // `play-option` mode (emitted per option by `combatHazardPermanentPlays`).
+    if (action.optionId) {
+      const option = getCardEffects(def).find(e => e.type === 'play-option' && e.id === action.optionId);
+      if (option?.type === 'play-option' && option.apply.type === 'modify-current-strike-prowess') {
+        logDetail(`Combat play-hazard: "${def.name}" option "${option.id}"`);
+        workingCombat = applyCurrentStrikeModifier(workingCombat, def.name, option.apply.value ?? 0, option.apply.bodyModifier ?? 0);
+      } else {
+        logDetail(`Combat play-hazard: "${def.name}" has no combat option "${action.optionId}" — fizzle`);
+      }
+    }
     for (const eff of getOnEventEffects(def, 'self-enters-play-combat')) {
       if (eff.apply.type === 'modify-current-strike-prowess') {
         // Adjusts the current strike's prowess via
@@ -189,15 +227,7 @@ export function handleCombatPlayHazard(
         // to the defender's effective prowess (a -1 to the attacker's strike
         // prowess is equivalent to +1 to the defender), so the data carries a
         // negative `value` and the reducer flips sign.
-        const strikeDelta = eff.apply.value ?? 0;
-        const defenderProwessDelta = -strikeDelta;
-        logDetail(`Combat play-hazard: "${def.name}" modifies current strike's prowess by ${strikeDelta} (defender +${defenderProwessDelta})`);
-        const newAssignments = workingCombat.strikeAssignments.map((a, i) =>
-          i === workingCombat.currentStrikeIndex
-            ? { ...a, strikeProwessBonus: (a.strikeProwessBonus ?? 0) + defenderProwessDelta }
-            : a,
-        );
-        workingCombat = { ...workingCombat, strikeAssignments: newAssignments };
+        workingCombat = applyCurrentStrikeModifier(workingCombat, def.name, eff.apply.value ?? 0, eff.apply.bodyModifier ?? 0);
       } else if (eff.apply.type === 'add-constraint' && eff.apply.constraint === 'company-stat-modifier') {
         // Words of Power and Terror (tw-115): "Modify the prowesses of all
         // characters in a company attacked by a Nazgûl by -1 until the end

@@ -11360,6 +11360,35 @@ card resolves via `resolvePermanentEvent`'s `in-play-general` placement (no
 character/site/company binding) and its own `self-enters-play` apply performs
 the actual effect and self-discard — see `mount-slain` below.
 
+**Mutually-exclusive single-strike modes via `play-option` (with body).** A
+combat-reactive `short` hazard-event may instead declare its one-strike
+modifiers as `play-option` effects whose `apply` is
+`modify-current-strike-prowess`. `combatHazardPermanentPlays` emits one
+`play-hazard` action per option whose `when` holds (evaluated against the same
+`{ target, attack }` context as the `play-target` filter), carrying
+`optionId`; `handleCombatPlayHazard` applies only the chosen option.
+`modify-current-strike-prowess` also takes an optional `bodyModifier`,
+added to the creature's body for that strike's own body check
+(`StrikeAssignment.strikeCreatureBodyModifier`). The combat context exposes
+`attack.manifestationOf` — the manifestation ids (`manifestId` chain) of
+the attack's source card: the hazard creature, an Ahunt long-event, or the
+augmented attack of an in-play "<Dragon> at Home" (never a lair's printed
+Dragon automatic-attack, g.man.3).
+
+```json
+{ "type": "play-window", "phase": "combat", "step": "resolve-strike" }
+{ "type": "play-target", "target": "character", "filter": { "attack.race": "dragon" } }
+{ "type": "play-option", "id": "dragon-attack",
+  "apply": { "type": "modify-current-strike-prowess", "value": 2, "bodyModifier": -1 } }
+{ "type": "play-option", "id": "smaug-manifestation",
+  "when": { "attack.manifestationOf": { "$includes": "tw-90" } },
+  "apply": { "type": "modify-current-strike-prowess", "value": 4, "bodyModifier": -2 } }
+```
+
+Used by Passion of Wrath (td-53): "A strike from a Dragon attack is modified
+by +2 prowess and -1 body. Alternatively, a strike from an attack by a
+manifestation of Smaug is modified by +4 prowess and -2 body."
+
 **Short-event single-strike prowess bonus + forced post-combat kill.** A
 `short` hazard-event may pair `modify-current-strike-prowess` directly (no
 `add-constraint` wrapper) with `force-attacker-kill-on-resolution`, both as
