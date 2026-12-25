@@ -28,6 +28,7 @@
  * printed points buy the bearer (3.IV.3).
  */
 
+import { isCharacterCard } from '@meccg/shared';
 import type { CardInstanceId, CombatState, GameAction } from '@meccg/shared';
 import type { Evaluation, H2Module, ModuleContext, Outcome, Rationale } from '../../core/types.js';
 import { netTsdDelta } from '../../core/tsd.js';
@@ -78,6 +79,41 @@ function printedKillMp(context: ModuleContext, definitionId: string): number | u
   return def ? def.killMarshallingPoints ?? 0 : undefined;
 }
 
+/**
+ * How much direct influence a character already brings to influence checks:
+ * his current direct influence plus the largest conditional bonus printed on
+ * him (Orc Captain le-31: +3 against Orcs and Orc factions). Zero marks a
+ * character who makes no influence attempts of his own.
+ */
+function influenceReach(context: ModuleContext, characterId: CardInstanceId): number {
+  const character = context.view.self.characters[characterId];
+  if (!character) return 0;
+  const def = context.cardPool[character.definitionId];
+  let conditional = 0;
+  if (def && isCharacterCard(def)) {
+    for (const effect of def.effects ?? []) {
+      if (effect.type !== 'stat-modifier' || effect.stat !== 'direct-influence') continue;
+      if (typeof effect.value === 'number') conditional = Math.max(conditional, effect.value);
+    }
+  }
+  return Math.max(0, character.effectiveStats.directInfluence + conditional);
+}
+
+/**
+ * The premium on a trophy's direct influence for a bearer who is already an
+ * influencer, as a fraction of its flat worth: `reach / (reach + scale)`, with
+ * `scale` the `trophyInfluencerReach` tunable, so it
+ * rises with the influence he brings and stays below doubling. A point of
+ * influence on a character who never makes influence checks is only a reserve
+ * for controlling a follower; on the company's influencer it adds to every
+ * check he makes. Without it every eligible bearer of a 1-MP trophy priced the
+ * same and the tie went to whoever was listed first — in game my2zfno0-8qz8xf
+ * a Troll Lout kept the Wargs instead of the Orc Captain beside him.
+ */
+function influencerPremium(reach: number, scale: number): number {
+  return reach > 0 ? reach / (reach + scale) : 0;
+}
+
 /** What an unseen trophy is assumed to carry: one point, as most creatures print. */
 const UNSEEN_TROPHY_MP = 1;
 
@@ -114,7 +150,9 @@ function evaluateTrophy(action: GameAction, context: ModuleContext): Evaluation 
   const prowessGain = Math.max(0, Math.min(after.prowess - before.prowess, 9 - prowess));
   const influenceGain = after.influence - before.influence;
   const { standing, tunables } = context;
-  const worth = (influenceGain + prowessGain) * tunables.tapTempoCost;
+  const reach = influenceReach(context, fields.characterId);
+  const premium = influencerPremium(reach, tunables.trophyInfluencerReach);
+  const worth = (influenceGain * (1 + premium) + prowessGain) * tunables.tapTempoCost;
   const name = nameOfCharacter(context, fields.characterId);
 
   return scoredEvaluation({
@@ -139,6 +177,12 @@ function evaluateTrophy(action: GameAction, context: ModuleContext): Evaluation 
           : `${held} before this one`,
       }),
       leaf('direct influence it adds', influenceGain),
+      leaf('influencer premium on that influence', premium, {
+        tunable: 'trophyInfluencerReach',
+        note: reach > 0
+          ? `${name} brings ${reach} direct influence to his checks, so the extra point adds to checks he makes`
+          : `${name} makes no influence checks of his own; the point is only a reserve for a follower`,
+      }),
       leaf('prowess it adds', prowessGain, { note: 'trophy prowess applies only up to 9' }),
       leaf('worth of each', tunables.tapTempoCost, {
         unit: 'tsd',
