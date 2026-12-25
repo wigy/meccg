@@ -537,6 +537,23 @@ export interface RecycleHandDiscardAction {
 }
 
 /**
+ * Knowledge of the Enemy (dm-147): discard a stored card carrying a
+ * `remove-discarded-hazard` effect from the marshalling point pile to remove
+ * a hazard the opponent just discarded from the game (opponent's out-of-play
+ * pile). Resolves a `discarded-hazard-removal-offer` pending resolution (the
+ * player may instead `pass`).
+ */
+export interface RemoveHazardFromGameAction {
+  readonly type: 'remove-hazard-from-game';
+  /** The player owning the stored card. */
+  readonly player: PlayerId;
+  /** The stored card being discarded (in the player's marshalling point pile). */
+  readonly storedCardInstanceId: CardInstanceId;
+  /** The opponent's just-discarded hazard to remove from the game. */
+  readonly hazardInstanceId: CardInstanceId;
+}
+
+/**
  * Choose the next card (top-first) when ordering the set-aside cards a
  * `cycle-hand` effect placed on top of the play deck (Revealed to all Watchers,
  * dm-85). Resolves one step of an `arrange-deck-top` pending resolution: the

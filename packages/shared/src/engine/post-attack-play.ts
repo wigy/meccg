@@ -77,6 +77,21 @@ function hasFailedRingwraithStrike(state: GameState, combat: CombatState): boole
   return false;
 }
 
+/**
+ * True when `combat` resolved at least one strike and every one of its strikes
+ * *failed* — CoE 3.iv: the character's modified roll beat the strike (result
+ * `'success'`, or `'survived'` when the attacker then passed its body check).
+ * A tie is ineffectual rather than failed, and a canceled, absorbed or
+ * successful strike is not a failure either. Backs Knowledge of the Enemy
+ * (dm-147): "… if his company faced an agent attack and all of its strikes
+ * failed."
+ */
+function allStrikesFailed(combat: CombatState): boolean {
+  const FAILED = new Set(['success', 'survived']);
+  return combat.strikeAssignments.length > 0
+    && combat.strikeAssignments.every(sa => sa.result !== undefined && FAILED.has(sa.result));
+}
+
 /** The `play-window` of a card, when it declares one. */
 function playWindowOf(def: CardDefinition | undefined): PlayWindowEffect | undefined {
   return findCardEffect(def, 'play-window');
@@ -109,6 +124,7 @@ function attackContext(state: GameState, combat: CombatState, company: Company):
     attack: {
       source: combat.attackSource.type,
       ringwraithStrikeFailed: hasFailedRingwraithStrike(state, combat),
+      allStrikesFailed: allStrikesFailed(combat),
     },
     site: { type: siteType },
   };
@@ -227,6 +243,7 @@ function attackIdentity(c: CombatState): string {
     case 'ahunt': return s.longEventInstanceId as string;
     case 'stay-her-appetite-attack': return s.allyInstanceId as string;
     case 'lucky-search-attack': return s.scoutInstanceId as string;
+    case 'item-play-attack': return s.itemInstanceId as string;
     case 'siege-attack': return s.cardInstanceId as string;
     case 'company-strike-event': return s.eventInstanceId as string;
     case 'site-entry-attack': return s.eventInstanceId as string;

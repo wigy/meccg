@@ -1073,6 +1073,21 @@ export interface PendingResolution {
       }
     | {
         /**
+         * Knowledge of the Enemy (dm-147): a non-unique hazard of the actor's
+         * opponent just reached the opponent's discard pile while the actor
+         * has a card with a `remove-discarded-hazard` effect stored in their
+         * marshalling point pile. The actor may discard one such stored card
+         * to remove one of the listed hazards from the game
+         * (`remove-hazard-from-game`), or `pass` to leave them discarded.
+         * Enqueued reactively as a prev/next diff
+         * (`discarded-hazard-removal.ts`).
+         */
+        readonly type: 'discarded-hazard-removal-offer';
+        /** The just-discarded hazard instances, in the opponent's discard pile. */
+        readonly hazardInstanceIds: readonly CardInstanceId[];
+      }
+    | {
+        /**
          * My Precious (dm-29): after My Precious attacks and fails but survives,
          * the defender may tap one character in the target company to play the
          * agent's other manifestation (Gollum) from hand, after which My Precious
@@ -3146,6 +3161,13 @@ export interface ActiveConstraint {
          * non-Shadow-hold, non-Dark-hold site in a Wilderness".
          */
         readonly siteCondition?: Condition;
+        /**
+         * A single bound site — Forgotten Scrolls (dm-169): "make
+         * information playable at the site until the end of the turn".
+         * Set from the bearer's current site by an `atBearerSite`
+         * add-constraint; takes precedence over the other selectors.
+         */
+        readonly siteDefinitionId?: CardDefinitionId;
         /** Resource category unlocked (e.g. `"information"`). */
         readonly subtype: string;
       }

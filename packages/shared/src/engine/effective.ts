@@ -14,10 +14,11 @@
 
 import type { CardDefinition, GameState } from '../index.js';
 import type { ActiveConstraint, AttributePath, ConstraintId } from '../types/pending.js';
-import type { Alignment, CardDefinitionId, CardInstanceId, RegionType, SiteType } from '../types/common.js';
+import type { Alignment, CardDefinitionId, CardInstanceId, PlayerId, RegionType, SiteType } from '../types/common.js';
 import type { SiteInstanceTransformEffect } from '../types/effects.js';
 import { matchesCondition } from '../effects/condition-matcher.js';
 import { isSiteCard } from '../types/cards.js';
+import type { SiteCard } from '../types/cards.js';
 import { resolveInstanceId } from '../types/state.js';
 import { hasSiteFlag, defById, siteRegionTypeOf, isSiteProtectedForPlayer, isWizardhavenConversionFor, findCardEffect } from './reducer-utils.js';
 
@@ -463,4 +464,72 @@ function matchesEntity(a: ConstraintTarget, b: ConstraintTarget): boolean {
   if (a.kind === 'character' && b.kind === 'character') return a.characterId === b.characterId;
   if (a.kind === 'player' && b.kind === 'player') return a.playerId === b.playerId;
   return false;
+}
+
+/**
+ * Returns true when an active `site-resource-unlocked` constraint owned by
+ * `playerId` makes resource category `subtype` (e.g. `"information"`)
+ * playable at `siteDef`. A constraint selects its sites by one of:
+ *
+ * - a bound site (`siteDefinitionId`) — Forgotten Scrolls dm-169: "make
+ *   information playable at the site until the end of the turn" (the
+ *   bearer's site when the scrolls were discarded);
+ * - a fixed site type — Records Unread as-130 mode B: "Information at any
+ *   Shadow-hold";
+ * - a compound `siteCondition` evaluated against the site context — A
+ *   Panoply of Wings wh-37: "any non-Haven, non-Shadow-hold, non-Dark-hold
+ *   site in a Wilderness".
+ *
+ * Consulted by the short-event `site-has-resource` play-condition
+ * (`legal-actions/organization.ts`) and the permanent-event `play-target`
+ * site filter (`legal-actions/site.ts`, via {@link playableResourcesWithUnlocks}).
+ */
+export function isSiteResourceUnlocked(
+  state: GameState,
+  playerId: PlayerId,
+  siteDef: SiteCard,
+  subtype: string,
+): boolean {
+  const regionType = siteRegionTypeOf(state, siteDef);
+  return state.activeConstraints.some(c => {
+    if (c.kind.type !== 'site-resource-unlocked') return false;
+    if (c.kind.subtype !== subtype) return false;
+    if (c.target.kind !== 'player' || c.target.playerId !== playerId) return false;
+    if (c.kind.siteDefinitionId) return c.kind.siteDefinitionId === siteDef.id;
+    if (c.kind.siteType) return c.kind.siteType === siteDef.siteType;
+    if (c.kind.siteCondition) {
+      return matchesCondition(c.kind.siteCondition, {
+        site: {
+          name: siteDef.name,
+          siteType: siteDef.siteType,
+          regionType,
+          region: siteDef.region,
+        },
+      });
+    }
+    return false;
+  });
+}
+
+/**
+ * The site's printed `playableResources`, widened by every resource category
+ * an active `site-resource-unlocked` constraint owned by `playerId` makes
+ * playable there ({@link isSiteResourceUnlocked}). Lets a permanent event's
+ * `play-target` site filter `{ "playableResources": { "$includes":
+ * "information" } }` see Information unlocked by Forgotten Scrolls (dm-169)
+ * or Records Unread (as-130).
+ */
+export function playableResourcesWithUnlocks(
+  state: GameState,
+  playerId: PlayerId,
+  siteDef: SiteCard,
+): readonly string[] {
+  const printed = siteDef.playableResources as readonly string[];
+  const unlocked = new Set<string>();
+  for (const c of state.activeConstraints) {
+    if (c.kind.type !== 'site-resource-unlocked') continue;
+    if (printed.includes(c.kind.subtype) || unlocked.has(c.kind.subtype)) continue;
+    if (isSiteResourceUnlocked(state, playerId, siteDef, c.kind.subtype)) unlocked.add(c.kind.subtype);
+  }
+  return unlocked.size === 0 ? printed : [...printed, ...unlocked];
 }

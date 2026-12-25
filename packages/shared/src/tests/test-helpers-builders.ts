@@ -22,6 +22,7 @@ import { MovementType, Race } from '../types/common.js';
 import type { PlayerId, GameState, GameAction, CardDefinitionId, CardInstanceId, SitePhaseState, MovementHazardPhaseState, InfluenceAttemptAction, OpponentInfluenceAttemptAction, CreatureKeyingMatch, CombatState, ActiveConstraint, CheckKind, FreeCouncilPhaseState, PlayHazardAction } from '../index.js';
 import { addConstraint, enqueueCorruptionCheck as enqueueEngineCorruptionCheck } from '../engine/pending.js';
 import { resolveInstanceId } from '../types/state.js';
+import { enqueuePostAttackPlayOffers } from '../engine/post-attack-play.js';
 import type { CollectedEffect } from '../engine/effects/index.js';
 import { ARAGORN, BILBO, FRODO, LEGOLAS, GIMLI, FARAMIR, GANDALF, GLAMDRING, STING, THE_MITHRIL_COAT, DAGGER_OF_WESTERNESSE, HAUBERK_OF_BRIGHT_MAIL, CAVE_DRAKE, ORC_WARBAND, ORC_LIEUTENANT, ORC_PATROL, BARROW_WIGHT, BERT_BURAT, TOM_TUMA, WILLIAM_WULUAG, GWAIHIR, SUN, EYE_OF_SAURON, AN_UNEXPECTED_OUTPOST, RIVENDELL, LORIEN, MORIA, MINAS_TIRITH, MOUNT_DOOM, HENNETH_ANNUN, EDHELLOND, ISENGARD, BREE } from '../index.js';
 import { PLAYER_1, PLAYER_2, RESOURCE_PLAYER, HAZARD_PLAYER, pool } from './test-helpers-constants.js';
@@ -1503,6 +1504,21 @@ export function attachSiteAutomaticAttackCombat(
     ? { ...state.phaseState, step: 'automatic-attacks' as const }
     : state.phaseState;
   return { ...state, phaseState, combat };
+}
+
+/**
+ * Simulates the resource player's first company having just faced (and
+ * finished) an automatic-attack of `creatureRace` during its site phase, and
+ * queues the CoE 8.03 "immediately after the attack" play offer for any
+ * matching hand card (e.g. Dark Numbers dm-123). The site-phase state is left
+ * exactly as given (typically the play-resources step from
+ * {@link buildSitePhaseState}), so cards resolved from the window see the
+ * company's real site phase — Fate of the Ithil-stone (dm-128) inverts on a
+ * Stolen Knowledge card played there.
+ */
+export function openSiteAfterAttackWindow(state: GameState, creatureRace: Race): GameState {
+  const during = attachSiteAutomaticAttackCombat(state, { creatureRace });
+  return enqueuePostAttackPlayOffers(during, { ...during, combat: null, phaseState: state.phaseState });
 }
 
 /**
@@ -4221,4 +4237,59 @@ export function playItemAndResolveRoll(
   expect(rolls).toHaveLength(1);
   const after = dispatch({ ...played, cheatRollTotal: rollTotal }, rolls[0].action);
   return { played, after, bearerId, itemId };
+}
+
+/**
+ * A copy of `state` whose resource player's first company is facing a fully
+ * resolved attack with one strike assignment per entry of `results`, sourced
+ * from an agent (or, with `sourceType: 'creature'`, a hazard creature). Pass
+ * `[]` for an attack canceled before any strike was assigned. Feed it as the
+ * `prev` state of `enqueuePostAttackPlayOffers(prev, { ...prev, combat: null })`
+ * to open the after-attack window. Used by Knowledge of the Enemy (dm-147):
+ * "… if his company faced an agent attack and all of its strikes failed."
+ */
+export function withResolvedAttackStrikes(
+  state: GameState,
+  results: readonly NonNullable<CombatState['strikeAssignments'][number]['result']>[],
+  sourceType: 'agent' | 'creature' = 'agent',
+): GameState {
+  const base = makeCancelWindowCombat(state, { strikesTotal: Math.max(results.length, 1) });
+  const company = state.players[RESOURCE_PLAYER].companies[0];
+  const attackSource: AttackSource = sourceType === 'agent'
+    ? { type: 'agent', instanceId: 'test-agent' as CardInstanceId }
+    : base.combat!.attackSource;
+  return {
+    ...base,
+    phaseState: state.phaseState,
+    combat: {
+      ...base.combat!,
+      attackSource,
+      creatureRace: sourceType === 'agent' ? undefined : base.combat!.creatureRace,
+      strikeAssignments: results.map((result, i) => ({
+        characterId: company.characters[i % company.characters.length],
+        excessStrikes: 0,
+        resolved: true,
+        result,
+      })),
+      phase: 'body-check',
+      assignmentPhase: 'done',
+    },
+  };
+}
+
+/**
+ * Append a freshly minted instance of `defId` to player `playerIdx`'s discard
+ * pile, as if it had just been discarded. Returns the new state and the
+ * minted instance id. Used as the `next` state of a prev/next discard diff
+ * (Knowledge of the Enemy dm-147's `remove-discarded-hazard` trigger).
+ */
+export function withDiscardedCard(
+  state: GameState,
+  playerIdx: 0 | 1,
+  defId: CardDefinitionId,
+): { state: GameState; instanceId: CardInstanceId } {
+  const instanceId = mint();
+  const updated = { ...state.players[playerIdx], discardPile: [...state.players[playerIdx].discardPile, { instanceId, definitionId: defId }] };
+  const players = playerIdx === 0 ? [updated, state.players[1]] : [state.players[0], updated];
+  return { state: { ...state, players: players as unknown as typeof state.players }, instanceId };
 }

@@ -485,7 +485,12 @@ export function buildConstraintKind(
       // Either a fixed site type (Records Unread as-130: Information at any
       // Shadow-hold) or a compound site condition (A Panoply of Wings wh-37:
       // Information at any non-Haven/non-Shadow-hold/non-Dark-hold Wilderness site).
+      // Or the bearer's current site (Forgotten Scrolls dm-169: "at the site").
       if (typeof apply.subtype !== 'string') return null;
+      if (apply.atBearerSite === true) {
+        if (!explicitSiteDefId) return null;
+        return { type: 'site-resource-unlocked', siteDefinitionId: explicitSiteDefId, subtype: apply.subtype };
+      }
       if (typeof apply.siteType === 'string') {
         return { type: 'site-resource-unlocked', siteType: apply.siteType, subtype: apply.subtype };
       }

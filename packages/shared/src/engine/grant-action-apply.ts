@@ -304,7 +304,8 @@ function runGrantApply(
     // company's current site (e.g. Blasting Fire wh-51, discarded during the
     // site phase to act on the site the company is facing).
     let explicitSiteDefId: import('../types/common.js').CardDefinitionId | undefined;
-    if (constraintKind === 'skip-automatic-attacks' || constraintKind === 'influence-at-site-modifier') {
+    if (constraintKind === 'skip-automatic-attacks' || constraintKind === 'influence-at-site-modifier'
+      || (constraintKind === 'site-resource-unlocked' && apply.atBearerSite === true)) {
       explicitSiteDefId = findCharacterCompany(newPlayers[ctx.playerIndex].companies, ctx.action.characterId)?.currentSite?.definitionId;
       if (!explicitSiteDefId) {
         return { error: `add-constraint: ${constraintKind} requires the bearer's company to be at a site (${ctx.sourceName})` };

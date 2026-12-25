@@ -5859,8 +5859,15 @@ export function isCardPlayableAtSiteDef(def: CardDefinition, siteDef: SiteCard, 
       if (matchesSiteList || matchesFilter) return false;
     }
     if ((siteDef.playableResources as readonly string[]).includes(def.subtype as string)) return true;
+    // An `additional` play site (Forgotten Scrolls dm-169: "Can also be played
+    // at Minas Tirith if the site is tapped") widens normal playability. This
+    // helper has no site tap state, so a tapped-only extra site is not counted.
+    const extraSite = getCardEffects(def).find(
+      (e): e is import('../types/effects.js').ItemPlaySiteEffect => e.type === 'item-play-site' && e.additional === true,
+    );
+    if (extraSite && extraSite.onlyIfTapped !== true && extraSite.sites?.includes(siteDef.name)) return true;
     const playSite = getCardEffects(def).find(
-      (e): e is import('../types/effects.js').ItemPlaySiteEffect => e.type === 'item-play-site' && e.deny !== true,
+      (e): e is import('../types/effects.js').ItemPlaySiteEffect => e.type === 'item-play-site' && e.deny !== true && e.additional !== true,
     );
     if (playSite?.sites?.includes(siteDef.name)) return true;
     // A hoard item's own subtype must still appear in the site's printed
@@ -9155,6 +9162,72 @@ export function tapCompanyCardsOnItemPlay(
     ...p,
     cardsInPlay: p.cardsInPlay.map(c => (toTap.has(c.instanceId as string) ? { ...c, status: CardStatus.Tapped } : c)),
   }));
+}
+
+/**
+ * Applies every `invert-on-company-card-play` effect for a resource card that
+ * was just **played** (resolved into play) on `companyId` or on one of its
+ * characters: each `Tapped` permanent event bound to that company whose
+ * `cardFilter` matches the played card and whose `when` matches the company's
+ * site is inverted in place.
+ *
+ * Fate of the Ithil-stone (dm-128): "If this card is tapped, invert it … if
+ * the company enters Barad-dûr and plays a Stolen Knowledge card during the
+ * same site phase." The trigger only fires during the site phase, for the
+ * company taking it, once that company has entered its site (any step past
+ * `enter-or-skip`). A `singletonLock` effect is skipped when another copy has
+ * already claimed the game-wide lock, and claims it on inverting.
+ */
+export function invertCompanyCardsOnCardPlay(
+  state: GameState,
+  playerIndex: number,
+  companyId: CompanyId | undefined,
+  playedDef: CardDefinition | undefined,
+): GameState {
+  if (!playedDef || !companyId) return state;
+  if (state.phaseState.phase !== Phase.Site) return state;
+  const siteState = state.phaseState;
+  if (siteState.step === 'select-company' || siteState.step === 'siege-attacks' || siteState.step === 'enter-or-skip') return state;
+  const player = state.players[playerIndex];
+  if (player.id !== state.activePlayer) return state;
+  const company = player.companies[siteState.activeCompanyIndex];
+  if (!company || company.id !== companyId) return state;
+  const siteDef = company.currentSite ? defById(state, company.currentSite.definitionId) : undefined;
+  const cardCtx = {
+    card: {
+      keywords: (playedDef as { keywords?: readonly string[] }).keywords ?? [],
+      name: playedDef.name,
+      cardType: playedDef.cardType,
+    },
+  };
+  const siteCtx = { site: { name: siteDef?.name } };
+  let locks = state.singletonTapLocks ?? [];
+  const toInvert = new Set<string>();
+  for (const card of player.cardsInPlay) {
+    if (card.companyId !== company.id || card.status !== CardStatus.Tapped) continue;
+    const def = defById(state, card.definitionId);
+    if (!def) continue;
+    const trigger = getCardEffects(def).find(
+      (e): e is import('../types/effects.js').InvertOnCompanyCardPlayEffect =>
+        e.type === 'invert-on-company-card-play'
+        && matchesCondition(e.cardFilter, cardCtx)
+        && (!e.when || matchesCondition(e.when, siteCtx)),
+    );
+    if (!trigger) continue;
+    if (trigger.singletonLock && locks.includes(def.name)) {
+      logDetail(`${def.name}: another copy has already been inverted — this copy cannot be`);
+      continue;
+    }
+    if (trigger.singletonLock) locks = [...locks, def.name];
+    logDetail(`${def.name}: company ${company.id as string} played ${playedDef.name} at ${siteDef?.name ?? '?'} — inverting it`);
+    toInvert.add(card.instanceId as string);
+  }
+  if (toInvert.size === 0) return state;
+  const inverted = updatePlayer(state, playerIndex, p => ({
+    ...p,
+    cardsInPlay: p.cardsInPlay.map(c => (toInvert.has(c.instanceId as string) ? { ...c, status: CardStatus.Inverted } : c)),
+  }));
+  return { ...inverted, singletonTapLocks: locks };
 }
 
 /**

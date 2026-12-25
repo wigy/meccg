@@ -28,11 +28,14 @@ import { collectRaceValuesFromCardData, collectCreatureTypesFromCardData } from 
 import { loadCardPool } from '../../../data/index.js';
 
 /**
- * Automatic-attack labels that name no race at all: Vile Fumes' "Gas" attack
- * and the empty label carried by runtime-injected attacks. They normalize to
- * `undefined` and match no race condition, which is the intended behaviour.
+ * Automatic-attack labels that name no race at all: Vile Fumes' "Gas" attack,
+ * the "Trap" attack Forgotten Scrolls (dm-169) makes its bearer face, and the
+ * empty label carried by runtime-injected attacks. They normalize to
+ * `undefined` and match no race condition, which is the intended behaviour —
+ * a trap is a hazard of the place, not a creature of any race, so cards keyed
+ * to a race (Not Slay Needlessly, Star-glass, ...) must not see one.
  */
-const NON_RACE_ATTACK_LABELS: readonly string[] = ['gas', ''];
+const NON_RACE_ATTACK_LABELS: readonly string[] = ['gas', 'trap', ''];
 
 describe('race vocabulary', () => {
   const canonical = new Set<string>(Object.values(Race));
