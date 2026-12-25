@@ -44,7 +44,7 @@ import { eligibleCompanyDiscardItems, tapOneCharacterCandidates } from './legal-
 import { findCreatureKeyingMatches } from './legal-actions/movement-hazard.js';
 import { Phase } from '../types/state-phases.js';
 import { chargeHazardLimit, currentHazardLimit } from './hazard-limit.js';
-import { roll2d6, diceRollEffect, rollDiceForPlayer, makeCombatState, resolveAttackerChoosesDefenders, resolveDefenderFreeStrikeAssignment, isCovertCompany, companyById, companySubphaseScope, countSpawnCardsInPlay, defById, discardCardsInPlayWhere, drawCardsExhausting, findById, findCharacterCompany, findDuplicationLimitEffect, findPlayerAvatar, gateDeckSearchFetch, getCardEffects, getOnEventEffects, hazardPlayer, activeCompany, isCardNameEffectCanceled, isCardNameInPlayOrCharacters, isCardPlayableAtSiteDef, isHavenForPlayer, matchesDefinition, playerById, purgeCompanyAlliesAndFollowers, regionTypeCounts, removeAttachment, removeById, removeSpentEventFromGame, sweepAutoDiscardResourceEvents, toCardInstance, updateCharacter, updatePlayer, wrongActionType, effectiveGeneralInfluence, buildTargetCompanyConditionContext, stageCardsHeld, deriveFacedRaces, applyTapSiteOnPlayFlag, raceForCardTextFilter, hasCardEffect, findCardEffect , inPlayEffects, enqueueCorruptionChecksAllInPlay } from './reducer-utils.js';
+import { invertCompanyCardsOnCardPlay, roll2d6, diceRollEffect, rollDiceForPlayer, makeCombatState, resolveAttackerChoosesDefenders, resolveDefenderFreeStrikeAssignment, isCovertCompany, companyById, companySubphaseScope, countSpawnCardsInPlay, defById, discardCardsInPlayWhere, drawCardsExhausting, findById, findCharacterCompany, findDuplicationLimitEffect, findPlayerAvatar, gateDeckSearchFetch, getCardEffects, getOnEventEffects, hazardPlayer, activeCompany, isCardNameEffectCanceled, isCardNameInPlayOrCharacters, isCardPlayableAtSiteDef, isHavenForPlayer, matchesDefinition, playerById, purgeCompanyAlliesAndFollowers, regionTypeCounts, removeAttachment, removeById, removeSpentEventFromGame, sweepAutoDiscardResourceEvents, toCardInstance, updateCharacter, updatePlayer, wrongActionType, effectiveGeneralInfluence, buildTargetCompanyConditionContext, stageCardsHeld, deriveFacedRaces, applyTapSiteOnPlayFlag, raceForCardTextFilter, hasCardEffect, findCardEffect , inPlayEffects, enqueueCorruptionChecksAllInPlay } from './reducer-utils.js';
 import { normalAttackOverride } from './normal-attack-override.js';
 import { evaluateExpr } from './effects/expression-eval.js';
 import { applyEffect, buildChainApplyContext, shouldFireOnChainResolution } from './apply-dispatcher.js';
@@ -3571,6 +3571,18 @@ function resolvePermanentEvent(
   // cards are permanent-events, so this is their entry point; the site-phase
   // stage item/ally/faction seams fire the same trigger in `reducer-site.ts`.
   newState = fireStageCardPlayedTriggers(newState, playerIndex, def);
+
+  // Fate of the Ithil-stone (dm-128): a tapped copy bound to the company
+  // inverts when the company plays a Stolen Knowledge card during its site
+  // phase at Barad-dûr. The played card's company is the targeted company, or
+  // that of the targeted character.
+  if (entry.payload.type === 'permanent-event') {
+    const pl = newState.players[playerIndex];
+    const targetCharId = entry.payload.targetCharacterId;
+    const playedCompanyId = entry.payload.targetCompanyId
+      ?? (targetCharId ? pl.companies.find(co => co.characters.includes(targetCharId))?.id : undefined);
+    newState = invertCompanyCardsOnCardPlay(newState, playerIndex, playedCompanyId, def);
+  }
 
   return newState;
 }

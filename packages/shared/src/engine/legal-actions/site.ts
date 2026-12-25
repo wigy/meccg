@@ -1431,7 +1431,7 @@ export function playResourcesActions(
         );
         if (companyPlayTargetGate) {
           const sitePhaseWindow = getCardEffects(eventDef).some(e => e.type === 'play-window' && e.phase === Phase.Site);
-          if (!sitePhaseWindow) {
+          if (!sitePhaseWindow && !companyPlayTargetGate.alsoSitePhase) {
             logDetail(`Permanent event ${eventDef.name}: company-targeting resource — only playable during the organization phase`);
             continue;
           }
@@ -1460,6 +1460,7 @@ export function playResourcesActions(
           const ctx = {
             target: {
               siteType: siteDef && isSiteCard(siteDef) ? siteDef.siteType : undefined,
+              siteName: siteDef?.name,
               playableResources: [...playableTypes],
               hasSage,
               memberCount: company.characters.length,
@@ -1468,6 +1469,28 @@ export function playResourcesActions(
           if (companyPlayTargetGate.filter && !matchesCondition(companyPlayTargetGate.filter, ctx)) {
             logDetail(`Permanent event ${eventDef.name}: company filter not met at ${siteName} (hasSage=${String(hasSage)}, playable=${[...playableTypes].join(', ') || 'none'})`);
             actions.push(notPlayable(playerId, cardInstanceId, `${eventDef.name}: company or site does not qualify`));
+            continue;
+          }
+          // play-condition: discard-keyword-card — "if the company discards
+          // (for no effect) a Lost Knowledge card it controls" (Fate of the
+          // Ithil-stone dm-128). One action per candidate, as in the
+          // organization-phase emitter.
+          const companyKeywordDiscard = findPlayConditionEffect(eventDef, 'discard-keyword-card');
+          if (companyKeywordDiscard) {
+            const candidates = keywordDiscardCandidates(state, player, company, companyKeywordDiscard);
+            if (candidates.length === 0) {
+              logDetail(`Permanent event ${eventDef.name}: company controls no "${companyKeywordDiscard.cardKeyword ?? '?'}" card to discard`);
+              actions.push(notPlayable(playerId, cardInstanceId, `${eventDef.name}: no ${companyKeywordDiscard.cardKeyword ?? '?'} card available to discard`));
+              continue;
+            }
+            for (const candidate of candidates) {
+              logDetail(`Permanent event ${eventDef.name}: playable on company ${company.id as string} at ${siteName} by discarding ${candidate.name} (${candidate.source})`);
+              actions.push(viableAction({
+                type: 'play-permanent-event', player: playerId, cardInstanceId,
+                targetCompanyId: company.id,
+                discardCardInstanceId: candidate.instanceId,
+              }));
+            }
             continue;
           }
           logDetail(`Permanent event ${eventDef.name}: playable on company ${company.id as string} at ${siteName}`);

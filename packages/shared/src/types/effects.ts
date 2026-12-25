@@ -6777,6 +6777,17 @@ export interface PlayTargetEffect extends EffectBase {
    */
   readonly phases?: readonly string[];
   /**
+   * For a `company` target with no `play-window`: the card may be played
+   * not only during the organization phase (the default for company events,
+   * whose text reads "during the organization phase") but also on the
+   * company taking its site phase, at its play-resources step — CoE 2.1.1's
+   * ordinary resource-event timing. Its `filter` and any
+   * `discard-keyword-card` play-condition apply in both phases. Used by Fate
+   * of the Ithil-stone (dm-128): "Playable on a company at Minas Tirith if
+   * the company discards (for no effect) a Lost Knowledge card it controls."
+   */
+  readonly alsoSitePhase?: boolean;
+  /**
    * Widens a `character` target beyond the default own-characters scope. When
    * `'any-player'`, candidates are drawn from **both** players' characters so a
    * resource event may target an opponent's character (A Malady Without Healing
@@ -8605,6 +8616,33 @@ export interface TapOnCompanyItemPlayEffect extends EffectBase {
   readonly type: 'tap-on-company-item-play';
   /** Condition on the played item (`item.*` context). */
   readonly itemFilter: Condition;
+}
+
+/**
+ * Inverts the carrying company-bound permanent event (`play-target:
+ * "company"`) the moment its company **plays** a card matching
+ * {@link cardFilter} during its site phase, provided the card is `Tapped`
+ * and {@link when} holds — "If this card is tapped, invert it on the playing
+ * surface (rotate it 180°) if the company enters Barad-dûr and plays a Stolen
+ * Knowledge card during the same site phase" (Fate of the Ithil-stone
+ * dm-128).
+ *
+ * Fired from resource permanent-event resolution (`chain-reducer.ts`, via
+ * `invertCompanyCardsOnCardPlay` in `reducer-utils.ts`) for a card played on
+ * the company or on one of its characters, only while that company is the one
+ * taking its site phase and has entered its site. `cardFilter` sees
+ * `{ card: { keywords, name, cardType } }`; `when` sees `{ site: { name } }`.
+ * `singletonLock` claims the game-wide `singletonTapLocks` entry for the card
+ * name ("Once inverted, no other copy of this card can be inverted").
+ */
+export interface InvertOnCompanyCardPlayEffect extends EffectBase {
+  readonly type: 'invert-on-company-card-play';
+  /** Condition on the played card (`card.*` context). */
+  readonly cardFilter: Condition;
+  /** Optional site gate (`site.name` context). */
+  readonly when?: Condition;
+  /** "Once inverted, no other copy of this card can be inverted." */
+  readonly singletonLock?: boolean;
 }
 
 /**
@@ -11563,6 +11601,7 @@ export interface SiteCreatureKeyingGrantEffect extends EffectBase {
  */
 export type CardEffect =
   | TapOnCompanyItemPlayEffect
+  | InvertOnCompanyCardPlayEffect
   | EvilHourTapTriggerEffect
   | EvilHourGrantMovementEffect
   | AllyMovementRestrictionExemptionEffect
