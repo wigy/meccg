@@ -23,7 +23,6 @@ import type {
   ResourceEventCard,
   MovementHazardPhaseState,
   PlayerState,
-  SiteCard,
   Company,
   CompanyId,
 } from '../../index.js';
@@ -40,7 +39,7 @@ import { hasSiteTransformModes, siteTransformShortEventActions } from './site-tr
 import { notPlayable } from './action-builders.js';
 import { buildBearerContext, resolveDef, collectCharacterEffects, checkConditionalEffects, resolveStatModifiers, getEffectiveSkills, normalizeCreatureRace } from '../effects/index.js';
 import { buildInPlayNames, buildControllerInPlayNames, buildPlayerItemNamesInPlay } from '../recompute-derived.js';
-import { buildSiteFilterContext, getEffectiveRegionType, getEffectiveSiteType } from '../effective.js';
+import { buildSiteFilterContext, getEffectiveRegionType, getEffectiveSiteType, isSiteResourceUnlocked } from '../effective.js';
 import { controlCostOf } from '../control-cost.js';
 import { activePlayerState, companyMHPhaseOptionSpent, cardName, characterEntries, companyAttemptSupportBonus, companyEffectiveSize, companyEffectiveSizeOf, companySiteName, defById, defNamesOf, effectiveInPlayDef, isAttackingCreatureCard, findCharacterCompany, findPlayerAvatar, findFallenWizardAvatarName, getCardEffects, isCorruptionCardDef, itemKeywordsOf, itemsMatchingFilter, matchesDefinition, playerById, stagePointsOfCard, toCardInstance, findDuplicationLimitEffect, findPlayConditionEffect, playerHasProtectedWizardhaven, protectedWizardhavenCount, parseHomesiteNames, siteRegionTypeOf, isCardNameInPlayForPlayer, altShortEventReshuffleEffect, playerHasReshuffleMatch, playerPlaysAsSauron, findAttachment, findCardEffect, hasCardEffect, gateDeckSearchFetch } from '../reducer-utils.js';
 import { constraintFromCard, countConstraintsFromDefinition } from '../pending.js';
@@ -2499,41 +2498,6 @@ function siteHasItemWithKeyword(
     }
   }
   return false;
-}
-
-/**
- * Returns true when an active `site-resource-unlocked` constraint owned by
- * `playerId` makes resource category `subtype` (e.g. `"information"`)
- * playable at `siteDef`. A constraint may select matching sites either by a
- * fixed site type (Records Unread as-130 mode B: "Information at any
- * Shadow-hold") or by a compound `siteCondition` evaluated against the site
- * context (A Panoply of Wings wh-37: "Information at any non-Haven,
- * non-Shadow-hold, non-Dark-hold site in a Wilderness"). Lasts for the turn.
- */
-function isSiteResourceUnlocked(
-  state: GameState,
-  playerId: PlayerId,
-  siteDef: SiteCard,
-  subtype: string,
-): boolean {
-  const regionType = siteRegionTypeOf(state, siteDef);
-  return state.activeConstraints.some(c => {
-    if (c.kind.type !== 'site-resource-unlocked') return false;
-    if (c.kind.subtype !== subtype) return false;
-    if (c.target.kind !== 'player' || c.target.playerId !== playerId) return false;
-    if (c.kind.siteType) return c.kind.siteType === siteDef.siteType;
-    if (c.kind.siteCondition) {
-      return matchesCondition(c.kind.siteCondition, {
-        site: {
-          name: siteDef.name,
-          siteType: siteDef.siteType,
-          regionType,
-          region: siteDef.region,
-        },
-      });
-    }
-    return false;
-  });
 }
 
 /**

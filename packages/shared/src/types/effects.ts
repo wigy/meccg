@@ -3136,6 +3136,13 @@ export interface AddConstraintAction extends TriggeredActionBase {
    * non-Dark-hold site in a Wilderness"). Mutually exclusive with {@link siteType}.
    */
   readonly siteCondition?: Condition;
+  /**
+   * For a `site-resource-unlocked` grant-action add-constraint: bind the
+   * unlock to the **bearer's current site** rather than a site type —
+   * Forgotten Scrolls (dm-169): "discard Forgotten Scrolls to make
+   * information playable at the site until the end of the turn".
+   */
+  readonly atBearerSite?: boolean;
   /** Resource category for site-resource-unlocked. */
   readonly subtype?: string;
   /** Override target type for site-type-override / region-type-override. */
@@ -5370,6 +5377,38 @@ export interface TriggerAttackOnPlayEffect extends EffectBase {
 }
 
 /**
+ * Declared on an item: "After this item is played, the bearer faces an
+ * attack". Once the item is attached during the site phase (the ordinary
+ * item-play flow, `handleSitePlayHeroResource`), the engine starts an
+ * `item-play-attack` combat whose strikes are pre-assigned to the item's new
+ * bearer — neither player gets a strike-assignment window, since the printed
+ * target is the bearer alone. The item stays with the bearer whatever the
+ * outcome (it only leaves play if the bearer is eliminated, as usual).
+ *
+ * `combatRules` reuses the automatic-attack vocabulary:
+ * `cannot-be-canceled` makes the attack uncancelable and
+ * `weapons-ineffective` stops weapons modifying prowess against its strikes.
+ *
+ * Used by the DM "Lost Knowledge" items: Forgotten Scrolls (dm-169) — "Trap —
+ * 1 strike with 8 prowess (weapons do not modify prowess against this
+ * strike)", attack cannot be canceled — and Lost Tome (dm-172, 9 prowess).
+ */
+export interface ItemPlayAttackEffect extends EffectBase {
+  /** Effect discriminant. */
+  readonly type: 'item-play-attack';
+  /** Printed attack type (e.g. `"Trap"`) — not a creature race. */
+  readonly creatureType: string;
+  /** Number of strikes (all assigned to the bearer). */
+  readonly strikes: number;
+  /** Prowess of each strike. */
+  readonly prowess: number;
+  /** Body of the attack, when printed (absent for a Trap). */
+  readonly body?: number;
+  /** Combat rules: `cannot-be-canceled`, `weapons-ineffective`. */
+  readonly combatRules?: readonly string[];
+}
+
+/**
  * Deck-search-and-attack effect for Lucky Search (tw-269).
  *
  * When this short event resolves, the engine automatically reveals cards from
@@ -7026,6 +7065,23 @@ export interface ItemPlaySiteEffect extends EffectBase {
    * major-item site rule.
    */
   readonly deny?: boolean;
+  /**
+   * When true, `sites` / `filter` name an **extra** site the item may also be
+   * played at, on top of — not instead of — its normal playability (the
+   * site's printed `playableResources` tier gate). At a matching site the
+   * tier gate is waived. Forgotten Scrolls (dm-169): "Can also be played at
+   * Minas Tirith if the site is tapped" — a minor item still playable at any
+   * site listing minor items, plus Minas Tirith (which does not).
+   * Ignored by every "where is this item *only* playable" consumer.
+   */
+  readonly additional?: boolean;
+  /**
+   * With {@link additional}: the extra site qualifies **only while it is
+   * tapped** — and, being tapped, the normal tapped-site gate is waived
+   * there (Forgotten Scrolls dm-169: "… at Minas Tirith if the site is
+   * tapped"). An untapped matching site falls back to normal playability.
+   */
+  readonly onlyIfTapped?: boolean;
 }
 
 /**
@@ -11724,6 +11780,7 @@ export type CardEffect =
   | MoveEffect
   | SetCharacterStatusEffect
   | TriggerAttackOnPlayEffect
+  | ItemPlayAttackEffect
   | DeckSearchAttackEffect
   | RevealAndAttackEffect
   | NamedCreatureHuntEffect

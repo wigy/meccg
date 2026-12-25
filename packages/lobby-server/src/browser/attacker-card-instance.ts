@@ -46,6 +46,8 @@ export function resolveAttackerCardInstanceId(attackSource: AttackSource): CardI
       return attackSource.eventInstanceId;
     case 'ahunt':
       return attackSource.longEventInstanceId;
+    case 'item-play-attack':
+      return attackSource.itemInstanceId;
     case 'great-hunt-attack':
     case 'hunt-attack':
     case 'long-dark-reach-attack':

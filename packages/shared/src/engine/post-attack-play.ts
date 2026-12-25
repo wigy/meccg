@@ -227,6 +227,7 @@ function attackIdentity(c: CombatState): string {
     case 'ahunt': return s.longEventInstanceId as string;
     case 'stay-her-appetite-attack': return s.allyInstanceId as string;
     case 'lucky-search-attack': return s.scoutInstanceId as string;
+    case 'item-play-attack': return s.itemInstanceId as string;
     case 'siege-attack': return s.cardInstanceId as string;
     case 'company-strike-event': return s.eventInstanceId as string;
     case 'site-entry-attack': return s.eventInstanceId as string;

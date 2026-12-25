@@ -451,7 +451,7 @@ export function resourcePlayableAt(
     // exactly where it may be played (gold rings, Shadow/Dark-hold-restricted
     // items, etc.). Honour that — it mirrors the engine's `item-play-site` gate.
     const itemPlaySite = (def.effects ?? []).find(
-      (e): e is ItemPlaySiteEffect => e.type === 'item-play-site' && e.deny !== true,
+      (e): e is ItemPlaySiteEffect => e.type === 'item-play-site' && e.deny !== true && e.additional !== true,
     );
     if (itemPlaySite) {
       if (itemPlaySite.sites?.includes(site.name)) return true;
