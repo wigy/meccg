@@ -18256,6 +18256,22 @@ company is modified by +2." — `play-window` (organization, `end-of-org`),
 (`value: -2`, `floor: 2`) and `creature-attack-boost` (`prowess: 2`,
 `hazardCreaturesOnly: true`), both `scope: "turn"`.
 
+**Wound body reduction (`woundBodyModifier`).** A `creature-attack-boost`
+apply may also carry `woundBodyModifier` (a negative number): each character
+a matching attack wounds gets that body modifier for the rest of the turn.
+`applyAttackWoundBodyModifiers` (`reducer-utils.ts`) runs from
+`combat-strike.ts` as the wound lands — before the body check — and installs
+a turn-scoped `character-stat-modifier` (body) on the wounded character, so
+the body check already uses the lowered body; every wound stacks its own
+modifier. Used by Wraith-lord (dm-103): "Each Nazgûl that attacks target
+company this turn receives +2 prowess and lowers the body of any characters
+it wounds by one (for the rest of the turn). Each Nazgûl so played does not
+count against the hazard limit." — `add-constraint` `creature-attack-boost`
+(`race: "ringwraith"`, `prowess: 2`, `woundBodyModifier: -1`) plus
+`add-constraint` `creature-type-no-hazard-limit` (`race: "ringwraith"`; the
+generic builder maps `race` → `exemptRace`), both `scope: "turn"` on
+`target-company`.
+
 ### 56i. `target-character-stat-modifier`
 
 When this short-event resolves — including a dual-mode creature's

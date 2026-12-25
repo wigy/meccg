@@ -28,7 +28,7 @@ import { CardStatus } from '../types/common.js';
 import { logDetail } from './legal-actions/log.js';
 import { recordAttackChanges } from './attack-log.js';
 import { findAllyInCompany } from './legal-actions/combat.js';
-import { removeCharacterFromPlay, applyBearerWoundedDiscards, cardName, applyCompanyMemberWoundedConstraints, clonePlayers, companyById, defById, diceRollEffect, excessStrikePenalty, getCardEffects, getOnEventEffects, isSelfDiscardMove, roll2d6, toCardInstance, updatePlayer, wrongActionType } from './reducer-utils.js';
+import { removeCharacterFromPlay, applyBearerWoundedDiscards, applyAttackWoundBodyModifiers, cardName, applyCompanyMemberWoundedConstraints, clonePlayers, companyById, defById, diceRollEffect, excessStrikePenalty, getCardEffects, getOnEventEffects, isSelfDiscardMove, roll2d6, toCardInstance, updatePlayer, wrongActionType } from './reducer-utils.js';
 import { computeStayUntappedPenalty } from './recompute-derived.js';
 import { findTakePrisonerHazard, applyTakePrisoner, applyTakePrisonerAtSite, applyTakePrisonerAtAgentHome } from './combat-hazard-play.js';
 import { finalizeCombat } from './combat-finalize.js';
@@ -638,6 +638,9 @@ export function resolveStrikeCore(
   // tap to support a subsequent strike in this combat.
   if (result === 'wounded' && !combat.detainment && !allyMatch && charData && !capturesCharacter) {
     postPrisonerState = applyBearerWoundedDiscards(postPrisonerState, defPlayerIndex, [strike.characterId]);
+    // Wraith-lord (dm-103): a boosted attack lowers the wounded character's
+    // body for the rest of the turn — before the body check that follows.
+    postPrisonerState = applyAttackWoundBodyModifiers(postPrisonerState, combat, strike.characterId);
   }
 
   // company-member-wounded (Something Has Slipped le-139): a character or ally
