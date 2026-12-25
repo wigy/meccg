@@ -6,7 +6,7 @@
 
 | Total Cards | Certified | Remaining | Progress |
 |:-----------:|:---------:|:---------:|:--------:|
-| 1475 | 1475 | 0 | 100.0% |
+| 1476 | 1476 | 0 | 100.0% |
 
 ## Category Breakdown
 
@@ -17,7 +17,7 @@
 | DM | 167 | 167 | 100.0% |
 | LE | 357 | 357 | 100.0% |
 | TD | 163 | 163 | 100.0% |
-| TW | 442 | 442 | 100.0% |
+| TW | 443 | 443 | 100.0% |
 | WH | 107 | 107 | 100.0% |
 
 ## Detailed Test Matrix
@@ -1162,6 +1162,7 @@
 | tw-210 | Dreams of Lore | — | 11 | ☑ |
 | tw-211 | Dunlendings | — | 4 | ☑ |
 | tw-212 | Durin’s Axe | — | 9 | ☑ |
+| tw-213 | Dwarven Ring of Barin’s Tribe | — | 17 | ☑ |
 | tw-214 | Dwarven Ring of Bávor’s Tribe | — | 16 | ☑ |
 | tw-215 | Dwarven Ring of Drúin’s Tribe | — | 16 | ☑ |
 | tw-216 | Dwarven Ring of Durin’s Tribe | — | 15 | ☑ |

@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.296.0 — 2026-12-25
+
+Barin's Ring Certified, Organization Guarded
+
+### Game Engine
+
+- Implement the Dwarven Ring of Barin's Tribe (tw-213) effects: prowess, direct influence, corruption and marshalling points that vary for Dwarf bearers, plus tapping a Dwarf bearer to search for a major item
+
+### Card Certification
+
+- Certified tw-213 Dwarven Ring of Barin's Tribe
+
+### Browser UI
+
+- Ask for confirmation before ending the Organization phase while a company still has no destination planned
+
+### Infrastructure
+
+- Refresh README project status (1522 of 1683 cards certified)
+
 ## 0.295.0 — 2026-12-25
 
 Palantíri Realigned, Old Road Opens
