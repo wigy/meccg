@@ -37,6 +37,35 @@ function isEmptyCharacterDraftStop(passAction: GameAction, view: PlayerView): bo
 }
 
 /**
+ * Names of the player's own companies that could still plan movement this
+ * Organization phase (i.e. have a viable `plan-movement` legal action), or
+ * an empty list when `passAction` is not the Organization end-of-phase pass.
+ *
+ * Staying put is legal (CoE 2: each company *may* move to a new site), so the engine
+ * correctly accepts the pass — but the "Next Phase" button is a single,
+ * unconfirmed click and movement cannot be planned once Organization ends.
+ * Improvement request d7099d8255852c34 (game my2efmfj-6iyey7): the player
+ * repeatedly passed Organization without picking a destination for one or
+ * all of their companies (turns 6 and 8) and had no way to go back.
+ */
+export function companiesWithoutPlannedMovement(passAction: GameAction, view: PlayerView): string[] {
+  if (passAction.type !== 'pass' || view.phaseState.phase !== Phase.Organization) return [];
+  if (view.activePlayer !== view.self.id) return [];
+  const companyIds = new Set<string>();
+  for (const ea of view.legalActions) {
+    if (ea.viable && ea.action.type === 'plan-movement') companyIds.add(ea.action.companyId as string);
+  }
+  const names: string[] = [];
+  for (const company of view.self.companies) {
+    if (!companyIds.has(company.id as string)) continue;
+    const titleChar = getTitleCharacter(company.characters, view.self.characters, cardPool);
+    const titleName = titleChar ? cardPool[titleChar.definitionId as string]?.name : undefined;
+    names.push(titleName ? `${titleName}'s company` : 'a company');
+  }
+  return names;
+}
+
+/**
  * Remove every child of the tier container `id` (a no-op if the container is
  * missing or already empty). Used to clear the middle and top tiers before
  * rebuilding them from the current legal actions — unlike the previous
@@ -554,6 +583,14 @@ export function renderPassButton(view: PlayerView, onAction: (action: GameAction
       void showConfirm(
         'Stop drafting with no characters? You will start the game with an empty company.',
         { okLabel: 'Stop Drafting', cancelLabel: 'Keep Drafting', destructive: true },
+      ).then(ok => { if (ok) onAction(passAction); });
+    };
+  } else if (companiesWithoutPlannedMovement(passAction, view).length > 0) {
+    btn.onclick = () => {
+      const names = companiesWithoutPlannedMovement(passAction, view);
+      void showConfirm(
+        `No destination selected for ${names.join(', ')}. End the Organization phase without moving ${names.length === 1 ? 'it' : 'them'}?`,
+        { okLabel: 'Next Phase', cancelLabel: 'Keep Organizing' },
       ).then(ok => { if (ok) onAction(passAction); });
     };
   } else {
