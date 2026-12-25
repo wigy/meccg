@@ -10,7 +10,7 @@
  */
 
 import type { GameState, PlayerId, GameAction, EvaluatedAction, SitePhaseState, HeroItemCard, HeroResourceEventCard, MinionResourceEventCard, FactionCard, DenyItemSiteRule, ItemPlaySiteEffect, CardDefinition, CardDefinitionId, CardInstanceId, CardEffect, SiteCard, SiteItemRemovalCostEffect, PlayerState, Company, CharacterInPlay } from '../../index.js';
-import { getEffectiveSiteType, siteAttacksCanceled, resolveSiteInstanceTransform, buildSiteFilterContext } from '../effective.js';
+import { getEffectiveSiteType, siteAttacksCanceled, resolveSiteInstanceTransform, buildSiteFilterContext, playableResourcesWithUnlocks } from '../effective.js';
 import { allyEffectiveMind } from '../ally-stats.js';
 import { matchesCondition, matchesContext } from '../../effects/condition-matcher.js';
 import { hasPlayFlag } from '../../effects/play-flags.js';
@@ -1560,8 +1560,19 @@ export function playResourcesActions(
           // filter can exclude it (Tempest of Fire ba-77: "the site cannot be
           // an Under-deeps site or surface site thereof").
           const isUnderDeepsSurface = isUnderDeepsSurfaceSite(state, siteDef);
+          // `site-resource-unlocked` (Forgotten Scrolls dm-169, Records
+          // Unread as-130): a category unlocked for this player at this site
+          // counts as playable here, so an Information-gated permanent event
+          // (`playableResources $includes information`) may be played.
+          const effectivePlayableResources = isSiteCard(siteDef)
+            ? playableResourcesWithUnlocks(state, playerId, siteDef)
+            : undefined;
+          if (isSiteCard(siteDef) && effectivePlayableResources !== siteDef.playableResources) {
+            logDetail(`Permanent event ${eventDef.name}: ${siteName} playable resources widened by site-resource-unlocked → ${effectivePlayableResources!.join(', ')}`);
+          }
           const matchTarget = {
             ...buildSiteFilterContext(state, siteDef, siteInstanceId ?? undefined),
+            ...(effectivePlayableResources ? { playableResources: effectivePlayableResources } : {}),
             isUnderDeepsSurface,
           };
           if (!matchesCondition(sitePlayTarget.filter, matchTarget)) {
@@ -2032,9 +2043,28 @@ export function playResourcesActions(
       // untapped Shadow-hold …"). The site-restriction below still gates
       // *which* tapped sites qualify.
       const itemSiteRestriction = itemDef.effects?.find(
-        (e): e is ItemPlaySiteEffect => e.type === 'item-play-site' && e.deny !== true,
+        (e): e is ItemPlaySiteEffect => e.type === 'item-play-site' && e.deny !== true && e.additional !== true,
       );
-      const itemAllowsTapped = itemSiteRestriction?.allowTapped === true;
+
+      // item-play-site additional: an extra site the item may *also* be
+      // played at, on top of its normal playability (Forgotten Scrolls
+      // dm-169: "Can also be played at Minas Tirith if the site is tapped").
+      // A match waives the playableResources tier gate and — when the extra
+      // site only qualifies while tapped — the tapped-site gate too.
+      const itemAdditionalSite = itemDef.effects?.find(
+        (e): e is ItemPlaySiteEffect => e.type === 'item-play-site' && e.additional === true,
+      );
+      const additionalSiteMatches = itemAdditionalSite !== undefined && siteDef !== undefined && isSiteCard(siteDef)
+        && ((itemAdditionalSite.sites?.includes(siteName) ?? false)
+          || (itemAdditionalSite.filter !== undefined && matchesContext(itemAdditionalSite.filter, {
+            site: { ...siteDef, autoAttackRaces: siteDef.automaticAttacks.map(a => normalizeCreatureRace(a.creatureType)) },
+          })))
+        && (itemAdditionalSite.onlyIfTapped !== true || siteIsTapped);
+      if (itemAdditionalSite) {
+        logDetail(`Item ${itemDef.name}: additional play site ${additionalSiteMatches ? 'matches' : 'does not match'} ${siteName}${itemAdditionalSite.onlyIfTapped ? ` (requires tapped site; site is ${siteIsTapped ? 'tapped' : 'untapped'})` : ''}`);
+      }
+      const itemAllowsTapped = itemSiteRestriction?.allowTapped === true
+        || (additionalSiteMatches && (itemAdditionalSite.onlyIfTapped === true || itemAdditionalSite.allowTapped === true));
 
       // item-play-site deny: the item's own text excludes certain sites
       // outright (e.g. Sapling of the White Tree tw-322: "Not playable in a
@@ -2169,7 +2199,7 @@ export function playResourcesActions(
         continue;
       }
 
-      const siteRestriction = bonusUnlockActive ? undefined : itemSiteRestriction;
+      const siteRestriction = bonusUnlockActive || additionalSiteMatches ? undefined : itemSiteRestriction;
       if (siteRestriction) {
         // Either the site-list or filter form satisfying is captured by
         // `itemOwnSiteRestrictionMatches`, computed once above; if both are
@@ -2198,7 +2228,7 @@ export function playResourcesActions(
           actions.push(notPlayable(playerId, cardInstanceId, siteRestriction.sites ? `${itemDef.name}: ${reason}` : reason));
           continue;
         }
-      } else if (!playableTypes.has(itemDef.subtype) && !minorItemBonus && !bonusUnlockActive) {
+      } else if (!playableTypes.has(itemDef.subtype) && !minorItemBonus && !bonusUnlockActive && !additionalSiteMatches) {
         logDetail(`Item ${itemDef.name} (${itemDef.subtype}): not playable at ${siteName}`);
         actions.push(notPlayable(playerId, cardInstanceId, `${itemDef.name}: ${itemDef.subtype} items cannot be played at ${siteName}`));
         continue;

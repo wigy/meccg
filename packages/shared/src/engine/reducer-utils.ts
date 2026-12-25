@@ -5806,8 +5806,15 @@ export function isCardPlayableAtSiteDef(def: CardDefinition, siteDef: SiteCard, 
       if (matchesSiteList || matchesFilter) return false;
     }
     if ((siteDef.playableResources as readonly string[]).includes(def.subtype as string)) return true;
+    // An `additional` play site (Forgotten Scrolls dm-169: "Can also be played
+    // at Minas Tirith if the site is tapped") widens normal playability. This
+    // helper has no site tap state, so a tapped-only extra site is not counted.
+    const extraSite = getCardEffects(def).find(
+      (e): e is import('../types/effects.js').ItemPlaySiteEffect => e.type === 'item-play-site' && e.additional === true,
+    );
+    if (extraSite && extraSite.onlyIfTapped !== true && extraSite.sites?.includes(siteDef.name)) return true;
     const playSite = getCardEffects(def).find(
-      (e): e is import('../types/effects.js').ItemPlaySiteEffect => e.type === 'item-play-site' && e.deny !== true,
+      (e): e is import('../types/effects.js').ItemPlaySiteEffect => e.type === 'item-play-site' && e.deny !== true && e.additional !== true,
     );
     if (playSite?.sites?.includes(siteDef.name)) return true;
     // A hoard item's own subtype must still appear in the site's printed

@@ -1588,3 +1588,19 @@ Stars (tw-331): "Environment. Modify the prowess of one Undead attack by -1. Alt
 ### In-play character `cancel-attack` gated on `attack.detainment` (Hendolen le-15)
 
 "May tap to cancel a detainment attack against his company." Pure reuse: the in-play-character tap-self branch of `cancelAttackActions` (`legal-actions/combat.ts`, Adûnaphel le-50 precedent) already exposes `attack.detainment` (`combat.detainment`) in its `when` context, and `handleCancelAttackByInPlayCharacter` (`combat-cancel.ts`) taps him and resolves the cancel for creature and automatic-attack sources alike. "+2 DI against Elves and Elf factions" is the Calendal le-4 `stat-modifier` pair (`influence-check` + `target.race`, `faction-influence-check` + `faction.race`).
+
+### `item-play-attack` + `item-play-site` `additional`/`onlyIfTapped` + `site-resource-unlocked` `atBearerSite` (Forgotten Scrolls dm-169)
+
+- `item-play-attack` — "After this item is played, the bearer faces an attack". `handleSitePlayHeroResource` (`reducer-site.ts`, `triggerItemPlayAttack`) starts an `item-play-attack` combat (`AttackSource` carries `itemInstanceId`/`bearerInstanceId`) with every strike pre-assigned to the bearer, opening at `resolve-strike`. `combatRules` `cannot-be-canceled` / `weapons-ineffective` map to `CombatState.uncancelable` / `weaponsIneffective`. Nothing to dispose of on finalization; the site phase resumes at `play-resources`. Takes the combat slot ahead of a site item trap re-face (Troll-purse).
+- `item-play-site` `additional: true` (+ `onlyIfTapped`) — an extra play site on top of normal `playableResources` playability (`legal-actions/site.ts`); a match waives the tier gate and, for `onlyIfTapped`, the tapped-site gate. "Only playable at" consumers (`isCardPlayableAtSiteDef`, sim evaluator) ignore it.
+- `site-resource-unlocked` `atBearerSite: true` — grant-action add-constraint bound to the bearer's current site (`siteDefinitionId`). `isSiteResourceUnlocked` moved to `effective.ts`; the new `playableResourcesWithUnlocks` widens a permanent event's `play-target` site-filter context, so Information permanent-events (Dreams of Lore) honour every unlock (Records Unread, Secret Book, A Panoply of Wings too), not just short events' `site-has-resource`.
+
+```json
+{ "type": "item-play-site", "additional": true, "onlyIfTapped": true, "sites": ["Minas Tirith"] },
+{ "type": "item-play-attack", "creatureType": "Trap", "strikes": 1, "prowess": 8,
+  "combatRules": ["cannot-be-canceled", "weapons-ineffective"] },
+{ "type": "grant-action", "action": "unlock-information-at-site", "cost": { "discard": "self" },
+  "activeSitePhase": true, "when": { "bearer.siteType": "ruins-and-lairs" },
+  "apply": { "type": "add-constraint", "constraint": "site-resource-unlocked", "scope": "turn",
+    "target": "player", "atBearerSite": true, "subtype": "information" } }
+```
