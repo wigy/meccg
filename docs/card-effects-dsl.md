@@ -9900,6 +9900,28 @@ consumes it. Matching is shared by both sides through
 
 Used by Frenzy of Madness (td-26).
 
+Two optional per-option fields extend it to path-gated, company-bound grants:
+
+- `when` — a condition evaluated against the active company's site-path
+  context (the same keys as a `site-path` `play-condition`:
+  `sitePath.wildernessCount`, `destinationSiteType`, `inPlay`, …). A mode
+  whose gate fails is not offered (and is rejected by the reducer).
+- `bind: "company"` — the bypass is installed against the active company
+  only, scoped to its movement/hazard phase (no site needed), instead of the
+  default `site` binding.
+
+```json
+{ "type": "site-creature-keying-grant",
+  "options": [
+    { "id": "dragon", "race": "dragon", "bind": "company",
+      "when": { "sitePath.wildernessCount": { "$gte": 4 } } },
+    { "id": "leucaruth", "race": "dragon", "creatureName": "Leucaruth", "bind": "company",
+      "when": { "sitePath.wildernessCount": { "$gte": 3 } } }
+  ] }
+```
+
+Used by Fever of Unrest (td-24).
+
 ### 24a. `nazgul-boost-pending` — a pre-play boost for the next Nazgûl creature
 
 An `add-constraint` kind for a hazard short-event played *standalone*

@@ -1218,7 +1218,16 @@
     "rarity": "R3",
     "unique": false,
     "eventType": "short",
-    "effects": [],
+    "effects": [
+      {
+        "type": "site-creature-keying-grant",
+        "options": [
+          { "id": "dragon", "race": "dragon", "bind": "company", "when": { "sitePath.wildernessCount": { "$gte": 4 } } },
+          { "id": "leucaruth", "race": "dragon", "creatureName": "Leucaruth", "bind": "company", "when": { "sitePath.wildernessCount": { "$gte": 3 } } }
+        ]
+      }
+    ],
+    "certified": "2026-12-25",
     "text": "A Dragon hazard creature can attack a company with four Wildernesses [{w}] in its site path.Alternatively, Leucaruth can attack a company with three Wildernesses [{w}] in her site path."
   },
   {

@@ -17,7 +17,7 @@
  * at the site" test used for Frenzy of Madness's discard cost.
  */
 
-import type { GameState, CreatureCard, SiteCard, Company } from '../index.js';
+import type { GameState, CreatureCard, SiteCard, Company, MovementHazardPhaseState } from '../index.js';
 import type { ActiveConstraint } from '../types/pending.js';
 import type { CompanyId } from '../types/common.js';
 import { matchesCondition } from '../effects/condition-matcher.js';
@@ -87,4 +87,39 @@ export function isCreaturePlayableAtSite(
       || (key.siteNames?.includes(siteDef.name) ?? false)
       || (key.siteInRegionNames?.includes(siteDef.region) ?? false);
   });
+}
+
+/**
+ * Build the condition context used by `site-path` play conditions (and by
+ * per-mode `when` gates on `site-creature-keying-grant` options): the
+ * company's resolved site-path region counts, destination site/region type,
+ * moving flag and `inPlay` names.
+ */
+export function sitePathConditionContext(
+  mhState: MovementHazardPhaseState,
+  state?: GameState,
+  targetCompany?: Company,
+): Record<string, unknown> {
+  const ctx: Record<string, unknown> = {
+    sitePath: regionTypeCounts(mhState.resolvedSitePath),
+    moving: targetCompany?.destinationSite != null,
+  };
+  if (mhState.destinationSiteType) {
+    ctx['destinationSiteType'] = mhState.destinationSiteType;
+  }
+  // Expose the destination region type (the region the destination site sits
+  // in) so play conditions can gate on it (e.g. Choking Shadows Mode B2).
+  if (mhState.resolvedSitePath.length > 0) {
+    ctx['destinationRegionType'] = mhState.resolvedSitePath[mhState.resolvedSitePath.length - 1];
+  }
+  if (state) {
+    ctx['inPlay'] = buildInPlayNames(state);
+  }
+  if (state && targetCompany?.destinationSite) {
+    const destDef = state.cardPool[targetCompany.destinationSite.definitionId] as { cardType?: string } | undefined;
+    if (destDef?.cardType) {
+      ctx['destinationSiteCardType'] = destDef.cardType;
+    }
+  }
+  return ctx;
 }
