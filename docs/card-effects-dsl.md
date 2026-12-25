@@ -951,7 +951,8 @@ influence against one character with a mind and prowess less than the bearer's":
 
 ```json
 { "type": "remote-faction-influence", "maxSitePathLength": 2,
-  "checkModifier": -1, "ignoresDirectInfluence": true }
+  "checkModifier": -1, "ignoresDirectInfluence": true,
+  "opponentFactionRequiresReveal": true }
 ```
 
 Marks a short resource-event as a *remote* faction-influence event. Used by Old
@@ -960,14 +961,17 @@ makes an attempt to bring a faction into play (reveal the faction with the
 card). The length of the site path from this Haven to the site at which the
 faction can be played must be two or less (this must be verified by an
 available site card). The influence check for this attempt is modified by -1
-and is not modified by the influencing character's direct influence." (CoE IE
-2018 erratum, CRF 22.)
+and is not modified by the influencing character's direct influence. If the
+attempt is successful tap the character's site. May be used to influence an
+opponent's faction only when you are attempting to bring your copy of the
+faction into play." (CoE IE 2018 erratum, CRF 22.)
 
 | Field | Meaning |
 |---|---|
 | `maxSitePathLength` | Maximum number of regions in the faction site's `sitePath` (Old Road: 2) |
 | `checkModifier` | Modifier added to the influence check (Old Road: -1) |
 | `ignoresDirectInfluence` | When true, the influencer's direct influence is left out of the check |
+| `opponentFactionRequiresReveal` | When true, an opponent's in-play faction may also be targeted, but only while revealing your identical copy from hand |
 
 **Where it is offered.** `remoteFactionInfluenceActions`
 (`legal-actions/site.ts`, called from `playResourcesActions`) walks the hand
@@ -998,6 +1002,25 @@ is also used as the attempt's site everywhere the influencer's own site would
 be (region restrictions, and `factionsPlayedAtSites` history on success), so
 the faction enters play at its own site while the **Haven** — the character's
 site — is the one that taps (CRF 22, Van 1999).
+
+**An opponent's faction.** With `opponentFactionRequiresReveal` the same
+reachable-site set also yields `opponent-influence-attempt` variants against
+the opponent's **in-play** factions — Old Road's "may be used to influence an
+opponent's faction only when you are attempting to bring your copy of the
+faction into play". The identical faction must be in hand and is always set as
+`revealedCardInstanceId`, so the attempt is by construction an attempt to play
+your own copy (rule 10.11 then treats the comparison value as 0, and CoE 10.13
+offers the revealed copy on success). The faction need only be playable at the
+*remote* site, not at the Haven, but the rule 10.10 gates of
+`opponentInfluenceActions` are unchanged: the company must have entered its
+site, it cannot be the first turn, and no other opponent interaction may have
+happened this turn. `handleOpponentInfluenceAttempt` re-checks the event and
+the mandatory reveal, discards the event, zeroes the influencer's contribution
+for `ignoresDirectInfluence`, folds `checkModifier` into the attempt's
+`boostModifier` (both dropped by a Webs of Fear & Treachery le-150
+nullification, like every other card-sourced modification) and sets
+`tapInfluencerSiteOnSuccess`, which `resolveOpponentInfluenceDefend` honours by
+tapping the Haven.
 
 Because the card acts only through this site-phase action, it is excluded from
 generic short-event play (`shortEventEntryGate`, `legal-actions/organization.ts`)

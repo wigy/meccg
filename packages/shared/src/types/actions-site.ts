@@ -398,6 +398,20 @@ export interface OpponentInfluenceAttemptAction {
   readonly revealedCardInstanceId?: CardInstanceId;
   /** Human-readable breakdown of modifiers for the influence check. */
   readonly explanation: string;
+  /**
+   * Old Road (tw-294) `remote-faction-influence`: the attempt is made from the
+   * influencer's untapped Haven against an opponent's faction playable at
+   * {@link RemoteFactionInfluence.siteDefinitionId}. Only ever set together
+   * with {@link revealedCardInstanceId} (the card may target an opponent's
+   * faction "only when you are attempting to bring your copy of the faction
+   * into play"). The declare handler discards the event from hand, drops the
+   * influencer's direct influence and folds the check modifier into the
+   * attempt's boost; the Haven taps on success.
+   */
+  readonly viaEvent?: {
+    /** The event card instance in hand. */
+    readonly eventInstanceId: CardInstanceId;
+  } & RemoteFactionInfluence;
 }
 
 /**

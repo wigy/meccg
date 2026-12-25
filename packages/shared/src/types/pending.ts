@@ -171,6 +171,14 @@ export interface OpponentInfluenceAttempt {
    */
   readonly autoSuccess?: boolean;
   /**
+   * Old Road (tw-294): the attempt was made remotely from the influencer's
+   * Haven — "if the attempt is successful tap the character's site". Set by
+   * `handleOpponentInfluenceAttempt` for a `viaEvent` attempt and honoured by
+   * `resolveOpponentInfluenceDefend` (an ordinary opponent-influence attempt
+   * taps only the influencing character, never the site).
+   */
+  readonly tapInfluencerSiteOnSuccess?: boolean;
+  /**
    * The card instance revealed from hand for a comparison value of 0.
    * Null if no card was revealed.
    */

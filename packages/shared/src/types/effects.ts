@@ -1257,10 +1257,18 @@ export interface RecruitCharacterEffect extends EffectBase {
  *   influence (unused DI and DI bonuses) does not count.
  * - **Tapping.** A successful attempt taps the character's site (the Haven),
  *   not the faction's site (CRF 22, Van 1999).
+ * - **An opponent's faction.** "May be used to influence an opponent's faction
+ *   only when you are attempting to bring your copy of the faction into play."
+ *   With {@link opponentFactionRequiresReveal} the same event also offers
+ *   reveal-only `opponent-influence-attempt` variants against an opponent's
+ *   in-play faction (rule 10.10/10.11): the identical copy in hand must be
+ *   revealed, so the attempt is always an attempt to play your own copy.
  *
  * Consumed by `remoteFactionInfluenceActions` (`legal-actions/site.ts`, one
  * `influence-attempt` per influencer × faction × qualifying site carrying
- * `viaEvent`) and `handleInfluenceAttemptDeclare` (discards the event).
+ * `viaEvent`, plus the opponent-faction variants) and by
+ * `handleInfluenceAttemptDeclare` / `handleOpponentInfluenceAttempt` (both
+ * discard the event).
  */
 export interface RemoteFactionInfluenceEffect extends EffectBase {
   readonly type: 'remote-faction-influence';
@@ -1270,6 +1278,12 @@ export interface RemoteFactionInfluenceEffect extends EffectBase {
   readonly checkModifier: number;
   /** When true, the influencer's direct influence does not modify the check. */
   readonly ignoresDirectInfluence?: boolean;
+  /**
+   * When true, an opponent's in-play faction may also be targeted, but only
+   * while revealing your identical copy from hand (Old Road: "only when you
+   * are attempting to bring your copy of the faction into play").
+   */
+  readonly opponentFactionRequiresReveal?: boolean;
 }
 
 /**
