@@ -440,6 +440,21 @@ export interface InPlayItemModifierEffect extends EffectBase {
    * takes an item below 0 corruption points.
    */
   readonly activeWhileStored?: boolean;
+  /**
+   * When true the modifier reaches **only the item its card is bound to**
+   * via `CardInPlay.attachedToItem` (the Barrow-blade dm-119 item-attached
+   * permanent-event shape), never every matching item in play; `itemFilter`,
+   * `bearerFilter`, `marshallingPoints` and `corruptionMultiplier` are
+   * ignored. The effect's optional `when` is matched against
+   * `{ inPlay: string[] }` (names of every card in either player's
+   * `cardsInPlay`). Free to Choose (dm-133): "Target item gives 2 fewer
+   * corruption points (3 fewer if Gates of Morning is in play)" — a
+   * `corruptionPoints: -2` modifier plus a `corruptionPoints: -1` one with
+   * `when: { inPlay: "Gates of Morning" }`. Folded into the host item's own
+   * value (never below 0) by `attachedItemCorruptionDelta`
+   * (`item-corruption.ts`).
+   */
+  readonly attachedItemOnly?: boolean;
 }
 
 /**
@@ -5071,6 +5086,11 @@ export interface CombatStrikeEffectEffect extends EffectBase {
  *   item when the card resolves from the chain (e.g. Barrow-blade dm-119:
  *   "Tap the bearer of a Dagger of Westernesse … and play this with the
  *   Dagger").
+ * - `discard-after-bearer-corruption-check` — for an item-attached permanent
+ *   event (`CardInPlay.attachedToItem`), the card is discarded as soon as the
+ *   host item's bearer has rolled a corruption check, whatever its outcome
+ *   (`discardItemEventsAfterCorruptionCheck`, `pending-reducers.ts`). Free to
+ *   Choose (dm-133): "Discard after its bearer makes a corruption check."
  * - `healing-affects-all` — healing effects applied to one character in the
  *   company extend to all other wounded characters in the same company (e.g.
  *   Ioreth). Equivalent to the `healing-affects-all` site-rule but carried
@@ -5148,7 +5168,7 @@ export interface CombatStrikeEffectEffect extends EffectBase {
  *   by Ent-draughts (tw-227): "This item may not be … stored" and The One
  *   Ring (tw-347, le-326 — rule g.sto.1: "The One Ring cannot be stored").
  */
-export type PlayFlag = 'does-not-tap-site' | 'home-site-only' | 'playable-as-resource' | 'playable-as-hazard' | 'playable-as-event' | 'no-hazard-limit' | 'not-starting-character' | 'no-starting-company' | 'tapped-site-only' | 'untapped-site-required' | 'allow-store-eot' | 'tap-site-on-play' | 'tap-character-on-play' | 'tap-bearer-on-play' | 'healing-affects-all' | 'no-direct-influence' | 'no-attack' | 'no-attack-site-keyed' | 'playable-at-tapped-site' | 'no-auto-untap' | 'reduce-attacks-to-one' | 'combat-defender-prowess-from-mind' | 'can-use-palantir' | 'buddy-play' | 'block-company-joins' | 'no-allies-in-company' | 'bearer-cannot-untap-until-stored' | 'grants-followers' | 'hazard-agent-only' | 'no-tap-on-play' | 'influences-factions' | 'bearer-cannot-use-items' | 'bearer-cannot-move' | 'agent-may-move-to-haven' | 'remove-from-game' | 'rescues-prisoners' | 'no-transfer' | 'no-store' | 'bearer-never-untaps' | 'playable-any-time';
+export type PlayFlag = 'does-not-tap-site' | 'home-site-only' | 'playable-as-resource' | 'playable-as-hazard' | 'playable-as-event' | 'no-hazard-limit' | 'not-starting-character' | 'no-starting-company' | 'tapped-site-only' | 'untapped-site-required' | 'allow-store-eot' | 'tap-site-on-play' | 'tap-character-on-play' | 'tap-bearer-on-play' | 'healing-affects-all' | 'no-direct-influence' | 'no-attack' | 'no-attack-site-keyed' | 'playable-at-tapped-site' | 'no-auto-untap' | 'reduce-attacks-to-one' | 'combat-defender-prowess-from-mind' | 'can-use-palantir' | 'buddy-play' | 'block-company-joins' | 'no-allies-in-company' | 'bearer-cannot-untap-until-stored' | 'grants-followers' | 'hazard-agent-only' | 'no-tap-on-play' | 'influences-factions' | 'bearer-cannot-use-items' | 'bearer-cannot-move' | 'agent-may-move-to-haven' | 'remove-from-game' | 'rescues-prisoners' | 'no-transfer' | 'no-store' | 'bearer-never-untaps' | 'playable-any-time' | 'discard-after-bearer-corruption-check';
 
 /**
  * Declares a closed play-flag keyword on a card. See {@link PlayFlag}

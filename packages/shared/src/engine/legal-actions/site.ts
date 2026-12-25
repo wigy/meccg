@@ -23,13 +23,13 @@ import { resolveInstanceId, ownerOf } from '../../types/state.js';
 import { isSetAsideCard } from '../set-aside.js';
 import { companyAllyInstances, sameSiteOpponentHeroRaces as sameSiteOpponentHeroRaces_ } from '../site-entry-progress.js';
 import { openBonusItemUnlocks, unlocksForItem } from '../bonus-item-unlock.js';
-import { activeCompany, itemKeywordsOf, itemPlaySitePlayerContext, raceForCardTextFilter, hasSiteFlag, hasSiteFlagForPlayer, isSiteProtectedForPlayer, isWizardhavenConversionFor, canAttackAlignment, companyAttemptSupportBonus, cvccAttackPermitted, siteDeniesCompanyAttack, matchesDefinition, siteRuleAllowsCreatureByRace, siteRegionTypeOf, playerById, defById, getCardEffects, getLeaderControlEffect, leaderControlEligibility, countCopiesInPlay, countCopiesDeclaredInChain, countPlayerHeldCopies, countAttachedInCompany, countPermanentEventCopiesAtSite, countPermanentEventCopiesDeclaredInChainAtSite, countItemAttachedCopies, defNamesOf, isCardNameInPlayOrCharacters, isCardNameInPlayForPlayer, isCovertCompany, companyBlocksJoins, companyHasNoAllyRestriction, findDuplicationLimitEffect, countCompanyBoundCopies, countCompanyBoundCopiesDeclaredInChain, findAllyPlayGrant, allyPlayGrantAllowsAlly, findPlayerAllyPlayGrant, grantedActionUsedThisTurn, isHavenForPlayer, findPlayConditionEffect, findPlayConditionEffects, namedDiscardCandidates, companyKeywordDiscardCandidates, keywordDiscardCandidates, companyItemDiscardCandidates, siteEddyLock, effectiveGeneralInfluence, rescuablePrisonersAtSite, selectCompanyActions, parseHomesiteNames, matchesCompanyContextCondition, getOpponentInfluenceOverride, siteFactionLockedByAgentHomeSite, influenceModificationsNullified, activePlayerDeckSize, siteMatchesEntry, siteHasDragonAtHomeVictory, regionTypeCounts, regionTypesMatch, agentAttackIsMandatory, companySkipsSiteOnGuardCards, onGuardEventDuplicationBlocked, hasCardEffect, findCardEffect } from '../reducer-utils.js';
+import { activeCompany, itemKeywordsOf, itemPlaySitePlayerContext, raceForCardTextFilter, hasSiteFlag, hasSiteFlagForPlayer, isSiteProtectedForPlayer, isWizardhavenConversionFor, canAttackAlignment, companyAttemptSupportBonus, cvccAttackPermitted, siteDeniesCompanyAttack, matchesDefinition, siteRuleAllowsCreatureByRace, siteRegionTypeOf, playerById, defById, getCardEffects, getLeaderControlEffect, leaderControlEligibility, countCopiesInPlay, countCopiesDeclaredInChain, countPlayerHeldCopies, countAttachedInCompany, countPermanentEventCopiesAtSite, countPermanentEventCopiesDeclaredInChainAtSite, defNamesOf, isCardNameInPlayOrCharacters, isCardNameInPlayForPlayer, isCovertCompany, companyBlocksJoins, companyHasNoAllyRestriction, findDuplicationLimitEffect, countCompanyBoundCopies, countCompanyBoundCopiesDeclaredInChain, findAllyPlayGrant, allyPlayGrantAllowsAlly, findPlayerAllyPlayGrant, grantedActionUsedThisTurn, isHavenForPlayer, findPlayConditionEffect, findPlayConditionEffects, namedDiscardCandidates, companyKeywordDiscardCandidates, keywordDiscardCandidates, companyItemDiscardCandidates, siteEddyLock, effectiveGeneralInfluence, rescuablePrisonersAtSite, selectCompanyActions, parseHomesiteNames, matchesCompanyContextCondition, getOpponentInfluenceOverride, siteFactionLockedByAgentHomeSite, influenceModificationsNullified, activePlayerDeckSize, siteMatchesEntry, siteHasDragonAtHomeVictory, regionTypeCounts, regionTypesMatch, agentAttackIsMandatory, companySkipsSiteOnGuardCards, onGuardEventDuplicationBlocked, hasCardEffect, findCardEffect } from '../reducer-utils.js';
 import { collectCharacterEffects, checkConditionalEffects, resolveStatModifiers, normalizeCreatureRace, getEffectiveSkills, resolveDef } from '../effects/index.js';
 import type { ResolverContext } from '../effects/index.js';
 import { logDetail, logHeading } from './log.js';
 import { notPlayable } from './action-builders.js';
 import { availableDI, conditionalDISpentOnFollowers, normalUnusedDI, grantedActionActivations, bareCardGrantActions, playResourceShortEventActions, playerStateGateMet, buildActiveCompanyContext } from './organization.js';
-import { playPermanentEventActions, bundledOrCombatOnlyPermanentEventReason, factionTargetPermanentEventActions } from './organization-events.js';
+import { playPermanentEventActions, bundledOrCombatOnlyPermanentEventReason, factionTargetPermanentEventActions, itemTargetPermanentEventActions } from './organization-events.js';
 import { heroResourceShortEventActions } from './long-event.js';
 import { recruitViaEventActions } from './recruit-via-event.js';
 import { manifestationSwapActions } from './manifestation-swap.js';
@@ -1738,44 +1738,14 @@ export function playResourcesActions(
               continue;
             }
           }
-          const itemDupLimit = findDuplicationLimitEffect(eventDef, 'item');
-          let anyItemTarget = false;
-          // The play taps the bearer as a cost (tap-bearer-on-play), so only an
-          // untapped bearer can pay it.
-          const requiresUntappedBearer = hasPlayFlag(eventDef, 'tap-bearer-on-play');
-          for (const charId of company.characters) {
-            const ch = player.characters[charId];
-            if (!ch) continue;
-            if (requiresUntappedBearer && ch.status !== CardStatus.Untapped) continue;
-            for (const item of ch.items) {
-              const itemDef = defById(state, item.definitionId);
-              if (!itemDef || !isItemCard(itemDef)) continue;
-              if (itemPlayTarget.filter) {
-                const ctx: Record<string, unknown> = {
-                  target: {
-                    name: itemDef.name,
-                    keywords: (itemDef as { keywords?: readonly string[] }).keywords ?? [],
-                    subtype: (itemDef as { subtype?: string }).subtype,
-                  },
-                };
-                if (!matchesCondition(itemPlayTarget.filter, ctx)) continue;
-              }
-              if (itemDupLimit && countItemAttachedCopies(state, item.instanceId, eventDef.name) >= itemDupLimit.max) {
-                logDetail(`Permanent event ${eventDef.name}: item duplication limit reached on ${itemDef.name} (${item.instanceId as string})`);
-                continue;
-              }
-              anyItemTarget = true;
-              logDetail(`Permanent event ${eventDef.name}: playable at ${siteName} on item ${itemDef.name} (${item.instanceId as string})`);
-              actions.push(viableAction({
-                type: 'play-permanent-event', player: playerId, cardInstanceId,
-                targetItemInstanceId: item.instanceId,
-              }));
-            }
-          }
-          if (!anyItemTarget) {
-            logDetail(`Permanent event ${eventDef.name}: no eligible item target in company`);
-            actions.push(notPlayable(playerId, cardInstanceId, `${eventDef.name}: no valid item target`));
-          }
+          // A site-bound play (site-type condition or tapping the bearer
+          // "during the site phase", Barrow-blade dm-119) targets the active
+          // company's items only; an unrestricted one (Free to Choose dm-133)
+          // may target an item in any of the player's companies.
+          const siteBound = !!siteTypeCond || hasPlayFlag(eventDef, 'tap-bearer-on-play');
+          actions.push(...itemTargetPermanentEventActions(
+            state, playerId, cardInstanceId, eventDef, siteBound ? [company] : player.companies,
+          ));
           continue;
         }
 
