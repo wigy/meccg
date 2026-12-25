@@ -258,6 +258,8 @@ export const ACTION_TYPES: readonly string[] = [
   'play-store-item-offer',
   // Mirror of Galadriel (tw-282) bug fix: finish looking at the peeked cards.
   'finish-peek-deck',
+  // Added by certifying dm-147 (Knowledge of the Enemy).
+  'remove-hazard-from-game',
 ];
 
 /** Fast index lookup: action type string → 1-based index (0 = unknown). */

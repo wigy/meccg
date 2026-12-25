@@ -383,8 +383,10 @@ export function playPermanentEventActions(state: GameState, playerId: PlayerId):
     // combat window (`phase: "combat"`, `step: "after-attack"`) and is offered
     // solely by the `post-attack-play-offer` resolution — never here, in any
     // phase this emitter is consulted for.
+    // An `additional` window (Knowledge of the Enemy dm-147) is an extra play
+    // opportunity on top of the ordinary paths, so it never restricts them.
     const playWindow = findCardEffect(def, 'play-window');
-    if (playWindow && playWindow.phase !== state.phaseState.phase) {
+    if (playWindow && !playWindow.additional && playWindow.phase !== state.phaseState.phase) {
       logDetail(`Permanent event ${def.name}: play-window restricts it to the ${playWindow.phase} phase (current ${state.phaseState.phase})`);
       continue;
     }

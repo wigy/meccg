@@ -27,6 +27,7 @@ import { allyPlacementOfferActions, applyAllyPlacementOfferResolution } from './
 import type { GameState, GameAction, PlayerId, EvaluatedAction, PendingResolution } from '../index.js';
 import type { ReducerResult } from './reducer-utils.js';
 import { forcedJoinKeepCompanyActions, applyForcedJoinKeepCompanyResolution } from './forced-join.js';
+import { discardedHazardRemovalOfferActions, applyDiscardedHazardRemovalOfferResolution } from './discarded-hazard-removal.js';
 import {
   applyCorruptionCheckResolution,
   applyOrderEffectsResolution,
@@ -190,6 +191,7 @@ export const PENDING_HANDLERS: { readonly [K in PendingKindType]: PendingHandler
   'left-behind-rejoin': { legalActions: leftBehindRejoinActions, apply: applyLeftBehindRejoinResolution },
   'forced-join-keep-company': { legalActions: forcedJoinKeepCompanyActions, apply: applyForcedJoinKeepCompanyResolution },
   'hand-discard-recycle-offer': { legalActions: handDiscardRecycleOfferActions, apply: applyHandDiscardRecycleOfferResolution },
+  'discarded-hazard-removal-offer': { legalActions: discardedHazardRemovalOfferActions, apply: applyDiscardedHazardRemovalOfferResolution },
   'arrange-deck-top': { legalActions: arrangeDeckTopActions, apply: applyArrangeDeckTopResolution },
   'rearrange-defender-deck': { legalActions: rearrangeDefenderDeckActions, apply: applyRearrangeDefenderDeckResolution },
   'reveal-choose': { legalActions: revealChooseActions, apply: applyRevealChooseResolution },

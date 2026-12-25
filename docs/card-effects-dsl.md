@@ -2381,6 +2381,33 @@ from the game." — with `play-window` phase `organization` and `play-flag:
 
 A hazard event carrying `{ "type": "play-window", "phase": "movement-hazard", "step": "under-deeps-roll" }` may **additionally** be played by the hazard player at the moment an Under-deeps site is revealed as a company's new site, before the Under-deeps movement roll is made. While the window is open (the company's new site carries the `under-deeps` keyword, the card is not prohibited or duplication-blocked, and `underDeepsPreRollWindowClosed` is unset) the hazard player is offered `play-hazard` / `pass` and the resource player waits; either action closes the window (`underDeepsPreRollHazardPlays`, `legal-actions/movement-hazard.ts`; `handleUnderDeepsRollStep`, `reducer-movement-hazard.ts`). The play goes through the ordinary hazard chain path and is charged against the hazard limit set afterwards (it cannot fizzle on the limit, which is not set yet). The required roll is re-evaluated when the roll is made (`computeUnderDeepsMovementRoll`, `mh-steps.ts`), so a just-resolved modifier applies to that very roll. The card stays playable in the normal play-hazards step. Used by *The Reach of Ulmo* (dm-82).
 
+### 6d-quinquies. `play-window` `additional` (after-attack as an alternative)
+
+An optional boolean on a `phase: "combat", step: "after-attack"` window making
+the window an **extra** way to play a resource permanent-event rather than its
+only one. The ordinary organization/site-phase emitters
+(`legal-actions/organization-events.ts`, `legal-actions/site.ts`) skip their
+play-window phase restriction when `additional` is set, so the card stays
+playable there under its other play-conditions; the after-attack
+`post-attack-play-offer` is opened as well, gated by the window's `when` only
+(play-conditions do not gate it).
+
+The after-attack `when` context also exposes `attack.allStrikesFailed`: true
+when the ended attack resolved at least one strike and every strike *failed*
+(result `success`, or `survived` when the attacker passed its body check). A
+tie is ineffectual rather than failed; canceled, absorbed or successful
+strikes are not failures.
+
+```json
+{ "type": "play-window", "phase": "combat", "step": "after-attack", "additional": true,
+  "when": { "$and": [ { "attack.source": "agent" }, { "attack.allStrikesFailed": true } ] } }
+```
+
+Used by Knowledge of the Enemy (dm-147): "Playable on an untapped character at
+a Shadow-hold [{S}] or Dark-hold [{D}] or if his company faced an agent attack
+and all of its strikes failed." — combined with `play-condition site-type`
+`[shadow-hold, dark-hold]` for the ordinary path.
+
 ### 6d-ter. `play-window` `crossTurn`
 
 An optional boolean on `play-window` that *adds* an opponent's-turn playability
@@ -14582,6 +14609,42 @@ This effect has no fields.
 Used by: Enduring Tales (dm-125) — "When any player discards a card from his
 hand, he may discard it to the top of his play deck (and always face down)
 instead of to his discard pile."
+
+---
+
+### 55e. `remove-discarded-hazard`
+
+Reactive ability of a **stored** card (a marshalling-point-pile entry with
+`storedAtSite`): whenever one of the owner's opponent's hazards
+(`hazard-creature`, `hazard-event`, `hazard-corruption`) matching `filter`
+lands in that opponent's discard pile — by any mechanism of the game (a
+resolved or canceled short-event, an undefeated creature, a discarded
+permanent/long-event, a hand discard) — the owner may discard the stored card
+(losing its marshalling points) to remove that hazard from the game (the
+opponent's `outOfPlayPile`) instead.
+
+Detected as a prev/next diff after every reducer step
+(`discarded-hazard-removal.ts`, hooked into `postReduce` after the Enduring
+Tales trigger). A card counts as discarded once it is in the discard pile and
+**not on the chain** — a declared short event parked in the discard pile while
+it resolves is "discarded" only once it leaves the chain. The trigger enqueues
+a `discarded-hazard-removal-offer` listing the fresh hazards; the owner picks
+one with `remove-hazard-from-game` (`storedCardInstanceId` +
+`hazardInstanceId`) or `pass`es. One stored copy removes one hazard; with more
+stored copies and more hazards discarded at once, the offer re-opens for the
+rest.
+
+| Field | Required | Description |
+|-------|----------|-------------|
+| `filter` | no | Condition on the discarded hazard's definition (e.g. `{ "unique": false }`). Absent: any hazard. |
+
+```json
+{ "type": "remove-discarded-hazard", "filter": { "unique": false } }
+```
+
+Used by: Knowledge of the Enemy (dm-147) — "If stored, you may discard this
+card and force one non-unique hazard to be removed from the game as you see
+your opponent discard it through a mechanism of the game."
 
 ---
 

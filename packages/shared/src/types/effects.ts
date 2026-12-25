@@ -6588,6 +6588,18 @@ export interface PlayWindowEffect extends EffectBase {
    * `crossTurn` is a no-op there.
    */
   readonly crossTurn?: boolean;
+  /**
+   * When `true` on a `phase: "combat", step: "after-attack"` window, the
+   * window is an *alternative* way to play the card, not its only one: the
+   * ordinary organization/site-phase play paths keep offering it (gated by the
+   * card's other play-conditions), and the after-attack offer is made in
+   * addition. The card's `play-condition`s gate only the ordinary paths — the
+   * after-attack offer is gated by this window's `when` alone. Used by
+   * Knowledge of the Enemy (dm-147): "Playable on an untapped character at a
+   * Shadow-hold [{S}] or Dark-hold [{D}] or if his company faced an agent
+   * attack and all of its strikes failed."
+   */
+  readonly additional?: boolean;
 }
 
 /**
@@ -11797,6 +11809,7 @@ export type CardEffect =
   | RingwraithSelfFollowerEffect
   | MagicDiscardToDeckEffect
   | HandDiscardRecycleOptionEffect
+  | RemoveDiscardedHazardEffect
   | AbsorbWoundEffect
   | GrantKeywordEffect
   | ProtectFromBodyCheckEffect
@@ -14124,6 +14137,39 @@ export interface MagicDiscardToDeckEffect extends EffectBase {
  */
 export interface HandDiscardRecycleOptionEffect extends EffectBase {
   readonly type: 'hand-discard-recycle-option';
+}
+
+/**
+ * A **stored** card's reactive ability: whenever one of the owner's opponent's
+ * hazards matching {@link filter} lands in that opponent's discard pile — by
+ * any mechanism of the game (a resolved or canceled short-event, a creature
+ * that was not defeated, a discarded permanent/long-event, a hand discard) —
+ * the owner may discard this card from storage (marshalling point pile →
+ * discard pile, losing its points) to remove that hazard from the game (the
+ * opponent's out-of-play pile) instead.
+ *
+ * There is no single call site for "a hazard reached its discard pile", so
+ * the engine detects it as a prev/next diff after every reducer step
+ * (`discarded-hazard-removal.ts`, the Enduring Tales dm-125 pattern) and offers
+ * the choice via a `discarded-hazard-removal-offer` pending resolution. A card
+ * parked in the discard pile while it is still on the chain (a declared short
+ * event) counts as discarded only once it leaves the chain.
+ *
+ * Only cards whose `storedAtSite` is set (i.e. genuinely stored) carry the
+ * ability; one stored copy removes one hazard.
+ *
+ * Used by *Knowledge of the Enemy* (dm-147): "If stored, you may discard this
+ * card and force one non-unique hazard to be removed from the game as you see
+ * your opponent discard it through a mechanism of the game." —
+ * `filter: { "unique": false }`.
+ */
+export interface RemoveDiscardedHazardEffect extends EffectBase {
+  readonly type: 'remove-discarded-hazard';
+  /**
+   * Condition on the discarded hazard's card definition (e.g.
+   * `{ "unique": false }`). Absent: any hazard qualifies.
+   */
+  readonly filter?: Condition;
 }
 
 /**
