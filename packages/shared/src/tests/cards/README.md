@@ -6,7 +6,7 @@
 
 | Total Cards | Certified | Remaining | Progress |
 |:-----------:|:---------:|:---------:|:--------:|
-| 1476 | 1476 | 0 | 100.0% |
+| 1482 | 1482 | 0 | 100.0% |
 
 ## Category Breakdown
 
@@ -14,9 +14,9 @@
 |:---------|:-----:|:----:|:-:|
 | AS | 138 | 138 | 100.0% |
 | BA | 101 | 101 | 100.0% |
-| DM | 167 | 167 | 100.0% |
-| LE | 357 | 357 | 100.0% |
-| TD | 163 | 163 | 100.0% |
+| DM | 171 | 171 | 100.0% |
+| LE | 358 | 358 | 100.0% |
+| TD | 164 | 164 | 100.0% |
 | TW | 443 | 443 | 100.0% |
 | WH | 107 | 107 | 100.0% |
 
@@ -360,6 +360,7 @@
 | dm-100 | Which Might Be Lies | — | 6 | ☑ |
 | dm-101 | Will not Come Down | — | 15 | ☑ |
 | dm-102 | Wound of Long Burden | — | 8 | ☑ |
+| dm-103 | Wraith-lord | — | 11 | ☑ |
 | dm-104 | Your Welcome Is Doubtful | — | 19 | ☑ |
 | dm-105 | Bûthrakaur the Green | — | 15 | ☑ |
 | dm-106 | Chill Douser | — | 6 | ☑ |
@@ -383,6 +384,7 @@
 | dm-124 | The Dwarves Are upon You! | — | 8 | ☑ |
 | dm-125 | Enduring Tales | — | 8 | ☑ |
 | dm-126 | Eyes of Mandos | — | 8 | ☑ |
+| dm-128 | Fate of the Ithil-stone | — | 12 | ☑ |
 | dm-129 | Fifteen Birds in Five Firtrees | — | 19 | ☑ |
 | dm-130 | Fireworks | — | 24 | ☑ |
 | dm-131 | First of the Order | — | 5 | ☑ |
@@ -399,6 +401,7 @@
 | dm-143 | The Hunt | — | 19 | ☑ |
 | dm-145 | Into Dark Tunnels | — | 9 | ☑ |
 | dm-146 | Into the Smoking Cone | — | 16 | ☑ |
+| dm-147 | Knowledge of the Enemy | — | 11 | ☑ |
 | dm-148 | Mallorn | — | 19 | ☑ |
 | dm-150 | More Alert than Most | — | 8 | ☑ |
 | dm-152 | Ordered to Kill | — | 8 | ☑ |
@@ -417,6 +420,7 @@
 | dm-166 | Aiglos | — | 22 | ☑ |
 | dm-167 | Dragon-helm | — | 14 | ☑ |
 | dm-168 | Dwarven Light-stone | — | 13 | ☑ |
+| dm-169 | Forgotten Scrolls | — | 17 | ☑ |
 | dm-170 | Gems of Arda | — | 10 | ☑ |
 | dm-171 | Leaf Brooch | — | 15 | ☑ |
 | dm-173 | Mithril | — | 15 | ☑ |
@@ -443,6 +447,7 @@
 | le-12 | Grishnákh | — | 3 | ☑ |
 | le-13 | Gulla | — | 3 | ☑ |
 | le-14 | Hador | — | 3 | ☑ |
+| le-15 | Hendolen | — | 9 | ☑ |
 | le-16 | Horseman in the Night | — | 4 | ☑ |
 | le-17 | Jerrek | — | 4 | ☑ |
 | le-18 | Lagduf | — | 2 | ☑ |
@@ -805,6 +810,7 @@
 | td-20 | Eärcaraxë | — | 9 | ☑ |
 | td-21 | Eärcaraxë Ahunt | — | 11 | ☑ |
 | td-22 | Eärcaraxë at Home | — | 8 | ☑ |
+| td-24 | Fever of Unrest | — | 7 | ☑ |
 | td-25 | Foolish Words | — | 8 | ☑ |
 | td-26 | Frenzy of Madness | — | 9 | ☑ |
 | td-27 | From the Pits of Angband | — | 15 | ☑ |

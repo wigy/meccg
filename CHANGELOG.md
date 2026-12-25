@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.297.0 — 2026-12-25
+
+Wraith-lord Rises, Forgotten Scrolls Unearthed
+
+### Game Engine
+
+- Wraith-lord (dm-103): `creature-attack-boost` gains a wound body modifier applied as the wound lands, and the add-constraint builder can exempt a fixed race from the hazard limit
+- Fate of the Ithil-stone (dm-128): new `invert-on-company-card-play` effect, and company events may also be played at the site-phase play-resources step (`alsoSitePhase`)
+- Knowledge of the Enemy (dm-147): additive after-attack play window, `attack.allStrikesFailed` condition context, and a new `remove-discarded-hazard` stored-card ability that removes a just-discarded opponent hazard from the game
+- Forgotten Scrolls (dm-169): extra tapped-only item play sites, a new `item-play-attack` effect that makes the bearer face a printed Trap attack, and site-bound resource unlocks
+- Fever of Unrest (td-24): site creature-keying grants gain per-mode `when` gates and company-bound keying bypasses
+- Hendolen (le-15): tap to cancel a detainment attack, plus direct influence bonus against Elves
+
+### Card Certification
+
+- Certified dm-103 Wraith-lord, dm-128 Fate of the Ithil-stone, dm-147 Knowledge of the Enemy, dm-169 Forgotten Scrolls, le-15 Hendolen and td-24 Fever of Unrest
+
+### AI
+
+- The H2 AI now gives a trophy to the company member who benefits most from its direct influence (e.g. an Orc Captain rather than a Troll Lout)
+
+### Tests
+
+- Allow the printed "Trap" attack label as a non-race attack in the race vocabulary test
+
+### Infrastructure
+
+- Refresh README project status (1528 of 1683 cards certified)
+
 ## 0.296.0 — 2026-12-25
 
 Barin's Ring Certified, Organization Guarded
