@@ -263,6 +263,16 @@ const RECYCLE_HAND_DISCARD_CHOICE = oneButtonPer(['recycle-hand-discard'], 'recy
   () => 'Enduring Tales: move the discarded card to the top of your play deck instead of the discard pile');
 
 /**
+ * Knowledge of the Enemy (dm-147): when the opponent discards a non-unique
+ * hazard, the owner of a stored Knowledge of the Enemy may discard it to
+ * remove that hazard from the game (`remove-hazard-from-game`). Declining is
+ * the ordinary `pass`, so the removal needs its own button.
+ */
+const REMOVE_HAZARD_FROM_GAME_CHOICE = oneButtonPer(['remove-hazard-from-game'], 'remove-hazard-from-game-btn',
+  action => `Remove ${instanceName(action.hazardInstanceId)} from game`,
+  action => `Discard stored ${instanceName(action.storedCardInstanceId)} to remove the hazard from the game`);
+
+/**
  * Monstrosity of Diverse Shape (ba-21): once per turn the hazard player may
  * replay a Wolf or Animal creature that already attacked the company from
  * their discard pile (`spawn-replay-creature`). The source is a permanent-event
@@ -604,6 +614,7 @@ export function renderPassButton(view: PlayerView, onAction: (action: GameAction
   renderChoice(PEEK_DECK_CHOICE, view, onAction, inPhaseTier);
   renderChoice(RETURN_TO_HAND_CHOICE, view, onAction, inPhaseTier);
   renderChoice(RECYCLE_HAND_DISCARD_CHOICE, view, onAction, inPhaseTier);
+  renderChoice(REMOVE_HAZARD_FROM_GAME_CHOICE, view, onAction, inPhaseTier);
   renderChoice(SPAWN_REPLAY_CREATURE_CHOICE, view, onAction, inPhaseTier);
 
   renderTapTakeItemButtons(view, onAction, inPhaseTier);

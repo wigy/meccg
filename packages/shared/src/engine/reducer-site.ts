@@ -3573,9 +3573,21 @@ export function handleSitePlayHeroResource(
   // trapped site forces the company to re-face all the site's automatic-attacks
   // (+3 prowess, prisoner-on-success). If triggered, the first re-faced attack
   // is initiated now and the site enters the 'troll-purse-attacks' sub-step.
+  // item-play-attack (Forgotten Scrolls dm-169, Lost Tome dm-172): "After
+  // this item is played, the bearer faces an attack". Starts the combat now;
+  // the remaining bookkeeping below still runs and the site phase resumes at
+  // play-resources once the combat finalizes.
   if (isItem) {
-    const trapped = maybeTriggerSiteItemTrap(afterAttach, playerIndex, siteState.activeCompanyIndex);
-    if (trapped) return { state: trapped };
+    afterAttach = triggerItemPlayAttack(afterAttach, playerIndex, siteState.activeCompanyIndex, targetCharId, action.cardInstanceId, def);
+  }
+
+  if (isItem) {
+    if (afterAttach.combat) {
+      logDetail(`Site: ${def.name} already triggered an attack on play — site item trap re-face not started`);
+    } else {
+      const trapped = maybeTriggerSiteItemTrap(afterAttach, playerIndex, siteState.activeCompanyIndex);
+      if (trapped) return { state: trapped };
+    }
   }
 
   // Great Secrets Buried There (dm-63): pull the played item out of its
@@ -3619,6 +3631,69 @@ export function handleSitePlayHeroResource(
   }
 
   return { state: afterAttach };
+}
+
+/**
+ * Start the attack an item's `item-play-attack` effect makes its bearer face
+ * right after the item is played (Forgotten Scrolls dm-169: "After this item
+ * is played, the bearer faces an attack (cannot be canceled): Trap — 1 strike
+ * with 8 prowess (weapons do not modify prowess against this strike)").
+ *
+ * "The bearer faces an attack" names its target, so every strike is
+ * pre-assigned to the bearer and the combat opens directly at
+ * `resolve-strike` — neither player may redirect it to another company
+ * member (same handling as Lucky Search tw-269's single strike on its scout).
+ * Returns the state unchanged when the item has no such effect or the bearer
+ * is no longer in the active company.
+ */
+function triggerItemPlayAttack(
+  state: GameState,
+  playerIndex: number,
+  companyIndex: number,
+  bearerId: CardInstanceId,
+  itemInstanceId: CardInstanceId,
+  itemDef: CardDefinition,
+): GameState {
+  const effect = findCardEffect(itemDef, 'item-play-attack');
+  if (!effect) return state;
+  const defender = state.players[playerIndex];
+  const company = defender.companies[companyIndex];
+  if (!company || !company.characters.includes(bearerId)) {
+    logDetail(`${itemDef.name}: item-play-attack skipped — bearer ${bearerId as string} not in the active company`);
+    return state;
+  }
+  const rules = effect.combatRules ?? [];
+  const uncancelable = rules.includes('cannot-be-canceled');
+  const weaponsIneffective = rules.includes('weapons-ineffective');
+  logDetail(`${itemDef.name}: bearer ${cardName(state, defender.characters[bearerId].definitionId)} faces ${effect.creatureType} — ${effect.strikes} strike(s) at ${effect.prowess} prowess${uncancelable ? ', cannot be canceled' : ''}${weaponsIneffective ? ', weapons do not modify prowess' : ''}`);
+  const combat = makeCombatState(state, {
+    attackSource: { type: 'item-play-attack', itemInstanceId, bearerInstanceId: bearerId },
+    companyId: company.id,
+    defendingPlayerId: defender.id,
+    attackingPlayerId: hazardPlayer(state, defender.id).id,
+    strikesTotal: effect.strikes,
+    strikeProwess: effect.prowess,
+    creatureBody: effect.body ?? null,
+    assignmentPhase: 'done',
+    detainment: false,
+    ...(uncancelable ? { uncancelable: true } : {}),
+    ...(weaponsIneffective ? { weaponsIneffective: true } : {}),
+  });
+  const strikeAssignments: StrikeAssignment[] = [
+    { characterId: bearerId, excessStrikes: Math.max(0, effect.strikes - 1), resolved: false },
+  ];
+  logDetail(`${itemDef.name}: strike pre-assigned to bearer ${bearerId as string}`);
+  return {
+    ...state,
+    combat: {
+      ...combat,
+      strikeAssignments,
+      currentStrikeIndex: 0,
+      phase: 'resolve-strike',
+      attackerStep1Done: false,
+      bodyCheckTarget: null,
+    },
+  };
 }
 
 /**

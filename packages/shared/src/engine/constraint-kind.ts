@@ -485,7 +485,12 @@ export function buildConstraintKind(
       // Either a fixed site type (Records Unread as-130: Information at any
       // Shadow-hold) or a compound site condition (A Panoply of Wings wh-37:
       // Information at any non-Haven/non-Shadow-hold/non-Dark-hold Wilderness site).
+      // Or the bearer's current site (Forgotten Scrolls dm-169: "at the site").
       if (typeof apply.subtype !== 'string') return null;
+      if (apply.atBearerSite === true) {
+        if (!explicitSiteDefId) return null;
+        return { type: 'site-resource-unlocked', siteDefinitionId: explicitSiteDefId, subtype: apply.subtype };
+      }
       if (typeof apply.siteType === 'string') {
         return { type: 'site-resource-unlocked', siteType: apply.siteType, subtype: apply.subtype };
       }
@@ -538,8 +543,16 @@ export function buildConstraintKind(
         prowess: apply.prowess ?? 0,
         strikes: apply.strikes ?? 0,
         ...(apply.hazardCreaturesOnly ? { hazardCreaturesOnly: true } : {}),
+        ...(typeof apply.woundBodyModifier === 'number' ? { woundBodyModifier: apply.woundBodyModifier } : {}),
       };
     }
+    case 'creature-type-no-hazard-limit':
+      // Wraith-lord (dm-103): "Each Nazgûl so played does not count against
+      // the hazard limit" — a fixed-race exemption on the target company
+      // (Two or Three Tribes Present dm-97 builds the same kind from a
+      // chosen race instead).
+      if (!apply.race) return null;
+      return { type: 'creature-type-no-hazard-limit', exemptRace: apply.race };
     case 'granted-action': {
       const payload = apply.grantedAction;
       if (!payload) return null;

@@ -3127,6 +3127,14 @@ export interface AddConstraintAction extends TriggeredActionBase {
    * hazard creatures played against this company is modified by +2."
    */
   readonly hazardCreaturesOnly?: boolean;
+  /**
+   * For a `creature-attack-boost` payload: body modifier (negative) given to
+   * each character a matching attack wounds, for the rest of the turn —
+   * applied as the wound lands, so the resulting body check already sees it.
+   * Wraith-lord (dm-103): "lowers the body of any characters it wounds by
+   * one (for the rest of the turn)".
+   */
+  readonly woundBodyModifier?: number;
   /** Site type for site-type-override / site-resource-unlocked / auto-attack-prowess-boost. */
   readonly siteType?: string;
   /**
@@ -3136,6 +3144,13 @@ export interface AddConstraintAction extends TriggeredActionBase {
    * non-Dark-hold site in a Wilderness"). Mutually exclusive with {@link siteType}.
    */
   readonly siteCondition?: Condition;
+  /**
+   * For a `site-resource-unlocked` grant-action add-constraint: bind the
+   * unlock to the **bearer's current site** rather than a site type —
+   * Forgotten Scrolls (dm-169): "discard Forgotten Scrolls to make
+   * information playable at the site until the end of the turn".
+   */
+  readonly atBearerSite?: boolean;
   /** Resource category for site-resource-unlocked. */
   readonly subtype?: string;
   /** Override target type for site-type-override / region-type-override. */
@@ -5370,6 +5385,38 @@ export interface TriggerAttackOnPlayEffect extends EffectBase {
 }
 
 /**
+ * Declared on an item: "After this item is played, the bearer faces an
+ * attack". Once the item is attached during the site phase (the ordinary
+ * item-play flow, `handleSitePlayHeroResource`), the engine starts an
+ * `item-play-attack` combat whose strikes are pre-assigned to the item's new
+ * bearer — neither player gets a strike-assignment window, since the printed
+ * target is the bearer alone. The item stays with the bearer whatever the
+ * outcome (it only leaves play if the bearer is eliminated, as usual).
+ *
+ * `combatRules` reuses the automatic-attack vocabulary:
+ * `cannot-be-canceled` makes the attack uncancelable and
+ * `weapons-ineffective` stops weapons modifying prowess against its strikes.
+ *
+ * Used by the DM "Lost Knowledge" items: Forgotten Scrolls (dm-169) — "Trap —
+ * 1 strike with 8 prowess (weapons do not modify prowess against this
+ * strike)", attack cannot be canceled — and Lost Tome (dm-172, 9 prowess).
+ */
+export interface ItemPlayAttackEffect extends EffectBase {
+  /** Effect discriminant. */
+  readonly type: 'item-play-attack';
+  /** Printed attack type (e.g. `"Trap"`) — not a creature race. */
+  readonly creatureType: string;
+  /** Number of strikes (all assigned to the bearer). */
+  readonly strikes: number;
+  /** Prowess of each strike. */
+  readonly prowess: number;
+  /** Body of the attack, when printed (absent for a Trap). */
+  readonly body?: number;
+  /** Combat rules: `cannot-be-canceled`, `weapons-ineffective`. */
+  readonly combatRules?: readonly string[];
+}
+
+/**
  * Deck-search-and-attack effect for Lucky Search (tw-269).
  *
  * When this short event resolves, the engine automatically reveals cards from
@@ -6588,6 +6635,18 @@ export interface PlayWindowEffect extends EffectBase {
    * `crossTurn` is a no-op there.
    */
   readonly crossTurn?: boolean;
+  /**
+   * When `true` on a `phase: "combat", step: "after-attack"` window, the
+   * window is an *alternative* way to play the card, not its only one: the
+   * ordinary organization/site-phase play paths keep offering it (gated by the
+   * card's other play-conditions), and the after-attack offer is made in
+   * addition. The card's `play-condition`s gate only the ordinary paths — the
+   * after-attack offer is gated by this window's `when` alone. Used by
+   * Knowledge of the Enemy (dm-147): "Playable on an untapped character at a
+   * Shadow-hold [{S}] or Dark-hold [{D}] or if his company faced an agent
+   * attack and all of its strikes failed."
+   */
+  readonly additional?: boolean;
 }
 
 /**
@@ -6776,6 +6835,17 @@ export interface PlayTargetEffect extends EffectBase {
    * the alternative mode may be played during any phase of the turn.
    */
   readonly phases?: readonly string[];
+  /**
+   * For a `company` target with no `play-window`: the card may be played
+   * not only during the organization phase (the default for company events,
+   * whose text reads "during the organization phase") but also on the
+   * company taking its site phase, at its play-resources step — CoE 2.1.1's
+   * ordinary resource-event timing. Its `filter` and any
+   * `discard-keyword-card` play-condition apply in both phases. Used by Fate
+   * of the Ithil-stone (dm-128): "Playable on a company at Minas Tirith if
+   * the company discards (for no effect) a Lost Knowledge card it controls."
+   */
+  readonly alsoSitePhase?: boolean;
   /**
    * Widens a `character` target beyond the default own-characters scope. When
    * `'any-player'`, candidates are drawn from **both** players' characters so a
@@ -7026,6 +7096,23 @@ export interface ItemPlaySiteEffect extends EffectBase {
    * major-item site rule.
    */
   readonly deny?: boolean;
+  /**
+   * When true, `sites` / `filter` name an **extra** site the item may also be
+   * played at, on top of — not instead of — its normal playability (the
+   * site's printed `playableResources` tier gate). At a matching site the
+   * tier gate is waived. Forgotten Scrolls (dm-169): "Can also be played at
+   * Minas Tirith if the site is tapped" — a minor item still playable at any
+   * site listing minor items, plus Minas Tirith (which does not).
+   * Ignored by every "where is this item *only* playable" consumer.
+   */
+  readonly additional?: boolean;
+  /**
+   * With {@link additional}: the extra site qualifies **only while it is
+   * tapped** — and, being tapped, the normal tapped-site gate is waived
+   * there (Forgotten Scrolls dm-169: "… at Minas Tirith if the site is
+   * tapped"). An untapped matching site falls back to normal playability.
+   */
+  readonly onlyIfTapped?: boolean;
 }
 
 /**
@@ -8605,6 +8692,33 @@ export interface TapOnCompanyItemPlayEffect extends EffectBase {
   readonly type: 'tap-on-company-item-play';
   /** Condition on the played item (`item.*` context). */
   readonly itemFilter: Condition;
+}
+
+/**
+ * Inverts the carrying company-bound permanent event (`play-target:
+ * "company"`) the moment its company **plays** a card matching
+ * {@link cardFilter} during its site phase, provided the card is `Tapped`
+ * and {@link when} holds — "If this card is tapped, invert it on the playing
+ * surface (rotate it 180°) if the company enters Barad-dûr and plays a Stolen
+ * Knowledge card during the same site phase" (Fate of the Ithil-stone
+ * dm-128).
+ *
+ * Fired from resource permanent-event resolution (`chain-reducer.ts`, via
+ * `invertCompanyCardsOnCardPlay` in `reducer-utils.ts`) for a card played on
+ * the company or on one of its characters, only while that company is the one
+ * taking its site phase and has entered its site. `cardFilter` sees
+ * `{ card: { keywords, name, cardType } }`; `when` sees `{ site: { name } }`.
+ * `singletonLock` claims the game-wide `singletonTapLocks` entry for the card
+ * name ("Once inverted, no other copy of this card can be inverted").
+ */
+export interface InvertOnCompanyCardPlayEffect extends EffectBase {
+  readonly type: 'invert-on-company-card-play';
+  /** Condition on the played card (`card.*` context). */
+  readonly cardFilter: Condition;
+  /** Optional site gate (`site.name` context). */
+  readonly when?: Condition;
+  /** "Once inverted, no other copy of this card can be inverted." */
+  readonly singletonLock?: boolean;
 }
 
 /**
@@ -11563,6 +11677,7 @@ export interface SiteCreatureKeyingGrantEffect extends EffectBase {
  */
 export type CardEffect =
   | TapOnCompanyItemPlayEffect
+  | InvertOnCompanyCardPlayEffect
   | EvilHourTapTriggerEffect
   | EvilHourGrantMovementEffect
   | AllyMovementRestrictionExemptionEffect
@@ -11724,6 +11839,7 @@ export type CardEffect =
   | MoveEffect
   | SetCharacterStatusEffect
   | TriggerAttackOnPlayEffect
+  | ItemPlayAttackEffect
   | DeckSearchAttackEffect
   | RevealAndAttackEffect
   | NamedCreatureHuntEffect
@@ -11797,6 +11913,7 @@ export type CardEffect =
   | RingwraithSelfFollowerEffect
   | MagicDiscardToDeckEffect
   | HandDiscardRecycleOptionEffect
+  | RemoveDiscardedHazardEffect
   | AbsorbWoundEffect
   | GrantKeywordEffect
   | ProtectFromBodyCheckEffect
@@ -14124,6 +14241,39 @@ export interface MagicDiscardToDeckEffect extends EffectBase {
  */
 export interface HandDiscardRecycleOptionEffect extends EffectBase {
   readonly type: 'hand-discard-recycle-option';
+}
+
+/**
+ * A **stored** card's reactive ability: whenever one of the owner's opponent's
+ * hazards matching {@link filter} lands in that opponent's discard pile — by
+ * any mechanism of the game (a resolved or canceled short-event, a creature
+ * that was not defeated, a discarded permanent/long-event, a hand discard) —
+ * the owner may discard this card from storage (marshalling point pile →
+ * discard pile, losing its points) to remove that hazard from the game (the
+ * opponent's out-of-play pile) instead.
+ *
+ * There is no single call site for "a hazard reached its discard pile", so
+ * the engine detects it as a prev/next diff after every reducer step
+ * (`discarded-hazard-removal.ts`, the Enduring Tales dm-125 pattern) and offers
+ * the choice via a `discarded-hazard-removal-offer` pending resolution. A card
+ * parked in the discard pile while it is still on the chain (a declared short
+ * event) counts as discarded only once it leaves the chain.
+ *
+ * Only cards whose `storedAtSite` is set (i.e. genuinely stored) carry the
+ * ability; one stored copy removes one hazard.
+ *
+ * Used by *Knowledge of the Enemy* (dm-147): "If stored, you may discard this
+ * card and force one non-unique hazard to be removed from the game as you see
+ * your opponent discard it through a mechanism of the game." —
+ * `filter: { "unique": false }`.
+ */
+export interface RemoveDiscardedHazardEffect extends EffectBase {
+  readonly type: 'remove-discarded-hazard';
+  /**
+   * Condition on the discarded hazard's card definition (e.g.
+   * `{ "unique": false }`). Absent: any hazard qualifies.
+   */
+  readonly filter?: Condition;
 }
 
 /**

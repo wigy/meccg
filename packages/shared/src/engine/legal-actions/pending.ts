@@ -1842,9 +1842,10 @@ function applyOneConstraint(
     // when a major/greater item successfully attaches (Rumor of Wealth
     // td-58) — no broad legal-action filtering needed here.
     case 'dragon-ambush-window':
-    // Consulted directly by `playResourceShortEventActions` in
-    // `legal-actions/organization.ts` (Records Unread: Information at any
-    // Shadow-hold) — no broad legal-action filtering needed here.
+    // Consulted directly via `isSiteResourceUnlocked` (`effective.ts`) by
+    // `legal-actions/organization.ts` and `legal-actions/site.ts` (Records
+    // Unread, Forgotten Scrolls: Information unlocked) — no broad
+    // legal-action filtering needed here.
     case 'site-resource-unlocked':
     // Applied in `transitionToDrawCards` when computing hazardDrawMax —
     // no broad legal-action filtering needed here.

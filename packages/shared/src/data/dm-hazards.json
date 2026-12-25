@@ -2218,8 +2218,46 @@
     "rarity": "R2",
     "unique": false,
     "eventType": "short",
-    "effects": [],
-    "text": "Playable on a moving company with two Dark-domains [{d}] in its site path. Each Nazgûl that attacks target company this turn receives +2 prowess and lowers the body of any characters it wounds by one (for the rest of the turn). Each Nazgûl so played does not count against the hazard limit. Cannot be duplicated on a given turn."
+    "effects": [
+      {
+        "type": "play-condition",
+        "requires": "site-path",
+        "condition": {
+          "$and": [
+            { "destinationSiteType": { "$exists": true } },
+            { "sitePath.darkCount": { "$gte": 2 } }
+          ]
+        }
+      },
+      { "type": "play-target", "target": "company" },
+      {
+        "type": "on-event",
+        "event": "self-enters-play",
+        "apply": {
+          "type": "add-constraint",
+          "constraint": "creature-attack-boost",
+          "scope": "turn",
+          "race": "ringwraith",
+          "prowess": 2,
+          "woundBodyModifier": -1
+        },
+        "target": "target-company"
+      },
+      {
+        "type": "on-event",
+        "event": "self-enters-play",
+        "apply": {
+          "type": "add-constraint",
+          "constraint": "creature-type-no-hazard-limit",
+          "scope": "turn",
+          "race": "ringwraith"
+        },
+        "target": "target-company"
+      },
+      { "type": "duplication-limit", "scope": "turn", "max": 1 }
+    ],
+    "text": "Playable on a moving company with two Dark-domains [{d}] in its site path. Each Nazgûl that attacks target company this turn receives +2 prowess and lowers the body of any characters it wounds by one (for the rest of the turn). Each Nazgûl so played does not count against the hazard limit. Cannot be duplicated on a given turn.",
+    "certified": "2026-12-25"
   },
   {
     "cardType": "hazard-event",

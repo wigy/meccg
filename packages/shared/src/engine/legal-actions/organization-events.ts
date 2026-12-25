@@ -383,8 +383,10 @@ export function playPermanentEventActions(state: GameState, playerId: PlayerId):
     // combat window (`phase: "combat"`, `step: "after-attack"`) and is offered
     // solely by the `post-attack-play-offer` resolution — never here, in any
     // phase this emitter is consulted for.
+    // An `additional` window (Knowledge of the Enemy dm-147) is an extra play
+    // opportunity on top of the ordinary paths, so it never restricts them.
     const playWindow = findCardEffect(def, 'play-window');
-    if (playWindow && playWindow.phase !== state.phaseState.phase) {
+    if (playWindow && !playWindow.additional && playWindow.phase !== state.phaseState.phase) {
       logDetail(`Permanent event ${def.name}: play-window restricts it to the ${playWindow.phase} phase (current ${state.phaseState.phase})`);
       continue;
     }
@@ -1282,7 +1284,7 @@ export function playPermanentEventActions(state: GameState, playerId: PlayerId):
           // (or special movement) this organization phase cannot also
           // declare movement to the resolving card itself.
           const moving = company.destinationSite !== null || !!company.specialMovement;
-          const ctx = { target: { siteType, memberCount, overt, orcCount, hasRingwraith, hasWizard, moving } };
+          const ctx = { target: { siteType, siteName: siteDef.name, memberCount, overt, orcCount, hasRingwraith, hasWizard, moving } };
           if (!matchesCondition(playTarget.filter, ctx)) {
             logDetail(`Permanent event ${def.name}: company ${company.id as string} filter not met (siteType=${siteType}, memberCount=${memberCount}, overt=${String(overt)}, orcCount=${orcCount}, hasRingwraith=${String(hasRingwraith)}, hasWizard=${String(hasWizard)}, moving=${String(moving)})`);
             continue;

@@ -2381,6 +2381,33 @@ from the game." — with `play-window` phase `organization` and `play-flag:
 
 A hazard event carrying `{ "type": "play-window", "phase": "movement-hazard", "step": "under-deeps-roll" }` may **additionally** be played by the hazard player at the moment an Under-deeps site is revealed as a company's new site, before the Under-deeps movement roll is made. While the window is open (the company's new site carries the `under-deeps` keyword, the card is not prohibited or duplication-blocked, and `underDeepsPreRollWindowClosed` is unset) the hazard player is offered `play-hazard` / `pass` and the resource player waits; either action closes the window (`underDeepsPreRollHazardPlays`, `legal-actions/movement-hazard.ts`; `handleUnderDeepsRollStep`, `reducer-movement-hazard.ts`). The play goes through the ordinary hazard chain path and is charged against the hazard limit set afterwards (it cannot fizzle on the limit, which is not set yet). The required roll is re-evaluated when the roll is made (`computeUnderDeepsMovementRoll`, `mh-steps.ts`), so a just-resolved modifier applies to that very roll. The card stays playable in the normal play-hazards step. Used by *The Reach of Ulmo* (dm-82).
 
+### 6d-quinquies. `play-window` `additional` (after-attack as an alternative)
+
+An optional boolean on a `phase: "combat", step: "after-attack"` window making
+the window an **extra** way to play a resource permanent-event rather than its
+only one. The ordinary organization/site-phase emitters
+(`legal-actions/organization-events.ts`, `legal-actions/site.ts`) skip their
+play-window phase restriction when `additional` is set, so the card stays
+playable there under its other play-conditions; the after-attack
+`post-attack-play-offer` is opened as well, gated by the window's `when` only
+(play-conditions do not gate it).
+
+The after-attack `when` context also exposes `attack.allStrikesFailed`: true
+when the ended attack resolved at least one strike and every strike *failed*
+(result `success`, or `survived` when the attacker passed its body check). A
+tie is ineffectual rather than failed; canceled, absorbed or successful
+strikes are not failures.
+
+```json
+{ "type": "play-window", "phase": "combat", "step": "after-attack", "additional": true,
+  "when": { "$and": [ { "attack.source": "agent" }, { "attack.allStrikesFailed": true } ] } }
+```
+
+Used by Knowledge of the Enemy (dm-147): "Playable on an untapped character at
+a Shadow-hold [{S}] or Dark-hold [{D}] or if his company faced an agent attack
+and all of its strikes failed." — combined with `play-condition site-type`
+`[shadow-hold, dark-hold]` for the ordinary path.
+
 ### 6d-ter. `play-window` `crossTurn`
 
 An optional boolean on `play-window` that *adds* an opponent's-turn playability
@@ -7187,8 +7214,26 @@ grant-action above). While active, a resource category (`subtype`, e.g.
 (e.g. `"shadow-hold"`) for the constraint's target player, even when
 those sites do not list the category in `playableResources`. Consulted by
 the `site-has-resource` play-condition check in
-`legal-actions/organization.ts`. Records Unread targets the discarding
-`player` and scopes the unlock to `turn`.
+`legal-actions/organization.ts` and by permanent events' `play-target` site
+filter in `legal-actions/site.ts` (the filter context's `playableResources`
+is widened via `playableResourcesWithUnlocks`, `engine/effective.ts`).
+Records Unread targets the discarding `player` and scopes the unlock to
+`turn`.
+
+With `atBearerSite: true` on the add-constraint (grant-action only), the
+unlock is bound to the bearer's current site (`siteDefinitionId`) instead of
+a site type — Forgotten Scrolls (dm-169): "If its bearer is at a Ruins &
+Lairs, discard Forgotten Scrolls to make information playable at the site
+until the end of the turn":
+
+```json
+{ "type": "grant-action", "action": "unlock-information-at-site",
+  "cost": { "discard": "self" }, "activeSitePhase": true,
+  "when": { "bearer.siteType": "ruins-and-lairs" },
+  "apply": { "type": "add-constraint", "constraint": "site-resource-unlocked",
+    "scope": "turn", "target": "player", "atBearerSite": true,
+    "subtype": "information" } }
+```
 
 ### 13b. `cross-alignment-resources-unlocked` active constraint
 
@@ -8851,6 +8896,22 @@ Implemented in `reducer-site.ts`.
 ```json
 { "type": "item-play-site", "sites": ["Barad-dûr"],
   "allowTapped": true, "doesNotTapSite": true }
+```
+
+The optional `additional: true` flag makes `sites`/`filter` an **extra** site
+on top of — not instead of — the item's normal playability: the item stays
+playable wherever its subtype is listed in `playableResources`, and at a
+matching extra site the tier gate is waived. With `onlyIfTapped: true` the
+extra site qualifies only while it is tapped (and the tapped-site gate is then
+waived there); an untapped matching site falls back to normal playability.
+Every "where is this item *only* playable" consumer ignores an `additional`
+effect. Used by *Forgotten Scrolls* (dm-169): "Can also be played at Minas
+Tirith if the site is tapped." Implemented in `legal-actions/site.ts`
+(`isCardPlayableAtSiteDef` counts only untapped-agnostic extra sites).
+
+```json
+{ "type": "item-play-site", "additional": true, "onlyIfTapped": true,
+  "sites": ["Minas Tirith"] }
 ```
 
 ```json
@@ -14585,6 +14646,42 @@ instead of to his discard pile."
 
 ---
 
+### 55e. `remove-discarded-hazard`
+
+Reactive ability of a **stored** card (a marshalling-point-pile entry with
+`storedAtSite`): whenever one of the owner's opponent's hazards
+(`hazard-creature`, `hazard-event`, `hazard-corruption`) matching `filter`
+lands in that opponent's discard pile — by any mechanism of the game (a
+resolved or canceled short-event, an undefeated creature, a discarded
+permanent/long-event, a hand discard) — the owner may discard the stored card
+(losing its marshalling points) to remove that hazard from the game (the
+opponent's `outOfPlayPile`) instead.
+
+Detected as a prev/next diff after every reducer step
+(`discarded-hazard-removal.ts`, hooked into `postReduce` after the Enduring
+Tales trigger). A card counts as discarded once it is in the discard pile and
+**not on the chain** — a declared short event parked in the discard pile while
+it resolves is "discarded" only once it leaves the chain. The trigger enqueues
+a `discarded-hazard-removal-offer` listing the fresh hazards; the owner picks
+one with `remove-hazard-from-game` (`storedCardInstanceId` +
+`hazardInstanceId`) or `pass`es. One stored copy removes one hazard; with more
+stored copies and more hazards discarded at once, the offer re-opens for the
+rest.
+
+| Field | Required | Description |
+|-------|----------|-------------|
+| `filter` | no | Condition on the discarded hazard's definition (e.g. `{ "unique": false }`). Absent: any hazard. |
+
+```json
+{ "type": "remove-discarded-hazard", "filter": { "unique": false } }
+```
+
+Used by: Knowledge of the Enemy (dm-147) — "If stored, you may discard this
+card and force one non-unique hazard to be removed from the game as you see
+your opponent discard it through a mechanism of the game."
+
+---
+
 ### 56. `absorb-wound`
 
 When a strike against the bearer succeeds (would wound), the wound is prevented.
@@ -18256,6 +18353,22 @@ company is modified by +2." — `play-window` (organization, `end-of-org`),
 (`value: -2`, `floor: 2`) and `creature-attack-boost` (`prowess: 2`,
 `hazardCreaturesOnly: true`), both `scope: "turn"`.
 
+**Wound body reduction (`woundBodyModifier`).** A `creature-attack-boost`
+apply may also carry `woundBodyModifier` (a negative number): each character
+a matching attack wounds gets that body modifier for the rest of the turn.
+`applyAttackWoundBodyModifiers` (`reducer-utils.ts`) runs from
+`combat-strike.ts` as the wound lands — before the body check — and installs
+a turn-scoped `character-stat-modifier` (body) on the wounded character, so
+the body check already uses the lowered body; every wound stacks its own
+modifier. Used by Wraith-lord (dm-103): "Each Nazgûl that attacks target
+company this turn receives +2 prowess and lowers the body of any characters
+it wounds by one (for the rest of the turn). Each Nazgûl so played does not
+count against the hazard limit." — `add-constraint` `creature-attack-boost`
+(`race: "ringwraith"`, `prowess: 2`, `woundBodyModifier: -1`) plus
+`add-constraint` `creature-type-no-hazard-limit` (`race: "ringwraith"`; the
+generic builder maps `race` → `exemptRace`), both `scope: "turn"` on
+`target-company`.
+
 ### 56i. `target-character-stat-modifier`
 
 When this short-event resolves — including a dual-mode creature's
@@ -21567,6 +21680,41 @@ inverted."
 The Lost Knowledge items (Forgotten Scrolls dm-169, Lost Tome dm-172) carry the
 new `lost-knowledge` keyword.
 
+**Variant — Fate of the Ithil-stone (dm-128).** "Playable on a company at
+Minas Tirith if the company discards (for no effect) a Lost Knowledge card it
+controls. Tap this card if the company plays a Palantír; this card never
+untaps. If this card is tapped, invert it … if the company enters Barad-dûr and
+plays a Stolen Knowledge card during the same site phase. … If stored, all
+Palantíri give one less corruption point. Once inverted, no other copy of this
+card can be inverted."
+
+- **`play-target` `alsoSitePhase: true`** on a `company` target without a
+  `play-window` — offered in the organization phase *and* on the company taking
+  its site phase (play-resources step). Both emitters expose
+  `target.siteName`, and the site-phase emitter now honours a
+  `discard-keyword-card` play-condition (one action per candidate).
+- **`invert-on-company-card-play`** `{ cardFilter, when?, singletonLock? }` —
+  inverts the carrying `Tapped` company-bound card when the company plays a
+  resource permanent-event matching `cardFilter` (`card.keywords`, `card.name`,
+  `card.cardType`) on the company or one of its characters, during its own site
+  phase after entering the site; `when` sees `site.name`. Fired from
+  permanent-event resolution (`invertCompanyCardsOnCardPlay`,
+  `chain-reducer.ts`). The automatic counterpart of the `cost.invert: "self"`
+  grant-action.
+
+```json
+{ "type": "play-target", "target": "company", "alsoSitePhase": true,
+  "filter": { "target.siteName": "Minas Tirith" } }
+{ "type": "play-condition", "requires": "discard-keyword-card",
+  "cardKeyword": "lost-knowledge", "sources": ["character-items", "cards-in-play"] }
+{ "type": "tap-on-company-item-play", "itemFilter": { "item.keywords": { "$includes": "palantir" } } }
+{ "type": "invert-on-company-card-play",
+  "cardFilter": { "card.keywords": { "$includes": "stolen-knowledge" } },
+  "when": { "site.name": "Barad-dûr" }, "singletonLock": true }
+{ "type": "in-play-item-modifier", "itemFilter": { "item.keywords": { "$includes": "palantir" } },
+  "corruptionPoints": -1, "activeWhileStored": true }
+```
+
 ### 90. `hold-creature-if-strike-not-defeated` + `held-creature-attack` (Foes Shall Fall)
 
 A combat-window corruption permanent-event that keeps the attacking creature
@@ -21857,6 +22005,34 @@ side" and turns it into a site-keyed attack. Mechanics live in
 ```
 
 Used by Come at Need (as-25).
+
+### 97a. `item-play-attack` (Forgotten Scrolls, Lost Tome)
+
+Declared on an item: "After this item is played, the bearer faces an attack".
+Once the item is attached during the site phase (`handleSitePlayHeroResource`
+in `engine/reducer-site.ts`), `triggerItemPlayAttack` starts a combat with
+`AttackSource` `item-play-attack` (`itemInstanceId`, `bearerInstanceId`). The
+printed target is the bearer alone, so every strike is pre-assigned to the
+bearer and the combat opens at `resolve-strike` — no strike-assignment window
+(same handling as Lucky Search's scout strike). The item stays with the bearer
+whatever the outcome, so finalization disposes of nothing; the site phase
+resumes at `play-resources`. When the same play would also start a site item
+trap re-face (Troll-purse dm-95), the item's own attack takes the combat slot.
+
+| Field | Required | Description |
+|-------|----------|-------------|
+| `creatureType` | yes | Printed attack type (e.g. `"Trap"`) — not a creature race. |
+| `strikes` | yes | Number of strikes, all on the bearer. |
+| `prowess` | yes | Prowess of each strike. |
+| `body` | no | Attack body, when printed (absent for a Trap → no body check against it). |
+| `combatRules` | no | `cannot-be-canceled` (sets `CombatState.uncancelable`), `weapons-ineffective` (sets `CombatState.weaponsIneffective`). |
+
+```json
+{ "type": "item-play-attack", "creatureType": "Trap", "strikes": 1, "prowess": 8,
+  "combatRules": ["cannot-be-canceled", "weapons-ineffective"] }
+```
+
+Used by Forgotten Scrolls (dm-169).
 
 ### 98. Effect types certified without a dedicated section
 
