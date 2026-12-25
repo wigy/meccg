@@ -4977,6 +4977,14 @@ next non-unique hazard creature the company faces this turn are also
 canceled" — `alsoCancelLaterAttackSameCompanyOnly` +
 `alsoCancelLaterAttackRequireNonUnique`, no Balrog restriction.
 
+`cancelsAllAttacksOfCreature` — the cancel removes **every** attack of a
+multi-attack creature at once (Slayer's two, Assassin's three) instead of one
+sub-attack, and the installed `free-attack-cancel` grant carries
+`cancelAllAttacks: true` so the deferred free cancel does the same. Used by
+Fifteen Birds in Five Firtrees (dm-129): "All attacks of the creature are
+cancelled and all attacks of the next non-unique hazard creature … are also
+canceled."
+
 **Tap-on-strike-assignment (`installsTapOnStrikeAssignment`).** When a
 `cancel-attack` effect carries `"installsTapOnStrikeAssignment": true`,
 cancelling this attack also installs a **turn-scoped `tap-on-strike-assignment`

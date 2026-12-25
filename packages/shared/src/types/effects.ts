@@ -7231,6 +7231,17 @@ export interface CancelAttackEffect extends EffectBase {
    */
   readonly alsoCancelLaterAttackRequireNonUnique?: true;
   /**
+   * When true, the cancellation removes **all** attacks of the creature at
+   * once rather than a single attack of a multi-attack creature (e.g. the two
+   * attacks of Slayer or the three of Assassin) — and the deferred
+   * {@link alsoCancelLaterAttack} grant, when present, likewise cancels every
+   * attack of the later creature. Used by Fifteen Birds in Five Firtrees
+   * (dm-129): "All attacks of the creature are cancelled and all attacks of
+   * the next non-unique hazard creature the company faces this turn are also
+   * canceled."
+   */
+  readonly cancelsAllAttacksOfCreature?: true;
+  /**
    * When true, cancelling this attack additionally installs a turn-scoped
    * `tap-on-strike-assignment` constraint on the defending company: "An
    * untapped character in the company must tap to face any strike from a
