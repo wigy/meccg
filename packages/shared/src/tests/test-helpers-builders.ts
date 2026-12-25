@@ -681,14 +681,15 @@ export function buildSitePhaseState(opts: {
  * `opts` covers the cases where the moving side is not a plain Wizard company:
  * `resourceAlignment` sets PLAYER_1's alignment and `origin` its starting site
  * (e.g. a Fallen-wizard company moving out of Isengard, for hazards that target
- * a Wizardhaven — Nature's Revenge wh-27).
+ * a Wizardhaven — Nature's Revenge wh-27), and `sitePath` the company's
+ * resolved site path (Fever of Unrest td-24 gates on its Wilderness count).
  */
 export function buildHazardMovingState(
   destination: CardDefinitionId,
   destinationSiteName: string,
   hazardHand: CardDefinitionId[],
   characters: CharacterEntry[] = [ARAGORN],
-  opts?: { resourceAlignment?: Alignment; origin?: CardDefinitionId },
+  opts?: { resourceAlignment?: Alignment; origin?: CardDefinitionId; sitePath?: RegionType[] },
 ): GameState {
   const state = buildTestState({
     activePlayer: PLAYER_1,
@@ -712,6 +713,7 @@ export function buildHazardMovingState(
       hazardLimitAtReveal: 4,
       destinationSiteName,
       ...(destinationSiteType ? { destinationSiteType } : {}),
+      ...(opts?.sitePath ? { resolvedSitePath: opts.sitePath } : {}),
     }),
   };
 }

@@ -6,7 +6,7 @@
  * sub-states further constrain available actions.
  */
 
-import { creatureKeyingBypassApplies, isCreaturePlayableAtSite } from '../creature-keying-bypass.js';
+import { creatureKeyingBypassApplies, isCreaturePlayableAtSite, sitePathConditionContext } from '../creature-keying-bypass.js';
 import type { GameState, PlayerId, PlayerState, GameAction, EvaluatedAction, MovementHazardPhaseState, SiteCard, CardDefinition, CardDefinitionId, CardInstanceId, CompanyId, Company, CharacterCard, AgentInPlay, CreatureCard, CreatureKeyingMatch, PlayHazardAction, PlaceOnGuardAction, PlayConditionEffect, PlayAgentHazardAction, RevealAgentAction, AgentMoveAction, AgentMoveBackAction, AgentReturnHomeAction, AgentHealAction, AgentUntapAction, AgentTurnFaceDownAction, AgentKeyCreaturesAction, AgentInfluenceAttemptAction, AgentTapAttackAction, AgentTapGrantCreatureKeyingAction, AgentDiscardReturnToOriginAction } from '../../index.js';
 import type { TapAgentEffect, TapSelfExtraMHPhaseSource, AgentTapAttackEffect, AgentDiscardReturnToOriginEffect, ForceDiscardTargetItemEffect, TargetCharacterStatModifierEffect, GrantCreatureKeyingEffect, Condition, DiscardAgentAtSiteEffect } from '../../types/effects.js';
 import { GENERAL_INFLUENCE } from '../../constants.js';
@@ -3169,15 +3169,23 @@ function playHazardsActionsForCompany(
           const siteKeyingGrant = findCardEffect(def, 'site-creature-keying-grant');
           if (siteKeyingGrant) {
             const grantSiteInst = targetCompany.destinationSite ?? targetCompany.currentSite;
-            const grantSiteDef = grantSiteInst ? defById(state, grantSiteInst.definitionId) : undefined;
-            if (!grantSiteDef || !isSiteCard(grantSiteDef)) {
-              logDetail(`Hazard short-event "${def.name}": company has no site to key creatures to`);
-              actions.push({ action, viable: false, reason: `${def.name}: company has no site` });
-              continue;
-            }
+            const grantSiteDefRaw = grantSiteInst ? defById(state, grantSiteInst.definitionId) : undefined;
+            const grantSiteDef = grantSiteDefRaw && isSiteCard(grantSiteDefRaw) ? grantSiteDefRaw : undefined;
+            // Per-mode `when` gates (Fever of Unrest td-24) read the
+            // company's site-path context.
+            const grantPathCtx = sitePathConditionContext(mhState, state, targetCompany);
             let offered = false;
             for (const opt of siteKeyingGrant.options) {
+              if (opt.when && !matchesCondition(opt.when, grantPathCtx)) {
+                logDetail(`Hazard short-event "${def.name}": option "${opt.id}" condition not met by the company's site path`);
+                continue;
+              }
+              if ((opt.bind ?? 'site') === 'site' && !grantSiteDef) {
+                logDetail(`Hazard short-event "${def.name}": option "${opt.id}" — company has no site to key creatures to`);
+                continue;
+              }
               if (opt.discardCost === 'hazard-creature-playable-at-site') {
+                if (!grantSiteDef) continue;
                 const costCards = player.hand.filter(c => {
                   if (c.instanceId === cardInstId) return false;
                   const cDef = defById(state, c.definitionId);
@@ -3193,7 +3201,7 @@ function playHazardsActionsForCompany(
                   offered = true;
                 }
               } else {
-                logDetail(`Hazard short-event "${def.name}": option "${opt.id}" at ${grantSiteDef.name} (no cost)`);
+                logDetail(`Hazard short-event "${def.name}": option "${opt.id}" ${opt.bind === 'company' ? 'on the company' : `at ${grantSiteDef?.name ?? '?'}`} (no cost)`);
                 actions.push(viableAction({ ...action, optionId: opt.id }));
                 offered = true;
               }
@@ -5957,29 +5965,9 @@ function checkSitePathCondition(
   state?: GameState,
   targetCompany?: Company,
 ): boolean {
-  const ctx: Record<string, unknown> = {
-    sitePath: regionTypeCounts(mhState.resolvedSitePath),
-    moving: targetCompany?.destinationSite != null,
-  };
-  if (mhState.destinationSiteType) {
-    ctx['destinationSiteType'] = mhState.destinationSiteType;
-  }
-  // Expose the destination region type (the region the destination site sits
-  // in) so play conditions can gate on it (e.g. Choking Shadows Mode B2).
-  if (mhState.resolvedSitePath.length > 0) {
-    ctx['destinationRegionType'] = mhState.resolvedSitePath[mhState.resolvedSitePath.length - 1];
-  }
-  if (state) {
-    ctx['inPlay'] = buildInPlayNames(state);
-  }
-  if (state && targetCompany?.destinationSite) {
-    const destDef = state.cardPool[targetCompany.destinationSite.definitionId] as { cardType?: string } | undefined;
-    if (destDef?.cardType) {
-      ctx['destinationSiteCardType'] = destDef.cardType;
-    }
-  }
-  return effect.condition ? matchesCondition(effect.condition, ctx) : true;
+  return effect.condition ? matchesCondition(effect.condition, sitePathConditionContext(mhState, state, targetCompany)) : true;
 }
+
 
 /**
  * Evaluate a `play-condition` with `requires: 'region-through-or-leave'`

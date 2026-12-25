@@ -51,7 +51,7 @@ import { sweepExpired, addConstraint, removeConstraint, enqueueCorruptionCheck, 
 import { discardCharacterToDiscardPile } from './pending-reducers.js';
 import { resolveAdjacency, isUnderDeepsAdjacent, getUnderDeepsReachable, ringwraithHasModeCard, wouldViolateLeaderRestriction } from './legal-actions/organization-companies.js';
 import { buildInPlayNames } from './recompute-derived.js';
-import { creatureKeyingBypassApplies, isCreaturePlayableAtSite } from './creature-keying-bypass.js';
+import { creatureKeyingBypassApplies, isCreaturePlayableAtSite, sitePathConditionContext } from './creature-keying-bypass.js';
 import { collectRegionNameKeyingGrants, computeCandidateRegionPaths, extraKeyedToFromRegionNameGrants } from './region-keying.js';
 import { resolveCreatureKeyingSiteType, resolveCreatureKeyingSiteInstanceId } from './effective.js';
 import { handleAgentMove, handleAgentMoveBack, handleAgentReturnHome, handleAgentHeal, handleAgentUntap, handleAgentTurnFaceDown, handleAgentKeyCreatures, handleAgentInfluenceAttempt, handleAgentTapAttack, handleAgentTapGrantCreatureKeying, handleTapAgentAtSite, handleAgentTapReturnCharacter, handleAgentGrantedInfluence, handleAgentInfluenceBoost, commitHazardEventPlay } from './mh-agents.js';
@@ -982,13 +982,19 @@ export function handlePlayHazardCard(
         return { state, error: `${def.name}: choose one of its modes (${siteKeyingGrant.options.map(o => o.id).join(', ')})` };
       }
       const { company: grantCompany } = activeCompanyAt(state, mhState.activeCompanyIndex);
+      if (siteKeyingOption.when && !matchesCondition(siteKeyingOption.when, sitePathConditionContext(mhState, state, grantCompany ?? undefined))) {
+        logDetail(`Play-hazards: rejecting "${def.name}" mode "${siteKeyingOption.id}" — the company's site path does not satisfy the mode's condition`);
+        return { state, error: `${def.name}: the company's site path does not allow mode "${siteKeyingOption.id}"` };
+      }
       const grantSiteInst = grantCompany ? (grantCompany.destinationSite ?? grantCompany.currentSite) : null;
-      const grantSiteDef = grantSiteInst ? defById(state, grantSiteInst.definitionId) : undefined;
-      if (!grantSiteDef || !isSiteCard(grantSiteDef)) {
+      const grantSiteDefRaw = grantSiteInst ? defById(state, grantSiteInst.definitionId) : undefined;
+      const grantSiteDef = grantSiteDefRaw && isSiteCard(grantSiteDefRaw) ? grantSiteDefRaw : undefined;
+      if (!grantSiteDef && (siteKeyingOption.bind ?? 'site') === 'site') {
         return { state, error: `${def.name}: the company has no site` };
       }
       siteKeyingSiteDef = grantSiteDef;
       if (siteKeyingOption.discardCost === 'hazard-creature-playable-at-site') {
+        if (!grantSiteDef) return { state, error: `${def.name}: the company has no site` };
         const costId = action.type === 'play-hazard' ? action.costDiscardInstanceId : undefined;
         const chosen = costId && costId !== handCard.instanceId ? findById(hazardPlayer.hand, costId) : undefined;
         const costDef = chosen ? defById(state, chosen.definitionId) : undefined;
@@ -1066,7 +1072,26 @@ export function handlePlayHazardCard(
     // turn keyed to the site — a turn-scoped bypass bound to the resource
     // player and the site definition, so it serves any of that player's
     // companies at the site and is consumed by the first matching play.
-    if (siteKeyingOption && siteKeyingSiteDef && newState.activePlayer) {
+    if (siteKeyingOption?.bind === 'company') {
+      // Fever of Unrest (td-24): the grant is bound to the active company
+      // for its movement/hazard phase (like Dragon's Desolation).
+      const { company: grantCompany } = activeCompanyAt(newState, mhState.activeCompanyIndex);
+      if (grantCompany) {
+        logDetail(`Short-event "${def.name}": mode "${siteKeyingOption.id}" — one ${siteKeyingOption.creatureName ?? `${siteKeyingOption.race} creature`} may attack company ${grantCompany.id as string} regardless of keying`);
+        newState = addConstraint(newState, {
+          source: handCard.instanceId,
+          sourceDefinitionId: handCard.definitionId,
+          scope: { kind: 'company-mh-phase', companyId: grantCompany.id },
+          target: { kind: 'company', companyId: grantCompany.id },
+          kind: {
+            type: 'creature-keying-bypass',
+            race: siteKeyingOption.race,
+            remainingPlays: 1,
+            ...(siteKeyingOption.creatureName ? { creatureName: siteKeyingOption.creatureName } : {}),
+          },
+        });
+      }
+    } else if (siteKeyingOption && siteKeyingSiteDef && newState.activePlayer) {
       logDetail(`Short-event "${def.name}": mode "${siteKeyingOption.id}" — one ${siteKeyingOption.creatureName ?? `${siteKeyingOption.race} creature`} may be played this turn keyed to ${siteKeyingSiteDef.name}`);
       newState = addConstraint(newState, {
         source: handCard.instanceId,

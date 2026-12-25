@@ -11518,6 +11518,22 @@ export interface SiteCreatureKeyingGrantOption {
    * `costDiscardInstanceId`.
    */
   readonly discardCost?: 'hazard-creature-playable-at-site';
+  /**
+   * Optional gate on the mode, evaluated against the active company's
+   * site-path context (same keys as a `site-path` `play-condition`:
+   * `sitePath.<type>Count`, `destinationSiteType`, `inPlay`, `moving`, …).
+   * A mode whose gate fails is not offered. Fever of Unrest (td-24):
+   * `{ "sitePath.wildernessCount": { "$gte": 4 } }` for any Dragon, `$gte: 3`
+   * for Leucaruth.
+   */
+  readonly when?: Condition;
+  /**
+   * What the granted bypass is bound to. `site` (default, Frenzy of
+   * Madness): the resource player + the company's site definition, for the
+   * rest of the turn. `company` (Fever of Unrest): only the active company,
+   * for its movement/hazard phase — the company does not need a site.
+   */
+  readonly bind?: 'site' | 'company';
 }
 
 /**
