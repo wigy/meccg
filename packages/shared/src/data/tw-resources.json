@@ -687,11 +687,16 @@
               }
             }
           ]
+        },
+        "itemFilter": {
+          "keywords": {
+            "$includes": "palantir"
+          }
         }
       },
       {
         "type": "duplication-limit",
-        "scope": "character",
+        "scope": "item",
         "max": 1
       },
       {
@@ -4140,6 +4145,12 @@
     "marshallingPoints": 0,
     "marshallingCategory": "misc",
     "effects": [
+      {
+        "type": "remote-faction-influence",
+        "maxSitePathLength": 2,
+        "checkModifier": -1,
+        "ignoresDirectInfluence": true
+      },
       {
         "type": "deck-restriction",
         "rule": "excluded-from-deck",

@@ -908,6 +908,7 @@
         "alsoCancelLaterAttack": true,
         "alsoCancelLaterAttackSameCompanyOnly": true,
         "alsoCancelLaterAttackRequireNonUnique": true,
+        "cancelsAllAttacksOfCreature": true,
         "installsTapOnStrikeAssignment": true,
         "when": {
           "$and": [

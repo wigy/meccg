@@ -106,7 +106,8 @@ export function findInfluenceVariants(
  * the plain attempt, the leader-control variant (Stone Trolls le-288), the
  * discard-an-item-for-a-bonus variants of the Dragon "Roused" factions
  * (Itangast Roused as-117: discard a major item +4 / a greater item +8), and
- * the tap-in-support variants (Palm to Palm dm-153). Every label names what
+ * the tap-in-support variants (Palm to Palm dm-153), and remote attempts made
+ * through Old Road (tw-294), one per faction site in range. Every label names what
  * the variant costs and the roll it needs so the options are distinguishable.
  *
  * @param nameOf Resolves a card instance (item or character) to its name.
@@ -125,6 +126,10 @@ export function influenceVariantLabel(
   }
   if (action.supportCharacterId) {
     return `${nameOf(action.supportCharacterId)} taps in support (tap site, ${need})`;
+  }
+  if (action.viaEvent) {
+    // Old Road (tw-294): the engine's explanation names the remote faction site.
+    return action.explanation;
   }
   return `Influence (tap site, ${need})`;
 }

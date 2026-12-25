@@ -7,7 +7,7 @@
  */
 
 import { hoardFreeItemAtSite, applyHoardItemPlay } from './legendary-hoard.js';
-import type { GameState, PlayerState, CardDefinition, CardInstanceId, CardDefinitionId, CompanyId, CharacterInPlay, CardInstance, SitePhaseState, CombatState, OnGuardCard, GameAction, GameEffect, PlayerId, Company, AutomaticAttack, TwoDiceSix } from '../index.js';
+import type { GameState, PlayerState, CardDefinition, CardInstanceId, CardDefinitionId, CompanyId, CharacterInPlay, CardInstance, SitePhaseState, CombatState, OnGuardCard, GameAction, GameEffect, PlayerId, Company, AutomaticAttack, TwoDiceSix, RemoteFactionInfluence } from '../index.js';
 import { matchesCondition } from '../effects/condition-matcher.js';
 import { formatSignedNumber } from '../format-helpers.js';
 import { getPlayerIndex, requirePhaseState } from '../state-utils.js';
@@ -2475,9 +2475,28 @@ function handleSitePlaySiteAutoAttack(
   const inPlayNames = buildInPlayNames(state);
   const creatureRace = creatureDef.race;
   const sitePlayedBoostCtx = { companyId: company.id, creatureInstanceId: creatureCard.instanceId, hazardCreature: true };
-  const effectiveProwess = resolveAttackProwess(state, creatureDef.prowess, inPlayNames, creatureRace, false, undefined, sitePlayedBoostCtx);
+  let effectiveProwess = resolveAttackProwess(state, creatureDef.prowess, inPlayNames, creatureRace, false, undefined, sitePlayedBoostCtx);
   const effectiveStrikes = resolveAttackStrikes(state, creatureDef.strikes, inPlayNames, creatureRace, false, sitePlayedBoostCtx);
   const effectiveSiteDynBody = resolveAttackBody(state, creatureDef.body, inPlayNames, creatureRace, sitePlayedBoostCtx);
+
+  // The played creature is "treated in all ways as the site's
+  // automatic-attack" (Framsburg td-175), so a pending single-use
+  // `auto-attack-boost` on this company (Arouse Denizens tw-6, Arouse
+  // Defenders le-101) applies to it exactly as it would to a printed
+  // automatic-attack — consumed here if no printed attack took it first.
+  let stateAfterBoost: GameState = stateAfterMove;
+  let dynArouseUncancelable = false;
+  const dynArouseBoost = stateAfterMove.activeConstraints.find(
+    c => c.target.kind === 'company'
+      && c.target.companyId === company.id
+      && c.kind.type === 'auto-attack-boost',
+  );
+  if (dynArouseBoost && dynArouseBoost.kind.type === 'auto-attack-boost') {
+    effectiveProwess += dynArouseBoost.kind.prowessBonus;
+    dynArouseUncancelable = dynArouseBoost.kind.uncancelable;
+    logDetail(`Site: consuming auto-attack-boost (+${dynArouseBoost.kind.prowessBonus} prowess${dynArouseBoost.kind.uncancelable ? ', cannot be canceled' : ''}) from "${cardName(state, dynArouseBoost.sourceDefinitionId, '?')}" for dynamic auto-attack "${creatureDef.name}"`);
+    stateAfterBoost = removeConstraint(stateAfterBoost, dynArouseBoost.id);
+  }
 
   logDetail(`Site: hazard plays "${creatureDef.name}" as dynamic auto-attack (${effectiveStrikes} strikes, ${effectiveProwess} prowess) vs company ${company.id as string}`);
 
@@ -2495,7 +2514,7 @@ function handleSitePlaySiteAutoAttack(
   const dynFreeStrikeAssignment = resolveDefenderFreeStrikeAssignment(state, 'played-auto-attack', creatureRace);
   const dynAttackerChooses = dynAttackerChoosesRaw && !dynFreeStrikeAssignment;
 
-  const combat: CombatState = makeCombatState(stateAfterMove, {
+  const combat: CombatState = makeCombatState(stateAfterBoost, {
     attackSource: {
       type: 'played-auto-attack',
       instanceId: creatureCard.instanceId,
@@ -2511,6 +2530,7 @@ function handleSitePlaySiteAutoAttack(
     assignmentPhase: dynAttackerChooses ? 'cancel-window' : 'defender',
     ...(dynAttackerChooses ? { attackerChoosesDefenders: true } : {}),
     ...(dynFreeStrikeAssignment ? { defenderFreeStrikeAssignment: true } : {}),
+    ...(dynArouseUncancelable ? { uncancelable: true } : {}),
     detainment: (() => {
       const dynSiteType = company.currentSite && siteDef && isSiteCard(siteDef)
         ? getEffectiveSiteType(state, company.currentSite.definitionId, siteDef.siteType, company.currentSite.instanceId)
@@ -2544,7 +2564,7 @@ function handleSitePlaySiteAutoAttack(
 
   return {
     state: {
-      ...stateAfterMove,
+      ...stateAfterBoost,
       combat,
       phaseState: { ...siteState, step: 'automatic-attacks' as const, dynamicAutoAttackDone: true },
     },
@@ -3906,12 +3926,29 @@ function handleInfluenceAttemptDeclare(
   logDetail(`Site: ${def.name} influence attempt declared by ${player.name} — initiating chain`);
 
   // Remove faction from hand (it goes onto the chain)
-  const newHand = [...player.hand];
+  let newHand = [...player.hand];
   newHand.splice(cardIdx, 1);
+
+  // Old Road (tw-294) `remote-faction-influence`: the short-event is revealed
+  // with the faction and discarded as it is played; the remote terms ride on
+  // the chain payload so the roll uses the faction's own site.
+  let remote: RemoteFactionInfluence | undefined;
+  const discardedEvents: CardInstance[] = [];
+  if (action.viaEvent) {
+    const { eventInstanceId, ...terms } = action.viaEvent;
+    const eventCard = newHand.find(c => c.instanceId === eventInstanceId);
+    if (!eventCard || !hasCardEffect(defById(state, eventCard.definitionId), 'remote-faction-influence')) {
+      return { state, error: 'Remote faction influence event not found in hand' };
+    }
+    newHand = newHand.filter(c => c.instanceId !== eventInstanceId);
+    discardedEvents.push(toCardInstance(eventCard));
+    remote = terms;
+    logDetail(`Site: ${cardName(state, eventCard.definitionId, '?')} played — ${def.name} attempted at ${cardName(state, terms.siteDefinitionId, '?')} (check ${formatSignedNumber(terms.checkModifier)}${terms.ignoresDirectInfluence ? ', DI not counted' : ''})`);
+  }
 
   // Tap the influencer (character or influencing ally)
   let newState: GameState = updatePlayer(state, playerIndex, p => {
-    const withHand = { ...p, hand: newHand };
+    const withHand = { ...p, hand: newHand, discardPile: [...p.discardPile, ...discardedEvents] };
     if (charInPlay) {
       return { ...withHand, characters: { ...withHand.characters, [charId as string]: { ...withHand.characters[charId], status: CardStatus.Tapped } } };
     }
@@ -3970,6 +4007,7 @@ function handleInfluenceAttemptDeclare(
     influencingCharacterId: charId,
     placeUnderLeaderControl: action.placeUnderLeaderControl,
     bonusModifier,
+    ...(remote ? { remote } : {}),
   });
 
   return { state: chainState };
@@ -4129,7 +4167,7 @@ export function fireBearerInfluenceCheckTriggers(
 
 export function resolveInfluenceAttemptRoll(
   state: GameState,
-  entry: { readonly card: CardInstance | null; readonly declaredBy: import('../index.js').PlayerId; readonly payload: { readonly type: 'influence-attempt'; readonly influencingCharacterId: CardInstanceId; readonly placeUnderLeaderControl?: boolean; readonly bonusModifier?: number } },
+  entry: { readonly card: CardInstance | null; readonly declaredBy: import('../index.js').PlayerId; readonly payload: { readonly type: 'influence-attempt'; readonly influencingCharacterId: CardInstanceId; readonly placeUnderLeaderControl?: boolean; readonly bonusModifier?: number; readonly remote?: RemoteFactionInfluence } },
 ): { state: GameState; effects: GameEffect[] } {
   const siteState = requirePhaseState(state, Phase.Site);
   const playerIndex = getPlayerIndex(state, entry.declaredBy);
@@ -4169,9 +4207,12 @@ export function resolveInfluenceAttemptRoll(
 
   // The modifier is computed by the same function as the declare-time and
   // pending-roll `need` previews, so the roll can never drift from them.
-  const influenceSiteDefId = player.companies[siteState.activeCompanyIndex]?.currentSite?.definitionId;
+  // Old Road (tw-294): a remote attempt is made at the faction's own site, not
+  // the influencer's Haven.
+  const remote = entry.payload.remote;
+  const influenceSiteDefId = remote?.siteDefinitionId ?? player.companies[siteState.activeCompanyIndex]?.currentSite?.definitionId;
   const influence = factionInfluenceModifier(
-    state, player, def, entry.card.instanceId, charId, influenceSiteDefId, entry.payload.bonusModifier ?? 0,
+    state, player, def, entry.card.instanceId, charId, influenceSiteDefId, entry.payload.bonusModifier ?? 0, remote,
   )!;
   const { modifier, autoInfluence, shuffleFactionOnFailure, drawCardOnSuccess } = influence;
   state = consumeOneShotCheckModifiers(state, influence.spentBoosters);
@@ -4277,7 +4318,8 @@ export function resolveInfluenceAttemptRoll(
     // is a persistent fact about the site, so record it by definitionId
     // (any version of this site) and never clear it — see
     // PlayerState.factionsPlayedAtSites.
-    const siteDefIdForHistory = siteInPlay?.definitionId;
+    // A remote attempt (Old Road tw-294) plays the faction at its own site.
+    const siteDefIdForHistory = remote?.siteDefinitionId ?? siteInPlay?.definitionId;
     const newFactionsPlayedAtSites = siteDefIdForHistory
       ? { ...player.factionsPlayedAtSites, [siteDefIdForHistory]: true as const }
       : player.factionsPlayedAtSites;

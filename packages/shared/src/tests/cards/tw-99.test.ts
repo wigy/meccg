@@ -17,6 +17,8 @@
  * 4. After resolution, enqueues corruption check with -2 modifier
  * 5. On passed check: character and ring both remain in play
  * 6. On failed check: Ring is discarded, character stays in play
+ * 7. Not a "corruption card" (no Corruption keyword, CoE 7.2): still playable
+ *    on a ring bearer who already received a corruption card this turn
  */
 
 import { describe, test, expect, beforeEach } from 'vitest';
@@ -27,13 +29,14 @@ import {
   ARAGORN, LEGOLAS,
   RIVENDELL, LORIEN, MORIA, MINAS_TIRITH,
   GLAMDRING, PRECIOUS_GOLD_RING,
-  resolveChain, charIdAt,
+  resolveChain, charIdAt, dispatch,
   RESOURCE_PLAYER,
 } from '../test-helpers.js';
 import type { PlayHazardAction, CorruptionCheckAction, CardDefinitionId } from '../../index.js';
 import { computeLegalActions } from '../../engine/legal-actions/index.js';
 
 const THE_RINGS_BETRAYAL = 'tw-99' as CardDefinitionId;
+const LURE_OF_EXPEDIENCE = 'tw-57' as CardDefinitionId;
 
 // ─── Tests ───────────────────────────────────────────────────────────────────
 
@@ -294,5 +297,48 @@ describe("The Ring's Betrayal (tw-99)", () => {
       const def = afterCheck.cardPool[i.definitionId];
       return def?.name === 'Precious Gold Ring';
     })).toBe(false);
+  });
+  test('still playable after a corruption card was played on the same ring bearer this turn', () => {
+    // Regression: The Ring's Betrayal forces a corruption check but has no
+    // Corruption keyword, so CoE 7.2.1 (one corruption card per character per
+    // turn) must not block it after Lure of Expedience targets the same bearer.
+    const state = buildTestState({
+      phase: Phase.MovementHazard,
+      activePlayer: PLAYER_1,
+      players: [
+        {
+          id: PLAYER_1,
+          companies: [{ site: RIVENDELL, characters: [{ defId: ARAGORN, items: [PRECIOUS_GOLD_RING] }] }],
+          hand: [],
+          siteDeck: [MORIA],
+        },
+        {
+          id: PLAYER_2,
+          companies: [{ site: LORIEN, characters: [LEGOLAS] }],
+          hand: [LURE_OF_EXPEDIENCE, THE_RINGS_BETRAYAL],
+          siteDeck: [MINAS_TIRITH],
+        },
+      ],
+    });
+
+    const mhState = { ...state, phaseState: makeMHState() };
+    const aragornId = charIdAt(mhState, RESOURCE_PLAYER);
+    const lureId = mhState.players[1].hand[0].instanceId;
+    const trbId = mhState.players[1].hand[1].instanceId;
+
+    const afterLure = resolveChain(dispatch(mhState, {
+      type: 'play-hazard',
+      player: PLAYER_2,
+      cardInstanceId: lureId,
+      targetCompanyId: mhState.players[0].companies[0].id,
+      targetCharacterId: aragornId,
+    }));
+    expect(afterLure.chain).toBeNull();
+
+    const trbPlays = computeLegalActions(afterLure, PLAYER_2)
+      .filter(ea => ea.viable && ea.action.type === 'play-hazard'
+        && (ea.action).cardInstanceId === trbId
+        && (ea.action).targetCharacterId === aragornId);
+    expect(trbPlays).toHaveLength(1);
   });
 });

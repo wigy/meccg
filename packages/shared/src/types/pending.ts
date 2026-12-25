@@ -378,6 +378,8 @@ export interface PendingResolution {
          * the chain entry's payload; added by the roll resolver.
          */
         readonly bonusModifier?: number;
+        /** Old Road (tw-294): the remote terms of the attempt, when made through it. */
+        readonly remote?: import('./actions-site.js').RemoteFactionInfluence;
       }
     | {
         /**
@@ -3334,6 +3336,14 @@ export interface ActiveConstraint {
          * (dm-129).
          */
         readonly requireNonUniqueCreature?: boolean;
+        /**
+         * When true, using the free cancel cancels **every** remaining attack
+         * of the creature (e.g. both of Slayer's attacks) instead of a single
+         * attack of a multi-attack creature. Used by Fifteen Birds in Five
+         * Firtrees (dm-129): "all attacks of the next non-unique hazard
+         * creature the company faces this turn are also canceled."
+         */
+        readonly cancelAllAttacks?: boolean;
       }
     | {
         /**
