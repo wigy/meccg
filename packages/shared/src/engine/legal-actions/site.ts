@@ -1366,7 +1366,9 @@ export function playResourcesActions(
         // window only (No News of Our Riding le-211: the after-attack combat
         // window, offered by the `post-attack-play-offer` resolution).
         const eventPlayWindow = findCardEffect(eventDef, 'play-window');
-        if (eventPlayWindow && eventPlayWindow.phase !== Phase.Site) {
+        // An `additional` window (Knowledge of the Enemy dm-147) adds a play
+        // opportunity without restricting this ordinary site-phase path.
+        if (eventPlayWindow && !eventPlayWindow.additional && eventPlayWindow.phase !== Phase.Site) {
           logDetail(`Permanent event ${eventDef.name}: play-window restricts it to the ${eventPlayWindow.phase} phase — not playable during the site phase`);
           continue;
         }

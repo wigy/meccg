@@ -4238,3 +4238,58 @@ export function playItemAndResolveRoll(
   const after = dispatch({ ...played, cheatRollTotal: rollTotal }, rolls[0].action);
   return { played, after, bearerId, itemId };
 }
+
+/**
+ * A copy of `state` whose resource player's first company is facing a fully
+ * resolved attack with one strike assignment per entry of `results`, sourced
+ * from an agent (or, with `sourceType: 'creature'`, a hazard creature). Pass
+ * `[]` for an attack canceled before any strike was assigned. Feed it as the
+ * `prev` state of `enqueuePostAttackPlayOffers(prev, { ...prev, combat: null })`
+ * to open the after-attack window. Used by Knowledge of the Enemy (dm-147):
+ * "… if his company faced an agent attack and all of its strikes failed."
+ */
+export function withResolvedAttackStrikes(
+  state: GameState,
+  results: readonly NonNullable<CombatState['strikeAssignments'][number]['result']>[],
+  sourceType: 'agent' | 'creature' = 'agent',
+): GameState {
+  const base = makeCancelWindowCombat(state, { strikesTotal: Math.max(results.length, 1) });
+  const company = state.players[RESOURCE_PLAYER].companies[0];
+  const attackSource: AttackSource = sourceType === 'agent'
+    ? { type: 'agent', instanceId: 'test-agent' as CardInstanceId }
+    : base.combat!.attackSource;
+  return {
+    ...base,
+    phaseState: state.phaseState,
+    combat: {
+      ...base.combat!,
+      attackSource,
+      creatureRace: sourceType === 'agent' ? undefined : base.combat!.creatureRace,
+      strikeAssignments: results.map((result, i) => ({
+        characterId: company.characters[i % company.characters.length],
+        excessStrikes: 0,
+        resolved: true,
+        result,
+      })),
+      phase: 'body-check',
+      assignmentPhase: 'done',
+    },
+  };
+}
+
+/**
+ * Append a freshly minted instance of `defId` to player `playerIdx`'s discard
+ * pile, as if it had just been discarded. Returns the new state and the
+ * minted instance id. Used as the `next` state of a prev/next discard diff
+ * (Knowledge of the Enemy dm-147's `remove-discarded-hazard` trigger).
+ */
+export function withDiscardedCard(
+  state: GameState,
+  playerIdx: 0 | 1,
+  defId: CardDefinitionId,
+): { state: GameState; instanceId: CardInstanceId } {
+  const instanceId = mint();
+  const updated = { ...state.players[playerIdx], discardPile: [...state.players[playerIdx].discardPile, { instanceId, definitionId: defId }] };
+  const players = playerIdx === 0 ? [updated, state.players[1]] : [state.players[0], updated];
+  return { state: { ...state, players: players as unknown as typeof state.players }, instanceId };
+}

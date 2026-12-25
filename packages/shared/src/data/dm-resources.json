@@ -1438,8 +1438,57 @@
     "keywords": [
       "stolen-knowledge"
     ],
-    "effects": [],
-    "text": "Stolen Knowledge. Playable on an untapped character at a Shadow-hold [{S}] or Dark-hold [{D}] or if his company faced an agent attack and all of its strikes failed. Tap character. Can be stored at a Haven [{H}]—only if stored do you receive its marshalling point. If stored, you may discard this card and force one non-unique hazard to be removed from the game as you see your opponent discard it through a mechanism of the game."
+    "effects": [
+      {
+        "type": "play-condition",
+        "requires": "site-type",
+        "siteTypes": [
+          "shadow-hold",
+          "dark-hold"
+        ]
+      },
+      {
+        "type": "play-window",
+        "phase": "combat",
+        "step": "after-attack",
+        "additional": true,
+        "when": {
+          "$and": [
+            {
+              "attack.source": "agent"
+            },
+            {
+              "attack.allStrikesFailed": true
+            }
+          ]
+        }
+      },
+      {
+        "type": "play-target",
+        "target": "character",
+        "filter": {
+          "target.status": "untapped"
+        },
+        "cost": {
+          "tap": "character"
+        }
+      },
+      {
+        "type": "storable-at",
+        "siteTypes": [
+          "haven"
+        ],
+        "marshallingPoints": 1
+      },
+      {
+        "type": "remove-discarded-hazard",
+        "filter": {
+          "unique": false
+        }
+      }
+    ],
+    "text": "Stolen Knowledge. Playable on an untapped character at a Shadow-hold [{S}] or Dark-hold [{D}] or if his company faced an agent attack and all of its strikes failed. Tap character. Can be stored at a Haven [{H}]—only if stored do you receive its marshalling point. If stored, you may discard this card and force one non-unique hazard to be removed from the game as you see your opponent discard it through a mechanism of the game.",
+    "certified": "2026-12-25"
   },
   {
     "cardType": "hero-resource-event",
