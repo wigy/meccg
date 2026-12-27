@@ -395,6 +395,32 @@ export function applyRule8_22AfterTrophyDecision(state: GameState, combat: Comba
   return state;
 }
 
+/**
+ * Whether at least one individual attack of this combat was defeated (every
+ * strike of that attack resolved as `'success'`).
+ *
+ * A single-attack combat reduces to "all assigned strikes defeated". For a
+ * multi-attack creature (`strikesPerAttack` set, e.g. Assassin tw-8) the
+ * strike assignments are grouped into consecutive chunks of
+ * `strikesPerAttack` entries — one chunk per remaining (non-canceled)
+ * attack — and each chunk is judged on its own. Unlike the creature-level
+ * defeat check in {@link finalizeCombat}, a canceled sibling attack does not
+ * prevent another attack from counting as defeated.
+ */
+function anySubAttackDefeated(combat: CombatState): boolean {
+  const assignments = combat.strikeAssignments;
+  if (assignments.length === 0) return false;
+  if (combat.strikesPerAttack === undefined) {
+    return !combat.anyAttackCanceled && assignments.every(a => a.result === 'success');
+  }
+  const perAttack = Math.max(1, combat.strikesPerAttack);
+  for (let i = 0; i < assignments.length; i += perAttack) {
+    const chunk = assignments.slice(i, i + perAttack);
+    if (chunk.every(a => a.result === 'success')) return true;
+  }
+  return false;
+}
+
 export function finalizeCombat(state: GameState, effects: GameEffect[] = []): ReducerResult {
   const combat = state.combat;
   if (!combat) return { state, error: 'No combat to finalize' };
@@ -1201,7 +1227,12 @@ export function finalizeCombat(state: GameState, effects: GameEffect[] = []): Re
   // Moon Is Dead: discard when an Undead attack is defeated; More Alert than
   // Most dm-150: discard when an attack that chooses defending characters is
   // defeated — race-agnostic, so this no longer requires `combat.creatureRace`).
-  if (allDefeated) {
+  //
+  // These cards trigger per *attack*, not per creature: for a multi-attack
+  // creature (Assassin tw-8) each sub-attack is its own attack, so defeating
+  // any one of them discards e.g. Rank upon Rank (dm-80) even when another
+  // sub-attack was canceled (which withholds the creature's kill-MP).
+  if (anySubAttackDefeated(combat)) {
     const isAutomaticAttack = combat.attackSource.type === 'automatic-attack'
       || combat.attackSource.type === 'played-auto-attack';
     const attackCtx = {
