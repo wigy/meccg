@@ -14,7 +14,7 @@
  * Effects:
  * | # | Rule (card text)                                   | Mechanism                                                        |
  * |---|----------------------------------------------------|------------------------------------------------------------------|
- * | 1 | moving company with two Dark-domains in site path  | play-condition site-path: destinationSiteType exists AND         |
+ * | 1 | moving company with two Dark-domains in site path  | play-condition site-path: moving AND                              |
  * |   |                                                    | sitePath.darkCount >= 2                                          |
  * | 2 | target company                                     | play-target company                                              |
  * | 3 | each Nazgûl attacking it this turn: +2 prowess     | add-constraint creature-attack-boost (race ringwraith, prowess 2, |
@@ -52,18 +52,22 @@ const SHADOW_KEYING = { method: 'region-type' as const, value: 'shadow' };
 const DARK_KEYING = { method: 'region-type' as const, value: 'dark' };
 const DARK_HOLD_KEYING = { method: 'site-type' as const, value: 'dark-hold' };
 
-/** M/H state: Aragorn's company moving along `path`, the hazard player holding `hand`. */
+/**
+ * M/H state: Aragorn's company moving along `path` (or sitting stationary at
+ * Moria when `moving` is false), the hazard player holding `hand`.
+ */
 const mhState = (
   hand: CardDefinitionId[],
   path: RegionType[] = [RegionType.Dark, RegionType.Dark],
   mh: Partial<MovementHazardPhaseState> = {},
+  moving = true,
 ): GameState => {
   const base = buildTestState({
     activePlayer: PLAYER_1,
     phase: Phase.MovementHazard,
     recompute: true,
     players: [
-      { id: PLAYER_1, companies: [{ site: MORIA, characters: [ARAGORN] }], hand: [], siteDeck: [MINAS_TIRITH] },
+      { id: PLAYER_1, companies: [{ site: MORIA, characters: [ARAGORN], ...(moving ? { destinationSite: MINAS_TIRITH } : {}) }], hand: [], siteDeck: [MINAS_TIRITH] },
       { id: PLAYER_2, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand, siteDeck: [RIVENDELL] },
     ],
   });
@@ -119,7 +123,9 @@ describe('Wraith-lord (dm-103)', () => {
   });
 
   test('not playable on a company that is not moving', () => {
-    const state = mhState([WRAITH_LORD], [], { destinationSiteType: null as unknown as SiteType });
+    // Stationary at Moria: the phase still carries the current site's type
+    // in `destinationSiteType`, which must not count as movement.
+    const state = mhState([WRAITH_LORD], [RegionType.Dark, RegionType.Dark], { destinationSiteType: SiteType.ShadowHold }, false);
     expect(viableActionsForHandCard(state, PLAYER_2, 'play-hazard', HAZARD_PLAYER, WRAITH_LORD)).toHaveLength(0);
   });
 
