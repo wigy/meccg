@@ -55,15 +55,16 @@ import {
   makeCancelWindowCombat, makeSitePhase, findCharInstanceId, findHandCardId,
   attachItemToChar, attachAllyToChar, attachHazardToChar,
   getCharacter, expectInDiscardPile, expectNotInPile, assertEveryInstanceReachable,
-  executeAction,
+  executeAction, makeMHState, resolveChain, handCardId, companyIdAt,
   PLAYER_1, PLAYER_2, RESOURCE_PLAYER, HAZARD_PLAYER,
   GANDALF, SARUMAN, ARAGORN, LEGOLAS, GLAMDRING, GWAIHIR, FOOLISH_WORDS,
-  MORIA, RIVENDELL, LORIEN, MINAS_TIRITH,
+  MORIA, RIVENDELL, LORIEN, MINAS_TIRITH, BREE,
 } from '../test-helpers.js';
-import { Alignment, CardStatus, Race, computeLegalActions } from '../../index.js';
+import { Alignment, CardStatus, Race, SiteType, computeLegalActions } from '../../index.js';
 import type { CardDefinitionId, GameState, CardInPlay, PlayCharacterAction, PlaySacrificeOfFormAction } from '../../index.js';
 
 const SACRIFICE_OF_FORM = 'tw-321' as CardDefinitionId;
+const SLAYER = 'le-90' as CardDefinitionId;
 
 /**
  * Build a Movement/Hazard combat with Gandalf's company (P1) facing a
@@ -547,5 +548,66 @@ describe('Sacrifice of Form (tw-321)', () => {
     expect(bonuses.map(c => c.kind.type === 'character-stat-modifier' && c.kind.stat).sort()).toEqual(['body', 'direct-influence', 'prowess']);
 
     assertEveryInstanceReachable(replay);
+  });
+  // ── Multi-attack creatures: only one attack fails ───────────────────────────
+
+  test('against a lone Wizard, only one Slayer attack fails — the second is never faced and Slayer is discarded (bug: both attacks defeated, Slayer to MP pile)', () => {
+    // Game my67ry5k-ma07qp seq 474-479: a lone Saruman played Sacrifice of
+    // Form against Slayer's first attack; both attacks were auto-defeated and
+    // Slayer went to his marshalling point pile.
+    const base = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.MovementHazard,
+      recompute: true,
+      players: [
+        {
+          id: PLAYER_1, alignment: Alignment.Wizard,
+          companies: [{ site: BREE, characters: [SARUMAN] }],
+          hand: [SACRIFICE_OF_FORM], siteDeck: [MINAS_TIRITH],
+        },
+        {
+          id: PLAYER_2,
+          companies: [{ site: LORIEN, characters: [] }],
+          hand: [SLAYER], siteDeck: [RIVENDELL],
+        },
+      ],
+    });
+    const state = {
+      ...base,
+      phaseState: makeMHState({
+        resolvedSitePath: [], resolvedSitePathNames: [],
+        destinationSiteType: SiteType.BorderHold, destinationSiteName: 'Bree',
+      }),
+    };
+    const slayerId = handCardId(state, HAZARD_PLAYER);
+    const sarumanId = findCharInstanceId(state, RESOURCE_PLAYER, SARUMAN);
+
+    let s = resolveChain(dispatch(state, {
+      type: 'play-hazard', player: PLAYER_2, cardInstanceId: slayerId,
+      targetCompanyId: companyIdAt(state, RESOURCE_PLAYER),
+      keyedBy: { method: 'site-type' as const, value: 'border-hold' },
+    }));
+    s = dispatch(s, { type: 'pass', player: PLAYER_1 });
+    s = dispatch(s, { type: 'assign-strike', player: PLAYER_2, characterId: sarumanId, tapped: false });
+    expect(s.combat!.strikeAssignments).toHaveLength(2);
+    s = dispatch(s, { type: 'pass', player: PLAYER_1 }); // decline cancel-by-tap
+
+    const play = viableActions(s, PLAYER_1, 'play-sacrifice-of-form')[0].action;
+    s = dispatch(s, play);
+    // Only the current attack's strike remains — the second attack against
+    // Saruman is never faced, since he leaves play after this attack.
+    expect(s.combat!.strikeAssignments).toHaveLength(1);
+    expect(s.combat!.multiAttackCount).toBe(1);
+
+    // Worst roll still fails the strike (forced defeat); Slayer has no body.
+    s = chooseStrike(s, 0);
+    s = executeAction(s, PLAYER_1, 'resolve-strike', 2, true);
+
+    expect(s.combat).toBeNull();
+    expectInDiscardPile(s, RESOURCE_PLAYER, sarumanId);
+    // Slayer was not defeated in both attacks — discarded, no kill MP.
+    expectInDiscardPile(s, HAZARD_PLAYER, slayerId);
+    expect(s.players[RESOURCE_PLAYER].killPile.some(c => c.instanceId === slayerId)).toBe(false);
+    assertEveryInstanceReachable(s);
   });
 });
