@@ -13052,6 +13052,11 @@ export interface RollThenSwapNewSiteEffect extends EffectBase {
  * Used by No Way Forward (dm-75): "The number of region cards that may be
  * played by a moving company using region movement is reduced by one (by
  * two if Doors of Night is in play) to a minimum of two."
+ *
+ * Company-scoped variant: when the moving company is known, the `when` is also
+ * matched against `company: { hobbits, nonHobbits, characters }` — Short Legs
+ * Are Slow (as-37) affects only companies with `company.hobbits >=
+ * company.nonHobbits` and additionally sets {@link noStarterMovement}.
  */
 export interface RegionMovementLimitEffect extends EffectBase {
   readonly type: 'region-movement-limit';
@@ -13059,6 +13064,12 @@ export interface RegionMovementLimitEffect extends EffectBase {
   readonly reduce: number;
   /** Floor below which the reduced max region distance may never drop. */
   readonly min: number;
+  /**
+   * When true, an affected company also may not use starter movement (it must
+   * use region movement). Short Legs Are Slow (as-37): "Affected companies
+   * cannot use starter movement if region movement is being used in the game."
+   */
+  readonly noStarterMovement?: boolean;
 }
 
 /**

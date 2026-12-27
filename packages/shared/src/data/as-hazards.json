@@ -523,8 +523,32 @@
     "rarity": "U3",
     "unique": false,
     "eventType": "permanent",
-    "effects": [],
-    "text": "This card affects companies with at least as many Hobbits as non-Hobbit characters. The number of region cards affected companies can play is reduced by one (normally from four to three). Affected companies cannot use starter movement if region movement is being used in the game. Cannot be duplicated. Discard when any play deck is exhausted."
+    "effects": [
+      {
+        "type": "region-movement-limit",
+        "when": { "company.hobbits": { "$gte": "company.nonHobbits" } },
+        "reduce": 1,
+        "min": 0,
+        "noStarterMovement": true
+      },
+      {
+        "type": "duplication-limit",
+        "scope": "game",
+        "max": 1
+      },
+      {
+        "type": "on-event",
+        "event": "play-deck-exhausted",
+        "apply": {
+          "type": "move",
+          "select": "self",
+          "from": "self-location",
+          "to": "discard"
+        }
+      }
+    ],
+    "text": "This card affects companies with at least as many Hobbits as non-Hobbit characters. The number of region cards affected companies can play is reduced by one (normally from four to three). Affected companies cannot use starter movement if region movement is being used in the game. Cannot be duplicated. Discard when any play deck is exhausted.",
+    "certified": "2026-12-27"
   },
   {
     "cardType": "hazard-event",

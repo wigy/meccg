@@ -34,7 +34,7 @@ import { resolveHandSize, isWardedAgainst, resolveDef } from '../effects/index.j
 import { activeCompany, activeCompanyAt, cardName, matchesDefinition, playerById, isNazgulPermanentEvent, untappedAltPermanentEvents, getCardEffects, defById, countCopiesInPlay, countCompanyBoundCopies, countCompanyBoundCopiesDeclaredInChain, countPermanentEventCopiesAtSite, defNamesOf, itemKeywordsOf, itemSubtypesOf, isCardNameInPlayOrCharacters, findDuplicationLimitEffect, findPlayConditionEffect, permanentEventSiteResourceSubtypes, activePlayerDeckSize, cardPlayerDeckSize, selectCompanyActions, parseHomesiteNames, filterSideboardByDef, buildTargetCompanyConditionContext, agentHomeSiteMatchesTypes, isAgentCharacter, siteRuleAllowsCreatureByRace, countSpawnCardsInPlay, stageCardsHeld, agentCurrentSiteName, agentMatchesFilter, regionTypeCounts, satisfiedRegionTypes, deriveFacedRaces, matchesFollowsAttackKeyedTo, raceForCardTextFilter, wouldViolateRingwraithComposition, countUnresolvedChainHazards, mostRecentUnresolvedHazardTargetsCompany, hazardPlayer, countFactionAttachedCopies, factionPlayableSiteTypes, isDarkhavenSiteDef, siteRegionTypeOf, findCardEffect, hasCardEffect, companyHasPathlessMovement, copiesOnCharacter, copiesInCompany } from '../reducer-utils.js';
 import { isCardPlayProhibited } from '../card-play-prohibition.js';
 import { constraintFromCard, countConstraintsFromDefinition, hasCancelReturnAndSiteTap, hasNazgulBoostBeenUsed } from '../pending.js';
-import { buildInPlayNames, sitePlayTargetContext } from '../recompute-derived.js';
+import { buildInPlayNames, sitePlayTargetContext, collectRegionMovementReduction } from '../recompute-derived.js';
 import { companyMovementRestrictions } from '../effects/company-restrictions.js';
 import { logDetail, logHeading } from './log.js';
 import { sideboardFetchSubflowActions } from './sideboard-subflow.js';
@@ -662,9 +662,12 @@ function revealNewSiteActions(
   // starter movement for the bound company ("The company cannot use starter
   // movement"). The region cap is enforced separately via mhState.maxRegionDistance.
   const moveRestriction = companyMovementRestrictions(player, company, state);
-  const noStarterRestriction = moveRestriction?.noStarterMovement === true;
+  // Short Legs Are Slow (as-37): a company-gated environment
+  // `region-movement-limit` with `noStarterMovement` forbids it too.
+  const envNoStarter = collectRegionMovementReduction(state, { player, company }).noStarterMovement;
+  const noStarterRestriction = moveRestriction?.noStarterMovement === true || envNoStarter;
   if (noStarterRestriction) {
-    logDetail(`Company ${company.id as string}: a movement-restriction card forbids starter movement`);
+    logDetail(`Company ${company.id as string}: ${envNoStarter ? 'an in-play environment' : 'a movement-restriction card'} forbids starter movement`);
   }
   // Crept Along Carefully (ba-29): "or move to an Under-deeps site" — the
   // company's destination was never offered as an Under-deeps candidate during
