@@ -4,7 +4,7 @@
  * Card test: Lost in Border-lands (le-118)
  * Type: hazard-event (short), company-targeting
  * Effects: 3
- *   1. play-condition site-path, `destinationSiteType.$exists` (moving company)
+ *   1. play-condition site-path, `moving: true` (moving company)
  *   2. play-target company
  *   3. on-event self-enters-play → add-constraint `hazard-limit-modifier` (`regionType`),
  *      scope:turn, target:target-company, regionType:border, value:1, floor:0
@@ -30,14 +30,14 @@
  *
  * "Playable on a moving company" (no minimum Border-land count, unlike Lost
  * at Sea tw-50's explicit "if the company has a Coastal Sea" clause) is
- * enforced via the site-path play-condition's `destinationSiteType` field,
- * which per CoE rule 2.IV.ii is populated only for a genuinely moving
- * company (a stationary company has a site of origin but no site path).
+ * enforced via the site-path play-condition's `moving` field
+ * (`company.destinationSite != null`). `destinationSiteType` cannot be used:
+ * it is backfilled from the current site for a stationary company.
  *
  * Engine Support:
  * | # | Rule (card text)                                    | Status      | Mechanism                                                        |
  * |---|------------------------------------------------------|-------------|-------------------------------------------------------------------|
- * | 1 | Playable on a moving company                         | IMPLEMENTED | play-condition site-path, destinationSiteType $exists             |
+ * | 1 | Playable on a moving company                         | IMPLEMENTED | play-condition site-path, `moving: true`                          |
  * | 2 | hazard limit increases by one per Border-land in path | IMPLEMENTED | hazard-limit-modifier (perRegionType) constraint, read live in currentHazardLimit |
  *
  * Playable: YES
@@ -69,13 +69,21 @@ const LIBL_PLAYERS = [
   { id: PLAYER_2, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand: [LOST_IN_BORDER_LANDS], siteDeck: [MINAS_TIRITH] },
 ] as const;
 
-/** Build an M/H state at the play-hazards step with the given resolved site path. */
-function mhStateWithPath(path: RegionType[], destination: SiteType | null): GameState {
+/**
+ * Build an M/H state at the play-hazards step with the given resolved site path.
+ * The resource company is genuinely moving (has a declared `destinationSite`)
+ * unless `moving` is false. A stationary company still gets the phase's
+ * `destinationSiteType` backfilled from its current site, as in live games.
+ */
+function mhStateWithPath(path: RegionType[], destination: SiteType | null, moving = destination !== null): GameState {
+  const players = moving
+    ? [{ ...LIBL_PLAYERS[0], companies: [{ ...LIBL_PLAYERS[0].companies[0], destinationSite: MORIA }] }, LIBL_PLAYERS[1]]
+    : LIBL_PLAYERS;
   const base = buildTestState({
     activePlayer: PLAYER_1,
     phase: Phase.MovementHazard,
     recompute: true,
-    players: LIBL_PLAYERS as never,
+    players: players as never,
   });
   return {
     ...base,
@@ -122,6 +130,16 @@ describe('Lost in Border-lands (le-118)', () => {
 
   test('not playable against a non-moving company (no site path)', () => {
     const state = mhStateWithPath([], null);
+    const actions = viableActionsForHandCard(
+      state, PLAYER_2, 'play-hazard', HAZARD_PLAYER, LOST_IN_BORDER_LANDS,
+    );
+    expect(actions).toHaveLength(0);
+  });
+
+  test('not playable on a stationary company whose current site backfills destinationSiteType (game my3242gg-9gi0c9)', () => {
+    // A non-moving company at Woodmen-town: no declared destination, but the
+    // M/H phase state still carries its current site's type.
+    const state = mhStateWithPath([], SiteType.BorderHold, false);
     const actions = viableActionsForHandCard(
       state, PLAYER_2, 'play-hazard', HAZARD_PLAYER, LOST_IN_BORDER_LANDS,
     );
