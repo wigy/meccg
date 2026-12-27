@@ -44,7 +44,7 @@ import { controlCostOf } from '../control-cost.js';
 import { activePlayerState, companyMHPhaseOptionSpent, cardName, characterEntries, companyAttemptSupportBonus, companyEffectiveSize, companyEffectiveSizeOf, companySiteName, defById, defNamesOf, effectiveInPlayDef, isAttackingCreatureCard, findCharacterCompany, findPlayerAvatar, findFallenWizardAvatarName, getCardEffects, isCorruptionCardDef, itemKeywordsOf, itemsMatchingFilter, matchesDefinition, playerById, stagePointsOfCard, toCardInstance, findDuplicationLimitEffect, findPlayConditionEffect, playerHasProtectedWizardhaven, protectedWizardhavenCount, parseHomesiteNames, siteRegionTypeOf, isCardNameInPlayForPlayer, altShortEventReshuffleEffect, playerHasReshuffleMatch, playerPlaysAsSauron, findAttachment, findCardEffect, hasCardEffect, gateDeckSearchFetch } from '../reducer-utils.js';
 import { constraintFromCard, countConstraintsFromDefinition } from '../pending.js';
 import { isUntapLocked } from '../character-status.js';
-import { fetchZoneItemInstanceIds, hasSitePlayableFetchCandidate, isUniqueCharacterInPlay, hasSiteFlag, isUnderDeepsSiteRef, getOnEventEffects, collectTapTakeItemCandidates, characterHasCannotUntapConstraint } from '../reducer-utils.js';
+import { fetchZoneItemInstanceIds, hasSitePlayableFetchCandidate, isUniqueCharacterInPlay, hasSiteFlag, isUnderDeepsSiteRef, getOnEventEffects, collectTapTakeItemCandidates, characterHasCannotUntapConstraint, isCharacterHeldPrisoner } from '../reducer-utils.js';
 import { manifestationOfEntityInPlay, charactersInPlayNames } from '../manifestations.js';
 import { findMoveEffectByShape, moveToFetchToDeckPayload } from '../reducer-move.js';
 import type { ResolverContext } from '../effects/index.js';
@@ -4133,6 +4133,12 @@ export function eligiblePlayOptionTargets(
   for (const [charId, char] of characterEntries(player)) {
     const charDef = defById(state, char.definitionId);
     if (!charDef || !isCharacterCard(charDef)) continue;
+    // CoE 3.III.4: a prisoner cannot be affected except by cards that
+    // specifically affect prisoners (e.g. Vilya cannot target a captured Elrond).
+    if (isCharacterHeldPrisoner(state, charId)) {
+      logDetail(`Play-target rejects ${charDef.name} (${charId}): held prisoner`);
+      continue;
+    }
     if (requiresUntapped && char.status !== CardStatus.Untapped) {
       logDetail(`Play-target rejects ${charDef.name} (${charId}): status ${char.status} (tap cost requires untapped)`);
       continue;
@@ -4270,7 +4276,7 @@ export function playOptionActionsForCard(
         continue;
       }
       if (companyMHPhaseOptionSpent(state, player, targetId, opt)) {
-        logDetail(`${def.name} on ${targetName}: option "${opt.id}" skipped — the company's movement/hazard phase is already over`);
+        logDetail(`${def.name} on ${targetName}: option "${opt.id}" skipped — the company's movement/hazard phase is over or not the one currently resolving`);
         continue;
       }
       logDetail(`${def.name} playable on ${targetName}: option "${opt.id}"`);
