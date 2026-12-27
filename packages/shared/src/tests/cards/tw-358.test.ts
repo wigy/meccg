@@ -41,11 +41,14 @@ import type {
   CardInstanceId,
   PlayShortEventAction,
   FetchFromPileAction,
+  HazardHost,
 } from '../../index.js';
 import { computeLegalActions, Phase } from '../../index.js';
 import type { SitePhaseState } from '../../index.js';
 
 const VILYA = 'tw-358' as CardDefinitionId;
+const TROLL_PURSE = 'dm-95' as CardDefinitionId;
+const CARN_DUM = 'tw-380' as CardDefinitionId;
 
 /** Build a minimal site-phase state with Elrond at Rivendell, Vilya in hand. */
 function buildVilya(opts: {
@@ -375,5 +378,63 @@ describe('Vilya (tw-358)', () => {
       pe => pe.type === 'card-effect' && pe.effect.type === 'fetch-to-deck',
     );
     expect(fetchEffects).toHaveLength(0);
+  });
+
+  // ─── Regression: Vilya cannot target Elrond held prisoner ────────────────
+
+  test('Vilya NOT playable on Elrond while he is held prisoner by Troll-purse (CoE 3.III.4)', () => {
+    // Elrond was taken prisoner at Carn Dûm earlier; his former companion
+    // Aragorn's company is at Rivendell. A prisoner "cannot be affected
+    // except by cards that specifically affect prisoners", so Vilya has no
+    // legal target even though Elrond is still in the characters map.
+    const base = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.Site,
+      players: [
+        {
+          id: PLAYER_1,
+          companies: [{ site: RIVENDELL, characters: [ARAGORN, ELROND] }],
+          hand: [VILYA],
+          siteDeck: [MORIA],
+        },
+        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand: [], siteDeck: [MINAS_TIRITH] },
+      ],
+    });
+    const elrondId = findCharInstanceId(base, RESOURCE_PLAYER, ELROND);
+    const hazardHost: HazardHost = {
+      hostCard: { instanceId: 'troll-purse-1' as CardInstanceId, definitionId: TROLL_PURSE },
+      rescueSiteCard: { instanceId: 'carn-dum-1' as CardInstanceId, definitionId: CARN_DUM },
+      prisoners: [elrondId],
+      ownedBy: PLAYER_2,
+    };
+    const players = base.players.map((p, i) => (i === RESOURCE_PLAYER
+      ? {
+        ...p,
+        companies: p.companies.map(c => ({ ...c, characters: c.characters.filter(id => id !== elrondId) })),
+      }
+      : p)) as unknown as typeof base.players;
+    const sitePhaseState: SitePhaseState = {
+      phase: Phase.Site,
+      step: 'play-resources',
+      activeCompanyIndex: 0,
+      handledCompanyIds: [],
+      siteEntered: true,
+      resourcePlayed: false,
+      minorItemAvailable: false,
+      hoardBountyAvailable: false,
+      thoroughSearchAvailable: false,
+      declaredAgentAttack: null,
+      automaticAttacksResolved: 0,
+      awaitingOnGuardReveal: false,
+      pendingResourceAction: null,
+      opponentInteractionThisTurn: null,
+      pendingOpponentInfluence: null,
+    };
+    const state = { ...base, players, hazardHosts: [hazardHost], phaseState: sitePhaseState };
+
+    // Control: Elrond is still present in the characters map.
+    expect(state.players[RESOURCE_PLAYER].characters[elrondId]).toBeDefined();
+    const plays = viableActions(state, PLAYER_1, 'play-short-event') as Array<{ action: PlayShortEventAction }>;
+    expect(plays.filter(p => p.action.targetCharacterId === elrondId)).toHaveLength(0);
   });
 });
