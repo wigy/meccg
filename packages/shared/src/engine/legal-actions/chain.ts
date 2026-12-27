@@ -34,6 +34,7 @@ import { grantedAction } from './granted-action-emit.js';
 import { factionInfluenceRollPreview } from './pending.js';
 import { viableAction } from './evaluated.js';
 import { hazardLimitStatus } from '../hazard-limit.js';
+import { hazardShortEventChainResponses } from './movement-hazard.js';
 
 /**
  * Returns the legal actions available to the given player while a chain
@@ -69,6 +70,7 @@ export function chainActions(state: GameState, playerId: PlayerId): EvaluatedAct
     actions.push(...playSkillCancelChainActions(state, playerId));
     actions.push(...playReturnChainEntryCardActions(state, playerId));
     actions.push(...resourceEventChainActions(state, playerId));
+    actions.push(...hazardShortEventChainResponses(state, playerId));
   }
 
   // On-guard reveal: hazard player may reveal on-guard events during
