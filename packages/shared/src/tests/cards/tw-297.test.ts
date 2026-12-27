@@ -44,6 +44,7 @@ import {
   viableActions, dispatch, makePlayDeck,
   findCharInstanceId,
   ARAGORN, SARUMAN, RIVENDELL, MORIA,
+  makeMHState,
 } from '../test-helpers.js';
 import type { ActivateGrantedAction, GameState } from '../../index.js';
 import { computeLegalActions } from '../../index.js';
@@ -205,5 +206,36 @@ describe('Palantír of Annúminas (tw-297)', () => {
       .map(ea => piles.find(c => c.instanceId === (ea.action as { cardInstanceId: string }).cardInstanceId)?.definitionId)
       .sort();
     expect(offered).toEqual([FIREWORKS, WHEN_YOU_KNOW_MORE, DRAGON_LORE, WHEN_I_KNOW_ANYTHING].sort());
+  });
+
+  test('Rule 2.1.1: Saruman can enable and then tap the Palantír during the movement/hazard phase', () => {
+    // Regression: game my3wkivo-jal45x seq 1128 — Saruman bore an untapped
+    // Palantír of Annúminas in the movement/hazard phase but neither his
+    // "may tap to use a Palantír" ability nor the Palantír's fetch was
+    // offered: neither text carries a phase restriction, so per Rule 2.1.1
+    // both are usable in any phase of the resource player's turn.
+    const org = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.MovementHazard,
+      players: [
+        {
+          id: PLAYER_1,
+          companies: [{ site: MORIA, characters: [{ defId: SARUMAN, items: [ANNUMINAS] }] }],
+          hand: [],
+          siteDeck: [RIVENDELL],
+          playDeck: [FAR_SIGHT, ...makePlayDeck()],
+        },
+        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [] }], hand: [], siteDeck: [MORIA] },
+      ],
+    });
+    const state: GameState = { ...org, phaseState: makeMHState() };
+
+    // Without Saruman's enabling tap the Palantír cannot yet be used.
+    expect(grantActions(state, 'annuminas-fetch-sage-only').length).toBe(0);
+    const enable = grantActions(state, 'saruman-use-palantir');
+    expect(enable.length).toBe(1);
+
+    const enabled = dispatch(state, enable[0]);
+    expect(grantActions(enabled, 'annuminas-fetch-sage-only').length).toBe(1);
   });
 });
