@@ -7628,6 +7628,31 @@ export interface RiddlingAttemptEffect extends EffectBase {
 }
 
 /**
+ * The riddle game (The Riddle Game td-156): a resource short-event played
+ * during the player's site phase on one of his untapped characters at the
+ * same site (by name) as one of the opponent's companies. The character taps
+ * (cost); on un-negated resolution the opponent chooses one of his
+ * characters at that site to play. Each player then makes a riddling roll —
+ * 2d6 + `sageBonus` if *his* character is a sage + `hobbitBonus` if a Hobbit
+ * (plus any one-shot `riddling` check-modifiers on that character, e.g. Wit
+ * td-168, Foolish Words td-25) — re-rolling ties. The winner names
+ * `namedCards` distinct cards; the loser reveals his hand and every revealed
+ * card bearing a named name is discarded.
+ *
+ * Resolved through the `riddle-game` pending kind (stages `choose` → `roll`
+ * → `name`).
+ */
+export interface RiddleGameEffect extends EffectBase {
+  readonly type: 'riddle-game';
+  /** Roll bonus if the riddling character has the Sage skill. */
+  readonly sageBonus: number;
+  /** Roll bonus if the riddling character is a Hobbit. */
+  readonly hobbitBonus: number;
+  /** How many card names the winner names. */
+  readonly namedCards: number;
+}
+
+/**
  * Burglary attempt: playable at a site during the site phase, before any of
  * its automatic-attacks has been faced. Tap a character and the site "in
  * lieu of facing" the site's automatic-attacks, then roll 2d6 modified by
@@ -11737,6 +11762,7 @@ export type CardEffect =
   | FlatteryCancelAttackEffect
   | GoodwillCancelAttackEffect
   | RiddlingAttemptEffect
+  | RiddleGameEffect
   | BurglaryAttemptEffect
   | CounterCancelAttackRollEffect
   | CancelInfluenceEffect

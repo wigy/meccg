@@ -41,7 +41,7 @@ import { enqueueDiscardSubstituteOffer } from './discard-substitute.js';
 import { fireCharacterGainsItemChecks, removeCharacterFromPlay, applyBearerWoundedDiscards, attackSourceCreatureInstanceId, makeCombatState, resolveAttackerChoosesDefenders, cardName, cleanupEmptyCompanies, clonePlayers, companyById, companySubphaseScope, defById, findById, getCardEffects, getOnEventEffects, isSelfDiscardMove, matchesDefinition, raceForCardTextFilter, playerHasKillMpExemption, removeById, sweepDepartureEvents, toCardInstance, updateCharacter, updatePlayer, findCardEffect } from './reducer-utils.js';
 import { normalAttackOverride } from './normal-attack-override.js';
 import { creatureKillMpMatchesAlignment } from './trophy-dispersal.js';
-import { resolveAttackProwess, resolveAttackStrikes, resolveAttackBody, normalizeCreatureRace, resolveDef, enemyRaceContext } from './effects/index.js';
+import { resolveAttackProwess, resolveAttackStrikes, resolveAttackBody, normalizeCreatureRace, resolveDef, enemyRaceContext, attackRaceVariants } from './effects/index.js';
 import { isDetainmentAttack } from './detainment.js';
 import { buildInPlayNames } from './recompute-derived.js';
 import { enqueueCorruptionCheck, addConstraint, enqueueResolution, sweepExpired, removeConstraint, hasCancelReturnAndSiteTap } from './pending.js';
@@ -393,6 +393,32 @@ export function applyRule8_22AfterTrophyDecision(state: GameState, combat: Comba
     return { ...state, players: [newPlayers[0], newPlayers[1]] as unknown as typeof state.players };
   }
   return state;
+}
+
+/**
+ * Whether at least one individual attack of this combat was defeated (every
+ * strike of that attack resolved as `'success'`).
+ *
+ * A single-attack combat reduces to "all assigned strikes defeated". For a
+ * multi-attack creature (`strikesPerAttack` set, e.g. Assassin tw-8) the
+ * strike assignments are grouped into consecutive chunks of
+ * `strikesPerAttack` entries — one chunk per remaining (non-canceled)
+ * attack — and each chunk is judged on its own. Unlike the creature-level
+ * defeat check in {@link finalizeCombat}, a canceled sibling attack does not
+ * prevent another attack from counting as defeated.
+ */
+function anySubAttackDefeated(combat: CombatState): boolean {
+  const assignments = combat.strikeAssignments;
+  if (assignments.length === 0) return false;
+  if (combat.strikesPerAttack === undefined) {
+    return !combat.anyAttackCanceled && assignments.every(a => a.result === 'success');
+  }
+  const perAttack = Math.max(1, combat.strikesPerAttack);
+  for (let i = 0; i < assignments.length; i += perAttack) {
+    const chunk = assignments.slice(i, i + perAttack);
+    if (chunk.every(a => a.result === 'success')) return true;
+  }
+  return false;
 }
 
 export function finalizeCombat(state: GameState, effects: GameEffect[] = []): ReducerResult {
@@ -1201,7 +1227,12 @@ export function finalizeCombat(state: GameState, effects: GameEffect[] = []): Re
   // Moon Is Dead: discard when an Undead attack is defeated; More Alert than
   // Most dm-150: discard when an attack that chooses defending characters is
   // defeated — race-agnostic, so this no longer requires `combat.creatureRace`).
-  if (allDefeated) {
+  //
+  // These cards trigger per *attack*, not per creature: for a multi-attack
+  // creature (Assassin tw-8) each sub-attack is its own attack, so defeating
+  // any one of them discards e.g. Rank upon Rank (dm-80) even when another
+  // sub-attack was canceled (which withholds the creature's kill-MP).
+  if (anySubAttackDefeated(combat)) {
     const isAutomaticAttack = combat.attackSource.type === 'automatic-attack'
       || combat.attackSource.type === 'played-auto-attack';
     const attackCtx = {
@@ -1223,6 +1254,10 @@ export function finalizeCombat(state: GameState, effects: GameEffect[] = []): Re
       },
       inPlay: buildInPlayNames(stateAfterCombat),
     };
+    // A multi-race attack (Goblin-faces wh-13 "Orcs. Men.") is defeated as an
+    // attack of each of its races — Rank upon Rank (dm-80) discards when its
+    // affected Man attack is defeated even if the creature's primary race is Orc.
+    const attackCtxVariants = attackRaceVariants(attackCtx);
     const allDiscardedIds = new Set<string>();
     const updatedPlayersAD = stateAfterCombat.players.map(player => {
       const toDiscard: import('../types/state-cards.js').CardInPlay[] = [];
@@ -1232,7 +1267,7 @@ export function finalizeCombat(state: GameState, effects: GameEffect[] = []): Re
         const defeatedEvents = getOnEventEffects(def, 'attack-defeated');
         let shouldDiscard = false;
         for (const ev of defeatedEvents) {
-          if (!ev.when || matchesContext(ev.when, attackCtx)) {
+          if (!ev.when || attackCtxVariants.some(v => matchesContext(ev.when!, v))) {
             if (isSelfDiscardMove(ev.apply)) {
               shouldDiscard = true;
               break;

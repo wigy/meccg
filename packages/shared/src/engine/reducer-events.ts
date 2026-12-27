@@ -611,6 +611,26 @@ export function handlePlayResourceShortEvent(state: GameState, action: GameActio
     });
   }
 
+  // The Riddle Game (td-156): "Playable during site phase on a character at
+  // the same site as one of opponent's companies. Tap the character." The tap
+  // is paid now (the legal-action emitter only offers untapped characters at
+  // a site shared with an opponent company); the opponent's choice, the rolls
+  // and the naming are resolved once the chain entry resolves un-negated (see
+  // the `riddle-game` block in `chain-reducer.ts`).
+  if (hasCardEffect(def, 'riddle-game')) {
+    const targetId = action.targetCharacterId;
+    const target = targetId ? player.characters[targetId] : undefined;
+    if (!targetId || !target) return { state, error: `${def.name}: no target character` };
+    if (state.phaseState.phase !== Phase.Site) return { state, error: `${def.name} can only be played during the site phase` };
+    if (target.status !== CardStatus.Untapped) return { state, error: `${def.name}: the character must be untapped to tap` };
+    logDetail(`${def.name}: tapping ${state.cardPool[target.definitionId]?.name ?? targetId} to play the riddle game`);
+    const tapped = updatePlayer(state, playerIndex, p => updateCharacter(p, targetId as string, c => ({ ...c, status: CardStatus.Tapped })));
+    return routeShortEventToChain(tapped, playerIndex, action.player, handCard, 'riddle game', {
+      type: 'short-event',
+      targetCharacterId: targetId,
+    });
+  }
+
   // Dark Tryst (as-80) and any other draw-cards short event: per CoE 9.4/9.5
   // a short event is an action that must be declared on the chain of effects
   // so the opponent has a chance to respond before it resolves. Place the

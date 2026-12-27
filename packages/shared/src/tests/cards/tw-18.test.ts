@@ -29,10 +29,12 @@ import {
   P1_COMPANY,
   handCardId, charIdAt, findCharInstanceId, dispatch, RESOURCE_PLAYER, HAZARD_PLAYER,
   expectCharInPlay, expectCharNotInPlay,
+  ELROND, MARVELS_TOLD, FOOLISH_WORDS, mint, actionAs,
 } from '../test-helpers.js';
 import { computeLegalActions } from '../../engine/legal-actions/index.js';
 import { Alignment, Phase } from '../../index.js';
-import type { GameState, HazardEventCard, CardDefinitionId, PlayHazardAction, ResolveDiceCheckAction } from '../../index.js';
+import { CardStatus } from '../../index.js';
+import type { GameState, HazardEventCard, CardDefinitionId, CardInPlay, PlayHazardAction, PlayShortEventAction, ResolveDiceCheckAction } from '../../index.js';
 
 const CALL_OF_HOME = 'tw-18' as CardDefinitionId;
 const THE_ONE_RING = 'tw-347' as CardDefinitionId;
@@ -332,5 +334,40 @@ describe('Call of Home (tw-18)', () => {
     const beretar = s.players[0].characters[beretarId];
     expect(beretar).toBeDefined();
     expect(beretar.controlledBy).toBe('general');
+  });
+  test('playable in response to Marvels Told on the sage tapped to play it (CoE 9.5)', () => {
+    // Bug report (game my3wkivo-jal45x, seq 1493): Elrond tapped to play
+    // Marvels Told against the hazard player's permanent-event during his
+    // company's movement/hazard phase. The hazard player held Call of Home
+    // but was only offered pass — hazard short-events were never emitted
+    // as chain responses.
+    const foolishWordsInPlay: CardInPlay = { instanceId: mint(), definitionId: FOOLISH_WORDS, status: CardStatus.Untapped };
+    const base = buildTestState({
+      phase: Phase.MovementHazard,
+      activePlayer: PLAYER_1,
+      recompute: true,
+      players: [
+        { id: PLAYER_1, companies: [{ site: RIVENDELL, characters: [ELROND] }], hand: [MARVELS_TOLD], siteDeck: [MORIA] },
+        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand: [CALL_OF_HOME], siteDeck: [MINAS_TIRITH], cardsInPlay: [foolishWordsInPlay] },
+      ],
+    });
+    const state: GameState = { ...base, phaseState: makeMHState() };
+    const elrondId = charIdAt(state, RESOURCE_PLAYER);
+    const cohId = handCardId(state, HAZARD_PLAYER);
+
+    const marvels = viableActions(state, PLAYER_1, 'play-short-event');
+    expect(marvels).toHaveLength(1);
+    const s = dispatch(state, actionAs<PlayShortEventAction>(marvels[0].action));
+    expect(s.chain?.priority).toBe(PLAYER_2);
+
+    const responses = viableActions(s, PLAYER_2, 'play-hazard')
+      .map(a => a.action as PlayHazardAction)
+      .filter(a => a.cardInstanceId === cohId);
+    expect(responses.map(a => a.targetCharacterId)).toEqual([elrondId]);
+
+    const after = dispatch(s, responses[0]);
+    expect(after.chain?.entries).toHaveLength(2);
+    expect(after.chain?.entries[1].card?.instanceId).toBe(cohId);
+    expect(after.chain?.priority).toBe(PLAYER_1);
   });
 });

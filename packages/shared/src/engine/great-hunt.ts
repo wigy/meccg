@@ -63,7 +63,7 @@ import {
 import { normalAttackOverride } from './normal-attack-override.js';
 import { isReduceAttacksToOneInPlay } from './manifestations.js';
 import { buildInPlayNames } from './recompute-derived.js';
-import { resolveAttackProwess, resolveAttackStrikes, resolveAttackBody, resolveDef } from './effects/resolver.js';
+import { resolveAttackProwess, resolveAttackStrikes, resolveAttackBody, resolveDef, creatureAttackRaces } from './effects/resolver.js';
 import { isDetainmentAttack } from './detainment.js';
 import { isAvatarCharacter } from '../types/cards.js';
 import { addConstraint, removeConstraint, enqueueResolution } from './pending.js';
@@ -137,7 +137,8 @@ export function buildGreatHuntCombat(
   };
   const inPlayNames = buildInPlayNames(state);
   const creatureRace = cDef.race;
-  const attackBoostCtx = { companyId, creatureInstanceId };
+  const creatureRaces = creatureAttackRaces(creatureDef as { race?: Race; additionalRaces?: readonly Race[] });
+  const attackBoostCtx = { companyId, creatureInstanceId, ...(creatureRaces ? { creatureRaces } : {}) };
   const effectiveProwess = resolveAttackProwess(state, cDef.prowess, inPlayNames, creatureRace, false, undefined, attackBoostCtx);
   const effectiveStrikes = resolveAttackStrikes(state, cDef.strikes, inPlayNames, creatureRace, false, attackBoostCtx);
   const effectiveBody = resolveAttackBody(state, cDef.body, inPlayNames, creatureRace, attackBoostCtx);

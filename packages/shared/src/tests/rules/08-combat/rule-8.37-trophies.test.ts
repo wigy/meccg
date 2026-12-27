@@ -35,6 +35,8 @@ import type { CombatState, CardInstanceId } from '../../../index.js';
 import { addConstraint } from '../../../engine/pending.js';
 import { capturePressGang, returnPressedCharacter } from '../../../engine/press-gang.js';
 import { finalizeCombat } from '../../../engine/combat-finalize.js';
+import { computeCombatProwess, computeCombatProwessBreakdown } from '../../../engine/recompute-derived.js';
+import type { CharacterCard } from '../../../index.js';
 
 // Orc character (minion, race: orc, mind has a value)
 const ORC_CAPTAIN = 'le-31' as CardDefinitionId;   // orc warrior, mind 5, prowess 6, DI 2
@@ -546,5 +548,56 @@ describe('Rule 8.37 — Trophies', () => {
     expect(buildWithTrophies(2, 3)).toBe(9);
     // Prowess already 10 via a +5 modifier: the trophy bonus must not clamp it down to 9.
     expect(buildWithTrophies(1, 5)).toBe(10);
+  });
+
+  test('3.IV.3 — trophy prowess bonus also applies when the bearer faces a creature strike', () => {
+    // Regression for a bug report (game my5sdu19-xhcp8z, seq 329): Grishnákh
+    // held two 1-MP trophies (effective prowess 5 = 4 + 1), but when he tapped
+    // to face a Giant Spiders strike the roll used prowess 4 — the combat
+    // prowess re-resolution (used whenever the attacker has a race) dropped
+    // the trophy bonus that effective stats include.
+    const base = buildTestState({
+      phase: Phase.MovementHazard,
+      activePlayer: PLAYER_1,
+      recompute: true,
+      players: [
+        {
+          id: PLAYER_1,
+          alignment: Alignment.Ringwraith,
+          companies: [{ site: CARN_DUM, characters: [ORC_CAPTAIN] }],
+          hand: [],
+          siteDeck: [MINAS_MORGUL],
+        },
+        {
+          id: PLAYER_2,
+          alignment: Alignment.Wizard,
+          companies: [{ site: DOL_GULDUR, characters: ['tw-168' as CardDefinitionId] }],
+          // Keep the trophy creature in the card pool so the MP lookup resolves.
+          hand: [ORC_WATCH],
+          siteDeck: [MINAS_MORGUL],
+        },
+      ],
+    });
+    const orcId = findCharInstanceId(base, RESOURCE_PLAYER, ORC_CAPTAIN);
+    // Orc-watch prints 1 kill-MP; two of them total 2 MP → +1 prowess.
+    const trophies = [0, 1].map(i => ({ instanceId: `trophy-inst-${i}` as never, definitionId: ORC_WATCH }));
+    const state = recomputeDerived({
+      ...base,
+      players: base.players.map((p, i) =>
+        i !== RESOURCE_PLAYER ? p : {
+          ...p,
+          characters: { ...p.characters, [orcId as string]: { ...p.characters[orcId], trophies } },
+        },
+      ) as unknown as typeof base.players,
+    });
+
+    const char = state.players[RESOURCE_PLAYER].characters[orcId];
+    const charDef = state.cardPool[ORC_CAPTAIN] as CharacterCard;
+    expect(char.effectiveStats.prowess).toBe(charDef.prowess + 1);
+
+    // Facing a Spiders strike (tapping) uses the same trophy-boosted prowess.
+    expect(computeCombatProwess(state, char, charDef, Race.Spider, 'tap')).toBe(charDef.prowess + 1);
+    const terms = computeCombatProwessBreakdown(state, char, charDef, Race.Spider, 'tap');
+    expect(terms).toContainEqual({ label: 'trophies', value: 1 });
   });
 });
