@@ -1763,8 +1763,28 @@
           }
         },
         "reason": "cannot be played against a Balrog player (MEBA)"
+      },
+      {
+        "type": "duplication-limit",
+        "scope": "game",
+        "max": 1
+      },
+      {
+        "type": "discard-allies-away-from-home",
+        "exemptAllyNames": ["The Balrog"]
+      },
+      {
+        "type": "on-event",
+        "event": "play-deck-exhausted",
+        "apply": {
+          "type": "move",
+          "select": "self",
+          "from": "self-location",
+          "to": "discard"
+        }
       }
     ],
+    "certified": "2026-12-27",
     "text": "Discard any ally if its current site is an Under-deeps site or if its current site’s nearest Haven/Darkhaven [{H}] is not the same as the nearest Haven/Darkhaven [{H}] for the site at which the ally can be played. Determine nearest Haven using site cards of the same alignment (minion/hero) as the ally. Discard this card when any play deck is exhausted.Cannot be duplicated. This card has no effect on The Balrog ally and cannot be played if your opponent is a Balrog player."
   },
   {
