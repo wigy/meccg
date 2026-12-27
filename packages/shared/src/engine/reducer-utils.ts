@@ -7229,6 +7229,22 @@ export function siteEddyLock(
  * Runs as a post-action sweep alongside {@link discardOrphanedControlledFactions}.
  */
 /**
+ * True if `characterId` is currently held "off to the side" as a prisoner —
+ * by a hazard host (Troll-purse dm-95 and other prisoner-taking cards), by
+ * Press-gangers (ba-22), or captured by a bearer. Per CoE 3.III.4 such a
+ * character "cannot be affected except by cards that specifically affect
+ * prisoners", so ordinary character-targeting plays must skip it.
+ */
+export function isCharacterHeldPrisoner(state: GameState, characterId: CardInstanceId): boolean {
+  if (state.hazardHosts.some(h => h.prisoners.includes(characterId))) return true;
+  return state.activeConstraints.some(
+    c => c.target.kind === 'character'
+      && c.target.characterId === characterId
+      && (c.kind.type === 'character-is-prisoner' || c.kind.type === 'character-pressed' || c.kind.type === 'character-captured-by-bearer'),
+  );
+}
+
+/**
  * The prisoners that the player at `playerIndex` may rescue at the company's
  * current site (CoE rule 8.36): a hazard host whose `rescueSiteCard` matches
  * the company's current site location and that holds at least one prisoner
