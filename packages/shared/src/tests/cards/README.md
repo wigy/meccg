@@ -6,19 +6,19 @@
 
 | Total Cards | Certified | Remaining | Progress |
 |:-----------:|:---------:|:---------:|:--------:|
-| 1482 | 1482 | 0 | 100.0% |
+| 1490 | 1490 | 0 | 100.0% |
 
 ## Category Breakdown
 
 | Category | Cards | Done | % |
 |:---------|:-----:|:----:|:-:|
-| AS | 138 | 138 | 100.0% |
+| AS | 141 | 141 | 100.0% |
 | BA | 101 | 101 | 100.0% |
-| DM | 171 | 171 | 100.0% |
-| LE | 358 | 358 | 100.0% |
-| TD | 164 | 164 | 100.0% |
+| DM | 172 | 172 | 100.0% |
+| LE | 359 | 359 | 100.0% |
+| TD | 166 | 166 | 100.0% |
 | TW | 443 | 443 | 100.0% |
-| WH | 107 | 107 | 100.0% |
+| WH | 108 | 108 | 100.0% |
 
 ## Detailed Test Matrix
 
@@ -57,6 +57,7 @@
 | as-33 | Pilfer Anything Unwatched | — | 13 | ☑ |
 | as-34 | Power Built by Waiting | — | 13 | ☑ |
 | as-35 | Returned Beyond All Hope | — | 17 | ☑ |
+| as-36 | Ride Against the Enemy | — | 12 | ☑ |
 | as-39 | Summons from Long Sleep | — | 9 | ☑ |
 | as-40 | Trouble on All Borders | — | 12 | ☑ |
 | as-41 | Turning Hope to Despair | — | 12 | ☑ |
@@ -103,6 +104,7 @@
 | as-94 | Orders from Lugbúrz | — | 18 | ☑ |
 | as-96 | Padding Feet | — | 17 | ☑ |
 | as-98 | Riven Gate | — | 6 | ☑ |
+| as-99 | Sack Over the Head | — | 11 | ☑ |
 | as-101 | Tokens to Show | — | 8 | ☑ |
 | as-102 | The Tormented Earth | — | 9 | ☑ |
 | as-104 | Tribute Garnered | — | 10 | ☑ |
@@ -128,6 +130,7 @@
 | as-132 | Thong of Fire | — | 15 | ☑ |
 | as-133 | Thrall-ring | — | 6 | ☑ |
 | as-134 | Thrór’s Map | — | 6 | ☑ |
+| as-135 | Troth-ring | — | 5 | ☑ |
 | as-137 | Cirith Gorgor | — | 7 | ☑ |
 | as-138 | Geann a-Lisch | — | 7 | ☑ |
 | as-139 | Gobel Mírlond | — | 5 | ☑ |
@@ -193,7 +196,7 @@
 | ba-30 | Longbottom Leaf | — | 9 | ☑ |
 | ba-31 | Rumours of Rings | — | 10 | ☑ |
 | ba-32 | Show Things Unbidden | — | 7 | ☑ |
-| ba-33 | To Fealty Sworn | — | 14 | ☑ |
+| ba-33 | To Fealty Sworn | — | 15 | ☑ |
 | ba-34 | Elven Rope | — | 11 | ☑ |
 | ba-35 | Cave Troll | — | 9 | ☑ |
 | ba-36 | Ancient Secrets | — | 13 | ☑ |
@@ -340,7 +343,7 @@
 | dm-77 | Out of the Black Sky | — | 9 | ☑ |
 | dm-78 | Pale Dream-maker | — | 16 | ☑ |
 | dm-79 | Pierced by Many Wounds | — | 11 | ☑ |
-| dm-80 | Rank upon Rank | — | 13 | ☑ |
+| dm-80 | Rank upon Rank | — | 15 | ☑ |
 | dm-81 | Reaching Shadow | — | 9 | ☑ |
 | dm-82 | The Reach of Ulmo | — | 18 | ☑ |
 | dm-83 | Redoubled Force | — | 9 | ☑ |
@@ -352,6 +355,7 @@
 | dm-90 | Spells of the Barrow-wights | — | 7 | ☑ |
 | dm-91 | Sudden Fury | — | 8 | ☑ |
 | dm-92 | To Get You Away | — | 10 | ☑ |
+| dm-93 | Tribal Banner | — | 12 | ☑ |
 | dm-95 | Troll-purse | — | 13 | ☑ |
 | dm-96 | Twisted Tales | — | 19 | ☑ |
 | dm-97 | Two or Three Tribes Present | — | 6 | ☑ |
@@ -365,7 +369,7 @@
 | dm-105 | Bûthrakaur the Green | — | 15 | ☑ |
 | dm-106 | Chill Douser | — | 6 | ☑ |
 | dm-107 | Durin's Bane | — | 11 | ☑ |
-| dm-108 | Little Snuffler | — | 8 | ☑ |
+| dm-108 | Little Snuffler | — | 9 | ☑ |
 | dm-109 | Nameless Thing | — | 13 | ☑ |
 | dm-110 | Spider of the Môrlat | — | 19 | ☑ |
 | dm-111 | Stirring Bones | — | 6 | ☑ |
@@ -386,7 +390,7 @@
 | dm-126 | Eyes of Mandos | — | 8 | ☑ |
 | dm-128 | Fate of the Ithil-stone | — | 12 | ☑ |
 | dm-129 | Fifteen Birds in Five Firtrees | — | 19 | ☑ |
-| dm-130 | Fireworks | — | 24 | ☑ |
+| dm-130 | Fireworks | — | 26 | ☑ |
 | dm-131 | First of the Order | — | 5 | ☑ |
 | dm-132 | Forewarned Is Forearmed | — | 18 | ☑ |
 | dm-133 | Free to Choose | — | 8 | ☑ |
@@ -516,6 +520,7 @@
 | le-82 | Lawless Men | — | 6 | ☑ |
 | le-83 | Lesser Spiders | — | 9 | ☑ |
 | le-84 | Marsh-drake | — | 8 | ☑ |
+| le-85 | Orc-raiders | — | 5 | ☑ |
 | le-86 | Orc-warband | — | 3 | ☑ |
 | le-87 | Orc-watch | — | 10 | ☑ |
 | le-88 | Pirates | — | 7 | ☑ |
@@ -547,8 +552,8 @@
 | le-115 | Incite Defenders | — | 12 | ☑ |
 | le-116 | Incite Denizens | — | 10 | ☑ |
 | le-117 | Long Winter | — | 9 | ☑ |
-| le-118 | Lost in Border-lands | — | 7 | ☑ |
-| le-120 | Lost in Shadow-lands | — | 7 | ☑ |
+| le-118 | Lost in Border-lands | — | 8 | ☑ |
+| le-120 | Lost in Shadow-lands | — | 8 | ☑ |
 | le-122 | Lure of Expedience | — | 13 | ☑ |
 | le-123 | Lure of Nature | — | 13 | ☑ |
 | le-125 | Minions Stir | — | 4 | ☑ |
@@ -920,6 +925,7 @@
 | td-143 | Not at Home | — | 12 | ☑ |
 | td-144 | Pledge of Conduct | — | 10 | ☑ |
 | td-146 | Returned Exiles | — | 12 | ☑ |
+| td-147 | Rhûn | — | 8 | ☑ |
 | td-148 | Riddling Talk | — | 18 | ☑ |
 | td-149 | Sated Beast | — | 15 | ☑ |
 | td-150 | Scabbard of Chalcedony | — | 7 | ☑ |
@@ -927,6 +933,7 @@
 | td-152 | Skin-changer | — | 10 | ☑ |
 | td-153 | Staff Asunder | — | 4 | ☑ |
 | td-154 | Star of High Hope | — | 3 | ☑ |
+| td-156 | The Riddle Game | — | 14 | ☑ |
 | td-157 | Three Golden Hairs | — | 11 | ☑ |
 | td-158 | Thrór’s Map | — | 6 | ☑ |
 | td-159 | Trickery | — | 6 | ☑ |
@@ -963,7 +970,7 @@
 | tw-5 | Ambusher | — | 3 | ☑ |
 | tw-6 | Arouse Denizens | — | 11 | ☑ |
 | tw-7 | Arouse Minions | — | 11 | ☑ |
-| tw-008 | — | — | 16 | ☑ |
+| tw-008 | — | — | 17 | ☑ |
 | tw-9 | Awaken Denizens | — | 5 | ☑ |
 | tw-10 | Awaken Minions | — | 6 | ☑ |
 | tw-011 | — | — | 14 | ☑ |
@@ -973,7 +980,7 @@
 | tw-015 | Barrow-wight | — | 6 | ☑ |
 | tw-016 | “Bert” (Bûrat) | — | 8 | ☑ |
 | tw-17 | Brigands | — | 11 | ☑ |
-| tw-18 | Call of Home | — | 9 | ☑ |
+| tw-18 | Call of Home | — | 10 | ☑ |
 | tw-19 | Call of the Sea | — | 6 | ☑ |
 | tw-020 | Cave-drake | — | 4 | ☑ |
 | tw-021 | — | — | 20 | ☑ |
@@ -1005,10 +1012,10 @@
 | tw-48 | Leucaruth | — | 6 | ☑ |
 | tw-49 | Long Winter | — | 8 | ☑ |
 | tw-050 | — | — | 7 | ☑ |
-| tw-051 | — | — | 7 | ☑ |
+| tw-051 | — | — | 8 | ☑ |
 | tw-052 | — | — | 5 | ☑ |
 | tw-053 | — | — | 7 | ☑ |
-| tw-054 | — | — | 7 | ☑ |
+| tw-054 | — | — | 8 | ☑ |
 | tw-055 | — | — | 6 | ☑ |
 | tw-56 | Lure of Creation | — | 7 | ☑ |
 | tw-57 | Lure of Expedience | — | 14 | ☑ |
@@ -1222,7 +1229,7 @@
 | tw-266 | Lesser Ring | — | 4 | ☑ |
 | tw-267-lordly-presence | Lordly Presence | — | 6 | ☑ |
 | tw-268 | Lossoth | — | 2 | ☑ |
-| tw-269 | Lucky Search | — | 18 | ☑ |
+| tw-269 | Lucky Search | — | 20 | ☑ |
 | tw-270 | Lucky Strike | — | 9 | ☑ |
 | tw-271 | Magic Ring of Courage | — | 8 | ☑ |
 | tw-272 | Magic Ring of Lore | — | 14 | ☑ |
@@ -1249,7 +1256,7 @@
 | tw-294 | Old Road | — | 5 | ☑ |
 | tw-295 | Orcrist | — | 5 | ☑ |
 | tw-296 | Palantír of Amon Sûl | — | 17 | ☑ |
-| tw-297 | Palantír of Annúminas | — | 7 | ☑ |
+| tw-297 | Palantír of Annúminas | — | 8 | ☑ |
 | tw-298 | Palantír of Elostirion | — | 12 | ☑ |
 | tw-299 | Palantír of Minas Tirith | — | 12 | ☑ |
 | tw-300 | Palantír of Orthanc | — | 10 | ☑ |
@@ -1278,7 +1285,7 @@
 | tw-324 | Secret Entrance | — | 8 | ☑ |
 | tw-325 | Secret Passage | — | 6 | ☑ |
 | tw-326 | Shadowfax | — | 9 | ☑ |
-| tw-327 | Shield of Iron-bound Ash | — | 7 | ☑ |
+| tw-327 | Shield of Iron-bound Ash | — | 8 | ☑ |
 | tw-328 | Skinbark | — | 5 | ☑ |
 | tw-329 | Southrons | — | 6 | ☑ |
 | tw-330 | Star-glass | — | 15 | ☑ |
@@ -1299,7 +1306,7 @@
 | tw-345 | The Mithril-coat | — | 5 | ☑ |
 | tw-346 | The Old Thrush | — | 8 | ☑ |
 | tw-347 | The One Ring | — | 15 | ☑ |
-| tw-348 | The White Tree | — | 15 | ☑ |
+| tw-348 | The White Tree | — | 16 | ☑ |
 | tw-349 | Thorough Search | — | 16 | ☑ |
 | tw-350 | Tom Bombadil | — | 9 | ☑ |
 | tw-351 | Torque of Hues | — | 10 | ☑ |
@@ -1392,7 +1399,7 @@
 | tw-438 | Woodmen-town | — | 2 | ☑ |
 | tw-439 | Wose Passage-hold | — | 3 | ☑ |
 | tw-492 | Fury of the Iron Crown | — | 10 | ☑ |
-| tw-493 | Neeker-breekers | — | 17 | ☑ |
+| tw-493 | Neeker-breekers | — | 18 | ☑ |
 | tw-494 | Black Arrow | — | 9 | ☑ |
 | tw-495 | Fatty Bolger | — | 9 | ☑ |
 | tw-496 | The Iron Crown | — | 9 | ☑ |
@@ -1470,9 +1477,10 @@
 | wh-82 | Thrall of the Voice | — | 17 | ☑ |
 | wh-83 | War-forges | — | 21 | ☑ |
 | wh-84 | Wizard’s Myrmidon | — | 9 | ☑ |
-| wh-85 | Wizard’s Trove | — | 12 | ☑ |
+| wh-85 | Wizard’s Trove | — | 13 | ☑ |
 | wh-86 | Greater Half-orcs | — | 11 | ☑ |
 | wh-87 | Half-orcs | — | 10 | ☑ |
+| wh-88 | Keys of Orthanc | — | 10 | ☑ |
 | wh-89 | Keys to the White Towers | — | 10 | ☑ |
 | wh-90 | Bow of Alatar | — | 13 | ☑ |
 | wh-91 | The Great Hunt | — | 16 | ☑ |

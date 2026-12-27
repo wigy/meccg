@@ -1,5 +1,49 @@
 # Changelog
 
+## 0.298.0 — 2026-12-27
+
+The Riddle Game Begins, Permanents Untap Early
+
+### Game Engine
+
+- The Riddle Game (td-156): new `riddle-game` effect and pending resolution for a site-phase opposed riddling contest between one character of each player at a shared site
+- Ride Against the Enemy (as-36): new `reveal-character-attack` effect that reveals a character from hand and makes it attack a company moving through a Wilderness
+- Sack Over the Head (as-99): company-vs-company capture hosts via the new `cvcc-capture-off-to-side` effect
+- Troth-ring (as-135): bearer item body-check modifiers now apply to non-combat character body checks too
+- Keys of Orthanc (wh-88), Tribal Banner (dm-93) and Rhûn (td-147) implemented on existing DSL support
+- Resource permanent-events (e.g. The White Tree, Fireworks) may be played during the untap phase (CoE 2.1.1)
+- Saruman's Palantír and the Palantír of Annúminas may be used in any phase
+- Hazard short-events are offered as chain responses during movement/hazard
+- Stat maximums cap bonuses but never lower a stat that is already above the maximum
+- Trophy prowess bonuses apply when facing creature strikes
+- Attack-defeated permanents are discarded when any sub-attack of a multi-attack is defeated
+- Race-gated attack modifiers apply to every race of a multi-race creature
+- A drafted Wizard's Trove in play can transfer storage to a Wizardhaven
+- Lucky Search is disallowed during combat (CoE 3.1.1); Little Snuffler's scout denial is enforced on combat-window resource short-events
+- Neeker-breekers can no longer be played against an all-avatar company
+- Lost in Border-/Shadow-lands and Wraith-lord are no longer playable on stationary companies
+
+### Card Certification
+
+- Certified as-36 Ride Against the Enemy, as-99 Sack Over the Head, as-135 Troth-ring, dm-93 Tribal Banner, le-85 Orc-raiders, td-147 Rhûn, td-156 The Riddle Game and wh-88 Keys of Orthanc
+
+### Browser UI
+
+- Dark Quarrels offers its cancel-attack option alongside halve-strikes when clicked in hand
+
+### AI
+
+- AI no longer plays attack-then-bearer events when it has no untapped character
+- Modular AI prices the CoE 3.47 general-influence overflow
+
+### Tests
+
+- Little Snuffler's combat-window scout denial is probed with Thorough Search instead of Lucky Search
+
+### Infrastructure
+
+- Refresh README project status (1536 of 1683 cards certified)
+
 ## 0.297.0 — 2026-12-25
 
 Wraith-lord Rises, Forgotten Scrolls Unearthed
