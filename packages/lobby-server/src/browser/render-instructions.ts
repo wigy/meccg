@@ -310,6 +310,9 @@ const NO_PASS_CHOICES: readonly ChoiceEntry[] = [
   // through the (possibly redacted) view of the opponent's piles.
   oneButtonPer(['choose-hunt-target'], 'hunt-target-choice-btn',
     action => `Name ${definitionName(action.definitionId as string)}`),
+  // The Riddle Game (td-156): the opponent picks his riddler.
+  oneButtonPer(['riddle-game-choose'], 'riddle-game-choice-btn',
+    action => `Riddle with ${instanceName(action.characterInstanceId)}`),
   {
     // Riddling Talk (td-148): name any hazard card, blind (one action per
     // distinct name — hundreds), so a datalist-backed text input replaces
@@ -775,7 +778,7 @@ function renderRiddlingGuessPicker(
   const input = document.createElement('input');
   input.className = 'riddling-guess-input';
   input.setAttribute('list', listId);
-  input.placeholder = 'Name a hazard card…';
+  input.placeholder = 'Name a card…';
 
   const submit = (): void => {
     const match = byName.get(input.value.trim().toLowerCase());

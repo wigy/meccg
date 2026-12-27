@@ -49,6 +49,7 @@ export function passButtonLabel(passAction: GameAction, view: PlayerView): strin
   if (passAction.type === 'stay-her-appetite-roll') return 'Roll';
   if (passAction.type === 'burglary-attempt') return 'Roll';
   if (passAction.type === 'riddling-attempt') return 'Roll';
+  if (passAction.type === 'riddle-game-roll') return 'Roll';
   if (passAction.type === 'opposed-roll') return 'Roll';
   if (passAction.type === 'pass-chain-priority') return 'Pass Priority';
 

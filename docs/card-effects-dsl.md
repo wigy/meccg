@@ -5660,6 +5660,49 @@ attack (`resolveCancelAttackEntry`) and decreases `hazardLimitAtReveal` by
 leaves the attack in effect. Either way the guess resolution dequeues and
 the chain entry resolves.
 
+### 9d2. `riddle-game`
+
+A site-phase resource short event that pits one character of each player
+against each other in an opposed riddling contest; the winner strips named
+cards from the loser's hand.
+
+```json
+{ "type": "riddle-game", "sageBonus": 2, "hobbitBonus": 1, "namedCards": 2 }
+```
+
+Used by The Riddle Game (td-156): "Playable during site phase on a character
+at the same site as one of opponent's companies. Tap the character. Opponent
+chooses a character from his company to play the riddle game. Each player
+makes a riddling roll modified by +2 if his character is a sage and by +1 if
+a Hobbit (re-roll ties). The player with the highest result wins. He then
+names two cards and the other player reveals his hand. If any of the named
+cards are revealed, they are immediately discarded."
+
+**Offering** (`riddleGamePlayActions`, `legal-actions/organization.ts`, via
+`shortEventSiteAndAgentGate`): site phase only; one `play-short-event`
+(`targetCharacterId`) per untapped character of the player whose company's
+site shares its *name* with the site of an opponent company holding a
+character. **Play** (`reducer-events.ts`): taps the character (cost) and puts
+the card on the chain. **Resolution** (`chain-reducer.ts`): the spent card is
+discarded and a `riddle-game` pending resolution is enqueued for the opponent
+(none if he has no character left at that site). Its stages
+(`riddleGameActions` / `applyRiddleGameResolution`):
+
+- `choose` — the opponent picks one of his characters at the site
+  (`riddle-game-choose`);
+- `roll` — the card player rolls, then the opponent (`riddle-game-roll`):
+  2d6 + `sageBonus` if *that* riddler is a sage + `hobbitBonus` if a Hobbit
+  (own character only, not the company) + one-shot `riddling` check-modifier
+  constraints on him (Wit td-168, consumed) + ongoing `riddling`
+  `check-modifier` effects of cards he bears (Foolish Words td-25). Equal
+  totals re-roll. While a roll is due, `pending.riddlingAttemptTargetsMe` is
+  true for that riddler, so Wit is playable on him by either player;
+- `name` — the winner names `namedCards` distinct card names one at a time
+  (reusing the `riddling-guess` action; candidates are every non-site,
+  non-region card name in the pool). Then the loser's hand is revealed
+  (`revealInstances`) and every card in it bearing a named name is
+  discarded.
+
 ### 9e. `burglary-attempt`
 
 A site-phase alternative to facing a site's automatic-attacks.

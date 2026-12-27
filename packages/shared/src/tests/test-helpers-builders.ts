@@ -4293,3 +4293,89 @@ export function withDiscardedCard(
   const players = playerIdx === 0 ? [updated, state.players[1]] : [state.players[0], updated];
   return { state: { ...state, players: players as unknown as typeof state.players }, instanceId };
 }
+
+// ── The Riddle Game (td-156) ──────────────────────────────────────────────
+
+/** The Riddle Game (td-156) card definition id. */
+const RIDDLE_GAME_ID = 'td-156' as CardDefinitionId;
+
+/**
+ * Site-phase state for The Riddle Game (td-156) tests: player 1 (active,
+ * play-resources step) has one company at `p1Site` (default Lórien); player
+ * 2 has a company at `p2Site` (default Lórien) and optionally a second one
+ * at `p2OtherSite`. Pass `phase` to build a non-site-phase state instead.
+ */
+export function buildRiddleGameState(opts: {
+  p1Chars: CardDefinitionId[];
+  p2Chars: CardDefinitionId[];
+  p1Site?: CardDefinitionId;
+  p2Site?: CardDefinitionId;
+  p2OtherSite?: { site: CardDefinitionId; chars: CardDefinitionId[] };
+  p1Hand?: CardDefinitionId[];
+  p2Hand?: CardDefinitionId[];
+  phase?: Phase;
+}): GameState {
+  const p2Companies = [{ site: opts.p2Site ?? LORIEN, characters: opts.p2Chars }];
+  if (opts.p2OtherSite) p2Companies.push({ site: opts.p2OtherSite.site, characters: opts.p2OtherSite.chars });
+  const phase = opts.phase ?? Phase.Site;
+  const state = buildTestState({
+    activePlayer: PLAYER_1,
+    phase,
+    players: [
+      { id: PLAYER_1, companies: [{ site: opts.p1Site ?? LORIEN, characters: opts.p1Chars }], hand: opts.p1Hand ?? [RIDDLE_GAME_ID], siteDeck: [MINAS_TIRITH], playDeck: makePlayDeck() },
+      { id: PLAYER_2, companies: p2Companies, hand: opts.p2Hand ?? [], siteDeck: [MINAS_TIRITH], playDeck: makePlayDeck() },
+    ],
+  });
+  return phase === Phase.Site ? { ...state, phaseState: makeSitePhase({ activeCompanyIndex: 0 }) } : state;
+}
+
+/** The viable actions of `type` for `player`, unwrapped. */
+export function viableActionsOfType(state: GameState, player: PlayerId, type: string): GameAction[] {
+  return viableActions(state, player, type).map(ea => ea.action);
+}
+
+/** Player 1's viable `play-short-event` actions for The Riddle Game in hand. */
+export function riddleGamePlays(state: GameState): GameAction[] {
+  const card = findHandCardId(state, RESOURCE_PLAYER, RIDDLE_GAME_ID);
+  return viableActionsOfType(state, PLAYER_1, 'play-short-event')
+    .filter(a => (a as { cardInstanceId: CardInstanceId }).cardInstanceId === card);
+}
+
+/** Play The Riddle Game from player 1's hand on `riddlerId` and let the chain resolve. */
+export function playRiddleGame(state: GameState, riddlerId: CardInstanceId): GameState {
+  const card = findHandCardId(state, RESOURCE_PLAYER, RIDDLE_GAME_ID);
+  return resolveChain(dispatch(state, { type: 'play-short-event', player: PLAYER_1, cardInstanceId: card, targetCharacterId: riddlerId }));
+}
+
+/** The queued `riddle-game` resolution's kind plus its current actor, if any. */
+export function riddleGamePending(state: GameState) {
+  const r = state.pendingResolutions.find(p => p.kind.type === 'riddle-game');
+  return r && r.kind.type === 'riddle-game' ? { ...r.kind, actor: r.actor } : undefined;
+}
+
+/** Make the current riddle-game roll for `player` with a forced 2d6 total. */
+export function riddleGameRoll(state: GameState, player: PlayerId, total: number): GameState {
+  const [action] = viableActionsOfType(state, player, 'riddle-game-roll');
+  expect(action).toBeDefined();
+  const result = reduce({ ...state, cheatRollTotal: total }, action);
+  expect(result.error).toBeUndefined();
+  return result.state;
+}
+
+/** Name `cardName` (a `riddling-guess` action) for `player`. */
+export function riddleGameName(state: GameState, player: PlayerId, cardName: string): GameState {
+  const action = viableActionsOfType(state, player, 'riddling-guess')
+    .find(a => (a as { guessedCardName: string }).guessedCardName === cardName);
+  expect(action).toBeDefined();
+  return dispatch(state, action!);
+}
+
+/**
+ * Play The Riddle Game on player 1's first character; player 2 picks his
+ * first offered riddler. Returns the state awaiting player 1's roll.
+ */
+export function startRiddleGameToRolls(state: GameState): GameState {
+  const afterPlay = playRiddleGame(state, charIdAt(state, RESOURCE_PLAYER));
+  const [choose] = viableActionsOfType(afterPlay, PLAYER_2, 'riddle-game-choose');
+  return dispatch(afterPlay, choose);
+}

@@ -40,7 +40,7 @@ import { Phase } from '../types/state-phases.js';
 import { resolveInstanceId, ownerOf } from '../types/state.js';
 import { resolveDef, getEffectiveSkills, collectCharacterEffects, resolveCheckModifier } from './effects/index.js';
 import { hasPlayFlag } from '../effects/index.js';
-import { removeCharacterFromPlay, discardEventCard, makeCombatState, retargetMergedCompanyConstraints, activePlayerState, characterHasCannotUntapConstraint, markPrisonersRescued, cardName, clearPlannedMovement, companyById, deckSearchCancellerFor, classifyCorruptionOutcome, cleanupEmptyCompanies, clonePlayers, defById, discardOrRecyclePlayedEvent, findById, findCharacterCompany, findEventMaintenanceEffect, gateDeckSearchFetch, getCardEffects, getOnEventEffects, matchesDefinition, nextCompanyId, regionAdjacentSwapEligibleSites, removeById, removePrisonerFromHost, rollDiceForPlayer, siteNeverUntapsForOwner, sweepDepartureEvents, toCardInstance, tapCompanyCardsOnItemPlay, updateCharacter, updatePlayer, wrongActionType, findCardEffect, characterHasRequiredRace, setSiteStatusEverywhere } from './reducer-utils.js';
+import { removeCharacterFromPlay, companySiteName, playerById, discardEventCard, makeCombatState, retargetMergedCompanyConstraints, activePlayerState, characterHasCannotUntapConstraint, markPrisonersRescued, cardName, clearPlannedMovement, companyById, deckSearchCancellerFor, classifyCorruptionOutcome, cleanupEmptyCompanies, clonePlayers, defById, discardOrRecyclePlayedEvent, findById, findCharacterCompany, findEventMaintenanceEffect, gateDeckSearchFetch, getCardEffects, getOnEventEffects, matchesDefinition, nextCompanyId, regionAdjacentSwapEligibleSites, removeById, removePrisonerFromHost, rollDiceForPlayer, siteNeverUntapsForOwner, sweepDepartureEvents, toCardInstance, tapCompanyCardsOnItemPlay, updateCharacter, updatePlayer, wrongActionType, findCardEffect, characterHasRequiredRace, setSiteStatusEverywhere } from './reducer-utils.js';
 import { applyCost } from './cost-evaluator.js';
 import { findCapturingPressGang, capturePressGang } from './press-gang.js';
 import { influenceOverflowAmount, influenceOverflowStep } from './influence-overflow.js';
@@ -64,7 +64,7 @@ import { autoResolve, initiateChain, discardNamedCardsInPlay } from './chain-red
 import { recomputeDerived } from './recompute-derived.js';
 import { releaseFollowersSeparatedByCompanySplit } from './follower-dispersal.js';
 import { availableDI } from './legal-actions/organization.js';
-import { REVEAL_CHOOSE_ACTION_TYPES, attemptBonus, diceCheckModifierTotal, corruptionCheckModifierScope, eligibleRingCategories, goldRingTestSiteModifier, opposedRollStat, eligibleCompanyDiscardItems, itemOrWoundChoiceActions, discardCompanyCharacterCandidates, tapOneCharacterCandidates } from './legal-actions/pending.js';
+import { REVEAL_CHOOSE_ACTION_TYPES, attemptBonus, riddleGameRollBonus, riddleGameNameCandidates, diceCheckModifierTotal, corruptionCheckModifierScope, eligibleRingCategories, goldRingTestSiteModifier, opposedRollStat, eligibleCompanyDiscardItems, itemOrWoundChoiceActions, discardCompanyCharacterCandidates, tapOneCharacterCandidates } from './legal-actions/pending.js';
 import type { RingTestTableEffect, RingTestSearchEffect, TriggeredAction } from '../types/effects.js';
 import { applyMove, type MoveContext } from './reducer-move.js';
 import { autoStoreCharacterCards } from './auto-store.js';
@@ -2157,6 +2157,123 @@ export function applyRiddlingGuessResolution(
   }
 
   return resolveChainEntryAndContinue(next, e => e.card?.instanceId === top.source, []);
+}
+
+/**
+ * Replace the riddle game's resolution in place (same id and queue slot)
+ * with its next stage `kind`, handed to `actor`.
+ */
+function advanceRiddleGame(
+  state: GameState,
+  top: PendingResolution,
+  kind: Extract<PendingResolution['kind'], { type: 'riddle-game' }>,
+  actor: PlayerId,
+): GameState {
+  return {
+    ...state,
+    pendingResolutions: state.pendingResolutions.map(r => (r.id === top.id ? { ...r, kind, actor } : r)),
+  };
+}
+
+/**
+ * Resolve one step of a queued `riddle-game` resolution (The Riddle Game,
+ * td-156):
+ *  - `choose` (`riddle-game-choose`): the opponent's chosen riddler is
+ *    recorded and the challenger is asked to roll;
+ *  - `roll` (`riddle-game-roll`): the current riddler rolls 2d6 + his
+ *    {@link riddleGameRollBonus} (consuming his one-shot `riddling`
+ *    check-modifiers). After the challenger's roll the defender rolls; equal
+ *    totals re-roll ("re-roll ties"), otherwise the higher total wins and
+ *    the winner moves on to naming;
+ *  - `name` (`riddling-guess`): the winner names cards one at a time; once
+ *    `namedCards` distinct names are in, the loser's hand is revealed and
+ *    every card in it bearing a named name is discarded.
+ * A reactive `play-short-event` during a roll (Wit td-168) returns null so
+ * the phase reducer plays it; the roll stays queued.
+ */
+export function applyRiddleGameResolution(
+  state: GameState,
+  action: GameAction,
+  top: PendingResolution,
+): ReducerResult | null {
+  const kind = top.kind;
+  if (kind.type !== 'riddle-game') return null;
+  if (action.type === 'play-short-event' && kind.stage === 'roll') return null;
+  if (action.player !== top.actor) return { state, error: 'Wrong player for pending riddle-game' };
+  const finish = (s: GameState, effects: readonly GameEffect[]): ReducerResult =>
+    resolveChainEntryAndContinue(dequeueResolution(s, top.id), e => e.card?.instanceId === top.source, effects);
+  const opponentOf = (pid: PlayerId): PlayerId => state.players.find(p => p.id !== pid)!.id;
+
+  if (kind.stage === 'choose') {
+    if (action.type !== 'riddle-game-choose') return { state, error: `Pending riddle-game (choose) requires 'riddle-game-choose', got '${action.type}'` };
+    const chooser = playerById(state, action.player)!;
+    const company = findCharacterCompany(chooser.companies, action.characterInstanceId);
+    if (!company || companySiteName(state, company) !== kind.siteName) {
+      return { state, error: 'Riddle game: the chosen character is not at the riddle site' };
+    }
+    logDetail(`Riddle game: ${action.player as string} chooses ${cardName(state, chooser.characters[action.characterInstanceId].definitionId)} to play`);
+    return { state: advanceRiddleGame(state, top, { ...kind, stage: 'roll', defenderCharacterId: action.characterInstanceId }, kind.challengerPlayerId) };
+  }
+
+  if (kind.stage === 'roll') {
+    if (action.type !== 'riddle-game-roll') return { state, error: `Pending riddle-game (roll) requires 'riddle-game-roll', got '${action.type}'` };
+    const challengerRolling = kind.challengerTotal === undefined;
+    const rollerId = challengerRolling ? kind.challengerCharacterId : kind.defenderCharacterId!;
+    const info = riddleGameRollBonus(state, rollerId, kind);
+    if (!info) {
+      logDetail('Riddle game: a riddler is no longer in play — the game ends without effect');
+      return finish(state, []);
+    }
+    const actorIndex = getPlayerIndex(state, action.player);
+    const { roll, rollEffect, state: rolled } = rollDiceForPlayer(state, actorIndex, `Riddle game: ${info.name}`);
+    const total = roll.die1 + roll.die2 + info.bonus;
+    logDetail(`Riddle game: ${info.name} rolls ${roll.die1}+${roll.die2} ${formatSignedNumber(info.bonus)} (${info.breakdown}) = ${total}`);
+    const afterRoll = consumeOneShotCheckModifiers(rolled, info.checkModifiers);
+    if (challengerRolling) {
+      return {
+        state: advanceRiddleGame(afterRoll, top, { ...kind, challengerTotal: total }, opponentOf(kind.challengerPlayerId)),
+        effects: [rollEffect],
+      };
+    }
+    const challengerTotal = kind.challengerTotal;
+    if (total === challengerTotal) {
+      logDetail(`Riddle game: tie at ${total} — both players re-roll`);
+      const { challengerTotal: _dropped, ...rest } = kind;
+      return { state: advanceRiddleGame(afterRoll, top, { ...rest }, kind.challengerPlayerId), effects: [rollEffect] };
+    }
+    const winner = challengerTotal > total ? kind.challengerPlayerId : opponentOf(kind.challengerPlayerId);
+    logDetail(`Riddle game: challenger ${challengerTotal} vs defender ${total} — ${winner as string} wins and names ${kind.namedCards} card(s)`);
+    return {
+      state: advanceRiddleGame(afterRoll, top, { ...kind, stage: 'name', winnerPlayerId: winner, namedCardNames: [] }, winner),
+      effects: [rollEffect],
+    };
+  }
+
+  // stage 'name'
+  if (action.type !== 'riddling-guess') return { state, error: `Pending riddle-game (name) requires 'riddling-guess', got '${action.type}'` };
+  const named = kind.namedCardNames ?? [];
+  if (!riddleGameNameCandidates(state, named).includes(action.guessedCardName)) {
+    return { state, error: `Riddle game: "${action.guessedCardName}" cannot be named` };
+  }
+  const names = [...named, action.guessedCardName];
+  logDetail(`Riddle game: ${action.player as string} names "${action.guessedCardName}" (${names.length}/${kind.namedCards})`);
+  if (names.length < kind.namedCards) {
+    return { state: advanceRiddleGame(state, top, { ...kind, namedCardNames: names }, top.actor) };
+  }
+  const loserIndex = getPlayerIndex(state, opponentOf(action.player));
+  const loser = state.players[loserIndex];
+  let next = revealInstances(state, loser.hand.map(c => toCardInstance(c)));
+  const discarded = loser.hand.filter(c => names.includes(defById(state, c.definitionId)?.name ?? ''));
+  logDetail(`Riddle game: ${loser.id as string} reveals ${loser.hand.length} card(s); discarding ${discarded.length} named card(s)`);
+  if (discarded.length > 0) {
+    const ids = new Set(discarded.map(c => c.instanceId));
+    next = updatePlayer(next, loserIndex, p => ({
+      ...p,
+      hand: p.hand.filter(c => !ids.has(c.instanceId)),
+      discardPile: [...p.discardPile, ...discarded],
+    }));
+  }
+  return finish(next, []);
 }
 
 /**

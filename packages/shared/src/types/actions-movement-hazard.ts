@@ -1124,8 +1124,42 @@ export interface RiddlingAttemptRollAction {
 }
 
 /**
+ * Choose the character who plays the riddle game (td-156 The Riddle Game):
+ * the opponent of the card's player picks one of his characters at the
+ * shared site.
+ */
+export interface RiddleGameChooseAction {
+  /** Action discriminant. */
+  readonly type: 'riddle-game-choose';
+  /** The opponent of the card's player (who chooses). */
+  readonly player: PlayerId;
+  /** The chosen riddling character. */
+  readonly characterInstanceId: CardInstanceId;
+  /** Human-readable label. */
+  readonly explanation: string;
+}
+
+/**
+ * Make one riddling roll of the riddle game (td-156 The Riddle Game). Each
+ * player rolls for his own character; the higher total wins (ties re-roll).
+ */
+export interface RiddleGameRollAction {
+  /** Action discriminant. */
+  readonly type: 'riddle-game-roll';
+  /** The player making this roll. */
+  readonly player: PlayerId;
+  /** The riddling character. */
+  readonly characterInstanceId: CardInstanceId;
+  /** Total modifier added to the 2d6 roll (sage/Hobbit + check-modifiers). */
+  readonly bonus: number;
+  /** Human-readable breakdown of the roll. */
+  readonly explanation: string;
+}
+
+/**
  * Name a card for a riddling guess (td-148 Riddling Talk), following a
- * successful riddling roll. The opponent's hand is then revealed; if a card
+ * successful riddling roll — also the naming step of the riddle game
+ * (td-156 The Riddle Game), whose winner names cards one at a time. The opponent's hand is then revealed; if a card
  * with the named definition name is found there, the attack is cancelled
  * and the hazard limit is decreased.
  */
