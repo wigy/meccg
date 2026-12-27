@@ -411,6 +411,52 @@ describe('tw-348 The White Tree', () => {
     expect(action.targetSiteDefinitionId).toBe(MINAS_TIRITH);
   });
 
+  test('playable during the untap phase (rule 2.1.1)', () => {
+    // Regression for the lvnsage bug report (game my3pnord-6i2age, seq 726):
+    // Bilbo (a sage) bore a Sapling of the White Tree at Minas Tirith during
+    // his player's untap phase, yet The White Tree in hand was marked "Cards
+    // cannot be played during the untap phase". Rule 2.1.1 lets the resource
+    // player play resource permanent-events during any phase of their turn.
+    let state: GameState = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.Untap,
+      players: [
+        {
+          id: PLAYER_1,
+          companies: [{ site: MINAS_TIRITH, characters: [ELROND] }],
+          hand: [THE_WHITE_TREE],
+          siteDeck: [MORIA],
+        },
+        {
+          id: PLAYER_2,
+          companies: [{ site: LORIEN, characters: [LEGOLAS] }],
+          hand: [],
+          siteDeck: [RIVENDELL],
+        },
+      ],
+    });
+    state = attachItemToChar(state, RESOURCE_PLAYER, ELROND, SAPLING_OF_THE_WHITE_TREE);
+    const elrondId = findCharInstanceId(state, RESOURCE_PLAYER, ELROND);
+    const saplingId = state.players[0].characters[elrondId].items[0].instanceId;
+    const whiteTreeId = handCardId(state, RESOURCE_PLAYER);
+
+    const playActions = computeLegalActions(state, PLAYER_1)
+      .filter(a => a.viable && a.action.type === 'play-permanent-event');
+    expect(playActions).toHaveLength(1);
+    const action = playActions[0].action as PlayPermanentEventAction;
+    expect(action.cardInstanceId).toBe(whiteTreeId);
+    expect(action.discardCardInstanceId).toBe(saplingId);
+    expect(action.targetSiteDefinitionId).toBe(MINAS_TIRITH);
+
+    state = playPermanentEventAndResolve(state, PLAYER_1, whiteTreeId, undefined, {
+      targetSiteDefinitionId: MINAS_TIRITH,
+      discardCardInstanceId: saplingId,
+    });
+    expect(state.phaseState.phase).toBe(Phase.Untap);
+    expect(state.players[0].cardsInPlay.some(c => c.definitionId === THE_WHITE_TREE)).toBe(true);
+    expect(state.players[0].discardPile.some(c => c.instanceId === saplingId)).toBe(true);
+  });
+
   test('binds the haven override to the targeted site, not the active company\'s site', () => {
     // Regression for the KakitaBen bug report (game mtytzhi5-cbtkfq, seq 1012):
     // the site-phase-active company (company index 0) was at a different

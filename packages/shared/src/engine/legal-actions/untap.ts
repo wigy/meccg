@@ -15,7 +15,9 @@
  * (A Chance Meeting tw-188, We Have Come to Kill le-252) is an exception —
  * see {@link recruitViaEventActions}. Sudden Call (le-235) is another: its
  * resource-side play is offered here per CoE rule 2.1.1 — see
- * {@link resourceCallCouncilActions}.
+ * {@link resourceCallCouncilActions}. Resource permanent-events (e.g. The
+ * White Tree tw-348) are offered too, per the same rule 2.1.1 — see
+ * {@link playPermanentEventActions}.
  */
 
 import type { GameState, PlayerId, EvaluatedAction, UntapPhaseState, PlayerState, CardDefinition, CardInstanceId } from '../../index.js';
@@ -29,6 +31,7 @@ import { isResourceEventCard } from '../../types/cards.js';
 import { canCallEndgameNow } from '../../state-utils.js';
 import { grantedActionActivations } from './organization.js';
 import { recruitViaEventActions } from './recruit-via-event.js';
+import { playPermanentEventActions } from './organization-events.js';
 import { viableAction, passAction } from './evaluated.js';
 
 /** Maximum hazard cards that can be fetched to discard per untap. */
@@ -151,6 +154,20 @@ export function untapActions(state: GameState, playerId: PlayerId): EvaluatedAct
   for (const ea of callCouncilEvaluated) {
     const a = ea.action as { cardInstanceId?: CardInstanceId };
     if (a.cardInstanceId) handledInstances.add(a.cardInstanceId as string);
+  }
+
+  // Rule 2.1.1: resource permanent-events may likewise be played during any
+  // phase of the resource player's turn — e.g. The White Tree (tw-348) by a
+  // sage bearing Sapling of the White Tree at Minas Tirith. The shared
+  // emitter applies each card's own timing gates (Stage cards, play-windows,
+  // phase play-conditions), exactly as for the M/H, site and end-of-turn
+  // phases.
+  for (const ea of playPermanentEventActions(state, playerId)) {
+    const a = ea.action as { cardInstanceId?: CardInstanceId };
+    const id = a.cardInstanceId as string | undefined;
+    if (id && recruitViaEventInstances.has(id)) continue;
+    actions.push(ea);
+    if (id) handledInstances.add(id);
   }
 
   for (const handCard of player.hand) {
