@@ -59,7 +59,7 @@ import {
 } from './reducer-utils.js';
 import { normalAttackOverride } from './normal-attack-override.js';
 import { buildInPlayNames } from './recompute-derived.js';
-import { resolveAttackProwess, resolveAttackStrikes, resolveAttackBody } from './effects/resolver.js';
+import { resolveAttackProwess, resolveAttackStrikes, resolveAttackBody, creatureAttackRaces } from './effects/resolver.js';
 import { isDetainmentAttack } from './detainment.js';
 import { shuffle } from '../rng.js';
 import { logDetail } from './legal-actions/log.js';
@@ -153,7 +153,8 @@ export function buildHuntCombat(
   };
   const inPlayNames = buildInPlayNames(working);
   const creatureRace = cDef.race;
-  const attackBoostCtx = { companyId, creatureInstanceId: candidate.instanceId, suppressSpellSources: true };
+  const creatureRaces = creatureAttackRaces(creatureDef as { race?: import('../types/common.js').Race; additionalRaces?: readonly import('../types/common.js').Race[] });
+  const attackBoostCtx = { companyId, creatureInstanceId: candidate.instanceId, suppressSpellSources: true, ...(creatureRaces ? { creatureRaces } : {}) };
   const effectiveProwess = resolveAttackProwess(working, cDef.prowess, inPlayNames, creatureRace, false, undefined, attackBoostCtx);
   const effectiveStrikes = resolveAttackStrikes(working, cDef.strikes, inPlayNames, creatureRace, false, attackBoostCtx);
   const effectiveBody = resolveAttackBody(working, cDef.body, inPlayNames, creatureRace, attackBoostCtx);

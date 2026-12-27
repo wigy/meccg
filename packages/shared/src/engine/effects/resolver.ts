@@ -1121,6 +1121,43 @@ export interface CreatureAttackBoostContext {
    * constraints carrying `hazardCreaturesOnly` (Horses tw-260).
    */
   readonly hazardCreature?: boolean;
+  /**
+   * Every race the attacker counts as, for the few creatures that print more
+   * than one attack type (Goblin-faces wh-13 "Orcs. Men.", Beorning
+   * Skin-changers). Absent for the single-race majority. When present, an
+   * `all-attacks` modifier gated on any one of these races applies to the
+   * attack — Rank upon Rank (dm-80) "+1 prowess and +1 strikes to all
+   * non-agent Man attacks" reaches Goblin-faces even though its primary race
+   * is Orc. Build with {@link creatureAttackRaces}.
+   */
+  readonly creatureRaces?: readonly Race[];
+}
+
+/**
+ * Returns every race a hazard creature's attack counts as (primary race plus
+ * `additionalRaces`), or `undefined` for a single-race creature. Feed the
+ * result into {@link CreatureAttackBoostContext.creatureRaces}.
+ */
+export function creatureAttackRaces(
+  def: { readonly race?: Race; readonly additionalRaces?: readonly Race[] },
+): readonly Race[] | undefined {
+  if (def.race === undefined || !def.additionalRaces?.length) return undefined;
+  return [def.race, ...def.additionalRaces.filter(r => r !== def.race)];
+}
+
+/**
+ * Expands an attack resolver context into one variant per race the attacker
+ * counts as, each with `enemy.race` set to that race. A multi-race attack is
+ * an attack of every one of its races, so a condition gated on
+ * `enemy.race` matches when it matches ANY variant. Returns just the input
+ * context for single-race and raceless attacks.
+ */
+export function attackRaceVariants<C extends { readonly enemy?: { readonly race?: Race; readonly races?: readonly Race[] } }>(
+  context: C,
+): C[] {
+  const races = context.enemy?.races;
+  if (!context.enemy || !races || races.length <= 1) return [context];
+  return races.map(race => ({ ...context, enemy: { ...context.enemy, race } }));
 }
 
 /**
@@ -1165,7 +1202,8 @@ function collectCreatureAttackBoostEffects(
       : Array.isArray(constraint.kind.race)
         ? constraint.kind.race
         : [constraint.kind.race as Race];
-    if (boostedRaces && (creatureRace === undefined || !boostedRaces.includes(creatureRace))) continue;
+    const attackRaces = ctx.creatureRaces ?? (creatureRace !== undefined ? [creatureRace] : []);
+    if (boostedRaces && !attackRaces.some(r => boostedRaces.includes(r))) continue;
     const value = stat === 'prowess' ? constraint.kind.prowess : constraint.kind.strikes;
     if (value === 0) continue;
     const sourceDef = state.cardPool[constraint.sourceDefinitionId];
@@ -1585,6 +1623,7 @@ function buildAttackContext(
   isAutomaticAttack = false,
   attackKeying?: readonly RegionType[],
   companyFacedNames?: readonly string[],
+  creatureRaces?: readonly Race[],
 ): ResolverContext {
   const context: ResolverContext = {
     reason: 'combat',
@@ -1623,7 +1662,16 @@ function buildAttackContext(
     ? { ...withSite, attack: attackFlags }
     : withSite;
   if (creatureRace) {
-    return { ...withAttack, enemy: { race: creatureRace, name: '', prowess: 0, body: null } };
+    return {
+      ...withAttack,
+      enemy: {
+        race: creatureRace,
+        ...(creatureRaces && creatureRaces.length > 1 ? { races: creatureRaces } : {}),
+        name: '',
+        prowess: 0,
+        body: null,
+      },
+    };
   }
   return withAttack;
 }
@@ -1693,19 +1741,37 @@ function resolveAttackStat(
 ): number {
   const context = withDefendingCompanyFacts(
     state,
-    buildAttackContext(inPlayNames, creatureRace, creatureSelf?.companyFacedRaces, creatureSelf?.defenderAlignment, siteType, isAgentAttack, isAutomaticAttack, creatureSelf?.attackKeying, creatureSelf?.companyFacedNames),
+    buildAttackContext(inPlayNames, creatureRace, creatureSelf?.companyFacedRaces, creatureSelf?.defenderAlignment, siteType, isAgentAttack, isAutomaticAttack, creatureSelf?.attackKeying, creatureSelf?.companyFacedNames, attackBoostCtx?.creatureRaces),
     attackBoostCtx?.companyId,
     isAutomaticAttack,
   );
-  const globalEffects = collectGlobalEffects(state, 'all-attacks', context, attackBoostCtx?.companyId);
+  // A multi-race attack (Goblin-faces wh-13 "Orcs. Men.") is an attack of
+  // each of its races, so a modifier gated on any one of them applies — once.
+  const raceVariants = attackRaceVariants(context);
+  const collectAcrossRaces = (scope: string): CollectedEffect[] => {
+    if (raceVariants.length === 1) return collectGlobalEffects(state, scope, context, attackBoostCtx?.companyId);
+    const seen = new Set<string>();
+    const merged: CollectedEffect[] = [];
+    for (const variant of raceVariants) {
+      for (const collected of collectGlobalEffects(state, scope, variant, attackBoostCtx?.companyId)) {
+        const effects = getCardEffects(collected.sourceDef);
+        const key = `${collected.sourceInstance as string}::${effects.indexOf(collected.effect)}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        merged.push(collected);
+      }
+    }
+    return merged;
+  };
+  const globalEffects = collectAcrossRaces('all-attacks');
   if (isAutomaticAttack) {
-    globalEffects.push(...collectGlobalEffects(state, 'all-automatic-attacks', context, attackBoostCtx?.companyId));
+    globalEffects.push(...collectAcrossRaces('all-automatic-attacks'));
   }
   if (creatureSelf) {
     for (const effect of creatureSelf.effects) {
       if (effect.type !== 'stat-modifier') continue;
       if ('target' in effect && (effect as { target?: string }).target) continue;
-      if (effect.when && !matchesContext(effect.when, context)) {
+      if (effect.when && !raceVariants.some(v => matchesContext(effect.when!, v))) {
         continue;
       }
       globalEffects.push({ effect, sourceDef: {} as CardDefinition, sourceInstance: '' as CardInstanceId });
