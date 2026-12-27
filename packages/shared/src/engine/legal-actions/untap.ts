@@ -15,7 +15,12 @@
  * (A Chance Meeting tw-188, We Have Come to Kill le-252) is an exception —
  * see {@link recruitViaEventActions}. Sudden Call (le-235) is another: its
  * resource-side play is offered here per CoE rule 2.1.1 — see
- * {@link resourceCallCouncilActions}.
+ * {@link resourceCallCouncilActions}. Resource permanent-events whose own
+ * text declares no narrower timing (e.g. To Fealty Sworn ba-33 on a Hobbit in
+ * the same company as Return of the King, Fireworks dm-130 on an untapped
+ * sage, The White Tree tw-348 by a sage bearing the Sapling of the White Tree
+ * at Minas Tirith) are likewise playable here per CoE rule 2.1.1 — see
+ * {@link playPermanentEventActions}.
  */
 
 import type { GameState, PlayerId, EvaluatedAction, UntapPhaseState, PlayerState, CardDefinition, CardInstanceId } from '../../index.js';
@@ -29,6 +34,7 @@ import { isResourceEventCard } from '../../types/cards.js';
 import { canCallEndgameNow } from '../../state-utils.js';
 import { grantedActionActivations } from './organization.js';
 import { recruitViaEventActions } from './recruit-via-event.js';
+import { playPermanentEventActions } from './organization-events.js';
 import { viableAction, passAction } from './evaluated.js';
 
 /** Maximum hazard cards that can be fetched to discard per untap. */
@@ -149,6 +155,19 @@ export function untapActions(state: GameState, playerId: PlayerId): EvaluatedAct
   actions.push(...callCouncilEvaluated);
   const handledInstances = new Set(recruitViaEventInstances);
   for (const ea of callCouncilEvaluated) {
+    const a = ea.action as { cardInstanceId?: CardInstanceId };
+    if (a.cardInstanceId) handledInstances.add(a.cardInstanceId as string);
+  }
+
+  // Rule 2.1.1: "The resource player may play resource short-events and
+  // resource permanent-events … during any phase of their turn" — the untap
+  // phase included. The shared emitter applies every card-level timing gate
+  // (play-window, phase play-condition, Stage 5.F1 organization-only, …), so
+  // cards whose text narrows their timing are filtered out here exactly as in
+  // the movement/hazard and end-of-turn phases.
+  const permanentEventEvaluated = playPermanentEventActions(state, playerId);
+  actions.push(...permanentEventEvaluated);
+  for (const ea of permanentEventEvaluated) {
     const a = ea.action as { cardInstanceId?: CardInstanceId };
     if (a.cardInstanceId) handledInstances.add(a.cardInstanceId as string);
   }
