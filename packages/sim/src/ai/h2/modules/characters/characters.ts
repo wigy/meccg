@@ -61,7 +61,7 @@
  * utility(undo) = 0` at every posture.
  */
 
-import { isAvatarCharacter } from '@meccg/shared';
+import { GENERAL_INFLUENCE, isAvatarCharacter, isCharacterCard } from '@meccg/shared';
 import type { CardDefinition, CardInstanceId, GameAction } from '@meccg/shared';
 import type { Evaluation, H2Module, ModuleContext, Outcome, Rationale } from '../../core/types.js';
 import type { MpSource } from '../../core/tsd.js';
@@ -71,7 +71,8 @@ import { scoredEvaluation } from '../../core/evaluation.js';
 import { computeBudget } from '../../services/budget.js';
 import { computeCharacterValue } from '../../services/character-value.js';
 import type { ArrangedCompany, ArrangementValue } from '../../services/organization.js';
-import { computeOrganization } from '../../services/organization.js';
+import { cheapestOverflowCover, computeOrganization } from '../../services/organization.js';
+import type { OverflowCandidate } from '../../services/organization.js';
 import { namedCharacter } from '../../core/action-fields.js';
 import type { Plan, PlanStep } from '../../core/plan.js';
 import { CARRIER_STEP } from '../../core/plan.js';
@@ -80,7 +81,7 @@ import type { StrikeTarget } from '../../services/strike/prowess.js';
 
 /** Action types this module scores. */
 const OWNED_ACTION_TYPES = [
-  'play-character', 'move-to-influence', 'discard-character',
+  'play-character', 'move-to-influence', 'discard-character', 'influence-overflow-discard',
   'split-company', 'merge-companies', 'move-to-company',
 ] as const;
 
@@ -187,6 +188,93 @@ function evaluateDiscardCharacter(context: ModuleContext, action: GameAction): E
     assumptions: [
       'the influence a discard frees is reported but not priced — the same gap as playing him, and '
       + 'for the same reason: what it would be spent on is the roster plan\'s to say',
+      ...ASSUMPTIONS,
+    ],
+  });
+}
+
+/**
+ * Score one step of the CoE 3.47 general-influence overflow: the player left
+ * the organization phase above the pool and must remove characters, one at a
+ * time, until back within it.
+ *
+ * Every candidate is forced, so the price of removing him is not his own loss
+ * alone: it is his loss plus the cheapest further removals the overflow will
+ * still demand once he is gone. Pricing a step in isolation would always pick
+ * the cheapest single character even when he frees too little and drags a
+ * second, dearer removal after him; pricing the whole cover picks the set a
+ * sensible player would. Left unscored, the decision fell to the fallback and
+ * removed Thorin II with Durin's Axe (5 MP) to settle a 4-point overflow a
+ * 1-MP Kíli covers (bug report on game my3pnord-6i2age).
+ *
+ * Mind is read from effective stats where the view carries them — the pool is
+ * charged at effective mind, and So You've Come Back (le-138) is exactly a
+ * card that raises it.
+ */
+function evaluateOverflowDiscard(context: ModuleContext, action: GameAction): Evaluation | null {
+  const record = action as unknown as { characterInstanceId?: CardInstanceId };
+  const instanceId = record.characterInstanceId;
+  const { standing, cardPool, tunables, view } = context;
+  if (!instanceId || !view.self.characters[instanceId]) return null;
+  const characterValue = computeCharacterValue(view, cardPool, standing, tunables);
+
+  const chargedMind = (id: CardInstanceId): number => {
+    const inPlay = view.self.characters[id];
+    const def = inPlay ? cardPool[inPlay.definitionId] : undefined;
+    if (!inPlay || !def || !isCharacterCard(def) || def.mind === null) return 0;
+    return inPlay.effectiveStats.mind ?? def.mind;
+  };
+  const followersOf = (id: CardInstanceId): readonly CardInstanceId[] =>
+    view.self.characters[id]?.followers ?? [];
+  const freedBy = (id: CardInstanceId): number =>
+    chargedMind(id) - followersOf(id).reduce((sum, f) => sum + chargedMind(f), 0);
+
+  const deficit = view.self.generalInfluenceUsed - (view.self.generalInfluence ?? GENERAL_INFLUENCE);
+  const others: OverflowCandidate[] = [];
+  const isFollower = new Set(Object.values(view.self.characters).flatMap(c => c.followers.map(f => f as string)));
+  for (const character of Object.values(view.self.characters)) {
+    const id = character.instanceId;
+    if (id === instanceId || isFollower.has(id as string)) continue;
+    const def = cardPool[character.definitionId];
+    if (!def || !isCharacterCard(def) || isAvatarCharacter(def) || def.mind === null) continue;
+    others.push({ instanceId: id as string, freed: freedBy(id), costTsd: Math.max(0, characterValue.removalCost(id)) });
+  }
+
+  const own = Math.max(0, characterValue.removalCost(instanceId));
+  const rest = cheapestOverflowCover(deficit - freedBy(instanceId), others);
+  const character = characterOf(context, instanceId);
+  const name = character?.name ?? (instanceId as string);
+  const restNames = rest.instanceIds.map(id => characterOf(context, id as CardInstanceId)?.name ?? id);
+  const dtsd = -(own + rest.costTsd);
+
+  return scoredEvaluation({
+    action,
+    module: 'characters',
+    outcomes: [{
+      p: 1,
+      label: restNames.length > 0
+        ? `remove ${name}, then ${restNames.join(', ')} to settle the overflow`
+        : `remove ${name} — settles the overflow`,
+      dtsd,
+    }],
+    standing,
+    headline: `remove ${name} for the influence overflow`,
+    detail: [
+      node('what the overflow takes', dtsd, [
+        leaf('general influence over the pool', deficit, { note: 'CoE 3.47' }),
+        leaf(`${name} and what leaves with him`, -own, {
+          unit: 'tsd',
+          note: `frees ${freedBy(instanceId)} general influence`,
+        }),
+        leaf('further removals still needed', -rest.costTsd, {
+          unit: 'tsd',
+          note: restNames.length > 0 ? `cheapest cover: ${restNames.join(', ')}` : 'none — he covers it',
+        }),
+      ], { unit: 'tsd' }),
+    ],
+    assumptions: [
+      'the removals after this one are taken at their cheapest cover, as a sensible player would '
+      + 'choose them; the rule\'s tier order is not modelled for the further removals',
       ...ASSUMPTIONS,
     ],
   });
@@ -543,6 +631,7 @@ export const charactersModule: H2Module = {
       return evaluateShape(context, action);
     }
     if (action.type === 'discard-character') return evaluateDiscardCharacter(context, action);
+    if (action.type === 'influence-overflow-discard') return evaluateOverflowDiscard(context, action);
     // `move-to-influence` names the character in `characterInstanceId`;
     // `play-character` uses `cardInstanceId`. Reading only one of them made
     // the module return null on every real influence move, which the old
