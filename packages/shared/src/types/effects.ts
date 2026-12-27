@@ -12035,6 +12035,7 @@ export type CardEffect =
   | AgentTapOpponentInfluenceEffect
   | OpponentInfluenceOverrideEffect
   | DiscardSelfWhenEffect
+  | DiscardAlliesAwayFromHomeEffect
   | DiscardSelfWhenCompanyEffect
   | CompanySizeUnlimitedEffect
   | CompanyInfluenceExemptEffect
@@ -14978,6 +14979,23 @@ export interface DiscardSelfWhenEffect extends EffectBase {
   readonly condition: Condition;
   /** Where the card goes: its controller's discard pile (default) or hand. */
   readonly to?: 'discard' | 'hand';
+}
+
+/**
+ * While the carrying card is in play, discards every ally (either player's)
+ * whose current site is an Under-deeps site, or whose current site's nearest
+ * Haven/Darkhaven is not the nearest Haven of a site at which the ally can be
+ * played — nearest Havens judged on site cards of the ally's own alignment.
+ * Runs as a `postReduce` sweep (`engine/ally-home-haven.ts`).
+ *
+ * Used by *Reluctant Final Parting* (dm-84), with
+ * `exemptAllyNames: ["The Balrog"]` ("This card has no effect on The Balrog
+ * ally").
+ */
+export interface DiscardAlliesAwayFromHomeEffect extends EffectBase {
+  readonly type: 'discard-allies-away-from-home';
+  /** Ally names the effect never discards. */
+  readonly exemptAllyNames?: readonly string[];
 }
 
 /**

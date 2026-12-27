@@ -617,3 +617,13 @@ export function engineSourceText(): string {
     .map(f => readFileSync(f, 'utf8'))
     .join('\n');
 }
+
+/** Definition IDs of every ally attached to any of the player's characters. */
+export function allyDefIdsOf(state: GameState, playerIdx: number): CardDefinitionId[] {
+  return Object.values(state.players[playerIdx].characters).flatMap(c => c.allies.map(a => a.definitionId));
+}
+
+/** Definition IDs of every card in the player's discard pile. */
+export function discardPileDefIdsOf(state: GameState, playerIdx: number): CardDefinitionId[] {
+  return state.players[playerIdx].discardPile.map(c => c.definitionId);
+}
