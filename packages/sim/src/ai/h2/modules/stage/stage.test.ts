@@ -31,6 +31,8 @@ const RICH_STAGE = 'st-rich';
 const NON_STAGE = 'ev-fellowship';
 /** A non-stage permanent event that carries marshalling points of its own. */
 const POINTED_EVENT = 'ev-white-tree';
+/** An attack-then-bearer permanent event (The Windlord Found Me dm-164). */
+const WINDLORD = 'ev-windlord';
 
 const POOL = {
   [PLAIN_STAGE]: {
@@ -62,6 +64,21 @@ const POOL = {
     marshallingPoints: 5,
     marshallingCategory: 'misc',
     effects: [{ type: 'stat-modifier', stat: 'prowess', value: 1 }],
+  },
+  [WINDLORD]: {
+    cardType: 'hero-resource-event',
+    name: 'The Windlord Found Me',
+    eventType: 'permanent',
+    marshallingPoints: 3,
+    marshallingCategory: 'misc',
+    effects: [
+      { type: 'play-flag', flag: 'untapped-site-required' },
+      { type: 'play-flag', flag: 'tap-site-on-play' },
+      { type: 'play-target', target: 'character' },
+      { type: 'storable-at', siteTypes: ['haven'], marshallingPoints: 3 },
+      { type: 'trigger-attack-on-play', creatureType: 'Orc', strikes: 4, prowess: 9 },
+      { type: 'play-flag', flag: 'bearer-cannot-untap-until-stored' },
+    ],
   },
 } as unknown as ModuleContext['cardPool'];
 
@@ -295,5 +312,45 @@ describe('stage: Gates of Morning', () => {
     const { gates, moduleContext } = setup(withEnvironment);
     const evaluation = stageModule.evaluate(gates, moduleContext)!;
     expect(JSON.stringify(evaluation.rationale)).toMatch(/discarding Doors of Night takes [1-9]/);
+  });
+});
+
+describe('stage: an attack-then-bearer event with nobody to bear it', () => {
+  /**
+   * Our site phase at a Dark-hold, The Windlord Found Me in hand, one company
+   * whose characters have the given statuses.
+   */
+  function sitePhase(statuses: readonly string[]): ModuleContext {
+    const base = context();
+    const characters: Record<string, { instanceId: string; status: string }> = {};
+    statuses.forEach((status, i) => { characters[`ch-${i}`] = { instanceId: `ch-${i}`, status }; });
+    const view = {
+      ...base.view,
+      activePlayer: 'p1',
+      phaseState: { phase: 'site', activeCompanyIndex: 0 },
+      self: {
+        ...base.view.self,
+        hand: [{ instanceId: 'c-windlord', definitionId: WINDLORD }],
+        characters,
+        companies: [{ id: 'company-p1-0', characters: Object.keys(characters) }],
+      },
+    } as unknown as PlayerView;
+    return { ...base, view, standing: computeStanding(view, testWinProbModel(), DEFAULT_TUNABLES) };
+  }
+
+  test('is not played when every character is tapped or wounded (game my3wkivo-jal45x, seq 1297)', () => {
+    // The automatic-attack at Moria left the whole company tapped or wounded,
+    // and the modular AI still played The Windlord Found Me: no one could tap
+    // to take it, so it was discarded after a 4-strike Orc attack for nothing.
+    const evaluation = stageModule.evaluate(play('c-windlord'), sitePhase(['tapped', 'inverted', 'tapped']))!;
+    expect(evaluation).not.toBeNull();
+    expect(evaluation.expectedTsd).toBeLessThan(0);
+    expect(JSON.stringify(evaluation.rationale)).toMatch(/discarded/);
+  });
+
+  test('is still credited its points when an untapped character can take it', () => {
+    const evaluation = stageModule.evaluate(play('c-windlord'), sitePhase(['tapped', 'untapped']))!;
+    expect(evaluation).not.toBeNull();
+    expect(evaluation.expectedTsd).toBeGreaterThan(0);
   });
 });
