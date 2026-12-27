@@ -865,12 +865,15 @@ export function buildFallenWizardOrgPhaseState(opts: {
   /** P1's location deck (default `[ISENGARD]`) — e.g. far destinations for
    *  movement-planning tests (Winged Change-master wh-116). */
   siteDeck?: CardDefinitionId[];
+  /** Cards seeded into P1's own `cardsInPlay` — e.g. a Stage resource put
+   *  into play by the character draft (Wizard's Trove wh-85, CoE 1.9.F4). */
+  cardsInPlay?: CardInPlay[];
 }): GameState {
   const state = buildTestState({
     activePlayer: PLAYER_1,
     recompute: true,
     players: [
-      { id: PLAYER_1, alignment: Alignment.FallenWizard, companies: [{ site: opts.site, characters: opts.characters }], hand: opts.hand ?? [], playDeck: opts.playDeck, discardPile: opts.discardPile, siteDeck: opts.siteDeck ?? [ISENGARD] },
+      { id: PLAYER_1, alignment: Alignment.FallenWizard, companies: [{ site: opts.site, characters: opts.characters }], hand: opts.hand ?? [], playDeck: opts.playDeck, discardPile: opts.discardPile, siteDeck: opts.siteDeck ?? [ISENGARD], cardsInPlay: opts.cardsInPlay ?? [] },
       { id: PLAYER_2, alignment: Alignment.Wizard, companies: [{ site: RIVENDELL, characters: [] }], hand: [], siteDeck: [RIVENDELL], cardsInPlay: opts.opponentCardsInPlay ?? [] },
     ],
     phase: Phase.Organization,

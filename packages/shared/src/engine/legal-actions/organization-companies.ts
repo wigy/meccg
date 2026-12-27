@@ -40,7 +40,7 @@ import { companyHasUnlimitedSize, buildCompanyCharacterContext } from '../compan
 import { companyStoresAsDarkhaven } from '../pending.js';
 import { resolveDef } from '../effects/index.js';
 import { applyRegionMovementReduction } from '../recompute-derived.js';
-import { getEffectiveSiteType } from '../effective.js';
+import { getEffectiveSiteType, buildSiteFilterContext } from '../effective.js';
 import { companyMovementRestrictions, companyMovementTax, isMovementTaxSatisfied } from '../effects/company-restrictions.js';
 import { CardStatus } from '../../types/common.js';
 import { Phase } from '../../types/state-phases.js';
@@ -1533,6 +1533,40 @@ export function storeItemActions(state: GameState, playerId: PlayerId, onlyCompa
           } else if (gate.requiresTapped && item.status !== CardStatus.Tapped) {
             logDetail(`  → not storable: ${itemDef.name} on ${charName} is ${item.status} — storable only once tapped`);
             isStorable = false;
+          }
+        }
+
+        // Storage-site transfer from an already-in-play, not-yet-used
+        // `storage-site-transfer` event (Wizard's Trove wh-85 drafted as a
+        // Stage resource, CoE 1.9.F4): "you may store one … marshalling point
+        // card at one of your Wizardhavens [{H}]". Mirrors the from-hand
+        // Mode 2 in `organization-events.ts`: only items that score their own
+        // declared MP from storage (`storable-at` with `marshallingPoints`)
+        // qualify, and only at a site matching the event's `siteFilter`. The
+        // item's own `storable-at` site list is deliberately ignored — the
+        // event transfers the storage site to the Wizardhaven.
+        const itemNoStore = (effects?.some(e => e.type === 'play-flag' && (e as { flag?: string }).flag === 'no-store') ?? false)
+          || item.neverStorable === true;
+        const transferStorable = findCardEffect(itemDef, 'storable-at');
+        if (!itemNoStore && transferStorable?.marshallingPoints !== undefined && company.currentSite) {
+          for (const source of player.cardsInPlay) {
+            if (source.attachedToStored !== undefined || source.linkedInstanceId !== undefined) continue;
+            const sourceDef = defById(state, source.definitionId);
+            const transfer = findCardEffect(sourceDef, 'storage-site-transfer');
+            if (!transfer) continue;
+            if (transfer.siteFilter
+              && !matchesCondition(transfer.siteFilter, buildSiteFilterContext(state, siteDef, company.currentSite.instanceId))) {
+              logDetail(`  → ${sourceDef?.name ?? '?'} in play: ${siteName} does not match its storage-transfer site filter`);
+              continue;
+            }
+            logDetail(`  → viable: store ${itemDef.name} from ${charName} at ${siteName} via in-play ${sourceDef?.name ?? '?'} (storage-site transfer)`);
+            actions.push(viableAction({
+              type: 'store-item',
+              player: playerId,
+              itemInstanceId: item.instanceId,
+              characterId: charInstId,
+              storageTransferInstanceId: source.instanceId,
+            }));
           }
         }
 
