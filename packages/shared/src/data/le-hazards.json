@@ -1641,7 +1641,7 @@
       {
         "type": "play-condition",
         "requires": "site-path",
-        "condition": { "destinationSiteType": { "$exists": true } }
+        "condition": { "moving": true }
       },
       { "type": "play-target", "target": "company" },
       {
@@ -1673,7 +1673,7 @@
       {
         "type": "play-condition",
         "requires": "site-path",
-        "condition": { "destinationSiteType": { "$exists": true } }
+        "condition": { "moving": true }
       },
       { "type": "play-target", "target": "company" },
       {
