@@ -383,6 +383,22 @@ describe('Neeker-breekers (tw-493)', () => {
     expectCharStatus(s2, RESOURCE_PLAYER, RADBUG, CardStatus.Tapped);
   });
 
+  test('bug report: not playable against a company of a lone Wizard (attack would have no strikes)', () => {
+    const state = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.MovementHazard,
+      recompute: true,
+      players: [
+        { id: PLAYER_1, alignment: Alignment.Wizard, companies: [{ site: MORIA, characters: [GANDALF] }], hand: [], siteDeck: [MINAS_TIRITH] },
+        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand: [NEEKER_BREEKERS], siteDeck: [RIVENDELL] },
+      ],
+    });
+    const ready = { ...state, phaseState: makeWildernessMHState() };
+    const creatureId = handCardId(ready, HAZARD_PLAYER);
+    const plays = viableActions(ready, PLAYER_2, 'play-hazard');
+    expect(plays.some(p => (p.action as { cardInstanceId?: unknown }).cardInstanceId === creatureId)).toBe(false);
+  });
+
   // ─── Keying ──────────────────────────────────────────────────────────────
 
   test('keyable to wilderness region', () => {
