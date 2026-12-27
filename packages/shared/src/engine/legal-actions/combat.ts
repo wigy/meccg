@@ -207,7 +207,7 @@ export function combatActions(state: GameState, playerId: PlayerId): EvaluatedAc
   // during this step"); the equivalent window between strike sequences
   // (rule 3.iv) is offered separately in `chooseStrikeOrderActions`.
   const preAssignmentResourceEvents = playerId === state.activePlayer && combat.strikeAssignments.length === 0
-    ? heroResourceShortEventActions(state, playerId, state.phaseState.phase as string)
+    ? combatResourceShortEventActions(state, playerId, combat, state.phaseState.phase as string)
     : [];
   // Rule 2.1.1 / 3.i: the resource player may also activate any-phase
   // grant-actions during the pre-assignment window — most relevantly Cram's
@@ -1143,6 +1143,30 @@ function cvccDefenderAnyAssignActions(
  * current phase of the game. In the site phase this includes resource
  * short-events (rule 2.1.1).
  */
+/**
+ * Resource short-events legal during a combat window (CoE 3.i pre-assignment
+ * and 3.iv between strike sequences) — {@link heroResourceShortEventActions}
+ * minus any card denied by an active Little Snuffler (dm-108)
+ * `deny-scout-resources` constraint on the defending company. Combat legal
+ * actions bypass the generic constraint filter, so without this a scout
+ * resource such as Lucky Search (tw-269) stayed playable mid-combat for the
+ * rest of the turn despite the Snuffler's attack not being defeated.
+ */
+function combatResourceShortEventActions(
+  state: GameState,
+  playerId: PlayerId,
+  combat: CombatState,
+  currentPhase: string,
+): EvaluatedAction[] {
+  return heroResourceShortEventActions(state, playerId, currentPhase).filter(ea => {
+    if (!ea.viable || ea.action.type !== 'play-short-event') return true;
+    const def = resolveDef(state, ea.action.cardInstanceId);
+    if (!def || !isScoutResourceDeniedForCompany(state, combat.companyId, def)) return true;
+    logDetail(`Combat resource short-event ${def.name}: scout resources denied for company ${combat.companyId as string} (Little Snuffler)`);
+    return false;
+  });
+}
+
 function chooseStrikeOrderActions(state: GameState, playerId: PlayerId, combat: CombatState): EvaluatedAction[] {
   if (playerId !== combat.defendingPlayerId) return [];
 
@@ -1172,7 +1196,7 @@ function chooseStrikeOrderActions(state: GameState, playerId: PlayerId, combat: 
   if (playerId === state.activePlayer) {
     const currentPhase = state.phaseState.phase as string;
     logDetail(`Between strike sequences: offering resource short-events for phase '${currentPhase}' (rule 3.iv)`);
-    actions.push(...heroResourceShortEventActions(state, playerId, currentPhase));
+    actions.push(...combatResourceShortEventActions(state, playerId, combat, currentPhase));
     // Any-phase grant-actions (e.g. Orc-draughts le-328 discarding for +1
     // company prowess) are equally legal here — without this they were only
     // reachable mid-strike or before assignment, never before choosing which

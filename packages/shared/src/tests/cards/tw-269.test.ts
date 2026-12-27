@@ -24,6 +24,9 @@
  * | 6 | item-acquisition   | OK     | scout takes control of item before the strike      |
  * | 7 | cond-discard       | OK     | item discarded if scout wounded                    |
  * | 8 | reshuffle          | OK     | non-item revealed cards reshuffled back to deck    |
+ *
+ * Not playable during combat (CoE 3.1.1: an action that would initiate
+ * combat cannot be taken during combat).
  */
 
 import { describe, test, expect, beforeEach } from 'vitest';
@@ -39,6 +42,7 @@ import {
   runCardTriggeredAttackCombat,
   makeSitePhase,
   dispatch,
+  attachSiteAutomaticAttackCombat,
 } from '../test-helpers.js';
 import { CardStatus, computeLegalActions, Phase, reduce } from '../../index.js';
 import type { CardDefinitionId } from '../../index.js';
@@ -670,5 +674,57 @@ describe('Lucky Search (tw-269)', () => {
     const aragorn = s.players[RESOURCE_PLAYER].characters[aragornId];
     expect(aragorn.items.map(i => i.definitionId)).toEqual([GLAMDRING]);
     expect(aragorn.effectiveStats.prowess).toBeGreaterThan(before);
+  });
+
+  // ── CoE 3.1.1: not playable during combat ─────────────────────────────────
+
+  test('not offered between strike sequences of an automatic-attack (CoE 3.1.1)', () => {
+    // Regression (game my3pnord-6i2age, seq 139): during Moria's automatic-
+    // attack, after Thorin II resolved his strike, Lucky Search was offered in
+    // the between-strikes window (CoE 3.iv). Its attack replaced the combat in
+    // progress, so the other characters never faced their assigned strikes.
+    const base = buildSitePhaseState({
+      characters: [ARAGORN, LEGOLAS],
+      site: MORIA,
+      hand: [LUCKY_SEARCH],
+    });
+    const aragornId = findCharInstanceId(base, RESOURCE_PLAYER, ARAGORN);
+    const legolasId = findCharInstanceId(base, RESOURCE_PLAYER, LEGOLAS);
+    const withCombat = attachSiteAutomaticAttackCombat(base, { strikesTotal: 2, strikeProwess: 9 });
+    const state = {
+      ...withCombat,
+      combat: {
+        ...withCombat.combat!,
+        strikeAssignments: [
+          { characterId: legolasId, excessStrikes: 0, resolved: true, result: 'success' as const },
+          { characterId: aragornId, excessStrikes: 0, resolved: false },
+        ],
+        phase: 'choose-strike-order' as const,
+        assignmentPhase: 'done' as const,
+      },
+    };
+    const luckySearchId = handCardId(state, RESOURCE_PLAYER);
+
+    // The defender still gets to pick the next strike.
+    expect(viableActions(state, PLAYER_1, 'choose-strike-order')).toHaveLength(1);
+    const plays = viableActions(state, PLAYER_1, 'play-short-event').filter(
+      ea => (ea.action as { cardInstanceId: unknown }).cardInstanceId === luckySearchId,
+    );
+    expect(plays).toHaveLength(0);
+  });
+
+  test('not offered before strikes are assigned in an automatic-attack (CoE 3.1.1)', () => {
+    const base = buildSitePhaseState({
+      characters: [ARAGORN],
+      site: MORIA,
+      hand: [LUCKY_SEARCH],
+    });
+    const state = attachSiteAutomaticAttackCombat(base, { strikesTotal: 1, strikeProwess: 9 });
+    const luckySearchId = handCardId(state, RESOURCE_PLAYER);
+
+    const plays = viableActions(state, PLAYER_1, 'play-short-event').filter(
+      ea => (ea.action as { cardInstanceId: unknown }).cardInstanceId === luckySearchId,
+    );
+    expect(plays).toHaveLength(0);
   });
 });

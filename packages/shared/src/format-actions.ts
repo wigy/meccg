@@ -355,6 +355,9 @@ export function describeAction(
     case 'transfer-item':
       return `Transfer item ${instName(action.itemInstanceId)} from ${instName(action.fromCharacterId)} to ${instName(action.toCharacterId)}`;
     case 'store-item':
+      if (action.storageTransferInstanceId) {
+        return `Store item ${instName(action.itemInstanceId)} from ${action.characterId ? instName(action.characterId) : '?'} here via ${instName(action.storageTransferInstanceId)}`;
+      }
       return action.cacheHostInstanceId
         ? `Store item ${instName(action.itemInstanceId)} under ${instName(action.cacheHostInstanceId)} instead of the marshalling-point pile`
         : action.characterId
