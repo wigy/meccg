@@ -229,6 +229,18 @@ export interface StoreItemAction {
    * `bearer-cannot-untap` cleanup still run, unchanged by the destination.
    */
   readonly cacheHostInstanceId?: CardInstanceId;
+  /**
+   * Storage-site transfer through a `storage-site-transfer` permanent-event
+   * that is already in play and not yet placed with a stored card (Wizard's
+   * Trove wh-85 put into play by the Fallen-wizard Stage-resource draft, CoE
+   * 1.9.F4): "Alternatively, you may store one miscellaneous marshalling point
+   * card at one of your Wizardhavens [{H}] … Place Wizard's Trove with the
+   * stored card." Names that event's in-play instance. The item is stored at
+   * the company's current site (which must match the event's `siteFilter`)
+   * even though the item's own `storable-at` names a different site, and the
+   * event is placed with the stored card (`attachedToStored`).
+   */
+  readonly storageTransferInstanceId?: CardInstanceId;
 }
 
 /**

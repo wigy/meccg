@@ -40,6 +40,7 @@ import { discardCharacterToDiscardPile } from './pending-reducers.js';
 import { isLongEventProtected } from './protected-long-event.js';
 import { hasPlayFlag } from '../effects/play-flags.js';
 import { placeCardSetAside } from './set-aside.js';
+import { buildSiteFilterContext } from './effective.js';
 import { freshCharacterInPlay } from './state-factories.js';
 
 
@@ -1706,6 +1707,40 @@ export function handleStoreItem(state: GameState, action: GameAction): ReducerRe
     return { state, error: `${storeItemDef?.name ?? '?'} must be tapped before it can be stored` };
   }
 
+  // Storage-site transfer via an in-play `storage-site-transfer` event
+  // (Wizard's Trove wh-85 put into play by the Stage-resource draft): the
+  // event must still be unused, the company's site must match its filter, and
+  // the item must score its own declared MP from storage — the same gates as
+  // the legal-action offer in storeItemActions.
+  const transferId = action.storageTransferInstanceId;
+  if (transferId !== undefined) {
+    if (action.cacheHostInstanceId !== undefined) {
+      return { state, error: 'A storage-site transfer cannot also store under an item cache' };
+    }
+    const source = player.cardsInPlay.find(c => c.instanceId === transferId);
+    const sourceDef = source ? defById(state, source.definitionId) : undefined;
+    const transfer = findCardEffect(sourceDef, 'storage-site-transfer');
+    if (!source || !transfer) {
+      logDetail(`Store item rejected: ${transferId as string} is not an in-play storage-site-transfer card`);
+      return { state, error: 'Storage-transfer card not in play' };
+    }
+    if (source.attachedToStored !== undefined || source.linkedInstanceId !== undefined) {
+      logDetail(`Store item rejected: ${sourceDef?.name ?? '?'} has already been placed with another card`);
+      return { state, error: `${sourceDef?.name ?? '?'} has already been used` };
+    }
+    if (storeStorable?.marshallingPoints === undefined) {
+      logDetail(`Store item rejected: ${storeItemDef?.name ?? '?'} is not a storable marshalling-point card`);
+      return { state, error: `${storeItemDef?.name ?? '?'} cannot be stored with ${sourceDef?.name ?? '?'}` };
+    }
+    if (!storeCompany?.currentSite || !storeSiteDef
+      || (transfer.siteFilter
+        && !matchesCondition(transfer.siteFilter, buildSiteFilterContext(state, storeSiteDef, storeCompany.currentSite.instanceId)))) {
+      logDetail(`Store item rejected: company site does not match ${sourceDef?.name ?? '?'}'s storage-transfer site filter`);
+      return { state, error: `${sourceDef?.name ?? '?'} cannot transfer storage to this site` };
+    }
+    logDetail(`Store item: ${storeItemDef?.name ?? '?'} stored at ${storeSiteDef.name} via in-play ${sourceDef?.name ?? '?'} (storage-site transfer)`);
+  }
+
   const removed = removeAttachment(player, 'items', itemInstId);
   if (!removed || removed.charId !== charId) return { state, error: 'Item not found on character' };
   const item = removed.attachment;
@@ -1808,6 +1843,15 @@ export function handleStoreItem(state: GameState, action: GameAction): ReducerRe
     : updatePlayer(state, playerIndex, () => ({
       ...playerAfterRemoval,
       killPile: [...playerAfterRemoval.killPile, storedCard, ...companionCards],
+      // "Place Wizard's Trove with the stored card": link the transfer event
+      // to the stored card so it scores full MP and is discarded with it.
+      ...(transferId !== undefined
+        ? {
+          cardsInPlay: playerAfterRemoval.cardsInPlay.map(c => (
+            c.instanceId === transferId ? { ...c, attachedToStored: item.instanceId } : c
+          )),
+        }
+        : {}),
     }));
 
   // CoE 2.II.4.1: the bearer's corruption check for storing an item must
