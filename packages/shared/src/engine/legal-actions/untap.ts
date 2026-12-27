@@ -15,8 +15,10 @@
  * (A Chance Meeting tw-188, We Have Come to Kill le-252) is an exception —
  * see {@link recruitViaEventActions}. Sudden Call (le-235) is another: its
  * resource-side play is offered here per CoE rule 2.1.1 — see
- * {@link resourceCallCouncilActions}. Resource permanent-events (e.g. The
- * White Tree tw-348) are offered too, per the same rule 2.1.1 — see
+ * {@link resourceCallCouncilActions}. Resource permanent-events (e.g. To
+ * Fealty Sworn ba-33 on a Hobbit in the same company as Return of the King,
+ * or The White Tree tw-348 by a sage bearing the Sapling of the White Tree
+ * at Minas Tirith) are likewise playable here per CoE rule 2.1.1 — see
  * {@link playPermanentEventActions}.
  */
 
@@ -156,18 +158,15 @@ export function untapActions(state: GameState, playerId: PlayerId): EvaluatedAct
     if (a.cardInstanceId) handledInstances.add(a.cardInstanceId as string);
   }
 
-  // Rule 2.1.1: resource permanent-events may likewise be played during any
-  // phase of the resource player's turn — e.g. The White Tree (tw-348) by a
-  // sage bearing Sapling of the White Tree at Minas Tirith. The shared
-  // emitter applies each card's own timing gates (Stage cards, play-windows,
-  // phase play-conditions), exactly as for the M/H, site and end-of-turn
-  // phases.
-  for (const ea of playPermanentEventActions(state, playerId)) {
+  // Rule 2.1.1: "The resource player may play resource short-events and
+  // resource permanent-events … during any phase of their turn" — the untap
+  // phase included. The shared emitter applies every card-level timing gate
+  // (play-window, phase play-condition, Stage 5.F1 organization-only, …).
+  const permanentEventEvaluated = playPermanentEventActions(state, playerId);
+  actions.push(...permanentEventEvaluated);
+  for (const ea of permanentEventEvaluated) {
     const a = ea.action as { cardInstanceId?: CardInstanceId };
-    const id = a.cardInstanceId as string | undefined;
-    if (id && recruitViaEventInstances.has(id)) continue;
-    actions.push(ea);
-    if (id) handledInstances.add(id);
+    if (a.cardInstanceId) handledInstances.add(a.cardInstanceId as string);
   }
 
   for (const handCard of player.hand) {

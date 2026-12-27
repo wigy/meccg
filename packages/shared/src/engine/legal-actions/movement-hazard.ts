@@ -2747,6 +2747,15 @@ function playHazardsActionsForCompany(
           actions.push({ action, viable: false, reason: `Attacks against this company are canceled at ${cancelSiteName}` });
           continue;
         }
+        // "Each non-Wizard/non-Ringwraith character faces one strike"
+        // (Neeker-breekers): against a company of avatars only the attack
+        // would have zero strikes — no effect on the game, so it may not be
+        // played (CRF 22, Playing a Card).
+        if (creatureHasNoNonAvatarTargets(state, def, targetCompany)) {
+          logDetail(`Creature "${def.name}" not playable — company has no non-avatar character to face a strike`);
+          actions.push({ action, viable: false, reason: 'Company has no non-Wizard/non-Ringwraith character to attack' });
+          continue;
+        }
         const keyings = resolveCreatureKeyings(state, mhState, targetCompany, def, keyingGrant);
         if (keyings.length === 0) {
           const keyError = describeKeyingRequirement(def);
@@ -5465,6 +5474,23 @@ export function creatureIsNormallyPlayableOnCompany(
   },
 ): boolean {
   return findCreatureKeyingMatches(def, mhState, state, targetCompany).length > 0;
+}
+
+/**
+ * True when `def` is a "one strike per non-avatar character" creature
+ * (`combat-one-strike-per-character` with `excludeAvatars`, e.g.
+ * Neeker-breekers) and `targetCompany` contains no non-avatar character, so
+ * the attack would have zero strikes. CRF 22 (Playing a Card): "You may not
+ * play a card which has no effect on the game."
+ */
+function creatureHasNoNonAvatarTargets(
+  state: GameState,
+  def: CardDefinition,
+  targetCompany: Company,
+): boolean {
+  const effect = getCardEffects(def).find(e => e.type === 'combat-one-strike-per-character');
+  if (effect?.type !== 'combat-one-strike-per-character' || effect.excludeAvatars !== true) return false;
+  return targetCompany.characters.every(charId => isAvatarCharacter(resolveDef(state, charId)));
 }
 
 /**

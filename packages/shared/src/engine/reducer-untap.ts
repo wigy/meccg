@@ -82,8 +82,8 @@ export function handleUntap(state: GameState, action: GameAction): ReducerResult
   }
 
   // Rule 2.1.1: resource permanent-events may be played during any phase of
-  // the resource player's turn, including untap (The White Tree tw-348) —
-  // `untapActions` offers them via `playPermanentEventActions`.
+  // the resource player's turn, the untap phase included (`untapActions`
+  // offers them via `playPermanentEventActions`).
   if (action.type === 'play-permanent-event') {
     return handlePlayPermanentEvent(state, action);
   }
