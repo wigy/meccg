@@ -7229,6 +7229,22 @@ export function siteEddyLock(
  * Runs as a post-action sweep alongside {@link discardOrphanedControlledFactions}.
  */
 /**
+ * True if `characterId` is currently held "off to the side" as a prisoner —
+ * by a hazard host (Troll-purse dm-95 and other prisoner-taking cards), by
+ * Press-gangers (ba-22), or captured by a bearer. Per CoE 3.III.4 such a
+ * character "cannot be affected except by cards that specifically affect
+ * prisoners", so ordinary character-targeting plays must skip it.
+ */
+export function isCharacterHeldPrisoner(state: GameState, characterId: CardInstanceId): boolean {
+  if (state.hazardHosts.some(h => h.prisoners.includes(characterId))) return true;
+  return state.activeConstraints.some(
+    c => c.target.kind === 'character'
+      && c.target.characterId === characterId
+      && (c.kind.type === 'character-is-prisoner' || c.kind.type === 'character-pressed' || c.kind.type === 'character-captured-by-bearer'),
+  );
+}
+
+/**
  * The prisoners that the player at `playerIndex` may rescue at the company's
  * current site (CoE rule 8.36): a hazard host whose `rescueSiteCard` matches
  * the company's current site location and that holds at least one prisoner
@@ -8277,6 +8293,14 @@ export function companyHasPathlessMovement(
  * this turn. Its end-of-phase sweep has already run, so the constraint would
  * affect nothing and be stranded on the company id (re-attaching to whatever
  * company later reuses it). Such an option is not offered.
+ *
+ * Likewise, while another company is resolving its movement/hazard phase
+ * (any step past `select-company`), the option is not offered for a target
+ * outside that active company: the effect ("decrease the hazard limit
+ * against the ranger's company") only matters for the company whose hazard
+ * limit is in force, so it must not be spent while a different company is
+ * facing hazards (e.g. a ranger in a waiting company "reducing" the hazard
+ * limit of a lone non-ranger company currently moving).
  */
 export function companyMHPhaseOptionSpent(
   state: GameState,
@@ -8287,7 +8311,11 @@ export function companyMHPhaseOptionSpent(
   if (opt.apply.type !== 'add-constraint' || opt.apply.scope !== 'company-mh-phase') return false;
   if (state.phaseState.phase !== Phase.MovementHazard) return false;
   const companyId = findCharacterCompany(player.companies, targetCharacterId)?.id;
-  return companyId !== undefined && state.phaseState.handledCompanyIds.includes(companyId);
+  if (companyId === undefined) return false;
+  if (state.phaseState.handledCompanyIds.includes(companyId)) return true;
+  if (state.phaseState.step === 'select-company') return false;
+  const current = activeCompany(state);
+  return current !== undefined && current.id !== companyId;
 }
 
 /**

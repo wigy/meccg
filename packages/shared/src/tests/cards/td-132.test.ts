@@ -325,6 +325,35 @@ describe('Many Turns and Doublings (td-132)', () => {
     expect(decreaseOptions([aragornCompany])).toHaveLength(0);
   });
 
+  // Regression (game my67ry5k-ma07qp, seq 395): while a lone non-ranger
+  // (Erkenbrand) was facing hazards, the option was offered on a ranger
+  // (Alatar) in a different, not-yet-moved company. The card was spent
+  // without reducing the hazard limit of the company actually facing hazards.
+  test('decrease-hazard-limit NOT offered on a ranger outside the company currently facing hazards', () => {
+    const gomInPlay: CardInPlay = { instanceId: 'gom-1' as CardInstanceId, definitionId: GATES_OF_MORNING, status: CardStatus.Untapped };
+    const base = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.MovementHazard,
+      players: [
+        {
+          id: PLAYER_1,
+          companies: [{ site: RIVENDELL, characters: [ARAGORN] }, { site: RIVENDELL, characters: [ELROND] }],
+          hand: [MANY_TURNS_AND_DOUBLINGS], siteDeck: [MORIA], cardsInPlay: [gomInPlay],
+        },
+        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand: [], siteDeck: [MINAS_TIRITH] },
+      ],
+    });
+    const decreaseOptions = (activeCompanyIndex: number) => viableActions(
+      { ...base, phaseState: makeMHState({ step: 'play-hazards', activeCompanyIndex }) },
+      PLAYER_1, 'play-short-event',
+    ).filter(ea => (ea.action as PlayShortEventAction).optionId === 'decrease-hazard-limit');
+
+    // Control: Aragorn's own company is facing hazards — offered.
+    expect(decreaseOptions(0)).toHaveLength(1);
+    // Elrond's (ranger-less) company is facing hazards — not offered.
+    expect(decreaseOptions(1)).toHaveLength(0);
+  });
+
   test('reduced hazard limit blocks hazard beyond the new limit', () => {
     const base = buildTestState({
       activePlayer: PLAYER_1,
