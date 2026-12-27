@@ -4270,7 +4270,7 @@ export function playOptionActionsForCard(
         continue;
       }
       if (companyMHPhaseOptionSpent(state, player, targetId, opt)) {
-        logDetail(`${def.name} on ${targetName}: option "${opt.id}" skipped — the company's movement/hazard phase is already over`);
+        logDetail(`${def.name} on ${targetName}: option "${opt.id}" skipped — the company's movement/hazard phase is over or not the one currently resolving`);
         continue;
       }
       logDetail(`${def.name} playable on ${targetName}: option "${opt.id}"`);
