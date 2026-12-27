@@ -16532,8 +16532,9 @@ game-wide (it affects every player's companies, not just the controller's).
 | Field | Required | Description |
 |-------|----------|-------------|
 | `reduce` | yes | Regions subtracted from the max region distance for every moving company. |
-| `when` | no | The effect contributes only while this holds against the `inPlay` card names. |
+| `when` | no | The effect contributes only while this holds against `{ inPlay, company }` — `company` is `{ hobbits, nonHobbits, characters }` for the moving company (absent when no company is in scope, so a company-gated effect never applies without one). |
 | `min` | yes | Floor below which the reduced max region distance may never drop. |
+| `noStarterMovement` | no | When true, an affected company also may not use starter movement (dropped from org-phase `plan-movement` and M/H `declare-path`). |
 
 ```json
 { "type": "region-movement-limit", "when": { "$not": { "inPlay": "Doors of Night" } }, "reduce": 1, "min": 2 },
@@ -16553,6 +16554,14 @@ floor. Consumed both at movement-plan time (`organization-companies.ts`
 (dm-75): "The number of region cards that may be played by a moving company
 using region movement is reduced by one (by two if Doors of Night is in play) to
 a minimum of two."
+
+Company-gated form — Short Legs Are Slow (as-37), "affects companies with at
+least as many Hobbits as non-Hobbit characters ... reduced by one ... cannot use
+starter movement":
+
+```json
+{ "type": "region-movement-limit", "when": { "company.hobbits": { "$gte": "company.nonHobbits" } }, "reduce": 1, "min": 0, "noStarterMovement": true }
+```
 
 ### 52-1. `fw-site-alignment-restriction`
 
