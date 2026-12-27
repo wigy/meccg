@@ -15,9 +15,10 @@
  * (A Chance Meeting tw-188, We Have Come to Kill le-252) is an exception —
  * see {@link recruitViaEventActions}. Sudden Call (le-235) is another: its
  * resource-side play is offered here per CoE rule 2.1.1 — see
- * {@link resourceCallCouncilActions}. Resource permanent-events (e.g. To
- * Fealty Sworn ba-33 on a Hobbit in the same company as Return of the King)
- * are likewise playable here per CoE rule 2.1.1 — see
+ * {@link resourceCallCouncilActions}. Resource permanent-events whose own
+ * text declares no narrower timing (e.g. To Fealty Sworn ba-33 on a Hobbit in
+ * the same company as Return of the King, Fireworks dm-130 on an untapped
+ * sage) are likewise playable here per CoE rule 2.1.1 — see
  * {@link playPermanentEventActions}.
  */
 
@@ -160,7 +161,9 @@ export function untapActions(state: GameState, playerId: PlayerId): EvaluatedAct
   // Rule 2.1.1: "The resource player may play resource short-events and
   // resource permanent-events … during any phase of their turn" — the untap
   // phase included. The shared emitter applies every card-level timing gate
-  // (play-window, phase play-condition, Stage 5.F1 organization-only, …).
+  // (play-window, phase play-condition, Stage 5.F1 organization-only, …), so
+  // cards whose text narrows their timing are filtered out here exactly as in
+  // the movement/hazard and end-of-turn phases.
   const permanentEventEvaluated = playPermanentEventActions(state, playerId);
   actions.push(...permanentEventEvaluated);
   for (const ea of permanentEventEvaluated) {
