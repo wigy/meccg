@@ -30,7 +30,7 @@ import {
   PLAYER_1, PLAYER_2, RESOURCE_PLAYER,
   buildSitePhaseState, buildTestState, makePlayDeck,
   resetMint, viableActions, attachItemToChar, findCharInstanceId,
-  getCharacter, pool, dispatch,
+  getCharacter, pool, dispatch, resolveChain,
 } from '../test-helpers.js';
 import {
   FRODO, SAM_GAMGEE, ARAGORN, LEGOLAS,
@@ -112,6 +112,39 @@ describe('To Fealty Sworn (ba-33)', () => {
     const frodoId = findCharInstanceId(state, RESOURCE_PLAYER, FRODO);
     const onFrodo = actions.filter(a => (a.action as PlayPermanentEventAction).targetCharacterId === frodoId);
     expect(onFrodo.length).toBe(1);
+  });
+
+  // Regression (game my3ifzp5-ysr5ta, seq 1170): the untap phase marked every
+  // hand card "Cards cannot be played during the untap phase", but CoE rule
+  // 2.1.1 lets the resource player play resource permanent-events during any
+  // phase of their turn — the untap phase included.
+  test('playable on a Hobbit sharing a company with Return of the King during the untap phase', () => {
+    const base = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.Untap,
+      recompute: true,
+      players: [
+        {
+          id: PLAYER_1,
+          companies: [{ site: MINAS_TIRITH, characters: [SAM_GAMGEE, ARAGORN] }],
+          hand: [TO_FEALTY_SWORN],
+          siteDeck: [MORIA],
+          playDeck: makePlayDeck(),
+        },
+        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand: [], siteDeck: [MINAS_TIRITH] },
+      ],
+    });
+    const state = recomputeDerived(attachItemToChar(base, RESOURCE_PLAYER, ARAGORN, RETURN_OF_THE_KING));
+
+    const samId = findCharInstanceId(state, RESOURCE_PLAYER, SAM_GAMGEE);
+    const actions = viableActions(state, PLAYER_1, 'play-permanent-event');
+    const onSam = actions.filter(a => (a.action as PlayPermanentEventAction).targetCharacterId === samId);
+    expect(onSam.length).toBe(1);
+
+    const played = resolveChain(dispatch(state, onSam[0].action));
+    expect(played.phaseState.phase).toBe(Phase.Untap);
+    expect(played.players[0].hand.length).toBe(0);
+    expect(getCharacter(played, RESOURCE_PLAYER, SAM_GAMGEE).items.some(i => i.definitionId === TO_FEALTY_SWORN)).toBe(true);
   });
 
   test('NOT playable when Return of the King is in a DIFFERENT company (organization phase)', () => {

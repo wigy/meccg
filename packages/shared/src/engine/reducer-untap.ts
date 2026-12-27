@@ -81,10 +81,11 @@ export function handleUntap(state: GameState, action: GameAction): ReducerResult
     return handlePlayResourceShortEvent(state, action);
   }
 
-  // Rule 2.1.1: resource permanent-events (e.g. Fireworks dm-130) may be
-  // played during any phase of the resource player's turn — `untapActions`
-  // offers them via `playPermanentEventActions`, so route them to the shared
-  // permanent-event handler used by every other phase.
+  // Rule 2.1.1: resource permanent-events (e.g. To Fealty Sworn ba-33,
+  // Fireworks dm-130) may be played during any phase of the resource player's
+  // turn, the untap phase included (`untapActions` offers them via
+  // `playPermanentEventActions`), so route them to the shared permanent-event
+  // handler used by every other phase.
   if (action.type === 'play-permanent-event') {
     return handlePlayPermanentEvent(state, action);
   }

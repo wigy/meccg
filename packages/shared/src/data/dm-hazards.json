@@ -2224,7 +2224,7 @@
         "requires": "site-path",
         "condition": {
           "$and": [
-            { "destinationSiteType": { "$exists": true } },
+            { "moving": true },
             { "sitePath.darkCount": { "$gte": 2 } }
           ]
         }

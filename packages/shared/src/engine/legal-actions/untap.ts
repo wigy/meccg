@@ -16,8 +16,10 @@
  * see {@link recruitViaEventActions}. Sudden Call (le-235) is another: its
  * resource-side play is offered here per CoE rule 2.1.1 — see
  * {@link resourceCallCouncilActions}. Resource permanent-events whose own
- * text declares no narrower timing (e.g. Fireworks dm-130) are likewise
- * playable here per rule 2.1.1 — see {@link playPermanentEventActions}.
+ * text declares no narrower timing (e.g. To Fealty Sworn ba-33 on a Hobbit in
+ * the same company as Return of the King, Fireworks dm-130 on an untapped
+ * sage) are likewise playable here per CoE rule 2.1.1 — see
+ * {@link playPermanentEventActions}.
  */
 
 import type { GameState, PlayerId, EvaluatedAction, UntapPhaseState, PlayerState, CardDefinition, CardInstanceId } from '../../index.js';
@@ -156,12 +158,12 @@ export function untapActions(state: GameState, playerId: PlayerId): EvaluatedAct
     if (a.cardInstanceId) handledInstances.add(a.cardInstanceId as string);
   }
 
-  // Rule 2.1.1: resource permanent-events may be played during any phase of
-  // the resource player's turn, the untap phase included. Cards whose text
-  // narrows their timing (stage resources, "during the site phase" cards) are
-  // filtered out by `playPermanentEventActions` itself, exactly as in the
-  // movement/hazard and end-of-turn phases. E.g. Fireworks (dm-130) on an
-  // untapped sage at a site still tapped from last turn's site phase.
+  // Rule 2.1.1: "The resource player may play resource short-events and
+  // resource permanent-events … during any phase of their turn" — the untap
+  // phase included. The shared emitter applies every card-level timing gate
+  // (play-window, phase play-condition, Stage 5.F1 organization-only, …), so
+  // cards whose text narrows their timing are filtered out here exactly as in
+  // the movement/hazard and end-of-turn phases.
   const permanentEventEvaluated = playPermanentEventActions(state, playerId);
   actions.push(...permanentEventEvaluated);
   for (const ea of permanentEventEvaluated) {
