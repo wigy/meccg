@@ -1124,41 +1124,57 @@ function computeEffectiveStats(
     corruptionPoints += corruptionSourceMultiplierDelta(corruptionSources, corruptionMultipliers);
   }
 
-  // MELE §8.37: trophy bonus — sum total printed MPs on all trophy cards.
-  // Trophies are creature cards stored by definitionId; look them up directly
-  // in the card pool rather than via resolveDef (which requires an instance
-  // lookup that may fail for synthetically-placed trophies in tests).
-  if (char.trophies && char.trophies.length > 0) {
-    let totalTrophyMp = 0;
-    for (const trophy of char.trophies) {
-      const trophyDef = state.cardPool[trophy.definitionId];
-      if (trophyDef && 'killMarshallingPoints' in trophyDef) {
-        totalTrophyMp += (trophyDef as { killMarshallingPoints: number }).killMarshallingPoints;
-      }
-    }
-    // Rule 3.IV.3: "Prowess bonuses from trophies are applied to a maximum of
-    // 9" — the *bonus* cannot raise prowess above 9, but it must never lower a
-    // prowess that is already higher (e.g. boosted past 9 by other effects).
-    const trophyProwess = (bonus: number): number => Math.max(prowess, Math.min(prowess + bonus, 9));
-    if (totalTrophyMp >= 4) {
-      directInfluence += 2;
-      prowess = trophyProwess(2);
-    } else if (totalTrophyMp === 3) {
-      directInfluence += 2;
-      prowess = trophyProwess(1);
-    } else if (totalTrophyMp === 2) {
-      directInfluence += 1;
-      prowess = trophyProwess(1);
-    } else if (totalTrophyMp === 1) {
-      directInfluence += 1;
-    }
-  }
+  // MELE §8.37 / CoE 3.IV.3: trophy bonus — see {@link trophyAttributeBonus}.
+  const trophyBonus = trophyAttributeBonus(state, char);
+  directInfluence += trophyBonus.directInfluence;
+  prowess = applyTrophyProwess(prowess, trophyBonus.prowess);
 
   const result: EffectiveStats = { prowess, body, directInfluence, corruptionPoints };
   if (effectiveMind !== undefined) {
     return { ...result, mind: effectiveMind };
   }
   return result;
+}
+
+/**
+ * The attribute bonuses a character gets from the trophies it holds
+ * (CoE 3.IV.3), based on the total marshalling points *printed* on its trophy
+ * cards (regardless of how many points they are worth to the player):
+ * 1 MP → +1 DI; 2 MPs → +1 DI, +1 prowess; 3 MPs → +2 DI, +1 prowess;
+ * 4+ MPs → +2 DI, +2 prowess. Apply the prowess part with
+ * {@link applyTrophyProwess}, which enforces the "maximum of 9" clause.
+ *
+ * Trophies are creature cards stored by definitionId; they are looked up
+ * directly in the card pool rather than via resolveDef (which requires an
+ * instance lookup that may fail for synthetically-placed trophies in tests).
+ */
+export function trophyAttributeBonus(
+  state: GameState,
+  char: CharacterInPlay,
+): { readonly prowess: number; readonly directInfluence: number } {
+  if (!char.trophies || char.trophies.length === 0) return { prowess: 0, directInfluence: 0 };
+  let totalTrophyMp = 0;
+  for (const trophy of char.trophies) {
+    const trophyDef = state.cardPool[trophy.definitionId];
+    if (trophyDef && 'killMarshallingPoints' in trophyDef) {
+      totalTrophyMp += (trophyDef as { killMarshallingPoints: number }).killMarshallingPoints;
+    }
+  }
+  if (totalTrophyMp >= 4) return { prowess: 2, directInfluence: 2 };
+  if (totalTrophyMp === 3) return { prowess: 1, directInfluence: 2 };
+  if (totalTrophyMp === 2) return { prowess: 1, directInfluence: 1 };
+  if (totalTrophyMp === 1) return { prowess: 0, directInfluence: 1 };
+  return { prowess: 0, directInfluence: 0 };
+}
+
+/**
+ * Applies a trophy prowess bonus to `prowess`. Rule 3.IV.3: "Prowess bonuses
+ * from trophies are applied to a maximum of 9" — the *bonus* cannot raise
+ * prowess above 9, but it must never lower a prowess that is already higher
+ * (e.g. boosted past 9 by other effects).
+ */
+function applyTrophyProwess(prowess: number, bonus: number): number {
+  return Math.max(prowess, Math.min(prowess + bonus, 9));
 }
 
 /** Returns true if two EffectiveStats are identical. */
@@ -2414,7 +2430,7 @@ export function computeCombatProwess(
   weaponsIneffective?: boolean,
 ): number {
   const parts = combatProwessParts(state, char, charDef, creatureRace, strikeMode, weaponsIneffective);
-  return parts.resolved + parts.structuralBonus;
+  return parts.resolved + parts.structuralBonus + parts.trophyBonus;
 }
 
 /**
@@ -2454,6 +2470,9 @@ export function computeCombatProwessBreakdown(
   if (parts.structuralBonus !== 0) {
     terms.push({ label: 'items', value: parts.structuralBonus });
   }
+  if (parts.trophyBonus !== 0) {
+    terms.push({ label: 'trophies', value: parts.trophyBonus });
+  }
   const remainder = parts.resolved - accounted;
   if (remainder !== 0) terms.push({ label: 'other', value: remainder });
   return terms;
@@ -2462,7 +2481,9 @@ export function computeCombatProwessBreakdown(
 /**
  * Shared core of {@link computeCombatProwess} and
  * {@link computeCombatProwessBreakdown}: the collected effects and resolver
- * context, the DSL-resolved prowess, and the legacy structural item bonus.
+ * context, the DSL-resolved prowess, the legacy structural item bonus, and
+ * the trophy prowess bonus (CoE 3.IV.3, capped so it never raises prowess
+ * above 9).
  */
 function combatProwessParts(
   state: GameState,
@@ -2471,7 +2492,7 @@ function combatProwessParts(
   creatureRace: Race | undefined,
   strikeMode?: 'tap' | 'untap' | 'dodge' | 'reroll',
   weaponsIneffective?: boolean,
-): { readonly collected: readonly CollectedEffect[]; readonly context: ResolverContext; readonly resolved: number; readonly structuralBonus: number } {
+): { readonly collected: readonly CollectedEffect[]; readonly context: ResolverContext; readonly resolved: number; readonly structuralBonus: number; readonly trophyBonus: number } {
   const inPlayNames = buildInPlayNames(state);
   const charInfo = buildBearerContext(charDef);
   // The player whose `characters` dict holds this character. Needed twice: to
@@ -2545,7 +2566,12 @@ function combatProwessParts(
     ce => ce.effect.type === 'play-flag' && ce.effect.flag === 'bearer-cannot-use-items',
   );
   const structuralBonus = structuralItemProwessBonus(state, char, charDef, ownerPlayer?.alignment, bearerCannotUseItems, weaponsIneffective);
-  return { collected, context, resolved: base, structuralBonus };
+  // CoE 3.IV.3: trophies held by an Orc/Troll grant prowess, exactly as in
+  // `computeEffectiveStats` — applied last so the "maximum of 9" cap sees the
+  // otherwise-final prowess.
+  const preTrophy = base + structuralBonus;
+  const trophyBonus = applyTrophyProwess(preTrophy, trophyAttributeBonus(state, char).prowess) - preTrophy;
+  return { collected, context, resolved: base, structuralBonus, trophyBonus };
 }
 
 /**
