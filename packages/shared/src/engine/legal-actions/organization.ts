@@ -3599,8 +3599,14 @@ export function buildPlayOptionContext(
   // for this exact character. Gates reactive roll-boosting short events (Wit
   // td-168: "Modify one riddling roll by +3") so they are offered only in
   // response to an actual pending riddling roll, never speculatively.
+  // The riddle game (The Riddle Game td-156) calls for a riddling roll by
+  // whichever riddler is due to roll next — the challenger first, then the
+  // opponent's chosen character — so Wit is playable on him then too
+  // (including by the opponent, during the card player's site phase).
   const riddlingAttemptTargetsMe = state.pendingResolutions.some(
-    r => r.kind.type === 'riddling-attempt' && r.kind.characterInstanceId === char.instanceId,
+    r => (r.kind.type === 'riddling-attempt' && r.kind.characterInstanceId === char.instanceId)
+      || (r.kind.type === 'riddle-game' && r.kind.stage === 'roll'
+        && (r.kind.challengerTotal === undefined ? r.kind.challengerCharacterId : r.kind.defenderCharacterId) === char.instanceId),
   );
   // Same gate for the burglary-attempt window (Fast Asleep td-115: "+3 to
   // one burglary attempt").
@@ -4412,12 +4418,61 @@ export function shortEventSiteAndAgentGate(
     }
   }
 
+  if (hasCardEffect(def, 'riddle-game')) {
+    return riddleGamePlayActions(state, player, playerId, cardInstanceId, def, currentPhase);
+  }
+
   const withdrawAgentEffect = findCardEffect(def, 'withdraw-agent');
   if (!withdrawAgentEffect) return null;
   const targeted = withdrawAgentTargetActions(state, playerId, player, cardInstanceId, withdrawAgentEffect);
   if (targeted.length > 0) return targeted;
   logDetail(`${def.name}: no face-up agent${withdrawAgentEffect.alternativeDiscardOnGuard ? ' or on-guard card' : ''} to target — not playable`);
   return [notPlayable(playerId, cardInstanceId, `${def.name} has no valid target`)];
+}
+
+/**
+ * The Riddle Game (td-156): "Playable during site phase on a character at
+ * the same site as one of opponent's companies. Tap the character." Offers
+ * one `play-short-event` (carrying `targetCharacterId`) per untapped
+ * character of the player whose company's site shares its name with the
+ * site of an opponent company holding at least one character — the two
+ * players hold different printings of a shared location, so sites compare
+ * by name. Outside the site phase, or with no such character, the card is
+ * not playable.
+ */
+export function riddleGamePlayActions(
+  state: GameState,
+  player: PlayerState,
+  playerId: PlayerId,
+  cardInstanceId: CardInstanceId,
+  def: ResourceEventCard,
+  currentPhase: string,
+): EvaluatedAction[] {
+  if (currentPhase !== 'site' || state.phaseState.phase !== Phase.Site) {
+    logDetail(`${def.name}: riddle-game is playable only during the site phase`);
+    return [notPlayable(playerId, cardInstanceId, `${def.name} can only be played during the site phase`)];
+  }
+  const opponent = state.players.find(p => p.id !== playerId);
+  const opponentSites = new Set<string>();
+  for (const oc of opponent?.companies ?? []) {
+    if (oc.characters.length === 0) continue;
+    const name = companySiteName(state, oc);
+    if (name) opponentSites.add(name);
+  }
+  const actions: EvaluatedAction[] = [];
+  for (const company of player.companies) {
+    const siteName = companySiteName(state, company);
+    if (!siteName || !opponentSites.has(siteName)) continue;
+    for (const charId of company.characters) {
+      const ch = player.characters[charId];
+      if (!ch || ch.status !== CardStatus.Untapped) continue;
+      logDetail(`${def.name}: playable on ${cardName(state, ch.definitionId)} at ${siteName} (opponent company present)`);
+      actions.push(viableAction({ type: 'play-short-event', player: playerId, cardInstanceId, targetCharacterId: charId }));
+    }
+  }
+  if (actions.length > 0) return actions;
+  logDetail(`${def.name}: no untapped character at the same site as an opponent company`);
+  return [notPlayable(playerId, cardInstanceId, `${def.name} needs an untapped character at the same site as an opponent's company`)];
 }
 
 /**

@@ -49,7 +49,7 @@ import { buildPlayOptionContext, availableDI, modifyCorruptionCheckGrantActions,
 import { playResourcesActions } from './site.js';
 import { logDetail } from './log.js';
 import { canPayCost } from '../cost-evaluator.js';
-import { activeCompany, cardName, matchesDefinition, findCharacterCompany, riddlingCompanyBonus, findById, findAttachment, playerById, activePlayerState, getCardEffects, companyById, countCopiesInPlay, defById, findEventMaintenanceEffect, findDuplicationLimitEffect, effectiveGeneralInfluence, generalInfluenceControlLimit, defNamesOf, itemKeywordsOf, itemSubtypesOf, siteRegionTypeOf, deckSearchCancellerFor, regionAdjacentSwapEligibleSites, isCardNameEffectCanceled, fetchZoneItemInstanceIds, characterHasCannotUntapConstraint, onGuardEventDuplicationBlocked, findCardEffect, hasCardEffect, characterHasRequiredRace, copiesOnCharacter, copiesInCompany } from '../reducer-utils.js';
+import { activeCompany, companySiteName, cardName, matchesDefinition, findCharacterCompany, riddlingCompanyBonus, findById, findAttachment, playerById, activePlayerState, getCardEffects, companyById, countCopiesInPlay, defById, findEventMaintenanceEffect, findDuplicationLimitEffect, effectiveGeneralInfluence, generalInfluenceControlLimit, defNamesOf, itemKeywordsOf, itemSubtypesOf, siteRegionTypeOf, deckSearchCancellerFor, regionAdjacentSwapEligibleSites, isCardNameEffectCanceled, fetchZoneItemInstanceIds, characterHasCannotUntapConstraint, onGuardEventDuplicationBlocked, findCardEffect, hasCardEffect, characterHasRequiredRace, copiesOnCharacter, copiesInCompany } from '../reducer-utils.js';
 import { extraGeneralInfluence } from '../../alignment-rules.js';
 import { isBalrogAvatarDef } from '../../state-utils.js';
 import { effectiveItemCorruptionPoints } from '../../item-corruption.js';
@@ -812,6 +812,129 @@ export function riddlingGuessActions(
     guessedCardName,
     explanation: `Name "${guessedCardName}"`,
   })));
+}
+
+/** A queued riddle game (The Riddle Game td-156). */
+type RiddleGameKind = Extract<PendingResolution['kind'], { type: 'riddle-game' }>;
+
+/**
+ * The riddling-roll bonus of one riddler in the riddle game (The Riddle Game
+ * td-156): `sageBonus` if *he* is a sage, `hobbitBonus` if *he* is a Hobbit
+ * (his own skills/race only — unlike Riddling Talk's company-wide count),
+ * plus the one-shot `riddling` check-modifier constraints targeting him
+ * (Wit td-168 +3) and the ongoing `riddling` check-modifiers of cards he
+ * bears (Foolish Words td-25 -4), returned as `checkModifiers` so
+ * the resolver can consume them. Shared by the emitter and the resolver so
+ * the bonus shown never drifts from the roll made. `undefined` when the
+ * character is no longer in play.
+ */
+export function riddleGameRollBonus(
+  state: GameState,
+  characterInstanceId: CardInstanceId,
+  kind: RiddleGameKind,
+): { bonus: number; breakdown: string; checkModifiers: readonly CheckModifierConstraint[]; ownerId: PlayerId; name: string } | undefined {
+  const owner = state.players.find(p => p.characters[characterInstanceId]);
+  const ch = owner?.characters[characterInstanceId];
+  if (!owner || !ch) return undefined;
+  const def = defById(state, ch.definitionId);
+  const sage = isCharacterCard(def) && getEffectiveSkills(state, ch, def).includes('sage');
+  const hobbit = isCharacterCard(def) && def.race === Race.Hobbit;
+  const checkModifiers = matchingCheckModifiers(state, 'riddling', { characterId: characterInstanceId });
+  const checkModifierBonus = sumCheckModifiers(checkModifiers);
+  // Ongoing `check-modifier` effects of cards on the riddler (Foolish Words
+  // td-25: "Any riddling roll … by target character is modified by -4").
+  const cardModifier = isCharacterCard(def)
+    ? resolveCheckModifier(collectCharacterEffects(state, ch, { reason: 'riddling', bearer: buildBearerContext(def) }), 'riddling')
+    : 0;
+  const bonus = (sage ? kind.sageBonus : 0) + (hobbit ? kind.hobbitBonus : 0) + checkModifierBonus + cardModifier;
+  const parts = [
+    ...(sage ? [`sage ${formatSignedNumber(kind.sageBonus)}`] : []),
+    ...(hobbit ? [`Hobbit ${formatSignedNumber(kind.hobbitBonus)}`] : []),
+    ...(checkModifierBonus !== 0 ? [`check-modifier ${formatSignedNumber(checkModifierBonus)}`] : []),
+    ...(cardModifier !== 0 ? [`cards on riddler ${formatSignedNumber(cardModifier)}`] : []),
+  ];
+  return {
+    bonus,
+    breakdown: parts.length > 0 ? parts.join(', ') : 'no modifiers',
+    checkModifiers,
+    ownerId: owner.id,
+    name: isCharacterCard(def) ? def.name : String(characterInstanceId),
+  };
+}
+
+/**
+ * Card names the winner of a riddle game may name (The Riddle Game td-156):
+ * every distinct name among the card pool's non-site, non-region cards —
+ * anything that can sit in a hand — minus the names already named.
+ */
+export function riddleGameNameCandidates(state: GameState, alreadyNamed: readonly string[]): string[] {
+  const names = new Set<string>();
+  for (const def of Object.values(state.cardPool)) {
+    if (def.cardType === 'region' || isSiteCard(def)) continue;
+    names.add(def.name);
+  }
+  for (const n of alreadyNamed) names.delete(n);
+  return Array.from(names).sort();
+}
+
+/**
+ * Legal actions for a queued `riddle-game` resolution (The Riddle Game
+ * td-156), by stage:
+ *  - `choose`: one `riddle-game-choose` per character of the actor (the
+ *    card player's opponent) at the riddle site;
+ *  - `roll`: the actor's single `riddle-game-roll` for his riddler, plus the
+ *    reactive short-event plays legal while a riddling roll is called for
+ *    (Wit td-168, gated by `pending.riddlingAttemptTargetsMe`);
+ *  - `name`: one `riddling-guess` per nameable card name.
+ */
+export function riddleGameActions(
+  state: GameState,
+  playerId: PlayerId,
+  top: PendingResolution,
+): EvaluatedAction[] {
+  const kind = top.kind;
+  if (kind.type !== 'riddle-game') return [];
+  const player = playerById(state, playerId);
+  if (!player) return [];
+
+  if (kind.stage === 'choose') {
+    const actions: EvaluatedAction[] = [];
+    for (const company of player.companies) {
+      if (companySiteName(state, company) !== kind.siteName) continue;
+      for (const charId of company.characters) {
+        const ch = player.characters[charId];
+        if (!ch) continue;
+        actions.push(viableAction({
+          type: 'riddle-game-choose',
+          player: playerId,
+          characterInstanceId: charId,
+          explanation: `${cardName(state, ch.definitionId)} plays the riddle game`,
+        }));
+      }
+    }
+    return actions;
+  }
+
+  if (kind.stage === 'roll') {
+    const rollerId = kind.challengerTotal === undefined ? kind.challengerCharacterId : kind.defenderCharacterId!;
+    const info = riddleGameRollBonus(state, rollerId, kind);
+    // A riddler who has left play still gets a roll action (the resolver
+    // ends the game without effect) so the queue can never deadlock.
+    const bonus = info?.bonus ?? 0;
+    const explanation = info
+      ? `${info.name} riddling roll: 2d6 ${formatSignedNumber(bonus)} (${info.breakdown})${kind.challengerTotal !== undefined ? ` vs opponent's ${kind.challengerTotal}` : ''}`
+      : 'Riddle game: the riddler is no longer in play — the game ends';
+    const roll = viableAction({ type: 'riddle-game-roll', player: playerId, characterInstanceId: rollerId, bonus, explanation });
+    const ch = player.characters[rollerId];
+    return [roll, ...(ch ? reactiveCorruptionCheckPlays(state, playerId, ch) : [])];
+  }
+
+  return riddleGameNameCandidates(state, kind.namedCardNames ?? []).map(guessedCardName => viableAction({
+    type: 'riddling-guess',
+    player: playerId,
+    guessedCardName,
+    explanation: `Name "${guessedCardName}"`,
+  }));
 }
 
 /**
