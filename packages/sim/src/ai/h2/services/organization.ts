@@ -40,7 +40,7 @@
  * falls out as arithmetic, with no counting rule to tune.
  */
 
-import { CardStatus, GENERAL_INFLUENCE, Race, isCharacterCard, isFactionCard, matchesContext } from '@meccg/shared';
+import { CardStatus, GENERAL_INFLUENCE, Race, isAvatarCharacter, isCharacterCard, isFactionCard, matchesContext } from '@meccg/shared';
 import type { CardDefinition, CardInstanceId, FactionCard, PlayerView } from '@meccg/shared';
 import { memoizeOnFirst } from '../core/memo.js';
 import type { Outcome, Rationale, Standing } from '../core/types.js';
@@ -56,6 +56,7 @@ import { rosterOf } from './strike/prowess.js';
 import { likelyTaps, untappedAfterAttacks, untappedOdds } from './strike/taps.js';
 import { allyLossOnArrival } from './ally-restriction.js';
 import { unseenDeckCards } from './deck-reach.js';
+import { computeCharacterValue } from './character-value.js';
 import type { OwnDeckList } from '../../../types.js';
 
 /**
@@ -309,9 +310,17 @@ export interface ArrangementValue {
    * {@link musterDispersesExposure}.
    */
   readonly exposureTsd: number;
+  /**
+   * What the CoE 3.47 general-influence overflow will take when the
+   * organization phase ends, as a positive quantity — the cheapest set of
+   * characters whose removal covers the arrangement's deficit (see
+   * {@link cheapestOverflowCover}); zero when the arrangement is within the
+   * pool.
+   */
+  readonly overflowTsd: number;
   /** The unused general influence the arrangement leaves. */
   readonly freeGeneralInfluence: number;
-  /** `E[X] = −harm + opportunity`. */
+  /** `E[X] = −harm + opportunity − exposure − overflow`. */
   readonly expectedTsd: number;
   /** The outcome distribution `X`: a shift folded with one Bernoulli per goal. */
   readonly outcomes: readonly Outcome[];
@@ -476,6 +485,60 @@ export function musterDispersesExposure(
   return worth * pLost * tunables.giExposureWeight;
 }
 
+/** A character a CoE 3.47 general-influence overflow could remove. */
+export interface OverflowCandidate {
+  /** Instance ID of the character. */
+  readonly instanceId: string;
+  /**
+   * The general influence removing him gives back: his mind, less the minds
+   * of the followers who revert to the pool when he leaves (CoE 2.II.2.2.3).
+   */
+  readonly freed: number;
+  /** What removing him costs, as a positive TSD magnitude. */
+  readonly costTsd: number;
+}
+
+/**
+ * The cheapest set of `candidates` whose removal gives back at least
+ * `deficit` general influence — what the CoE 3.47 overflow takes when a
+ * player leaves their organization phase above the pool. The rule removes
+ * characters one at a time until the player is within it again, the player
+ * choosing among the free-choice tier, so a sensible player's loss is
+ * exactly this minimum.
+ *
+ * Exact: a roster is a handful of characters, so the search enumerates
+ * subsets with a branch-and-bound on cost. When even removing everyone
+ * cannot cover the deficit, the whole candidate list is the answer (the
+ * resolution stops once nothing removable is left).
+ */
+export function cheapestOverflowCover(
+  deficit: number,
+  candidates: readonly OverflowCandidate[],
+): { costTsd: number; instanceIds: readonly string[] } {
+  if (deficit <= 0) return { costTsd: 0, instanceIds: [] };
+  const useful = candidates.filter(c => c.freed > 0);
+  let best: { costTsd: number; instanceIds: string[] } = {
+    costTsd: useful.reduce((sum, c) => sum + c.costTsd, 0),
+    instanceIds: useful.map(c => c.instanceId),
+  };
+  const chosen: string[] = [];
+  const search = (index: number, freed: number, cost: number): void => {
+    if (cost >= best.costTsd) return;
+    if (freed >= deficit) {
+      best = { costTsd: cost, instanceIds: [...chosen] };
+      return;
+    }
+    if (index === useful.length) return;
+    const candidate = useful[index];
+    chosen.push(candidate.instanceId);
+    search(index + 1, freed + candidate.freed, cost + candidate.costTsd);
+    chosen.pop();
+    search(index + 1, freed, cost);
+  };
+  search(0, 0, 0);
+  return best;
+}
+
 /** A hand character the general-influence headroom could unlock. */
 interface HeadroomCandidate {
   /** The hand card, for hand candidates; absent for deck candidates. */
@@ -580,6 +643,52 @@ function buildComputeOrganization(
   }
   const baselineFreeGi = (view.self.generalInfluence ?? GENERAL_INFLUENCE)
     - view.self.generalInfluenceUsed;
+
+  // CoE 3.47: leaving the organization phase above the general-influence
+  // pool forces characters out of play until the player is back within it.
+  // An arrangement that leaves a deficit is charged the cheapest removal that
+  // covers it, so an influence move or a shape change that settles the
+  // overflow is credited with the characters it saves. Without this term
+  // stacking a character under an avatar's spare direct influence scored as
+  // neutral at 24 of 20, and the agent lost Thorin II with Durin's Axe to the
+  // overflow (bug report on game my3pnord-6i2age).
+  const characterValue = computeCharacterValue(view, cardPool, standing, tunables);
+  const removalCostCache = new Map<string, number>();
+  const removalCostOf = (id: string): number => {
+    let cost = removalCostCache.get(id);
+    if (cost === undefined) {
+      cost = Math.max(0, characterValue.removalCost(id as CardInstanceId));
+      removalCostCache.set(id, cost);
+    }
+    return cost;
+  };
+  const overflowCache = new Map<string, { costTsd: number; instanceIds: readonly string[] }>();
+  const overflowOf = (
+    deficit: number,
+    controllerOf: (id: string) => string,
+  ): { costTsd: number; instanceIds: readonly string[] } => {
+    if (deficit <= 0) return { costTsd: 0, instanceIds: [] };
+    const candidates: OverflowCandidate[] = [];
+    for (const character of Object.values(view.self.characters)) {
+      const id = character.instanceId as string;
+      if (controllerOf(id) !== 'general') continue;
+      const def = cardPool[character.definitionId];
+      // Avatars are never removed by the overflow (CoE 3.22), and a
+      // character without a mind costs the pool nothing.
+      if (!def || !isCharacterCard(def) || isAvatarCharacter(def) || def.mind === null) continue;
+      const followerMind = Object.values(view.self.characters)
+        .filter(other => controllerOf(other.instanceId as string) === id)
+        .reduce((sum, other) => sum + mindOf(cardPool, view, other.instanceId as string), 0);
+      candidates.push({ instanceId: id, freed: def.mind - followerMind, costTsd: removalCostOf(id) });
+    }
+    const key = `${deficit}#${candidates.map(c => `${c.instanceId}:${c.freed}`).join('|')}`;
+    let cover = overflowCache.get(key);
+    if (cover === undefined) {
+      cover = cheapestOverflowCover(deficit, candidates);
+      overflowCache.set(key, cover);
+    }
+    return cover;
+  };
 
   // Per-roster immobility, cached by canonical roster signature.
   const immobileCache = new Map<string, boolean>();
@@ -899,7 +1008,11 @@ function buildComputeOrganization(
     // What the unused pool shields: own factions against Muster Disperses.
     // A function of `freeGeneralInfluence` alone, like the headroom.
     const exposureTsd = musterDispersesExposure(view, cardPool, standing, tunables, freeGi);
-    const shift = -harmTsd + headroomTsd - exposureTsd;
+    // What the end-of-organization overflow (CoE 3.47) will take from this
+    // arrangement, if it leaves the pool overdrawn.
+    const overflow = overflowOf(-freeGi, controllerOf);
+    const overflowTsd = overflow.costTsd;
+    const shift = -harmTsd + headroomTsd - exposureTsd - overflowTsd;
 
     // Fold the Bernoullis onto the deterministic shift, in goal-list order —
     // an order fixed by the position, not by the arrangement.
@@ -925,7 +1038,7 @@ function buildComputeOrganization(
         : 'the shape pays off no goal',
     }));
 
-    const expectedTsd = -harmTsd + opportunityTsd - exposureTsd;
+    const expectedTsd = -harmTsd + opportunityTsd - exposureTsd - overflowTsd;
     const scored = standing.score(outcomes);
 
     const detail: Rationale[] = companies.map((company, index) => {
@@ -956,6 +1069,14 @@ function buildComputeOrganization(
         note: `${freeGi} general influence unused — a faction survives only on 2d6 + unused ≥ 11`,
       }));
     }
+    if (overflowTsd > 0) {
+      detail.push(leaf('characters the influence overflow removes', -overflowTsd, {
+        unit: 'tsd',
+        note: `${-freeGi} general influence over the pool when the organization phase ends — `
+          + `CoE 3.47 removes the cheapest cover: `
+          + overflow.instanceIds.map(id => nameOf(cardPool, view, id)).join(', '),
+      }));
+    }
     if (deckHeadroomTsd > 0) {
       detail.push(leaf('room for characters still in the deck', deckHeadroomTsd, {
         unit: 'tsd',
@@ -975,6 +1096,7 @@ function buildComputeOrganization(
       opportunityTsd,
       headroomTsd,
       exposureTsd,
+      overflowTsd,
       freeGeneralInfluence: freeGi,
       expectedTsd,
       outcomes,

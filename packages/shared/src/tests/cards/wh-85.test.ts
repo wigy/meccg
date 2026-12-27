@@ -49,6 +49,7 @@
  * | 9 | mode A: White Tree text/Unique ignored (not in in-play names)   | OK     |
  * |10 | "place with": trove linked to its combo piece; orphan sweep     | OK     |
  * |11 | contributes 1 stage point while in play                         | OK     |
+ * |12 | mode B usable from a trove already in play (Stage-resource draft)| OK     |
  *
  * Playable: YES
  */
@@ -60,7 +61,7 @@ import {
   viablePermanentEventPlays,
   ARAGORN, GLAMDRING, SAPLING_OF_THE_WHITE_TREE, LORIEN, MINAS_TIRITH,
 } from '../test-helpers.js';
-import { computeLegalActions } from '../../index.js';
+import { computeLegalActions, CardStatus } from '../../index.js';
 import type {
   CardDefinitionId, CardInstanceId, GameState, StoreItemAction,
 } from '../../index.js';
@@ -144,6 +145,40 @@ describe("Wizard's Trove (wh-85)", () => {
 
     // The trove contributes its stage point while in play.
     expect(after.players[RESOURCE_PLAYER].stagePoints).toBe(1);
+  });
+
+  test('mode B from a drafted (already in-play) trove: store-item via the trove stores the Sapling at the Wizardhaven', () => {
+    // Bug report (game my3sodg2-fzbybf): Wizard's Trove drafted as a Stage
+    // resource (CoE 1.9.F4) sits in play unused; its storage transfer must
+    // still be usable for a Sapling borne at one of the player's Wizardhavens.
+    const troveId = 'trove-1' as CardInstanceId;
+    const state = buildFallenWizardOrgPhaseState({
+      characters: [{ defId: ARAGORN, items: [SAPLING_OF_THE_WHITE_TREE] }],
+      site: LORIEN,
+      hand: [],
+      cardsInPlay: [{ instanceId: troveId, definitionId: WIZARDS_TROVE, status: CardStatus.Untapped }],
+    });
+    const stores = computeLegalActions(state, PLAYER_1)
+      .filter(ea => ea.viable && ea.action.type === 'store-item')
+      .map(ea => ea.action as StoreItemAction)
+      .filter(a => a.storageTransferInstanceId === troveId);
+    expect(stores).toHaveLength(1);
+
+    const after = dispatch(state, stores[0]);
+    const stored = after.players[RESOURCE_PLAYER].killPile.find(
+      c => c.definitionId === SAPLING_OF_THE_WHITE_TREE,
+    );
+    expect(stored!.storedAtSite).toBe(LORIEN);
+    const trove = after.players[RESOURCE_PLAYER].cardsInPlay.find(c => c.instanceId === troveId);
+    expect(trove!.attachedToStored).toBe(stored!.instanceId);
+    expect(after.pendingResolutions.some(r => r.kind.type === 'corruption-check')).toBe(true);
+    expect(after.players[RESOURCE_PLAYER].marshallingPoints.item).toBe(2);
+
+    // The trove has now been placed with the stored card — no further transfer.
+    const again = computeLegalActions(after, PLAYER_1)
+      .filter(ea => ea.viable && ea.action.type === 'store-item'
+        && ea.action.storageTransferInstanceId !== undefined);
+    expect(again).toHaveLength(0);
   });
 
   test('control: a plain store by a Fallen-wizard is clamped to 1 MP and stamps storedAtSite', () => {

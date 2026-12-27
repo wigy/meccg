@@ -738,3 +738,69 @@ describe('walking a character between companies', () => {
     expect(JSON.stringify(evaluation!.rationale)).toContain('hazard slot');
   });
 });
+
+describe('the CoE 3.47 general-influence overflow', () => {
+  // Bug report on game my3pnord-6i2age: So You've Come Back (le-138) on Glóin
+  // raised the other dwarves' minds, so the company stood at 24 general
+  // influence against 20. The modular AI left its organization phase without
+  // stacking anyone under Pallando's 10 direct influence, then settled the
+  // overflow by removing Thorin II with Durin's Axe.
+  const cardPool = loadCardPool();
+  const model = loadWinProbModel();
+
+  /** Context for a scenario, with the legal actions it offers. */
+  function scenarioContext(id: string): ModuleContext {
+    const view = scenarioView(loadScenario(id));
+    return {
+      view,
+      cardPool,
+      legalActions: [],
+      tunables: DEFAULT_TUNABLES,
+      standing: computeStanding(view, model, DEFAULT_TUNABLES),
+    };
+  }
+
+  /** Instance ID of the named character in the view. */
+  function characterNamed(view: PlayerView, name: string): string {
+    const character = Object.values(view.self.characters).find(
+      c => (cardPool[c.definitionId] as unknown as { name?: string } | undefined)?.name === name);
+    expect(character).toBeDefined();
+    return character!.instanceId as string;
+  }
+
+  test('stacking a character under Pallando settles the overflow and scores above standing pat', () => {
+    const context = scenarioContext('organization/over-influence-stack-follower');
+    const pallando = characterNamed(context.view, 'Pallando');
+    const stacks = context.view.legalActions
+      .filter(e => e.viable && e.action.type === 'move-to-influence'
+        && (e.action as unknown as { controlledBy: string }).controlledBy === pallando)
+      .map(e => ({ action: e.action, evaluation: charactersModule.evaluate(e.action, context)! }));
+    expect(stacks.length).toBeGreaterThan(0);
+    const thorin = characterNamed(context.view, 'Thorin II');
+    const stackThorin = stacks.find(s =>
+      (s.action as unknown as { characterInstanceId: string }).characterInstanceId === thorin);
+    expect(stackThorin).toBeDefined();
+    // Moving Thorin's 8 mind off the pool covers the 4-point deficit: the
+    // potential credits it with the character the overflow would have taken.
+    expect(stackThorin!.evaluation.utility).toBeGreaterThan(0);
+    expect(stackThorin!.evaluation.expectedTsd).toBeGreaterThan(0);
+  });
+
+  test('the overflow removes the cheapest cover, never Thorin II with Durin\'s Axe', () => {
+    const context = scenarioContext('organization/influence-overflow-discard');
+    const ranked = context.view.legalActions
+      .filter(e => e.viable && e.action.type === 'influence-overflow-discard')
+      .map(e => ({ action: e.action, evaluation: charactersModule.evaluate(e.action, context)! }))
+      .sort((a, b) => b.evaluation.utility - a.evaluation.utility);
+    expect(ranked.length).toBeGreaterThan(1);
+    const removed = (entry: typeof ranked[number]): string =>
+      (entry.action as unknown as { characterInstanceId: string }).characterInstanceId;
+    const thorin = characterNamed(context.view, 'Thorin II');
+    const best = removed(ranked[0]);
+    expect(best).not.toBe(thorin);
+    // A single 1-MP dwarf whose raised mind covers the whole deficit.
+    expect([characterNamed(context.view, 'Kíli'), characterNamed(context.view, 'Óin')]).toContain(best);
+    const thorinEntry = ranked.find(entry => removed(entry) === thorin)!;
+    expect(ranked[0].evaluation.utility).toBeGreaterThan(thorinEntry.evaluation.utility);
+  });
+});
