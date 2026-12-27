@@ -18990,6 +18990,36 @@ favour. `inPlayAnywhere` sees Shelob in her **permanent-event** mode (the
 as a *hazard creature* is an attack rather than a card on the table, so it does
 not trigger the return.
 
+### 62a. `discard-allies-away-from-home`
+
+A global "allies stay near home" effect on an in-play card (either player's
+`cardsInPlay`). While it is in play, a `postReduce` sweep
+(`sweepAlliesAwayFromHome` in `engine/ally-home-haven.ts`) discards **every**
+ally — both players' — whose controlling character's company is:
+
+- at an Under-deeps site (`under-deeps` keyword), or
+- at a site whose nearest Haven/Darkhaven is not the nearest Haven of any site
+  at which the ally can be played.
+
+Nearest Havens are read from site cards of the **ally's alignment** (hero ally
+→ hero sites, minion ally → minion sites; Balrog/Fallen-wizard printings are
+never consulted): the current site
+is re-read as the same-named site card of that alignment, and the ally's "home"
+Havens are the nearest Havens of every such site card where the ally is
+playable (`isCardPlayableAtSiteDef` — named sites, site types, regions, `any`,
+and `play-target` site filters). A Haven is its own nearest Haven. Discarded
+allies go to their controller's discard pile.
+
+| Field | Required | Description |
+|-------|----------|-------------|
+| `exemptAllyNames` | no | Ally names the effect never discards. |
+
+```json
+{ "type": "discard-allies-away-from-home", "exemptAllyNames": ["The Balrog"] }
+```
+
+Used by Reluctant Final Parting (dm-84).
+
 ### 62b. Company-composition primitives (`company-size-unlimited`, `company-influence-exempt`, `company-character-play-exempt`, `discard-self-when-company`)
 
 Four effects for a permanent-event bound to a **company as a whole** (a
