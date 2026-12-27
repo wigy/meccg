@@ -341,6 +341,7 @@
       {
         "type": "grant-action",
         "action": "saruman-use-palantir",
+        "anyPhase": true,
         "cost": {
           "tap": "self"
         },

@@ -26,7 +26,7 @@
  * nothing in the output would explain.
  */
 
-import { Phase, ownerOf } from '@meccg/shared';
+import { CardStatus, Phase, ownerOf } from '@meccg/shared';
 import type { CardDefinition, CardInstanceId, GameAction } from '@meccg/shared';
 import type { Evaluation, ModuleContext, Outcome, Rationale } from '../core/types.js';
 import type { MpSource } from '../core/tsd.js';
@@ -912,6 +912,36 @@ function discardsWhenCompanyMoves(effects: readonly Effect[]): boolean {
 }
 
 /**
+ * Whether an event that sends its company into an attack and then goes under
+ * a character who taps for it (The Windlord Found Me dm-164: "Afterwards, a
+ * character may tap and place this card under him. If you do not place this
+ * card with a character after the attack, discard it") has nobody left to take
+ * it.
+ *
+ * The engine offers the post-attack bearer choice only to untapped characters
+ * of the company that faced the attack (`select-card-bearer`), so a company
+ * with no untapped character when the card is played can only discard it —
+ * the attack is faced for nothing. Characters do not untap during the attack.
+ * The modular AI played The Windlord Found Me at Moria with every character
+ * tapped or wounded from the automatic-attack (game my3wkivo-jal45x, seq 1297)
+ * and took a 4-strike Orc attack for no points.
+ */
+function noBearerAfterAttack(effects: readonly Effect[], context: ModuleContext): boolean {
+  const triggersAttack = effects.some(e => e.type === 'trigger-attack-on-play');
+  const goesUnderCharacter = effects.some(
+    e => e.type === 'play-target' && (e as { target?: string }).target === 'character',
+  );
+  if (!triggersAttack || !goesUnderCharacter) return false;
+  const { view } = context;
+  if (view.activePlayer !== view.self.id) return false;
+  const phaseState = view.phaseState as { phase: string; activeCompanyIndex?: number };
+  if (phaseState.phase !== Phase.Site) return false;
+  const company = view.self.companies[phaseState.activeCompanyIndex ?? -1];
+  if (!company) return false;
+  return !company.characters.some(id => view.self.characters[id]?.status === CardStatus.Untapped);
+}
+
+/**
  * What the corruption check an event forces on the character it is played on
  * costs (Vilya tw-358: "Elrond makes a corruption check modified by -3").
  *
@@ -1166,13 +1196,23 @@ export function declaredEventEvaluation(
   const cancel = isEnvironmentCancel(def, action)
     ? environmentLoss((action as unknown as { targetInstanceId: CardInstanceId }).targetInstanceId, context)
     : null;
-  let gain = cancel ?? (declaresAnEffect(effects)
+  // An attack-then-bearer card with nobody to bear it is discarded once the
+  // attack is over: it does nothing, scores nothing, and no deck-plan floor
+  // should lift it over `pass`.
+  const orphaned = noBearerAfterAttack(effects, context);
+  let gain = orphaned
+    ? {
+      tsd: 0,
+      reason: 'no untapped character in the company can tap to take it after the attack, '
+        + 'so it is discarded — the attack is faced for nothing',
+    }
+    : cancel ?? (declaresAnEffect(effects)
     ? gainOf(effects, context, action)
     : {
       tsd: 0,
       reason: 'the card declares no effect this engine will execute — only how it may be played',
     });
-  const enabled = enablerGain(def, instanceId as string, context);
+  const enabled = orphaned ? null : enablerGain(def, instanceId as string, context);
   if (enabled) {
     gain = gain && gain.tsd !== 0
       ? { tsd: gain.tsd + enabled.tsd, reason: `${gain.reason}; ${enabled.reason}` }
@@ -1186,7 +1226,7 @@ export function declaredEventEvaluation(
   // reading of where the card goes, so it is offered only to the callers whose
   // card goes there.
   const printed = def as unknown as { marshallingPoints?: number; marshallingCategory?: string } | undefined;
-  const mp = options.creditPoints === true ? printed?.marshallingPoints ?? 0 : 0;
+  const mp = options.creditPoints === true && !orphaned ? printed?.marshallingPoints ?? 0 : 0;
   const source = (printed?.marshallingCategory ?? 'misc') as MpSource;
   const worth = mp > 0 ? standing.tsdAfter({ [source]: mp }) - standing.tsd : 0;
   // …unless the card leaves play when its company moves (Align Palantír,
@@ -1210,7 +1250,7 @@ export function declaredEventEvaluation(
   // and enough to rank it.
   // The same goes for a card winners on this deck are known to play here: what
   // they do with it is an opinion even where its text cannot be read.
-  const floor = playFloorTsd(
+  const floor = orphaned ? null : playFloorTsd(
     card.definitionId as string,
     windowOf(context.view, context.view.self.id),
     context.ownDeck,

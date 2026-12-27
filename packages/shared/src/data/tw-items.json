@@ -2361,6 +2361,7 @@
       {
         "type": "grant-action",
         "action": "annuminas-fetch-sage-only",
+        "anyPhase": true,
         "cost": { "tap": "self" },
         "when": {
           "bearer.canUsePalantir": true

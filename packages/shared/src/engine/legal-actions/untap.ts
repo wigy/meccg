@@ -18,7 +18,8 @@
  * {@link resourceCallCouncilActions}. Resource permanent-events whose own
  * text declares no narrower timing (e.g. To Fealty Sworn ba-33 on a Hobbit in
  * the same company as Return of the King, Fireworks dm-130 on an untapped
- * sage) are likewise playable here per CoE rule 2.1.1 — see
+ * sage, The White Tree tw-348 by a sage bearing the Sapling of the White Tree
+ * at Minas Tirith) are likewise playable here per CoE rule 2.1.1 — see
  * {@link playPermanentEventActions}.
  */
 

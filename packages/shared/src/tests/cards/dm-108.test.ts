@@ -33,9 +33,10 @@ import {
   buildTestState, resetMint, makeMHState, buildSitePhaseState,
   resolveChain, playCreatureHazardAndResolve, viableActions,
   handCardId, companyIdAt, charIdAt, dispatch, expectInPile, RESOURCE_PLAYER, HAZARD_PLAYER,
+  makeCancelWindowCombat,
 } from '../test-helpers.js';
 import { computeLegalActions, Phase, SiteType, RegionType } from '../../index.js';
-import type { CardInstanceId } from '../../index.js';
+import type { CardDefinitionId, CardInstanceId, GameState } from '../../index.js';
 import { addConstraint } from '../../engine/pending.js';
 
 // ─── Tests ───────────────────────────────────────────────────────────────────
@@ -604,5 +605,56 @@ describe('Little Snuffler (dm-108)', () => {
       { method: 'region-type', value: 'wilderness' },
     );
     expect(viableActions(unconstrained, PLAYER_1, 'cancel-attack')).toHaveLength(1);
+  });
+  test('REGRESSION: a scout resource cannot be played between strike sequences of a site automatic attack after an undefeated Little Snuffler (bug report: game my3pnord-6i2age, seq 139)', () => {
+    // Bug report: Little Snuffler's M/H attack was not defeated, yet while
+    // facing Moria's automatic attack the defender played a scout resource
+    // between strike sequences. The rule 3.iv window offers resource
+    // short-events from the combat legal-action computer, which never ran
+    // the deny-scout-resources filter.
+    //
+    // The reported card was Lucky Search (tw-269); it is now barred from
+    // every combat window outright because its resolution initiates an
+    // attack (CoE 3.1.1, covered by tw-269.test.ts), so the probe here is
+    // Thorough Search (tw-349) — also "Scout only", site phase, but with no
+    // combat-initiating clause — to keep this constraint under test.
+    const THOROUGH_SEARCH = 'tw-349' as CardDefinitionId;
+    const site = buildSitePhaseState({
+      characters: [ARAGORN, GIMLI],
+      site: MORIA,
+      hand: [THOROUGH_SEARCH],
+    });
+    const companyId = companyIdAt(site, RESOURCE_PLAYER);
+    const withCombat = makeCancelWindowCombat(site, { attackSourceType: 'automatic-attack', strikesTotal: 2 });
+    const between: GameState = {
+      ...withCombat,
+      // makeCancelWindowCombat defaults to an M/H phase state; keep the site phase.
+      phaseState: site.phaseState,
+      combat: {
+        ...withCombat.combat!,
+        phase: 'choose-strike-order' as const,
+        assignmentPhase: 'done' as const,
+        currentStrikeIndex: 1,
+        strikeAssignments: [
+          { characterId: charIdAt(site, RESOURCE_PLAYER, 0, 1), excessStrikes: 0, resolved: true, result: 'success' as const },
+          { characterId: charIdAt(site, RESOURCE_PLAYER, 0, 0), excessStrikes: 0, resolved: false },
+        ],
+      },
+    };
+    const thoroughSearchId = handCardId(between, RESOURCE_PLAYER);
+    const scoutResourcePlays = (s: GameState) => viableActions(s, PLAYER_1, 'play-short-event')
+      .filter(a => (a.action as { cardInstanceId: CardInstanceId }).cardInstanceId === thoroughSearchId);
+
+    // Control: without the constraint, Aragorn (scout) may play it here.
+    expect(scoutResourcePlays(between)).toHaveLength(1);
+
+    const constrained = addConstraint(between, {
+      source: 'fake-creature' as CardInstanceId,
+      sourceDefinitionId: LITTLE_SNUFFLER,
+      scope: { kind: 'turn' },
+      target: { kind: 'company', companyId },
+      kind: { type: 'deny-scout-resources' },
+    });
+    expect(scoutResourcePlays(constrained)).toHaveLength(0);
   });
 });
