@@ -59,6 +59,13 @@ export interface CharacterValue {
   /** What losing it forgoes beyond its own marshalling points. */
   lossCost(instanceId: CardInstanceId): CharacterPrice;
   /**
+   * What removing it from play costs in full, as a positive TSD magnitude:
+   * the marshalling points that leave with it (its own, its items' and its
+   * allies', through `standing`) plus {@link lossCost}. The price a forced
+   * removal — the CoE 3.47 general-influence overflow — charges.
+   */
+  removalCost(instanceId: CardInstanceId): number;
+  /**
    * What handing this character `added` more corruption points is worth, in
    * TSD — the rise in the odds of failing a check, times what failing costs.
    */
@@ -327,6 +334,7 @@ function buildComputeCharacterValue(
     },
 
     lossCost: lossCostOf,
+    removalCost: onFailureOf,
   };
 }
 

@@ -4454,9 +4454,18 @@ export function isCombatOnlyShortEvent(def: ResourceEventCard, inPlayNames: read
 }
 
 /**
+ * Resource short-event effect types whose resolution initiates an attack
+ * (Lucky Search tw-269's deck-search strike). Per CoE 3.1.1 such a card
+ * cannot be played while combat is already in progress.
+ */
+const COMBAT_INITIATING_EFFECT_TYPES = ['deck-search-attack'] as const;
+
+/**
  * Gates every resource short-event enumerator applies after its own
  * targeting gates:
  *
+ * - a combat-initiating short event (Lucky Search) is not playable while an
+ *   attack is in progress (CoE 3.1.1);
  * - a combat-only short event ({@link isCombatOnlyShortEvent}) is never
  *   offered here; outside combat it is marked not-playable when
  *   `reportCombatOnly` is set, while during an attack the dedicated combat
@@ -4479,6 +4488,17 @@ export function shortEventCombatAndCouncilGate(
   inPlayNames: readonly string[],
   reportCombatOnly: boolean,
 ): EvaluatedAction[] | null {
+  // CoE 3.1.1: "An action that would potentially initiate combat during its
+  // resolution [...] cannot be taken during combat." The combat windows
+  // (pre-assignment, between strike sequences) reuse the phase's short-event
+  // enumerator, so a combat-initiating card such as Lucky Search (tw-269)
+  // was offered mid-attack — and its resolution replaced the attack in
+  // progress, discarding the remaining unresolved strikes.
+  if (state.combat && COMBAT_INITIATING_EFFECT_TYPES.some(t => hasCardEffect(def, t))) {
+    logDetail(`${def.name}: would initiate combat — not playable during combat (CoE 3.1.1)`);
+    return [notPlayable(playerId, cardInstanceId, `${def.name} cannot be played during combat`)];
+  }
+
   if (isCombatOnlyShortEvent(def, inPlayNames)) {
     if (state.combat) {
       logDetail(`${def.name}: combat-only short-event, deferring to combat-specific legal actions (already in combat)`);

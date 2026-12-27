@@ -25,12 +25,14 @@
  * 7. The shield's 1 corruption point is included in the bearer's
  *    effective corruption point total (regression: bug report where the
  *    shield contributed 0 corruption).
+ * 8. The max-8 cap never lowers a bearer whose body is already above 8
+ *    (regression: Elrond, body 9, was reduced to body 8 by the shield).
  */
 
 import { describe, test, expect, beforeEach } from 'vitest';
 import {
   PLAYER_1, PLAYER_2,
-  ARAGORN, LEGOLAS, GIMLI,
+  ARAGORN, LEGOLAS, GIMLI, ELROND,
   CAVE_DRAKE, ORC_PATROL,
   RIVENDELL, LORIEN, MINAS_TIRITH, MORIA,
   buildTestState, resetMint, Phase,
@@ -97,6 +99,31 @@ describe('Shield of Iron-bound Ash (tw-327)', () => {
     const withShieldBody = getCharacter(withShield, RESOURCE_PLAYER, THEODEN_ID).effectiveStats.body;
     expect(withShieldBody).toBe(baseBody + 1);
     expect(withShieldBody).toBeLessThanOrEqual(8);
+  });
+
+  test('the max-8 cap does not lower a bearer whose base body is already above 8', () => {
+    // Elrond (tw-145) has base body 9. The shield's "+1 to a maximum of 8"
+    // gives him no bonus, but must not reduce him to 8.
+    const state = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.Organization,
+      recompute: true,
+      players: [
+        {
+          id: PLAYER_1,
+          companies: [{ site: RIVENDELL, characters: [{ defId: ELROND, items: [SHIELD] }] }],
+          hand: [],
+          siteDeck: [MINAS_TIRITH],
+        },
+        {
+          id: PLAYER_2,
+          companies: [{ site: LORIEN, characters: [GIMLI] }],
+          hand: [],
+          siteDeck: [RIVENDELL],
+        },
+      ],
+    });
+    expect(getCharacter(state, RESOURCE_PLAYER, ELROND).effectiveStats.body).toBe(9);
   });
 
   // ─── Corruption: 1 corruption point counts toward the bearer's total ───

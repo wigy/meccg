@@ -276,6 +276,42 @@ describe('Fireworks (dm-130)', () => {
     expect(a.targetCharacterId).toBe(sageId);
   });
 
+  test('offered during the untap phase and playable there (rule 2.1.1, bug c452df72add60caa)', () => {
+    // Reported in bug c452df72add60caa (game my3ifzp5-ysr5ta, seq 1170):
+    // Círdan was untapped at a tapped Minas Tirith with Fireworks in hand
+    // during the untap phase, yet the card was not offered — the untap phase
+    // marked every hand card unplayable. Rule 2.1.1 allows resource
+    // permanent-events during any phase of the resource player's turn.
+    const site = fireworksState({ site: EDORAS, chars: [BILBO], siteStatus: CardStatus.Tapped });
+    const state = toUntapPhase(site);
+    const cardId = findHandCardId(state, RESOURCE_PLAYER, FIREWORKS);
+    const sageId = findCharInstanceId(state, RESOURCE_PLAYER, BILBO);
+
+    const actions = viableActions(state, PLAYER_1, 'play-permanent-event');
+    expect(actions).toHaveLength(1);
+    const a = actions[0].action as { cardInstanceId: CardInstanceId; targetCharacterId: CardInstanceId };
+    expect(a.cardInstanceId).toBe(cardId);
+    expect(a.targetCharacterId).toBe(sageId);
+
+    const played = playPermanentEventAndResolve(state, PLAYER_1, cardId, sageId, { targetSiteDefinitionId: EDORAS });
+    expect(played.phaseState.phase).toBe(Phase.Untap);
+    expect(played.players[RESOURCE_PLAYER].characters[sageId].status).toBe(CardStatus.Tapped);
+    expect(played.players[RESOURCE_PLAYER].characters[sageId].items.some(i => i.instanceId === cardId)).toBe(true);
+
+    // Bilbo's mind is 5; a rolled 8 → 13 > 12 → the site untaps.
+    const resolved = dispatch(
+      { ...played, cheatRollTotal: 8 },
+      { type: 'resolve-dice-check', player: PLAYER_1, explanation: '' },
+    );
+    expect(resolved.players[RESOURCE_PLAYER].companies[0].currentSite!.status).toBe(CardStatus.Untapped);
+  });
+
+  test('NOT offered during the untap phase when the site is untapped', () => {
+    const site = fireworksState({ site: EDORAS, chars: [BILBO], siteStatus: CardStatus.Untapped });
+    const state = toUntapPhase(site);
+    expect(viableActions(state, PLAYER_1, 'play-permanent-event')).toHaveLength(0);
+  });
+
   test('NOT offered during the end-of-turn phase when the site is untapped', () => {
     const site = fireworksState({ site: EDORAS, chars: [BILBO], siteStatus: CardStatus.Untapped });
     const state = toEndOfTurnSignalEnd(site);
