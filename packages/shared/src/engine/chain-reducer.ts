@@ -61,6 +61,7 @@ import { findLongDarkReachCandidates, fizzleLongDarkReach } from './long-dark-re
 import { applyShortEventDiscardAllInPlay, applyShortEventDiscardInPlay, applyShortEventRegionTransform, applyShortEventUntapTarget } from './short-event-discard.js';
 import { fireStageCardPlayedTriggers } from './stage-card-played.js';
 import { shuffle } from '../rng.js';
+import { startRevealCharacterAttack } from './reveal-character-attack.js';
 
 /**
  * Returns the opponent of the given player in a two-player game.
@@ -6639,6 +6640,26 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
         // finalizes.
         current = { ...current, combat };
       }
+    }
+  }
+
+  // Ride Against the Enemy (as-36): reveal-character-attack — the character
+  // revealed from the hazard player's hand at play time now leaves hand for
+  // the discard pile and makes a single-strike attack with its own attributes
+  // (reveal-character-attack.ts). As with Cruel Caradhras above, the combat is
+  // set and the entry falls through to be marked resolved.
+  if (isLiveShortEvent(entry) && current.phaseState.phase === Phase.MovementHazard
+    && entry.payload.revealedCharacterInstanceId) {
+    const rcaDef = defById(current, entry.card.definitionId);
+    const rcaEffect = findCardEffect(rcaDef, 'reveal-character-attack');
+    const rcaCompany = activeCompany(current);
+    if (rcaEffect && rcaCompany && rcaCompany.characters.length > 0) {
+      const started = startRevealCharacterAttack(
+        current, entry.card.instanceId, entry.declaredBy, entry.payload.revealedCharacterInstanceId, rcaCompany.id, rcaEffect,
+      );
+      if (started) current = started;
+    } else if (rcaEffect) {
+      logDetail(`reveal-character-attack "${rcaDef?.name ?? '?'}": no active company with characters — no attack, revealed character stays in hand`);
     }
   }
 

@@ -8452,6 +8452,33 @@ export interface HeldAllyAttackEffect extends EffectBase {
 }
 
 /**
+ * `reveal-character-attack` — a hazard short-event played by revealing a
+ * character card from the hazard player's own hand (Ride Against the Enemy
+ * as-36): "Reveal the character. A single-strike hazard creature attack is
+ * made on the company with the attributes of the revealed character, except
+ * the prowess is increased by 7. Other cards have no effect on this attack.
+ * The attack is detainment if the revealed character and the company are
+ * both minion or both hero. If defeated, place the character in your
+ * opponent's marshalling point pile— he receives the character's marshalling
+ * points as kill points. Otherwise, discard the character."
+ *
+ * The legal-action generator offers one `play-hazard` per character card in
+ * hand (`PlayHazardAction.revealedCharacterInstanceId`); with none in hand the
+ * card is not playable. The play reveals the character (it stays in hand while
+ * the event is on the chain). On resolution the character moves to the hazard
+ * player's discard pile and a combat starts: 1 strike, the character's prowess
+ * + {@link prowessBonus}, its body and race, uncancelable and insulated from
+ * other cards (`CombatState.otherCardsNoEffect`). On a defeated attack the
+ * character moves to the defending player's kill pile (scored as kill MP from
+ * its printed MP); otherwise it stays discarded (`engine/reveal-character-attack.ts`).
+ */
+export interface RevealCharacterAttackEffect extends EffectBase {
+  readonly type: 'reveal-character-attack';
+  /** Added to the revealed character's printed prowess. */
+  readonly prowessBonus: number;
+}
+
+/**
  * Declares that a hero-resource-item may hold a defeated hazard creature
  * instead of routing it to the defending player's kill pile for marshalling
  * points (Elven Rope ba-34: "Instead of eliminating a creature the bearer's
@@ -11951,6 +11978,7 @@ export type CardEffect =
   | EliminateInsteadOfDiscardEffect
   | PlayCreatureFromDiscardEffect
   | NazgulPermanentEventAttackEffect
+  | RevealCharacterAttackEffect
   | GrantReplayAttackedCreatureEffect
   | LeaderControlEffect
   | StagePointsEffect

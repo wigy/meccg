@@ -22049,6 +22049,43 @@ side" and turns it into a site-keyed attack. Mechanics live in
 
 Used by Come at Need (as-25).
 
+### 97b. `reveal-character-attack` (Ride Against the Enemy)
+
+A hazard short-event played by revealing a character card from the hazard
+player's own hand; the character then attacks the company with its own
+attributes. Mechanics live in `engine/reveal-character-attack.ts`.
+
+- **Play.** The short-event legal-action path emits one `play-hazard` per
+  character card in hand (`revealedCharacterInstanceId`); with none the card is
+  not playable. It initiates combat, so it is never offered as a chain response
+  and must start its own chain (CoE 3.1.1). The play reveals the character
+  (`revealInstances`); it stays in hand while the event is on the chain, so a
+  negated event leaves it there.
+- **Resolution.** The character moves hand → hazard player's discard pile and a
+  combat starts (`AttackSource` `reveal-character-attack`): 1 strike, the
+  character's printed prowess + `prowessBonus`, its body and race. No in-play
+  attack modifiers are applied. Detainment iff the character and the defending
+  company are on the same side (`minion-character` vs a Ringwraith/Balrog
+  player, `hero-character` vs anyone else).
+- **"Other cards have no effect on this attack."** The combat is `uncancelable`
+  and `otherCardsNoEffect`: `combatActions` closes every attack-level window
+  (cancel/halve/protect/modify-attack, company combat boosts, attacker combat
+  hazards and attack options, body-check modifier plays), cancel-strike and
+  tap-item strike modifiers are dropped, and passive `modify-attack` item
+  bonuses are ignored. Cards that boost the defending character's own prowess
+  still apply.
+- **Afterwards.** A defeated attack moves the character to the defending
+  player's `killPile`, where its printed MP scores as kill points. Otherwise it
+  stays discarded.
+
+```json
+{ "type": "play-condition", "requires": "site-path",
+  "condition": { "sitePath.wildernessCount": { "$gt": 0 } } }
+{ "type": "reveal-character-attack", "prowessBonus": 7 }
+```
+
+Used by Ride Against the Enemy (as-36).
+
 ### 97a. `item-play-attack` (Forgotten Scrolls, Lost Tome)
 
 Declared on an item: "After this item is played, the bearer faces an attack".

@@ -940,6 +940,25 @@ export function handlePlayHazardCard(
       return handleRollThenSwapNewSite(state, action, mhState, hazardPlayer, hazardIndex, handCard, def, rollThenSwapEff);
     }
 
+    // Ride Against the Enemy (as-36): "if you have a character in your hand.
+    // Reveal the character." The chosen character must be a character card in
+    // the player's hand; it is revealed now and stays in hand until the event
+    // resolves into its attack (reveal-character-attack.ts).
+    const revealCharEff = findCardEffect(def, 'reveal-character-attack');
+    let revealedCharacter: CardInstance | undefined;
+    if (revealCharEff) {
+      if (state.chain !== null) {
+        return { state, error: `${def.name} initiates an attack and must start its own chain of effects` };
+      }
+      const revealId = action.type === 'play-hazard' ? action.revealedCharacterInstanceId : undefined;
+      revealedCharacter = revealId && revealId !== handCard.instanceId ? findById(hazardPlayer.hand, revealId) : undefined;
+      const revealedDef = revealedCharacter ? defById(state, revealedCharacter.definitionId) : undefined;
+      if (!revealedCharacter || !revealedDef || !isCharacterCard(revealedDef)) {
+        return { state, error: `${def.name} requires revealing a character card from your hand` };
+      }
+      logDetail(`Play-hazards: "${def.name}" reveals character "${revealedDef.name}" from hand`);
+    }
+
     const bypassesLimit = hasPlayFlag(def, 'no-hazard-limit');
     const charged = chargeHazardSlot(mhState, bypassesLimit);
     logDetail(`Play-hazards: hazard player plays short-event "${def.name}" (${charged.hazardsPlayedThisCompany}/${currentHazardLimit(state, mhState, action.targetCompanyId)})${bypassesLimit ? ' [no-hazard-limit]' : ''}`);
@@ -1030,6 +1049,9 @@ export function handlePlayHazardCard(
     // "show opponent" — reveal the discarded cost card's identity.
     if (costDiscardCard && discardCostEffect?.revealToOpponent) {
       newState = revealInstances(newState, [costDiscardCard]);
+    }
+    if (revealedCharacter) {
+      newState = revealInstances(newState, [revealedCharacter]);
     }
 
     // creature-race-choice: add constraint for the chosen race. The kind
@@ -1159,6 +1181,7 @@ export function handlePlayHazardCard(
       ...(action.type === 'play-hazard' && action.agentInstanceId
         ? { agentInstanceId: action.agentInstanceId }
         : {}),
+      ...(revealedCharacter ? { revealedCharacterInstanceId: revealedCharacter.instanceId } : {}),
     };
     newState = initiateOrPushChain(newState, action.player, handCard, shortEventPayload, !bypassesLimit);
 

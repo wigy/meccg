@@ -4382,3 +4382,63 @@ export function startRiddleGameToRolls(state: GameState): GameState {
   const [choose] = viableActionsOfType(afterPlay, PLAYER_2, 'riddle-game-choose');
   return dispatch(afterPlay, choose);
 }
+
+// ─── Ride Against the Enemy (as-36) scaffolding ─────────────────────────────
+
+/**
+ * M/H play-hazards state for a `reveal-character-attack` short-event (Ride
+ * Against the Enemy as-36): PLAYER_1 (active) moves one character along
+ * `path` (default: one Wilderness) — a hero company (Aragorn, Rivendell →
+ * Moria) or, with `moverMinion`, a Ringwraith company (The Mouth, Minas
+ * Morgul → Dol Guldur). `moving: false` leaves the company at its site.
+ * PLAYER_2 (hazard) holds `hand`; PLAYER_1 holds `moverHand`.
+ */
+export function buildRevealCharacterAttackState(opts: {
+  hand: CardDefinitionId[];
+  path?: RegionType[];
+  moving?: boolean;
+  moverMinion?: boolean;
+  moverHand?: CardDefinitionId[];
+}): GameState {
+  const minion = opts.moverMinion === true;
+  const base = buildTestState({
+    phase: Phase.MovementHazard,
+    activePlayer: PLAYER_1,
+    recompute: true,
+    players: [
+      {
+        id: PLAYER_1,
+        ...(minion ? { alignment: Alignment.Ringwraith } : {}),
+        companies: [{
+          site: minion ? ('le-390' as CardDefinitionId) : RIVENDELL,
+          characters: [minion ? ('le-24' as CardDefinitionId) : ARAGORN],
+          ...(opts.moving === false ? {} : { destinationSite: minion ? ('le-367' as CardDefinitionId) : MORIA }),
+        }],
+        hand: opts.moverHand ?? [],
+        siteDeck: minion ? ['le-352' as CardDefinitionId] : [],
+      },
+      { id: PLAYER_2, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand: opts.hand, siteDeck: [MINAS_TIRITH] },
+    ],
+  });
+  return { ...base, phaseState: makeMHState({ resolvedSitePath: opts.path ?? [RegionType.Wilderness] }) };
+}
+
+/** The viable `play-hazard` actions for the hazard player's `eventDefId` hand card. */
+export function hazardPlaysOfCard(state: GameState, eventDefId: CardDefinitionId): PlayHazardAction[] {
+  const cardId = findHandCardId(state, HAZARD_PLAYER, eventDefId);
+  return viableActions(state, PLAYER_2, 'play-hazard')
+    .map(a => a.action as PlayHazardAction)
+    .filter(a => a.cardInstanceId === cardId);
+}
+
+/**
+ * Play the hazard player's `eventDefId` (a `reveal-character-attack`
+ * short-event) revealing the hand character `charDefId`. Fails the test when
+ * no such play is offered.
+ */
+export function playRevealingCharacter(state: GameState, eventDefId: CardDefinitionId, charDefId: CardDefinitionId): GameState {
+  const charId = findHandCardId(state, HAZARD_PLAYER, charDefId);
+  const play = hazardPlaysOfCard(state, eventDefId).find(a => a.revealedCharacterInstanceId === charId);
+  expect(play).toBeDefined();
+  return dispatch(state, play!);
+}

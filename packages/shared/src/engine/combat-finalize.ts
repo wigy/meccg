@@ -51,6 +51,7 @@ import { tapHuntBearerAfterwards } from './hunt.js';
 import { revealInstances, forgetDeckReveals } from './visibility.js';
 import { settlePendingHeldCreature, settleHeldCreatureAttack } from './held-creature.js';
 import { settleHeldAllyAttack } from './held-ally.js';
+import { settleRevealCharacterAttack } from './reveal-character-attack.js';
 
 export function discardCardTriggeredCard(
   state: GameState,
@@ -747,6 +748,9 @@ export function finalizeCombat(state: GameState, effects: GameEffect[] = []): Re
   stateAfterCombat = settleHeldCreatureAttack(stateAfterCombat, combat, allDefeated);
   // Come at Need (as-25): dispose of the held ally / its host (held-ally.ts).
   stateAfterCombat = settleHeldAllyAttack(stateAfterCombat, combat, allDefeated);
+  // Ride Against the Enemy (as-36): a defeated revealed character goes to the
+  // defending player's kill pile (reveal-character-attack.ts).
+  stateAfterCombat = settleRevealCharacterAttack(stateAfterCombat, combat, allDefeated);
 
   // Combatants whose strike *succeeded* — CoE 3.iv.5: "the strike is successful.
   // The defending character is immediately wounded (which is considered

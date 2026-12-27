@@ -2452,6 +2452,7 @@ const COMBAT_INITIATING_SHORT_EVENT_EFFECTS: ReadonlySet<string> = new Set([
   'company-strike',
   'reveal-deck-choose-attacker',
   'play-creature-from-discard',
+  'reveal-character-attack',
 ]);
 
 /**
@@ -4067,6 +4068,33 @@ function playHazardsActionsForCompany(
           }
           logDetail(`Hazard short-event "${def.name}" is playable (target site ${targetSiteDef.name}, a ${targetSiteDef.siteType})`);
           actions.push(viableAction(action));
+          continue;
+        }
+
+        // reveal-character-attack (Ride Against the Enemy as-36): "if you have
+        // a character in your hand. Reveal the character." One action per
+        // character card in hand; none → not playable. The attack it makes
+        // initiates combat, so it must start its own chain (CoE 3.1.1).
+        const revealCharEffect = findCardEffect(def, 'reveal-character-attack');
+        if (revealCharEffect) {
+          if (state.chain !== null) {
+            logDetail(`Hazard short-event "${def.name}": initiates an attack — must start its own chain`);
+            actions.push({ action, viable: false, reason: `${def.name} must start its own chain of effects` });
+            continue;
+          }
+          const handCharacters = player.hand.filter(c => {
+            if (c.instanceId === cardInstId) return false;
+            return isCharacterCard(defById(state, c.definitionId));
+          });
+          if (handCharacters.length === 0) {
+            logDetail(`Hazard short-event "${def.name}": no character card in hand to reveal — not playable`);
+            actions.push({ action, viable: false, reason: `${def.name}: you need a character in your hand` });
+            continue;
+          }
+          for (const charCard of handCharacters) {
+            logDetail(`Hazard short-event "${def.name}" playable revealing "${cardName(state, charCard.definitionId)}"`);
+            actions.push(viableAction({ ...action, revealedCharacterInstanceId: charCard.instanceId }));
+          }
           continue;
         }
 
