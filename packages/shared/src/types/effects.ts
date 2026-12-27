@@ -12035,6 +12035,7 @@ export type CardEffect =
   | AgentTapOpponentInfluenceEffect
   | OpponentInfluenceOverrideEffect
   | DiscardSelfWhenEffect
+  | DiscardAlliesAwayFromHomeEffect
   | DiscardSelfWhenCompanyEffect
   | CompanySizeUnlimitedEffect
   | CompanyInfluenceExemptEffect
@@ -13051,6 +13052,11 @@ export interface RollThenSwapNewSiteEffect extends EffectBase {
  * Used by No Way Forward (dm-75): "The number of region cards that may be
  * played by a moving company using region movement is reduced by one (by
  * two if Doors of Night is in play) to a minimum of two."
+ *
+ * Company-scoped variant: when the moving company is known, the `when` is also
+ * matched against `company: { hobbits, nonHobbits, characters }` — Short Legs
+ * Are Slow (as-37) affects only companies with `company.hobbits >=
+ * company.nonHobbits` and additionally sets {@link noStarterMovement}.
  */
 export interface RegionMovementLimitEffect extends EffectBase {
   readonly type: 'region-movement-limit';
@@ -13058,6 +13064,12 @@ export interface RegionMovementLimitEffect extends EffectBase {
   readonly reduce: number;
   /** Floor below which the reduced max region distance may never drop. */
   readonly min: number;
+  /**
+   * When true, an affected company also may not use starter movement (it must
+   * use region movement). Short Legs Are Slow (as-37): "Affected companies
+   * cannot use starter movement if region movement is being used in the game."
+   */
+  readonly noStarterMovement?: boolean;
 }
 
 /**
@@ -14967,6 +14979,23 @@ export interface DiscardSelfWhenEffect extends EffectBase {
   readonly condition: Condition;
   /** Where the card goes: its controller's discard pile (default) or hand. */
   readonly to?: 'discard' | 'hand';
+}
+
+/**
+ * While the carrying card is in play, discards every ally (either player's)
+ * whose current site is an Under-deeps site, or whose current site's nearest
+ * Haven/Darkhaven is not the nearest Haven of a site at which the ally can be
+ * played — nearest Havens judged on site cards of the ally's own alignment.
+ * Runs as a `postReduce` sweep (`engine/ally-home-haven.ts`).
+ *
+ * Used by *Reluctant Final Parting* (dm-84), with
+ * `exemptAllyNames: ["The Balrog"]` ("This card has no effect on The Balrog
+ * ally").
+ */
+export interface DiscardAlliesAwayFromHomeEffect extends EffectBase {
+  readonly type: 'discard-allies-away-from-home';
+  /** Ally names the effect never discards. */
+  readonly exemptAllyNames?: readonly string[];
 }
 
 /**

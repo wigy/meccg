@@ -531,39 +531,82 @@ function applyEnvironmentOverrides(state: GameState, names: string[]): string[] 
 }
 
 /**
- * Computes the game-wide reduction to the maximum region distance for region
- * movement, contributed by in-play environment cards carrying a
- * `region-movement-limit` effect (e.g. No Way Forward, dm-75).
+ * Builds the per-company condition context for company-scoped
+ * `region-movement-limit` effects: `{ hobbits, nonHobbits, characters }`
+ * counted over the company's characters (followers included, allies excluded).
+ * Short Legs Are Slow (as-37) gates on `company.hobbits >= company.nonHobbits`.
+ */
+export function buildRegionLimitCompanyContext(
+  state: GameState,
+  player: PlayerState,
+  company: Company,
+): { hobbits: number; nonHobbits: number; characters: number } {
+  let hobbits = 0;
+  let nonHobbits = 0;
+  for (const charId of company.characters) {
+    const c = player.characters[charId];
+    if (!c) continue;
+    const def = defById(state, c.definitionId);
+    if (!isCharacterCard(def)) continue;
+    if (def.race === Race.Hobbit) hobbits++;
+    else nonHobbits++;
+  }
+  return { hobbits, nonHobbits, characters: hobbits + nonHobbits };
+}
+
+/**
+ * Computes the reduction to the maximum region distance for region movement,
+ * contributed by in-play environment cards carrying a `region-movement-limit`
+ * effect (e.g. No Way Forward, dm-75; Short Legs Are Slow, as-37).
  *
  * Environments affect every player's companies, so both players' `cardsInPlay`
- * are scanned. An effect contributes its `reduce` while its `when` holds against
- * the in-play card names (a card with a stronger mode under another card carries
- * one effect per mode); contributions sum across cards. The returned `floor` is
+ * are scanned. An effect contributes while its `when` holds against
+ * `{ inPlay, company }` — `company` (see {@link buildRegionLimitCompanyContext})
+ * is only present when a company is supplied, so a company-gated effect never
+ * applies without one. Contributions sum across cards. The returned `floor` is
  * the largest `min` among contributing effects — the effective max region
- * distance must never be reduced below it.
+ * distance must never be reduced below it. `noStarterMovement` is true when any
+ * contributing effect also forbids starter movement for the company.
  *
- * Returns `{ reduction: 0, floor: 0 }` when no such environment is in play.
+ * Returns `{ reduction: 0, floor: 0, noStarterMovement: false }` when no such
+ * environment applies.
  */
-export function collectRegionMovementReduction(state: GameState): { reduction: number; floor: number } {
+export function collectRegionMovementReduction(
+  state: GameState,
+  company?: { player: PlayerState; company: Company },
+): { reduction: number; floor: number; noStarterMovement: boolean } {
   const inPlay = buildInPlayNames(state);
+  const companyCtx = company ? buildRegionLimitCompanyContext(state, company.player, company.company) : undefined;
   let reduction = 0;
   let floor = 0;
-  for (const { effect: eff } of inPlayEffects(state, 'region-movement-limit')) {
-    if (eff.when && !matchesContext(eff.when, { inPlay })) continue;
+  let noStarterMovement = false;
+  for (const { effect: eff, card } of inPlayEffects(state, 'region-movement-limit')) {
+    const ctx = companyCtx ? { inPlay, company: companyCtx } : { inPlay };
+    if (eff.when && !matchesContext(eff.when, ctx)) {
+      if (companyCtx) logDetail(`region-movement-limit from ${card.definitionId as string}: condition not met for company ${company!.company.id as string} (hobbits ${companyCtx.hobbits}, non-hobbits ${companyCtx.nonHobbits})`);
+      continue;
+    }
     reduction += eff.reduce;
     floor = Math.max(floor, eff.min);
+    if (eff.noStarterMovement) noStarterMovement = true;
+    if (companyCtx) logDetail(`region-movement-limit from ${card.definitionId as string}: applies to company ${company!.company.id as string} (reduce ${eff.reduce}, min ${eff.min}${eff.noStarterMovement ? ', no starter movement' : ''})`);
   }
-  return { reduction, floor };
+  return { reduction, floor, noStarterMovement };
 }
 
 /**
  * Applies the {@link collectRegionMovementReduction} environment reduction to a
  * candidate max region distance. The reduction is floored at the environment's
  * `min` (never lowered below it); when no reduction is in play the input value
- * is returned unchanged.
+ * is returned unchanged. Pass the moving company to include company-gated
+ * effects (Short Legs Are Slow, as-37).
  */
-export function applyRegionMovementReduction(state: GameState, maxRegions: number): number {
-  const { reduction, floor } = collectRegionMovementReduction(state);
+export function applyRegionMovementReduction(
+  state: GameState,
+  maxRegions: number,
+  company?: { player: PlayerState; company: Company },
+): number {
+  const { reduction, floor } = collectRegionMovementReduction(state, company);
   if (reduction <= 0) return maxRegions;
   return Math.max(floor, maxRegions - reduction);
 }

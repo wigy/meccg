@@ -193,7 +193,7 @@ export function handleSelectCompany(
   const requestedMaxRegionDistance = BASE_MAX_REGION_DISTANCE + (company.extraRegionDistance ?? 0)
     + collectPassiveMovementBonus(state, company.characters, player);
   const baseMaxRegionDistance = Math.min(requestedMaxRegionDistance, BASE_MAX_REGION_DISTANCE + 2);
-  let maxRegionDistance = applyRegionMovementReduction(state, baseMaxRegionDistance);
+  let maxRegionDistance = applyRegionMovementReduction(state, baseMaxRegionDistance, { player, company });
   // Company-bound movement restriction (Going Ever Under Dark ba-37): hard cap
   // on region distance ("limited in all cases to N regions maximum").
   const selectRestriction = companyMovementRestrictions(player, company, state);

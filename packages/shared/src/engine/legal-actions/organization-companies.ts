@@ -39,7 +39,7 @@ import { siteHasOpponentCompany } from '../evil-hour.js';
 import { companyHasUnlimitedSize, buildCompanyCharacterContext } from '../company-composition.js';
 import { companyStoresAsDarkhaven } from '../pending.js';
 import { resolveDef } from '../effects/index.js';
-import { applyRegionMovementReduction } from '../recompute-derived.js';
+import { applyRegionMovementReduction, collectRegionMovementReduction } from '../recompute-derived.js';
 import { getEffectiveSiteType, buildSiteFilterContext } from '../effective.js';
 import { companyMovementRestrictions, companyMovementTax, isMovementTaxSatisfied } from '../effects/company-restrictions.js';
 import { CardStatus } from '../../types/common.js';
@@ -773,7 +773,7 @@ export function computeCompanyMovementPreview(
   }
   // Environment hazards (e.g. No Way Forward) reduce the max region distance
   // game-wide, never below the environment's floor.
-  let effectiveMaxRegions = applyRegionMovementReduction(state, cappedMaxRegions);
+  let effectiveMaxRegions = applyRegionMovementReduction(state, cappedMaxRegions, { player, company });
   if (effectiveMaxRegions < cappedMaxRegions) {
     logDetail(`Company ${company.id as string}: region distance reduced to ${effectiveMaxRegions} by an in-play environment (was ${cappedMaxRegions})`);
   }
@@ -883,6 +883,15 @@ export function computeCompanyMovementPreview(
     if (reachable.length !== beforeStarter) {
       logDetail(`Company ${company.id as string}: movement-restriction forbids starter movement — dropped ${beforeStarter - reachable.length} starter destination(s)`);
     }
+  }
+
+  // Short Legs Are Slow (as-37): an in-play `region-movement-limit` with
+  // `noStarterMovement` forbids starter movement for an affected company
+  // (region movement is always in use in this implementation).
+  if (collectRegionMovementReduction(state, { player, company }).noStarterMovement) {
+    const beforeStarter = reachable.length;
+    reachable = reachable.filter(r => r.movementType !== 'starter');
+    logDetail(`Company ${company.id as string}: environment forbids starter movement — dropped ${beforeStarter - reachable.length} starter destination(s)`);
   }
 
   // MELE §1.2: Ringwraith movement restrictions.
