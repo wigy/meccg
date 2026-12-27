@@ -457,8 +457,38 @@ export function handleSacrificeOfForm(state: GameState, action: GameAction, comb
     ],
   }));
 
+  // Multi-attack creatures (Slayer le-90, Assassin tw-8, Nameless Thing
+  // dm-109) pool every attack's strikes into one combat, all against the same
+  // character (`forceSingleTarget`). Sacrifice of Form only makes the strikes
+  // of *one* attack fail; when the Wizard himself is the attacked character he
+  // is discarded once that attack resolves, so the creature's remaining
+  // attacks against him are never faced. Drop their strike assignments and
+  // mark the combat as not fully defeatable — the creature is discarded, not
+  // placed in the defender's marshalling point pile (CoE 3.iv: it is only
+  // defeated if all of its attacks are).
+  const perAttack = combat.strikesPerAttack;
+  const remainingAttacks = (combat.multiAttackCount ?? 1) - 1;
+  const wizardIsSoleTarget = combat.forceSingleTarget === true
+    && combat.strikeAssignments.every(a => a.characterId === wizardId);
+  const trimRemainingAttacks = perAttack !== undefined && remainingAttacks > 0 && wizardIsSoleTarget;
+  const trimmedFields: Partial<CombatState> = {};
+  if (trimRemainingAttacks) {
+    const keep = Math.min(perAttack, combat.strikeAssignments.length);
+    const dropped = combat.strikeAssignments.length - keep;
+    logDetail(`${cardLabel}: multi-attack creature — only the current attack fails; ${remainingAttacks} further attack(s) (${dropped} strike(s)) against ${wizardId as string} will not be faced since he leaves play after this attack`);
+    Object.assign(trimmedFields, {
+      strikeAssignments: combat.strikeAssignments.slice(0, keep),
+      strikesTotal: Math.max(keep, combat.strikesTotal - dropped),
+      multiAttackCount: 1,
+      currentStrikeIndex: Math.min(combat.currentStrikeIndex, keep - 1),
+      cancelByTapRemaining: undefined,
+      anyAttackCanceled: true,
+    });
+  }
+
   const newCombat: CombatState = {
     ...combat,
+    ...trimmedFields,
     forcedStrikeDefeat: true,
     forcedDefeatBodyCheckModifier: (combat.forcedDefeatBodyCheckModifier ?? 0) + 3,
     pendingSacrificeOfForm: { hostInstanceId: handCard.instanceId, characterInstanceId: wizardId },
