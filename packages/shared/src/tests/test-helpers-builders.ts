@@ -4297,6 +4297,40 @@ export function withDiscardedCard(
   return { state: { ...state, players: players as unknown as typeof state.players }, instanceId };
 }
 
+/**
+ * Build a site-phase state in which PLAYER_1's (active) company has just
+ * declared a company-vs-company attack on PLAYER_2's company. Both companies
+ * stand at the given sites (two versions of the same named location), the site
+ * phase is driven from `play-resources` through `pass` to the
+ * `declare-company-attack` step, and the first offered declaration is taken —
+ * so the returned state has an active CvCC combat before any strike is
+ * assigned. Used by CvCC card tests (Sack Over the Head as-99).
+ */
+export function buildDeclaredCvccState(opts: {
+  readonly p1Alignment: Alignment;
+  readonly p2Alignment: Alignment;
+  readonly p1Site: CardDefinitionId;
+  readonly p2Site: CardDefinitionId;
+  readonly p1Characters: CharacterEntry[];
+  readonly p2Characters: CharacterEntry[];
+  readonly p1Hand?: CardDefinitionId[];
+}): GameState {
+  const base = buildTestState({
+    activePlayer: PLAYER_1,
+    recompute: true,
+    phase: Phase.Site,
+    players: [
+      { id: PLAYER_1, alignment: opts.p1Alignment, companies: [{ site: opts.p1Site, characters: opts.p1Characters }], hand: opts.p1Hand ?? [], siteDeck: [] },
+      { id: PLAYER_2, alignment: opts.p2Alignment, companies: [{ site: opts.p2Site, characters: opts.p2Characters }], hand: [], siteDeck: [] },
+    ],
+  });
+  let s: GameState = { ...base, phaseState: makeSitePhase() };
+  s = dispatch(s, { type: 'pass', player: PLAYER_1 });
+  const declare = viableActions(s, PLAYER_1, 'declare-company-attack')[0];
+  expect(declare, 'a company-vs-company attack should be declarable').toBeDefined();
+  return dispatch(s, declare.action);
+}
+
 // ── The Riddle Game (td-156) ──────────────────────────────────────────────
 
 /** The Riddle Game (td-156) card definition id. */

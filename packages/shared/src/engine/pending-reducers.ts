@@ -67,6 +67,7 @@ import { availableDI } from './legal-actions/organization.js';
 import { REVEAL_CHOOSE_ACTION_TYPES, attemptBonus, riddleGameRollBonus, riddleGameNameCandidates, diceCheckModifierTotal, corruptionCheckModifierScope, eligibleRingCategories, goldRingTestSiteModifier, opposedRollStat, eligibleCompanyDiscardItems, itemOrWoundChoiceActions, discardCompanyCharacterCandidates, tapOneCharacterCandidates } from './legal-actions/pending.js';
 import type { RingTestTableEffect, RingTestSearchEffect, TriggeredAction } from '../types/effects.js';
 import { applyMove, type MoveContext } from './reducer-move.js';
+import { eliminateSetAsideCharacter } from './cvcc-capture.js';
 import { autoStoreCharacterCards } from './auto-store.js';
 import { matchesCondition } from '../effects/condition-matcher.js';
 import { revealInstances, forgetDeckReveals } from './visibility.js';
@@ -1442,6 +1443,12 @@ function applyDiceCheckBranch(
     }
     const charInPlay = state.players[ownerIndex].characters[targetId];
     return { state: discardCharacter(state, ownerIndex, targetId, charInPlay) };
+  }
+  if (branch.type === 'eliminate-set-aside-character') {
+    // Sack Over the Head (as-99) escape roll: eliminate a captive held off to
+    // the side with its host.
+    if (!ctx.targetInstanceId) return { state };
+    return { state: eliminateSetAsideCharacter(state, ctx.targetInstanceId) };
   }
   if (branch.type === 'eliminate-character') {
     if (!ctx.targetCharacterId) return { state };

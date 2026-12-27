@@ -38,6 +38,7 @@ import { sweepNoBetterUseCaptures } from './no-better-use.js';
 import { sweepFallenWizardSpecific } from './fallen-wizard-specific.js';
 import { sweepGreatHuntDiscards } from './great-hunt.js';
 import { sweepDiscardSelfWhen } from './discard-self-when.js';
+import { sweepCvccCapture } from './cvcc-capture.js';
 import { sweepDiscardSelfWhenCompany } from './company-composition.js';
 import { sweepKeywordReplaced } from './keyword-replaced.js';
 import { sweepSacrificeOfForm, sweepSacrificeOfFormReturn } from './sacrifice-of-form.js';
@@ -73,7 +74,11 @@ function postReduce(state: GameState, prevState?: GameState, action?: GameAction
   // cascade so a cascade-swept at-home is caught too.
   const afterCascade = applyManifestationCascade(afterLeaves);
   const afterHoardInversion = prevState ? invertHoardedDragons(prevState, afterCascade) : afterCascade;
-  const swept = sweepAllyBoundItems(sweepTapAtSiteItems(sweepKeywordReplaced(sweepProhibitedCompanyEvents(sweepDiscardSelfWhenCompany(sweepDiscardSelfWhen(sweepGreatHuntDiscards(sweepFallenWizardSpecific(sweepNoBetterUseCaptures(sweepPressGang(sweepSetAside(discardOrphanedLongEventAttachedEvents(discardOrphanedFactionAttachedEvents(discardOrphanedPermanentEventAttachedTraps(discardOrphanedStoredAttachedEvents(discardOrphanedItemAttachedEvents(discardOrphanedConvertedAllyEvents(discardOrphanedAgentAttachedEvents(discardOrphanedSiteAttachedEvents(discardOrphanedControlledFactions(discardOrphanedHoards(afterHoardInversion)))))))))))))))))))));
+  // Sack Over the Head (as-99): place captives, release them when the Troll
+  // is wounded/leaves play, discard an empty host. Runs before sweepSetAside
+  // so released captives are never discarded as orphans.
+  const afterCvccCapture = sweepCvccCapture(prevState, afterHoardInversion);
+  const swept = sweepAllyBoundItems(sweepTapAtSiteItems(sweepKeywordReplaced(sweepProhibitedCompanyEvents(sweepDiscardSelfWhenCompany(sweepDiscardSelfWhen(sweepGreatHuntDiscards(sweepFallenWizardSpecific(sweepNoBetterUseCaptures(sweepPressGang(sweepSetAside(discardOrphanedLongEventAttachedEvents(discardOrphanedFactionAttachedEvents(discardOrphanedPermanentEventAttachedTraps(discardOrphanedStoredAttachedEvents(discardOrphanedItemAttachedEvents(discardOrphanedConvertedAllyEvents(discardOrphanedAgentAttachedEvents(discardOrphanedSiteAttachedEvents(discardOrphanedControlledFactions(discardOrphanedHoards(afterCvccCapture)))))))))))))))))))));
   // The Will of Sauron (tw-100): when the card retaining hazard long-events left
   // play this step, every hazard long-event goes with it. Runs *after* the
   // single-state sweeps so a retainer discarded by its own `discard-self-when`
@@ -307,7 +312,7 @@ function reduceAction(state: GameState, action: GameAction): ReducerResult {
   // When a chain is active, play-short-event may be a hazard chain response
   // (e.g. Searching Eye canceling Concealment). Route these through the phase
   // handler, which distinguishes resource vs hazard events correctly.
-  const isChainShortEvent = state.chain != null && action.type === 'play-short-event';
+  const isChainShortEvent = state.chain != null && (action.type === 'play-short-event' || action.type === 'play-permanent-event');
   // A pending resolution queued for the acting player takes precedence over
   // combat routing: while a resolution is on the stack (e.g. Scourge of Fire's
   // discard-one-company-item during a CvCC), the legal actions are its

@@ -2517,6 +2517,7 @@ export type TriggeredActionType =
   | 'discard-character'
   | 'eliminate-character'
   | 'eliminate-captured-character'
+  | 'eliminate-set-aside-character'
   | 'enqueue-opponent-elimination-roll'
   | 'enqueue-discard-company-character'
   | 'discard-target-character'
@@ -3457,6 +3458,19 @@ export interface EliminateCharacterAction extends TriggeredActionBase {
  */
 export interface EliminateCapturedCharacterAction extends TriggeredActionBase {
   readonly type: 'eliminate-captured-character';
+}
+
+/**
+ * `eliminate-set-aside-character` — a `dice-check` branch that eliminates a
+ * character held "off to the side" (MEAS §1) with a host permanent-event: the
+ * character card (the dice-check's `targetInstanceId`) goes to its owner's
+ * out-of-play pile and the items/allies set aside with it go to their owner's
+ * discard pile. No-op when the character is no longer set aside. Used by the
+ * start-of-turn escape roll of a `cvcc-capture-off-to-side` host (Sack Over the
+ * Head as-99, `engine/cvcc-capture.ts`).
+ */
+export interface EliminateSetAsideCharacterAction extends TriggeredActionBase {
+  readonly type: 'eliminate-set-aside-character';
 }
 
 /**
@@ -4529,6 +4543,7 @@ export type TriggeredAction =
   | DiscardCharacterAction
   | EliminateCharacterAction
   | EliminateCapturedCharacterAction
+  | EliminateSetAsideCharacterAction
   | ReturnSetAsideToHandAction
   | WoundOrEliminateAction
   | EnqueueOpponentEliminationRollAction
@@ -11948,6 +11963,8 @@ export type CardEffect =
   | SummonsFromLongSleepEffect
   | SetAsideEffect
   | PressGangCaptureEffect
+  | CvccCaptureOffToSideEffect
+  | BearerSiteMovementRestrictionEffect
   | EliminateInsteadOfDiscardEffect
   | PlayCreatureFromDiscardEffect
   | NazgulPermanentEventAttackEffect
@@ -14445,6 +14462,60 @@ export interface SummonsFromLongSleepEffect extends EffectBase {
  */
 export interface PressGangCaptureEffect extends EffectBase {
   readonly type: 'press-gang-capture';
+}
+
+/**
+ * Company-vs-company capture host — a resource permanent-event played during a
+ * CvCC on a character of the **attacking** company (Sack Over the Head as-99:
+ * "Playable on a Troll minion whose company is attacking a hero company with
+ * at least one Dwarf or Hobbit"). Implemented in `engine/cvcc-capture.ts`.
+ *
+ * - **Play.** Offered (`play-permanent-event` + `targetCharacterId`) to the
+ *   attacking player during a CvCC — before strikes are assigned and in the
+ *   attacker's step of each strike sequence — on an attacking character whose
+ *   race is {@link targetRace}, when the defending player's alignment is in
+ *   {@link defenderAlignments} and the defending company holds at least one
+ *   character of a {@link victimRaces} race. Resolves at once into the
+ *   controller's `cardsInPlay` with `attachedTo` the target, and arms the
+ *   combat (`CombatState.cvccCaptureHostInstanceId`). Never offered outside
+ *   combat (`bundledOrCombatOnlyPermanentEventReason`).
+ * - **Capture.** For each successful CvCC strike (by any attacker — CRF) of
+ *   that attack against a {@link victimRaces} character, the character is not
+ *   wounded and makes no body check (`result: 'captured'`); once the attack
+ *   ends it is placed off to the side with the host together with its items
+ *   and allies (`setAsideCompanyCharacter`). If no character was placed, the
+ *   host is discarded.
+ * - **Escape roll.** At the start of the controller's turn (untap phase), one
+ *   `dice-check` per held character; a roll greater than
+ *   {@link eliminateRollAbove} eliminates it.
+ * - **Release.** If the target character is wounded or leaves play, the host is
+ *   discarded and the held characters (with their possessions) form one new
+ *   company at the target's current site.
+ */
+export interface CvccCaptureOffToSideEffect extends EffectBase {
+  readonly type: 'cvcc-capture-off-to-side';
+  /** Race of the attacking character the card is played on (e.g. `"troll"`). */
+  readonly targetRace: string;
+  /** Races of defending characters captured by a successful strike (e.g. `["dwarf", "hobbit"]`). */
+  readonly victimRaces: readonly string[];
+  /** Defending player alignments the attack must be against (e.g. `["wizard"]` = a hero company). */
+  readonly defenderAlignments: readonly string[];
+  /** Start-of-turn escape roll: a held character is eliminated when 2d6 is greater than this. */
+  readonly eliminateRollAbove: number;
+}
+
+/**
+ * The character bearing this card — a permanent-event attached to the
+ * character (`CardInPlay.attachedTo`) or carried in its `items` — cannot move
+ * to a site of any of the listed {@link siteTypes}; its company may not declare
+ * such a destination (`siteDeniesCompanyMove`). Sack Over the Head (as-99):
+ * "Target Troll cannot move to a Darkhaven [{DH}]" (`siteTypes: ["haven"]` —
+ * a minion company's havens are Darkhavens).
+ */
+export interface BearerSiteMovementRestrictionEffect extends EffectBase {
+  readonly type: 'bearer-site-movement-restriction';
+  /** Site types the bearer's company may not move to. */
+  readonly siteTypes: readonly string[];
 }
 
 /**

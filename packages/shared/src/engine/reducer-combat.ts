@@ -5,6 +5,7 @@
  * strike resolution, support strikes, body checks, and combat finalization.
  */
 
+import { handlePlayCvccCaptureEvent } from './cvcc-capture.js';
 import { handleCombatJoinCharacter } from './combat-join-character.js';
 import type { GameState, CombatState, StrikeAssignment, GameAction, CardInstanceId } from '../index.js';
 import { isAvatarCharacter } from '../types/cards.js';
@@ -62,6 +63,8 @@ const COMBAT_HANDLERS: Partial<Record<GameAction['type'], CombatActionHandler>> 
   'dodge-strike': handleDodgeStrike,
   'flee-from-strike': handleFleeFromStrike,
   'play-sacrifice-of-form': handleSacrificeOfForm,
+  // Sack Over the Head (as-99): the only permanent-event playable mid-combat.
+  'play-permanent-event': handlePlayCvccCaptureEvent,
   'protect-from-assignment': handleProtectFromStrikeAssignment,
   'halve-strikes': handleHalveStrikes,
   'enable-multi-strike-option': handleEnableMultiStrikeOption,

@@ -1074,6 +1074,13 @@ export interface CombatState {
     readonly characterInstanceId: CardInstanceId;
   };
   /**
+   * CvCC only: the `cvcc-capture-off-to-side` host (Sack Over the Head as-99)
+   * the attacking player played into this attack. While it is still in play,
+   * each successful strike of this attack against a victim-race defender
+   * captures instead of wounding (`engine/cvcc-capture.ts`).
+   */
+  readonly cvccCaptureHostInstanceId?: CardInstanceId;
+  /**
    * When true, any character (or ally) this attack wounds is immediately
    * eliminated instead of merely wounded — no body check is rolled.
    * Set by the `wound-eliminates` auto-attack combat rule (e.g. the Spider

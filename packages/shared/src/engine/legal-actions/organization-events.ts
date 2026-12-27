@@ -165,6 +165,7 @@ const BUNDLED_OR_COMBAT_ONLY_PERMANENT_EVENT_REASONS: ReadonlyMap<string, string
   ['combat-join-character', 'combat-join-character — combat-only, not offered'],
   ['recruitment-vehicle', 'recruitment-vehicle — only playable bundled with a character recruit, not offered'],
   ['sacrifice-of-form', 'sacrifice-of-form — combat-only window, not offered'],
+  ['cvcc-capture-off-to-side', 'cvcc-capture-off-to-side — company-vs-company combat only, not offered'],
 ]);
 
 /**

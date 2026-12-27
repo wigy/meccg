@@ -2180,7 +2180,20 @@
     "eventType": "permanent",
     "marshallingPoints": 0,
     "marshallingCategory": "misc",
-    "effects": [],
+    "certified": "2026-12-27",
+    "effects": [
+      {
+        "type": "cvcc-capture-off-to-side",
+        "targetRace": "troll",
+        "victimRaces": ["dwarf", "hobbit"],
+        "defenderAlignments": ["wizard"],
+        "eliminateRollAbove": 8
+      },
+      {
+        "type": "bearer-site-movement-restriction",
+        "siteTypes": ["haven"]
+      }
+    ],
     "text": "Playable on a Troll minion whose company is attacking a hero company with at least one Dwarf or Hobbit. For each successful strike against a Dwarf or Hobbit, the character is not wounded, but rather placed “off to the side” with this card. Discard if no characters are placed with this card. Target Troll cannot move to a Darkhaven [{DH}]. At the start of your turn, make a roll for each character placed with this card. If the result is greater than 8, the character is eliminated. If target Troll is wounded or removed from active play, discard this card and the surviving Dwarves and Hobbits form a company at the Troll’s current site or new site."
   },
   {
