@@ -1262,12 +1262,16 @@ export function resolveStatModifiers(
   let result = baseValue;
   for (const effect of orderedEffects) {
     const value = evaluateExpr(effect.value, exprContext);
+    const before = result;
     if (effect.op === 'set') result = value;
     else if (effect.op === 'multiply') result = result * value;
     else result = result + value;
     if (effect.max !== undefined) {
+      // A maximum caps what the bonus can raise the stat to; it never lowers
+      // a stat that is already above it (Elrond's body 9 stays 9 with Shield
+      // of Iron-bound Ash's "+1 to body to a maximum of 8").
       const maxVal = evaluateExpr(effect.max, exprContext);
-      result = Math.min(result, maxVal);
+      result = Math.min(result, effect.op === 'set' ? maxVal : Math.max(maxVal, before));
     }
     if (effect.min !== undefined) {
       const minVal = evaluateExpr(effect.min, exprContext);
