@@ -154,7 +154,9 @@ export function strikeProwessTerms(
     logDetail(`Strike event prowess modifier: ${formatSignedNumber(modifyStrikeBonus)}`);
     characterTerms.push({ label: 'strike event', value: modifyStrikeBonus });
   }
-  if (charData && !allyMatch) {
+  // Passive modify-attack items act on the attack's strikes, so an attack
+  // insulated from other cards (Ride Against the Enemy as-36) ignores them.
+  if (charData && !allyMatch && !combat.otherCardsNoEffect) {
     characterTerms.push(...passiveModifyAttackProwessTerms(state, charData, combat.weaponsIneffective));
   }
 

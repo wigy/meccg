@@ -158,12 +158,19 @@ export function combatActions(state: GameState, playerId: PlayerId): EvaluatedAc
 
   logHeading(`Combat actions (phase: ${combat.phase}, assignment: ${combat.assignmentPhase})`);
 
+  // "Other cards have no effect on this attack" (Ride Against the Enemy
+  // as-36): every attack-level card window below is closed — nothing may
+  // cancel, halve, protect against, modify or boost the attack or its strikes.
+  const insulated = combat.otherCardsNoEffect === true;
+  if (insulated) logDetail('Attack is insulated from other cards — attack-level cancel/modify windows suppressed');
+  const unlessInsulated = (f: () => EvaluatedAction[]): EvaluatedAction[] => (insulated ? [] : f());
+
   // Cancel-attack, halve-strikes, protect-from-assignment, and modify-attack
   // actions are available to the defending player before any strikes have been
   // assigned (pre-assignment window). Hand-card modify-attack effects support
   // either side per the card's `player` declaration (e.g. hazard-side Dragon's
   // Desolation Mode A).
-  const cancelActions = cancelAttackActions(state, playerId, combat);
+  const cancelActions = unlessInsulated(() => cancelAttackActions(state, playerId, combat));
   // Whip of Many Thongs (ba-82): CvCC-only tap-to-cancel-a-weapon, available to
   // the Balrog's controller throughout the combat's action windows.
   const cancelWeaponActs = cancelWeaponActions(state, playerId, combat);
@@ -175,17 +182,17 @@ export function combatActions(state: GameState, playerId: PlayerId): EvaluatedAc
   // everyone at the site, available to the Balrog's controller throughout the
   // combat's action windows (same windows as the item-discard above).
   const stormAtSiteActs = siteStormAtSiteActions(state, playerId, combat);
-  const convertActions = convertCreatureToAllyActions(state, playerId, combat);
-  const halveActions = halveStrikesActions(state, playerId, combat);
-  const protectActions = protectFromStrikeAssignmentActions(state, playerId, combat);
-  const multiStrikeOptionActs = multiStrikeOptionActions(state, playerId, combat);
-  const modifyActions = modifyAttackActions(state, playerId, combat);
-  const companyCombatBoosts = companyCombatBoostActions(state, playerId, combat);
+  const convertActions = unlessInsulated(() => convertCreatureToAllyActions(state, playerId, combat));
+  const halveActions = unlessInsulated(() => halveStrikesActions(state, playerId, combat));
+  const protectActions = unlessInsulated(() => protectFromStrikeAssignmentActions(state, playerId, combat));
+  const multiStrikeOptionActs = unlessInsulated(() => multiStrikeOptionActions(state, playerId, combat));
+  const modifyActions = unlessInsulated(() => modifyAttackActions(state, playerId, combat));
+  const companyCombatBoosts = unlessInsulated(() => companyCombatBoostActions(state, playerId, combat));
   // True Fána (tw-354): roll + caster's prowess vs the attack's prowess —
   // offered in the same pre-resolution cancel window as cancel-attack.
-  const attackRollStrikesFails = attackRollStrikesFailActions(state, playerId, combat);
+  const attackRollStrikesFails = unlessInsulated(() => attackRollStrikesFailActions(state, playerId, combat));
   // Dragon's Hunger (td-106): force-opponent-discard (match: hazard-creature).
-  const hazardCreatureForceDiscards = hazardCreatureForceDiscardActions(state, playerId, combat);
+  const hazardCreatureForceDiscards = unlessInsulated(() => hazardCreatureForceDiscardActions(state, playerId, combat));
   // Helm of Her Secrecy (td-122): a combat-join-character event brings a named
   // character from hand into the attacked company in the same window.
   const joinForceStrikes = [
@@ -268,7 +275,7 @@ export function combatActions(state: GameState, playerId: PlayerId): EvaluatedAc
       // strike-sequence rules with no pre-assignment hazard window (rule 8.42),
       // so it is excluded.
       if (combat.assignmentPhase === 'defender' && !combat.isCvCC && !combat.attackerPreAssignDone) {
-        const attackerModifyOptions = modifyAttackActions(state, combat.attackingPlayerId, combat);
+        const attackerModifyOptions = unlessInsulated(() => modifyAttackActions(state, combat.attackingPlayerId, combat));
         if (attackerModifyOptions.length > 0) {
           const preAssignActions = [...cancelActions, ...cancelWeaponActs, ...discardOppItemActs, ...stormAtSiteActs, ...convertActions, ...halveActions, ...protectActions, ...multiStrikeOptionActs, ...modifyActions, ...companyCombatBoosts, ...attackRollStrikesFails, ...hazardCreatureForceDiscards, ...joinForceStrikes, ...allyCombatBoosts];
           if (playerId === combat.attackingPlayerId) {
@@ -310,10 +317,10 @@ export function combatActions(state: GameState, playerId: PlayerId): EvaluatedAc
       // window: the defender may not resolve the strike until the attacker
       // passes. Without this gate the defender could resolve immediately,
       // burning the attacker's chance to play cards like Dragon's Curse.
-      const hazardPlays = combatHazardPermanentPlays(state, playerId, combat);
-      const leftBehindPlays = leftBehindActions(state, playerId, combat);
-      const attackOptions = attackerAttackOptionActions(state, playerId, combat);
-      if (!combat.attackerStep1Done) {
+      const hazardPlays = unlessInsulated(() => combatHazardPermanentPlays(state, playerId, combat));
+      const leftBehindPlays = unlessInsulated(() => leftBehindActions(state, playerId, combat));
+      const attackOptions = unlessInsulated(() => attackerAttackOptionActions(state, playerId, combat));
+      if (!combat.attackerStep1Done && !insulated) {
         const attackerWindowCount = combatHazardPermanentPlays(
           state,
           combat.attackingPlayerId,
@@ -341,9 +348,15 @@ export function combatActions(state: GameState, playerId: PlayerId): EvaluatedAc
         // window so it stays empty for ordinary resolve-strike sequences.
         ...cancelActions,
         ...attackRollStrikesFails,
-        ...resolveStrikeActions(state, playerId, combat),
-        ...fleeFromStrikeActions(state, playerId, combat),
-        ...sacrificeOfFormActions(state, playerId, combat),
+        // An insulated attack's strikes cannot be canceled or modified by
+        // cards: drop cancel-strike, tap-item strike modifiers and
+        // strike-cancel events are skipped inside resolveStrikeActions;
+        // character-side prowess boosts remain).
+        ...resolveStrikeActions(state, playerId, combat).filter(a => !insulated || (
+          a.action.type !== 'cancel-strike' && a.action.type !== 'tap-item-for-strike'
+        )),
+        ...unlessInsulated(() => fleeFromStrikeActions(state, playerId, combat)),
+        ...unlessInsulated(() => sacrificeOfFormActions(state, playerId, combat)),
         ...hazardPlays,
         ...leftBehindPlays,
         ...attackOptions,
@@ -354,6 +367,7 @@ export function combatActions(state: GameState, playerId: PlayerId): EvaluatedAc
     case 'creature-storage-offer':
       return creatureOfferActions(playerId, combat);
     case 'body-check':
+      if (insulated) return bodyCheckActions(state, playerId, combat);
       return [...altPermanentEventBodyModifierActions(state, playerId, combat), ...bodyCheckActions(state, playerId, combat), ...tapAllyBodyCheckBoostActions(state, playerId, combat), ...captureInLieuOfBodyCheckActions(state, playerId, combat)];
     case 'shield-discard-roll':
       return shieldDiscardRollActions(state, playerId, combat);
@@ -1575,6 +1589,10 @@ function resolveStrikeActions(
     let need: number;
 
     if (strikeEffect.cancel) {
+      if (combat.otherCardsNoEffect) {
+        logDetail(`Cancel strike ${handCard.definitionId as string}: attack is insulated from other cards — not playable`);
+        continue;
+      }
       if (strikeEffect.filter) {
         if (!charDef) continue;
         const targetObj: Record<string, unknown> = {};

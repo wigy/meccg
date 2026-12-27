@@ -251,6 +251,7 @@ function attackIdentity(c: CombatState): string {
     case 'traitor-attack': return s.eventInstanceId as string;
     case 'nazgul-permanent-event-attack': return s.nazgulInstanceId as string;
     case 'held-ally-attack': return s.allyInstanceId as string;
+    case 'reveal-character-attack': return s.characterInstanceId as string;
   }
 }
 

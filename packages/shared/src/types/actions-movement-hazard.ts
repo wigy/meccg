@@ -247,6 +247,12 @@ export interface PlayHazardAction {
    */
   readonly costDiscardInstanceId?: CardInstanceId;
   /**
+   * For a `reveal-character-attack` hazard short-event (Ride Against the Enemy
+   * as-36): the character card in the hazard player's hand revealed to make
+   * the attack. One action is emitted per character card in hand.
+   */
+  readonly revealedCharacterInstanceId?: CardInstanceId;
+  /**
    * For a `swap-new-site` hazard short-event (Winds of Wrath td-82): the site
    * instance from the hazard player's own location deck chosen to replace the
    * target company's declared destination site.

@@ -277,6 +277,21 @@ export type AttackSource =
    * `cardsInPlay` during combat; `combat-finalize.ts` / `combat-cancel.ts`
    * dispose of them (`settleHeldAllyAttack`, `engine/held-ally.ts`).
    */
+  /**
+   * Triggered by a `reveal-character-attack` hazard short-event (Ride Against
+   * the Enemy as-36): a character revealed from the hazard player's hand
+   * attacks with its own attributes (prowess boosted). The character card
+   * sits in the attacking player's discard pile during combat;
+   * `settleRevealCharacterAttack` (`engine/reveal-character-attack.ts`) moves
+   * it to the defending player's kill pile when the attack is defeated.
+   */
+  | {
+      readonly type: 'reveal-character-attack';
+      /** The (already discarded) short-event card that made the attack. */
+      readonly eventInstanceId: CardInstanceId;
+      /** The revealed character card making the attack. */
+      readonly characterInstanceId: CardInstanceId;
+    }
   | {
       readonly type: 'held-ally-attack';
       /** The hazard permanent-event holding the ally. */
@@ -999,6 +1014,17 @@ export interface CombatState {
    */
   readonly uncancelable?: boolean;
   /**
+   * "Other cards have no effect on this attack" (Ride Against the Enemy
+   * as-36). Besides being uncancelable, no card may cancel or modify the
+   * attack or its strikes: the attack-level combat windows (cancel/halve/
+   * modify-attack, attacker combat hazards, attack-option and body-check
+   * modifier plays), cancel-strike effects, tap-item strike modifiers and
+   * passive `modify-attack` item bonuses are all suppressed. Cards that
+   * modify the defending character's own prowess still apply — they act on
+   * the character, not the attack.
+   */
+  readonly otherCardsNoEffect?: boolean;
+  /**
    * Amount added to every character body-check roll this attack produces
    * (positive = more likely to wound/eliminate). Set by the `company-strike`
    * DSL effect (Cruel Caradhras td-9: "Any resulting body check is modified by
@@ -1477,6 +1503,13 @@ export type ChainEntryPayload =
        * forces the company back to its site of origin.
        */
       readonly agentInstanceId?: CardInstanceId;
+      /**
+       * For a `reveal-character-attack` short-event (Ride Against the Enemy
+       * as-36): the character card revealed from the declarer's hand. It
+       * stays in hand until resolution, when it moves to the discard pile and
+       * makes the attack.
+       */
+      readonly revealedCharacterInstanceId?: CardInstanceId;
     }
   | {
       readonly type: 'creature';

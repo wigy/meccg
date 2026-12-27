@@ -504,7 +504,15 @@
     "rarity": "C3",
     "unique": false,
     "eventType": "short",
-    "effects": [],
+    "certified": "2026-12-27",
+    "effects": [
+      {
+        "type": "play-condition",
+        "requires": "site-path",
+        "condition": { "sitePath.wildernessCount": { "$gt": 0 } }
+      },
+      { "type": "reveal-character-attack", "prowessBonus": 7 }
+    ],
     "text": "Playable on a company moving through a Wilderness [{w}] if you have a character in your hand. Reveal the character. A single-strike hazard creature attack is made on the company with the attributes of the revealed character, except the prowess is increased by 7. Other cards have no effect on this attack. The attack is detainment if the revealed character and the company are both minion or both hero. If defeated, place the character in your opponent’s marshalling point pile— he receives the character’s marshalling points as kill points. Otherwise, discard the character."
   },
   {
