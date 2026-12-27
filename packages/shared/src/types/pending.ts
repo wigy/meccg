@@ -511,6 +511,44 @@ export interface PendingResolution {
       }
     | {
         /**
+         * The riddle game (td-156 The Riddle Game), a contest between one
+         * character of each player at a shared site. Stages:
+         *  - `choose` — actor is the opponent of the card's player, who
+         *    picks one of his characters at `siteName` to play;
+         *  - `roll` — actor is the player whose riddling roll is next: the
+         *    challenger rolls first (his total is stored in
+         *    `challengerTotal`), then the defender; ties reset to the
+         *    challenger's roll;
+         *  - `name` — actor is the winner, who names `namedCards` distinct
+         *    card names one at a time (`riddling-guess` actions); once all
+         *    are named the loser's hand is revealed and every matching card
+         *    is discarded.
+         */
+        readonly type: 'riddle-game';
+        readonly stage: 'choose' | 'roll' | 'name';
+        /** The player who played the card. */
+        readonly challengerPlayerId: PlayerId;
+        /** The card player's (tapped) riddling character. */
+        readonly challengerCharacterId: CardInstanceId;
+        /** The opponent's chosen riddling character (set after `choose`). */
+        readonly defenderCharacterId?: CardInstanceId;
+        /** Name of the shared site. */
+        readonly siteName: string;
+        /** Roll bonus for a Sage riddler. */
+        readonly sageBonus: number;
+        /** Roll bonus for a Hobbit riddler. */
+        readonly hobbitBonus: number;
+        /** How many cards the winner names. */
+        readonly namedCards: number;
+        /** The challenger's roll total in the current round (set once he has rolled). */
+        readonly challengerTotal?: number;
+        /** The winner (set when entering `name`). */
+        readonly winnerPlayerId?: PlayerId;
+        /** Card names named so far (stage `name`). */
+        readonly namedCardNames?: readonly string[];
+      }
+    | {
+        /**
          * Goodwill attempt (dm-160 Token of Goodwill): the diplomat passed his
          * corruption check and now discards one company item of `itemSubtype`
          * to make an influence roll (2d6 + unused DI). If the total exceeds

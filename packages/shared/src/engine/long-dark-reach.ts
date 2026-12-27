@@ -70,7 +70,7 @@ import {
 } from './reducer-utils.js';
 import { normalAttackOverride } from './normal-attack-override.js';
 import { buildInPlayNames } from './recompute-derived.js';
-import { resolveAttackProwess, resolveAttackStrikes, resolveAttackBody } from './effects/resolver.js';
+import { resolveAttackProwess, resolveAttackStrikes, resolveAttackBody, creatureAttackRaces } from './effects/resolver.js';
 import { isDetainmentAttack } from './detainment.js';
 import { creatureHasNonCoastalRegionKeying, creatureIsNormallyPlayableOnCompany } from './legal-actions/movement-hazard.js';
 import { shuffle } from '../rng.js';
@@ -180,7 +180,8 @@ export function buildLongDarkReachCombat(
   const cDef = creatureDef as unknown as CreatureCard;
   const inPlayNames = buildInPlayNames(working);
   const creatureRace = cDef.race;
-  const attackBoostCtx = { companyId, creatureInstanceId: candidate.instanceId, hazardCreature: true };
+  const creatureRaces = creatureAttackRaces(cDef);
+  const attackBoostCtx = { companyId, creatureInstanceId: candidate.instanceId, hazardCreature: true, ...(creatureRaces ? { creatureRaces } : {}) };
   const effectiveProwess = resolveAttackProwess(working, cDef.prowess, inPlayNames, creatureRace, false, undefined, attackBoostCtx);
   const effectiveStrikes = resolveAttackStrikes(working, cDef.strikes, inPlayNames, creatureRace, false, attackBoostCtx);
   const effectiveBody = resolveAttackBody(working, cDef.body, inPlayNames, creatureRace, attackBoostCtx);

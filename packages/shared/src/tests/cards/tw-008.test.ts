@@ -941,6 +941,91 @@ describe('Assassin (tw-8)', () => {
     expect(findInPile(afterResolve, HAZARD_PLAYER, 'discardPile', ASSASSIN)).toBeDefined();
   });
 
+  test('canceling 2 of 3 attacks then defeating the 3rd discards Rank upon Rank (bug report regression)', () => {
+    // Rank upon Rank (dm-80): "Discard this card when such an affected attack
+    // ... is defeated." Each of Assassin's three attacks is its own attack, so
+    // defeating the last remaining one discards Rank upon Rank even though the
+    // two canceled attacks keep the creature itself from being defeated.
+    const rankInPlay: CardInPlay = {
+      instanceId: 'rank-1' as CardInstanceId,
+      definitionId: RANK_UPON_RANK,
+      status: CardStatus.Untapped,
+    };
+    const state = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.MovementHazard,
+      recompute: true,
+      players: [
+        {
+          id: PLAYER_1,
+          companies: [{ site: BREE, characters: [ARAGORN, LEGOLAS] }],
+          hand: [DARK_QUARRELS, DARK_QUARRELS],
+          siteDeck: [MINAS_TIRITH],
+        },
+        {
+          id: PLAYER_2,
+          companies: [{ site: LORIEN, characters: [GIMLI] }],
+          hand: [ASSASSIN],
+          siteDeck: [RIVENDELL],
+          cardsInPlay: [rankInPlay],
+        },
+      ],
+    });
+
+    const mhState = makeMHState({
+      resolvedSitePath: [],
+      resolvedSitePathNames: [],
+      destinationSiteType: SiteType.BorderHold,
+      destinationSiteName: 'Bree',
+    });
+    const gameState = { ...state, phaseState: mhState };
+
+    const assassinId = handCardId(gameState, HAZARD_PLAYER);
+    const companyId = companyIdAt(gameState, RESOURCE_PLAYER);
+    const afterChain = resolveChain(dispatch(gameState, {
+      type: 'play-hazard',
+      player: PLAYER_2,
+      cardInstanceId: assassinId,
+      targetCompanyId: companyId,
+      keyedBy: { method: 'site-type' as const, value: 'border-hold' },
+    }));
+
+    const afterCancel1 = resolveChain(dispatch(afterChain, {
+      type: 'cancel-attack',
+      player: PLAYER_1,
+      cardInstanceId: handCardId(afterChain, RESOURCE_PLAYER),
+    }));
+    const afterCancel2 = resolveChain(dispatch(afterCancel1, {
+      type: 'cancel-attack',
+      player: PLAYER_1,
+      cardInstanceId: handCardId(afterCancel1, RESOURCE_PLAYER),
+    }));
+    expect(afterCancel2.combat!.strikesTotal).toBe(1);
+
+    const afterPass = dispatch(afterCancel2, { type: 'pass', player: PLAYER_1 });
+    const aragornCharId = charIdAt(afterPass, RESOURCE_PLAYER);
+    const afterAssign = dispatch(afterPass, {
+      type: 'assign-strike',
+      player: PLAYER_2,
+      characterId: aragornCharId,
+      tapped: false,
+    });
+    const afterCancelByTapPass = dispatch(afterAssign, { type: 'pass', player: PLAYER_1 });
+    expect(afterCancelByTapPass.combat!.phase).toBe('resolve-strike');
+
+    const rolled = { ...afterCancelByTapPass, cheatRollTotal: 12 };
+    const tapToFight = viableActions(rolled, PLAYER_1, 'resolve-strike')
+      .find(a => 'tapToFight' in a.action && a.action.tapToFight)!.action;
+    const afterResolve = dispatch(rolled, tapToFight);
+
+    expect(afterResolve.combat).toBeNull();
+    // Creature not defeated (two attacks were canceled) — no kill MP...
+    expect(findInPile(afterResolve, RESOURCE_PLAYER, 'killPile', ASSASSIN)).toBeUndefined();
+    // ...but the defeated attack still discards Rank upon Rank.
+    expect(afterResolve.players[1].cardsInPlay.some(c => c.instanceId === rankInPlay.instanceId)).toBe(false);
+    expect(findInPile(afterResolve, HAZARD_PLAYER, 'discardPile', RANK_UPON_RANK)).toBeDefined();
+  });
+
   test('cancel-by-tap after facing one attack cancels only unresolved strikes (bug report regression)', () => {
     // CRF 22 Assassin: "you may decide to cancel one of the attacks after
     // facing another attack." Bug: cancel-by-tap removed strike assignments

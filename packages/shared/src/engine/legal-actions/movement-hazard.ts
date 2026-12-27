@@ -2442,6 +2442,69 @@ function multiTapTargetSets(
   return sets;
 }
 
+/**
+ * Hazard short-event effects that put an attack in front of the company.
+ * CoE rule 3.1.1: an action that may initiate combat during its resolution
+ * must initiate its own chain of effects, so a short-event carrying one of
+ * these is never offered as a chain response.
+ */
+const COMBAT_INITIATING_SHORT_EVENT_EFFECTS: ReadonlySet<string> = new Set([
+  'company-strike',
+  'reveal-deck-choose-attacker',
+  'play-creature-from-discard',
+]);
+
+/**
+ * `on-event: self-enters-play` applies whose chain-response plays are emitted
+ * by dedicated chain handlers in `chain.ts` (with a chain-entry target), so
+ * they are skipped here to avoid an untargeted duplicate.
+ */
+const CHAIN_HANDLED_SHORT_EVENT_APPLIES: ReadonlySet<string> = new Set([
+  'cancel-chain-entry',
+  'return-chain-entry-card-to-hand',
+]);
+
+/**
+ * Hazard short-events the hazard player may declare in response on an
+ * active chain of effects during the opponent's movement/hazard phase.
+ *
+ * CoE rule 9.5: once an action is declared, the opponent may declare
+ * another action in response; hazard short-events are actions the hazard
+ * player may take during the company's play-hazards window, so they are
+ * legal responses (e.g. Call of Home on the sage tapped to play Marvels
+ * Told, game my3wkivo-jal45x seq 1493). Reuses the normal play-hazards
+ * generator — which already enforces targets, the hazard limit and the
+ * "creatures must initiate a chain" rule — and keeps only its
+ * `play-hazard` short-event plays, minus those that would initiate combat
+ * (CoE rule 3.1.1) or are handled by a dedicated chain-response emitter.
+ */
+export function hazardShortEventChainResponses(state: GameState, playerId: PlayerId): EvaluatedAction[] {
+  if (state.phaseState.phase !== Phase.MovementHazard) return [];
+  const mhState = state.phaseState;
+  if (mhState.step !== 'play-hazards') return [];
+  if (state.activePlayer === playerId) return [];
+  if (state.combat != null) return [];
+
+  const result: EvaluatedAction[] = [];
+  for (const ea of playHazardsActions(state, playerId, mhState, false)) {
+    if (ea.action.type !== 'play-hazard') continue;
+    const handCard = playerById(state, playerId)?.hand.find(c => c.instanceId === (ea.action as PlayHazardAction).cardInstanceId);
+    const def = handCard ? defById(state, handCard.definitionId) : undefined;
+    if (!def || def.cardType !== 'hazard-event' || def.eventType !== 'short') continue;
+    const effects = getCardEffects(def);
+    if (effects.some(e => COMBAT_INITIATING_SHORT_EVENT_EFFECTS.has(e.type))) {
+      logDetail(`Chain response: hazard short-event "${def.name}" may initiate combat — must start its own chain (CoE 3.1.1)`);
+      continue;
+    }
+    if (effects.some(e => e.type === 'on-event' && CHAIN_HANDLED_SHORT_EVENT_APPLIES.has((e as { apply?: { type?: string } }).apply?.type ?? ''))) {
+      continue;
+    }
+    if (ea.viable) logDetail(`Chain response: hazard short-event "${def.name}" playable in response`);
+    result.push(ea);
+  }
+  return result;
+}
+
 function playHazardsActions(
   state: GameState,
   playerId: PlayerId,

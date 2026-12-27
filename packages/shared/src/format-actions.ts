@@ -650,6 +650,10 @@ export function describeAction(
       return `Riddling attempt by ${instName(action.characterInstanceId)}: need ${action.need}`;
     case 'riddling-guess':
       return `Name "${action.guessedCardName}"`;
+    case 'riddle-game-choose':
+      return `${instName(action.characterInstanceId)} plays the riddle game`;
+    case 'riddle-game-roll':
+      return `Riddling roll by ${instName(action.characterInstanceId)} (${action.bonus >= 0 ? '+' : ''}${action.bonus})`;
     case 'swap-new-site-choice':
       return action.explanation;
     case 'seized-by-terror-roll':

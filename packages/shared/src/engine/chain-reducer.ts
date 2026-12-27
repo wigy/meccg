@@ -44,7 +44,7 @@ import { eligibleCompanyDiscardItems, tapOneCharacterCandidates } from './legal-
 import { findCreatureKeyingMatches } from './legal-actions/movement-hazard.js';
 import { Phase } from '../types/state-phases.js';
 import { chargeHazardLimit, currentHazardLimit } from './hazard-limit.js';
-import { invertCompanyCardsOnCardPlay, roll2d6, diceRollEffect, rollDiceForPlayer, makeCombatState, resolveAttackerChoosesDefenders, resolveDefenderFreeStrikeAssignment, isCovertCompany, companyById, companySubphaseScope, countSpawnCardsInPlay, defById, discardCardsInPlayWhere, drawCardsExhausting, findById, findCharacterCompany, findDuplicationLimitEffect, findPlayerAvatar, gateDeckSearchFetch, getCardEffects, getOnEventEffects, hazardPlayer, activeCompany, isCardNameEffectCanceled, isCardNameInPlayOrCharacters, isCardPlayableAtSiteDef, isHavenForPlayer, matchesDefinition, playerById, purgeCompanyAlliesAndFollowers, regionTypeCounts, removeAttachment, removeById, removeSpentEventFromGame, sweepAutoDiscardResourceEvents, toCardInstance, updateCharacter, updatePlayer, wrongActionType, effectiveGeneralInfluence, buildTargetCompanyConditionContext, stageCardsHeld, deriveFacedRaces, applyTapSiteOnPlayFlag, raceForCardTextFilter, hasCardEffect, findCardEffect , inPlayEffects, enqueueCorruptionChecksAllInPlay, itemBodyCheckModifiers } from './reducer-utils.js';
+import { invertCompanyCardsOnCardPlay, roll2d6, diceRollEffect, rollDiceForPlayer, makeCombatState, resolveAttackerChoosesDefenders, resolveDefenderFreeStrikeAssignment, isCovertCompany, companyById, companySubphaseScope, countSpawnCardsInPlay, defById, companySiteName, discardCardsInPlayWhere, drawCardsExhausting, findById, findCharacterCompany, findDuplicationLimitEffect, findPlayerAvatar, gateDeckSearchFetch, getCardEffects, getOnEventEffects, hazardPlayer, activeCompany, isCardNameEffectCanceled, isCardNameInPlayOrCharacters, isCardPlayableAtSiteDef, isHavenForPlayer, matchesDefinition, playerById, purgeCompanyAlliesAndFollowers, regionTypeCounts, removeAttachment, removeById, removeSpentEventFromGame, sweepAutoDiscardResourceEvents, toCardInstance, updateCharacter, updatePlayer, wrongActionType, effectiveGeneralInfluence, buildTargetCompanyConditionContext, stageCardsHeld, deriveFacedRaces, applyTapSiteOnPlayFlag, raceForCardTextFilter, hasCardEffect, findCardEffect , inPlayEffects, enqueueCorruptionChecksAllInPlay, itemBodyCheckModifiers } from './reducer-utils.js';
 import { normalAttackOverride } from './normal-attack-override.js';
 import { evaluateExpr } from './effects/expression-eval.js';
 import { applyEffect, buildChainApplyContext, shouldFireOnChainResolution } from './apply-dispatcher.js';
@@ -4396,7 +4396,7 @@ function initiateCreatureCombat(state: GameState, entry: ChainEntry): GameState 
         attackKeying: attackKeying.length > 0 ? attackKeying : undefined,
       }
     : undefined;
-  const attackBoostCtx = { companyId: company.id, creatureInstanceId: entry.card!.instanceId, hazardCreature: true };
+  const attackBoostCtx = { companyId: company.id, creatureInstanceId: entry.card!.instanceId, hazardCreature: true, ...(creatureRaces ? { creatureRaces } : {}) };
   const prowessBonus = entry.payload.type === 'creature' ? (entry.payload.prowessBonus ?? 0) : 0;
   const strikesBonus = entry.payload.type === 'creature' ? (entry.payload.strikesBonus ?? 0) : 0;
   const bodyBonus = entry.payload.type === 'creature' ? (entry.payload.bodyBonus ?? 0) : 0;
@@ -5797,6 +5797,53 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
       },
     });
     return { state: current, needsInput: true };
+  }
+
+  // The Riddle Game (td-156): when the chain entry resolves un-negated, the
+  // spent card goes to its player's discard pile and the opponent is asked
+  // to choose one of his characters at the riddler's site (pending
+  // `riddle-game`, stage `choose`). With no such character left (or the
+  // riddler gone) the game has nobody to play and simply ends.
+  if (isLiveShortEvent(entry, { target: 'character' })) {
+    const cardDef = defById(current, entry.card.definitionId);
+    const riddleGame = findCardEffect(cardDef, 'riddle-game');
+    if (riddleGame) {
+      const declaringIndex = getPlayerIndex(current, entry.declaredBy);
+      const riddlerId = entry.payload.targetCharacterId;
+      current = updatePlayer(current, declaringIndex, p => ({
+        ...p,
+        discardPile: [...p.discardPile, toCardInstance(entry.card)],
+      }));
+      const declarer = current.players[declaringIndex];
+      const riddlerCompany = findCharacterCompany(declarer.companies, riddlerId);
+      const siteName = companySiteName(current, riddlerCompany);
+      const opponentPlayer = current.players[declaringIndex === 0 ? 1 : 0];
+      const candidates = siteName
+        ? opponentPlayer.companies.filter(c => companySiteName(current, c) === siteName).flatMap(c => c.characters)
+        : [];
+      if (!declarer.characters[riddlerId] || !siteName || candidates.length === 0) {
+        // Falls through: the entry is marked resolved at the end of resolveEntry.
+        logDetail(`${cardDef?.name ?? 'Riddle game'}: no riddler or no opponent character at the site — the riddle game ends without effect`);
+      } else {
+        logDetail(`${cardDef?.name ?? 'Riddle game'}: opponent ${opponentPlayer.id as string} chooses a riddler at ${siteName} (${candidates.length} candidate(s))`);
+        current = enqueueResolution(current, {
+          source: entry.card.instanceId,
+          actor: opponentPlayer.id,
+          scope: { kind: 'phase', phase: current.phaseState.phase },
+          kind: {
+            type: 'riddle-game',
+            stage: 'choose',
+            challengerPlayerId: entry.declaredBy,
+            challengerCharacterId: riddlerId,
+            siteName,
+            sageBonus: riddleGame.sageBonus,
+            hobbitBonus: riddleGame.hobbitBonus,
+            namedCards: riddleGame.namedCards,
+          },
+        });
+        return { state: current, needsInput: true };
+      }
+    }
   }
 
   // Riddling-attempt (Riddling Talk td-148): when the chain entry resolves

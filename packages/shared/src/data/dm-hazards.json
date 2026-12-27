@@ -1968,8 +1968,39 @@
     "rarity": "C2",
     "unique": false,
     "eventType": "short",
-    "effects": [],
-    "text": "Playable on an Orc or Troll attack before strikes are assigned; does not count against the hazard limit. The prowess and body of target attack are each reduced by one. All body checks resulting from successful strikes of this attack are modified by +1. Cannot be duplicated on a given attack."
+    "effects": [
+      {
+        "type": "play-flag",
+        "flag": "no-hazard-limit"
+      },
+      {
+        "type": "play-window",
+        "phase": "combat"
+      },
+      {
+        "type": "modify-attack",
+        "fromHand": true,
+        "player": "attacker",
+        "prowessModifier": -1,
+        "bodyModifier": -1,
+        "bodyCheckModifier": 1,
+        "when": {
+          "enemy.race": {
+            "$in": [
+              "orc",
+              "troll"
+            ]
+          }
+        }
+      },
+      {
+        "type": "duplication-limit",
+        "scope": "attack",
+        "max": 1
+      }
+    ],
+    "text": "Playable on an Orc or Troll attack before strikes are assigned; does not count against the hazard limit. The prowess and body of target attack are each reduced by one. All body checks resulting from successful strikes of this attack are modified by +1. Cannot be duplicated on a given attack.",
+    "certified": "2026-12-27"
   },
   {
     "cardType": "hazard-event",

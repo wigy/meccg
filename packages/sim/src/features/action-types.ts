@@ -260,6 +260,9 @@ export const ACTION_TYPES: readonly string[] = [
   'finish-peek-deck',
   // Added by certifying dm-147 (Knowledge of the Enemy).
   'remove-hazard-from-game',
+  // Added by certifying td-156 (The Riddle Game).
+  'riddle-game-choose',
+  'riddle-game-roll',
 ];
 
 /** Fast index lookup: action type string → 1-based index (0 = unknown). */
