@@ -20,7 +20,7 @@ import type { ReducerResult } from './reducer-utils.js';
 import { defById, isBearerCannotUntapLive, bearsNeverUntapCard, findEventMaintenanceEffect, getCardEffects, hasSiteFlag, isHavenForPlayer, isSelfDiscardMove, moveSideboardCard, purgeCompanyFollowers, toCardInstance, updatePlayer, wrongActionType, findCardEffect, firstInPlayEffect } from './reducer-utils.js';
 import { enqueueCorruptionCheck, enqueueResolution, sweepExpired } from './pending.js';
 import { handleGrantActionApply } from './grant-action-apply.js';
-import { handlePlayResourceShortEvent } from './reducer-events.js';
+import { handlePlayPermanentEvent, handlePlayResourceShortEvent } from './reducer-events.js';
 import { handlePlayCharacter } from './reducer-organization.js';
 import { enqueueMaintenanceUpkeep } from './event-maintenance.js';
 import { countExtraAgentActions } from './mh-agents.js';
@@ -79,6 +79,14 @@ export function handleUntap(state: GameState, action: GameAction): ReducerResult
   // player can never resolve the check.
   if (action.type === 'play-short-event') {
     return handlePlayResourceShortEvent(state, action);
+  }
+
+  // Rule 2.1.1: resource permanent-events (e.g. Fireworks dm-130) may be
+  // played during any phase of the resource player's turn — `untapActions`
+  // offers them via `playPermanentEventActions`, so route them to the shared
+  // permanent-event handler used by every other phase.
+  if (action.type === 'play-permanent-event') {
+    return handlePlayPermanentEvent(state, action);
   }
 
   // CRF 22 (A Chance Meeting tw-188): "May be played on your turn during any

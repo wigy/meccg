@@ -15,7 +15,9 @@
  * (A Chance Meeting tw-188, We Have Come to Kill le-252) is an exception —
  * see {@link recruitViaEventActions}. Sudden Call (le-235) is another: its
  * resource-side play is offered here per CoE rule 2.1.1 — see
- * {@link resourceCallCouncilActions}.
+ * {@link resourceCallCouncilActions}. Resource permanent-events whose own
+ * text declares no narrower timing (e.g. Fireworks dm-130) are likewise
+ * playable here per rule 2.1.1 — see {@link playPermanentEventActions}.
  */
 
 import type { GameState, PlayerId, EvaluatedAction, UntapPhaseState, PlayerState, CardDefinition, CardInstanceId } from '../../index.js';
@@ -29,6 +31,7 @@ import { isResourceEventCard } from '../../types/cards.js';
 import { canCallEndgameNow } from '../../state-utils.js';
 import { grantedActionActivations } from './organization.js';
 import { recruitViaEventActions } from './recruit-via-event.js';
+import { playPermanentEventActions } from './organization-events.js';
 import { viableAction, passAction } from './evaluated.js';
 
 /** Maximum hazard cards that can be fetched to discard per untap. */
@@ -149,6 +152,19 @@ export function untapActions(state: GameState, playerId: PlayerId): EvaluatedAct
   actions.push(...callCouncilEvaluated);
   const handledInstances = new Set(recruitViaEventInstances);
   for (const ea of callCouncilEvaluated) {
+    const a = ea.action as { cardInstanceId?: CardInstanceId };
+    if (a.cardInstanceId) handledInstances.add(a.cardInstanceId as string);
+  }
+
+  // Rule 2.1.1: resource permanent-events may be played during any phase of
+  // the resource player's turn, the untap phase included. Cards whose text
+  // narrows their timing (stage resources, "during the site phase" cards) are
+  // filtered out by `playPermanentEventActions` itself, exactly as in the
+  // movement/hazard and end-of-turn phases. E.g. Fireworks (dm-130) on an
+  // untapped sage at a site still tapped from last turn's site phase.
+  const permanentEventEvaluated = playPermanentEventActions(state, playerId);
+  actions.push(...permanentEventEvaluated);
+  for (const ea of permanentEventEvaluated) {
     const a = ea.action as { cardInstanceId?: CardInstanceId };
     if (a.cardInstanceId) handledInstances.add(a.cardInstanceId as string);
   }
