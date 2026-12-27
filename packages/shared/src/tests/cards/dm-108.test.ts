@@ -606,17 +606,23 @@ describe('Little Snuffler (dm-108)', () => {
     );
     expect(viableActions(unconstrained, PLAYER_1, 'cancel-attack')).toHaveLength(1);
   });
-  test('REGRESSION: Lucky Search cannot be played between strike sequences of a site automatic attack after an undefeated Little Snuffler (bug report: game my3pnord-6i2age, seq 139)', () => {
+  test('REGRESSION: a scout resource cannot be played between strike sequences of a site automatic attack after an undefeated Little Snuffler (bug report: game my3pnord-6i2age, seq 139)', () => {
     // Bug report: Little Snuffler's M/H attack was not defeated, yet while
-    // facing Moria's automatic attack the defender played Lucky Search
-    // (tw-269, needs a scout) between strike sequences. The rule 3.iv
-    // window offers resource short-events from the combat legal-action
-    // computer, which never ran the deny-scout-resources filter.
-    const LUCKY_SEARCH = 'tw-269' as CardDefinitionId;
+    // facing Moria's automatic attack the defender played a scout resource
+    // between strike sequences. The rule 3.iv window offers resource
+    // short-events from the combat legal-action computer, which never ran
+    // the deny-scout-resources filter.
+    //
+    // The reported card was Lucky Search (tw-269); it is now barred from
+    // every combat window outright because its resolution initiates an
+    // attack (CoE 3.1.1, covered by tw-269.test.ts), so the probe here is
+    // Thorough Search (tw-349) — also "Scout only", site phase, but with no
+    // combat-initiating clause — to keep this constraint under test.
+    const THOROUGH_SEARCH = 'tw-349' as CardDefinitionId;
     const site = buildSitePhaseState({
       characters: [ARAGORN, GIMLI],
       site: MORIA,
-      hand: [LUCKY_SEARCH],
+      hand: [THOROUGH_SEARCH],
     });
     const companyId = companyIdAt(site, RESOURCE_PLAYER);
     const withCombat = makeCancelWindowCombat(site, { attackSourceType: 'automatic-attack', strikesTotal: 2 });
@@ -635,12 +641,12 @@ describe('Little Snuffler (dm-108)', () => {
         ],
       },
     };
-    const luckySearchId = handCardId(between, RESOURCE_PLAYER);
-    const luckySearchPlays = (s: GameState) => viableActions(s, PLAYER_1, 'play-short-event')
-      .filter(a => (a.action as { cardInstanceId: CardInstanceId }).cardInstanceId === luckySearchId);
+    const thoroughSearchId = handCardId(between, RESOURCE_PLAYER);
+    const scoutResourcePlays = (s: GameState) => viableActions(s, PLAYER_1, 'play-short-event')
+      .filter(a => (a.action as { cardInstanceId: CardInstanceId }).cardInstanceId === thoroughSearchId);
 
-    // Control: without the constraint, Aragorn (scout) may play Lucky Search here.
-    expect(luckySearchPlays(between)).toHaveLength(1);
+    // Control: without the constraint, Aragorn (scout) may play it here.
+    expect(scoutResourcePlays(between)).toHaveLength(1);
 
     const constrained = addConstraint(between, {
       source: 'fake-creature' as CardInstanceId,
@@ -649,6 +655,6 @@ describe('Little Snuffler (dm-108)', () => {
       target: { kind: 'company', companyId },
       kind: { type: 'deny-scout-resources' },
     });
-    expect(luckySearchPlays(constrained)).toHaveLength(0);
+    expect(scoutResourcePlays(constrained)).toHaveLength(0);
   });
 });
