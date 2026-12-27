@@ -3136,6 +3136,21 @@ export function siteDeniesCompanyMove(
     logDetail(`Movement to ${siteDef.name} denied for company ${company.id as string} by deny-company-move site-rule`);
     return true;
   }
+  // bearer-site-movement-restriction (Sack Over the Head as-99: "Target Troll
+  // cannot move to a Darkhaven"): a card attached to (or carried by) one of
+  // the company's characters forbids destinations of the listed site types.
+  for (const charId of company.characters) {
+    const sources = [
+      ...player.cardsInPlay.filter(c => c.attachedTo === charId && c.setAsideHost === undefined),
+      ...(player.characters[charId]?.items ?? []),
+    ];
+    for (const src of sources) {
+      const eff = findCardEffect(defById(state, src.definitionId), 'bearer-site-movement-restriction');
+      if (!eff || !eff.siteTypes.includes(siteDef.siteType as string)) continue;
+      logDetail(`Movement to ${siteDef.name} (${siteDef.siteType}) denied for company ${company.id as string}: ${charId as string} bears ${defById(state, src.definitionId)?.name ?? src.definitionId as string}`);
+      return true;
+    }
+  }
   return false;
 }
 

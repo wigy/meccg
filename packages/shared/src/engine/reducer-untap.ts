@@ -26,6 +26,7 @@ import { enqueueMaintenanceUpkeep } from './event-maintenance.js';
 import { countExtraAgentActions } from './mh-agents.js';
 import type { OnEventEffect, CardEffect, UntapMindRollEffect } from '../types/effects.js';
 import { freshUntapPhaseState } from './state-factories.js';
+import { enqueueCvccCaptureEscapeRolls } from './cvcc-capture.js';
 
 
 /**
@@ -695,7 +696,7 @@ export function enterUntapPhase(state: GameState): GameState {
     players,
     phaseState: freshUntapPhaseState(),
   };
-  return enqueuePrisonerUntapBodyChecks(withPhase);
+  return enqueueCvccCaptureEscapeRolls(enqueuePrisonerUntapBodyChecks(withPhase));
 }
 
 /**

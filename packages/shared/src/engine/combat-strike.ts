@@ -16,6 +16,7 @@
  * Pure relocation: the logic is unchanged from its previous home.
  */
 
+import { cvccCaptureAppliesToStrike } from './cvcc-capture.js';
 import type { GameState, CombatState, GameAction, GameEffect, CardInstanceId, TwoDiceSix, Company } from '../index.js';
 import type { PlayerState } from '../types/state-player.js';
 import type { CharacterInPlay, ItemInPlay } from '../types/state-cards.js';
@@ -985,13 +986,32 @@ export function resolveStrikeCvCC(
   newPlayers[atkPlayerIdx] = { ...newPlayers[atkPlayerIdx], lastDiceRoll: atkRoll };
   newPlayers[defPlayerIdx] = { ...newPlayers[defPlayerIdx], lastDiceRoll: defRoll };
 
-  let defResult: 'success' | 'wounded' | 'eliminated';
+  let defResult: 'success' | 'wounded' | 'eliminated' | 'captured';
   let atkResult: 'success' | 'wounded' | 'eliminated';
   let bodyCheckTarget: 'character' | 'attacker-character' | null = null;
   const defWasAlreadyWounded = defCharData.status === CardStatus.Inverted;
   const atkWasAlreadyWounded = atkCharData.status === CardStatus.Inverted;
 
-  if (atkTotal > defTotal) {
+  if (atkTotal > defTotal && cvccCaptureAppliesToStrike(state, combat, defCharData.definitionId)) {
+    // Sack Over the Head (as-99): a successful strike against a victim-race
+    // defender captures instead of wounding — no wound, no body check. The
+    // character goes off to the side once the attack ends (cvcc-capture.ts).
+    defResult = 'captured';
+    atkResult = 'success';
+    bodyCheckTarget = null;
+    const hostId = combat.cvccCaptureHostInstanceId;
+    newPlayers[atkPlayerIdx] = {
+      ...newPlayers[atkPlayerIdx],
+      cardsInPlay: newPlayers[atkPlayerIdx].cardsInPlay.map(c => c.instanceId === hostId
+        ? { ...c, pendingCvccCaptives: [...(c.pendingCvccCaptives ?? []), strike.characterId] }
+        : c),
+    };
+    logDetail(`CvCC: attacker wins (${atkTotal} > ${defTotal}) — ${defCharName} is not wounded but captured (placed off to the side after the attack)`);
+    if (strike.attackerTapToFight && atkCharData.status === CardStatus.Untapped) {
+      newPlayers[atkPlayerIdx] = updatePlayerCharacterStatus(newPlayers[atkPlayerIdx], strike.attackingCharacterId, CardStatus.Tapped);
+      logDetail(`CvCC: attacker taps`);
+    }
+  } else if (atkTotal > defTotal) {
     // Attacker wins: defender wounded, attacker taps (unless -3)
     defResult = 'wounded';
     atkResult = 'success';

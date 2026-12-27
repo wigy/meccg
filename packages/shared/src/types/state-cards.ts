@@ -337,6 +337,19 @@ export interface CardInPlay {
    */
   readonly setAside?: readonly CardInstanceId[];
   /**
+   * For a `cvcc-capture-off-to-side` host (Sack Over the Head as-99): the last
+   * known site of the character it is attached to, refreshed every
+   * `postReduce` pass so the captives can still form a company at "the Troll's
+   * current site" after the Troll has left play.
+   */
+  readonly attachedBearerSite?: SiteInPlay;
+  /**
+   * For a `cvcc-capture-off-to-side` host: defending characters captured by
+   * strikes of the attack it was played into, placed off to the side with it
+   * once that attack is over (`sweepCvccCapture`).
+   */
+  readonly pendingCvccCaptives?: readonly CardInstanceId[];
+  /**
    * A hazard creature's card kept "off to the side" with this card while it
    * is attached to a character — Foes Shall Fall (dm-59), see
    * `HeldCreatureAttackEffect` and `engine/held-creature.ts`. The creature

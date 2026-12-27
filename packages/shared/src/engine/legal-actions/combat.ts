@@ -39,6 +39,7 @@ import { hazardLimitStatus } from '../hazard-limit.js';
 import { cvccSides } from '../cvcc-sides.js';
 import { pickActiveItemsForCharacter } from '../item-slots.js';
 import { noBetterUseAlreadyUsed } from '../no-better-use.js';
+import { cvccCapturePlayActions } from '../cvcc-capture.js';
 import { combatJoinCharacterActions } from './combat-join-character.js';
 import { isScoutResourceDeniedForCompany } from './pending.js';
 import { strikeProwessTerms } from '../strike-prowess.js';
@@ -278,7 +279,7 @@ export function combatActions(state: GameState, playerId: PlayerId): EvaluatedAc
           return preAssignActions;
         }
       }
-      return [...cancelActions, ...cancelWeaponActs, ...discardOppItemActs, ...stormAtSiteActs, ...convertActions, ...halveActions, ...protectActions, ...multiStrikeOptionActs, ...modifyActions, ...companyCombatBoosts, ...attackRollStrikesFails, ...hazardCreatureForceDiscards, ...joinForceStrikes, ...allyCombatBoosts, ...preAssignmentResourceEvents, ...preAssignmentGrantedActions, ...assignStrikeActions(state, playerId, combat)];
+      return [...cancelActions, ...cancelWeaponActs, ...discardOppItemActs, ...stormAtSiteActs, ...convertActions, ...halveActions, ...protectActions, ...multiStrikeOptionActs, ...modifyActions, ...companyCombatBoosts, ...attackRollStrikesFails, ...hazardCreatureForceDiscards, ...joinForceStrikes, ...allyCombatBoosts, ...preAssignmentResourceEvents, ...preAssignmentGrantedActions, ...(combat.strikeAssignments.length === 0 ? cvccCapturePlayActions(state, playerId, combat) : []), ...assignStrikeActions(state, playerId, combat)];
     case 'choose-strike-order':
       // Each-character auto-attacks pre-assign strikes and open here, skipping
       // the `assign-strikes` cancel window. cancelActions is gated to the
@@ -1914,6 +1915,9 @@ function cvccResolveStrikeActions(
       logDetail(`CvCC excess pool: ${combat.cvccExcessPool} excess strike(s) available to allocate as -1`);
       acts.push(viableAction({ type: 'allocate-cvcc-excess', player: playerId }));
     }
+    // Sack Over the Head (as-99): the attacker may play a CvCC capture host
+    // in its own step of the strike sequence, before the dual roll.
+    acts.push(...cvccCapturePlayActions(state, playerId, combat));
     return acts;
   }
 

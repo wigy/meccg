@@ -16204,6 +16204,63 @@ Behaviour (engine mechanics in `engine/eliminate-instead-of-discard.ts`):
   captured character is held off to the side and never discarded at all, so there
   is nothing left to replace.
 
+### 49c. `cvcc-capture-off-to-side` — company-vs-company capture host
+
+A resource permanent-event played **during a company-vs-company combat** on a
+character of the attacking company; successful strikes of that attack against
+victim-race defenders place them "off to the side" with it (MEAS §1) instead of
+wounding them. Engine: `engine/cvcc-capture.ts`.
+
+```json
+{
+  "type": "cvcc-capture-off-to-side",
+  "targetRace": "troll",
+  "victimRaces": ["dwarf", "hobbit"],
+  "defenderAlignments": ["wizard"],
+  "eliminateRollAbove": 8
+}
+```
+
+| Field | Required | Description |
+|-------|----------|-------------|
+| `targetRace` | yes | Race of the attacking character the card is played on. |
+| `victimRaces` | yes | Defender races captured by a successful strike; the defending company must hold at least one to play the card. |
+| `defenderAlignments` | yes | Alignments of the defending player the attack must be against (`wizard` = a hero company). |
+| `eliminateRollAbove` | yes | At the start of the controller's turn, each held character is eliminated on a 2d6 roll greater than this. |
+
+- **Play.** `play-permanent-event` + `targetCharacterId`, offered to the
+  attacker before strikes are assigned and in the attacker's step of each CvCC
+  strike sequence (at most one host per attack). Resolves immediately into
+  `cardsInPlay` with `attachedTo` the target. Never offered outside combat.
+- **Capture.** Any successful strike of the attack (by any attacker, CRF)
+  against a victim → `result: "captured"`, no wound and no body check. When the
+  attack ends the character (with its items and allies) is set aside with the
+  host (`setAsideCompanyCharacter`). Not prisoner-taking: no prisoner scoring.
+- **Discard.** A host with no character placed with it is discarded once its
+  attack is over.
+- **Escape roll.** One `dice-check` per held character at the start of the
+  controller's turn; on a pass the `eliminate-set-aside-character` branch moves
+  the character to its owner's out-of-play pile and discards its possessions.
+- **Release.** When the target is wounded or leaves play, the host is
+  discarded and the held characters (with possessions) form one new company at
+  the target's current site.
+
+Used by *Sack Over the Head* (as-99).
+
+### 49d. `bearer-site-movement-restriction` — bearer cannot move to site types
+
+Carried by a card attached to a character (`CardInPlay.attachedTo`) or in its
+`items`: the bearer's company may not declare movement to a site of any listed
+type (`siteDeniesCompanyMove`, both the legal-action emitter and the
+`plan-movement` reducer).
+
+```json
+{ "type": "bearer-site-movement-restriction", "siteTypes": ["haven"] }
+```
+
+Used by *Sack Over the Head* (as-99): "Target Troll cannot move to a Darkhaven"
+(a minion company's havens are Darkhavens).
+
 ### 50. `recruitment-vehicle`
 
 Marks a permanent resource-event as a "recruitment vehicle" — Thrall of the
