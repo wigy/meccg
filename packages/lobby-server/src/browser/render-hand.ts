@@ -472,6 +472,32 @@ export function counterCancelChoices(
 }
 
 /**
+ * Build the choices for a hand card that offers an untargeted pre-assignment
+ * combat event (`halve-strikes`, `enable-multi-strike-option`) alongside
+ * untargeted `cancel-attack` actions — Dark Quarrels (tw-207): "Cancel one
+ * attack by Orcs, Trolls, or Men. Alternatively, if Gates of Morning is in
+ * play, the number of strikes … is reduced to half". Without a menu the
+ * combat-event branch shadowed the cancel and clicking the card always halved
+ * the strikes (bug report 6e69826487f0b95a). Returns a single choice when
+ * there is no untargeted cancel to offer.
+ */
+export function combatAttackEventChoices(
+  combatEventAction: GameAction,
+  cancelAttackActions: readonly GameAction[],
+): readonly ShortEventPlayChoice[] {
+  const choices: ShortEventPlayChoice[] = [];
+  for (const action of cancelAttackActions) {
+    if (action.type !== 'cancel-attack' || action.scoutInstanceId || action.targetCharacterId) continue;
+    choices.push({ label: 'Cancel the attack', action });
+  }
+  const eventLabel = combatEventAction.type === 'halve-strikes'
+    ? 'Halve the strikes'
+    : 'Enable multiple strikes';
+  choices.push({ label: eventLabel, action: combatEventAction });
+  return choices;
+}
+
+/**
  * Build the choices for a hand card whose only play-style action is a bare
  * `discard-card` (end-of-turn discard step, reset-hand step, movement-hazard
  * hand reduction). Routing the click through a tooltip menu — instead of
@@ -1561,8 +1587,15 @@ export function renderHand(
       // (bug report 66ef1e33c728d760).
       img.className = 'hand-card hand-card-playable';
       if (onAction) {
-        const combatEventAction = combatAttackEventAction;
-        img.addEventListener('click', () => onAction(combatEventAction));
+        const choices = combatAttackEventChoices(combatAttackEventAction, cancelAttackActions);
+        if (choices.length === 1) {
+          const combatEventAction = choices[0].action;
+          img.addEventListener('click', () => onAction(combatEventAction));
+        } else {
+          img.addEventListener('click', (e) => {
+            showCursorTooltipMenu(e, choices.map(c => ({ label: c.label, onClick: () => onAction(c.action) })));
+          });
+        }
       }
     } else if (isRevealedCardPlay) {
       // Influence-reveal-play offer (Rule 10.13): an item, ally, or faction

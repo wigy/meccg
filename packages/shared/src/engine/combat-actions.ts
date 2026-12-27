@@ -37,7 +37,7 @@ import { findAllyInCompany, findItemInCompany, buildPlayedModifyAttackContext } 
 import { allyEffectiveBody } from './ally-stats.js';
 import { resolveInstanceId } from '../types/state.js';
 import type { ReducerResult } from './reducer-utils.js';
-import { removeCharacterFromPlay, discardEventCard, applyCompanyMemberWoundedConstraints, attackSourceCreatureInstanceId, cardName, cleanupEmptyCompanies, clonePlayers, companyById, companyShadowMagicUsers, companySubphaseScope, countNazgulPermanentEventsInPlay, defById, diceRollEffect, discardOrRecyclePlayedEvent, findAttachment, findById, findCharacterCompany, getCardEffects, getOnEventEffects, removeAttachment, removeById, resolveCreatureBodyForCheck, roll2d6, rollDiceForPlayer, toCardInstance, updateAttachment, updateCharacter, updatePlayer, wrongActionType, findCardEffect, hasCardEffect, inPlayEffects } from './reducer-utils.js';
+import { removeCharacterFromPlay, discardEventCard, applyCompanyMemberWoundedConstraints, attackSourceCreatureInstanceId, cardName, cleanupEmptyCompanies, clonePlayers, companyById, companyShadowMagicUsers, companySubphaseScope, countNazgulPermanentEventsInPlay, defById, diceRollEffect, discardOrRecyclePlayedEvent, findAttachment, findById, findCharacterCompany, getCardEffects, getOnEventEffects, removeAttachment, removeById, resolveCreatureBodyForCheck, roll2d6, rollDiceForPlayer, toCardInstance, updateAttachment, updateCharacter, updatePlayer, wrongActionType, findCardEffect, hasCardEffect, inPlayEffects, bodyCheckRollModifier } from './reducer-utils.js';
 import { evaluateExpr } from './effects/expression-eval.js';
 import { resolveEnemyBody, resolveDef } from './effects/index.js';
 import { buildInPlayNames } from './recompute-derived.js';
@@ -548,31 +548,6 @@ export function handlePlayStrikeEvent(state: GameState, action: GameAction, comb
 }
 
 /** Roll body check — attacker rolls 2d6 vs body value. */
-/**
- * Sums `body-check-modifier` effect values from all items attached to the
- * character being body-checked (CoE rule 2.V.2.2). A negative total lowers
- * the effective roll, protecting the bearer. Backs Helm of Fear (as-126):
- * "All body checks against the bearer are modified by -1." Returns 0 when no
- * such item is attached.
- */
-function bodyCheckRollModifier(state: GameState, charData: CharacterInPlay): number {
-  const charDef = defById(state, charData.definitionId);
-  const bearerRace = isCharacterCard(charDef) ? charDef.race : undefined;
-  let total = 0;
-  for (const item of charData.items) {
-    const itemDef = defById(state, item.definitionId);
-    if (!itemDef) continue;
-    for (const effect of getCardEffects(itemDef)) {
-      if (effect.type !== 'body-check-modifier') continue;
-      if (effect.scope === 'all-attacks') continue; // global modifiers are collected separately
-      if (effect.when && !matchesCondition(effect.when, { bearer: { race: bearerRace } })) continue;
-      logDetail(`Body-check modifier ${formatSignedNumber(effect.value)} from ${itemDef.name ?? (item.definitionId as string)}`);
-      total += effect.value;
-    }
-  }
-  return total;
-}
-
 /**
  * Sums `scope: 'all-attacks'` `body-check-modifier` effects carried by any
  * in-play permanent-event (either player's `cardsInPlay`). Unlike the
