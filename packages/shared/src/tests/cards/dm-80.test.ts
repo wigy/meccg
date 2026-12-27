@@ -58,10 +58,12 @@ import {
 import type {
   CardInPlay, CardInstanceId, CardDefinitionId, DeclareAgentAttackAction, GameState, SitePhaseState,
 } from '../../index.js';
+import { RegionType, SiteType } from '../../index.js';
 
 const RANK_UPON_RANK = 'dm-80' as CardDefinitionId;
 const GIANT = 'tw-39' as CardDefinitionId;
 const ELERINA = 'dm-7' as CardDefinitionId;   // Man agent, prowess 5
+const GOBLIN_FACES = 'wh-13' as CardDefinitionId; // "Orcs. Men." — 3 strikes, 7 prowess, race orc + additional man
 const AGENT_SITE_ID = 'test-dm80-agent-site' as CardInstanceId;
 
 // ─── Shared fixtures ─────────────────────────────────────────────────────────
@@ -235,6 +237,63 @@ describe('Rank upon Rank (dm-80)', () => {
     }
 
     // allDefeated = true → Rank upon Rank fires attack-defeated → discarded
+    expect(s.players[1].cardsInPlay.map(c => c.definitionId)).not.toContain(RANK_UPON_RANK);
+    expect(s.players[1].discardPile.map(c => c.definitionId)).toContain(RANK_UPON_RANK);
+  });
+
+  // ── Multi-race creature: Goblin-faces is an Orc AND a Man attack ─────────
+
+  /** Plays Goblin-faces (keyed to a Border-land) on P1's company and resolves the chain into combat. */
+  function goblinFacesCombat(): GameState {
+    const base = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.MovementHazard,
+      players: [
+        { id: PLAYER_1, companies: [{ site: RIVENDELL, characters: [ARAGORN, LEGOLAS, GIMLI, FARAMIR] }], hand: [], siteDeck: [MINAS_TIRITH] },
+        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [] }], hand: [GOBLIN_FACES], siteDeck: [MORIA], cardsInPlay: [rankInPlay] },
+      ],
+    });
+    const state = {
+      ...base,
+      phaseState: makeMHState({
+        resolvedSitePath: [RegionType.Border],
+        resolvedSitePathNames: ['Andrast'],
+        destinationSiteType: SiteType.RuinsAndLairs,
+        destinationSiteName: 'Moria',
+      }),
+    };
+    return resolveChain(dispatch(state, {
+      type: 'play-hazard',
+      player: PLAYER_2,
+      cardInstanceId: handCardId(state, HAZARD_PLAYER),
+      targetCompanyId: companyIdAt(state, RESOURCE_PLAYER),
+      keyedBy: { method: 'region-type' as const, value: 'border' },
+    }));
+  }
+
+  test('Goblin-faces ("Orcs. Men.") counts as a Man attack: 4 strikes at 8 prowess', () => {
+    // Regression (game my5ezk05-tin9b3): Goblin-faces' primary race is Orc, so
+    // the `enemy.race: man` gate used to miss it and the attack stayed at its
+    // printed 3 strikes / 7 prowess.
+    const s = goblinFacesCombat();
+    expect(s.combat).toBeDefined();
+    expect(s.combat!.strikesTotal).toBe(4);
+    expect(s.combat!.strikeProwess).toBe(8);
+  });
+
+  test('discards itself when a Goblin-faces attack is defeated', () => {
+    let s = goblinFacesCombat();
+    expect(s.combat?.strikesTotal).toBe(4);
+    for (const char of [ARAGORN, LEGOLAS, GIMLI, FARAMIR]) {
+      s = dispatch(s, { type: 'assign-strike', player: PLAYER_1, characterId: findCharInstanceId(s, 0, char) });
+    }
+    for (let i = 0; i < 4; i++) {
+      const orderActions = viableActions(s, PLAYER_1, 'choose-strike-order');
+      if (orderActions.length > 0) s = dispatch(s, orderActions[0].action);
+      const resolveActions = viableActions({ ...s, cheatRollTotal: 12 }, PLAYER_1, 'resolve-strike');
+      expect(resolveActions.length).toBeGreaterThan(0);
+      s = dispatch({ ...s, cheatRollTotal: 12 }, resolveActions[0].action);
+    }
     expect(s.players[1].cardsInPlay.map(c => c.definitionId)).not.toContain(RANK_UPON_RANK);
     expect(s.players[1].discardPile.map(c => c.definitionId)).toContain(RANK_UPON_RANK);
   });

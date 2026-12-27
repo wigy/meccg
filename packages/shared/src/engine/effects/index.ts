@@ -28,6 +28,8 @@ export {
   resolveHandSize,
   normalizeCreatureRace,
   enemyRaceContext,
+  creatureAttackRaces,
+  attackRaceVariants,
   factionRaceToAttackType,
   resolveDef,
   getItemGrantedSkills,

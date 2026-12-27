@@ -16,7 +16,7 @@ import { CardStatus, Race, Alignment } from '../types/common.js';
 import { Phase } from '../types/state-phases.js';
 import { logDetail } from './legal-actions/log.js';
 import { fireEndOfTurnCharacterReturns } from './end-of-turn-return.js';
-import { buildBearerContext, buildInfluenceTargetContext, collectCharacterEffects, checkConditionalEffects, resolveCheckModifier, resolveStatModifiers, resolveAttackProwess, resolveAttackStrikes, resolveAttackBody, normalizeCreatureRace, applyWardToBearer, resolveDef, getItemGrantedSkills } from './effects/index.js';
+import { buildBearerContext, buildInfluenceTargetContext, collectCharacterEffects, checkConditionalEffects, resolveCheckModifier, resolveStatModifiers, resolveAttackProwess, resolveAttackStrikes, resolveAttackBody, normalizeCreatureRace, applyWardToBearer, resolveDef, getItemGrantedSkills, creatureAttackRaces } from './effects/index.js';
 import type { ResolverContext } from './effects/index.js';
 import { allyEffectiveMind } from './ally-stats.js';
 import { hasPlayFlag } from '../effects/play-flags.js';
@@ -2474,7 +2474,8 @@ function handleSitePlaySiteAutoAttack(
 
   const inPlayNames = buildInPlayNames(state);
   const creatureRace = creatureDef.race;
-  const sitePlayedBoostCtx = { companyId: company.id, creatureInstanceId: creatureCard.instanceId, hazardCreature: true };
+  const sitePlayedCreatureRaces = creatureAttackRaces(creatureDef);
+  const sitePlayedBoostCtx = { companyId: company.id, creatureInstanceId: creatureCard.instanceId, hazardCreature: true, ...(sitePlayedCreatureRaces ? { creatureRaces: sitePlayedCreatureRaces } : {}) };
   let effectiveProwess = resolveAttackProwess(state, creatureDef.prowess, inPlayNames, creatureRace, false, undefined, sitePlayedBoostCtx);
   const effectiveStrikes = resolveAttackStrikes(state, creatureDef.strikes, inPlayNames, creatureRace, false, sitePlayedBoostCtx);
   const effectiveSiteDynBody = resolveAttackBody(state, creatureDef.body, inPlayNames, creatureRace, sitePlayedBoostCtx);

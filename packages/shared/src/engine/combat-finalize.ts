@@ -41,7 +41,7 @@ import { enqueueDiscardSubstituteOffer } from './discard-substitute.js';
 import { fireCharacterGainsItemChecks, removeCharacterFromPlay, applyBearerWoundedDiscards, attackSourceCreatureInstanceId, makeCombatState, resolveAttackerChoosesDefenders, cardName, cleanupEmptyCompanies, clonePlayers, companyById, companySubphaseScope, defById, findById, getCardEffects, getOnEventEffects, isSelfDiscardMove, matchesDefinition, raceForCardTextFilter, playerHasKillMpExemption, removeById, sweepDepartureEvents, toCardInstance, updateCharacter, updatePlayer, findCardEffect } from './reducer-utils.js';
 import { normalAttackOverride } from './normal-attack-override.js';
 import { creatureKillMpMatchesAlignment } from './trophy-dispersal.js';
-import { resolveAttackProwess, resolveAttackStrikes, resolveAttackBody, normalizeCreatureRace, resolveDef, enemyRaceContext } from './effects/index.js';
+import { resolveAttackProwess, resolveAttackStrikes, resolveAttackBody, normalizeCreatureRace, resolveDef, enemyRaceContext, attackRaceVariants } from './effects/index.js';
 import { isDetainmentAttack } from './detainment.js';
 import { buildInPlayNames } from './recompute-derived.js';
 import { enqueueCorruptionCheck, addConstraint, enqueueResolution, sweepExpired, removeConstraint, hasCancelReturnAndSiteTap } from './pending.js';
@@ -1223,6 +1223,10 @@ export function finalizeCombat(state: GameState, effects: GameEffect[] = []): Re
       },
       inPlay: buildInPlayNames(stateAfterCombat),
     };
+    // A multi-race attack (Goblin-faces wh-13 "Orcs. Men.") is defeated as an
+    // attack of each of its races — Rank upon Rank (dm-80) discards when its
+    // affected Man attack is defeated even if the creature's primary race is Orc.
+    const attackCtxVariants = attackRaceVariants(attackCtx);
     const allDiscardedIds = new Set<string>();
     const updatedPlayersAD = stateAfterCombat.players.map(player => {
       const toDiscard: import('../types/state-cards.js').CardInPlay[] = [];
@@ -1232,7 +1236,7 @@ export function finalizeCombat(state: GameState, effects: GameEffect[] = []): Re
         const defeatedEvents = getOnEventEffects(def, 'attack-defeated');
         let shouldDiscard = false;
         for (const ev of defeatedEvents) {
-          if (!ev.when || matchesContext(ev.when, attackCtx)) {
+          if (!ev.when || attackCtxVariants.some(v => matchesContext(ev.when!, v))) {
             if (isSelfDiscardMove(ev.apply)) {
               shouldDiscard = true;
               break;
