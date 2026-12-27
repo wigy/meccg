@@ -529,6 +529,51 @@ describe('discarding something that was making every attack worse', () => {
     expect(JSON.stringify(relief.rationale)).toContain('Wake of War');
   });
 
+  test('credits rescuing our prisoner when the target is its hazard host', () => {
+    // Regression (game my67ry5k-ma07qp): under Gates of Morning the AI spent
+    // The Cock Crows on Scimitars of Steel while the opponent's Troll-purse
+    // held Elrond prisoner. Discarding the host rescues him (CoE 3.III.8) and
+    // swings his character points from negative to positive (CoE 3.III.4).
+    const position = removalPosition('Scimitars of Steel', 'opponent');
+    const { view, cardPool } = position.context;
+    const definitionOf = (name: string) => Object.keys(cardPool).find(id =>
+      (cardPool[id] as unknown as { name?: string }).name === name)!;
+    const purseId = `${view.opponent.id as string}-60`;
+    const elrondId = `${view.self.id as string}-101`;
+    (view.opponent as unknown as { cardsInPlay: unknown[] }).cardsInPlay.push(
+      { instanceId: purseId, definitionId: definitionOf('Troll-purse'), status: 'untapped' },
+    );
+    (view.self.characters as unknown as Record<string, unknown>)[elrondId] = {
+      instanceId: elrondId, definitionId: definitionOf('Elrond'), status: 'untapped',
+      items: [], allies: [], hazards: [], followers: [], controlledBy: 'general',
+      effectiveStats: { prowess: 7, body: 9, directInfluence: 4, corruptionPoints: 0 },
+    };
+    (view as unknown as { activeConstraints: unknown[] }).activeConstraints = [{
+      id: 'c-prisoner', source: purseId, sourceDefinitionId: definitionOf('Troll-purse'),
+      addedInPhase: 'site', scope: { kind: 'until-cleared' },
+      target: { kind: 'character', characterId: elrondId },
+      kind: { type: 'character-is-prisoner', hostInstanceId: purseId },
+    }];
+    // The score at the time: Elrond's -3 on our side, the opponent well ahead.
+    (view.self as unknown as { marshallingPoints: unknown }).marshallingPoints =
+      testMarshallingPoints({ character: -2, kill: 1 });
+    (view.opponent as unknown as { marshallingPoints: unknown }).marshallingPoints =
+      testMarshallingPoints({ character: 6, item: 5, kill: 4 });
+    position.context = {
+      ...position.context, standing: computeStanding(view, testWinProbModel(), DEFAULT_TUNABLES),
+    };
+
+    const rescue = eventsModule.evaluate(playDiscarding(position.held.instanceId, purseId), position.context)!;
+    expect(rescue).not.toBeNull();
+    expect(JSON.stringify(rescue.rationale)).toContain('rescues our prisoner(s) Elrond');
+    expect(rescue.expectedTsd).toBeGreaterThan(0);
+
+    // Without the prisoner the same Troll-purse frees nothing and is not credited.
+    (view as unknown as { activeConstraints: unknown[] }).activeConstraints = [];
+    const empty = eventsModule.evaluate(playDiscarding(position.held.instanceId, purseId), position.context);
+    expect(empty?.expectedTsd ?? 0).toBeLessThan(rescue.expectedTsd);
+  });
+
   test('and says the play achieves nothing when the filter reaches nothing', () => {
     // Doors of Night carries the environment keyword, which this card's filter
     // excludes, so there is nothing reachable at all — and the module says the

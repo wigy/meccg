@@ -667,6 +667,16 @@ function reliefFromRemoval(
       return { tsd: 0, reason: 'attached to a character we do not control — discarding it relieves the '
         + 'opponent, not us' };
     }
+    // A hazard host holding our characters prisoner (Troll-purse): discarding
+    // it rescues them (CoE 3.III.8), which is worth far more than the attack
+    // modifiers `defence` reads.
+    const rescue = reliefFromRescue(context, target);
+    if (rescue) {
+      const harm = Math.max(0, reliefFrom(target as string));
+      return harm > 0
+        ? { tsd: rescue.tsd + harm, reason: `${rescue.reason}; and it takes ${harm.toFixed(1)} of harm off our companies` }
+        : rescue;
+    }
     // A free-standing hazard we played ourselves. Its modifier reaches attacks
     // on our companies too, but we put it there to make *our* creatures worse
     // for the opponent, and what it does to them is not priced here — so the
@@ -741,6 +751,50 @@ function reliefFromRemoval(
     tsd: best.relief,
     reason: `discarding ${best.name} takes ${best.relief.toFixed(1)} of harm off our companies — `
       + 'the attacks it was strengthening go back to their printed numbers',
+  };
+}
+
+/**
+ * What discarding a hazard host that holds our characters prisoner is worth —
+ * The Cock Crows (under Gates of Morning), Marvels Told and the like played on
+ * the opponent's Troll-purse with our Elrond inside it.
+ *
+ * A prisoner is worth negative marshalling points to its player (CoE 3.III.4)
+ * and is rescued into a new company when its host is discarded (CoE 3.III.8),
+ * so the discard swings each prisoner's character points from minus to plus.
+ * The game reported in mail `bbb3e94eb30a400f` (game `my67ry5k-ma07qp`) had the
+ * AI spend The Cock Crows on Scimitars of Steel instead, because the only
+ * removal value read here was the attack harm a hazard adds.
+ *
+ * Null when the target holds none of our characters.
+ */
+function reliefFromRescue(
+  context: ModuleContext,
+  target: CardInstanceId,
+): { tsd: number; reason: string } | null {
+  const { view, cardPool, standing } = context;
+  const prisoners = view.activeConstraints
+    .filter(c => c.kind.type === 'character-is-prisoner' && c.kind.hostInstanceId === target
+      && c.target.kind === 'character' && view.self.characters[c.target.characterId] !== undefined)
+    .map(c => (c.target as { characterId: CardInstanceId }).characterId);
+  if (prisoners.length === 0) return null;
+  let mp = 0;
+  const names: string[] = [];
+  for (const id of prisoners) {
+    const character = view.self.characters[id];
+    const def = character ? cardPool[character.definitionId as string] as unknown as
+      { name?: string; marshallingPoints?: number } | undefined : undefined;
+    mp += Math.max(0, def?.marshallingPoints ?? 0);
+    names.push(def?.name ?? (id as string));
+  }
+  // Even a 0-MP prisoner is a character back in play; a flat floor keeps the
+  // rescue above a removal that frees nothing.
+  const swing = 2 * mp;
+  const tsd = Math.max(standing.tsdAfter({ character: swing }) - standing.tsd, 1);
+  return {
+    tsd,
+    reason: `discarding it rescues our prisoner(s) ${names.join(', ')} (CoE 3.III.8) — `
+      + `${swing} character MP swing from negative back to positive`,
   };
 }
 
