@@ -9275,3 +9275,41 @@ export function fireCharacterGainsItemChecks(
   }
   return newState;
 }
+
+/**
+ * Sums `body-check-modifier` effect values from all items attached to the
+ * character being body-checked (CoE rule 2.V.2.2). A negative total lowers
+ * the effective roll, protecting the bearer. Backs Helm of Fear (as-126):
+ * "All body checks against the bearer are modified by -1." Returns 0 when no
+ * such item is attached. Applies to combat body checks (`combat-actions.ts`)
+ * and to every non-combat character body check (prisoner untap checks,
+ * Mount Slain, force-check-all-company, event-forced checks) — Troth-ring
+ * (as-135): "-1 to all body checks against bearer."
+ */
+export function bodyCheckRollModifier(state: GameState, charData: CharacterInPlay): number {
+  const charDef = defById(state, charData.definitionId);
+  const bearerRace = isCharacterCard(charDef) ? charDef.race : undefined;
+  let total = 0;
+  for (const item of charData.items) {
+    const itemDef = defById(state, item.definitionId);
+    if (!itemDef) continue;
+    for (const effect of getCardEffects(itemDef)) {
+      if (effect.type !== 'body-check-modifier') continue;
+      if (effect.scope === 'all-attacks') continue; // global modifiers are collected separately
+      if (effect.when && !matchesCondition(effect.when, { bearer: { race: bearerRace } })) continue;
+      logDetail(`Body-check modifier ${formatSignedNumber(effect.value)} from ${itemDef.name ?? (item.definitionId as string)}`);
+      total += effect.value;
+    }
+  }
+  return total;
+}
+
+/**
+ * Dice-check `modifiers` entry carrying {@link bodyCheckRollModifier} for a
+ * non-combat character body check — empty when the character bears no
+ * body-check-modifying item, so unaffected checks keep their modifier list.
+ */
+export function itemBodyCheckModifiers(state: GameState, charData: CharacterInPlay): { kind: 'constant'; value: number }[] {
+  const value = bodyCheckRollModifier(state, charData);
+  return value !== 0 ? [{ kind: 'constant', value }] : [];
+}

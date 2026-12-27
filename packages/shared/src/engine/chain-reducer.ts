@@ -44,7 +44,7 @@ import { eligibleCompanyDiscardItems, tapOneCharacterCandidates } from './legal-
 import { findCreatureKeyingMatches } from './legal-actions/movement-hazard.js';
 import { Phase } from '../types/state-phases.js';
 import { chargeHazardLimit, currentHazardLimit } from './hazard-limit.js';
-import { invertCompanyCardsOnCardPlay, roll2d6, diceRollEffect, rollDiceForPlayer, makeCombatState, resolveAttackerChoosesDefenders, resolveDefenderFreeStrikeAssignment, isCovertCompany, companyById, companySubphaseScope, countSpawnCardsInPlay, defById, companySiteName, discardCardsInPlayWhere, drawCardsExhausting, findById, findCharacterCompany, findDuplicationLimitEffect, findPlayerAvatar, gateDeckSearchFetch, getCardEffects, getOnEventEffects, hazardPlayer, activeCompany, isCardNameEffectCanceled, isCardNameInPlayOrCharacters, isCardPlayableAtSiteDef, isHavenForPlayer, matchesDefinition, playerById, purgeCompanyAlliesAndFollowers, regionTypeCounts, removeAttachment, removeById, removeSpentEventFromGame, sweepAutoDiscardResourceEvents, toCardInstance, updateCharacter, updatePlayer, wrongActionType, effectiveGeneralInfluence, buildTargetCompanyConditionContext, stageCardsHeld, deriveFacedRaces, applyTapSiteOnPlayFlag, raceForCardTextFilter, hasCardEffect, findCardEffect , inPlayEffects, enqueueCorruptionChecksAllInPlay } from './reducer-utils.js';
+import { invertCompanyCardsOnCardPlay, roll2d6, diceRollEffect, rollDiceForPlayer, makeCombatState, resolveAttackerChoosesDefenders, resolveDefenderFreeStrikeAssignment, isCovertCompany, companyById, companySubphaseScope, countSpawnCardsInPlay, defById, companySiteName, discardCardsInPlayWhere, drawCardsExhausting, findById, findCharacterCompany, findDuplicationLimitEffect, findPlayerAvatar, gateDeckSearchFetch, getCardEffects, getOnEventEffects, hazardPlayer, activeCompany, isCardNameEffectCanceled, isCardNameInPlayOrCharacters, isCardPlayableAtSiteDef, isHavenForPlayer, matchesDefinition, playerById, purgeCompanyAlliesAndFollowers, regionTypeCounts, removeAttachment, removeById, removeSpentEventFromGame, sweepAutoDiscardResourceEvents, toCardInstance, updateCharacter, updatePlayer, wrongActionType, effectiveGeneralInfluence, buildTargetCompanyConditionContext, stageCardsHeld, deriveFacedRaces, applyTapSiteOnPlayFlag, raceForCardTextFilter, hasCardEffect, findCardEffect , inPlayEffects, enqueueCorruptionChecksAllInPlay, itemBodyCheckModifiers } from './reducer-utils.js';
 import { normalAttackOverride } from './normal-attack-override.js';
 import { evaluateExpr } from './effects/expression-eval.js';
 import { applyEffect, buildChainApplyContext, shouldFireOnChainResolution } from './apply-dispatcher.js';
@@ -3621,7 +3621,7 @@ function resolveMountSlain(state: GameState, card: CardInstance, ownerIndex: num
     kind: {
       type: 'dice-check',
       label: `Mount Slain: ${avatarDef.name} body check`,
-      modifiers: [],
+      modifiers: itemBodyCheckModifiers(working, avatar),
       threshold: avatar.effectiveStats.body,
       comparison: 'gt',
       onPass: { type: 'eliminate-character' },
@@ -6576,7 +6576,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
             kind: {
               type: 'dice-check',
               label: `Body check (${bodyCheckSourceName}): ${cName}`,
-              modifiers: [{ kind: 'constant', value: bodyModifier }],
+              modifiers: [{ kind: 'constant', value: bodyModifier }, ...(cChar ? itemBodyCheckModifiers(current, cChar) : [])],
               threshold: cBody,
               comparison: 'gt',
               ...(cDiscardValues.length > 0

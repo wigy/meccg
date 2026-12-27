@@ -17,7 +17,7 @@ import { ownerOf } from '../types/state.js';
 import { getEffectiveSiteType, resolveSiteInstanceTransform, siteConstraintFilterMatches } from './effective.js';
 import { logDetail } from './legal-actions/log.js';
 import type { ReducerResult } from './reducer-utils.js';
-import { defById, isBearerCannotUntapLive, bearsNeverUntapCard, findEventMaintenanceEffect, getCardEffects, hasSiteFlag, isHavenForPlayer, isSelfDiscardMove, moveSideboardCard, purgeCompanyFollowers, toCardInstance, updatePlayer, wrongActionType, findCardEffect, firstInPlayEffect } from './reducer-utils.js';
+import { defById, isBearerCannotUntapLive, bearsNeverUntapCard, findEventMaintenanceEffect, getCardEffects, hasSiteFlag, isHavenForPlayer, isSelfDiscardMove, moveSideboardCard, purgeCompanyFollowers, toCardInstance, updatePlayer, wrongActionType, findCardEffect, firstInPlayEffect, bodyCheckRollModifier } from './reducer-utils.js';
 import { enqueueCorruptionCheck, enqueueResolution, sweepExpired } from './pending.js';
 import { handleGrantActionApply } from './grant-action-apply.js';
 import { handlePlayPermanentEvent, handlePlayResourceShortEvent } from './reducer-events.js';
@@ -637,7 +637,7 @@ function enqueuePrisonerUntapBodyChecks(state: GameState): GameState {
     }
     if (!effect.untapBodyCheck) continue;
     const body = charInPlay.effectiveStats.body;
-    const modifier = effect.untapBodyCheck.modifier;
+    const modifier = effect.untapBodyCheck.modifier + bodyCheckRollModifier(state, charInPlay);
     logDetail(`Untap: enqueuing periodic body check for prisoner ${charName} (body ${body}${modifier ? `, modifier ${modifier}` : ''}), rolled by ${host.ownedBy as string}`);
     next = enqueueResolution(next, {
       source: host.hostCard.instanceId,
