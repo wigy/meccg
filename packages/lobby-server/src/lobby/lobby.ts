@@ -952,10 +952,6 @@ async function launchManagedGame(
   try {
     const result = await launchGame(names[0], names[1], launchOptions);
     lobbyLog.log('game-start', { player1: names[0], player2: names[1], ...logFields, port: result.port });
-    emitEvent('game.started', {
-      'game.kind': kind,
-      ...(kind === 'scenario' && typeof logFields.scenario === 'string' ? { 'scenario.id': logFields.scenario } : {}),
-    });
     onLaunched?.(result);
 
     const gameInfos = humans.map((_, seat): ActiveGameInfo => ({
@@ -991,6 +987,10 @@ async function launchManagedGame(
       });
     });
     broadcastPlayerList();
+    emitEvent('game.started', {
+      'game.kind': kind,
+      ...(kind === 'scenario' && typeof logFields.scenario === 'string' ? { 'scenario.id': logFields.scenario } : {}),
+    });
 
     result.onEnd(() => {
       for (const human of humans) clearPlayerGame(human.name, result.port);

@@ -107,8 +107,8 @@ export function emitEvent(name: string, attributes?: Record<string, string | num
       severityText: 'INFO',
       attributes: attributes ? { ...attributes } : {},
     });
-  } catch {
-    // Events must never throw.
+  } catch (err) {
+    reportError(err, 'emitEvent');
   }
 }
 
