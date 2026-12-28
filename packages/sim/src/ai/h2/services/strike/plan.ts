@@ -321,8 +321,9 @@ export function attackOutcomes(
  * picks fight or stay-untapped for each untapped character, and lets each spare
  * untapped character either sit out or support one assigned strike.
  *
- * Size: C(untapped, n) · 2ⁿ · (n+1)^spare — a few thousand for a full
- * company, which is fine offline and needs pruning before it runs per decision.
+ * Size: C(untapped, n) · 2ⁿ · (n+1)^spare — tens of thousands for a large
+ * company, so `bestPlan` only enumerates it whole within
+ * {@link EXHAUSTIVE_PLAN_BUDGET} and places support greedily beyond that.
  */
 export function defencePlans(
   roster: readonly StrikeTarget[],
@@ -369,7 +370,50 @@ function stateKey(o: AttackOutcome): string {
   return `${o.killed ? 1 : 0}|${Object.entries(o.fates).map(([id, f]) => `${id}:${f}`).join(',')}`;
 }
 
-/** The defence plan that maximises `objective` against an adversarial completion. */
+/**
+ * Most defence plans `bestPlan` enumerates exhaustively. Beyond it the support
+ * taps are placed greedily instead (see {@link bestPlan}).
+ *
+ * The exhaustive search grows as (n+1)^spare: seven untapped characters facing
+ * a four-strike attack is 35 · 16 · 5³ = 70 000 plans, and `attacksOutcomes`
+ * re-plans every reachable condition of the company for each further attack.
+ * That made one organization decision of a large company take minutes and
+ * the AI look hung (game my75cn8o-vbz2wg, turn 7).
+ */
+export const EXHAUSTIVE_PLAN_BUDGET = 2000;
+
+/** How many plans {@link defencePlans} would return, without building them. */
+export function defencePlanCount(
+  roster: readonly StrikeTarget[],
+  profile: AttackProfile,
+  search: PlanSearch = {},
+): number {
+  const untapped = roster.filter(t => t.status === CardStatus.Untapped);
+  const n = Math.min(profile.strikes, untapped.length);
+  let count = 0;
+  for (const facing of combinations(untapped, n)) {
+    const facingIds = new Set(facing.map(t => t.instanceId as string));
+    const spare = search.support === false
+      ? 0
+      : untapped.filter(t => !facingIds.has(t.instanceId as string) && !t.isAlly).length;
+    const allies = facing.filter(t => t.isAlly).length;
+    count += 2 ** (n - allies) * (n + 1) ** spare;
+  }
+  return count;
+}
+
+type Scored = { plan: DefencePlan; outcomes: AttackOutcome[]; value: number };
+
+/**
+ * The defence plan that maximises `objective` against an adversarial completion.
+ *
+ * Exhaustive while the plan space fits {@link EXHAUSTIVE_PLAN_BUDGET}. Above
+ * it, the assignments and fight/stay modes are still searched exactly, but
+ * without support; each spare untapped character is then offered, one at a
+ * time, as a supporter of every assigned strike and kept where it raises the
+ * objective most (or left sitting out). That is (n+1) evaluations per spare
+ * character instead of a factor of (n+1).
+ */
 export function bestPlan(
   roster: readonly StrikeTarget[],
   profile: AttackProfile,
@@ -377,13 +421,40 @@ export function bestPlan(
   objective: Objective,
   search: PlanSearch = {},
 ): { readonly plan: DefencePlan; readonly outcomes: AttackOutcome[]; readonly value: number } {
-  let best: { plan: DefencePlan; outcomes: AttackOutcome[]; value: number } | null = null;
-  for (const plan of defencePlans(roster, profile, search)) {
+  const score = (plan: DefencePlan): Scored => {
     const outcomes = attackOutcomes(roster, profile, plan, cardPool, objective);
-    const value = objective(outcomes);
-    if (!best || value > best.value) best = { plan, outcomes, value };
+    return { plan, outcomes, value: objective(outcomes) };
+  };
+  const exhaustive = (plans: readonly DefencePlan[]): Scored => {
+    let best: Scored | null = null;
+    for (const plan of plans) {
+      const scored = score(plan);
+      if (!best || scored.value > best.value) best = scored;
+    }
+    return best!;
+  };
+
+  if (search.support === false || defencePlanCount(roster, profile, search) <= EXHAUSTIVE_PLAN_BUDGET) {
+    return exhaustive(defencePlans(roster, profile, search));
   }
-  return best!;
+
+  let best = exhaustive(defencePlans(roster, profile, { ...search, support: false }));
+  const facing = new Set(best.plan.assignments.map(a => a.characterId));
+  const spare = roster.filter(t =>
+    t.status === CardStatus.Untapped && !t.isAlly && !facing.has(t.instanceId as string));
+  for (const supporter of spare) {
+    const id = supporter.instanceId as string;
+    let improved: Scored | null = null;
+    for (let i = 0; i < best.plan.assignments.length; i++) {
+      const candidate = score({
+        assignments: best.plan.assignments.map((a, j) =>
+          j === i ? { ...a, supporters: [...a.supporters, id] } : a),
+      });
+      if (candidate.value > (improved?.value ?? best.value)) improved = candidate;
+    }
+    if (improved) best = improved;
+  }
+  return best;
 }
 
 /**

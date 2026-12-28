@@ -11,7 +11,16 @@ import type { CardDefinition, CardInstanceId } from '@meccg/shared';
 import { NO_ABILITIES } from './ability.js';
 import type { StrikeTarget } from './prowess.js';
 import type { AttackProfile } from './sequence.js';
-import { bestPlan, pAtLeastUntapped, pKill, probability, untappedDistribution } from './plan.js';
+import {
+  EXHAUSTIVE_PLAN_BUDGET,
+  attacksOutcomes,
+  bestPlan,
+  defencePlanCount,
+  pAtLeastUntapped,
+  pKill,
+  probability,
+  untappedDistribution,
+} from './plan.js';
 
 const cardPool = { hero: { body: 9 } as unknown as CardDefinition };
 
@@ -75,5 +84,35 @@ describe('excess strikes', () => {
   test('three strikes on one character: the two excess are −2, so the kill needs 7+', () => {
     const { outcomes } = bestPlan([aragorn], { ...orc, strikes: 3 }, cardPool, pKill);
     expect(pKill(outcomes)).toBeCloseTo(21 / 36, 12);
+  });
+});
+
+describe('a large company stays within the plan budget', () => {
+  // Game my75cn8o-vbz2wg, turn 7: AI-Modular's seven untapped characters
+  // priced sites guarded by four-strike attacks. The exhaustive support search
+  // was 35 · 16 · 5³ = 70 000 plans per attack, re-run for every reachable
+  // condition of the company, and the organization decision took minutes.
+  const company: StrikeTarget[] = Array.from({ length: 7 }, (_, i) => ({
+    ...aragorn,
+    instanceId: `p2-${i}` as CardInstanceId,
+    name: `C${i}`,
+  }));
+  const fourStrikes: AttackProfile = { ...orc, strikes: 4, strikeProwess: 8 };
+
+  test('the exhaustive plan space is over budget', () => {
+    expect(defencePlanCount(company, fourStrikes)).toBe(70_000);
+    expect(defencePlanCount(company, fourStrikes)).toBeGreaterThan(EXHAUSTIVE_PLAN_BUDGET);
+  });
+
+  test('supporters are still placed, and quickly, across several attacks', () => {
+    const start = Date.now();
+    const { plan, outcomes } = bestPlan(company, fourStrikes, cardPool, pKill);
+    expect(plan.assignments).toHaveLength(4);
+    expect(plan.assignments.flatMap(a => a.supporters)).toHaveLength(3);
+    expect(probability(outcomes, () => true)).toBeCloseTo(1, 12);
+
+    const chained = attacksOutcomes(company, [fourStrikes, { ...fourStrikes, strikes: 3, strikeProwess: 9 }], cardPool, pKill);
+    expect(probability(chained, () => true)).toBeCloseTo(1, 12);
+    expect(Date.now() - start).toBeLessThan(10_000);
   });
 });
