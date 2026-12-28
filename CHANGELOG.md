@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.301.0 — 2026-12-28
+
+### Other changes
+
+- Merge pull request #3869 from wigy/fix/nenya-auto-pass-player-choice
+- Merge pull request #3870 from wigy/feature/admin-account-reset-delete
+
 ## 0.300.0 — 2026-12-28
 
 ### Features
