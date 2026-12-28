@@ -16,6 +16,7 @@ import { readJson, readJsonDir, writeJson } from '../json-store.js';
 import { notifyPlayer } from '../lobby/lobby.js';
 import { toDirName } from '../players/store.js';
 import type { MailMessage, MailSender, MailStatus, MailTopic, OpenRequestInfo, UnhandledRequest } from '@meccg/shared';
+import { neutralError, reportError } from '../telemetry.js';
 
 /** Path to a player's mail inbox directory. */
 function inboxDir(playerName: string): string {
@@ -219,7 +220,9 @@ export function readMessage(playerName: string, msgId: string): MailMessage | nu
       return updated;
     }
     return message;
-  } catch {
+  } catch (err) {
+    // expected: a missing message answers null; any other error is reported.
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') reportError(neutralError(err), 'readMessage');
     return null;
   }
 }
@@ -255,7 +258,9 @@ export function updateMessageStatus(
     updateSentCopies(msgId, status, updatedAt, success, keywordsPatch);
     notifyPlayer(playerName, mailNotification(playerName));
     return updated;
-  } catch {
+  } catch (err) {
+    // expected: a missing message answers null; any other error is reported.
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') reportError(neutralError(err), 'updateMessageStatus');
     return null;
   }
 }
@@ -283,9 +288,15 @@ function updateSentCopies(
           ...(keywordsPatch ? { keywords: { ...message.keywords, ...keywordsPatch } } : {}),
         };
         writeJson(filePath, updated);
-      } catch { /* file doesn't exist for this player */ }
+      } catch (err) {
+        // expected: this player has no sent copy of the message; any other error is reported.
+        if ((err as NodeJS.ErrnoException).code !== 'ENOENT') reportError(neutralError(err), 'updateSentCopies');
+      }
     }
-  } catch { /* players dir doesn't exist */ }
+  } catch (err) {
+    // expected: the players directory may not exist; any other error is reported.
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') reportError(neutralError(err), 'updateSentCopies');
+  }
 }
 
 /**
@@ -304,7 +315,9 @@ export function deleteMessage(playerName: string, msgId: string): boolean {
     writeJson(path.join(destDir, `${msgId}.json`), updated);
     fs.unlinkSync(srcPath);
     return true;
-  } catch {
+  } catch (err) {
+    // expected: a missing message answers false; any other error is reported.
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') reportError(neutralError(err), 'deleteMessage');
     return false;
   }
 }

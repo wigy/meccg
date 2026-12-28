@@ -29,6 +29,7 @@ import { applyRatedGame, initialRating } from './elo.js';
 import type { PlayerRating, RatedGameResult } from './elo.js';
 import type { CompletedGameRecord } from './game-record.js';
 import type { GameFormat } from '@meccg/shared';
+import { neutralError, reportError } from '../telemetry.js';
 
 /**
  * Where player account directories live; mirrors the lobby's `PLAYERS_DIR`.
@@ -69,7 +70,9 @@ export function readRating(name: string, human: boolean, format: GameFormat = 'c
     const parsed = JSON.parse(fs.readFileSync(ratingPath(name, format), 'utf-8')) as PlayerRating;
     // Keep the name and AI flag fresh: the record is the authority on both.
     return { ...parsed, name, human };
-  } catch {
+  } catch (err) {
+    // expected: a player without a rating file starts at the initial rating; any other error is reported.
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') reportError(neutralError(err), 'readRating');
     return initialRating(name, human);
   }
 }
@@ -177,14 +180,18 @@ function removeStaleRatings(keep: ReadonlySet<string>, format: GameFormat): void
   let dirs: string[];
   try {
     dirs = fs.readdirSync(playersDir());
-  } catch {
+  } catch (err) {
+    // expected: no players directory yet; any other error is reported.
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') reportError(neutralError(err), 'removeStaleRatings');
     return;
   }
   for (const dir of dirs) {
     if (keep.has(dir)) continue;
     try {
       fs.rmSync(path.join(playersDir(), dir, RATING_FILES[format]));
-    } catch {
+    } catch (err) {
+      // expected: no rating file for this account; any other error is reported.
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') reportError(neutralError(err), 'removeStaleRatings');
       // No rating file for this account, or it is not ours to remove.
     }
   }

@@ -26,7 +26,7 @@ import { mailNotification } from '../mail/store.js';
 import { modularAgentSpec } from '../runtime-config.js';
 import { findFinishedGame, loadGameRecord } from '../games/scoreboard.js';
 import { loadRatings } from '../games/ratings.js';
-import { emitEvent, reportError } from '../telemetry.js';
+import { emitEvent, neutralError, reportError } from '../telemetry.js';
 import {
   advanceIfRoundComplete, finishMatchGame, getTournament, markMatchPlaying,
   type Tournament, type TournamentMatch,
@@ -446,6 +446,7 @@ export function playerConnected(name: string, ws: WebSocket): void {
       const msg = JSON.parse(raw.toString()) as LobbyClientMessage;
       handleMessage(name, msg);
     } catch {
+      // expected-input: a malformed lobby message is invalid user input, not a crash.
       send(ws, { type: 'error', message: 'Invalid message format' });
     }
   });
@@ -1088,6 +1089,7 @@ function deleteSaveFiles(name1: string, name2: string): void {
     try {
       if (fs.existsSync(savePath)) fs.unlinkSync(savePath);
     } catch (err) {
+      reportError(neutralError(err), 'save-delete');
       lobbyLog.log('error', { context: 'save-delete', error: String(err) });
     }
   }

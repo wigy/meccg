@@ -18,7 +18,7 @@ import type { CardDefinitionId, DeckList, GameAction, EvaluatedAction } from '@m
 import { GAME_PORT_BASE, JWT_SECRET, DEV } from '../config.js';
 import { signGameToken } from '../auth/jwt.js';
 import { lobbyLog } from '../lobby-log.js';
-import { reportError } from '../telemetry.js';
+import { neutralError, reportError } from '../telemetry.js';
 
 const GAME_SERVER_ENTRY = path.join(__dirname, '../../../game-server/src/ws/server.ts');
 
@@ -245,7 +245,9 @@ function killAiClient(aiChild: ChildProcess): void {
   if (aiChild.exitCode !== null || aiChild.signalCode !== null || !aiChild.pid) return;
   try {
     process.kill(-aiChild.pid, 'SIGTERM');
-  } catch {
+  } catch (err) {
+    // expected: ESRCH means the group already exited or never formed; any other error is reported.
+    if ((err as NodeJS.ErrnoException).code !== 'ESRCH') reportError(err, 'killAiClient');
     // No such group (already exited, or it never formed) — try the child itself.
     if (!aiChild.killed) aiChild.kill();
   }
@@ -301,6 +303,7 @@ export function cleanupAiDeckFile(deckFilePath: string | undefined): void {
   try {
     fs.rmSync(deckFilePath, { force: true });
   } catch (err) {
+    reportError(neutralError(err), 'cleanupAiDeckFile');
     lobbyLog.log('error', { context: 'ai-deck-file-cleanup', error: String(err) });
   }
 }
@@ -399,6 +402,7 @@ export async function launchGame(player1: string, player2: string, options?: Lau
       });
     });
   } catch (err) {
+    reportError(err, 'launchGame');
     // The exit handler above clears activeGames; make sure a still-running
     // child is stopped too (covers a resolve/reject race), then rethrow.
     if (activeGames.has(port)) {
@@ -446,6 +450,7 @@ export async function launchGame(player1: string, player2: string, options?: Lau
           try {
             aiChild.send({ type: 'pseudo-ai-pick', action });
           } catch (err) {
+            reportError(err, 'pseudo-ai-send');
             lobbyLog.log('error', { context: 'pseudo-ai-send', error: String(err) });
           }
         },

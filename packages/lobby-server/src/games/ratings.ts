@@ -18,6 +18,7 @@ import * as path from 'path';
 import { PLAYERS_DIR } from '../config.js';
 import { readJson } from '../json-store.js';
 import type { GameFormat } from '@meccg/shared';
+import { neutralError, reportError } from '../telemetry.js';
 
 /** Mirrors `RATING_FILES` in the game-server's `rating-store.ts`. */
 const RATING_FILES: Readonly<Record<GameFormat, string>> = {
@@ -97,7 +98,9 @@ function readRatingFiles(format: GameFormat): StoredRating[] {
   let dirs: string[];
   try {
     dirs = fs.readdirSync(PLAYERS_DIR);
-  } catch {
+  } catch (err) {
+    // expected: no players directory yet; any other error is reported.
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') reportError(neutralError(err), 'readRatingFiles');
     return [];
   }
   return dirs

@@ -39,6 +39,7 @@ import { writeFileAtomic } from './atomic-write.js';
 import { buildCompletedGameRecord, writeCompletedGameRecord, GAME_RECORDS_DIR } from './game-record.js';
 import type { CompletedGameRecord, PlayerDeckInfo } from './game-record.js';
 import { recordRatedGame, toRatableGame } from './rating-store.js';
+import { neutralError, reportError } from '../telemetry.js';
 
 const SAVE_DIR = process.env.SAVE_DIR ?? path.join(os.homedir(), '.meccg', 'saves');
 const PLAYERS_DIR = path.join(os.homedir(), '.meccg', 'players');
@@ -316,6 +317,7 @@ export class GameSession {
       try {
         msg = JSON.parse(raw.toString()) as ClientMessage;
       } catch {
+        // expected-input: a malformed message is invalid user input, not a crash.
         this.send(ws, { type: 'error', message: 'Invalid message format' });
         return;
       }
@@ -323,6 +325,7 @@ export class GameSession {
       try {
         this.handleMessage(ws, msg);
       } catch (err) {
+        reportError(err, 'handleMessage');
         // A handler exception is a server bug, not a client formatting
         // problem — log the stack (the old shared catch reported these as
         // "Invalid message format" and swallowed the evidence).
@@ -666,6 +669,7 @@ export class GameSession {
       }
       return true;
     } catch (err) {
+      // expected-input: a bad or expired token is invalid user input, not a crash.
       this.send(ws, { type: 'error', message: `Authentication failed: ${(err as Error).message}` });
       return false;
     }
@@ -1847,6 +1851,7 @@ export class GameSession {
       this.serverLog.log('game-completed', { gameId: record.gameId, path: filePath, winner: record.winner });
       this.recordRatings(record);
     } catch (err) {
+      reportError(neutralError(err), 'recordCompletedGame');
       this.serverLog.log('game-record-error', { gameId: this.state.gameId, error: String(err) });
     }
   }
@@ -1868,6 +1873,7 @@ export class GameSession {
         ratings: updated.map(r => ({ name: r.name, rating: r.rating, delta: r.history.at(-1)?.delta ?? 0 })),
       });
     } catch (err) {
+      reportError(neutralError(err), 'recordRatings');
       this.serverLog.log('game-rating-error', { gameId: record.gameId, error: String(err) });
     }
   }
@@ -1931,13 +1937,16 @@ export class GameSession {
       try {
         const existing = fs.readFileSync(filePath, 'utf-8');
         games = JSON.parse(existing) as unknown[];
-      } catch {
+      } catch (err) {
+        // expected: the history file does not exist before the first game; any other error is reported.
+        if ((err as NodeJS.ErrnoException).code !== 'ENOENT') reportError(neutralError(err), 'recordPlayerHistory');
         // File doesn't exist yet
       }
       games.push(entry);
       writeFileAtomic(filePath, JSON.stringify(games, null, 2) + '\n');
       this.serverLog.log('game-recorded', { player: playerName, gameId });
     } catch (err) {
+      reportError(neutralError(err), 'recordPlayerHistory');
       this.serverLog.log('game-record-error', { player: playerName, error: String(err) });
     }
   }
@@ -1970,6 +1979,7 @@ export class GameSession {
           this.serverLog.log('save-deleted', { path: filePath });
         }
       } catch (err) {
+        reportError(neutralError(err), 'deleteSavesIfAllFinished');
         this.serverLog.log('save-delete-error', { path: filePath, error: String(err) });
       }
     }
@@ -2078,7 +2088,8 @@ export class GameSession {
         fs.unlinkSync(savePath);
 
         return save;
-      } catch {
+      } catch (err) {
+        reportError(neutralError(err), 'loadSave');
         continue;
       }
     }

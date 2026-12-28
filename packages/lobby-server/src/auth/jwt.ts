@@ -8,6 +8,7 @@
 
 import * as crypto from 'crypto';
 import { JWT_SECRET, LOBBY_TOKEN_EXPIRY, GAME_TOKEN_EXPIRY, PASSWORD_RESET_EXPIRY } from '../config.js';
+import { neutralError, reportError } from '../telemetry.js';
 
 /** Lobby session token payload. */
 export interface LobbyTokenPayload {
@@ -87,7 +88,8 @@ function verify<T>(token: string): T | null {
     const payload = JSON.parse(Buffer.from(body, 'base64url').toString()) as T & { exp: number };
     if (typeof payload.exp !== 'number' || payload.exp < Math.floor(Date.now() / 1000)) return null;
     return payload;
-  } catch {
+  } catch (err) {
+    reportError(neutralError(err), 'verify');
     return null;
   }
 }

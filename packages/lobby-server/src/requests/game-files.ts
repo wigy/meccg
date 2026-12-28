@@ -10,6 +10,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import type { CardDefinition, ReplayFrameMeta } from '@meccg/shared';
 import { gameLogDir, loadRecordedFrames, loadRecordedState } from '../games/replay.js';
+import { neutralError, reportError } from '../telemetry.js';
 
 /** A named text file sent along with a request. */
 export interface Attachment {
@@ -66,7 +67,9 @@ export function gameFiles(gameId: string, seq: number | null): Attachment[] {
   let table: CardsFile = {};
   try {
     table = JSON.parse(fs.readFileSync(path.join(gameLogDir(), `${gameId}-cards.json`), 'utf-8')) as CardsFile;
-  } catch {
+  } catch (err) {
+    // expected: old or cut-off games have no cards file; any other error is reported.
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') reportError(neutralError(err), 'game-files-cards');
     // An old or cut-off game: the states still tell the definition ids.
   }
   const cards = table.cards ?? {};

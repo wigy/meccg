@@ -9,6 +9,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as crypto from 'crypto';
+import { neutralError, reportError } from './telemetry.js';
 
 /** Port the lobby HTTP + WS server listens on. */
 export const LOBBY_PORT = parseInt(process.env.LOBBY_PORT ?? '8080', 10);
@@ -32,8 +33,10 @@ function loadSecrets(): Secrets {
   let existing: Record<string, unknown> & Partial<Secrets> = {};
   try {
     existing = JSON.parse(fs.readFileSync(SECRETS_PATH, 'utf-8')) as Record<string, unknown> & Partial<Secrets>;
-  } catch {
-    // File doesn't exist yet
+  } catch (err) {
+    // expected: the file doesn't exist yet; any other error is reported (without the
+    // parser's quote of the secrets file).
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') reportError(neutralError(err), 'loadSecrets');
   }
   const secrets: Record<string, unknown> & Secrets = {
     ...existing,

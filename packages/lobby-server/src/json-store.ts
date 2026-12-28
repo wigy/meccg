@@ -11,6 +11,7 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { neutralError, reportError } from './telemetry.js';
 
 /**
  * Read and parse one JSON file. Returns `null` when the file is missing,
@@ -19,7 +20,9 @@ import * as path from 'node:path';
 export function readJson<T>(filePath: string): T | null {
   try {
     return JSON.parse(fs.readFileSync(filePath, 'utf-8')) as T;
-  } catch {
+  } catch (err) {
+    // expected: a missing file means "no data"; corrupt JSON is reported; any other error is reported.
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') reportError(neutralError(err), 'readJson');
     return null;
   }
 }
@@ -33,7 +36,9 @@ export function readJsonDir<T>(dir: string): T[] {
   let files: string[];
   try {
     files = fs.readdirSync(dir).filter(f => f.endsWith('.json'));
-  } catch {
+  } catch (err) {
+    // expected: a missing directory yields an empty list; any other error is reported.
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') reportError(neutralError(err), 'readJsonDir');
     return [];
   }
   const records: T[] = [];
@@ -68,8 +73,12 @@ export function writeJson(filePath: string, value: unknown): void {
     fs.writeFileSync(tmpPath, JSON.stringify(value, null, 2));
     fs.renameSync(tmpPath, filePath);
   } catch (err) {
+    reportError(neutralError(err), 'writeJson');
     // Best-effort cleanup so a failed write does not leave a stray temp file.
-    try { fs.unlinkSync(tmpPath); } catch { /* already gone */ }
+    try { fs.unlinkSync(tmpPath); } catch (unlinkErr) {
+      // expected: the temp file may already be gone; any other error is reported.
+      if ((unlinkErr as NodeJS.ErrnoException).code !== 'ENOENT') reportError(neutralError(unlinkErr), 'writeJson');
+    }
     throw err;
   }
 }

@@ -18,6 +18,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { readJson } from '../json-store.js';
+import { neutralError, reportError } from '../telemetry.js';
 
 /** Where the game server writes save/autosave files. Mirrors `routes.ts`'s `SAVE_DIR`. */
 function saveDir(): string {
@@ -56,7 +57,9 @@ export function listMySavedGames(playerName: string): MySavedGame[] {
   let files: string[];
   try {
     files = fs.readdirSync(dir);
-  } catch {
+  } catch (err) {
+    // expected: no save directory yet; any other error is reported.
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') reportError(neutralError(err), 'listMySavedGames');
     return [];
   }
 
@@ -77,7 +80,9 @@ export function listMySavedGames(playerName: string): MySavedGame[] {
     let stat: fs.Stats;
     try {
       stat = fs.statSync(filePath);
-    } catch {
+    } catch (err) {
+      // expected: a save file may vanish between listing and stat; any other error is reported.
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') reportError(neutralError(err), 'listMySavedGames');
       continue;
     }
     const existing = newestPerOpponent.get(opponent);

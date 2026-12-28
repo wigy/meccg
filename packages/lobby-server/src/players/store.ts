@@ -12,6 +12,7 @@ import { PLAYERS_DIR, REVIEWER_PLAYERS, DECK_CATALOG_DIR } from '../config.js';
 import { readJson, readJsonDir, writeJson } from '../json-store.js';
 import type { PlayerRecord } from './types.js';
 import type { CreditHistoryEntry, DeckList, PlayerProfile, PlayerSummary } from '@meccg/shared';
+import { neutralError, reportError } from '../telemetry.js';
 
 /** Normalize a player name to a safe directory name (lowercase, alphanumeric + hyphens). */
 export function toDirName(name: string): string {
@@ -59,7 +60,9 @@ export function findPlayerByEmail(email: string): PlayerRecord | null {
       const record = readJson<PlayerRecord>(path.join(PLAYERS_DIR, entry.name, 'info.json'));
       if (record && record.email.toLowerCase() === lower) return record;
     }
-  } catch {
+  } catch (err) {
+    // expected: the players directory does not exist yet on a fresh install; any other error is reported.
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') reportError(neutralError(err), 'findPlayerByEmail');
     // Directory doesn't exist yet
   }
   return null;
@@ -137,7 +140,9 @@ export function deletePlayerDeck(name: string, deckId: string): boolean {
   try {
     fs.unlinkSync(path.join(decksDir(name), deckFilename(deckId)));
     return true;
-  } catch {
+  } catch (err) {
+    // expected: deleting a deck that is already gone is the normal "false" answer; any other error is reported.
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') reportError(neutralError(err), 'deletePlayerDeck');
     return false;
   }
 }
@@ -334,7 +339,9 @@ export function listPlayers(): PlayerSummary[] {
   let entries: fs.Dirent[];
   try {
     entries = fs.readdirSync(PLAYERS_DIR, { withFileTypes: true });
-  } catch {
+  } catch (err) {
+    // expected: the players directory does not exist yet on a fresh install; any other error is reported.
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') reportError(neutralError(err), 'listPlayers');
     return [];
   }
   const rows: PlayerSummary[] = [];

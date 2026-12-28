@@ -91,7 +91,7 @@ import { listModels } from '../games/models.js';
 import { loadScoreboard, loadPlayerGames } from '../games/scoreboard.js';
 import { listMySavedGames } from '../games/my-games.js';
 import { gameLogDir, loadReplayIndex, loadReplayFrame } from '../games/replay.js';
-import { emitEvent, reportError, runServerSpan } from '../telemetry.js';
+import { emitEvent, neutralError, reportError, runServerSpan } from '../telemetry.js';
 import { askReplay } from '../games/replay-ask.js';
 import { sendMail, isRecipientList, writeSentCopy, listInbox, listSent, listOpenRequests, peekMessage, readMessage, reviewFinalizeDisposition, deleteMessage, updateMessageStatus, countUnread, countUnreadAnnouncements, listUnhandledRequests } from '../mail/store.js';
 import type { ReplayAskRequest, AiSealedView, GameFormat, MailSender, MailStatus, MailTopic } from '@meccg/shared';
@@ -131,7 +131,9 @@ const LOBBY_VERSION: string = (() => {
   try {
     const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '../../package.json'), 'utf-8')) as { version?: string };
     return pkg.version ?? '0.0.0';
-  } catch {
+  } catch (err) {
+    // expected: the package file may be absent; any other error is reported.
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') reportError(err, 'lobby-version');
     return '0.0.0';
   }
 })();
@@ -175,7 +177,7 @@ function readBody(req: http.IncomingMessage): Promise<string> {
     const chunks: Buffer[] = [];
     req.on('data', (chunk: Buffer) => chunks.push(chunk));
     req.on('end', () => resolve(Buffer.concat(chunks).toString()));
-    req.on('error', reject);
+    req.on('error', (err) => { reportError(err, 'readBody'); reject(err); });
   });
 }
 
@@ -428,8 +430,8 @@ function httpsGet(url: string, redirects = 3): Promise<Buffer> {
       const chunks: Buffer[] = [];
       res.on('data', (chunk: Buffer) => chunks.push(chunk));
       res.on('end', () => resolve(Buffer.concat(chunks)));
-      res.on('error', reject);
-    }).on('error', reject);
+      res.on('error', (err) => { reportError(err, 'httpsGet'); reject(err); });
+    }).on('error', (err) => { reportError(err, 'httpsGet'); reject(err); });
   });
 }
 
@@ -453,7 +455,9 @@ async function handleImageRequest(urlPath: string, res: http.ServerResponse): Pr
     res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=86400' });
     res.end(data);
     return true;
-  } catch {
+  } catch (err) {
+    // expected: a cache miss is the normal case; any other error is reported.
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') reportError(neutralError(err), 'image-cache-read');
     // Cache miss
   }
 
@@ -462,10 +466,14 @@ async function handleImageRequest(urlPath: string, res: http.ServerResponse): Pr
     const data = await httpsGet(rawUrl);
     fs.promises.mkdir(cacheDir, { recursive: true })
       .then(() => fs.promises.writeFile(cachePath, data))
-      .catch((err: unknown) => lobbyLog.log('error', { context: 'image-cache', path: cachePath, error: (err as Error).message }));
+      .catch((err: unknown) => {
+        reportError(err, 'image-cache');
+        lobbyLog.log('error', { context: 'image-cache', path: cachePath, error: (err as Error).message });
+      });
     res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=86400' });
     res.end(data);
   } catch (err) {
+    reportError(err, 'image-fetch');
     lobbyLog.log('error', { context: 'image-fetch', url: rawUrl, error: (err as Error).message });
     res.writeHead(502);
     res.end('Failed to fetch card image');
@@ -1319,6 +1327,7 @@ export const API_PATTERN_ROUTES: readonly PatternRoute[] = [
       const raw = await readJson<{ comments?: string }>(req);
       comments = raw.comments ?? '';
     } catch {
+      // expected-input: an empty or invalid body is not a crash; comments stay empty.
       // No body or invalid JSON — comments stay empty
     }
 
@@ -1410,6 +1419,7 @@ export const API_PATTERN_ROUTES: readonly PatternRoute[] = [
           lobbyLog.log('review-reply-invalid', { msgId, reason: 'missing recipient or topic' });
         }
       } catch (err) {
+        reportError(err, 'review-reply');
         lobbyLog.log('review-reply-failed', { msgId, error: String(err) });
       }
     }
@@ -1621,6 +1631,7 @@ export const SYSTEM_PATTERN_ROUTES: readonly PatternRoute[] = [
     const stream = fs.createReadStream(filePath);
     stream.pipe(res);
     stream.on('error', (err) => {
+      reportError(err, 'system-game-log');
       lobbyLog.log('error', { context: 'system-game-log', gameId, kind, error: String(err) });
       if (!res.headersSent) sendJson(res, 500, { error: 'Failed to read file' });
       else res.end();
@@ -1687,6 +1698,7 @@ async function serveFallback(res: http.ServerResponse, urlPath: string): Promise
       const handled = await handleImageRequest(urlPath, res);
       if (handled) return;
     } catch (err) {
+      reportError(err, 'image-handler');
       lobbyLog.log('error', { context: 'image-handler', error: String(err) });
       if (!res.headersSent) { res.writeHead(500); res.end('Internal server error'); }
       return;

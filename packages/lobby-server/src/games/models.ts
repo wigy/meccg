@@ -12,6 +12,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { reportError } from '../telemetry.js';
 
 /** Directory the training pipeline publishes model weights into. */
 export const MODELS_DIR = path.join(os.homedir(), '.meccg', 'models');
@@ -32,7 +33,9 @@ export function listModels(): ModelInfo[] {
   let entries: fs.Dirent[];
   try {
     entries = fs.readdirSync(MODELS_DIR, { withFileTypes: true });
-  } catch {
+  } catch (err) {
+    // expected: the models directory may not exist; any other error is reported.
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') reportError(err, 'listModels');
     return [];
   }
   return entries
