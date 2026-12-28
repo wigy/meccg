@@ -396,3 +396,40 @@ describe('replay ask-ai route', () => {
     expect((await post(url, { seat: 'p1' }, null)).status).toBe(401);
   });
 });
+
+describe('POST /api/system/players/top-up-low-credits', () => {
+  test('tops up the low accounts that consumed something, once', async () => {
+    const { createPlayer, updateCredits, getCredits, readCreditHistory, DEFAULT_CREDITS } = await import('../players/store.js');
+    const account = (name: string): void => {
+      createPlayer({ name, email: `${name}@example.com`, passwordHash: 'x', createdAt: '2026-01-01T00:00:00.000Z' });
+      updateCredits(name, 'set', DEFAULT_CREDITS, 'start');
+    };
+    for (const name of ['Low Player', 'rich', 'lowered']) account(name);
+    updateCredits('Low Player', 'add', -250, 'request');
+    updateCredits('rich', 'add', 500, 'gift');
+    updateCredits('rich', 'add', -100, 'request');
+    // Below the initial credits with nothing consumed since the last addition.
+    updateCredits('lowered', 'set', 10, 'by hand');
+    updateCredits('lowered', 'add', 1, 'gift');
+    const post = (key: string) => fetch(`${base}/api/system/players/top-up-low-credits`, {
+      method: 'POST', headers: { authorization: `Bearer ${key}` }, body: JSON.stringify({ actor: 'Shipwerk' }),
+    });
+    type Result = { toppedUp: { name: string; delta: number; balance: number }[]; skipped: string[]; failed: string[] };
+
+    expect((await post('wrong')).status).toBe(403);
+    expect(getCredits('Low Player')).toBe(DEFAULT_CREDITS - 250);
+
+    const first = await post('test-master-key');
+    expect(first.status).toBe(200);
+    const result = await first.json() as Result;
+    expect(result.toppedUp).toContainEqual({ name: 'Low Player', delta: 400, balance: DEFAULT_CREDITS + 150 });
+    expect(result.toppedUp.map(p => p.name)).not.toContain('rich');
+    expect(result.skipped).toContain('lowered');
+    expect(result.failed).toEqual([]);
+    expect(readCreditHistory('Low Player').at(-1)).toMatchObject({ amount: 400, explanation: 'Top-up by Shipwerk' });
+
+    const again = await (await post('test-master-key')).json() as Result;
+    expect(again.toppedUp).toEqual([]);
+    expect(getCredits('Low Player')).toBe(DEFAULT_CREDITS + 150);
+  });
+});
