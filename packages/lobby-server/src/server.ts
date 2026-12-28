@@ -8,9 +8,8 @@
  * Usage: npx tsx src/server.ts [--dev]
  */
 
-import { initTelemetry, shutdownTelemetry } from './telemetry.js';
-
-initTelemetry();
+import './instrument.js';
+import { shutdownTelemetry } from './telemetry.js';
 
 import * as http from 'http';
 import * as net from 'net';

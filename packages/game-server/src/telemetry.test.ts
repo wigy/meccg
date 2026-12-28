@@ -6,7 +6,7 @@
  */
 
 import { describe, test, expect, beforeAll, afterAll } from 'vitest';
-import { context, logs, trace } from '@opentelemetry/api';
+import { context, logs, trace, type Span } from '@opentelemetry/api';
 import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
 import { TracerProvider, InMemorySpanExporter, SimpleSpanProcessor } from '@opentelemetry/sdk-trace';
 import { InMemoryLogRecordExporter, LoggerProvider, SimpleLogRecordProcessor } from '@opentelemetry/sdk-logs';
@@ -35,7 +35,7 @@ describe('reportError', () => {
   test('records the exception on the active span and marks it errored', () => {
     spans.reset();
     const tracer = tracerProvider.getTracer('test');
-    tracer.startActiveSpan('work', (span) => {
+    tracer.startActiveSpan('work', (span: Span) => {
       reportError(new TypeError('boom'), 'work');
       span.end();
     });
