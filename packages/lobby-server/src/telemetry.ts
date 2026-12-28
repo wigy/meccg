@@ -1,1 +1,1 @@
-export { initTelemetry, shutdownTelemetry, reportError, installCrashHandlers, runServerSpan } from '@meccg/game-server';
+export { initTelemetry, shutdownTelemetry, reportError, installCrashHandlers, runServerSpan, emitEvent } from '@meccg/game-server';
