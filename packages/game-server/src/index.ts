@@ -4,3 +4,5 @@ export { projectPlayerView, projectReplayView, projectGodReplayView, projectSpec
 export { initTelemetry, shutdownTelemetry, reportError, installCrashHandlers, runServerSpan, emitEvent } from './telemetry.js';
 export { startOtlpTestReceiver } from './testing/otlp-receiver.js';
 export type { OtlpTestReceiver } from './testing/otlp-receiver.js';
+export { rebuildRatings } from './ws/rating-store.js';
+export type { RatableGame } from './ws/rating-store.js';

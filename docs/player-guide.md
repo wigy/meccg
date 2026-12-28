@@ -122,6 +122,12 @@ normally, but its result is never recorded — it does not appear on the
 scoreboard or in either player's game history. Once the game is already
 marked as cheated, further developer-tool use is not confirmed again.
 
+If your record is cluttered with test games anyway, you can ask the admin
+(for example with **Request a Feature**) to **reset your stats**: every game
+you played is removed from the scoreboard and your rating starts afresh,
+while your account, decks, mail and credits stay. The admin can also delete
+an account outright so the name can be registered again.
+
 Settings also contains an **Auto-pass** toggle that automatically takes the only available action after a short delay, which speeds up solo testing.
 
 ## Pseudo-AI Mode

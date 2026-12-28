@@ -40,6 +40,10 @@
  * - GET /api/admin/users/:name — one account's full data, credit history, games (admin session)
  * - POST /api/admin/users/:name/credits/top-up — add 1.5× consumption-since-last-addition, rounded
  *   up to the nearest hundred (admin session)
+ * - POST /api/admin/users/:name/reset-stats — body `{ dryRun? }`: archive every game the player took part in
+ *   and rebuild all ratings; the account is kept (admin session)
+ * - DELETE /api/admin/users/:name — body `{ confirm: "<name>", purgeGames, dryRun? }`: delete the account so
+ *   the name can be registered again; 409 while in a game or a running tournament (admin session)
  * - GET /api/admin/requests — open (status 'new') requests across the AI/admin inboxes (admin session)
  * - GET /api/admin/requests/old?offset=N — handled requests, newest first, 50 per page (admin session)
  * - GET /api/admin/requests/:inbox/:id — one request's full message, without marking it read (admin session)
@@ -65,6 +69,8 @@
  * - POST /api/system/players/:name/credits — add/set credits with audit entry (master key)
  * - POST /api/system/players/:name/credits/top-up — the admin screen's top-up: add 1.5×
  *   consumption-since-last-addition, rounded up to the nearest hundred (master key)
+ * - POST /api/system/players/:name/reset-stats — the admin screen's stats reset (master key)
+ * - DELETE /api/system/players/:name — the admin screen's account deletion (master key)
  * - POST /api/system/notify — broadcast notification (master key)
  * - POST /api/system/reboot — announce, kill games, shut down (master key)
  * - POST /api/system/reload-clients — force all clients to reload (master key)
@@ -99,6 +105,7 @@ import { fileRequest } from '../requests/shipwerk.js';
 import { parseRules, searchRules, type RuleEntry } from '../rules/rules-index.js';
 import { lobbyLog } from '../lobby-log.js';
 import { findPlayer, findPlayerByEmail, createPlayer, isValidPlayerName, listPlayerDecks, listCatalogDecks, findDeckById, savePlayerDeck, deletePlayerDeck, getCurrentDeck, setCurrentDeck, isSealedDeckId, getDisplayName, setDisplayName, touchLastMailView, getCredits, setPasswordHash, readCreditHistory, updateCredits, listPlayers, getPlayerProfile, pendingTopUp, DEFAULT_CREDITS } from '../players/store.js';
+import { deleteAccount, resetPlayerStats } from '../players/account-admin.js';
 import { currentAiSealedWeek } from '../sealed/ai-deck.js';
 import { autoBuildSealedDeck, getSealedSession, openSealedProduct, saveSealedDeck, startSealedSession, type SealedResult } from '../sealed/store.js';
 import { hashPassword, verifyPassword } from '../auth/password.js';
@@ -334,6 +341,69 @@ function topUpPlayer(res: http.ServerResponse, name: string, actor: string, logE
   if (!result) { sendJson(res, 404, { error: 'Player not found' }); return; }
   lobbyLog.log(logEvent, { actor, player: profile.name, amount, balance: result.balance });
   sendJson(res, 200, { name: profile.name, ...result });
+}
+
+/**
+ * Who an account action is logged against: the admin's name for the admin
+ * screen; for master-key calls (`actor` 'system') the optional body
+ * `{ actor }` a script names, default "system".
+ */
+function attributedActor(actor: string, requested: string | undefined): string {
+  return actor === 'system' ? requested?.trim() || 'system' : actor;
+}
+
+/** A request body that may be empty, parsed as JSON; `{}` when empty. */
+async function readOptionalJson<T extends object>(req: http.IncomingMessage): Promise<Partial<T>> {
+  const raw = await readBody(req);
+  return raw.trim() ? JSON.parse(raw) as Partial<T> : {};
+}
+
+/**
+ * Reset a player's stats (see `players/account-admin.ts`) for the admin
+ * screen and the master-key route alike. Body `{ dryRun? }`; a dry run only
+ * reports which games would be archived. Logs `account-reset`.
+ */
+async function resetStatsRoute(req: http.IncomingMessage, res: http.ServerResponse, name: string, actor: string): Promise<void> {
+  const body = await readOptionalJson<{ dryRun: boolean; actor: string }>(req);
+  const result = resetPlayerStats(name, { dryRun: body.dryRun === true });
+  if (!result.ok) { sendJson(res, result.status, { error: result.error }); return; }
+  if (!result.dryRun) {
+    lobbyLog.log('account-reset', {
+      actor: attributedActor(actor, body.actor), player: result.name,
+      archivedGames: result.archivedGames.length, affectedOpponents: result.affectedOpponents,
+    });
+  }
+  sendJson(res, 200, result);
+}
+
+/**
+ * Delete an account (see `players/account-admin.ts`) for the admin screen
+ * and the master-key route alike. Body `{ confirm, purgeGames, dryRun? }`:
+ * `confirm` must repeat the account name, as typed in the confirmation
+ * dialog, so a stray request cannot delete anyone. A dry run reports what
+ * deleting with `purgeGames` would archive. Logs `account-deleted`.
+ */
+async function deleteAccountRoute(req: http.IncomingMessage, res: http.ServerResponse, name: string, actor: string): Promise<void> {
+  const body = await readOptionalJson<{ confirm: string; purgeGames: boolean; dryRun: boolean; actor: string }>(req);
+  if (body.dryRun === true) { resetStatsDryRun(res, name); return; }
+  if (typeof body.confirm !== 'string' || body.confirm.toLowerCase() !== name.toLowerCase()) {
+    sendJson(res, 400, { error: 'confirm must repeat the player name' }); return;
+  }
+  const result = deleteAccount(name, { purgeGames: body.purgeGames === true });
+  if (!result.ok) { sendJson(res, result.status, { error: result.error }); return; }
+  lobbyLog.log('account-deleted', {
+    actor: attributedActor(actor, body.actor), player: result.name, purgeGames: body.purgeGames === true,
+    archivedGames: result.archivedGames.length, affectedOpponents: result.affectedOpponents,
+    withdrawnFrom: result.withdrawnFrom, savesDeleted: result.savesDeleted,
+  });
+  sendJson(res, 200, result);
+}
+
+/** Answer with what a stats reset of `name` would archive, changing nothing. */
+function resetStatsDryRun(res: http.ServerResponse, name: string): void {
+  const result = resetPlayerStats(name, { dryRun: true });
+  if (!result.ok) { sendJson(res, result.status, { error: result.error }); return; }
+  sendJson(res, 200, result);
 }
 
 /**
@@ -1217,6 +1287,10 @@ export const API_PATTERN_ROUTES: readonly PatternRoute[] = [
   { method: 'POST', route: '/api/admin/users/{player}/credits/top-up', re: /^\/api\/admin\/users\/([^/]+)\/credits\/top-up$/, guard: 'admin', context: 'admin-top-up', error: 'Failed to add credits', handle: ({ res, params }, adminName) => {
     topUpPlayer(res, decodeURIComponent(params[0]), adminName, 'admin-top-up');
   } },
+  { method: 'POST', route: '/api/admin/users/{player}/reset-stats', re: /^\/api\/admin\/users\/([^/]+)\/reset-stats$/, guard: 'admin', context: 'admin-reset-stats', error: 'Failed to reset stats', handle: ({ req, res, params }, adminName) =>
+    resetStatsRoute(req, res, decodeURIComponent(params[0]), adminName) },
+  { method: 'DELETE', route: '/api/admin/users/{player}', re: /^\/api\/admin\/users\/([^/]+)$/, guard: 'admin', context: 'admin-delete-account', error: 'Failed to delete account', handle: ({ req, res, params }, adminName) =>
+    deleteAccountRoute(req, res, decodeURIComponent(params[0]), adminName) },
   { method: 'GET', route: '/api/admin/requests/{inbox}/{msgId}', re: /^\/api\/admin\/requests\/(ai|admin)\/([a-f0-9]+)$/, guard: 'admin', context: 'admin-request-view', error: 'Failed to load request', handle: ({ res, params: [inbox, msgId] }) => {
     // Deliberately not readMessage: viewing must not flip a 'new' request
     // to 'read', which would silently drop it from the AI work queue.
@@ -1583,6 +1657,10 @@ export const SYSTEM_PATTERN_ROUTES: readonly PatternRoute[] = [
   { method: 'POST', route: '/api/system/players/{player}/credits/top-up', re: /^\/api\/system\/players\/([^/]+)\/credits\/top-up$/, guard: 'none', context: 'system-top-up', error: 'Failed to add credits', handle: async ({ req, res, params }) => {
     topUpPlayer(res, decodeURIComponent(params[0]), await readTopUpActor(req), 'system-top-up');
   } },
+  { method: 'POST', route: '/api/system/players/{player}/reset-stats', re: /^\/api\/system\/players\/([^/]+)\/reset-stats$/, guard: 'none', context: 'system-reset-stats', error: 'Failed to reset stats', handle: ({ req, res, params }) =>
+    resetStatsRoute(req, res, decodeURIComponent(params[0]), 'system') },
+  { method: 'DELETE', route: '/api/system/players/{player}', re: /^\/api\/system\/players\/([^/]+)$/, guard: 'none', context: 'system-delete-account', error: 'Failed to delete account', handle: ({ req, res, params }) =>
+    deleteAccountRoute(req, res, decodeURIComponent(params[0]), 'system') },
   { method: 'GET', route: '/api/system/players/{player}/credits', re: /^\/api\/system\/players\/([^/]+)\/credits$/, guard: 'none', context: 'system-credits-read', error: 'Failed to read credits', handle: ({ res, params }) => {
     const playerName = decodeURIComponent(params[0]);
     if (!findPlayer(playerName)) { sendJson(res, 404, { error: 'Player not found' }); return; }

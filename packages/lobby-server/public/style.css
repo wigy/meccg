@@ -1287,6 +1287,51 @@ h2 {
   margin: 0.4rem 0 0;
 }
 
+/* Account actions (admin user detail) */
+
+.admin-account-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.admin-account-btn {
+  padding: 0.4rem 0.9rem;
+  background: rgba(196, 163, 90, 0.15);
+  border: 1px solid #c4a35a;
+  border-radius: 3px;
+  color: #e8d9a0;
+  font-family: 'Cinzel', serif;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.admin-account-btn:hover {
+  background: rgba(196, 163, 90, 0.3);
+}
+
+.admin-account-btn--danger {
+  border-color: #c06060;
+  color: #f0b0b0;
+  background: rgba(192, 96, 96, 0.15);
+}
+
+.admin-account-btn--danger:hover {
+  background: rgba(192, 96, 96, 0.3);
+}
+
+.admin-account-note {
+  color: #a0a8b0;
+  font-size: 0.85rem;
+  margin: 0.4rem 0 0;
+}
+
+.admin-account-purge {
+  display: block;
+  font-size: 0.85rem;
+  color: #ccc;
+  margin-bottom: 0.5rem;
+}
+
 /* ---- Credit Usage page ---- */
 
 .credits-page {

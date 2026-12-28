@@ -9,11 +9,13 @@
  * game-server maintains alongside the records.
  */
 
+import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { readJson, readJsonDir } from '../json-store.js';
 import { loadRatingHistory, loadRatings } from './ratings.js';
 import type { PlayerRatingSummary, StoredRatingHistoryEntry } from './ratings.js';
+import { toDirName } from '../players/store.js';
 import type { DeckList, GameFormat, GameMp, PlayerGame, PlayerGameSide, ScoreboardRow } from '@meccg/shared';
 
 /**
@@ -63,6 +65,15 @@ export interface ScoreboardGameRecord {
 /** Where the game-server writes completed-game records. */
 function gameRecordsDir(): string {
   return process.env.GAME_RECORDS_DIR ?? path.join(os.homedir(), '.meccg', 'games');
+}
+
+/**
+ * Where {@link archivePlayerGames} moves the records of a player whose stats
+ * were reset. Outside the records directory, so neither the scoreboard nor a
+ * ratings rebuild sees them; moving a file back undoes the archive.
+ */
+function gameArchiveDir(): string {
+  return process.env.GAME_ARCHIVE_DIR ?? path.join(os.homedir(), '.meccg', 'games-archived');
 }
 
 /**
@@ -246,4 +257,77 @@ export function loadScoreboard(format: GameFormat = 'constructed'): ScoreboardRo
 export function loadPlayerGames(playerName: string, format?: GameFormat): PlayerGame[] {
   const records = readGameRecords();
   return playerGames(format ? recordsOf(records, format) : records, playerName, loadRatingHistory(playerName));
+}
+
+/** What {@link archivePlayerGames} found (and, unless a dry run, moved). */
+export interface ArchivedGames {
+  /** Ids (file names without `.json`) of the records the player took part in. */
+  readonly gameIds: string[];
+  /** Everyone those games were played against, as named in the records. */
+  readonly opponents: string[];
+}
+
+/**
+ * Move every completed-game record the named player took part in out of the
+ * records directory into the archive directory, so the scoreboard and the
+ * ratings rebuild no longer count those games. Names match the way account
+ * directories do ({@link toDirName}), so letter case does not matter.
+ * Unreadable files are left alone. With `dryRun` nothing is moved: the result
+ * says what would be.
+ */
+export function archivePlayerGames(name: string, { dryRun = false }: { dryRun?: boolean } = {}): ArchivedGames {
+  const key = toDirName(name);
+  const dir = gameRecordsDir();
+  let files: string[];
+  try {
+    files = fs.readdirSync(dir).filter(f => f.endsWith('.json')).sort();
+  } catch {
+    return { gameIds: [], opponents: [] };
+  }
+  const gameIds: string[] = [];
+  const opponents = new Map<string, string>();
+  for (const file of files) {
+    const record = readJson<ScoreboardGameRecord>(path.join(dir, file));
+    const players = record?.players ?? [];
+    if (!players.some(p => p.name !== undefined && toDirName(p.name) === key)) continue;
+    gameIds.push(file.slice(0, -'.json'.length));
+    for (const p of players) {
+      if (p.name && toDirName(p.name) !== key) opponents.set(toDirName(p.name), p.name);
+    }
+    if (!dryRun) {
+      fs.mkdirSync(gameArchiveDir(), { recursive: true });
+      fs.renameSync(path.join(dir, file), path.join(gameArchiveDir(), file));
+    }
+  }
+  return { gameIds, opponents: [...opponents.values()].sort((a, b) => a.localeCompare(b)) };
+}
+
+/** The rating-relevant slice of a record, shaped like the game-server's `RatableGame`. */
+export interface RatableRecord {
+  readonly gameId: string;
+  readonly format: GameFormat;
+  readonly endedAt: string;
+  readonly winner: string | null;
+  readonly players: readonly { readonly name: string; readonly human: boolean }[];
+}
+
+/**
+ * Every record on disk that can be rated — an id, an end timestamp and two
+ * named players — in the shape the game-server's `rebuildRatings` replays.
+ * Mirrors `readRatableGames` in `bin/ratings.ts`.
+ */
+export function loadRatableGames(): RatableRecord[] {
+  const games: RatableRecord[] = [];
+  for (const record of readGameRecords()) {
+    const players = record.players ?? [];
+    if (!record.gameId || !record.endedAt || players.length !== 2 || !players[0]?.name || !players[1]?.name) continue;
+    games.push({
+      gameId: record.gameId,
+      format: record.format === 'sealed' ? 'sealed' : 'constructed',
+      endedAt: record.endedAt,
+      winner: record.winner ?? null,
+      players: players.map(p => ({ name: p.name!, human: p.human ?? !/^ai-/i.test(p.name!) })),
+    });
+  }
+  return games;
 }

@@ -8,7 +8,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { PLAYERS_DIR, REVIEWER_PLAYERS, DECK_CATALOG_DIR } from '../config.js';
+import { PLAYERS_DIR, REVIEWER_PLAYERS, DECK_CATALOG_DIR, DELETED_PLAYERS_DIR } from '../config.js';
 import { readJson, readJsonDir, writeJson } from '../json-store.js';
 import type { PlayerRecord } from './types.js';
 import type { CreditHistoryEntry, DeckList, PlayerProfile, PlayerSummary } from '@meccg/shared';
@@ -368,7 +368,7 @@ export function getPlayerProfile(name: string): PlayerProfile | null {
 }
 
 /** Whether the name belongs to an auto-created system account. */
-function isSystemPlayer(name: string): boolean {
+export function isSystemPlayer(name: string): boolean {
   return SYSTEM_PLAYERS.some(p => p.name.toLowerCase() === name.toLowerCase());
 }
 
@@ -381,4 +381,39 @@ export function createPlayer(record: PlayerRecord): void {
     throw new Error(`Player "${record.name}" already exists`);
   }
   writeJson(filePath, record);
+}
+
+/** Outcome of {@link deletePlayer}. */
+export type DeletePlayerResult =
+  | { readonly ok: true; readonly archivedTo: string }
+  | { readonly ok: false; readonly status: 400 | 404; readonly error: string };
+
+/**
+ * Delete an account by moving its whole directory (info.json, decks, mail,
+ * credit history, ratings) to `DELETED_PLAYERS_DIR/<dir>-<timestamp>`. The
+ * folder is moved rather than removed so the deletion can be undone by moving
+ * it back. Afterwards {@link findPlayer} returns null, so the name can be
+ * registered again. System accounts and malformed names are refused.
+ */
+export function deletePlayer(name: string, now: Date = new Date()): DeletePlayerResult {
+  if (!isValidPlayerName(name)) return { ok: false, status: 400, error: 'Invalid player name' };
+  if (isSystemPlayer(name)) return { ok: false, status: 400, error: 'System accounts cannot be deleted' };
+  const dir = toDirName(name);
+  const source = path.join(PLAYERS_DIR, dir);
+  if (!fs.existsSync(path.join(source, 'info.json'))) return { ok: false, status: 404, error: 'Player not found' };
+  fs.mkdirSync(DELETED_PLAYERS_DIR, { recursive: true });
+  const target = path.join(DELETED_PLAYERS_DIR, `${dir}-${now.toISOString().replace(/[:.]/g, '-')}`);
+  moveDir(source, target);
+  return { ok: true, archivedTo: target };
+}
+
+/** Move a directory, copying then removing when it crosses filesystems. */
+function moveDir(source: string, target: string): void {
+  try {
+    fs.renameSync(source, target);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'EXDEV') throw err;
+    fs.cpSync(source, target, { recursive: true });
+    fs.rmSync(source, { recursive: true, force: true });
+  }
 }

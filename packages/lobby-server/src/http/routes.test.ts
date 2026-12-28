@@ -180,6 +180,14 @@ describe('lobby pattern routes', () => {
       ['GET', '/api/admin/users/alice', 'admin', 200, '"pendingTopUp":0'],
       ['GET', '/api/admin/users/nobody', 'admin', 404, 'Player not found'],
       ['POST', '/api/admin/users/alice/credits/top-up', 'admin', 400, 'No credits consumed'],
+      ['POST', '/api/admin/users/alice/reset-stats', 'anon', 401, 'Not logged in'],
+      ['POST', '/api/admin/users/alice/reset-stats', 'alice', 403, 'Admin access required'],
+      ['POST', '/api/admin/users/nobody/reset-stats', 'admin', 404, 'Player not found'],
+      ['POST', '/api/admin/users/admin/reset-stats', 'admin', 400, 'System accounts cannot be reset or deleted'],
+      ['POST', '/api/admin/users/alice/reset-stats', 'admin', 200, '"archivedGames":[]'],
+      ['DELETE', '/api/admin/users/alice', 'anon', 401, 'Not logged in'],
+      ['DELETE', '/api/admin/users/alice', 'alice', 403, 'Admin access required'],
+      ['DELETE', '/api/admin/users/alice', 'admin', 400, 'confirm must repeat the player name'],
       ['GET', '/api/admin/requests/ai/abc', 'admin', 404, 'Request not found'],
       ['GET', '/api/admin/requests/xx/abc', 'admin', 404, 'Not found'],
       ['POST', '/api/admin/requests/ai/abc/renew', 'admin', 404, 'Request not found'],
@@ -207,6 +215,9 @@ describe('lobby pattern routes', () => {
       ['GET', '/api/system/players/nobody/credits', 'master', 404, 'Player not found'],
       ['GET', '/api/system/players/%E0/credits', 'master', 500, 'Failed to read credits'],
       ['DELETE', '/api/system/players/alice/credits', 'master', 404, 'Unknown system endpoint'],
+      ['POST', '/api/system/players/nobody/reset-stats', 'master', 404, 'Player not found'],
+      ['POST', '/api/system/players/alice/reset-stats', 'badkey', 403, 'Invalid master key'],
+      ['DELETE', '/api/system/players/alice', 'master', 400, 'confirm must repeat the player name'],
       ['GET', '/api/system/games/g-2/log', 'master', 404, 'No log file for game g-2'],
       ['GET', '/api/system/games/G.1/log', 'master', 404, 'Unknown system endpoint'],
       ['DELETE', '/api/system/mail/alice/MAIL', 'master', 200, '{"ok":true}'],
@@ -228,6 +239,22 @@ describe('lobby pattern routes', () => {
       expected.push(`${method} ${urlPath} -> ${status} ${body}`);
     }
     expect(results).toEqual(expected);
+  });
+});
+
+describe('account deletion routes', () => {
+  test('DELETE /api/admin/users/:name with a matching confirm deletes the account', async () => {
+    const { createPlayer } = await import('../players/store.js');
+    createPlayer({ name: 'dave', email: 'dave@example.com', passwordHash: 'x', createdAt: '2026-01-01T00:00:00.000Z' });
+    const del = (confirm: string) => fetch(`${base}/api/admin/users/dave`, {
+      method: 'DELETE', headers: { cookie: admin }, body: JSON.stringify({ confirm, purgeGames: true }),
+    });
+    expect((await del('dan')).status).toBe(400);
+    const res = await del('Dave');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ ok: true, name: 'dave', archivedGames: [] });
+    expect((await fetch(`${base}/api/admin/users/dave`, { headers: { cookie: admin } })).status).toBe(404);
+    expect((await del('dave')).status).toBe(404);
   });
 });
 

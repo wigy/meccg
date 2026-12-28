@@ -56,6 +56,13 @@ export const MASTER_KEY = secrets.masterKey;
 /** Directory where player account files are stored. */
 export const PLAYERS_DIR = process.env.PLAYERS_DIR ?? path.join(os.homedir(), '.meccg', 'players');
 
+/**
+ * Where deleted accounts go: `deletePlayer` moves a player's whole directory
+ * here (as `<dir>-<timestamp>`) instead of removing it, so a deletion can be
+ * undone by moving the folder back.
+ */
+export const DELETED_PLAYERS_DIR = process.env.DELETED_PLAYERS_DIR ?? path.join(os.homedir(), '.meccg', 'players-deleted');
+
 /** Directory where tournament records are stored, one JSON file per event. */
 export const TOURNAMENTS_DIR = process.env.TOURNAMENTS_DIR ?? path.join(os.homedir(), '.meccg', 'tournaments');
 
