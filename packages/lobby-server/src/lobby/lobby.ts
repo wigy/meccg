@@ -393,6 +393,39 @@ export function getOwnActiveGame(name: string): OwnActiveGame | null {
   };
 }
 
+/**
+ * Whether the named player has a game server running, scenario games
+ * included. Account deletion refuses while one does: the game's record would
+ * be written for an account that no longer exists.
+ */
+export function isPlayerInGame(name: string): boolean {
+  const key = name.toLowerCase();
+  return [...activeGamesByName.keys()].some(n => n.toLowerCase() === key);
+}
+
+/**
+ * Remove a deleted account from the lobby: cancel every challenge involving
+ * it, drop it from presence and close its socket, then re-broadcast the
+ * player list. Revoking its session tokens is the caller's job
+ * (`auth/session.ts`), so the client cannot simply reconnect.
+ */
+export function evictPlayer(name: string): void {
+  const key = name.toLowerCase();
+  for (const player of [...onlinePlayers.values()]) {
+    if (player.name.toLowerCase() !== key) continue;
+    cancelChallengesInvolving(player.name);
+    onlinePlayers.delete(player.name);
+    player.ws.close();
+  }
+  for (const other of onlinePlayers.values()) {
+    for (const from of [...other.pendingFrom]) {
+      if (from.toLowerCase() === key) other.pendingFrom.delete(from);
+    }
+  }
+  lobbyLog.log('evict', { name, online: onlinePlayers.size });
+  broadcastPlayerList();
+}
+
 export function notifyPlayer(name: string, msg: LobbyServerMessage): void {
   const player = onlinePlayers.get(name);
   if (player) {
@@ -1078,6 +1111,33 @@ function savePaths(name1: string, name2: string): string[] {
 /** Whether the next game between a name pair continues a saved one. */
 function hasSave(name1: string, name2: string): boolean {
   return savePaths(name1, name2).some(p => fs.existsSync(p));
+}
+
+/**
+ * Delete every save and autosave involving `name` (files are keyed
+ * `<a>_vs_<b>[-autosave].json` by lowercased name). Returns how many files
+ * were removed. Used when an account is deleted.
+ */
+export function deletePlayerSaves(name: string): number {
+  const key = name.toLowerCase();
+  let files: string[];
+  try {
+    files = fs.readdirSync(SAVE_DIR);
+  } catch {
+    return 0;
+  }
+  let removed = 0;
+  for (const file of files) {
+    const pair = file.replace(/(-autosave)?\.json$/, '');
+    if (pair === file || !pair.split('_vs_').includes(key)) continue;
+    try {
+      fs.unlinkSync(path.join(SAVE_DIR, file));
+      removed++;
+    } catch (err) {
+      lobbyLog.log('error', { context: 'save-delete', error: String(err) });
+    }
+  }
+  return removed;
 }
 
 /**

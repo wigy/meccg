@@ -11,7 +11,12 @@
  * consumed since the last credit addition, rounded up to the nearest
  * hundred. When nothing was consumed since the last addition there
  * is nothing to add, so pressing the button twice in a row is a no-op the
- * second time.
+ * second time. Its Account section resets the player's stats (archives
+ * every game they played and rebuilds ratings, keeping the account:
+ * `POST /api/admin/users/:name/reset-stats`) or deletes the account so the
+ * name can be registered again (`DELETE /api/admin/users/:name`). Both ask
+ * the admin to type the account name, and show how many games a reset
+ * would archive (a dry run of the same call).
  *
  * **Requests** — the AI work queue (`GET /api/admin/requests`): every open
  * request across the ai/admin inboxes, plus an "Older Requests" row that
@@ -184,10 +189,26 @@ export async function openAdminUserPage(userName: string): Promise<void> {
       <h4 class="admin-section-title">Games played (${detail.games.length})</h4>
       ${renderGames(detail.games)}
     </section>
+    ${detail.profile.system ? '' : `
+    <section class="admin-section">
+      <h4 class="admin-section-title">Account</h4>
+      <div class="admin-account-actions">
+        <button type="button" class="admin-account-btn admin-reset-stats-btn">Reset stats</button>
+        <button type="button" class="admin-account-btn admin-account-btn--danger admin-delete-account-btn">Delete account</button>
+      </div>
+      <p class="admin-account-note">Reset stats archives every game this player took part in and rebuilds all ratings; the account, decks, mail and credits stay. Delete account also removes the account so the name can be registered again.</p>
+    </section>`}
   `;
 
   listEl.querySelector('.admin-back')?.addEventListener('click', () => {
     void openAdminPage();
+  });
+
+  listEl.querySelector('.admin-reset-stats-btn')?.addEventListener('click', () => {
+    void showAccountActionDialog(detail.profile.name, 'reset');
+  });
+  listEl.querySelector('.admin-delete-account-btn')?.addEventListener('click', () => {
+    void showAccountActionDialog(detail.profile.name, 'delete');
   });
 
   const topUpBtn = listEl.querySelector<HTMLButtonElement>('.admin-topup-btn');
@@ -206,6 +227,69 @@ export async function openAdminUserPage(userName: string): Promise<void> {
     // with what the server just wrote.
     await openAdminUserPage(detail.profile.name);
   })(); });
+}
+
+/** What a stats reset (or its dry run) reports. */
+interface ResetStatsReport {
+  readonly archivedGames: readonly string[];
+  readonly affectedOpponents: readonly string[];
+}
+
+/**
+ * The confirmation dialog of Reset stats and Delete account. Shows how many
+ * games a reset would archive (a dry run) and enables the action only once
+ * the admin has typed the account name. Delete offers to keep the old games
+ * on the scoreboard; by default they are archived too.
+ */
+async function showAccountActionDialog(name: string, action: 'reset' | 'delete'): Promise<void> {
+  const userUrl = `/api/admin/users/${encodeURIComponent(name)}`;
+  const preview = await apiSend<ResetStatsReport>(`${userUrl}/reset-stats`, 'POST', { dryRun: true });
+  const { box, close } = openModal();
+  const games = preview.ok ? preview.data.archivedGames.length : 0;
+  const opponents = preview.ok ? preview.data.affectedOpponents.length : 0;
+  const scope = preview.ok
+    ? `${games} game${games === 1 ? '' : 's'} against ${opponents} opponent${opponents === 1 ? '' : 's'}`
+    : 'their games';
+  box.innerHTML = `
+      <h3 class="admin-mail-all-title">${action === 'reset' ? 'Reset stats of' : 'Delete account'} ${escapeHtml(name)}</h3>
+      <p class="admin-mail-all-hint">${action === 'reset'
+    ? `Archives ${scope} and rebuilds every rating. The opponents lose these games from their records too. The account itself is kept.`
+    : 'Moves the account (decks, mail, credits, rating) to the deleted-players archive, logs the player out and frees the name.'}</p>
+      ${action === 'delete' ? `<label class="admin-account-purge"><input type="checkbox" class="admin-account-purge-box" checked> Also archive ${scope} and rebuild ratings</label>` : ''}
+      <input type="text" class="admin-mail-all-subject admin-account-confirm" placeholder="Type ${escapeHtml(name)} to confirm">
+      <div class="app-dialog-actions">
+        <span class="admin-mail-all-error"></span>
+        <button type="button" class="app-dialog-btn-cancel">Cancel</button>
+        <button type="button" class="admin-mail-all-send admin-account-go" disabled>${action === 'reset' ? 'Reset stats' : 'Delete account'}</button>
+      </div>`;
+  const confirm = box.querySelector<HTMLInputElement>('.admin-account-confirm')!;
+  const go = box.querySelector<HTMLButtonElement>('.admin-account-go')!;
+  const error = box.querySelector<HTMLElement>('.admin-mail-all-error')!;
+  box.querySelector('.app-dialog-btn-cancel')!.addEventListener('click', close);
+  confirm.addEventListener('input', () => {
+    go.disabled = confirm.value.trim().toLowerCase() !== name.toLowerCase();
+  });
+
+  go.addEventListener('click', () => { void (async () => {
+    error.textContent = '';
+    go.disabled = true;
+    const r = action === 'reset'
+      ? await apiSend<ResetStatsReport>(`${userUrl}/reset-stats`, 'POST', {})
+      : await apiSend<ResetStatsReport>(userUrl, 'DELETE', {
+        confirm: confirm.value.trim(),
+        purgeGames: box.querySelector<HTMLInputElement>('.admin-account-purge-box')?.checked ?? true,
+      });
+    if (!r.ok) {
+      go.disabled = false;
+      error.textContent = r.error ?? 'Request failed';
+      return;
+    }
+    close();
+    if (action === 'reset') await openAdminUserPage(name);
+    else await openAdminPage('users');
+  })(); });
+
+  confirm.focus();
 }
 
 /** The two admin screen tabs. */
