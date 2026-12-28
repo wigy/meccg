@@ -35,7 +35,10 @@ import {
   dispatchResult,
   expectCharStatus,
   RESOURCE_PLAYER,
+  BILBO, RIVENDELL, viableFor, setItemStatus,
 } from '../test-helpers.js';
+import { reduce } from '../../index.js';
+import type { TransferItemAction } from '../../types/actions-organization.js';
 import type { CardDefinitionId, CardInstanceId, ActivateGrantedAction } from '../../index.js';
 
 const JEWEL_OF_BELERIAND = 'as-70' as CardDefinitionId;
@@ -125,6 +128,90 @@ describe('Jewel of Beleriand (as-70)', () => {
         && ea.viable,
     );
     expect(onGandalf).toBeDefined();
+  });
+
+  // Bug report (game my7rxgcv-4ujrim, seq 677): a Jewel of Beleriand was
+  // transferred to a character who already bore one. Tapped state is irrelevant.
+  describe('transfer-item respects the character duplication limit', () => {
+    function setup() {
+      const base = buildTestState({
+        activePlayer: PLAYER_1,
+        phase: Phase.Organization,
+        players: [
+          {
+            id: PLAYER_1,
+            companies: [{
+              site: RIVENDELL,
+              characters: [
+                { defId: BILBO, items: [JEWEL_OF_BELERIAND] },
+                { defId: ARAGORN, items: [JEWEL_OF_BELERIAND] },
+                LEGOLAS,
+              ],
+            }],
+            hand: [],
+            siteDeck: [MORIA],
+          },
+          { id: PLAYER_2, companies: [{ site: LORIEN, characters: [GANDALF] }], hand: [], siteDeck: [MORIA] },
+        ],
+        recompute: true,
+      });
+      const state = setItemStatus(base, RESOURCE_PLAYER, ARAGORN, JEWEL_OF_BELERIAND, CardStatus.Tapped);
+      const bilbo = findCharInstanceId(state, RESOURCE_PLAYER, BILBO);
+      const aragorn = findCharInstanceId(state, RESOURCE_PLAYER, ARAGORN);
+      const legolas = findCharInstanceId(state, RESOURCE_PLAYER, LEGOLAS);
+      const chars = state.players[RESOURCE_PLAYER].characters;
+      return { state, bilbo, aragorn, legolas, bilboJewel: chars[bilbo].items[0].instanceId, aragornJewel: chars[aragorn].items[0].instanceId };
+    }
+    function transfers(state: ReturnType<typeof setup>['state']) {
+      return viableFor(state, PLAYER_1)
+        .filter(a => a.action.type === 'transfer-item')
+        .map(a => a.action as TransferItemAction);
+    }
+
+    test('no transfer of Aragorn\'s Jewel to Bilbo, who already has one', () => {
+      const s = setup();
+      expect(transfers(s.state).some(a => a.itemInstanceId === s.aragornJewel && a.toCharacterId === s.bilbo)).toBe(false);
+    });
+
+    test('no transfer of Bilbo\'s Jewel to Aragorn, who already has one', () => {
+      const s = setup();
+      expect(transfers(s.state).some(a => a.itemInstanceId === s.bilboJewel && a.toCharacterId === s.aragorn)).toBe(false);
+    });
+
+    test('transfer of Aragorn\'s Jewel to Legolas (no Jewel) is offered', () => {
+      const s = setup();
+      expect(transfers(s.state).some(a => a.itemInstanceId === s.aragornJewel && a.toCharacterId === s.legolas)).toBe(true);
+    });
+
+    test('reducer rejects the forbidden transfer and leaves state unchanged', () => {
+      const s = setup();
+      const result = reduce(s.state, {
+        type: 'transfer-item',
+        player: PLAYER_1,
+        itemInstanceId: s.aragornJewel,
+        fromCharacterId: s.aragorn,
+        toCharacterId: s.bilbo,
+      });
+      expect(result.error).toBeDefined();
+      expect(result.state.players[RESOURCE_PLAYER].characters[s.bilbo].items).toHaveLength(1);
+      expect(result.state.players[RESOURCE_PLAYER].characters[s.aragorn].items).toHaveLength(1);
+    });
+
+    test('once Bilbo transfers his Jewel away, a Jewel may be transferred to him again', () => {
+      const s = setup();
+      const hop = reduce({ ...s.state, cheatRollTotal: 12 }, {
+        type: 'transfer-item',
+        player: PLAYER_1,
+        itemInstanceId: s.bilboJewel,
+        fromCharacterId: s.bilbo,
+        toCharacterId: s.legolas,
+      });
+      expect(hop.error).toBeUndefined();
+      const check = viableFor(hop.state, PLAYER_1).find(a => a.action.type === 'corruption-check')!.action;
+      const after = reduce({ ...hop.state, cheatRollTotal: 12 }, check);
+      expect(after.error).toBeUndefined();
+      expect(transfers(after.state).some(a => a.itemInstanceId === s.aragornJewel && a.toCharacterId === s.bilbo)).toBe(true);
+    });
   });
 
   // ─── Rule: Tap this item and make a roll — untap the bearer on > 6 ───────
