@@ -30,6 +30,7 @@ import type {
   CharacterInPlay,
   PlayerState,
   Company,
+  CorruptionCheckAction,
 } from '../../index.js';
 import { matchesCondition, matchesContext } from '../../effects/condition-matcher.js';
 import { formatSignedNumber } from '../../format-helpers.js';
@@ -40,7 +41,7 @@ import { Phase } from '../../types/state-phases.js';
 import type { PlayOptionEffect, PlayTargetEffect, CardEffect, RingTestTableEffect, RingCategory, Condition } from '../../types/effects.js';
 import { resolveInstanceId } from '../../types/state.js';
 import type { OpponentInfluenceAttempt, DiceCheckModifier } from '../../types/pending.js';
-import { characterPossessions, constraintFromCard, scopesMatch, matchingCheckModifiers, sumCheckModifiers } from '../pending.js';
+import { characterPossessions, constraintFromCard, scopesMatch, matchingCheckModifiers, sumCheckModifiers, isOptionalAutoPass } from '../pending.js';
 import type { CheckModifierScope, CheckModifierConstraint } from '../pending.js';
 import { resolveDef, collectCharacterEffects, resolveCheckModifier, getEffectiveSkills, buildBearerContext } from '../effects/index.js';
 
@@ -1441,8 +1442,15 @@ function corruptionCheckEntryActions(
   // Strength +4), company-wide ones (Ren the Ringwraith le-56, Shifter of
   // Hues wh-115) and player-wide ones (Nenya tw-291). `autoPass` constraints
   // contribute their 0 here — the unconditional-success override is applied
-  // after the roll, in the corruption-check resolver.
+  // after the roll, in the corruption-check resolver. A player-wide auto-pass
+  // (Nenya) is the player's to place: it is offered below as its own variant
+  // of the roll action rather than folded into this one.
+  const optionalAutoPasses: CheckModifierConstraint[] = [];
   for (const constraint of matchingCheckModifiers(state, 'corruption', corruptionCheckModifierScope(state, player, characterId))) {
+    if (isOptionalAutoPass(constraint)) {
+      optionalAutoPasses.push(constraint);
+      continue;
+    }
     totalModifier += constraint.kind.value;
     logDetail(`${constraint.target.kind}-scoped corruption check-modifier ${formatSignedNumber(constraint.kind.value)}${constraint.kind.autoPass ? ' (auto-pass)' : ''} from constraint ${constraint.id}`);
   }
@@ -1543,6 +1551,19 @@ function corruptionCheckEntryActions(
     explanation: `${reason}: need roll > ${cp - totalModifier} (${parts.join(', ')})`,
   });
 
+  // "Any one corruption check … is automatically successful" (Nenya tw-291):
+  // the player may spend the auto-pass on this check, or roll normally and
+  // keep it for a later one — the engine must not spend it on its own.
+  const autoPassVariants: EvaluatedAction[] = optionalAutoPasses.map(constraint => {
+    const sourceName = defById(state, constraint.sourceDefinitionId)?.name ?? (constraint.sourceDefinitionId as string);
+    logDetail(`Corruption check (${reason}): optional auto-pass from ${sourceName} (constraint ${constraint.id}) offered`);
+    return viableAction({
+      ...(rollAction.action as CorruptionCheckAction),
+      autoPassConstraintId: constraint.id,
+      explanation: `${reason}: automatically successful (${sourceName})`,
+    });
+  });
+
   // Scan the actor's hand for reactive short-event plays whose DSL
   // declares itself relevant to this corruption check. Halfling Strength's
   // `corruption-check-boost` option matches here via
@@ -1612,7 +1633,7 @@ function corruptionCheckEntryActions(
     }));
   }
 
-  return [rollAction, ...reactivePlays, ...modifierGrants, ...autoPassGrants, ...supportActions];
+  return [rollAction, ...autoPassVariants, ...reactivePlays, ...modifierGrants, ...autoPassGrants, ...supportActions];
 }
 
 /**

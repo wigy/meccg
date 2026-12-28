@@ -12,7 +12,7 @@
  * +1 support each. This is handled via the `pendingCheck` sub-state.
  */
 
-import type { GameState, PlayerId, GameAction, CardInstanceId, FreeCouncilPhaseState, EvaluatedAction } from '../../index.js';
+import type { GameState, PlayerId, GameAction, CardInstanceId, FreeCouncilPhaseState, EvaluatedAction, ConstraintId } from '../../index.js';
 import { formatSignedNumber } from '../../format-helpers.js';
 import { requirePhaseState, isBalrogAvatarDef } from '../../state-utils.js';
 import { isCharacterCard } from '../../types/cards.js';
@@ -22,7 +22,7 @@ import { collectCharacterEffects, resolveCheckModifier } from '../effects/index.
 import { logDetail } from './log.js';
 import { grantedActionActivations, modifyCorruptionCheckGrantActions } from './organization.js';
 import { reactiveCorruptionCheckPlays, corruptionCheckModifierScope } from './pending.js';
-import { characterPossessions, matchingCheckModifiers, sumCheckModifiers } from '../pending.js';
+import { characterPossessions, matchingCheckModifiers, sumCheckModifiers, isOptionalAutoPass, selectChosenCheckModifiers } from '../pending.js';
 import { characterIds, findCharacterCompany, playerById, defById, isCorruptionCardDef, matchesDefinition, hasCardEffect, findCardEffect } from '../reducer-utils.js';
 import { asViable as viable } from './evaluated.js';
 import { isResourceEventCard } from '../../types/cards.js';
@@ -119,6 +119,27 @@ export function freeCouncilActions(state: GameState, playerId: PlayerId): Evalua
       explanation: `Need roll > ${cp - modifier} (${ccParts.join(', ')})${cannotFail ? ' — cannot fail' : ''}`,
       ...(cannotFail ? { cannotFail: true } : {}),
     });
+    // "Any one corruption check … is automatically successful" (Nenya
+    // tw-291): the player chooses which check spends it, so it is a separate
+    // variant of the check. It keeps the plain check's `cannotFail` flag —
+    // the client's automatic declaration must never spend the auto-pass.
+    for (const constraint of matchingCheckModifiers(state, 'corruption', corruptionCheckModifierScope(state, player, charId))) {
+      if (!isOptionalAutoPass(constraint)) continue;
+      const sourceName = defById(state, constraint.sourceDefinitionId)?.name ?? (constraint.sourceDefinitionId as string);
+      logDetail(`Corruption check for '${charDef?.name ?? charId}': optional auto-pass from ${sourceName} (constraint ${constraint.id}) offered`);
+      actions.push({
+        type: 'corruption-check',
+        player: playerId,
+        characterId: charId,
+        corruptionPoints: cp,
+        corruptionModifier: modifier,
+        possessions,
+        need: ccNeed,
+        explanation: `Automatically successful (${sourceName})`,
+        ...(cannotFail ? { cannotFail: true } : {}),
+        autoPassConstraintId: constraint.id,
+      });
+    }
   }
 
   // CoE 10.3.i: discarding a corruption card from a character that has yet
@@ -266,11 +287,15 @@ export function freeCouncilCheckCannotFail(
   playerId: PlayerId,
   characterId: CardInstanceId,
   baseModifier: number,
+  chosenAutoPassId?: ConstraintId,
 ): boolean {
   const player = playerById(state, playerId);
   const char = player?.characters[characterId];
   if (!player || !char) return false;
-  const modifiers = matchingCheckModifiers(state, 'corruption', corruptionCheckModifierScope(state, player, characterId));
+  const modifiers = selectChosenCheckModifiers(
+    matchingCheckModifiers(state, 'corruption', corruptionCheckModifierScope(state, player, characterId)),
+    chosenAutoPassId,
+  );
   if (modifiers.some(c => c.target.kind !== 'company' && c.kind.autoPass)) return true;
   return MIN_CORRUPTION_ROLL + baseModifier + sumCheckModifiers(modifiers) > char.effectiveStats.corruptionPoints;
 }

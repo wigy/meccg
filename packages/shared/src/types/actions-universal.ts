@@ -10,6 +10,7 @@
  */
 
 import type { PlayerId, CardInstanceId, CardDefinitionId, CompanyId } from './common.js';
+import type { ConstraintId } from './pending.js';
 
 /**
  * Tap a character to support another character's corruption check.
@@ -91,6 +92,15 @@ export interface CorruptionCheckAction {
    * them without opening a support window.
    */
   readonly cannotFail?: boolean;
+  /**
+   * Spends this player-wide automatic-success constraint on this check
+   * (Nenya tw-291: "Any one corruption check made by a character not in a
+   * Shadow-hold or Dark-hold is automatically successful"). Such an
+   * auto-pass is the player's to place, so the engine offers it as a
+   * separate variant of the check; a check declared without it rolls
+   * normally and leaves the auto-pass in place for a later check.
+   */
+  readonly autoPassConstraintId?: ConstraintId;
 }
 
 /**

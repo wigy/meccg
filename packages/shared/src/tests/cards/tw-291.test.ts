@@ -269,7 +269,7 @@ describe('Nenya (tw-291)', () => {
 
     const lowRoll = { ...withAutoPass, cheatRollTotal: 2 };
     const rollAction = computeLegalActions(lowRoll, PLAYER_1)
-      .find(ea => ea.viable && ea.action.type === 'corruption-check')!.action as CorruptionCheckAction;
+      .find(ea => ea.viable && ea.action.type === 'corruption-check' && ea.action.autoPassConstraintId !== undefined)!.action as CorruptionCheckAction;
     const outcome = dispatch(lowRoll, rollAction);
 
     // Aragorn survives, untouched, still in his company.
@@ -301,9 +301,13 @@ describe('Nenya (tw-291)', () => {
     );
 
     const lowRoll = { ...withAutoPass, cheatRollTotal: 2 };
-    const rollAction = computeLegalActions(lowRoll, PLAYER_1)
-      .find(ea => ea.viable && ea.action.type === 'corruption-check')!.action as CorruptionCheckAction;
-    const outcome = dispatch(lowRoll, rollAction);
+    const checks = computeLegalActions(lowRoll, PLAYER_1)
+      .filter(ea => ea.viable && ea.action.type === 'corruption-check')
+      .map(ea => ea.action as CorruptionCheckAction);
+    // No auto-pass variant is offered for a check made at a Shadow-hold.
+    expect(checks).toHaveLength(1);
+    expect(checks[0].autoPassConstraintId).toBeUndefined();
+    const outcome = dispatch(lowRoll, checks[0]);
 
     // The check resolves normally (fails badly) — Aragorn is discarded.
     expectInDiscardPile(outcome, RESOURCE_PLAYER, ARAGORN);
@@ -346,8 +350,6 @@ describe('Nenya (tw-291)', () => {
     const control = dispatch(atCouncil, { type: 'pass', player: PLAYER_1 });
     expect(control.players[RESOURCE_PLAYER].characters[aragornId]).toBeUndefined();
 
-    // With the standing Nenya auto-pass the check succeeds and the one-shot
-    // constraint is consumed.
     const withAutoPass = addConstraint(atCouncil, {
       source: aragornId,
       sourceDefinitionId: NENYA,
@@ -355,8 +357,61 @@ describe('Nenya (tw-291)', () => {
       target: { kind: 'player', playerId: PLAYER_1 },
       kind: { type: 'check-modifier', check: 'corruption', value: 0, autoPass: true, when: NENYA_AUTO_PASS_WHEN },
     });
-    const outcome = dispatch(withAutoPass, { type: 'pass', player: PLAYER_1 });
+    const autoPassId = withAutoPass.activeConstraints.find(c => c.kind.type === 'check-modifier' && c.kind.autoPass)!.id;
+
+    // Declared without spending it, the check rolls normally — Aragorn fails —
+    // and the auto-pass stays for another check.
+    const unspent = dispatch(withAutoPass, { type: 'pass', player: PLAYER_1 });
+    expect(unspent.players[RESOURCE_PLAYER].characters[aragornId]).toBeUndefined();
+    expect(unspent.activeConstraints.some(c => c.id === autoPassId)).toBe(true);
+
+    // Declared with the standing Nenya auto-pass, the check succeeds and the
+    // one-shot constraint is consumed.
+    const chosen: GameState = {
+      ...withAutoPass,
+      phaseState: { ...fcState, pendingCheck: { ...fcState.pendingCheck!, autoPassConstraintId: autoPassId } },
+    };
+    const outcome = dispatch(chosen, { type: 'pass', player: PLAYER_1 });
     expect(outcome.players[RESOURCE_PLAYER].characters[aragornId]).toBeDefined();
     expect(outcome.activeConstraints.some(c => c.kind.type === 'check-modifier' && c.kind.check === 'corruption')).toBe(false);
+  });
+
+  test('Galadriel\'s own Nenya check does not spend the auto-pass unless chosen; a later failing check can still use it', () => {
+    // Bug report 6103b8a82cf107f7: Galadriel's check from Nenya itself (which
+    // she passed by roll) silently used up "any one corruption check … is
+    // automatically successful", so a company mate's later check — Gildor's
+    // under Alone and Unadvised — could no longer be saved by it.
+    const state = recomputeDerived(attachItemToChar(buildNenya({ site: MINAS_TIRITH, companyCharacters: [GALADRIEL, ARAGORN] }), RESOURCE_PLAYER, ARAGORN, DWARVEN_RING));
+    const galadrielId = findCharInstanceId(state, RESOURCE_PLAYER, GALADRIEL);
+    const aragornId = findCharInstanceId(state, RESOURCE_PLAYER, ARAGORN);
+    const nenyaId = findHandCardId(state, RESOURCE_PLAYER, NENYA);
+
+    const played = dispatch(state, {
+      type: 'play-short-event',
+      player: PLAYER_1,
+      cardInstanceId: nenyaId,
+      targetCharacterId: galadrielId,
+    });
+    const autoPassId = played.activeConstraints.find(c => c.kind.type === 'check-modifier' && c.kind.autoPass)!.id;
+
+    // Galadriel's check offers a plain roll and an auto-pass variant.
+    const highRoll = { ...played, cheatRollTotal: 12 };
+    const galadrielChecks = computeLegalActions(highRoll, PLAYER_1)
+      .filter(ea => ea.viable && ea.action.type === 'corruption-check' && ea.action.characterId === galadrielId)
+      .map(ea => ea.action as CorruptionCheckAction);
+    expect(galadrielChecks.map(a => a.autoPassConstraintId)).toEqual([undefined, autoPassId]);
+
+    // Rolling normally passes her check and leaves the auto-pass standing.
+    const afterGaladriel = dispatch(highRoll, galadrielChecks[0]);
+    expect(afterGaladriel.activeConstraints.some(c => c.id === autoPassId)).toBe(true);
+
+    // Aragorn's later check, which a roll of 2 fails, is saved by spending it.
+    const lowRoll = { ...enqueueCorruptionCheck(afterGaladriel, PLAYER_1, aragornId), cheatRollTotal: 2 };
+    const aragornAutoPass = computeLegalActions(lowRoll, PLAYER_1)
+      .find(ea => ea.viable && ea.action.type === 'corruption-check'
+        && ea.action.characterId === aragornId && ea.action.autoPassConstraintId === autoPassId)!.action as CorruptionCheckAction;
+    const outcome = dispatch(lowRoll, aragornAutoPass);
+    expect(outcome.players[RESOURCE_PLAYER].characters[aragornId]).toBeDefined();
+    expect(outcome.activeConstraints.some(c => c.id === autoPassId)).toBe(false);
   });
 });

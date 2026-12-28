@@ -29,7 +29,7 @@ import type { CardInPlay } from '../types/state-cards.js';
 import type { ChainEntry } from '../types/state-combat.js';
 import type { ReducerResult } from './reducer-utils.js';
 import { splitCharacterOffCompany } from './company-split.js';
-import { dequeueResolution, enqueueResolution, replaceResolutionKind, removeConstraint, matchingCheckModifiers, consumeOneShotCheckModifiers, addConstraint, enqueueCorruptionCheck, scopesMatch, characterPossessions } from './pending.js';
+import { dequeueResolution, enqueueResolution, replaceResolutionKind, removeConstraint, matchingCheckModifiers, selectChosenCheckModifiers, consumeOneShotCheckModifiers, addConstraint, enqueueCorruptionCheck, scopesMatch, characterPossessions } from './pending.js';
 import { advanceMaintenanceChain, discardMaintainedEvent } from './event-maintenance.js';
 import { shuffle } from '../rng.js';
 import { formatSignedNumber } from '../format-helpers.js';
@@ -487,10 +487,17 @@ export function applyCorruptionCheckResolution(
   // consumed — it stands until its scope sweeps it. Company-targeted
   // constraints are never consumed here either (they persist for their scope).
   const checkCompany = findCharacterCompany(player.companies, characterId);
-  const consumed = matchingCheckModifiers(state, 'corruption', {
+  //
+  // A player-wide auto-pass (Nenya) applies only when the player declared
+  // this check with it (`autoPassConstraintId`); otherwise it is neither
+  // honoured nor consumed, and stays for a later check.
+  const consumed = selectChosenCheckModifiers(matchingCheckModifiers(state, 'corruption', {
     ...corruptionCheckModifierScope(state, player, characterId),
     companyId: undefined,
-  });
+  }), action.autoPassConstraintId);
+  if (action.autoPassConstraintId && !consumed.some(c => c.id === action.autoPassConstraintId)) {
+    return { state, error: `Auto-pass constraint ${action.autoPassConstraintId as string} does not apply to this corruption check` };
+  }
   const autoPass = consumed.some(c => c.kind.autoPass);
   const playersAfterRoll = clonePlayers(rolledState);
   let postRollState = consumeOneShotCheckModifiers({ ...rolledState, players: playersAfterRoll }, consumed);

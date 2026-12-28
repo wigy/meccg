@@ -28,6 +28,7 @@ import type {
   CharacterDeckDraftPlayerState,
   SiteSelectionPlayerState,
 } from './state-cards.js';
+import type { ConstraintId } from './pending.js';
 
 // ---- Phases ----
 
@@ -1402,6 +1403,12 @@ export interface FreeCouncilPhaseState {
     readonly explanation: string;
     /** Number of characters that have tapped for support so far. */
     readonly supportCount: number;
+    /**
+     * The player-wide auto-pass the player chose to spend on this check
+     * (Nenya tw-291), copied from the declaring action's
+     * `autoPassConstraintId`.
+     */
+    readonly autoPassConstraintId?: ConstraintId;
   } | null;
 }
 
