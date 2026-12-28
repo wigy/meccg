@@ -12,9 +12,11 @@
  * Usage: npx tsx src/ws/server.ts <player1> <player2> [--dev] [--tutorial] [--scenario <id>]
  */
 
+import './instrument.js';
 import { WebSocketServer } from 'ws';
 import { getScenario } from '@meccg/shared';
 import { GameSession, type GameSessionOptions } from './game-session.js';
+import { shutdownTelemetry } from '../telemetry.js';
 
 // `--scenario <id>`: the id is the flag's value, not a player name.
 const scenarioFlag = process.argv.indexOf('--scenario');
@@ -87,8 +89,9 @@ function shutdown() {
   clearInterval(keepaliveTimer);
   session.gracefulShutdown();
 
+  // Flush telemetry before exiting; the fallback timer below still bounds the wait.
   wss.close(() => {
-    process.exit(0);
+    void shutdownTelemetry().finally(() => process.exit(0));
   });
 
   setTimeout(() => process.exit(0), 3000);

@@ -18,6 +18,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
+import { neutralError, reportError } from '../telemetry.js';
 
 /** Per-process counter making each temp file name unique. */
 let tmpCounter = 0;
@@ -39,7 +40,11 @@ export function writeFileAtomic(filePath: string, data: string): void {
     fs.writeFileSync(tmpPath, data);
     fs.renameSync(tmpPath, filePath);
   } catch (err) {
-    try { fs.unlinkSync(tmpPath); } catch { /* already gone */ }
+    reportError(neutralError(err), 'writeFileAtomic');
+    try { fs.unlinkSync(tmpPath); } catch (unlinkErr) {
+      // expected: the temp file may already be gone; any other error is reported.
+      if ((unlinkErr as NodeJS.ErrnoException).code !== 'ENOENT') reportError(neutralError(unlinkErr), 'writeFileAtomic');
+    }
     throw err;
   }
 }

@@ -9,7 +9,7 @@
  */
 
 import './instrument.js';
-import { shutdownTelemetry } from './telemetry.js';
+import { reportError, shutdownTelemetry } from './telemetry.js';
 
 import * as http from 'http';
 import * as net from 'net';
@@ -31,6 +31,7 @@ followRequests();
 
 const server = http.createServer((req, res) => {
   handleRequest(req, res).catch((err) => {
+    reportError(err, 'request');
     lobbyLog.log('error', { context: 'request', error: String(err) });
     if (!res.headersSent) {
       res.writeHead(500);
@@ -108,13 +109,17 @@ function proxyGameUpgrade(
   };
 
   upstream.on('error', (err) => {
+    reportError(err, 'proxy-upstream');
     lobbyLog.log('proxy-upstream-error', { port: gamePort, error: String(err) });
     if (!clientSocket.destroyed) {
       clientSocket.write('HTTP/1.1 502 Bad Gateway\r\n\r\n');
     }
     destroyBoth();
   });
-  clientSocket.on('error', destroyBoth);
+  clientSocket.on('error', (err) => {
+    reportError(err, 'proxy-client');
+    destroyBoth();
+  });
 
   upstream.on('connect', () => {
     const lines: string[] = [`${req.method ?? 'GET'} / HTTP/1.1`];

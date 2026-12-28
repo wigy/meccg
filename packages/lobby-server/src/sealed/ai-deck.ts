@@ -15,6 +15,7 @@ import type { CardDefinitionId, DeckList, ProductId, SealedModeId } from '@meccg
 import { readJson, writeJson } from '../json-store.js';
 import { lobbyLog } from '../lobby-log.js';
 import { rebuildCardPopularity } from './popularity.js';
+import { reportError } from '../telemetry.js';
 
 /** One week's pool and the deck built from it. */
 export interface AiSealedWeek {
@@ -108,6 +109,7 @@ export function scheduleAiSealedWeeks(): void {
   try {
     ensureAiSealedWeek();
   } catch (err) {
+    reportError(err, 'scheduleAiSealedWeeks');
     // The lobby must come up without a sealed AI deck too.
     lobbyLog.log('error', { context: 'sealed-ai-deck', error: String(err) });
   }

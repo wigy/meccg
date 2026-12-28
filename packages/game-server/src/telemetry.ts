@@ -64,6 +64,21 @@ function describe(err: unknown): { type: string; message: string; stack: string 
 }
 
 /**
+ * A copy of `err` that is safe to report when its message may carry personal
+ * data (file paths contain player names): same type, a generic message (the
+ * error code when there is one) and the original stack frames.
+ */
+export function neutralError(err: unknown): Error {
+  if (!(err instanceof Error)) return new Error(`non-error thrown: ${typeof err}`);
+  const code = (err as NodeJS.ErrnoException).code;
+  const out = new Error(code ? `${err.name} (${code})` : `${err.name} (details withheld)`);
+  out.name = err.name || 'Error';
+  const frames = (err.stack ?? '').split('\n').filter(l => /^\s+at /.test(l));
+  out.stack = [`${out.name}: ${out.message}`, ...frames].join('\n');
+  return out;
+}
+
+/**
  * Report a caught exception. Call it first in a catch clause, then handle the
  * error as before. `fn` names the place when the stack trace does not.
  */

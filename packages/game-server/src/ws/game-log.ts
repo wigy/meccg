@@ -15,6 +15,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { neutralError, reportError } from '../telemetry.js';
 
 const SERVER_LOG_DIR = process.env.LOG_DIR ?? path.join(os.homedir(), '.meccg', 'logs', 'server');
 const GAME_LOG_DIR = path.join(os.homedir(), '.meccg', 'logs', 'games');
@@ -165,7 +166,8 @@ export class GameLog {
         if (entrySeq <= seq) {
           kept.push(line);
         }
-      } catch {
+      } catch (err) {
+        reportError(neutralError(err), 'game-log-truncate');
         kept.push(line); // keep unparseable lines
       }
     }
@@ -196,7 +198,8 @@ export class GameLog {
         if (entrySeq >= 0 && entrySeq < seq && entry.state) {
           states.push(entry.state as Record<string, unknown>);
         }
-      } catch {
+      } catch (err) {
+        reportError(neutralError(err), 'game-log-states');
         // skip unparseable lines
       }
     }
@@ -220,7 +223,8 @@ export class GameLog {
         if (entry.stateSeq === seq && entry.state) {
           return entry.state as Record<string, unknown>;
         }
-      } catch {
+      } catch (err) {
+        reportError(neutralError(err), 'game-log-state-at');
         // skip unparseable lines
       }
     }
@@ -252,7 +256,8 @@ export class GameLog {
           removeIdx = i;
           break;
         }
-      } catch {
+      } catch (err) {
+        reportError(neutralError(err), 'game-log-remove');
         // skip
       }
     }

@@ -82,7 +82,7 @@ async function call(method: 'GET' | 'POST', route: string, body?: unknown): Prom
     signal: AbortSignal.timeout(20_000),
   });
   if (!res.ok) {
-    const { error } = await res.json().catch(() => ({})) as { error?: string };
+    const { error } = await res.json().catch((err: unknown) => { reportError(err, 'shipwerk-call'); return {}; }) as { error?: string };
     throw new Error(`Shipwerk answered ${res.status}: ${error ?? res.statusText}`);
   }
   return await res.json() as RequestStatus;

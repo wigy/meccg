@@ -11,7 +11,7 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { describe, test, expect, beforeEach, afterEach } from 'vitest';
+import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
 import { writeJson, readJson, readJsonDir } from './json-store.js';
 
 let dir: string;
@@ -61,5 +61,25 @@ describe('writeJson atomic write', () => {
     const raw = fs.readFileSync(p, 'utf-8');
     expect(() => { JSON.parse(raw); }).not.toThrow();
     expect(JSON.parse(raw) as unknown).toEqual(value);
+  });
+});
+
+describe('readJson reporting', () => {
+  test('a missing file returns null without reporting; a corrupt file reports once', async () => {
+    const telemetry = await import('./telemetry.js');
+    const spy = vi.spyOn(telemetry, 'reportError').mockImplementation(() => undefined);
+    try {
+      expect(readJson(path.join(dir, 'missing.json'))).toBeNull();
+      expect(spy).not.toHaveBeenCalled();
+      const bad = path.join(dir, 'bad.json');
+      fs.writeFileSync(bad, '{ not json');
+      expect(readJson(bad)).toBeNull();
+      expect(spy).toHaveBeenCalledTimes(1);
+      const reported = spy.mock.calls[0][0] as Error;
+      expect(reported.name).toBe('SyntaxError');
+      expect(reported.message).not.toContain('not json');
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

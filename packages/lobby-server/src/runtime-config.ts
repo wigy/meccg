@@ -9,6 +9,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { reportError } from './telemetry.js';
 
 /** Path of the operator-editable runtime config. */
 export const RUNTIME_CONFIG_PATH = process.env.MECCG_CONFIG ?? path.join(os.homedir(), '.meccg', 'config.json');
@@ -34,7 +35,9 @@ export interface RuntimeConfig {
 export function readRuntimeConfig(): RuntimeConfig {
   try {
     return JSON.parse(fs.readFileSync(RUNTIME_CONFIG_PATH, 'utf-8')) as RuntimeConfig;
-  } catch {
+  } catch (err) {
+    // expected: the runtime config file is optional; any other error is reported.
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') reportError(err, 'readRuntimeConfig');
     return {};
   }
 }
