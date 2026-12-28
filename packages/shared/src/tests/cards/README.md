@@ -6,15 +6,15 @@
 
 | Total Cards | Certified | Remaining | Progress |
 |:-----------:|:---------:|:---------:|:--------:|
-| 1490 | 1490 | 0 | 100.0% |
+| 1492 | 1492 | 0 | 100.0% |
 
 ## Category Breakdown
 
 | Category | Cards | Done | % |
 |:---------|:-----:|:----:|:-:|
-| AS | 141 | 141 | 100.0% |
+| AS | 142 | 142 | 100.0% |
 | BA | 101 | 101 | 100.0% |
-| DM | 172 | 172 | 100.0% |
+| DM | 173 | 173 | 100.0% |
 | LE | 359 | 359 | 100.0% |
 | TD | 166 | 166 | 100.0% |
 | TW | 443 | 443 | 100.0% |
@@ -58,6 +58,7 @@
 | as-34 | Power Built by Waiting | — | 13 | ☑ |
 | as-35 | Returned Beyond All Hope | — | 17 | ☑ |
 | as-36 | Ride Against the Enemy | — | 12 | ☑ |
+| as-37 | Short Legs Are Slow | — | 10 | ☑ |
 | as-39 | Summons from Long Sleep | — | 9 | ☑ |
 | as-40 | Trouble on All Borders | — | 12 | ☑ |
 | as-41 | Turning Hope to Despair | — | 12 | ☑ |
@@ -347,6 +348,7 @@
 | dm-81 | Reaching Shadow | — | 9 | ☑ |
 | dm-82 | The Reach of Ulmo | — | 18 | ☑ |
 | dm-83 | Redoubled Force | — | 9 | ☑ |
+| dm-84 | Reluctant Final Parting | — | 12 | ☑ |
 | dm-85 | Revealed to all Watchers | — | 5 | ☑ |
 | dm-86 | Scimitars of Steel | — | 6 | ☑ |
 | dm-87 | Seek without Success | — | 12 | ☑ |
@@ -912,7 +914,7 @@
 | td-129 | Lore of the Ages | — | 11 | ☑ |
 | td-130 | Magical Harp | — | 14 | ☑ |
 | td-131 | Many Foes He Fought | — | 11 | ☑ |
-| td-132 | Many Turns and Doublings | — | 13 | ☑ |
+| td-132 | Many Turns and Doublings | — | 14 | ☑ |
 | td-133 | Map to Mithril | — | 16 | ☑ |
 | td-134 | Marvels Told | — | 31 | ☑ |
 | td-135 | Master of Esgaroth | — | 11 | ☑ |
@@ -1279,7 +1281,7 @@
 | tw-318 | Ringlore | — | 13 | ☑ |
 | tw-319 | Risky Blow | — | 8 | ☑ |
 | tw-320 | Roäc the Raven | — | 8 | ☑ |
-| tw-321 | Sacrifice of Form | — | 21 | ☑ |
+| tw-321 | Sacrifice of Form | — | 22 | ☑ |
 | tw-322 | Sapling of the White Tree | — | 8 | ☑ |
 | tw-323 | Scroll of Isildur | — | 5 | ☑ |
 | tw-324 | Secret Entrance | — | 8 | ☑ |
@@ -1316,7 +1318,7 @@
 | tw-355 | Use Palantír | — | 8 | ☑ |
 | tw-356 | Vanishment | — | 5 | ☑ |
 | tw-357 | Variags of Khand | — | 5 | ☑ |
-| tw-358 | Vilya | — | 10 | ☑ |
+| tw-358 | Vilya | — | 11 | ☑ |
 | tw-359 | White Mountains | — | 9 | ☑ |
 | tw-360 | Wizard’s Fire | — | 3 | ☑ |
 | tw-361 | Wizard’s Flame | — | 7 | ☑ |

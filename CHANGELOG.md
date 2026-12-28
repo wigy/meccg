@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.299.0 — 2026-12-28
+
+Short Legs and Reluctant Partings
+
+### Game Engine
+
+- Short Legs Are Slow (as-37): `region-movement-limit` gains a company-scoped condition context (hobbits, non-hobbits, characters) and a `noStarterMovement` flag; companies with at least as many Hobbits as non-Hobbits move one region less and lose starter movement
+- Reluctant Final Parting (dm-84): new `discard-allies-away-from-home` effect discards allies at Under-deeps sites or away from the Haven nearest their playable sites (The Balrog ally exempt)
+- Sacrifice of Form now fails only the current attack of a multi-attack creature; the remaining attacks against the Wizard are dropped instead of all being defeated
+- Many Turns and Doublings only offers to reduce the hazard limit of the company currently facing hazards
+- Characters held prisoner are no longer offered as play targets (e.g. Vilya on a captured Elrond, CoE 3.III.4)
+
+### Card Certification
+
+- Certified as-37 Short Legs Are Slow and dm-84 Reluctant Final Parting
+
+### AI
+
+- Heuristics 2 values discarding a hazard host that holds one of its characters prisoner as a rescue (e.g. The Cock Crows on a Troll-purse holding Elrond)
+
+### Documentation
+
+- README project status and card test coverage refreshed
+
 ## 0.298.0 — 2026-12-27
 
 The Riddle Game Begins, Permanents Untap Early
