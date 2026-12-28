@@ -20,7 +20,7 @@ process.env.JWT_SECRET = 'test-jwt-secret';
 
 vi.mock('../requests/shipwerk.js', async importOriginal => ({
   ...(await importOriginal<object>()),
-  fileRequest: vi.fn(async () => 'req-1'),
+  fileRequest: vi.fn(() => Promise.resolve('req-1')),
 }));
 vi.mock('../config.js', async importOriginal => ({
   ...(await importOriginal<object>()),
