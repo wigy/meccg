@@ -91,7 +91,7 @@ import { listModels } from '../games/models.js';
 import { loadScoreboard, loadPlayerGames } from '../games/scoreboard.js';
 import { listMySavedGames } from '../games/my-games.js';
 import { gameLogDir, loadReplayIndex, loadReplayFrame } from '../games/replay.js';
-import { reportError, runServerSpan } from '../telemetry.js';
+import { emitEvent, reportError, runServerSpan } from '../telemetry.js';
 import { askReplay } from '../games/replay-ask.js';
 import { sendMail, isRecipientList, writeSentCopy, listInbox, listSent, listOpenRequests, peekMessage, readMessage, reviewFinalizeDisposition, deleteMessage, updateMessageStatus, countUnread, countUnreadAnnouncements, listUnhandledRequests } from '../mail/store.js';
 import type { ReplayAskRequest, AiSealedView, GameFormat, MailSender, MailStatus, MailTopic } from '@meccg/shared';
@@ -629,6 +629,20 @@ async function dispatchRoute(
   return null;
 }
 
+/** Number of cards in a saved deck over all piles, counting copies; 0 for malformed input. */
+function deckCardCount(deck: unknown): number {
+  const sum = (entries: unknown): number => Array.isArray(entries)
+    ? entries.reduce((n: number, e: unknown) => {
+      const qty = (e as { qty?: unknown } | null)?.qty;
+      return n + (typeof qty === 'number' && Number.isFinite(qty) ? qty : 0);
+    }, 0)
+    : 0;
+  const d = (deck ?? {}) as Record<string, unknown>;
+  const main = (d.deck ?? {}) as Record<string, unknown>;
+  return sum(d.pool) + sum(main.characters) + sum(main.hazards) + sum(main.resources)
+    + sum(d.sites) + sum(d.sideboard) + sum(d.antiFwSideboard);
+}
+
 /** Exact-path API routes, keyed by `<METHOD> <path>`. */
 const API_ROUTES: Partial<Record<string, ExactRoute>> = {
   'POST /api/register': { guard: 'none', context: 'register', error: 'Registration failed', handle: async ({ req, res }) => {
@@ -669,6 +683,7 @@ const API_ROUTES: Partial<Record<string, ExactRoute>> = {
     setSessionCookie(res, token);
     sendJson(res, 201, { name });
     lobbyLog.log('register', { name });
+    emitEvent('player.registered');
   } },
   'POST /api/login': { guard: 'none', context: 'login', error: 'Login failed', handle: async ({ req, res }) => {
     const { name, password } = await readJson<{ name?: string; password?: string }>(req);
@@ -902,6 +917,7 @@ const API_ROUTES: Partial<Record<string, ExactRoute>> = {
     savePlayerDeck(playerName, ordinary as { id: string });
     sendJson(res, 201, { ok: true });
     lobbyLog.log('deck-saved', { player: playerName, deck: deck.id });
+    emitEvent('deck.saved', { 'deck.card_count': deckCardCount(ordinary) });
   } },
   'GET /api/tournaments': { guard: 'session', context: 'tournaments', error: 'Failed to load tournaments', handle: ({ res }, playerName) => {
     sendJson(res, 200, listTournaments().map(t => tournamentSummary(t, playerName)));
@@ -910,7 +926,10 @@ const API_ROUTES: Partial<Record<string, ExactRoute>> = {
     const body = await readJson<{ name?: unknown; rounds?: unknown; maxPlayers?: unknown }>(req);
     const result = createTournament(adminName, body);
     sendTournamentResult(res, result, adminName, 201);
-    if (result.ok) lobbyLog.log('tournament-created', { admin: adminName, tournament: result.tournament.id });
+    if (result.ok) {
+      lobbyLog.log('tournament-created', { admin: adminName, tournament: result.tournament.id });
+      emitEvent('tournament.created', { 'tournament.id': result.tournament.id });
+    }
   } },
   'GET /api/sealed': { guard: 'session', context: 'sealed', error: 'Failed to load sealed session', handle: ({ res }, playerName) => {
     sendSealedResult(res, getSealedSession(playerName));
@@ -928,6 +947,7 @@ const API_ROUTES: Partial<Record<string, ExactRoute>> = {
     if (result.ok) {
       broadcastPlayerList();
       lobbyLog.log('sealed-started', { player: playerName, mode: result.session.modeId });
+      emitEvent('sealed.started', { 'sealed.mode': result.session.modeId });
     }
   } },
   'PUT /api/sealed/deck': { guard: 'session', context: 'sealed-deck', error: 'Failed to save sealed deck', handle: async ({ req, res }, playerName) => {
@@ -1057,6 +1077,7 @@ const API_ROUTES: Partial<Record<string, ExactRoute>> = {
         otherPlayer: body.otherPlayer,
       });
       lobbyLog.log('bug-report', { id, from: playerName, otherPlayer: body.otherPlayer });
+      emitEvent('bug_report.sent');
       sendJson(res, 200, { ok: true, id });
       return;
     }
@@ -1084,6 +1105,7 @@ const API_ROUTES: Partial<Record<string, ExactRoute>> = {
       }
     }
     lobbyLog.log('bug-report', { id, from: playerName, otherPlayer: body.otherPlayer });
+    emitEvent('bug_report.sent');
     sendJson(res, 200, { ok: true, id });
   } },
 };
@@ -1255,7 +1277,10 @@ export const API_PATTERN_ROUTES: readonly PatternRoute[] = [
   { method: 'POST', route: '/api/tournaments/{id}/start', re: /^\/api\/tournaments\/([a-zA-Z0-9-]+)\/start$/, guard: 'admin', context: 'tournament-start', error: 'Failed to start tournament', handle: ({ res, params }, adminName) => {
     const result = startTournament(params[0], constructedRatings());
     sendTournamentResult(res, result, adminName);
-    if (result.ok) lobbyLog.log('tournament-started', { admin: adminName, tournament: params[0] });
+    if (result.ok) {
+      lobbyLog.log('tournament-started', { admin: adminName, tournament: params[0] });
+      emitEvent('tournament.started', { 'tournament.id': result.tournament.id, 'tournament.player_count': result.tournament.entries.length });
+    }
   } },
   { method: 'POST', route: '/api/tournaments/{id}/cancel', re: /^\/api\/tournaments\/([a-zA-Z0-9-]+)\/cancel$/, guard: 'admin', context: 'tournament-cancel', error: 'Failed to cancel tournament', handle: ({ res, params }, adminName) => {
     const result = cancelTournament(params[0]);

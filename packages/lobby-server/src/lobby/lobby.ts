@@ -26,7 +26,7 @@ import { mailNotification } from '../mail/store.js';
 import { modularAgentSpec } from '../runtime-config.js';
 import { findFinishedGame, loadGameRecord } from '../games/scoreboard.js';
 import { loadRatings } from '../games/ratings.js';
-import { reportError } from '../telemetry.js';
+import { emitEvent, reportError } from '../telemetry.js';
 import {
   advanceIfRoundComplete, finishMatchGame, getTournament, markMatchPlaying,
   type Tournament, type TournamentMatch,
@@ -811,7 +811,7 @@ function pairingProblem(player1: OnlinePlayer, player2: OnlinePlayer): string | 
 /** Launch a game between two players. */
 async function startGame(player1: OnlinePlayer, player2: OnlinePlayer): Promise<void> {
   const sealedPools = sealedPoolsOf(player1.name, player2.name);
-  await launchManagedGame(player1, player2, sealedPools && { sealedPools }, { errorContext: 'game-start' });
+  await launchManagedGame(player1, player2, sealedPools && { sealedPools }, { errorContext: 'game-start', kind: 'human' });
 }
 
 /** The deck each player of a tournament match is registered with, by player name. */
@@ -842,6 +842,7 @@ export function advanceTournament(id: string): void {
   if (!tournament || outcome === 'none') return;
   if (outcome === 'finished') {
     lobbyLog.log('tournament-finished', { tournament: id });
+    emitEvent('tournament.finished', { 'tournament.id': id, 'tournament.rounds': tournament.rounds });
     return;
   }
   lobbyLog.log('tournament-round', { tournament: id, round: tournament.currentRound });
@@ -875,6 +876,7 @@ async function startTournamentMatch(player: OnlinePlayer, tournamentId: string):
   const registered = (name: string): string | undefined => lockedDecks[name]?.id;
   await launchManagedGame(first, second, { lockedDecks }, {
     errorContext: 'tournament-match-start',
+    kind: 'tournament',
     logFields: { tournament: true },
     seatExtra: (seat) => ({ deckId: registered(seat === 0 ? first.name : second.name) }),
     onLaunched: (result) => {
@@ -912,6 +914,8 @@ interface GameLaunchDetails {
   logFields?: Record<string, boolean | string>;
   /** `context` value for the error log entry when the launch fails. */
   errorContext: string;
+  /** Kind of game, reported in the business events. */
+  kind: 'human' | 'ai' | 'pseudo-ai' | 'tutorial' | 'scenario' | 'tournament';
   /** Extra {@link ActiveGameInfo} fields remembered for rejoin (e.g. the AI deck). */
   gameInfoExtra?: Partial<ActiveGameInfo>;
   /** Extra fields for the `game-starting` message (e.g. the pseudo-AI token). */
@@ -935,11 +939,12 @@ async function launchManagedGame(
   player1: OnlinePlayer,
   opponent: OnlinePlayer | string,
   launchOptions: LaunchOptions | undefined,
-  { logFields = {}, errorContext, gameInfoExtra, startingExtra, seatExtra, onLaunched, onGameEnd }: GameLaunchDetails,
+  { logFields = {}, errorContext, kind, gameInfoExtra, startingExtra, seatExtra, onLaunched, onGameEnd }: GameLaunchDetails,
 ): Promise<void> {
   const managedSeat = typeof opponent === 'string';
   const humans = managedSeat ? [player1] : [player1, opponent];
   const names = [player1.name, managedSeat ? opponent : opponent.name];
+  const startedAt = Date.now();
   for (const human of humans) human.inGame = true;
   // Entering a game withdraws every challenge involving these players.
   for (const human of humans) cancelChallengesInvolving(human.name);
@@ -982,16 +987,22 @@ async function launchManagedGame(
       });
     });
     broadcastPlayerList();
+    emitEvent('game.started', {
+      'game.kind': kind,
+      ...(kind === 'scenario' && typeof logFields.scenario === 'string' ? { 'scenario.id': logFields.scenario } : {}),
+    });
 
     result.onEnd(() => {
       for (const human of humans) clearPlayerGame(human.name, result.port);
       watchableGames.delete(result.port);
       broadcastPlayerList();
       lobbyLog.log('game-end', { player1: names[0], player2: names[1], ...logFields });
+      emitEvent('game.finished', { 'game.kind': kind, 'game.duration_s': Math.max(0, Math.floor((Date.now() - startedAt) / 1000)) });
       onGameEnd?.();
     });
   } catch (err) {
     reportError(err, 'launchManagedGame');
+    emitEvent('game.launch_failed', { 'game.kind': kind });
     lobbyLog.log('error', { context: errorContext, error: String(err) });
     for (const human of humans) {
       human.inGame = false;
@@ -1046,6 +1057,7 @@ async function startAiGame(
   }, {
     logFields: { ai: true },
     errorContext: 'ai-game-start',
+    kind: 'ai',
     // Remember the RESOLVED id, never the 'random' sentinel — a rejoin looks
     // this back up through resolveAiDeckId, and a personal deck id
     // round-trips through it too (findOwnDeckById re-reads the same file).
@@ -1090,6 +1102,7 @@ async function startTutorialGame(player: OnlinePlayer): Promise<void> {
   await launchManagedGame(player, 'Mentor', { tutorial: true }, {
     logFields: { tutorial: true },
     errorContext: 'tutorial-game-start',
+    kind: 'tutorial',
   });
 }
 
@@ -1106,10 +1119,12 @@ async function startScenarioGame(player: OnlinePlayer, scenario: ScenarioDefinit
   const onPuzzleResult = scenario.puzzle === undefined ? undefined : (result: { outcome: 'solved' | 'failed'; actions: number }): void => {
     const progress = recordPuzzleResult(player.name, scenario.id, result.outcome, result.actions);
     lobbyLog.log('puzzle-result', { player: player.name, scenario: scenario.id, outcome: result.outcome, actions: result.actions, recorded: progress !== null });
+    emitEvent('puzzle.finished', { 'scenario.id': scenario.id, 'puzzle.outcome': result.outcome, 'puzzle.actions': result.actions });
   };
   await launchManagedGame(player, 'Opponent', { scenario: scenario.id, onPuzzleResult }, {
     logFields: { scenario: scenario.id },
     errorContext: 'scenario-game-start',
+    kind: 'scenario',
     gameInfoExtra: { scenario: summary },
     startingExtra: () => ({ scenario: summary }),
   });
@@ -1124,6 +1139,7 @@ async function startPseudoAiGame(player: OnlinePlayer, deckId?: string): Promise
   await launchManagedGame(player, 'AI-Pseudo', { aiDeckId: deckId }, {
     logFields: { pseudoAi: true },
     errorContext: 'pseudo-ai-game-start',
+    kind: 'pseudo-ai',
     startingExtra: (result) => ({ pseudoAi: true, aiToken: result.tokens[1] }),
   });
 }

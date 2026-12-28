@@ -93,6 +93,25 @@ export function reportError(err: unknown, fn?: string): void {
   }
 }
 
+/**
+ * Emit a business event as an INFO log record named `name` (`thing.happened`).
+ * Attributes must carry only ids, types and counts, never personal data.
+ * Synchronous, does nothing without an SDK, and never throws.
+ */
+export function emitEvent(name: string, attributes?: Record<string, string | number | boolean>): void {
+  try {
+    logs.getLogger('meccg').emit({
+      eventName: name,
+      body: name,
+      severityNumber: SeverityNumber.INFO,
+      severityText: 'INFO',
+      attributes: attributes ? { ...attributes } : {},
+    });
+  } catch (err) {
+    reportError(err, 'emitEvent');
+  }
+}
+
 let crashHandlersInstalled = false;
 
 /**

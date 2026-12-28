@@ -25,12 +25,13 @@ afterEach(async () => {
 });
 
 describe('telemetry export', () => {
-  test('delivers a log record and a span with the exception', async () => {
+  test('delivers a log record, a business event and a span with the exception', async () => {
     process.env.OTEL_EXPORTER_OTLP_ENDPOINT = receiver.url;
     process.env.OTEL_EXPORTER_OTLP_PROTOCOL = 'http/json';
     process.env.OTEL_SERVICE_NAME = 'meccg-test';
-    const { initTelemetry, reportError, shutdownTelemetry } = await import('./telemetry.js');
+    const { initTelemetry, reportError, emitEvent, shutdownTelemetry } = await import('./telemetry.js');
     initTelemetry();
+    emitEvent('player.registered');
     reportError(new RangeError('out'), 'probe');
     trace.getTracer('meccg').startActiveSpan('work', (span) => {
       reportError(new TypeError('in span'), 'work');
@@ -38,7 +39,8 @@ describe('telemetry export', () => {
     });
     await shutdownTelemetry();
 
-    const [record] = receiver.logRecords();
+    expect(receiver.logRecords().map(r => r.eventName)).toContain('player.registered');
+    const record = receiver.logRecords().find(r => r.attributes['exception.type'] === 'RangeError')!;
     expect(record.attributes).toMatchObject({
       'exception.type': 'RangeError',
       'exception.message': 'out',

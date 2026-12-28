@@ -12,7 +12,7 @@ import { TracerProvider, InMemorySpanExporter, SimpleSpanProcessor } from '@open
 import { InMemoryLogRecordExporter, LoggerProvider, SimpleLogRecordProcessor } from '@opentelemetry/sdk-logs';
 import { EventEmitter } from 'node:events';
 import type * as http from 'node:http';
-import { reportError, runServerSpan } from './telemetry.js';
+import { emitEvent, reportError, runServerSpan } from './telemetry.js';
 
 const spans = new InMemorySpanExporter();
 const records = new InMemoryLogRecordExporter();
@@ -123,5 +123,28 @@ describe('runServerSpan', () => {
     const [span] = spans.getFinishedSpans();
     expect(span.events[0].name).toBe('exception');
     expect(span.status.code).toBe(2);
+  });
+});
+
+describe('emitEvent', () => {
+  test('emits an INFO log record named after the event, with its attributes', async () => {
+    records.reset();
+    emitEvent('game.started', { 'game.kind': 'ai' });
+    await loggerProvider.forceFlush();
+    const [record] = records.getFinishedLogRecords();
+    expect(record.eventName).toBe('game.started');
+    expect(record.body).toBe('game.started');
+    expect(record.severityText).toBe('INFO');
+    expect(record.severityNumber).toBe(9);
+    expect(record.attributes).toEqual({ 'game.kind': 'ai' });
+  });
+
+  test('never throws, even with odd attribute values', () => {
+    const odd = [undefined, null, NaN, Symbol('s'), () => 1, { a: 1 }, 10n] as unknown as string[];
+    for (const value of odd) {
+      expect(() => emitEvent('odd.thing', { v: value })).not.toThrow();
+    }
+    expect(() => emitEvent(undefined as unknown as string)).not.toThrow();
+    expect(() => emitEvent('x', null as unknown as undefined)).not.toThrow();
   });
 });
