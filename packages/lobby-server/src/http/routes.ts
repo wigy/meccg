@@ -59,6 +59,8 @@
  * - GET /api/system/mail/:player/unread — unread count of a player's inbox, as the Mail badge counts it (master key)
  * - GET /api/system/ai-requests[?all=true] — list unhandled (or with all=true, every) AI request (master key)
  * - GET /api/system/players — all accounts with name, display name, email, credits (master key)
+ * - POST /api/system/players/top-up-low-credits — the same top-up for every account below
+ *   the initial credits, except system accounts (master key)
  * - GET /api/system/players/:name/credits — read credit balance (master key)
  * - POST /api/system/players/:name/credits — add/set credits with audit entry (master key)
  * - POST /api/system/players/:name/credits/top-up — the admin screen's top-up: add 1.5×
@@ -329,6 +331,52 @@ function topUpPlayer(res: http.ServerResponse, name: string, actor: string, logE
   if (!result) { sendJson(res, 404, { error: 'Player not found' }); return; }
   lobbyLog.log(logEvent, { actor, player: profile.name, amount, balance: result.balance });
   sendJson(res, 200, { name: profile.name, ...result });
+}
+
+/**
+ * Who a master-key top-up is attributed to: the optional body `{ actor }`,
+ * recorded as "Top-up by <actor>"; default "system".
+ */
+async function readTopUpActor(req: http.IncomingMessage): Promise<string> {
+  const raw = await readBody(req);
+  const body = raw.trim() ? JSON.parse(raw) as { actor?: string } : {};
+  return body.actor?.trim() || 'system';
+}
+
+/** What {@link topUpLowCredits} did, by account. */
+interface LowCreditsTopUp {
+  /** Accounts that got credits. */
+  readonly toppedUp: { name: string; delta: number; balance: number }[];
+  /** Low accounts with nothing consumed since their last addition. */
+  readonly skipped: string[];
+  /** Accounts whose top-up failed; the error is in the lobby's log. */
+  readonly failed: string[];
+}
+
+/**
+ * Top up every account the admin screen's Users page shows in red (below
+ * {@link DEFAULT_CREDITS}, system accounts excluded) by the amount its
+ * "Add X credits" button would add, as `bin/top-up-low-credits` does, in one
+ * request for a scheduler to make. One account's failure doesn't keep the
+ * others from theirs.
+ */
+function topUpLowCredits(actor: string): LowCreditsTopUp {
+  const done: LowCreditsTopUp = { toppedUp: [], skipped: [], failed: [] };
+  for (const { name } of listPlayers().filter(p => !p.system && p.credits < DEFAULT_CREDITS)) {
+    try {
+      const amount = pendingTopUp(readCreditHistory(name));
+      if (amount <= 0) { done.skipped.push(name); continue; }
+      const result = updateCredits(name, 'add', amount, `Top-up by ${actor}`);
+      if (!result) { done.failed.push(name); continue; }
+      lobbyLog.log('system-top-up', { actor, player: name, amount, balance: result.balance });
+      done.toppedUp.push({ name, delta: amount, balance: result.balance });
+    } catch (err) {
+      reportError(err, 'system-top-up-low');
+      lobbyLog.log('error', { context: 'system-top-up-low', player: name, error: String(err) });
+      done.failed.push(name);
+    }
+  }
+  return done;
 }
 
 /**
@@ -1420,6 +1468,10 @@ const SYSTEM_ROUTES: Partial<Record<string, ExactRoute>> = {
   'GET /api/system/players': { guard: 'raw', handle: ({ res }) => {
     sendJson(res, 200, { users: listPlayers(), initialCredits: DEFAULT_CREDITS });
   } },
+  'POST /api/system/players/top-up-low-credits': { guard: 'none', context: 'system-top-up-low', error: 'Failed to add credits', handle: async ({ req, res }) => {
+    const result = topUpLowCredits(await readTopUpActor(req));
+    sendJson(res, result.failed.length > 0 ? 500 : 200, result);
+  } },
   'POST /api/system/notify': { guard: 'none', context: 'system-notify', error: 'Failed to send notification', handle: async ({ req, res }) => {
     const body = await readJson<{ message?: string }>(req);
     if (!body.message) { sendJson(res, 400, { error: 'message is required' }); return; }
@@ -1469,12 +1521,7 @@ const SYSTEM_PATTERN_ROUTES: readonly PatternRoute[] = [
     sendJson(res, 200, { unreadCount: countUnread(params[0]) });
   } },
   { method: 'POST', re: /^\/api\/system\/players\/([^/]+)\/credits\/top-up$/, guard: 'none', context: 'system-top-up', error: 'Failed to add credits', handle: async ({ req, res, params }) => {
-    // Optional body { actor } names who is topping up in the audit entry
-    // ("Top-up by <actor>"); scripts pass their own name, default "system".
-    const raw = await readBody(req);
-    const body = raw.trim() ? JSON.parse(raw) as { actor?: string } : {};
-    const actor = body.actor && body.actor.trim() ? body.actor.trim() : 'system';
-    topUpPlayer(res, decodeURIComponent(params[0]), actor, 'system-top-up');
+    topUpPlayer(res, decodeURIComponent(params[0]), await readTopUpActor(req), 'system-top-up');
   } },
   { method: 'GET', re: /^\/api\/system\/players\/([^/]+)\/credits$/, guard: 'none', context: 'system-credits-read', error: 'Failed to read credits', handle: ({ res, params }) => {
     const playerName = decodeURIComponent(params[0]);
