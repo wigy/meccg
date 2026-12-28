@@ -19,8 +19,9 @@ COPY docs/coe-rules.md ./docs/coe-rules.md
 
 RUN npm run build
 
-# The server runs as uid 1000 in production (the node user here) and
-# writes its browser bundles into packages/lobby-server/public as it starts.
+# The server runs as the node user (uid 1000) and writes its browser bundles
+# into packages/lobby-server/public as it starts. Root can't write there where
+# containers run without capabilities (QA Runner), hence USER below.
 RUN chown -R node:node /app
 
 ENV HOME=/data
@@ -31,5 +32,7 @@ ENV GAME_PORT_BASE=4000
 
 EXPOSE 8080
 EXPOSE 4000-4050
+
+USER node
 
 CMD ["npm", "run", "start", "-w", "@meccg/lobby-server"]
