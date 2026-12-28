@@ -310,6 +310,29 @@ export function matchingCheckModifiers(
   });
 }
 
+/**
+ * Whether `c` is an automatic success the player chooses where to spend: a
+ * player-wide `autoPass` constraint (Nenya tw-291's "any one corruption
+ * check … is automatically successful"). Unlike a character-targeted one
+ * (Ancient Black Axe as-122, aimed at a specific check when activated), it
+ * applies to — and is consumed by — only the check the player declares it on.
+ */
+export function isOptionalAutoPass(c: CheckModifierConstraint): boolean {
+  return c.target.kind === 'player' && c.kind.autoPass === true;
+}
+
+/**
+ * `constraints` without the optional auto-passes (see
+ * {@link isOptionalAutoPass}) except the one the player chose to spend,
+ * `chosenAutoPassId`, if any.
+ */
+export function selectChosenCheckModifiers(
+  constraints: readonly CheckModifierConstraint[],
+  chosenAutoPassId: ConstraintId | undefined,
+): CheckModifierConstraint[] {
+  return constraints.filter(c => !isOptionalAutoPass(c) || c.id === chosenAutoPassId);
+}
+
 /** Sum of the `value`s of the given `check-modifier` constraints. */
 export function sumCheckModifiers(constraints: readonly CheckModifierConstraint[]): number {
   return constraints.reduce((sum, c) => sum + c.kind.value, 0);

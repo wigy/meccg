@@ -24,7 +24,7 @@ import { freeCouncilCheckCannotFail } from './legal-actions/free-council.js';
 import { removeCharacterFromPlay, rollDiceForPlayer, classifyCorruptionOutcome, clonePlayers, cleanupEmptyCompanies, updatePlayer, updateCharacter, findCharacterCompany, playerById, defById, toCardInstance, hasEliminatedAvatar, findCardEffect } from './reducer-utils.js';
 import { handleGrantActionApply } from './grant-action-apply.js';
 import { dispatchShortEventByCardType } from './reducer-events.js';
-import { addConstraint, matchingCheckModifiers, sumCheckModifiers, consumeOneShotCheckModifiers } from './pending.js';
+import { addConstraint, matchingCheckModifiers, sumCheckModifiers, consumeOneShotCheckModifiers, selectChosenCheckModifiers } from './pending.js';
 
 
 /**
@@ -149,13 +149,14 @@ function handleDeclareCorruptionCheck(
       need: action.need,
       explanation: action.explanation,
       supportCount: 0,
+      ...(action.autoPassConstraintId ? { autoPassConstraintId: action.autoPassConstraintId } : {}),
     },
   };
 
   // A check that cannot fail whatever the roll has nothing to decide —
   // tapping supporters or playing reactive cards would only waste them —
   // so resolve it straight away instead of opening the support window.
-  if (freeCouncilCheckCannotFail(state, action.player, action.characterId, action.corruptionModifier)) {
+  if (freeCouncilCheckCannotFail(state, action.player, action.characterId, action.corruptionModifier, action.autoPassConstraintId)) {
     logDetail(`Free Council: corruption check for ${charName} cannot fail — resolving immediately`);
     return resolveCorruptionCheck({ ...state, phaseState: newFcState }, newFcState);
   }
@@ -292,8 +293,10 @@ function resolveCorruptionCheck(
   // of Hues wh-115); company-scoped ones (Ren the Ringwraith le-56, gated by
   // their `when` against the checking character) persist for their scope.
   // Mirror of the generic corruption-check path (legal-actions/pending.ts).
-  const fcModifiers = matchingCheckModifiers(state, 'corruption',
-    corruptionCheckModifierScope(state, state.players[playerIndex], pending.characterId));
+  // A player-wide auto-pass (Nenya) counts only when the player declared
+  // the check with it; otherwise it stays for a later check.
+  const fcModifiers = selectChosenCheckModifiers(matchingCheckModifiers(state, 'corruption',
+    corruptionCheckModifierScope(state, state.players[playerIndex], pending.characterId)), pending.autoPassConstraintId);
   const effectModifier = sumCheckModifiers(fcModifiers);
   const consumable = fcModifiers.filter(c => c.target.kind !== 'company');
   const autoPass = consumable.some(c => c.kind.autoPass);
@@ -333,7 +336,7 @@ function resolveCorruptionCheck(
   // of CP or CP-1 rather than failing.
   let outcome = classifyCorruptionOutcome(charDef, player.alignment, total, cp);
   if (autoPass && outcome !== 'success') {
-    logDetail(`Free Council corruption check for ${charName} auto-passed (Ancient Black Axe) — overriding outcome '${outcome}' to 'success'`);
+    logDetail(`Free Council corruption check for ${charName} auto-passed (check-modifier autoPass constraint) — overriding outcome '${outcome}' to 'success'`);
     outcome = 'success';
   }
 
