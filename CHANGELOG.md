@@ -1,5 +1,84 @@
 # Changelog
 
+## 0.299.1 — 2026-12-28
+
+### Other changes
+
+- Merge pull request #3794 from wigy/fix/coastal-sea-region-token
+- Merge pull request #3795 from wigy/fix/great-ship-untargeted-hazards
+- Merge pull request #3796 from wigy/fix/align-palantir-site-phase
+- Merge pull request #3797 from wigy/fix/saruman-tap-to-use-palantir
+- Merge pull request #3798 from wigy/fix/sage-only-keyword-fireworks
+- Merge pull request #3799 from wigy/fix/tutorial-split-movement-company
+- Merge pull request #3800 from wigy/fix/unabated-in-malice-non-moving-company
+- Merge pull request #3801 from wigy/fix/old-road-remote-faction-influence
+- Merge pull request #3802 from wigy/fix/marvels-told-attacking-nazgul
+- Merge pull request #3803 from wigy/fix/white-council-mp
+- Merge pull request #3804 from wigy/fix/framsburg-dynamic-auto-attack-boost
+- Merge pull request #3805 from wigy/fix/align-palantir-per-palantir
+- Merge pull request #3806 from wigy/fix/beorning-skin-changers-fallen-wizard
+- Merge pull request #3807 from wigy/fix/fw-avatar-ruins-lairs-homesite
+- Merge pull request #3808 from wigy/fix/rings-betrayal-not-corruption-card
+- Merge pull request #3809 from wigy/fix/fifteen-birds-cancel-all-slayer-attacks
+- Merge pull request #3810 from wigy/fix/ai-wizard-uncloaked-nothing-to-return
+- Merge pull request #3811 from wigy/certify-td-53-passion-of-wrath
+- Merge pull request #3812 from wigy/certify-dm-133-free-to-choose
+- Merge pull request #3813 from wigy/certify-wh-116-winged-change-master
+- Merge pull request #3814 from wigy/certify-tw-331-stars
+- Merge pull request #3815 from wigy/certify-tw-294-old-road
+- Merge pull request #3816 from wigy/certify-wh-35-the-white-council
+- Merge pull request #3817 from wigy/certify-td-26-frenzy-of-madness
+- Merge pull request #3818 from wigy/certify-tw-359-white-mountains
+- Merge pull request #3819 from wigy/certify-dm-18-juoma
+- Release v0.295.0
+- Merge pull request #3820 from wigy/certify-tw-213-dwarven-ring-of-barins-tribe
+- Merge pull request #3821 from wigy/fix/confirm-org-pass-without-movement
+- Release v0.296.0
+- Merge pull request #3822 from wigy/certify-td-24-fever-of-unrest
+- Merge pull request #3823 from wigy/certify-le-15-hendolen
+- Merge pull request #3824 from wigy/certify-dm-169-forgotten-scrolls
+- Merge pull request #3825 from wigy/certify-dm-147-knowledge-of-the-enemy
+- Merge pull request #3826 from wigy/certify-dm-128-fate-of-the-ithil-stone
+- Merge pull request #3827 from wigy/certify-dm-103-wraith-lord
+- Merge pull request #3828 from wigy/fix/trophy-to-influencer
+- Release v0.297.0
+- Merge pull request #3829 from wigy/fix/lost-in-regions-moving-only
+- Merge pull request #3830 from wigy/fix/neeker-breekers-lone-avatar
+- Merge pull request #3831 from wigy/fix/untap-resource-permanent-events
+- Merge pull request #3832 from wigy/fix/fireworks-untap-phase
+- Merge pull request #3835 from wigy/fix/white-tree-untap-phase
+- Merge pull request #3833 from wigy/fix/snuffler-deny-scout-combat-short-events
+- Merge pull request #3849 from wigy/certify-le-85-orc-raiders
+- Merge pull request #3834 from wigy/fix/lucky-search-during-combat
+- Merge pull request #3836 from wigy/fix/h2-influence-overflow
+- Merge pull request #3837 from wigy/fix/wizards-trove-drafted-storage
+- Merge pull request #3838 from wigy/fix/stat-max-cap-never-lowers
+- Merge pull request #3839 from wigy/fix/palantir-any-phase
+- Merge pull request #3840 from wigy/fix/windlord-no-untapped-bearer
+- Merge pull request #3841 from wigy/fix/hazard-short-event-chain-response
+- Merge pull request #3843 from wigy/fix/multi-race-attack-modifiers
+- Merge pull request #3844 from wigy/fix/rank-upon-rank-assassin-sub-attack
+- Merge pull request #3845 from wigy/fix/trophy-combat-prowess
+- Merge pull request #3846 from wigy/certify-td-156-the-riddle-game
+- Merge pull request #3847 from wigy/certify-td-147-rhun
+- Merge pull request #3848 from wigy/certify-dm-93-tribal-banner
+- Merge pull request #3850 from wigy/certify-wh-88-keys-of-orthanc
+- Merge pull request #3842 from wigy/fix/dark-quarrels-cancel-shadowed
+- Merge pull request #3851 from wigy/certify-as-135-troth-ring
+- Merge pull request #3852 from wigy/certify-as-99-sack-over-the-head
+- Merge pull request #3853 from wigy/certify-as-36-ride-against-the-enemy
+- Release v0.298.0
+- Merge pull request #3854 from wigy/fix/prisoner-not-play-target
+- Merge pull request #3855 from wigy/fix/many-turns-other-company
+- Merge pull request #3856 from wigy/certify-dm-84-reluctant-final-parting
+- Merge pull request #3857 from wigy/fix/sacrifice-of-form-multi-attack
+- Merge pull request #3858 from wigy/certify-as-37-short-legs-are-slow
+- Merge pull request #3859 from wigy/fix/cock-crows-rescue-prisoner
+- Release v0.299.0
+- Replace qa-runner.yml with shipwerk.yml
+- Merge pull request #3860 from wigy/fix/h2-strike-plan-budget
+- Merge pull request #3861 from wigy/fix/run-image-as-node
+
 ## 0.299.0 — 2026-12-28
 
 Short Legs and Reluctant Partings
