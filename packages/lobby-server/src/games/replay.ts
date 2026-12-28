@@ -288,6 +288,22 @@ function cachedIndex(gameId: string): CachedIndex | null {
 }
 
 /**
+ * Every recorded step of a game, whether or not its states can still be
+ * projected; null when there is no log.
+ */
+export function loadRecordedFrames(gameId: string): readonly ReplayFrameMeta[] | null {
+  return cachedIndex(gameId)?.index.frames ?? null;
+}
+
+/** One recorded state with its hidden cards, for bug reports; never for players. */
+export function loadRecordedState(gameId: string, frameIndex: number): GameState | null {
+  const cached = cachedIndex(gameId);
+  const file = logPath(gameId);
+  if (!cached || !file || !(frameIndex in cached.offsets)) return null;
+  return readState(file, cached.offsets[frameIndex], cached.lengths[frameIndex]);
+}
+
+/**
  * The replay timeline for a finished game, or null when there is nothing
  * replayable: no log on disk (games played before state logging, or logs
  * pruned since), an empty or truncated log, or a recording whose state shape

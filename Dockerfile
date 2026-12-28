@@ -16,6 +16,7 @@ COPY data ./data
 COPY bin ./bin
 COPY CHANGELOG.md ./
 COPY docs/coe-rules.md ./docs/coe-rules.md
+COPY docs/requests ./docs/requests
 
 RUN npm run build
 

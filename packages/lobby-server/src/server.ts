@@ -22,10 +22,12 @@ import { getPayloadFromCookie } from './auth/session.js';
 import { isActiveGamePort, shutdownAllGames } from './games/launcher.js';
 import { lobbyLog } from './lobby-log.js';
 import { ensureSystemPlayers } from './players/store.js';
+import { followRequests } from './requests/shipwerk.js';
 import { scheduleAiSealedWeeks } from './sealed/ai-deck.js';
 
 ensureSystemPlayers();
 scheduleAiSealedWeeks();
+followRequests();
 
 const server = http.createServer((req, res) => {
   handleRequest(req, res).catch((err) => {
