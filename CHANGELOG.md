@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.300.0 — 2026-12-28
+
+### Features
+
+- Set up telemetry
+
+### Other changes
+
+- Merge pull request #3862 from wigy/fix/telemetry-logs-api
+- Merge pull request #3864 from wigy/feat/top-up-low-credits-api
+- Merge pull request #3866 from wigy/feat/requests-to-shipwerk
+
 ## 0.299.1 — 2026-12-28
 
 ### Other changes
