@@ -25,13 +25,12 @@ import {
   RESOURCE_PLAYER, HAZARD_PLAYER,
   P1_COMPANY,
   buildTestState, resetMint, makeMHState,
-  dispatch, resolveChain,
-  findHandCardId, findCharInstanceId, attachItemToChar, setItemStatus,
+  dispatch,
+  findHandCardId, findCharInstanceId, slipTreacherouslyState, slipActions, playSlip, itemStatusOf, setItemStatus,
   expectCharStatus, getCharacter, recomputeDerived, grantedActionsFor,
 } from '../test-helpers.js';
-import { computeLegalActions } from '../../engine/legal-actions/index.js';
 import { Phase, CardStatus, Alignment } from '../../index.js';
-import type { GameState, CardDefinitionId, PlayHazardAction } from '../../index.js';
+import type { GameState, CardDefinitionId } from '../../index.js';
 
 const SLIP_TREACHEROUSLY = 'as-38' as CardDefinitionId;
 const ORC_CAPTAIN = 'le-31' as CardDefinitionId;       // minion warrior, prowess 5
@@ -42,75 +41,23 @@ const DAGGER = 'tw-206' as CardDefinitionId;
 const UNDER_GATES = 'as-165' as CardDefinitionId;      // minion shadow-hold, under-deeps
 const DOL_GULDUR = 'le-367' as CardDefinitionId;       // minion site
 
-/**
- * M/H state: P1 (resource player) has two companies at Under-gates — Orc
- * Captain bearing the Axe and Luitprand bearing Glamdring — and P2 (hazard
- * player) holds Slip Treacherously and has an Orc Captain bearing a Dagger.
- */
-function baseState(): GameState {
-  let s = buildTestState({
-    phase: Phase.Organization,
-    activePlayer: PLAYER_1,
-    recompute: true,
-    players: [
-      {
-        id: PLAYER_1,
-        alignment: Alignment.Ringwraith,
-        companies: [
-          { site: UNDER_GATES, characters: [ORC_CAPTAIN] },
-          { site: UNDER_GATES, characters: [LUITPRAND] },
-        ],
-        hand: [],
-        siteDeck: [],
-      },
-      {
-        id: PLAYER_2,
-        alignment: Alignment.Ringwraith,
-        companies: [{ site: DOL_GULDUR, characters: [ORC_CAPTAIN] }],
-        hand: [SLIP_TREACHEROUSLY],
-        siteDeck: [],
-      },
-    ],
-  });
-  s = attachItemToChar(s, RESOURCE_PLAYER, ORC_CAPTAIN, ANCIENT_BLACK_AXE);
-  s = attachItemToChar(s, RESOURCE_PLAYER, LUITPRAND, GLAMDRING);
-  s = attachItemToChar(s, HAZARD_PLAYER, ORC_CAPTAIN, DAGGER);
-  return { ...s, phaseState: makeMHState() };
-}
-
-function slipActions(state: GameState): PlayHazardAction[] {
-  const id = findHandCardId(state, HAZARD_PLAYER, SLIP_TREACHEROUSLY);
-  return computeLegalActions(state, PLAYER_2)
-    .filter(a => a.viable && a.action.type === 'play-hazard' && a.action.cardInstanceId === id)
-    .map(a => a.action as PlayHazardAction);
-}
-
-function playSlip(state: GameState): GameState {
-  const action = slipActions(state)[0];
-  return resolveChain(dispatch(state, action));
-}
-
-function itemStatus(state: GameState, playerIdx: number, charDefId: CardDefinitionId, itemDefId: CardDefinitionId): CardStatus {
-  return getCharacter(state, playerIdx, charDefId).items.find(i => i.definitionId === itemDefId)!.status;
-}
-
 describe('Slip Treacherously (as-38)', () => {
   beforeEach(() => resetMint());
 
   test('playable in M/H against the moving company', () => {
-    const actions = slipActions(baseState());
+    const actions = slipActions(slipTreacherouslyState());
     expect(actions.length).toBeGreaterThan(0);
     expect(actions[0].targetCompanyId).toBe(P1_COMPANY);
   });
 
   test('taps all untapped items in play, on both sides, and is discarded', () => {
-    const s0 = baseState();
+    const s0 = slipTreacherouslyState();
     const cardId = findHandCardId(s0, HAZARD_PLAYER, SLIP_TREACHEROUSLY);
     const s = playSlip(s0);
 
-    expect(itemStatus(s, RESOURCE_PLAYER, ORC_CAPTAIN, ANCIENT_BLACK_AXE)).toBe(CardStatus.Tapped);
-    expect(itemStatus(s, RESOURCE_PLAYER, LUITPRAND, GLAMDRING)).toBe(CardStatus.Tapped);
-    expect(itemStatus(s, HAZARD_PLAYER, ORC_CAPTAIN, DAGGER)).toBe(CardStatus.Tapped);
+    expect(itemStatusOf(s, RESOURCE_PLAYER, ORC_CAPTAIN, ANCIENT_BLACK_AXE)).toBe(CardStatus.Tapped);
+    expect(itemStatusOf(s, RESOURCE_PLAYER, LUITPRAND, GLAMDRING)).toBe(CardStatus.Tapped);
+    expect(itemStatusOf(s, HAZARD_PLAYER, ORC_CAPTAIN, DAGGER)).toBe(CardStatus.Tapped);
 
     expectCharStatus(s, RESOURCE_PLAYER, ORC_CAPTAIN, CardStatus.Untapped);
     expectCharStatus(s, RESOURCE_PLAYER, LUITPRAND, CardStatus.Untapped);
@@ -120,27 +67,27 @@ describe('Slip Treacherously (as-38)', () => {
   });
 
   test('already tapped or inverted items keep their status', () => {
-    let s0 = baseState();
+    let s0 = slipTreacherouslyState();
     s0 = setItemStatus(s0, RESOURCE_PLAYER, LUITPRAND, GLAMDRING, CardStatus.Inverted);
     s0 = setItemStatus(s0, HAZARD_PLAYER, ORC_CAPTAIN, DAGGER, CardStatus.Tapped);
     const s = playSlip(s0);
 
-    expect(itemStatus(s, RESOURCE_PLAYER, LUITPRAND, GLAMDRING)).toBe(CardStatus.Inverted);
-    expect(itemStatus(s, HAZARD_PLAYER, ORC_CAPTAIN, DAGGER)).toBe(CardStatus.Tapped);
-    expect(itemStatus(s, RESOURCE_PLAYER, ORC_CAPTAIN, ANCIENT_BLACK_AXE)).toBe(CardStatus.Tapped);
+    expect(itemStatusOf(s, RESOURCE_PLAYER, LUITPRAND, GLAMDRING)).toBe(CardStatus.Inverted);
+    expect(itemStatusOf(s, HAZARD_PLAYER, ORC_CAPTAIN, DAGGER)).toBe(CardStatus.Tapped);
+    expect(itemStatusOf(s, RESOURCE_PLAYER, ORC_CAPTAIN, ANCIENT_BLACK_AXE)).toBe(CardStatus.Tapped);
   });
 
   test('passive item effects still apply once the item is tapped', () => {
-    const s0 = recomputeDerived(baseState());
+    const s0 = recomputeDerived(slipTreacherouslyState());
     const before = getCharacter(s0, RESOURCE_PLAYER, ORC_CAPTAIN).effectiveStats.prowess;
     const s = playSlip(s0);
-    expect(itemStatus(s, RESOURCE_PLAYER, ORC_CAPTAIN, ANCIENT_BLACK_AXE)).toBe(CardStatus.Tapped);
+    expect(itemStatusOf(s, RESOURCE_PLAYER, ORC_CAPTAIN, ANCIENT_BLACK_AXE)).toBe(CardStatus.Tapped);
     expect(getCharacter(s, RESOURCE_PLAYER, ORC_CAPTAIN).effectiveStats.prowess).toBe(before);
     expect(before).toBeGreaterThan(5); // the Axe's +3 is counted
   });
 
   test('tap-requiring item abilities are no longer offered', () => {
-    const s0 = baseState();
+    const s0 = slipTreacherouslyState();
     const orcId = findCharInstanceId(s0, RESOURCE_PLAYER, ORC_CAPTAIN);
     expect(grantedActionsFor(s0, orcId, 'auto-pass-corruption-check', PLAYER_1)).not.toHaveLength(0);
     const s = playSlip(s0);
@@ -148,7 +95,7 @@ describe('Slip Treacherously (as-38)', () => {
   });
 
   test('tapped items untap in their controller\'s untap phase', () => {
-    const s = playSlip(baseState());
+    const s = playSlip(slipTreacherouslyState());
     const untapState: GameState = {
       ...s,
       activePlayer: PLAYER_1,
@@ -159,8 +106,8 @@ describe('Slip Treacherously (as-38)', () => {
       } as GameState['phaseState'],
     };
     const after = dispatch(untapState, { type: 'untap', player: PLAYER_1 });
-    expect(itemStatus(after, RESOURCE_PLAYER, ORC_CAPTAIN, ANCIENT_BLACK_AXE)).toBe(CardStatus.Untapped);
-    expect(itemStatus(after, RESOURCE_PLAYER, LUITPRAND, GLAMDRING)).toBe(CardStatus.Untapped);
+    expect(itemStatusOf(after, RESOURCE_PLAYER, ORC_CAPTAIN, ANCIENT_BLACK_AXE)).toBe(CardStatus.Untapped);
+    expect(itemStatusOf(after, RESOURCE_PLAYER, LUITPRAND, GLAMDRING)).toBe(CardStatus.Untapped);
   });
 
   test('no items in play: no-op and the card is still discarded', () => {
