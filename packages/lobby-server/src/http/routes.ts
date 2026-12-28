@@ -1077,6 +1077,7 @@ const API_ROUTES: Partial<Record<string, ExactRoute>> = {
         otherPlayer: body.otherPlayer,
       });
       lobbyLog.log('bug-report', { id, from: playerName, otherPlayer: body.otherPlayer });
+      emitEvent('bug_report.sent');
       sendJson(res, 200, { ok: true, id });
       return;
     }
