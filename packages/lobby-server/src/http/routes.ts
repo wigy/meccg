@@ -84,7 +84,7 @@ import * as path from 'path';
 import * as os from 'os';
 import { getPuzzleProgress } from '../puzzles/puzzle-store.js';
 import { cardImageRawUrl, loadCardPool, REPLAY_ASK_AGENTS, SCENARIOS } from '@meccg/shared';
-import { DEV, MASTER_KEY, PUBLIC_URL, REVIEWER_PLAYERS, isAdminPlayer } from '../config.js';
+import { DEV, MASTER_KEY, PUBLIC_URL, REVIEWER_PLAYERS, isAdminPlayer, shipwerkApi } from '../config.js';
 import { advanceTournament, broadcastNotification, broadcastForceReload, broadcastPlayerList, newestObserverTarget, getOwnActiveGame } from '../lobby/lobby.js';
 import { shutdownAllGames } from '../games/launcher.js';
 import { listModels } from '../games/models.js';
@@ -95,6 +95,7 @@ import { reportError } from '../telemetry.js';
 import { askReplay } from '../games/replay-ask.js';
 import { sendMail, isRecipientList, writeSentCopy, listInbox, listSent, listOpenRequests, peekMessage, readMessage, reviewFinalizeDisposition, deleteMessage, updateMessageStatus, countUnread, countUnreadAnnouncements, listUnhandledRequests } from '../mail/store.js';
 import type { ReplayAskRequest, AiSealedView, GameFormat, MailSender, MailStatus, MailTopic } from '@meccg/shared';
+import { fileRequest } from '../requests/shipwerk.js';
 import { parseRules, searchRules, type RuleEntry } from '../rules/rules-index.js';
 import { lobbyLog } from '../lobby-log.js';
 import { findPlayer, findPlayerByEmail, createPlayer, isValidPlayerName, listPlayerDecks, listCatalogDecks, findDeckById, savePlayerDeck, deletePlayerDeck, getCurrentDeck, setCurrentDeck, isSealedDeckId, getDisplayName, setDisplayName, touchLastMailView, getCredits, setPasswordHash, readCreditHistory, updateCredits, listPlayers, getPlayerProfile, pendingTopUp, DEFAULT_CREDITS } from '../players/store.js';
@@ -253,22 +254,24 @@ function sessionPayload(name: string): { name: string; isReviewer: boolean; isAd
 }
 
 /**
- * File a credit-gated request to the AI work queue for `playerName`: 403 when
- * the player has no credits, otherwise mail `compose(displayName)` to 'ai'
- * and answer 201 with the new message id.
+ * File a credit-gated request for `playerName`: 403 when the player has no
+ * credits, otherwise send `compose(displayName)` to Shipwerk (or, without it,
+ * mail it to 'ai') and answer 201 with the new message id.
  */
-function sendCreditedAiRequest(
+async function sendCreditedAiRequest(
   res: http.ServerResponse,
   playerName: string,
   topic: MailTopic,
   compose: (who: string) => { body: string; subject: string; keywords: Record<string, string> },
-): void {
+): Promise<void> {
   if (getCredits(playerName) <= 0) {
     sendJson(res, 403, { error: 'No credits available' });
     return;
   }
   const who = getDisplayName(playerName);
-  const id = sendMail(['ai'], { from: who, sender: 'player', topic, ...compose(who), sentBy: playerName });
+  const id = shipwerkApi()
+    ? await fileRequest({ player: playerName, topic, ...compose(who) })
+    : sendMail(['ai'], { from: who, sender: 'player', topic, ...compose(who), sentBy: playerName });
   sendJson(res, 201, { ok: true, id });
 }
 
@@ -954,7 +957,7 @@ const API_ROUTES: Partial<Record<string, ExactRoute>> = {
       sendJson(res, 400, { error: 'deckId and cardName are required' });
       return;
     }
-    sendCreditedAiRequest(res, playerName, 'card-request', (who) => {
+    await sendCreditedAiRequest(res, playerName, 'card-request', (who) => {
       const decks = listPlayerDecks(playerName) as { id: string; name: string }[];
       const deckName = decks.find(d => d.id === deckId)?.name ?? deckId;
       return {
@@ -970,7 +973,7 @@ const API_ROUTES: Partial<Record<string, ExactRoute>> = {
       sendJson(res, 400, { error: 'cardId is required' });
       return;
     }
-    sendCreditedAiRequest(res, playerName, 'certification-request', (who) => {
+    await sendCreditedAiRequest(res, playerName, 'certification-request', (who) => {
       const def = loadCardPool()[cardId];
       const cardName = def ? def.name : cardId;
       return {
@@ -999,6 +1002,11 @@ const API_ROUTES: Partial<Record<string, ExactRoute>> = {
     }>(req);
     if (!isRecipientList(body.recipients) || !body.subject || !body.topic || !body.body) {
       sendJson(res, 400, { error: 'recipients (a non-empty array of player names), subject, topic, and body are required' });
+      return;
+    }
+    if (body.topic === 'feature-request' && shipwerkApi()) {
+      const id = await fileRequest({ player: playerName, topic: body.topic, subject: body.subject, body: body.body, keywords: {} });
+      sendJson(res, 200, { ok: true, id });
       return;
     }
     const id = sendMail(body.recipients, {
@@ -1031,6 +1039,16 @@ const API_ROUTES: Partial<Record<string, ExactRoute>> = {
     // touching the AI work-queue's topic-based routing. Validate against an
     // allowlist since this is client-supplied.
     const category = body.category === 'improvement' ? 'improvement' : 'bug';
+    if (shipwerkApi()) {
+      const id = await fileRequest({
+        player: playerName, topic: 'bug-report', subject: body.subject, body: body.body,
+        keywords: { category, ...(body.gameId ? { gameId: body.gameId } : {}) },
+        otherPlayer: body.otherPlayer,
+      });
+      lobbyLog.log('bug-report', { id, from: playerName, otherPlayer: body.otherPlayer });
+      sendJson(res, 200, { ok: true, id });
+      return;
+    }
     // No credit gate: filing is always allowed. An out-of-funds requestor's
     // report simply waits in the AI queue (run-ai skips it) until a top-up.
     const id = sendMail(['ai'], {
@@ -1178,6 +1196,10 @@ const API_PATTERN_ROUTES: readonly PatternRoute[] = [
     sendJson(res, 200, { ok: true });
   } },
   { method: 'POST', re: /^\/api\/admin\/requests\/(ai|admin)\/([a-f0-9]+)\/renew$/, guard: 'admin', context: 'admin-request-renew', error: 'Failed to renew request', handle: ({ res, params: [inbox, msgId] }, adminName) => {
+    if (peekMessage(inbox, msgId)?.keywords.shipwerkId) {
+      sendJson(res, 409, { error: 'This request is handled in Shipwerk: retry it there' });
+      return;
+    }
     const updated = updateMessageStatus(inbox, msgId, 'new');
     if (!updated) { sendJson(res, 404, { error: 'Request not found' }); return; }
     lobbyLog.log('admin-request-renew', { admin: adminName, inbox, msgId });

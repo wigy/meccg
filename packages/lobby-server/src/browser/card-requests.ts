@@ -22,8 +22,9 @@ export async function loadOpenCardRequests(): Promise<void> {
     // A request is still "pending" (its card/cert chip stays marked) until it
     // reaches a terminal state. `processed` means the work is done and its PR
     // is awaiting a merge/close decision; `success`/`failed` are the final
-    // verdicts — none of these should re-mark the card as still-requested.
-    const pending = msg.status !== 'processed' && msg.status !== 'success' && msg.status !== 'failed';
+    // verdicts, and `declined` one nobody will work on — none of these should
+    // re-mark the card as still-requested.
+    const pending = !['processed', 'success', 'failed', 'declined'].includes(msg.status);
     if (pending && msg.topic === 'card-request' && msg.keywords.deckId && msg.keywords.cardName) {
       appState.requestedCards.add(`${msg.keywords.deckId}:${msg.keywords.cardName}`);
     }

@@ -30,6 +30,8 @@ const ANNOUNCEMENT_TOPIC = 'announcement';
  * queue position is only in the summary line, not repeated per row.
  */
 function openRequestNote(req: OpenRequestInfo): string {
+  if (req.status === 'waiting') return 'waiting to be started';
+  if (req.status === 'processing') return 'being worked on';
   return req.topic === 'feature-request' ? 'awaiting approval' : '';
 }
 
@@ -48,7 +50,11 @@ async function loadOpenRequests(box: HTMLElement): Promise<void> {
   title.textContent = `Open requests (${requests.length})`;
   box.appendChild(title);
 
-  if (appState.lobbyPlayerCredits <= 0) {
+  // Only requests still in the lobby's own queue have a position in it.
+  const queued = requests.filter(req => req.status === 'new');
+  if (queued.length === 0) {
+    // Every request is followed in Shipwerk; each row says how it is doing.
+  } else if (appState.lobbyPlayerCredits <= 0) {
     // Filing is always allowed, but the AI worker skips requests from players
     // with no balance — say so instead of showing a queue position that will
     // never advance.
@@ -61,7 +67,7 @@ async function loadOpenRequests(box: HTMLElement): Promise<void> {
     // The list arrives in handling order, so the first entry is the next one.
     const summary = document.createElement('div');
     summary.className = 'inbox-requests-summary';
-    const ahead = requests[0].ahead;
+    const ahead = queued[0].ahead;
     summary.textContent = ahead === 0
       ? 'Your next request is first in the queue.'
       : `${ahead} request${ahead === 1 ? '' : 's'} ahead of your next one.`;
