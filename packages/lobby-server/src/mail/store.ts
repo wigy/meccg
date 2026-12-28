@@ -78,6 +78,11 @@ export interface SendMailOptions {
   readonly sentBy?: string;
   /** Message ID this is a reply to. */
   readonly replyTo?: string;
+  /**
+   * Initial status, default 'new'. A request in the ai inbox that is not 'new'
+   * stays out of the queue of `bin/run-ai`.
+   */
+  readonly status?: MailStatus;
 }
 
 /**
@@ -116,7 +121,7 @@ export function sendMail(recipients: readonly string[], options: SendMailOptions
 
   const message: MailMessage = {
     id,
-    status: 'new',
+    status: options.status ?? 'new',
     from: options.from,
     sender: options.sender,
     topic: options.topic,
@@ -382,14 +387,28 @@ export function annotateOpenRequests(
 }
 
 /**
+ * Requests being handled in Shipwerk, oldest first: 'waiting' until somebody
+ * starts them there, then 'processing'.
+ */
+export function listShipwerkRequests(): MailMessage[] {
+  return listInbox('ai')
+    .filter(m => m.keywords.shipwerkId && (m.status === 'waiting' || m.status === 'processing'))
+    .reverse();
+}
+
+/**
  * List the viewing player's open requests, oldest first, each with the
  * number of requests queued before it (same order as `bin/requests`).
  * Ownership is derived from the player's sent folder, which holds a copy of
- * every request they filed (see {@link sendMail}).
+ * every request they filed (see {@link sendMail}). Those handled in Shipwerk
+ * come last; they are in no queue here.
  */
 export function listOpenRequests(playerName: string): OpenRequestInfo[] {
   const mineIds = new Set(listSent(playerName).map(m => m.id));
-  return annotateOpenRequests(listUnhandledRequests(['ai', 'admin']), mineIds);
+  const inShipwerk = listShipwerkRequests()
+    .filter(m => mineIds.has(m.id))
+    .map(m => ({ id: m.id, subject: m.subject, topic: m.topic, status: m.status, timestamp: m.timestamp, ahead: 0 }));
+  return [...annotateOpenRequests(listUnhandledRequests(['ai', 'admin']), mineIds), ...inShipwerk];
 }
 
 /**

@@ -113,5 +113,17 @@ export const MAIL_CONFIG = {
  */
 export const PUBLIC_URL = process.env.PUBLIC_URL?.replace(/\/+$/, '');
 
+/**
+ * Shipwerk's requests API, where players' bug reports, wishes, card and
+ * certification requests are worked on. Its deployments set both variables;
+ * null leaves requests in the mail queue of `bin/run-ai`. Read per call, so
+ * tests can set them.
+ */
+export function shipwerkApi(): { readonly url: string; readonly token: string } | null {
+  const url = process.env.SHIPWERK_API_URL?.replace(/\/+$/, '');
+  const token = process.env.SHIPWERK_API_TOKEN;
+  return url && token ? { url, token } : null;
+}
+
 /** Lifetime of a password-reset link. */
 export const PASSWORD_RESET_EXPIRY = '1h';

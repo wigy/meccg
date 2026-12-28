@@ -100,7 +100,7 @@ export interface OpenRequestInfo {
   readonly status: MailStatus;
   /** ISO 8601 timestamp of when the request was filed. */
   readonly timestamp: string;
-  /** Number of open requests (any player's) served before this one. */
+  /** Number of open requests (any player's) served before this one; only for status 'new'. */
   readonly ahead: number;
 }
 
