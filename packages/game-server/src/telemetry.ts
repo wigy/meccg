@@ -14,7 +14,8 @@
 // The @opentelemetry/* packages are pinned exactly in package.json as one
 // release set (the versions sdk-node depends on) and must be bumped together:
 // mixed lines register providers on different globals and silently drop data.
-import { SeverityNumber, SpanStatusCode, logs, trace } from '@opentelemetry/api';
+import type * as http from 'node:http';
+import { SeverityNumber, SpanKind, SpanStatusCode, context, logs, trace } from '@opentelemetry/api';
 import { NodeSDK } from '@opentelemetry/sdk-node';
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
 import { OTLPLogExporter } from '@opentelemetry/exporter-logs-otlp-http';
@@ -116,4 +117,68 @@ export function installCrashHandlers(): void {
       process.exit(1);
     });
   });
+}
+
+const STANDARD_METHODS = new Set(['GET', 'HEAD', 'POST', 'PUT', 'DELETE', 'CONNECT', 'OPTIONS', 'TRACE', 'PATCH']);
+
+/**
+ * Run `fn` inside one SERVER span for an HTTP request. The span is named
+ * `<METHOD>` (and `<METHOD> <route>` once `setRoute` is called) and carries
+ * only the method, route template and response status code: no path, query,
+ * client details or player names. It ends once, on the response's first
+ * `finish` or `close`. If `fn` rejects, the exception is recorded and rethrown.
+ * Every telemetry call is guarded so it never throws or changes behaviour.
+ */
+export async function runServerSpan(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  fn: (setRoute: (route: string) => void) => Promise<void>,
+): Promise<void> {
+  let span: ReturnType<ReturnType<typeof trace.getTracer>['startSpan']> | undefined;
+  let method = '_OTHER';
+  try {
+    const raw = (req.method ?? 'GET').toUpperCase();
+    method = STANDARD_METHODS.has(raw) ? raw : '_OTHER';
+    span = trace.getTracer('meccg').startSpan(method, {
+      kind: SpanKind.SERVER,
+      attributes: { 'http.request.method': method },
+    });
+    const started = span;
+    let ended = false;
+    const end = (): void => {
+      if (ended) return;
+      ended = true;
+      try {
+        started.setAttribute('http.response.status_code', res.statusCode);
+        if (res.statusCode >= 500) started.setStatus({ code: SpanStatusCode.ERROR });
+        started.end();
+      } catch {
+        // Reporting must never throw.
+      }
+    };
+    res.once('finish', end);
+    res.once('close', end);
+  } catch {
+    span = undefined;
+  }
+  const setRoute = (route: string): void => {
+    try {
+      span?.setAttribute('http.route', route);
+      span?.updateName(`${method} ${route}`);
+    } catch {
+      // Reporting must never throw.
+    }
+  };
+  if (!span) return fn(setRoute);
+  try {
+    await context.with(trace.setSpan(context.active(), span), () => fn(setRoute));
+  } catch (err) {
+    try {
+      span.recordException(err instanceof Error ? err : String(err));
+      span.setStatus({ code: SpanStatusCode.ERROR, message: describe(err).message });
+    } catch {
+      // Reporting must never throw.
+    }
+    throw err;
+  }
 }

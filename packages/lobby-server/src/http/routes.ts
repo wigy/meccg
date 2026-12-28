@@ -91,7 +91,7 @@ import { listModels } from '../games/models.js';
 import { loadScoreboard, loadPlayerGames } from '../games/scoreboard.js';
 import { listMySavedGames } from '../games/my-games.js';
 import { gameLogDir, loadReplayIndex, loadReplayFrame } from '../games/replay.js';
-import { reportError } from '../telemetry.js';
+import { reportError, runServerSpan } from '../telemetry.js';
 import { askReplay } from '../games/replay-ask.js';
 import { sendMail, isRecipientList, writeSentCopy, listInbox, listSent, listOpenRequests, peekMessage, readMessage, reviewFinalizeDisposition, deleteMessage, updateMessageStatus, countUnread, countUnreadAnnouncements, listUnhandledRequests } from '../mail/store.js';
 import type { ReplayAskRequest, AiSealedView, GameFormat, MailSender, MailStatus, MailTopic } from '@meccg/shared';
@@ -575,7 +575,12 @@ type ExactRoute =
   | { guard: 'none' | 'session' | 'admin'; context: string; error: string; handle: RouteHandler };
 
 /** A route whose path is matched by `re` for one `method`; see {@link dispatchRoute}. */
-type PatternRoute = ExactRoute & { method: string; re: RegExp };
+type PatternRoute = ExactRoute & {
+  method: string;
+  /** OpenTelemetry route template with one `{name}` per capture group, e.g. `/api/rules/{id}`. */
+  route: string;
+  re: RegExp;
+};
 
 /** Run a route under its guard. */
 async function runRoute(route: ExactRoute, ctx: RouteContext): Promise<void> {
@@ -591,7 +596,10 @@ async function runRoute(route: ExactRoute, ctx: RouteContext): Promise<void> {
 /**
  * Dispatch a request to the exact route keyed `<METHOD> <path>`, else to the
  * first pattern route (in list order) with the same method whose regex
- * matches the path. Returns false when no route matched.
+ * matches the path. Returns the matched route name (the exact path or the
+ * pattern's template), or null when no route matched. `onMatch` gets the name
+ * before the handler runs, because a handler usually finishes the response
+ * (and so the request's span) before it returns.
  */
 async function dispatchRoute(
   exact: Partial<Record<string, ExactRoute>>,
@@ -599,20 +607,23 @@ async function dispatchRoute(
   ctx: Omit<RouteContext, 'params'>,
   method: string,
   urlPath: string,
-): Promise<boolean> {
+  onMatch?: (route: string) => void,
+): Promise<string | null> {
   const exactRoute = exact[`${method} ${urlPath}`];
   if (exactRoute) {
+    onMatch?.(urlPath);
     await runRoute(exactRoute, { ...ctx, params: [] });
-    return true;
+    return urlPath;
   }
   for (const route of patterns) {
     const match = route.method === method ? route.re.exec(urlPath) : null;
     if (match) {
+      onMatch?.(route.route);
       await runRoute(route, { ...ctx, params: match.slice(1) });
-      return true;
+      return route.route;
     }
   }
-  return false;
+  return null;
 }
 
 /** Exact-path API routes, keyed by `<METHOD> <path>`. */
@@ -1063,8 +1074,9 @@ const API_ROUTES: Partial<Record<string, ExactRoute>> = {
  * Pattern API routes, tried in order after {@link API_ROUTES}. The first
  * route whose method matches and whose `re` matches the path wins.
  */
-const API_PATTERN_ROUTES: readonly PatternRoute[] = [
-  { method: 'GET', re: /^\/api\/rules\/([0-9a-zA-Z.]+)$/, guard: 'session', context: 'rules-entry', error: 'Failed to load rule', handle: ({ res, params }) => {
+/** @internal */
+export const API_PATTERN_ROUTES: readonly PatternRoute[] = [
+  { method: 'GET', route: '/api/rules/{id}', re: /^\/api\/rules\/([0-9a-zA-Z.]+)$/, guard: 'session', context: 'rules-entry', error: 'Failed to load rule', handle: ({ res, params }) => {
     const id = params[0].toLowerCase();
     const entry = getRulesIndex().find(e => e.id.toLowerCase() === id);
     if (!entry) {
@@ -1073,7 +1085,7 @@ const API_PATTERN_ROUTES: readonly PatternRoute[] = [
     }
     sendJson(res, 200, { entry });
   } },
-  { method: 'GET', re: /^\/api\/scoreboard\/players\/(.*)$/, guard: 'session', context: 'scoreboard-player', error: 'Failed to load player games', handle: ({ res, url, params }) => {
+  { method: 'GET', route: '/api/scoreboard/players/{player}', re: /^\/api\/scoreboard\/players\/(.*)$/, guard: 'session', context: 'scoreboard-player', error: 'Failed to load player games', handle: ({ res, url, params }) => {
     const name = decodeURIComponent(params[0]);
     if (!name) {
       sendJson(res, 400, { error: 'Player name is required' });
@@ -1084,7 +1096,7 @@ const API_PATTERN_ROUTES: readonly PatternRoute[] = [
 
   // ---- Replay of a finished game ----
 
-  { method: 'GET', re: /^\/api\/replay\/([^/]+)\/frames\/(\d+)$/, guard: 'session', context: 'replay-frame', error: 'Failed to load replay frame', handle: ({ res, url, params }) => {
+  { method: 'GET', route: '/api/replay/{gameId}/frames/{frame}', re: /^\/api\/replay\/([^/]+)\/frames\/(\d+)$/, guard: 'session', context: 'replay-frame', error: 'Failed to load replay frame', handle: ({ res, url, params }) => {
     const gameId = decodeURIComponent(params[0]);
     const frameIndex = parseInt(params[1], 10);
     const seat = url.searchParams.get('seat');
@@ -1103,7 +1115,7 @@ const API_PATTERN_ROUTES: readonly PatternRoute[] = [
     }
     sendJson(res, 200, { view });
   } },
-  { method: 'POST', re: /^\/api\/replay\/([^/]+)\/frames\/(\d+)\/ask-ai$/, guard: 'session', context: 'replay-ask-ai', error: 'Failed to ask the AI', handle: async ({ req, res, params }) => {
+  { method: 'POST', route: '/api/replay/{gameId}/frames/{frame}/ask-ai', re: /^\/api\/replay\/([^/]+)\/frames\/(\d+)\/ask-ai$/, guard: 'session', context: 'replay-ask-ai', error: 'Failed to ask the AI', handle: async ({ req, res, params }) => {
     let body: Partial<ReplayAskRequest>;
     try {
       body = await readJson<Partial<ReplayAskRequest>>(req);
@@ -1140,7 +1152,7 @@ const API_PATTERN_ROUTES: readonly PatternRoute[] = [
         sendJson(res, result.reason === 'not-found' ? 404 : 400, { error: result.message });
     }
   } },
-  { method: 'GET', re: /^\/api\/replay\/([^/]+)$/, guard: 'session', context: 'replay', error: 'Failed to load replay', handle: ({ res, params }) => {
+  { method: 'GET', route: '/api/replay/{gameId}', re: /^\/api\/replay\/([^/]+)$/, guard: 'session', context: 'replay', error: 'Failed to load replay', handle: ({ res, params }) => {
     const index = loadReplayIndex(decodeURIComponent(params[0]));
     if (!index) {
       sendJson(res, 404, { error: 'No replayable recording exists for this game' });
@@ -1151,7 +1163,7 @@ const API_PATTERN_ROUTES: readonly PatternRoute[] = [
 
   // ---- Admin screen (admin session required) ----
 
-  { method: 'GET', re: /^\/api\/admin\/users\/([^/]+)$/, guard: 'admin', context: 'admin-user', error: 'Failed to load user', handle: ({ res, params }) => {
+  { method: 'GET', route: '/api/admin/users/{player}', re: /^\/api\/admin\/users\/([^/]+)$/, guard: 'admin', context: 'admin-user', error: 'Failed to load user', handle: ({ res, params }) => {
     const profile = getPlayerProfile(decodeURIComponent(params[0]));
     if (!profile) { sendJson(res, 404, { error: 'Player not found' }); return; }
     const history = readCreditHistory(profile.name);
@@ -1162,22 +1174,22 @@ const API_PATTERN_ROUTES: readonly PatternRoute[] = [
       pendingTopUp: pendingTopUp(history),
     });
   } },
-  { method: 'POST', re: /^\/api\/admin\/users\/([^/]+)\/credits\/top-up$/, guard: 'admin', context: 'admin-top-up', error: 'Failed to add credits', handle: ({ res, params }, adminName) => {
+  { method: 'POST', route: '/api/admin/users/{player}/credits/top-up', re: /^\/api\/admin\/users\/([^/]+)\/credits\/top-up$/, guard: 'admin', context: 'admin-top-up', error: 'Failed to add credits', handle: ({ res, params }, adminName) => {
     topUpPlayer(res, decodeURIComponent(params[0]), adminName, 'admin-top-up');
   } },
-  { method: 'GET', re: /^\/api\/admin\/requests\/(ai|admin)\/([a-f0-9]+)$/, guard: 'admin', context: 'admin-request-view', error: 'Failed to load request', handle: ({ res, params: [inbox, msgId] }) => {
+  { method: 'GET', route: '/api/admin/requests/{inbox}/{msgId}', re: /^\/api\/admin\/requests\/(ai|admin)\/([a-f0-9]+)$/, guard: 'admin', context: 'admin-request-view', error: 'Failed to load request', handle: ({ res, params: [inbox, msgId] }) => {
     // Deliberately not readMessage: viewing must not flip a 'new' request
     // to 'read', which would silently drop it from the AI work queue.
     const msg = listInbox(inbox).find(m => m.id === msgId);
     if (!msg) { sendJson(res, 404, { error: 'Request not found' }); return; }
     sendJson(res, 200, { ...msg, inbox });
   } },
-  { method: 'DELETE', re: /^\/api\/admin\/requests\/(ai|admin)\/([a-f0-9]+)$/, guard: 'admin', context: 'admin-request-delete', error: 'Failed to delete request', handle: ({ res, params: [inbox, msgId] }, adminName) => {
+  { method: 'DELETE', route: '/api/admin/requests/{inbox}/{msgId}', re: /^\/api\/admin\/requests\/(ai|admin)\/([a-f0-9]+)$/, guard: 'admin', context: 'admin-request-delete', error: 'Failed to delete request', handle: ({ res, params: [inbox, msgId] }, adminName) => {
     if (!deleteMessage(inbox, msgId)) { sendJson(res, 404, { error: 'Request not found' }); return; }
     lobbyLog.log('admin-request-delete', { admin: adminName, inbox, msgId });
     sendJson(res, 200, { ok: true });
   } },
-  { method: 'POST', re: /^\/api\/admin\/requests\/(ai|admin)\/([a-f0-9]+)\/renew$/, guard: 'admin', context: 'admin-request-renew', error: 'Failed to renew request', handle: ({ res, params: [inbox, msgId] }, adminName) => {
+  { method: 'POST', route: '/api/admin/requests/{inbox}/{msgId}/renew', re: /^\/api\/admin\/requests\/(ai|admin)\/([a-f0-9]+)\/renew$/, guard: 'admin', context: 'admin-request-renew', error: 'Failed to renew request', handle: ({ res, params: [inbox, msgId] }, adminName) => {
     const updated = updateMessageStatus(inbox, msgId, 'new');
     if (!updated) { sendJson(res, 404, { error: 'Request not found' }); return; }
     lobbyLog.log('admin-request-renew', { admin: adminName, inbox, msgId });
@@ -1186,7 +1198,7 @@ const API_PATTERN_ROUTES: readonly PatternRoute[] = [
 
   // ---- Decks and mail ----
 
-  { method: 'DELETE', re: /^\/api\/my-decks\/(?!current$)(.*)$/, guard: 'session', context: 'delete-deck', error: 'Failed to delete deck', handle: ({ res, params }, playerName) => {
+  { method: 'DELETE', route: '/api/my-decks/{deckId}', re: /^\/api\/my-decks\/(?!current$)(.*)$/, guard: 'session', context: 'delete-deck', error: 'Failed to delete deck', handle: ({ res, params }, playerName) => {
     const deckId = decodeURIComponent(params[0]);
     if (!deckId) { sendJson(res, 400, { error: 'Deck ID required' }); return; }
     if (isSealedDeckId(playerName, deckId)) { sendJson(res, 409, { error: 'The sealed deck is replaced by starting a new sealed session' }); return; }
@@ -1200,35 +1212,35 @@ const API_PATTERN_ROUTES: readonly PatternRoute[] = [
       sendJson(res, 404, { error: 'Deck not found' });
     }
   } },
-  { method: 'GET', re: /^\/api\/tournaments\/([a-zA-Z0-9-]+)$/, guard: 'session', context: 'tournament', error: 'Failed to load tournament', handle: ({ res, params }, playerName) => {
+  { method: 'GET', route: '/api/tournaments/{id}', re: /^\/api\/tournaments\/([a-zA-Z0-9-]+)$/, guard: 'session', context: 'tournament', error: 'Failed to load tournament', handle: ({ res, params }, playerName) => {
     const t = getTournament(params[0]);
     if (!t) { sendJson(res, 404, { error: 'Tournament not found' }); return; }
     sendJson(res, 200, tournamentDetails(t, playerName));
   } },
-  { method: 'POST', re: /^\/api\/tournaments\/([a-zA-Z0-9-]+)\/register$/, guard: 'session', context: 'tournament-register', error: 'Failed to register', handle: async ({ req, res, params }, playerName) => {
+  { method: 'POST', route: '/api/tournaments/{id}/register', re: /^\/api\/tournaments\/([a-zA-Z0-9-]+)\/register$/, guard: 'session', context: 'tournament-register', error: 'Failed to register', handle: async ({ req, res, params }, playerName) => {
     const body = await readJson<{ deckId?: unknown }>(req);
     if (typeof body.deckId !== 'string' || !body.deckId) { sendJson(res, 400, { error: 'deckId is required' }); return; }
     const result = registerPlayer(params[0], playerName, body.deckId);
     sendTournamentResult(res, result, playerName);
     if (result.ok) lobbyLog.log('tournament-registered', { player: playerName, tournament: params[0], deck: body.deckId });
   } },
-  { method: 'DELETE', re: /^\/api\/tournaments\/([a-zA-Z0-9-]+)\/register$/, guard: 'session', context: 'tournament-withdraw', error: 'Failed to withdraw', handle: ({ res, params }, playerName) => {
+  { method: 'DELETE', route: '/api/tournaments/{id}/register', re: /^\/api\/tournaments\/([a-zA-Z0-9-]+)\/register$/, guard: 'session', context: 'tournament-withdraw', error: 'Failed to withdraw', handle: ({ res, params }, playerName) => {
     const result = withdrawPlayer(params[0], playerName);
     if (result.ok) advanceTournament(params[0]);
     sendTournamentResult(res, refreshed(result), playerName);
     if (result.ok) lobbyLog.log('tournament-withdrawn', { player: playerName, tournament: params[0] });
   } },
-  { method: 'POST', re: /^\/api\/tournaments\/([a-zA-Z0-9-]+)\/start$/, guard: 'admin', context: 'tournament-start', error: 'Failed to start tournament', handle: ({ res, params }, adminName) => {
+  { method: 'POST', route: '/api/tournaments/{id}/start', re: /^\/api\/tournaments\/([a-zA-Z0-9-]+)\/start$/, guard: 'admin', context: 'tournament-start', error: 'Failed to start tournament', handle: ({ res, params }, adminName) => {
     const result = startTournament(params[0], constructedRatings());
     sendTournamentResult(res, result, adminName);
     if (result.ok) lobbyLog.log('tournament-started', { admin: adminName, tournament: params[0] });
   } },
-  { method: 'POST', re: /^\/api\/tournaments\/([a-zA-Z0-9-]+)\/cancel$/, guard: 'admin', context: 'tournament-cancel', error: 'Failed to cancel tournament', handle: ({ res, params }, adminName) => {
+  { method: 'POST', route: '/api/tournaments/{id}/cancel', re: /^\/api\/tournaments\/([a-zA-Z0-9-]+)\/cancel$/, guard: 'admin', context: 'tournament-cancel', error: 'Failed to cancel tournament', handle: ({ res, params }, adminName) => {
     const result = cancelTournament(params[0]);
     sendTournamentResult(res, result, adminName);
     if (result.ok) lobbyLog.log('tournament-cancelled', { admin: adminName, tournament: params[0] });
   } },
-  { method: 'POST', re: /^\/api\/tournaments\/([a-zA-Z0-9-]+)\/matches\/(\d{1,3})\/([^/]+)\/result$/, guard: 'admin', context: 'tournament-result', error: 'Failed to set result', handle: async ({ req, res, params }, adminName) => {
+  { method: 'POST', route: '/api/tournaments/{id}/matches/{round}/{player}/result', re: /^\/api\/tournaments\/([a-zA-Z0-9-]+)\/matches\/(\d{1,3})\/([^/]+)\/result$/, guard: 'admin', context: 'tournament-result', error: 'Failed to set result', handle: async ({ req, res, params }, adminName) => {
     const body = await readJson<{ winner?: unknown; force?: unknown }>(req);
     if (typeof body.winner !== 'string' || !body.winner) { sendJson(res, 400, { error: 'winner is required' }); return; }
     const result = setMatchResult(params[0], Number(params[1]), decodeURIComponent(params[2]), body.winner, body.force === true);
@@ -1238,20 +1250,20 @@ const API_PATTERN_ROUTES: readonly PatternRoute[] = [
     }
     sendTournamentResult(res, refreshed(result), adminName);
   } },
-  { method: 'POST', re: /^\/api\/sealed\/open\/(\d{1,3})$/, guard: 'session', context: 'sealed-open', error: 'Failed to open product', handle: ({ res, params }, playerName) => {
+  { method: 'POST', route: '/api/sealed/open/{count}', re: /^\/api\/sealed\/open\/(\d{1,3})$/, guard: 'session', context: 'sealed-open', error: 'Failed to open product', handle: ({ res, params }, playerName) => {
     sendSealedResult(res, openSealedProduct(playerName, Number(params[0])));
   } },
-  { method: 'GET', re: /^\/api\/mail\/inbox\/([a-f0-9]+)$/, guard: 'session', context: 'mail-read', error: 'Failed to read message', handle: ({ res, params }, playerName) => {
+  { method: 'GET', route: '/api/mail/inbox/{msgId}', re: /^\/api\/mail\/inbox\/([a-f0-9]+)$/, guard: 'session', context: 'mail-read', error: 'Failed to read message', handle: ({ res, params }, playerName) => {
     const msg = readMessage(playerName, params[0]);
     if (!msg) { sendJson(res, 404, { error: 'Message not found' }); return; }
     sendJson(res, 200, msg);
   } },
-  { method: 'DELETE', re: /^\/api\/mail\/inbox\/([a-f0-9]+)$/, guard: 'session', context: 'mail-delete', error: 'Failed to delete message', handle: ({ res, params }, playerName) => {
+  { method: 'DELETE', route: '/api/mail/inbox/{msgId}', re: /^\/api\/mail\/inbox\/([a-f0-9]+)$/, guard: 'session', context: 'mail-delete', error: 'Failed to delete message', handle: ({ res, params }, playerName) => {
     const deleted = deleteMessage(playerName, params[0]);
     if (!deleted) { sendJson(res, 404, { error: 'Message not found' }); return; }
     sendJson(res, 200, { ok: true });
   } },
-  { method: 'POST', re: /^\/api\/mail\/inbox\/([a-f0-9]+)\/(approve|decline)$/, guard: 'session', context: 'mail-review', error: 'Failed to process review', handle: async ({ req, res, params: [msgId, action] }, playerName) => {
+  { method: 'POST', route: '/api/mail/inbox/{msgId}/{action}', re: /^\/api\/mail\/inbox\/([a-f0-9]+)\/(approve|decline)$/, guard: 'session', context: 'mail-review', error: 'Failed to process review', handle: async ({ req, res, params: [msgId, action] }, playerName) => {
     if (!REVIEWER_PLAYERS.includes(playerName)) { sendJson(res, 403, { error: 'Only reviewers can approve or decline' }); return; }
 
     // Parse optional body for decline comments
@@ -1375,7 +1387,7 @@ const API_PATTERN_ROUTES: readonly PatternRoute[] = [
 
     sendJson(res, 200, { ok: true });
   } },
-  { method: 'POST', re: /^\/api\/mail\/inbox\/([a-f0-9]+)\/implement$/, guard: 'session', context: 'mail-implement', error: 'Failed to send implementation request', handle: ({ res, params: [msgId] }, playerName) => {
+  { method: 'POST', route: '/api/mail/inbox/{msgId}/implement', re: /^\/api\/mail\/inbox\/([a-f0-9]+)\/implement$/, guard: 'session', context: 'mail-implement', error: 'Failed to send implementation request', handle: ({ res, params: [msgId] }, playerName) => {
     if (!REVIEWER_PLAYERS.includes(playerName)) { sendJson(res, 403, { error: 'Only reviewers can implement' }); return; }
     const msg = readMessage(playerName, msgId);
     if (!msg) { sendJson(res, 404, { error: 'Message not found' }); return; }
@@ -1500,8 +1512,9 @@ const SYSTEM_ROUTES: Partial<Record<string, ExactRoute>> = {
  * Pattern system API routes (master key checked by the caller), tried in
  * order after {@link SYSTEM_ROUTES}.
  */
-const SYSTEM_PATTERN_ROUTES: readonly PatternRoute[] = [
-  { method: 'PUT', re: /^\/api\/system\/mail\/([a-z-]+)\/([a-f0-9]+)$/, guard: 'none', context: 'system-mail-update', error: 'Failed to update message', handle: async ({ req, res, params: [playerName, msgId] }) => {
+/** @internal */
+export const SYSTEM_PATTERN_ROUTES: readonly PatternRoute[] = [
+  { method: 'PUT', route: '/api/system/mail/{player}/{msgId}', re: /^\/api\/system\/mail\/([a-z-]+)\/([a-f0-9]+)$/, guard: 'none', context: 'system-mail-update', error: 'Failed to update message', handle: async ({ req, res, params: [playerName, msgId] }) => {
     const body = await readJson<{ status?: MailStatus; success?: boolean; keywords?: Record<string, string> }>(req);
     if (!body.status) { sendJson(res, 400, { error: 'status is required' }); return; }
     const updated = updateMessageStatus(playerName, msgId, body.status, body.success, body.keywords);
@@ -1509,7 +1522,7 @@ const SYSTEM_PATTERN_ROUTES: readonly PatternRoute[] = [
     lobbyLog.log('system-mail-update', { player: playerName, msgId, status: body.status, success: body.success });
     sendJson(res, 200, { ok: true, message: updated });
   } },
-  { method: 'DELETE', re: /^\/api\/system\/mail\/([a-z-]+)\/([a-f0-9]+)$/, guard: 'none', context: 'system-mail-delete', error: 'Failed to delete message', handle: ({ res, params: [playerName, msgId] }) => {
+  { method: 'DELETE', route: '/api/system/mail/{player}/{msgId}', re: /^\/api\/system\/mail\/([a-z-]+)\/([a-f0-9]+)$/, guard: 'none', context: 'system-mail-delete', error: 'Failed to delete message', handle: ({ res, params: [playerName, msgId] }) => {
     const deleted = deleteMessage(playerName, msgId);
     if (!deleted) { sendJson(res, 404, { error: 'Message not found' }); return; }
     lobbyLog.log('system-mail-delete', { player: playerName, msgId });
@@ -1517,18 +1530,18 @@ const SYSTEM_PATTERN_ROUTES: readonly PatternRoute[] = [
   } },
   // The Mail badge's count for an inbox, e.g. 'admin', so an outside
   // dashboard can say there is mail waiting without reading any of it.
-  { method: 'GET', re: /^\/api\/system\/mail\/([a-z-]+)\/unread$/, guard: 'none', context: 'system-mail-unread', error: 'Failed to count unread mail', handle: ({ res, params }) => {
+  { method: 'GET', route: '/api/system/mail/{player}/unread', re: /^\/api\/system\/mail\/([a-z-]+)\/unread$/, guard: 'none', context: 'system-mail-unread', error: 'Failed to count unread mail', handle: ({ res, params }) => {
     sendJson(res, 200, { unreadCount: countUnread(params[0]) });
   } },
-  { method: 'POST', re: /^\/api\/system\/players\/([^/]+)\/credits\/top-up$/, guard: 'none', context: 'system-top-up', error: 'Failed to add credits', handle: async ({ req, res, params }) => {
+  { method: 'POST', route: '/api/system/players/{player}/credits/top-up', re: /^\/api\/system\/players\/([^/]+)\/credits\/top-up$/, guard: 'none', context: 'system-top-up', error: 'Failed to add credits', handle: async ({ req, res, params }) => {
     topUpPlayer(res, decodeURIComponent(params[0]), await readTopUpActor(req), 'system-top-up');
   } },
-  { method: 'GET', re: /^\/api\/system\/players\/([^/]+)\/credits$/, guard: 'none', context: 'system-credits-read', error: 'Failed to read credits', handle: ({ res, params }) => {
+  { method: 'GET', route: '/api/system/players/{player}/credits', re: /^\/api\/system\/players\/([^/]+)\/credits$/, guard: 'none', context: 'system-credits-read', error: 'Failed to read credits', handle: ({ res, params }) => {
     const playerName = decodeURIComponent(params[0]);
     if (!findPlayer(playerName)) { sendJson(res, 404, { error: 'Player not found' }); return; }
     sendJson(res, 200, { name: playerName, credits: getCredits(playerName) });
   } },
-  { method: 'POST', re: /^\/api\/system\/players\/([^/]+)\/credits$/, guard: 'none', context: 'system-credits', error: 'Failed to update credits', handle: async ({ req, res, params }) => {
+  { method: 'POST', route: '/api/system/players/{player}/credits', re: /^\/api\/system\/players\/([^/]+)\/credits$/, guard: 'none', context: 'system-credits', error: 'Failed to update credits', handle: async ({ req, res, params }) => {
     const playerName = decodeURIComponent(params[0]);
     const body = await readJson<{ mode?: 'add' | 'set'; amount?: number; reason?: string }>(req);
     if (body.mode !== 'add' && body.mode !== 'set') {
@@ -1543,7 +1556,7 @@ const SYSTEM_PATTERN_ROUTES: readonly PatternRoute[] = [
     lobbyLog.log('system-credits', { player: playerName, mode: body.mode, amount: body.amount, delta: result.delta, balance: result.balance, reason });
     sendJson(res, 200, { name: playerName, ...result });
   } },
-  { method: 'GET', re: /^\/api\/system\/games\/([a-z0-9-]+)\/(log|cards)$/, guard: 'raw', handle: ({ res, params: [gameId, kind] }) => {
+  { method: 'GET', route: '/api/system/games/{gameId}/{kind}', re: /^\/api\/system\/games\/([a-z0-9-]+)\/(log|cards)$/, guard: 'raw', handle: ({ res, params: [gameId, kind] }) => {
     const fileName = kind === 'log' ? `${gameId}.jsonl` : `${gameId}-cards.json`;
     const logDir = gameLogDir();
     const filePath = path.join(logDir, fileName);
@@ -1586,28 +1599,41 @@ export async function handleRequest(req: http.IncomingMessage, res: http.ServerR
     return;
   }
 
-  // ---- API routes ----
+  // ---- API routes (one server span per request) ----
 
-  // Exact (method, path) routes, then pattern routes in list order. No
-  // pattern route matches an exact route's path, so exact-first dispatch
-  // keeps the original first-match routing.
-  if (await dispatchRoute(API_ROUTES, API_PATTERN_ROUTES, { req, res, url }, method, urlPath)) return;
+  if (urlPath.startsWith('/api/')) {
+    await runServerSpan(req, res, async (setRoute) => {
+      // Exact (method, path) routes, then pattern routes in list order. No
+      // pattern route matches an exact route's path, so exact-first dispatch
+      // keeps the original first-match routing.
+      const apiRoute = await dispatchRoute(API_ROUTES, API_PATTERN_ROUTES, { req, res, url }, method, urlPath, setRoute);
+      if (apiRoute) return;
 
-  // ---- System API (master key required) ----
+      // ---- System API (master key required) ----
 
-  if (urlPath.startsWith('/api/system/')) {
-    const authHeader = req.headers.authorization ?? '';
-    const key = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
-    if (key !== MASTER_KEY) {
-      sendJson(res, 403, { error: 'Invalid master key' });
-      return;
-    }
-    if (!(await dispatchRoute(SYSTEM_ROUTES, SYSTEM_PATTERN_ROUTES, { req, res, url }, method, urlPath))) {
-      sendJson(res, 404, { error: 'Unknown system endpoint' });
-    }
+      if (urlPath.startsWith('/api/system/')) {
+        const authHeader = req.headers.authorization ?? '';
+        const key = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
+        if (key !== MASTER_KEY) {
+          sendJson(res, 403, { error: 'Invalid master key' });
+          return;
+        }
+        const systemRoute = await dispatchRoute(SYSTEM_ROUTES, SYSTEM_PATTERN_ROUTES, { req, res, url }, method, urlPath, setRoute);
+        if (!systemRoute) sendJson(res, 404, { error: 'Unknown system endpoint' });
+        return;
+      }
+
+      // Unknown API path: fall through to the static handler as before.
+      await serveFallback(res, urlPath);
+    });
     return;
   }
 
+  await serveFallback(res, urlPath);
+}
+
+/** Card image proxy, then static files from `public/`. */
+async function serveFallback(res: http.ServerResponse, urlPath: string): Promise<void> {
   // ---- Card image proxy ----
   if (urlPath.startsWith('/cards/images/')) {
     try {
