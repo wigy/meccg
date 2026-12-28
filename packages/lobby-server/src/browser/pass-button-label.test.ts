@@ -40,6 +40,19 @@ const playHazardsViewWith = (hazardLimitAtReveal: number, hazardsPlayedThisCompa
     legalActions: [],
   } as unknown as PlayerView);
 
+describe('passButtonLabel — rule 10.13 play-revealed-card offer', () => {
+  const siteState = { phase: Phase.Site, step: 'play-resources' };
+  const playEval = { action: { type: 'play-revealed-card', player: 'p1' }, viable: true } as unknown as EvaluatedAction;
+
+  test('pass reads "Keep in Hand" while a revealed-card play is viable', () => {
+    expect(passButtonLabel(passAction, viewWith(siteState, [playEval]))).toBe('Keep in Hand');
+  });
+
+  test('pass keeps "Pass Resources" without the offer', () => {
+    expect(passButtonLabel(passAction, viewWith(siteState))).toBe('Pass Resources');
+  });
+});
+
 describe('passButtonLabel — action-type specific branches (phase-independent)', () => {
   test.each([
     ['draft-stop', 'Done'],
