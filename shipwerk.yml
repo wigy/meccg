@@ -1,0 +1,29 @@
+version: 1
+project:
+  name: MECCG
+  description: Middle-earth card game with AI.
+  icon: |
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+      <rect width="64" height="64" rx="14" fill="#1f4d36"/>
+      <rect x="11" y="13" width="28" height="40" rx="4" fill="#8a5a2b" stroke="#f3e3bd" stroke-width="2" transform="rotate(-12 25 33)"/>
+      <rect x="23" y="11" width="30" height="42" rx="4" fill="#f3e3bd" transform="rotate(8 38 32)"/>
+      <ellipse cx="38" cy="32" rx="9.5" ry="11" fill="none" stroke="#a86a00" stroke-width="7"/>
+      <ellipse cx="38" cy="32" rx="9.5" ry="11" fill="none" stroke="#f5b301" stroke-width="4.5"/>
+    </svg>
+test:
+  command: npm ci && npm run build && npm run lint
+release:
+  changelog: CHANGELOG.md
+service:
+  build:
+    context: .
+    dockerfile: Dockerfile
+  port: 8080
+  env:
+    LOBBY_PORT: "8080"
+    GAME_PORT_BASE: "4000"
+  ready:
+    path: /
+    timeout: 120s
+  dependencies:
+    embedded: []
