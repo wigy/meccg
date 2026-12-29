@@ -35,7 +35,9 @@ import {
   dispatchResult,
   expectCharStatus,
   RESOURCE_PLAYER,
+  viableFor, buildDuplicateItemTransferState, viableTransfers,
 } from '../test-helpers.js';
+import { reduce } from '../../index.js';
 import type { CardDefinitionId, CardInstanceId, ActivateGrantedAction } from '../../index.js';
 
 const JEWEL_OF_BELERIAND = 'as-70' as CardDefinitionId;
@@ -125,6 +127,55 @@ describe('Jewel of Beleriand (as-70)', () => {
         && ea.viable,
     );
     expect(onGandalf).toBeDefined();
+  });
+
+  // Bug report (game my7rxgcv-4ujrim, seq 677): a Jewel of Beleriand was
+  // transferred to a character who already bore one. Tapped state is irrelevant.
+  describe('transfer-item respects the character duplication limit', () => {
+    test('no transfer of Aragorn\'s Jewel to Bilbo, who already has one', () => {
+      const s = buildDuplicateItemTransferState(JEWEL_OF_BELERIAND);
+      expect(viableTransfers(s.state, PLAYER_1).some(a => a.itemInstanceId === s.aragornItem && a.toCharacterId === s.bilbo)).toBe(false);
+    });
+
+    test('no transfer of Bilbo\'s Jewel to Aragorn, who already has one', () => {
+      const s = buildDuplicateItemTransferState(JEWEL_OF_BELERIAND);
+      expect(viableTransfers(s.state, PLAYER_1).some(a => a.itemInstanceId === s.bilboItem && a.toCharacterId === s.aragorn)).toBe(false);
+    });
+
+    test('transfer of Aragorn\'s Jewel to Legolas (no Jewel) is offered', () => {
+      const s = buildDuplicateItemTransferState(JEWEL_OF_BELERIAND);
+      expect(viableTransfers(s.state, PLAYER_1).some(a => a.itemInstanceId === s.aragornItem && a.toCharacterId === s.legolas)).toBe(true);
+    });
+
+    test('reducer rejects the forbidden transfer and leaves state unchanged', () => {
+      const s = buildDuplicateItemTransferState(JEWEL_OF_BELERIAND);
+      const result = reduce(s.state, {
+        type: 'transfer-item',
+        player: PLAYER_1,
+        itemInstanceId: s.aragornItem,
+        fromCharacterId: s.aragorn,
+        toCharacterId: s.bilbo,
+      });
+      expect(result.error).toBeDefined();
+      expect(result.state.players[RESOURCE_PLAYER].characters[s.bilbo].items).toHaveLength(1);
+      expect(result.state.players[RESOURCE_PLAYER].characters[s.aragorn].items).toHaveLength(1);
+    });
+
+    test('once Bilbo transfers his Jewel away, a Jewel may be transferred to him again', () => {
+      const s = buildDuplicateItemTransferState(JEWEL_OF_BELERIAND);
+      const hop = reduce({ ...s.state, cheatRollTotal: 12 }, {
+        type: 'transfer-item',
+        player: PLAYER_1,
+        itemInstanceId: s.bilboItem,
+        fromCharacterId: s.bilbo,
+        toCharacterId: s.legolas,
+      });
+      expect(hop.error).toBeUndefined();
+      const check = viableFor(hop.state, PLAYER_1).find(a => a.action.type === 'corruption-check')!.action;
+      const after = reduce({ ...hop.state, cheatRollTotal: 12 }, check);
+      expect(after.error).toBeUndefined();
+      expect(viableTransfers(after.state, PLAYER_1).some(a => a.itemInstanceId === s.aragornItem && a.toCharacterId === s.bilbo)).toBe(true);
+    });
   });
 
   // ─── Rule: Tap this item and make a roll — untap the bearer on > 6 ───────

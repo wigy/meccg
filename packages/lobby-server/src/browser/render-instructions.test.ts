@@ -603,6 +603,49 @@ describe('renderPassButton — Desire All for Thy Belly (ba-16)', () => {
 });
 
 /**
+ * Rule 10.13 influence-reveal-play-offer (game ms8t1uh3-07ahdy, seq 585): the
+ * offer to play the revealed Celeborn had no button and the decline read
+ * "Pass Resources".
+ */
+describe('renderPassButton — play-revealed-card (rule 10.13)', () => {
+  const siteView = (legalActions: EvaluatedAction[]): PlayerView =>
+    ({
+      phaseState: { phase: Phase.Site, step: 'play-resources' },
+      legalActions,
+      self: { id: 'p1' },
+      activePlayer: 'p1',
+    } as unknown as PlayerView);
+  const play = (controlledBy?: string): EvaluatedAction => ({
+    action: { type: 'play-revealed-card', player: 'p1', cardInstanceId: 'p1-105', ...(controlledBy ? { controlledBy } : {}) },
+    viable: true,
+  } as unknown as EvaluatedAction);
+  const pass: EvaluatedAction = { action: { type: 'pass', player: 'p1' }, viable: true } as unknown as EvaluatedAction;
+
+  test('renders one button per play action and labels the pass "Keep in Hand"', () => {
+    appState.lastInstanceLookup = lookupOf({ 'p1-105': 'tw-136', 'p1-0': 'tw-178' });
+    let sent: unknown = null;
+    const general = play('general');
+    const radagast = play('p1-0');
+    renderPassButton(siteView([pass, general, radagast]), action => { sent = action; });
+
+    expect(passBtn.textContent).toBe('Keep in Hand');
+    const btns = allCreated.filter(e => e.classList.contains('revealed-card-play-btn'));
+    expect(btns.map(b => b.textContent)).toEqual([
+      'Play Celeborn under general influence',
+      'Play Celeborn under Radagast',
+    ]);
+    btns[1].onclick?.();
+    expect(sent).toEqual(radagast.action);
+  });
+
+  test('renders no play button when only pass is viable', () => {
+    renderPassButton(siteView([pass]), () => { /* no-op */ });
+    expect(allCreated.some(e => e.classList.contains('revealed-card-play-btn'))).toBe(false);
+    expect(passBtn.textContent).toBe('Pass Resources');
+  });
+});
+
+/**
  * Regression test for bug report underlying feature request "change 'pass'
  * button name and place": Movement/Hazard's `draw-cards` and `play-hazards`
  * steps are two separate engine steps with independent pass semantics, but

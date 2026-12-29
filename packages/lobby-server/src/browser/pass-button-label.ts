@@ -63,6 +63,14 @@ export function passButtonLabel(passAction: GameAction, view: PlayerView): strin
     return 'Skip Ring';
   }
 
+  // Rule 10.13 influence-reveal-play-offer: `pass` declines playing the
+  // revealed card (it stays in hand), not the ordinary "Pass Resources" it
+  // would otherwise read as. Bug report: game ms8t1uh3-07ahdy, seq 585.
+  if (passAction.type === 'pass'
+    && view.legalActions.some(ea => ea.viable && ea.action.type === 'play-revealed-card')) {
+    return 'Keep in Hand';
+  }
+
   // Hall of Fire (dm-134) haven-restore-character resolution: `pass` here
   // declines the optional untap/heal, not the ordinary phase-advance pass it
   // would otherwise be read as. The resolution can become active mid-M/H

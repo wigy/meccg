@@ -22,7 +22,8 @@ import {
 } from '../../test-helpers.js';
 import { reduce } from '../../../engine/reducer.js';
 import type { GameState } from '../../../types/state.js';
-import type { CardInstanceId } from '../../../types/common.js';
+import type { CardInstanceId, CardDefinitionId } from '../../../types/common.js';
+import { CELEBORN } from '../../../card-ids.js';
 import type { OpponentInfluenceAttemptAction, PlayRevealedCardAction } from '../../../types/actions.js';
 
 /**
@@ -196,6 +197,34 @@ describe('Rule 10.13 — Playing Card After Successful Influence', () => {
     expect(declined.error).toBeUndefined();
     expect(declined.state.pendingResolutions.some(r => r.kind.type === 'influence-reveal-play-offer')).toBe(false);
     expect(declined.state.players[RESOURCE_PLAYER].hand.some(c => c.instanceId === revealedAragorn)).toBe(true);
+  });
+
+  test('Radagast\'s direct influence covers Celeborn when general influence has under 6 left (game ms8t1uh3-07ahdy)', () => {
+    // Aragorn (9) and Elrond (10) leave 1 of 20 general influence — less than
+    // Celeborn's mind of 6 — so only Radagast's 10 direct influence can
+    // control the revealed Celeborn, and exactly that one play is offered.
+    const RADAGAST = 'tw-178' as CardDefinitionId;
+    const base = buildResolutionState({
+      p1Chars: [RADAGAST, ARAGORN, ELROND],
+      p1Hand: [CELEBORN],
+      p2Chars: [CELEBORN, LEGOLAS, GIMLI],
+    });
+    const radagastId = findCharInstanceId(base, RESOURCE_PLAYER, RADAGAST);
+    const targetCeleborn = findCharInstanceId(base, HAZARD_PLAYER, CELEBORN);
+    const revealedCeleborn = base.players[RESOURCE_PLAYER].hand[0].instanceId;
+    const giBefore = base.players[RESOURCE_PLAYER].generalInfluenceUsed;
+
+    const resolved = influenceRevealing(base, targetCeleborn, 12, 2);
+    const offered = viableActions(resolved, PLAYER_1, 'play-revealed-card') as { action: PlayRevealedCardAction }[];
+    expect(offered).toHaveLength(1);
+    expect(offered[0].action.controlledBy).toBe(radagastId);
+
+    const played = reduce(resolved, offered[0].action);
+    expect(played.error).toBeUndefined();
+    const celeborn = played.state.players[RESOURCE_PLAYER].characters[revealedCeleborn];
+    expect(celeborn.controlledBy).toBe(radagastId);
+    expect(played.state.players[RESOURCE_PLAYER].companies[0].characters).toContain(revealedCeleborn);
+    expect(played.state.players[RESOURCE_PLAYER].generalInfluenceUsed).toBe(giBefore);
   });
 
   test('a failed attempt discards the revealed card and offers no play', () => {
