@@ -34,7 +34,7 @@ import { matchesCondition } from '../../effects/condition-matcher.js';
 import { SiteType, Race, RegionType } from '../../types/common.js';
 import { resolveInstanceId } from '../../types/state.js';
 import { logDetail } from './log.js';
-import { playerById, defById, getCardEffects, companyEffectiveSizeExemptingLeaders, companyHasImmobileCharacter, companyHasPathlessMovement, isHavenForPlayer, generalInfluenceControlLimit, isSiteProtectedForPlayer, inPlayNamesForPlayerDeep, siteDeniesCompanyMove, siteForbidsStorage, fwSiteVersionForbidden, fwSiteUsageForbidden, wizardhavenUseDenied, wouldViolateRingwraithComposition, isDarkhavenSiteDef, companyAllyRingwraithMode, findCardEffect, hasCardEffect } from '../reducer-utils.js';
+import { playerById, defById, getCardEffects, companyEffectiveSizeExemptingLeaders, companyHasImmobileCharacter, companyHasPathlessMovement, isHavenForPlayer, generalInfluenceControlLimit, isSiteProtectedForPlayer, inPlayNamesForPlayerDeep, siteDeniesCompanyMove, siteForbidsStorage, fwSiteVersionForbidden, fwSiteUsageForbidden, wizardhavenUseDenied, wouldViolateRingwraithComposition, isDarkhavenSiteDef, companyAllyRingwraithMode, findCardEffect, hasCardEffect, findDuplicationLimitEffect, copiesOnCharacter } from '../reducer-utils.js';
 import { siteHasOpponentCompany } from '../evil-hour.js';
 import { companyHasUnlimitedSize, buildCompanyCharacterContext } from '../company-composition.js';
 import { companyStoresAsDarkhaven } from '../pending.js';
@@ -1269,6 +1269,9 @@ export function moveToInfluenceActions(state: GameState, playerId: PlayerId): Ev
  * no way to move them, and their card text binds them to the character they
  * were placed with. They must never be offered for transfer.
  *
+ * An item with a character-scoped `duplication-limit` is not offered to a
+ * target already bearing that many copies (e.g. Jewel of Beleriand).
+ *
  * Emits one viable action per valid (item, fromCharacter, toCharacter) triple.
  */
 export function transferItemActions(state: GameState, playerId: PlayerId): EvaluatedAction[] {
@@ -1319,6 +1322,17 @@ export function transferItemActions(state: GameState, playerId: PlayerId): Evalu
 
           const targetDef = resolveDef(state, target.instanceId);
           const targetName = isCharacterCard(targetDef) ? targetDef.name : '?';
+
+          // "Cannot be duplicated on a given character": the target may not
+          // already bear as many copies as the character-scoped limit allows.
+          const charDupLimit = findDuplicationLimitEffect(itemDef, 'character');
+          if (charDupLimit) {
+            const copies = copiesOnCharacter(state, target, itemDef, 'items');
+            if (copies >= charDupLimit.max) {
+              logDetail(`  → not transferable: ${itemName} to ${targetName} — duplication-limit on character (${copies}/${charDupLimit.max})`);
+              continue;
+            }
+          }
 
           logDetail(`  → viable: transfer ${itemName} from ${charName} to ${targetName}`);
           actions.push(regressable(state, {

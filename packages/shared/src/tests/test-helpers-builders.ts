@@ -19,6 +19,7 @@ import { reduce } from '../engine/reducer.js';
 import type { ReducerResult } from '../engine/reducer.js';
 import { Phase, Alignment, RegionType, SiteType, computeLegalActions } from '../index.js';
 import { MovementType, Race } from '../types/common.js';
+import type { TransferItemAction } from '../types/actions-organization.js';
 import type { PlayerId, GameState, GameAction, CardDefinitionId, CardInstanceId, SitePhaseState, MovementHazardPhaseState, InfluenceAttemptAction, OpponentInfluenceAttemptAction, CreatureKeyingMatch, CombatState, ActiveConstraint, CheckKind, FreeCouncilPhaseState, PlayHazardAction } from '../index.js';
 import { addConstraint, enqueueCorruptionCheck as enqueueEngineCorruptionCheck } from '../engine/pending.js';
 import { resolveInstanceId } from '../types/state.js';
@@ -29,7 +30,7 @@ import { PLAYER_1, PLAYER_2, RESOURCE_PLAYER, HAZARD_PLAYER, pool } from './test
 import { charIdAt, companyIdAt, draftInstId, findCharInstanceId, findHandCardId, getOnGuardCard, handCardId, viableActions, viableFor } from './test-helpers-queries.js';
 import { getCharacter } from './test-helpers-assertions.js';
 import { dispatch, enqueueCorruptionCheck, executeAction, resolveChain, runActions, setupAutoAttackStep } from './test-helpers-dispatch.js';
-import { buildTestState, mint, addCardInPlay, addCardToHand, addStoredCard, pushCardInPlay, attachAllyToChar, attachItemToChar, attachHolderWithCreature, setAllyStatus, setCharStatus } from './test-helpers-core.js';
+import { setItemStatus, buildTestState, mint, addCardInPlay, addCardToHand, addStoredCard, pushCardInPlay, attachAllyToChar, attachItemToChar, attachHolderWithCreature, setAllyStatus, setCharStatus } from './test-helpers-core.js';
 import type { CharacterEntry } from './test-helpers-core.js';
 
 const THE_ONE_RING = 'tw-347' as CardDefinitionId;
@@ -4534,4 +4535,47 @@ export function playSlip(state: GameState): GameState {
 /** Status of the item `itemDefId` borne by character `charDefId` of `playerIdx`. */
 export function itemStatusOf(state: GameState, playerIdx: number, charDefId: CardDefinitionId, itemDefId: CardDefinitionId) {
   return getCharacter(state, playerIdx, charDefId).items.find(i => i.definitionId === itemDefId)!.status;
+}
+
+/**
+ * Organization-phase state for the duplication-limit transfer tests: PLAYER_1
+ * has one Rivendell company with Bilbo (untapped `itemDefId`), Aragorn (tapped
+ * `itemDefId`) and Legolas (no item). Returns the state plus character and item
+ * instance ids.
+ */
+export function buildDuplicateItemTransferState(itemDefId: CardDefinitionId) {
+  const base = buildTestState({
+    activePlayer: PLAYER_1,
+    phase: Phase.Organization,
+    players: [
+      {
+        id: PLAYER_1,
+        companies: [{
+          site: RIVENDELL,
+          characters: [
+            { defId: BILBO, items: [itemDefId] },
+            { defId: ARAGORN, items: [itemDefId] },
+            LEGOLAS,
+          ],
+        }],
+        hand: [],
+        siteDeck: [MORIA],
+      },
+      { id: PLAYER_2, companies: [{ site: LORIEN, characters: [GANDALF] }], hand: [], siteDeck: [MORIA] },
+    ],
+    recompute: true,
+  });
+  const state = setItemStatus(base, RESOURCE_PLAYER, ARAGORN, itemDefId, CardStatus.Tapped);
+  const bilbo = findCharInstanceId(state, RESOURCE_PLAYER, BILBO);
+  const aragorn = findCharInstanceId(state, RESOURCE_PLAYER, ARAGORN);
+  const legolas = findCharInstanceId(state, RESOURCE_PLAYER, LEGOLAS);
+  const chars = state.players[RESOURCE_PLAYER].characters;
+  return { state, bilbo, aragorn, legolas, bilboItem: chars[bilbo].items[0].instanceId, aragornItem: chars[aragorn].items[0].instanceId };
+}
+
+/** The `transfer-item` actions among a player's viable legal actions. */
+export function viableTransfers(state: GameState, playerId: PlayerId): TransferItemAction[] {
+  return viableFor(state, playerId)
+    .filter(a => a.action.type === 'transfer-item')
+    .map(a => a.action as TransferItemAction);
 }
