@@ -71,8 +71,6 @@ function createDefaultAppState() {
 
   /** Current logged-in player name (lobby mode). */
   lobbyPlayerName: null as string | null,
-  /** Whether the current player has reviewer privileges. */
-  lobbyPlayerIsReviewer: false,
   /** Whether the current player may use the admin screen. */
   lobbyPlayerIsAdmin: false,
   /** Names of the players online, as of the last presence broadcast. */

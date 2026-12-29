@@ -3,9 +3,7 @@
  *
  * Renders the "Credit Usage" page — a chronological audit log of every
  * change to the current player's credit balance. Data is fetched from
- * `GET /api/me/credits/history`, which returns the entries written by
- * `bin/credits` (the sole writer of credits across both manual admin
- * commands and automated deductions performed by `bin/handle-mail`).
+ * `GET /api/me/credits/history`.
  */
 
 import { appState, type ScreenId } from './app-state.js';

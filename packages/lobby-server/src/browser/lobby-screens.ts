@@ -552,9 +552,8 @@ export async function initLobby(): Promise<void> {
   try {
     const resp = await fetch('/api/me');
     if (resp.ok) {
-      const data = await resp.json() as { name: string; isReviewer?: boolean; isAdmin?: boolean; credits?: number };
+      const data = await resp.json() as { name: string; isAdmin?: boolean; credits?: number };
       appState.lobbyPlayerName = data.name;
-      appState.lobbyPlayerIsReviewer = data.isReviewer ?? false;
       appState.lobbyPlayerIsAdmin = data.isAdmin ?? false;
       appState.lobbyPlayerCredits = data.credits ?? 0;
 
