@@ -5,9 +5,8 @@
  * List and modify player credit balances directly on disk by reading/writing
  * each account's info.json under ~/.meccg/players/<dirname>/info.json. Every
  * mutation is also recorded as a new entry in the player's credit history
- * file at ~/.meccg/players/<dirname>/credits.json — `bin/credits` is the
- * sole writer of credits, so logging here covers every change (including
- * the deductions that bin/handle-mail performs after request processing).
+ * file at ~/.meccg/players/<dirname>/credits.json, as the lobby does for the
+ * changes it makes itself.
  *
  * Usage:
  *   bin/credits                                    List all players and their credits

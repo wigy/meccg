@@ -2,8 +2,8 @@
 /**
  * @module update-readme
  *
- * Regenerates the progress metrics that the `/update-readme` skill (and, via
- * it, `/release`) keeps in sync with the tests and card data:
+ * Regenerates the progress metrics that the `/update-readme` skill keeps in
+ * sync with the tests and card data:
  *
  *   - `packages/shared/src/tests/rules/README.md` — refreshes the Overall
  *     Progress totals and each matrix row's status mark in place. The section

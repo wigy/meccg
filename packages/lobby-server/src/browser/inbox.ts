@@ -2,7 +2,7 @@
  * @module inbox
  *
  * Mail inbox and sent-mail UI for the lobby. Renders message lists,
- * individual messages with review/implement/delete actions, and handles
+ * individual messages with a delete action, and handles
  * tab switching between inbox and sent views.
  */
 
@@ -25,23 +25,14 @@ export function setInboxCallbacks(
 /** Topic of admin "Send Mail to All" messages — highlighted and pinned to the top of the inbox. */
 const ANNOUNCEMENT_TOPIC = 'announcement';
 
-/**
- * Short note shown after an open request's title in the requests box. The
- * queue position is only in the summary line, not repeated per row.
- */
+/** Short note shown after an open request's title in the requests box. */
 function openRequestNote(req: OpenRequestInfo): string {
-  if (req.status === 'waiting') return 'waiting to be started';
-  if (req.status === 'processing') return 'being worked on';
-  return req.topic === 'feature-request' ? 'awaiting approval' : '';
+  return req.status === 'waiting' ? 'waiting to be started' : 'being worked on';
 }
 
 /** Fetch the player's open requests and fill the box; it stays hidden when there are none. */
 async function loadOpenRequests(box: HTMLElement): Promise<void> {
-  const [r, me] = await Promise.all([
-    apiGet<{ requests: OpenRequestInfo[] }>('/api/mail/requests'),
-    apiGet<{ credits?: number }>('/api/me'),
-  ]);
-  if (me.ok) appState.lobbyPlayerCredits = me.data.credits ?? 0;
+  const r = await apiGet<{ requests: OpenRequestInfo[] }>('/api/mail/requests');
   if (!r.ok || r.data.requests.length === 0) return;
   const requests = r.data.requests;
 
@@ -49,30 +40,6 @@ async function loadOpenRequests(box: HTMLElement): Promise<void> {
   title.className = 'inbox-requests-title';
   title.textContent = `Open requests (${requests.length})`;
   box.appendChild(title);
-
-  // Only requests still in the lobby's own queue have a position in it.
-  const queued = requests.filter(req => req.status === 'new');
-  if (queued.length === 0) {
-    // Every request is followed in Shipwerk; each row says how it is doing.
-  } else if (appState.lobbyPlayerCredits <= 0) {
-    // Filing is always allowed, but the AI worker skips requests from players
-    // with no balance — say so instead of showing a queue position that will
-    // never advance.
-    const warning = document.createElement('div');
-    warning.className = 'inbox-requests-nofunds';
-    warning.textContent = 'You are out of credits — your requests will not progress until your balance is topped up.';
-    box.appendChild(warning);
-  } else {
-    // Summary line: how far the player's next request is from being handled.
-    // The list arrives in handling order, so the first entry is the next one.
-    const summary = document.createElement('div');
-    summary.className = 'inbox-requests-summary';
-    const ahead = queued[0].ahead;
-    summary.textContent = ahead === 0
-      ? 'Your next request is first in the queue.'
-      : `${ahead} request${ahead === 1 ? '' : 's'} ahead of your next one.`;
-    box.appendChild(summary);
-  }
 
   for (const req of requests) {
     const row = document.createElement('div');
@@ -82,13 +49,10 @@ async function loadOpenRequests(box: HTMLElement): Promise<void> {
     subject.textContent = req.subject;
     subject.title = req.subject;
     row.appendChild(subject);
-    const noteText = openRequestNote(req);
-    if (noteText) {
-      const note = document.createElement('span');
-      note.className = 'inbox-requests-note';
-      note.textContent = noteText;
-      row.appendChild(note);
-    }
+    const note = document.createElement('span');
+    note.className = 'inbox-requests-note';
+    note.textContent = openRequestNote(req);
+    row.appendChild(note);
     box.appendChild(row);
   }
 
@@ -172,87 +136,6 @@ function renderMessage(messageEl: HTMLElement, full: MailMessage): void {
   body.className = 'inbox-message-body';
   body.innerHTML = renderMarkdown(full.body);
   messageEl.appendChild(body);
-
-  // Approve / Decline buttons for review-request and feature-request messages
-  const reviewable = full.topic === 'review-request'
-    || (full.topic === 'feature-request' && appState.lobbyPlayerName === 'admin');
-  const actionable = full.status === 'waiting' || full.status === 'new' || full.status === 'read';
-  if (actionable && reviewable && appState.lobbyPlayerIsReviewer) {
-    const btnContainer = document.createElement('div');
-    btnContainer.className = 'inbox-review-actions';
-
-    const approveBtn = document.createElement('button');
-    approveBtn.className = 'inbox-approve-btn';
-    approveBtn.textContent = 'Approve';
-
-    const declineBtn = document.createElement('button');
-    declineBtn.className = 'inbox-decline-btn';
-    declineBtn.textContent = 'Decline';
-
-    const handleReview = (action: 'approve' | 'decline', btn: HTMLButtonElement) => {
-      void (async () => {
-        const resp = await apiSend(`/api/mail/inbox/${full.id}/${action}`, 'POST', {});
-        if (resp.ok) {
-          const newStatus = action === 'approve' ? 'approved' : 'declined';
-          btn.textContent = newStatus.charAt(0).toUpperCase() + newStatus.slice(1);
-          approveBtn.disabled = true;
-          declineBtn.disabled = true;
-          const statusEl = messageEl.querySelector('.inbox-status');
-          if (statusEl) {
-            statusEl.className = `inbox-status inbox-status--${newStatus}`;
-            statusEl.textContent = newStatus;
-          }
-          // Also update the status badge in the mail list row and
-          // remove the waiting highlight now that the review is resolved.
-          const listRow = document.querySelector(`.inbox-item[data-msg-id="${full.id}"]`);
-          if (listRow) {
-            listRow.classList.remove('inbox-item--waiting');
-            const listStatus = listRow.querySelector('.inbox-status');
-            if (listStatus) {
-              listStatus.className = `inbox-status inbox-status--${newStatus}`;
-              listStatus.textContent = newStatus;
-            }
-          }
-          // The row is no longer waiting — it is now bulk-deletable.
-          refreshDeleteReadState();
-        }
-      })();
-    };
-
-    approveBtn.addEventListener('click', () => handleReview('approve', approveBtn));
-    declineBtn.addEventListener('click', () => handleReview('decline', declineBtn));
-
-    btnContainer.appendChild(approveBtn);
-    btnContainer.appendChild(declineBtn);
-    messageEl.appendChild(btnContainer);
-  }
-
-  // Implement button for feature-planning-reply messages
-  if (full.topic === 'feature-planning-reply' && appState.lobbyPlayerName === 'admin' && appState.lobbyPlayerIsReviewer) {
-    const btnContainer = document.createElement('div');
-    btnContainer.className = 'inbox-review-actions';
-
-    const implementBtn = document.createElement('button');
-    implementBtn.className = 'inbox-approve-btn';
-    implementBtn.textContent = 'Implement';
-
-    implementBtn.addEventListener('click', () => {
-      void (async () => {
-        implementBtn.disabled = true;
-        implementBtn.textContent = 'Sending...';
-        const resp = await apiSend(`/api/mail/inbox/${full.id}/implement`, 'POST');
-        if (resp.ok) {
-          implementBtn.textContent = 'Sent to AI';
-        } else {
-          implementBtn.textContent = 'Failed';
-          implementBtn.disabled = false;
-        }
-      })();
-    });
-
-    btnContainer.appendChild(implementBtn);
-    messageEl.appendChild(btnContainer);
-  }
 
   // Delete button — inbox messages only. The delete endpoint is
   // DELETE /api/mail/inbox/:id and no sent-mail counterpart exists, so on

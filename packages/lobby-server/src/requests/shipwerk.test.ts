@@ -2,8 +2,8 @@
  * @module requests/shipwerk.test
  *
  * Players' requests against a fake Shipwerk: what is sent for each kind, that
- * nothing is kept when Shipwerk doesn't take it, that the older mail queue
- * never sees them, and the reply and charge once they are finished.
+ * nothing is kept when Shipwerk doesn't take it or isn't configured, and the
+ * reply and charge once they are finished.
  *
  * HOME is a throwaway directory before anything is imported, because the
  * stores resolve their paths from it at module load.
@@ -124,10 +124,9 @@ describe('filing', () => {
       ['actions.txt', 'cards.json', 'state-10.json', 'state-11.json', 'state-9.json', 'state-8.json', 'state-7.json', 'state-6.json', 'state-5.json']);
     expect(req.attachments[2].content).toContain('"p1-17 tw-207 Dagger"');
     expect(req.attachments[0].content.split('\n')[9]).toBe('10 turn 1 organization active=p1 draw {"type":"draw","n":10}');
-    // Both players have a copy; the old queue doesn't see it.
+    // Both players have a copy.
     expect(store.listSent('alice')).toHaveLength(1);
     expect(store.listSent('bob')).toHaveLength(1);
-    expect(store.listUnhandledRequests(['ai', 'admin'])).toEqual([]);
     expect(store.listOpenRequests('alice').map(r => r.status)).toEqual(['waiting']);
   });
 
@@ -149,6 +148,26 @@ describe('filing', () => {
     expect((await post('/api/mail/bug-report', bug)).status).toBe(500);
     expect(store.listSent('alice')).toEqual([]);
     expect(store.listInbox('ai')).toEqual([]);
+  });
+
+  test('requests are refused when Shipwerk is not configured', async () => {
+    const token = process.env.SHIPWERK_API_TOKEN;
+    delete process.env.SHIPWERK_API_TOKEN;
+    try {
+      const answers = await Promise.all([
+        post('/api/mail/bug-report', bug),
+        post('/api/mail/send', { recipients: ['admin'], topic: 'feature-request', subject: 'Feature Request: Chat', body: 'Add chat.' }),
+        post('/api/card-requests', { deckId: 'd1', cardName: 'Gandalf' }),
+        post('/api/certification-requests', { cardId: 'tw-156' }),
+      ]);
+      expect(answers.map(r => r.status)).toEqual([503, 503, 503, 503]);
+    } finally {
+      process.env.SHIPWERK_API_TOKEN = token;
+    }
+    expect(sent).toEqual([]);
+    expect(store.listSent('alice')).toEqual([]);
+    expect(store.listInbox('ai')).toEqual([]);
+    expect(store.listInbox('admin')).toEqual([]);
   });
 });
 
