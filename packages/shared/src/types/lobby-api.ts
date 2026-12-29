@@ -104,12 +104,26 @@ export interface OpenRequestInfo {
   readonly ahead: number;
 }
 
+/** The progress of a request that is handled in Shipwerk, for the admin's list. */
+export interface ShipwerkProgress {
+  /** Shipwerk's id for the request. */
+  readonly id: number;
+  /** The stage the work is in, such as 'specs' or 'coding'. */
+  readonly stage: string;
+  /** The state within the stage, such as 'running', 'failed' or 'waiting_for_a_person'. */
+  readonly state: string;
+  /** The request's page in Shipwerk. */
+  readonly url?: string;
+}
+
 /**
  * A pending request surfaced to the AI worker via the system API and to the
  * admin requests tab. This is the API-side equivalent of what `bin/requests`
  * produces by grepping the on-disk inboxes directly.
  */
 export interface UnhandledRequest {
+  /** How Shipwerk is doing with it, when it is handled there and could be asked. */
+  readonly shipwerk?: ShipwerkProgress;
   /** Message ID. */
   readonly id: string;
   /** ISO 8601 timestamp. */

@@ -6,7 +6,7 @@
  * {@link fileRequest} sends one there with the guide for its kind
  * (`docs/requests/`), and {@link followRequests} asks how the open ones are
  * doing, tells the players and charges their credits once the change is
- * released.
+ * released. {@link listAdminRequests} lists the open ones for the admin screen.
  *
  * Each request also stays in the mail store: in the ai inbox, with the
  * Shipwerk id in its keywords, and in the player's sent folder. It never has
@@ -16,10 +16,10 @@
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
-import type { MailMessage, MailStatus, MailTopic } from '@meccg/shared';
+import type { MailMessage, MailStatus, MailTopic, UnhandledRequest } from '@meccg/shared';
 import { shipwerkApi } from '../config.js';
 import { lobbyLog } from '../lobby-log.js';
-import { listShipwerkRequests, peekMessage, sendMail, updateMessageStatus, writeSentCopy } from '../mail/store.js';
+import { listShipwerkRequests, listUnhandledRequests, peekMessage, sendMail, updateMessageStatus, writeSentCopy } from '../mail/store.js';
 import { getDisplayName, updateCredits } from '../players/store.js';
 import { reportError } from '../telemetry.js';
 import { gameFiles } from './game-files.js';
@@ -56,6 +56,20 @@ interface RequestStatus {
   readonly cost_usd: number;
 }
 
+/** A request in Shipwerk's list, which also tells what it is and who asked for it. */
+interface ListedRequest extends RequestStatus {
+  readonly type: 'bug' | 'feature';
+  readonly title: string;
+  readonly requester: string;
+  readonly stage: string;
+  readonly state: string;
+  readonly created_at: string;
+  readonly url?: string;
+}
+
+/** Most requests Shipwerk lists at once. */
+const LIST_LIMIT = 200;
+
 /** The kind of a request: its Shipwerk type, guide and the topic of the reply. */
 function kindOf(topic: MailTopic, keywords: Readonly<Record<string, string>>): { type: 'bug' | 'feature'; guide: string; reply: MailTopic } {
   switch (topic) {
@@ -72,7 +86,7 @@ function kindOf(topic: MailTopic, keywords: Readonly<Record<string, string>>): {
 }
 
 /** Call the requests API; throws unless it answers with success. */
-async function call(method: 'GET' | 'POST', route: string, body?: unknown): Promise<RequestStatus> {
+async function call<T = RequestStatus>(method: 'GET' | 'POST', route: string, body?: unknown): Promise<T> {
   const api = shipwerkApi();
   if (!api) throw new Error('Shipwerk is not configured');
   const res = await fetch(api.url + route, {
@@ -85,7 +99,7 @@ async function call(method: 'GET' | 'POST', route: string, body?: unknown): Prom
     const { error } = await res.json().catch((err: unknown) => { reportError(err, 'shipwerk-call'); return {}; }) as { error?: string };
     throw new Error(`Shipwerk answered ${res.status}: ${error ?? res.statusText}`);
   }
-  return await res.json() as RequestStatus;
+  return await res.json() as T;
 }
 
 /** The mail status that shows a request's state in Shipwerk. */
@@ -165,6 +179,46 @@ function finish(msg: MailMessage, st: RequestStatus): void {
     sentBy: 'ai',
   });
   lobbyLog.log('request-finished', { id: msg.id, player, status: st.status, credits });
+}
+
+/**
+ * Every open request for the admin screen, oldest first: those of the older
+ * mail queue and those handled in Shipwerk, with their progress there. One
+ * without a copy in the mail store has an empty id and inbox. When Shipwerk
+ * can't be asked, its requests are listed from their copies and `warning`
+ * says so.
+ */
+export async function listAdminRequests(inboxes: readonly string[]): Promise<{ requests: UnhandledRequest[]; warning?: string }> {
+  const requests = listUnhandledRequests(inboxes);
+  const copies = new Map(listShipwerkRequests().map(m => [m.keywords.shipwerkId, m]));
+  const fromCopy = (m: MailMessage): UnhandledRequest => ({
+    id: m.id, timestamp: m.timestamp, topic: m.topic, status: m.status, subject: m.subject, from: m.from, keywords: m.keywords, inbox: 'ai',
+  });
+  let warning: string | undefined;
+  if (shipwerkApi()) {
+    try {
+      const { requests: listed } = await call<{ requests: ListedRequest[] }>('GET', `/requests?status=open&limit=${LIST_LIMIT}`);
+      for (const r of listed) {
+        const copy = copies.get(String(r.id));
+        copies.delete(String(r.id));
+        requests.push({
+          ...(copy ? fromCopy(copy) : {
+            id: '', timestamp: r.created_at, topic: r.type === 'bug' ? 'bug-report' : 'feature-request',
+            subject: r.title, from: r.requester, keywords: {}, inbox: '',
+          }),
+          status: MAIL_STATUS[r.status],
+          shipwerk: { id: r.id, stage: r.stage, state: r.state, ...(r.url ? { url: r.url } : {}) },
+        });
+      }
+    } catch (err) {
+      reportError(err, 'list-requests');
+      lobbyLog.log('error', { context: 'list-requests', error: String(err) });
+      warning = 'Shipwerk could not be asked, so the progress of its requests is missing.';
+    }
+  }
+  requests.push(...[...copies.values()].map(fromCopy));
+  requests.sort((a, b) => a.timestamp.localeCompare(b.timestamp));
+  return { requests, ...(warning ? { warning } : {}) };
 }
 
 /** Look up every open request once. One that can't be read is left for the next time. */

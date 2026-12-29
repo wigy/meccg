@@ -18,12 +18,14 @@
  * the admin to type the account name, and show how many games a reset
  * would archive (a dry run of the same call).
  *
- * **Requests** — the AI work queue (`GET /api/admin/requests`): every open
- * request across the ai/admin inboxes, plus an "Older Requests" row that
+ * **Requests** — every open request (`GET /api/admin/requests`): those
+ * handled in Shipwerk, with their progress and a link there, and those of the
+ * AI work queue in the ai/admin inboxes, plus an "Older Requests" row that
  * pages in already-handled requests 50 at a time
  * (`GET /api/admin/requests/old`). Clicking a row opens the single-request
  * detail view, which carries the delete action and — for already-handled
- * requests — renew, setting the status back to 'new' to re-queue it. A
+ * requests of the AI work queue — renew, setting the status back to 'new' to
+ * re-queue it. An open request in Shipwerk has neither: it is cancelled there. A
  * search bar above the list jumps straight to a request by its message ID,
  * probing each request inbox with the detail route.
  *
@@ -298,7 +300,7 @@ type AdminTab = 'users' | 'requests';
 /** The explanatory note under the page title, per tab. */
 const TAB_NOTES: Record<AdminTab, string> = {
   users: 'Every registered account. Click a user to see their full record, credit history, and games played.',
-  requests: 'Open requests in the AI work queue. Older Requests pages in the already-handled ones, which can be renewed back into the queue. The search box jumps to a request by its message ID.',
+  requests: 'Open requests, who asked for them and how Shipwerk is doing with them. Older Requests pages in the already-handled ones. The search box jumps to a request by its message ID.',
 };
 
 /** The tab restored on reload: the last one viewed, defaulting to users. */
@@ -540,23 +542,37 @@ function requestor(request: UnhandledRequest): string {
   return request.keywords.userName ?? request.keywords.reportedBy ?? request.from;
 }
 
+/** How a request is doing in Shipwerk, linked to its page there; '—' for one that isn't there. */
+function shipwerkCell(request: UnhandledRequest): string {
+  const { shipwerk } = request;
+  if (!shipwerk) return orDash(undefined);
+  const text = escapeHtml(`${shipwerk.stage}: ${shipwerk.state.replace(/_/g, ' ')}`);
+  return shipwerk.url ? `<a href="${escapeHtml(shipwerk.url)}" target="_blank" rel="noopener">${text}</a>` : text;
+}
+
 /**
- * Build one request row: status badge, title, and requestor. Clicking the
- * row opens the request's detail view, which carries the delete and renew
- * actions.
+ * Build one request row: status badge, title, requestor, when it was filed,
+ * and its progress in Shipwerk. Clicking the row opens the request's detail
+ * view, which carries the delete and renew actions; a request without a copy
+ * in the mail store has only its link to Shipwerk.
  */
 function requestRow(request: UnhandledRequest): HTMLTableRowElement {
   const tr = document.createElement('tr');
-  tr.className = 'admin-request-row';
-  tr.title = 'View request';
   tr.innerHTML = `
     <td><span class="inbox-status inbox-status--${escapeHtml(request.status)}">${escapeHtml(request.status)}</span></td>
     <td>${escapeHtml(request.subject)}</td>
-    <td>${escapeHtml(requestor(request))}</td>`;
+    <td>${escapeHtml(requestor(request))}</td>
+    <td>${escapeHtml(formatDateTime(request.timestamp))}</td>
+    <td>${shipwerkCell(request)}</td>`;
 
-  tr.addEventListener('click', () => {
-    void openAdminRequestPage(request.inbox, request.id);
-  });
+  if (request.id) {
+    tr.className = 'admin-request-row';
+    tr.title = 'View request';
+    tr.addEventListener('click', (event) => {
+      if ((event.target as HTMLElement).closest('a')) return;
+      void openAdminRequestPage(request.inbox, request.id);
+    });
+  }
 
   return tr;
 }
@@ -565,7 +581,7 @@ function requestRow(request: UnhandledRequest): HTMLTableRowElement {
 async function renderRequestsTab(listEl: HTMLElement): Promise<void> {
   listEl.innerHTML = '<p class="lobby-empty">Loading...</p>';
 
-  const r = await apiGet<{ requests: UnhandledRequest[] }>('/api/admin/requests');
+  const r = await apiGet<{ requests: UnhandledRequest[]; warning?: string }>('/api/admin/requests');
   if (!r.ok) {
     listEl.innerHTML = `<p class="lobby-empty">${escapeHtml(r.error ?? 'Failed to load requests')}</p>`;
     return;
@@ -574,7 +590,7 @@ async function renderRequestsTab(listEl: HTMLElement): Promise<void> {
   const totalEl = document.createElement('p');
   totalEl.className = 'admin-users-total';
   const count = r.data.requests.length;
-  totalEl.textContent = `${count} open request${count === 1 ? '' : 's'}`;
+  totalEl.textContent = `${count} open request${count === 1 ? '' : 's'}${r.data.warning ? `. ${r.data.warning}` : ''}`;
 
   const table = document.createElement('table');
   table.className = 'admin-users-table';
@@ -584,6 +600,8 @@ async function renderRequestsTab(listEl: HTMLElement): Promise<void> {
         <th>Status</th>
         <th>Title</th>
         <th>Requestor</th>
+        <th>Filed</th>
+        <th>Shipwerk</th>
       </tr>
     </thead>
     <tbody></tbody>
@@ -594,14 +612,14 @@ async function renderRequestsTab(listEl: HTMLElement): Promise<void> {
   }
   if (count === 0) {
     const empty = document.createElement('tr');
-    empty.innerHTML = '<td colspan="3" class="admin-req-empty">No open requests.</td>';
+    empty.innerHTML = '<td colspan="5" class="admin-req-empty">No open requests.</td>';
     tbody.appendChild(empty);
   }
 
   // Last line: pages in already-handled requests, 50 newest-first at a time.
   const olderRow = document.createElement('tr');
   olderRow.className = 'admin-older-row';
-  olderRow.innerHTML = '<td colspan="3"><button type="button" class="inbox-action-btn admin-older-btn">Older Requests</button></td>';
+  olderRow.innerHTML = '<td colspan="5"><button type="button" class="inbox-action-btn admin-older-btn">Older Requests</button></td>';
   tbody.appendChild(olderRow);
   const olderBtn = olderRow.querySelector<HTMLButtonElement>('.admin-older-btn')!;
   let oldOffset = 0;
@@ -664,8 +682,15 @@ export async function openAdminRequestPage(inbox: string, id: string): Promise<v
     .map(([key, value]) => [escapeHtml(key), escapeHtml(value)] as [string, string]);
 
   // Renewing a request that is already 'new' would be a no-op, so the
-  // renew button only appears on already-handled requests.
-  const renewBtn = detail.status !== 'new'
+  // renew button only appears on already-handled requests. One handled in
+  // Shipwerk is retried there, and while it is open its message must stay:
+  // the player's reply and charge are made from it.
+  const inShipwerk = detail.keywords.shipwerkId !== undefined;
+  const openInShipwerk = inShipwerk && (detail.status === 'waiting' || detail.status === 'processing');
+  const deleteBtn = openInShipwerk
+    ? ''
+    : '<button type="button" class="inbox-action-btn inbox-action-btn--danger" data-action="delete">Delete</button>';
+  const renewBtn = detail.status !== 'new' && !inShipwerk
     ? '<button type="button" class="inbox-action-btn" data-action="renew" title="Put back into the queue">Renew</button>'
     : '';
   listEl.innerHTML = `
@@ -674,7 +699,7 @@ export async function openAdminRequestPage(inbox: string, id: string): Promise<v
       <h3 class="admin-detail-name">${escapeHtml(detail.subject)}</h3>
       <span class="admin-req-actions">
         ${renewBtn}
-        <button type="button" class="inbox-action-btn inbox-action-btn--danger" data-action="delete">Delete</button>
+        ${deleteBtn}
       </span>
     </div>
     <dl class="admin-profile">${metaRows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
