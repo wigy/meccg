@@ -1678,16 +1678,6 @@ h2 {
   color: #d4b36a;
 }
 
-.inbox-requests-summary {
-  font-size: 0.78rem;
-  color: #e0d8c8;
-}
-
-.inbox-requests-nofunds {
-  font-size: 0.78rem;
-  color: #e57373;
-}
-
 .inbox-requests-item {
   display: flex;
   justify-content: space-between;
@@ -1949,27 +1939,6 @@ h2 {
   color: #4caf50;
 }
 
-.inbox-approve-btn {
-  padding: 0.5rem 1.5rem;
-  font-size: 0.9rem;
-  background: #4caf50;
-  color: #fff;
-  border: none;
-  border-radius: 4px;
-  cursor: pointer;
-  font-weight: bold;
-}
-
-.inbox-approve-btn:hover {
-  background: #5cbf60;
-}
-
-.inbox-approve-btn:disabled {
-  background: rgba(76, 175, 80, 0.3);
-  color: #6abf6e;
-  cursor: default;
-}
-
 .inbox-status--declined {
   background: rgba(244, 67, 54, 0.25);
   color: #f44336;
@@ -1989,27 +1958,6 @@ h2 {
   display: flex;
   gap: 0.75rem;
   margin-top: 1rem;
-}
-
-.inbox-decline-btn {
-  padding: 0.5rem 1.5rem;
-  font-size: 0.9rem;
-  background: #f44336;
-  color: #fff;
-  border: none;
-  border-radius: 4px;
-  cursor: pointer;
-  font-weight: bold;
-}
-
-.inbox-decline-btn:hover {
-  background: #e53935;
-}
-
-.inbox-decline-btn:disabled {
-  background: rgba(244, 67, 54, 0.3);
-  color: #e57373;
-  cursor: default;
 }
 
 .inbox-delete-btn {

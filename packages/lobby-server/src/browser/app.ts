@@ -127,11 +127,10 @@ document.addEventListener('DOMContentLoaded', () => {
       const name = (document.getElementById('login-name') as HTMLInputElement).value.trim();
       const password = (document.getElementById('login-password') as HTMLInputElement).value;
       if (!name || !password) { showAuthError('login-error', 'Name and password are required'); return; }
-      const r = await apiSend<{ name?: string; isReviewer?: boolean; isAdmin?: boolean; credits?: number }>(
+      const r = await apiSend<{ name?: string; isAdmin?: boolean; credits?: number }>(
         '/api/login', 'POST', { name, password });
       if (!r.ok) { showAuthError('login-error', r.error ?? 'Login failed'); return; }
       appState.lobbyPlayerName = r.data.name!;
-      appState.lobbyPlayerIsReviewer = r.data.isReviewer ?? false;
       appState.lobbyPlayerIsAdmin = r.data.isAdmin ?? false;
       appState.lobbyPlayerCredits = r.data.credits ?? 0;
       showScreen('lobby-screen');
@@ -149,11 +148,10 @@ document.addEventListener('DOMContentLoaded', () => {
       const email = (document.getElementById('register-email') as HTMLInputElement).value.trim();
       const password = (document.getElementById('register-password') as HTMLInputElement).value;
       if (!name || !email || !password) { showAuthError('register-error', 'All fields are required'); return; }
-      const r = await apiSend<{ name?: string; isReviewer?: boolean; isAdmin?: boolean; credits?: number }>(
+      const r = await apiSend<{ name?: string; isAdmin?: boolean; credits?: number }>(
         '/api/register', 'POST', { name, email, password, ...(displayName ? { displayName } : {}) });
       if (!r.ok) { showAuthError('register-error', r.error ?? 'Registration failed'); return; }
       appState.lobbyPlayerName = r.data.name!;
-      appState.lobbyPlayerIsReviewer = r.data.isReviewer ?? false;
       appState.lobbyPlayerIsAdmin = r.data.isAdmin ?? false;
       appState.lobbyPlayerCredits = r.data.credits ?? 0;
       showScreen('lobby-screen');
@@ -193,13 +191,12 @@ document.addEventListener('DOMContentLoaded', () => {
       const repeat = (document.getElementById('reset-password-repeat') as HTMLInputElement).value;
       if (!password) { showAuthError('reset-error', 'Password is required'); return; }
       if (password !== repeat) { showAuthError('reset-error', 'Passwords do not match'); return; }
-      const r = await apiSend<{ name?: string; isReviewer?: boolean; isAdmin?: boolean; credits?: number }>(
+      const r = await apiSend<{ name?: string; isAdmin?: boolean; credits?: number }>(
         '/api/reset-password', 'POST', { token: pendingResetToken(), password });
       if (!r.ok) { showAuthError('reset-error', r.error ?? 'Password reset failed'); return; }
       // Drop the spent token from the address bar so a reload does not reopen the form.
       history.replaceState(null, '', window.location.pathname);
       appState.lobbyPlayerName = r.data.name!;
-      appState.lobbyPlayerIsReviewer = r.data.isReviewer ?? false;
       appState.lobbyPlayerIsAdmin = r.data.isAdmin ?? false;
       appState.lobbyPlayerCredits = r.data.credits ?? 0;
       showScreen('lobby-screen');

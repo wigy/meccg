@@ -15,7 +15,7 @@ import { PLAYERS_DIR } from '../config.js';
 import { readJson, readJsonDir, writeJson } from '../json-store.js';
 import { notifyPlayer } from '../lobby/lobby.js';
 import { toDirName } from '../players/store.js';
-import type { MailMessage, MailSender, MailStatus, MailTopic, OpenRequestInfo, UnhandledRequest } from '@meccg/shared';
+import type { AdminRequest, MailMessage, MailSender, MailStatus, MailTopic, OpenRequestInfo } from '@meccg/shared';
 import { neutralError, reportError } from '../telemetry.js';
 
 /** Path to a player's mail inbox directory. */
@@ -79,10 +79,7 @@ export interface SendMailOptions {
   readonly sentBy?: string;
   /** Message ID this is a reply to. */
   readonly replyTo?: string;
-  /**
-   * Initial status, default 'new'. A request in the ai inbox that is not 'new'
-   * stays out of the queue of `bin/run-ai`.
-   */
+  /** Initial status, default 'new'. */
   readonly status?: MailStatus;
 }
 
@@ -168,37 +165,11 @@ export function listInbox(playerName: string): MailMessage[] {
 /**
  * Side-effect-free single-message lookup. Unlike {@link readMessage}, this
  * never flips a 'new' message to 'read' — use it wherever code is
- * *inspecting* a message rather than a player reading their mail. The flip
- * matters for the AI work queue: {@link listUnhandledRequests} and the
- * `/api/system/ai-requests` feed only see `status === 'new'`, so an
- * incidental `readMessage` on a queued request silently drops it from the
- * queue.
+ * *inspecting* a message rather than a player reading their mail.
  */
 export function peekMessage(playerName: string, msgId: string): MailMessage | null {
   const raw = readJson<StoredMail>(path.join(inboxDir(playerName), `${msgId}.json`));
   return raw ? normalizeMail(raw) : null;
-}
-
-/**
- * What a review-request approval should do with the ORIGINAL AI request its
- * pending requestor-reply points at.
- *
- * - `skip-already-finalized`: the run-ai PR-finalize sweep got there first —
- *   the reply was already sent; approving only records the verdict.
- * - `skip-requeued`: the original is back at status 'new', which means the
- *   admin RENEWED it into the AI work queue after this review-request went
- *   stale. Sending the stale reply and stamping 'success' here would undo
- *   that renew — and even touching it with `readMessage` would flip it to
- *   'read' and silently drop it from the queue.
- * - `send-and-finalize`: deliver the pending reply and mark the original
- *   'success' so the sweep skips it.
- */
-export function reviewFinalizeDisposition(
-  original: MailMessage | null,
-): 'send-and-finalize' | 'skip-already-finalized' | 'skip-requeued' {
-  if (original?.status === 'success' || original?.status === 'failed') return 'skip-already-finalized';
-  if (original?.status === 'new') return 'skip-requeued';
-  return 'send-and-finalize';
 }
 
 /**
@@ -211,7 +182,7 @@ export function readMessage(playerName: string, msgId: string): MailMessage | nu
   const filePath = path.join(inboxDir(playerName), `${msgId}.json`);
   try {
     const message = loadMail(filePath);
-    if (message.status === 'new' && message.topic !== 'review-request' && message.topic !== 'feature-request' && message.topic !== 'bug-report') {
+    if (message.status === 'new') {
       const updatedAt = new Date().toISOString();
       const updated: MailMessage = { ...message, status: 'read', updatedAt };
       writeJson(filePath, updated);
@@ -231,9 +202,7 @@ export function readMessage(playerName: string, msgId: string): MailMessage | nu
  * Update a message's status and optionally set the success field.
  *
  * @param keywordsPatch Optional key/value pairs merged onto the message's
- *   existing keywords (existing keys are overwritten, others preserved). Used
- *   to stamp e.g. `prUrl`/`pendingReplyJson` onto a message as it moves to
- *   `processed`, so the run-ai finalize sweep can later resolve its PR.
+ *   existing keywords (existing keys are overwritten, others preserved).
  * @returns The updated message, or null if not found.
  */
 export function updateMessageStatus(
@@ -323,23 +292,13 @@ export function deleteMessage(playerName: string, msgId: string): boolean {
 }
 
 /**
- * Collect request messages across the given inboxes. A request is any
- * message whose topic ends in '-request' or is exactly 'bug-report'. By
- * default only status='new' (unhandled) requests are returned so that
- * `bin/run-ai` processes the FIFO queue of work still to do. Pass
- * `{ includeAll: true }` to include handled/waiting/processing ones as
- * well — used by administrative listings (`bin/requests --all`). Results
- * are ordered oldest-first.
+ * Collect request messages across the given inboxes, oldest first. A request
+ * is any message whose topic ends in '-request' or is exactly 'bug-report'.
  */
-export function listUnhandledRequests(
-  inboxes: readonly string[],
-  options: { includeAll?: boolean } = {},
-): UnhandledRequest[] {
-  const includeAll = options.includeAll === true;
-  const out: UnhandledRequest[] = [];
+export function listRequests(inboxes: readonly string[]): AdminRequest[] {
+  const out: AdminRequest[] = [];
   for (const inbox of inboxes) {
     for (const msg of listInbox(inbox)) {
-      if (!includeAll && msg.status !== 'new') continue;
       if (!(msg.topic.endsWith('-request') || msg.topic === 'bug-report')) continue;
       out.push({
         id: msg.id,
@@ -358,48 +317,6 @@ export function listUnhandledRequests(
 }
 
 /**
- * Handling priority of a request topic, lower served first. Mirrors
- * `next_request_id` in `bin/run-ai`: bug reports, then planned feature work,
- * then everything else, with certifications drained last. Keep the two in
- * sync — this is what the lobby shows players as their queue position.
- */
-export function requestPriority(topic: MailTopic): number {
-  if (topic === 'bug-report') return 0;
-  if (topic === 'feature-planning-request' || topic === 'feature-implementation-request') return 1;
-  if (topic === 'certification-request') return 3;
-  return 2;
-}
-
-/**
- * From the global request listing, pick the viewing player's open requests
- * and record each one's queue position. Pure core of
- * {@link listOpenRequests}, split out for tests. Open means status 'new' —
- * the unhandled queue exactly as `bin/requests` lists it. `ahead` counts
- * every open request served before that one, whoever filed it, in the
- * {@link requestPriority} order `bin/run-ai` drains the queue in — bug
- * reports jump ahead, certifications fall behind, arrival order decides
- * within a tier.
- */
-export function annotateOpenRequests(
-  all: readonly UnhandledRequest[],
-  mineIds: ReadonlySet<string>,
-): OpenRequestInfo[] {
-  return all
-    .filter(r => r.status === 'new')
-    .map((r, index) => ({ r, index }))
-    .sort((a, b) => (requestPriority(a.r.topic) - requestPriority(b.r.topic)) || (a.index - b.index))
-    .map(({ r }, rank) => ({
-      id: r.id,
-      subject: r.subject,
-      topic: r.topic,
-      status: r.status,
-      timestamp: r.timestamp,
-      ahead: rank,
-    }))
-    .filter(r => mineIds.has(r.id));
-}
-
-/**
  * Requests being handled in Shipwerk, oldest first: 'waiting' until somebody
  * starts them there, then 'processing'.
  */
@@ -410,18 +327,15 @@ export function listShipwerkRequests(): MailMessage[] {
 }
 
 /**
- * List the viewing player's open requests, oldest first, each with the
- * number of requests queued before it (same order as `bin/requests`).
- * Ownership is derived from the player's sent folder, which holds a copy of
- * every request they filed (see {@link sendMail}). Those handled in Shipwerk
- * come last; they are in no queue here.
+ * List the viewing player's open requests, oldest first. Ownership is derived
+ * from the player's sent folder, which holds a copy of every request they
+ * filed (see {@link sendMail}).
  */
 export function listOpenRequests(playerName: string): OpenRequestInfo[] {
   const mineIds = new Set(listSent(playerName).map(m => m.id));
-  const inShipwerk = listShipwerkRequests()
+  return listShipwerkRequests()
     .filter(m => mineIds.has(m.id))
-    .map(m => ({ id: m.id, subject: m.subject, topic: m.topic, status: m.status, timestamp: m.timestamp, ahead: 0 }));
-  return [...annotateOpenRequests(listUnhandledRequests(['ai', 'admin']), mineIds), ...inShipwerk];
+    .map(m => ({ id: m.id, subject: m.subject, topic: m.topic, status: m.status, timestamp: m.timestamp }));
 }
 
 /**
@@ -441,12 +355,7 @@ export function mailNotification(playerName: string): { type: 'mail-notification
   };
 }
 
-/**
- * Count messages in a player's inbox that need attention: status 'new', plus
- * review-requests in 'waiting' state (the reviewer still has to approve/decline).
- */
+/** Count the messages in a player's inbox with status 'new'. */
 export function countUnread(playerName: string): number {
-  return listInbox(playerName)
-    .filter(msg => msg.status === 'new' || (msg.topic === 'review-request' && msg.status === 'waiting'))
-    .length;
+  return listInbox(playerName).filter(msg => msg.status === 'new').length;
 }

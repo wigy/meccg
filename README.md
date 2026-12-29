@@ -136,15 +136,7 @@ Additional docs in `docs/`:
 
 | Command | Description |
 |---------|-------------|
-| `/ai-processor` | Process the next pending message from the AI inbox |
-| `/handle-bug-report` | Investigate and fix a bug from a mail report |
-| `/handle-certify-card` | Verify a card's effects are supported by the game engine |
-| `/handle-implementation-request` | Implement a feature from a mailed implementation plan |
-| `/handle-mail` | Dispatch a mail message to the appropriate handler |
-| `/handle-planning-request` | Create an implementation plan from a feature description |
 | `/investigate` | Analyze a game log to diagnose an unexpected game state |
-| `/requests` | List or delete incoming requests in the AI user's inbox |
-| `/release` | Perform a versioned release with changelog and git tag |
 | `/update-readme` | Refresh the Project Status section with current metrics |
 
 ## License

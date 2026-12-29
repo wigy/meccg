@@ -19,10 +19,10 @@
  * - POST /api/sealed/open/:index — open one product of the session
  * - PUT /api/sealed/deck — save the deck built from the opened cards
  * - GET /api/mail/inbox — list inbox messages with unread count
- * - GET /api/mail/requests — the player's open requests with AI-queue positions
+ * - GET /api/mail/requests — the player's open requests
  * - GET /api/mail/inbox/:id — read a message (marks as read)
  * - DELETE /api/mail/inbox/:id — delete a message (moves to deleted folder)
- * - POST /api/mail/bug-report — file a bug report or visual/play improvement suggestion (delivers to AI, copies to both players' sent)
+ * - POST /api/mail/bug-report — file a bug report or visual/play improvement suggestion (goes to Shipwerk, copies to both players' sent)
  * - GET /api/changelog — the repository CHANGELOG.md as markdown (any session)
  * - GET /api/scenarios — the playable scenarios: id, title, description, goal, difficulty, and for puzzles `puzzle`, `maxActions`, the player's `solved`, `bestActions`, `attempts` (any session)
  * - GET /api/rules?q=TEXT[&limit=N] — search the Council of Elrond rules by rule number or words (any session)
@@ -44,11 +44,10 @@
  *   and rebuild all ratings; the account is kept (admin session)
  * - DELETE /api/admin/users/:name — body `{ confirm: "<name>", purgeGames, dryRun? }`: delete the account so
  *   the name can be registered again; 409 while in a game or a running tournament (admin session)
- * - GET /api/admin/requests — open requests: status 'new' across the AI/admin inboxes, and those handled in Shipwerk with their progress (admin session)
+ * - GET /api/admin/requests — open requests with their progress in Shipwerk (admin session)
  * - GET /api/admin/requests/old?offset=N — handled requests, newest first, 50 per page (admin session)
  * - GET /api/admin/requests/:inbox/:id — one request's full message, without marking it read (admin session)
  * - DELETE /api/admin/requests/:inbox/:id — delete a request (admin session)
- * - POST /api/admin/requests/:inbox/:id/renew — set a request back to 'new', re-queueing it (admin session)
  * - POST /api/admin/yell — broadcast a message toast to every player online (admin session)
  * - POST /api/admin/mail-all — send a mail to every non-system player (admin session)
  * - GET /api/tournaments — all tournaments with status, player count and the caller's own entry
@@ -61,7 +60,6 @@
  * - GET /api/saves/check?opponent=NAME — check if a saved game exists
  * - POST /api/saves/delete — delete saved game files for an opponent
  * - GET /api/system/mail/:player/unread — unread count of a player's inbox, as the Mail badge counts it (master key)
- * - GET /api/system/ai-requests[?all=true] — list unhandled (or with all=true, every) AI request (master key)
  * - GET /api/system/players — all accounts with name, display name, email, credits (master key)
  * - POST /api/system/players/top-up-low-credits — the same top-up for every account below
  *   the initial credits, except system accounts (master key)
@@ -90,7 +88,7 @@ import * as path from 'path';
 import * as os from 'os';
 import { getPuzzleProgress } from '../puzzles/puzzle-store.js';
 import { cardImageRawUrl, loadCardPool, REPLAY_ASK_AGENTS, SCENARIOS } from '@meccg/shared';
-import { DEV, MASTER_KEY, PUBLIC_URL, REVIEWER_PLAYERS, isAdminPlayer, shipwerkApi } from '../config.js';
+import { DEV, MASTER_KEY, PUBLIC_URL, isAdminPlayer, shipwerkApi } from '../config.js';
 import { advanceTournament, broadcastNotification, broadcastForceReload, broadcastPlayerList, newestObserverTarget, getOwnActiveGame } from '../lobby/lobby.js';
 import { shutdownAllGames } from '../games/launcher.js';
 import { listModels } from '../games/models.js';
@@ -99,7 +97,7 @@ import { listMySavedGames } from '../games/my-games.js';
 import { gameLogDir, loadReplayIndex, loadReplayFrame } from '../games/replay.js';
 import { emitEvent, neutralError, reportError, runServerSpan } from '../telemetry.js';
 import { askReplay } from '../games/replay-ask.js';
-import { sendMail, isRecipientList, writeSentCopy, listInbox, listSent, listOpenRequests, listShipwerkRequests, peekMessage, readMessage, reviewFinalizeDisposition, deleteMessage, updateMessageStatus, countUnread, countUnreadAnnouncements, listUnhandledRequests } from '../mail/store.js';
+import { sendMail, isRecipientList, listInbox, listSent, listOpenRequests, listShipwerkRequests, readMessage, deleteMessage, updateMessageStatus, countUnread, countUnreadAnnouncements, listRequests } from '../mail/store.js';
 import type { ReplayAskRequest, AiSealedView, GameFormat, MailSender, MailStatus, MailTopic } from '@meccg/shared';
 import { fileRequest, listAdminRequests } from '../requests/shipwerk.js';
 import { parseRules, searchRules, type RuleEntry } from '../rules/rules-index.js';
@@ -166,7 +164,7 @@ function publicBaseUrl(): string | null {
   return PUBLIC_URL || null;
 }
 
-/** Inboxes that hold AI work-queue requests, managed via /api/admin/requests. */
+/** Inboxes that hold requests, managed via /api/admin/requests. */
 const REQUEST_INBOXES = ['ai', 'admin'];
 
 /** Page size of GET /api/admin/requests/old. */
@@ -263,16 +261,23 @@ function tournamentDetails(t: Tournament, viewer: string): unknown {
 }
 
 /** The session info the browser gets on login, password reset and GET /api/me. */
-function sessionPayload(name: string): { name: string; isReviewer: boolean; isAdmin: boolean; credits: number } {
-  return { name, isReviewer: REVIEWER_PLAYERS.includes(name), isAdmin: isAdminPlayer(name), credits: getCredits(name) };
+function sessionPayload(name: string): { name: string; isAdmin: boolean; credits: number } {
+  return { name, isAdmin: isAdminPlayer(name), credits: getCredits(name) };
+}
+
+/** Answer 503 and return true when there is no Shipwerk to send requests to. */
+function requestsUnavailable(res: http.ServerResponse): boolean {
+  if (shipwerkApi()) return false;
+  sendJson(res, 503, { error: 'Requests are not available on this server' });
+  return true;
 }
 
 /**
  * File a credit-gated request for `playerName`: 403 when the player has no
- * credits, otherwise send `compose(displayName)` to Shipwerk (or, without it,
- * mail it to 'ai') and answer 201 with the new message id.
+ * credits, otherwise send `compose(displayName)` to Shipwerk and answer 201
+ * with the new message id.
  */
-async function sendCreditedAiRequest(
+async function sendCreditedRequest(
   res: http.ServerResponse,
   playerName: string,
   topic: MailTopic,
@@ -282,10 +287,8 @@ async function sendCreditedAiRequest(
     sendJson(res, 403, { error: 'No credits available' });
     return;
   }
-  const who = getDisplayName(playerName);
-  const id = shipwerkApi()
-    ? await fileRequest({ player: playerName, topic, ...compose(who) })
-    : sendMail(['ai'], { from: who, sender: 'player', topic, ...compose(who), sentBy: playerName });
+  if (requestsUnavailable(res)) return;
+  const id = await fileRequest({ player: playerName, topic, ...compose(getDisplayName(playerName)) });
   sendJson(res, 201, { ok: true, id });
 }
 
@@ -930,13 +933,13 @@ const API_ROUTES: Partial<Record<string, ExactRoute>> = {
     sendJson(res, 200, { users: listPlayers(), initialCredits: DEFAULT_CREDITS });
   } },
   'GET /api/admin/requests': { guard: 'admin', context: 'admin-requests', error: 'Failed to load requests', handle: async ({ res }) => {
-    sendJson(res, 200, await listAdminRequests(REQUEST_INBOXES));
+    sendJson(res, 200, await listAdminRequests());
   } },
   'GET /api/admin/requests/old': { guard: 'admin', context: 'admin-requests-old', error: 'Failed to load old requests', handle: ({ res, url }) => {
     const offset = Math.max(0, Number(url.searchParams.get('offset')) || 0);
     const inShipwerk = new Set(listShipwerkRequests().map(m => m.id));
-    const old = listUnhandledRequests(REQUEST_INBOXES, { includeAll: true })
-      .filter(r => r.status !== 'new' && !inShipwerk.has(r.id))
+    const old = listRequests(REQUEST_INBOXES)
+      .filter(r => !inShipwerk.has(r.id))
       .reverse();
     sendJson(res, 200, { requests: old.slice(offset, offset + OLD_REQUESTS_PAGE_SIZE), total: old.length });
   } },
@@ -1077,7 +1080,7 @@ const API_ROUTES: Partial<Record<string, ExactRoute>> = {
       sendJson(res, 400, { error: 'deckId and cardName are required' });
       return;
     }
-    await sendCreditedAiRequest(res, playerName, 'card-request', (who) => {
+    await sendCreditedRequest(res, playerName, 'card-request', (who) => {
       const decks = listPlayerDecks(playerName) as { id: string; name: string }[];
       const deckName = decks.find(d => d.id === deckId)?.name ?? deckId;
       return {
@@ -1093,7 +1096,7 @@ const API_ROUTES: Partial<Record<string, ExactRoute>> = {
       sendJson(res, 400, { error: 'cardId is required' });
       return;
     }
-    await sendCreditedAiRequest(res, playerName, 'certification-request', (who) => {
+    await sendCreditedRequest(res, playerName, 'certification-request', (who) => {
       const def = loadCardPool()[cardId];
       const cardName = def ? def.name : cardId;
       return {
@@ -1124,7 +1127,8 @@ const API_ROUTES: Partial<Record<string, ExactRoute>> = {
       sendJson(res, 400, { error: 'recipients (a non-empty array of player names), subject, topic, and body are required' });
       return;
     }
-    if (body.topic === 'feature-request' && shipwerkApi()) {
+    if (body.topic === 'feature-request') {
+      if (requestsUnavailable(res)) return;
       const id = await fileRequest({ player: playerName, topic: body.topic, subject: body.subject, body: body.body, keywords: {} });
       sendJson(res, 200, { ok: true, id });
       return;
@@ -1153,46 +1157,16 @@ const API_ROUTES: Partial<Record<string, ExactRoute>> = {
       sendJson(res, 400, { error: 'subject and body are required' });
       return;
     }
-    // "Visual & Play Improvement" reports share this endpoint, topic, and
-    // recipient with bug reports (same AI queue, same priority) — only the
-    // category keyword differs, so admin/ai can sort them apart without
-    // touching the AI work-queue's topic-based routing. Validate against an
+    if (requestsUnavailable(res)) return;
+    // "Visual & Play Improvement" reports share this endpoint and topic with
+    // bug reports; only the category keyword differs. Validate against an
     // allowlist since this is client-supplied.
     const category = body.category === 'improvement' ? 'improvement' : 'bug';
-    if (shipwerkApi()) {
-      const id = await fileRequest({
-        player: playerName, topic: 'bug-report', subject: body.subject, body: body.body,
-        keywords: { category, ...(body.gameId ? { gameId: body.gameId } : {}) },
-        otherPlayer: body.otherPlayer,
-      });
-      lobbyLog.log('bug-report', { id, from: playerName, otherPlayer: body.otherPlayer });
-      emitEvent('bug_report.sent');
-      sendJson(res, 200, { ok: true, id });
-      return;
-    }
-    // No credit gate: filing is always allowed. An out-of-funds requestor's
-    // report simply waits in the AI queue (run-ai skips it) until a top-up.
-    const id = sendMail(['ai'], {
-      from: playerName,
-      sender: 'player',
-      topic: 'bug-report',
-      body: body.body,
-      subject: body.subject,
-      // gameId is a structured pointer to the game/replay alongside the
-      // existing free-text "Game ID: X" line the client embeds in the body
-      // (app.ts) — this lets the AI/admin recipient jump straight to the
-      // matching replay instead of parsing free text. Optional: reports
-      // filed from the lobby (no active game) omit it, same as before.
+    const id = await fileRequest({
+      player: playerName, topic: 'bug-report', subject: body.subject, body: body.body,
       keywords: { category, ...(body.gameId ? { gameId: body.gameId } : {}) },
+      otherPlayer: body.otherPlayer,
     });
-    // Place a sent copy in both players' sent folders
-    const message = readMessage('ai', id);
-    if (message) {
-      writeSentCopy(playerName, message);
-      if (body.otherPlayer && body.otherPlayer !== playerName) {
-        writeSentCopy(body.otherPlayer, message);
-      }
-    }
     lobbyLog.log('bug-report', { id, from: playerName, otherPlayer: body.otherPlayer });
     emitEvent('bug_report.sent');
     sendJson(res, 200, { ok: true, id });
@@ -1311,8 +1285,7 @@ export const API_PATTERN_ROUTES: readonly PatternRoute[] = [
   { method: 'DELETE', route: '/api/admin/users/{player}', re: /^\/api\/admin\/users\/([^/]+)$/, guard: 'admin', context: 'admin-delete-account', error: 'Failed to delete account', handle: ({ req, res, params }, adminName) =>
     deleteAccountRoute(req, res, decodeURIComponent(params[0]), adminName) },
   { method: 'GET', route: '/api/admin/requests/{inbox}/{msgId}', re: /^\/api\/admin\/requests\/(ai|admin)\/([a-f0-9]+)$/, guard: 'admin', context: 'admin-request-view', error: 'Failed to load request', handle: ({ res, params: [inbox, msgId] }) => {
-    // Deliberately not readMessage: viewing must not flip a 'new' request
-    // to 'read', which would silently drop it from the AI work queue.
+    // Deliberately not readMessage: viewing must not change the status.
     const msg = listInbox(inbox).find(m => m.id === msgId);
     if (!msg) { sendJson(res, 404, { error: 'Request not found' }); return; }
     sendJson(res, 200, { ...msg, inbox });
@@ -1321,16 +1294,6 @@ export const API_PATTERN_ROUTES: readonly PatternRoute[] = [
     if (!deleteMessage(inbox, msgId)) { sendJson(res, 404, { error: 'Request not found' }); return; }
     lobbyLog.log('admin-request-delete', { admin: adminName, inbox, msgId });
     sendJson(res, 200, { ok: true });
-  } },
-  { method: 'POST', route: '/api/admin/requests/{inbox}/{msgId}/renew', re: /^\/api\/admin\/requests\/(ai|admin)\/([a-f0-9]+)\/renew$/, guard: 'admin', context: 'admin-request-renew', error: 'Failed to renew request', handle: ({ res, params: [inbox, msgId] }, adminName) => {
-    if (peekMessage(inbox, msgId)?.keywords.shipwerkId) {
-      sendJson(res, 409, { error: 'This request is handled in Shipwerk: retry it there' });
-      return;
-    }
-    const updated = updateMessageStatus(inbox, msgId, 'new');
-    if (!updated) { sendJson(res, 404, { error: 'Request not found' }); return; }
-    lobbyLog.log('admin-request-renew', { admin: adminName, inbox, msgId });
-    sendJson(res, 200, { ok: true, message: updated });
   } },
 
   // ---- Decks and mail ----
@@ -1403,155 +1366,6 @@ export const API_PATTERN_ROUTES: readonly PatternRoute[] = [
     if (!deleted) { sendJson(res, 404, { error: 'Message not found' }); return; }
     sendJson(res, 200, { ok: true });
   } },
-  { method: 'POST', route: '/api/mail/inbox/{msgId}/{action}', re: /^\/api\/mail\/inbox\/([a-f0-9]+)\/(approve|decline)$/, guard: 'session', context: 'mail-review', error: 'Failed to process review', handle: async ({ req, res, params: [msgId, action] }, playerName) => {
-    if (!REVIEWER_PLAYERS.includes(playerName)) { sendJson(res, 403, { error: 'Only reviewers can approve or decline' }); return; }
-
-    // Parse optional body for decline comments
-    let comments = '';
-    try {
-      const raw = await readJson<{ comments?: string }>(req);
-      comments = raw.comments ?? '';
-    } catch {
-      // expected-input: an empty or invalid body is not a crash; comments stay empty.
-      // No body or invalid JSON — comments stay empty
-    }
-
-    const newStatus = action === 'approve' ? 'approved' : 'declined';
-    const updated = updateMessageStatus(playerName, msgId, newStatus);
-    if (!updated) { sendJson(res, 404, { error: 'Message not found' }); return; }
-    lobbyLog.log(`mail-${action}`, { player: playerName, msgId });
-
-    // Feature-request follow-up messages
-    if (updated.topic === 'feature-request') {
-      if (action === 'decline') {
-        sendMail([updated.from], {
-          from: playerName,
-          sender: 'player',
-          topic: 'feature-reply',
-          subject: `Feature Request Declined: ${updated.subject}`,
-          body: `Your feature request was declined.\n\n> ${updated.body.split('\n').join('\n> ')}`,
-          keywords: {},
-          replyTo: msgId,
-        });
-      } else {
-        sendMail(['ai'], {
-          from: playerName,
-          sender: 'player',
-          topic: 'feature-planning-request',
-          subject: `Plan Feature: ${updated.subject}`,
-          body: updated.body,
-          keywords: {},
-          replyTo: msgId,
-          sentBy: playerName,
-        });
-      }
-    }
-
-    // Review-request approval: deliver the reply that handle-mail stashed as
-    // pendingReplyJson in the review-request's keywords. This is the first
-    // (and only) requestor-visible mail for the entire processing cycle.
-    if (updated.topic === 'review-request' && action === 'approve' && updated.keywords.pendingReplyJson) {
-      try {
-        const pending = JSON.parse(updated.keywords.pendingReplyJson) as {
-          recipient: string;
-          topic: MailTopic;
-          subject: string;
-          body: string;
-          keywords: Record<string, string>;
-          replyTo?: string;
-        };
-        // Double-send guard. The requestor reply can be delivered by TWO
-        // finalizers: this lobby approval, and the run-ai loop's PR-finalize
-        // sweep (which resolves a merged PR to 'success'). Whichever runs
-        // first transitions the ORIGINAL request message to a terminal
-        // 'success'/'failed'. If the sweep already sent this reply and marked
-        // the original terminal, approving here must NOT send it again — it
-        // only records the reviewer's verdict on the review-request.
-        const originalId = pending.replyTo ?? pending.keywords?.originalMessageId ?? '';
-        // peekMessage, not readMessage: readMessage flips a 'new' message
-        // to 'read', and a request the admin just RENEWED back into the AI
-        // work queue is exactly status 'new' — reading it here silently
-        // dropped it from the queue (listUnhandledRequests filters on
-        // status === 'new'), and the finalize below then stamped it
-        // 'success', fully undoing the renew with no error anywhere. Same
-        // rule the admin request-view route documents. A renewed original
-        // also must not be finalized: the admin asked for it to run again.
-        const original = originalId ? peekMessage('ai', originalId) : null;
-        const disposition = reviewFinalizeDisposition(original);
-        if (disposition !== 'send-and-finalize') {
-          lobbyLog.log('review-reply-skipped', {
-            msgId,
-            originalId,
-            reason: disposition === 'skip-requeued'
-              ? 'original re-queued for the AI'
-              : `original already ${original?.status}`,
-          });
-        } else if (pending.recipient && pending.topic) {
-          sendMail([pending.recipient], {
-            from: getDisplayName('ai'),
-            sender: 'ai',
-            topic: pending.topic,
-            subject: pending.subject,
-            body: pending.body,
-            keywords: pending.keywords ?? {},
-            ...(pending.replyTo ? { replyTo: pending.replyTo } : {}),
-            sentBy: 'ai',
-          });
-          lobbyLog.log('review-reply-sent', { msgId, recipient: pending.recipient, topic: pending.topic });
-          // Mark the original request terminal so the run-ai sweep skips it.
-          if (originalId) updateMessageStatus('ai', originalId, 'success');
-        } else {
-          lobbyLog.log('review-reply-invalid', { msgId, reason: 'missing recipient or topic' });
-        }
-      } catch (err) {
-        reportError(err, 'review-reply');
-        lobbyLog.log('review-reply-failed', { msgId, error: String(err) });
-      }
-    }
-
-    // Review-request decline: send a review-fix-request to AI with reviewer comments
-    if (updated.topic === 'review-request' && action === 'decline') {
-      const reviewBody = comments
-        ? `## Review Comments\n\n${comments}\n\n---\n\n## Original Review\n\n${updated.body}`
-        : `## Review Declined\n\nThe reviewer declined without specific comments.\n\n---\n\n## Original Review\n\n${updated.body}`;
-
-      sendMail(['ai'], {
-        from: playerName,
-        sender: 'player',
-        topic: 'review-fix-request',
-        subject: `Fix Review: ${updated.subject.replace(/^Review:\s*/, '')}`,
-        body: reviewBody,
-        keywords: { ...updated.keywords, reviewedBy: playerName, reviewRequestId: msgId },
-        replyTo: msgId,
-        sentBy: playerName,
-      });
-    }
-
-    sendJson(res, 200, { ok: true });
-  } },
-  { method: 'POST', route: '/api/mail/inbox/{msgId}/implement', re: /^\/api\/mail\/inbox\/([a-f0-9]+)\/implement$/, guard: 'session', context: 'mail-implement', error: 'Failed to send implementation request', handle: ({ res, params: [msgId] }, playerName) => {
-    if (!REVIEWER_PLAYERS.includes(playerName)) { sendJson(res, 403, { error: 'Only reviewers can implement' }); return; }
-    const msg = readMessage(playerName, msgId);
-    if (!msg) { sendJson(res, 404, { error: 'Message not found' }); return; }
-    if (msg.topic !== 'feature-planning-reply') { sendJson(res, 400, { error: 'Only planning replies can be implemented' }); return; }
-
-    sendMail(['ai'], {
-      from: playerName,
-      sender: 'player',
-      topic: 'feature-implementation-request',
-      subject: `Implement: ${msg.subject}`,
-      body: msg.body,
-      keywords: {
-        ...(msg.keywords.originalMessageId ? { originalMessageId: msg.keywords.originalMessageId } : {}),
-        ...(msg.keywords.originalRequestor ? { originalRequestor: msg.keywords.originalRequestor } : {}),
-        planningReplyId: msgId,
-      },
-      replyTo: msgId,
-      sentBy: playerName,
-    });
-    lobbyLog.log('mail-implement', { player: playerName, msgId });
-    sendJson(res, 200, { ok: true });
-  } },
 ];
 
 
@@ -1613,11 +1427,6 @@ const SYSTEM_ROUTES: Partial<Record<string, ExactRoute>> = {
     }
     lobbyLog.log('observer-target', { port: target.port, gameId: target.gameId, observerName });
     sendJson(res, 200, target);
-  } },
-  'GET /api/system/ai-requests': { guard: 'none', context: 'system-ai-requests', error: 'Failed to list requests', handle: ({ res, url }) => {
-    const includeAll = url.searchParams.get('all') === 'true';
-    const requests = listUnhandledRequests(['ai', 'admin'], { includeAll });
-    sendJson(res, 200, { requests });
   } },
   'GET /api/system/players': { guard: 'raw', handle: ({ res }) => {
     sendJson(res, 200, { users: listPlayers(), initialCredits: DEFAULT_CREDITS });
