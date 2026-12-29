@@ -1123,7 +1123,9 @@ export function deletePlayerSaves(name: string): number {
   let files: string[];
   try {
     files = fs.readdirSync(SAVE_DIR);
-  } catch {
+  } catch (err) {
+    // expected: no game has been saved yet; any other error is reported.
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') reportError(neutralError(err), 'deletePlayerSaves');
     return 0;
   }
   let removed = 0;
@@ -1134,6 +1136,7 @@ export function deletePlayerSaves(name: string): number {
       fs.unlinkSync(path.join(SAVE_DIR, file));
       removed++;
     } catch (err) {
+      reportError(neutralError(err), 'deletePlayerSaves');
       lobbyLog.log('error', { context: 'save-delete', error: String(err) });
     }
   }
