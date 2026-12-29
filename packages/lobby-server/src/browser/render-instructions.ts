@@ -291,6 +291,24 @@ const SPAWN_REPLAY_CREATURE_CHOICE = oneButtonPer(['spawn-replay-creature'], 'sp
   action => `${instanceName(action.sourceInstanceId)}: play this creature again from your discard pile (counts against the hazard limit)`);
 
 /**
+ * Rule 10.13: after a successful influence attempt made by revealing an
+ * identical card, the player may play the revealed card with the influencing
+ * character (`play-revealed-card`). Only a hand-card click carried the action
+ * and the decline read as the ordinary "Pass Resources", so players passed
+ * twice believing nothing had happened. One button per way to play the card
+ * now sits alongside the pass button. Bug report: game ms8t1uh3-07ahdy,
+ * seq 585 (Celeborn kept in hand).
+ */
+const REVEALED_CARD_PLAY_CHOICE = oneButtonPer(['play-revealed-card'], 'revealed-card-play-btn',
+  action => {
+    const card = instanceName(action.cardInstanceId);
+    if (!action.controlledBy) return `Play ${card}`;
+    if (action.controlledBy === 'general') return `Play ${card} under general influence`;
+    return `Play ${card} under ${instanceName(action.controlledBy)}`;
+  },
+  () => 'Rule 10.13: play the revealed card with the influencing character (no site tap, no influence check)');
+
+/**
  * Mandatory choices with no safe default, tried in order while no pass-like
  * action is viable: the first one with a viable action is rendered and the
  * pass button and waiting indicator are hidden. Each is absent from the
@@ -619,6 +637,7 @@ export function renderPassButton(view: PlayerView, onAction: (action: GameAction
   renderChoice(RECYCLE_HAND_DISCARD_CHOICE, view, onAction, inPhaseTier);
   renderChoice(REMOVE_HAZARD_FROM_GAME_CHOICE, view, onAction, inPhaseTier);
   renderChoice(SPAWN_REPLAY_CREATURE_CHOICE, view, onAction, inPhaseTier);
+  renderChoice(REVEALED_CARD_PLAY_CHOICE, view, onAction, inPhaseTier);
 
   renderTapTakeItemButtons(view, onAction, inPhaseTier);
 
