@@ -1366,6 +1366,13 @@ export interface EndOfTurnPhaseState {
    * Advance to signal-end when both are true.
    */
   readonly resetHandDone: readonly [boolean, boolean];
+  /**
+   * Set once the step-3 end-of-turn passive-condition triggers have been
+   * queued this turn, so the resource player's next pass ends the turn.
+   * Optional so saved games and fixtures need no change; `undefined` means
+   * not yet queued.
+   */
+  readonly endTriggersQueued?: boolean;
 }
 
 /**

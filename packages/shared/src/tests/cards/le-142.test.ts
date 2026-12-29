@@ -21,7 +21,7 @@
  * |---|-------------------------------------------------|--------|--------------------------------------------|
  * | 1 | duplication-limit (game, max 1)                 | OK     | movement-hazard.ts duplication check        |
  * | 2 | on-event: play-deck-exhausted, discard-self     | OK     | completeDeckExhaust in reducer-utils        |
- * | 3 | end-of-turn: each player fetches Man creature   | OK     | fireEndOfTurnFetchEffects in reducer-site   |
+ * | 3 | end-of-turn: each player fetches Man creature   | OK     | fireEndOfTurnFetchEffects (signal-end)      |
  * | 4 | maintenance: discard self or Man from hand      | OK     | event-maintenance pending resolution |
  *
  * Playable: YES
@@ -55,6 +55,12 @@ const thriceInPlay: CardInPlay = {
   definitionId: THRICE_OUTNUMBERED,
   status: CardStatus.Untapped,
 };
+
+/** End-of-turn step 3 (signal-end), after discard and reset-hand are done. */
+const SIGNAL_END = {
+  phase: Phase.EndOfTurn, step: 'signal-end',
+  discardDone: [true, true], resetHandDone: [true, true],
+} as EndOfTurnPhaseState;
 
 describe('Thrice Outnumbered (le-142)', () => {
   beforeEach(() => resetMint());
@@ -190,17 +196,21 @@ describe('Thrice Outnumbered (le-142)', () => {
       }),
     };
 
-    // Pass moves us to EOT and should fire fetch effects
-    const afterPass = dispatch(inSitePhase, { type: 'pass', player: PLAYER_1 });
+    // The site→EOT transition queues nothing (CoE 2.VI.iii: step 3 only)
+    const inEot = dispatch(inSitePhase, { type: 'pass', player: PLAYER_1 });
+    expect(inEot.phaseState.phase).toBe(Phase.EndOfTurn);
+    expect(inEot.pendingEffects.length).toBe(0);
 
-    // Should have entered EOT phase
+    // The resource player's signal-end pass queues the fetches, resource player first
+    const afterPass = dispatch({ ...inSitePhase, phaseState: SIGNAL_END }, { type: 'pass', player: PLAYER_1 });
+
+    // Still in EOT, step 3
     expect(afterPass.phaseState.phase).toBe(Phase.EndOfTurn);
 
     // Both players should have a pending fetch effect queued
     expect(afterPass.pendingEffects.length).toBe(2);
     const actors = afterPass.pendingEffects.map(e => e.actor);
-    expect(actors).toContain(PLAYER_1);
-    expect(actors).toContain(PLAYER_2);
+    expect(actors).toEqual([PLAYER_1, PLAYER_2]);
 
     // The effects should be fetch-to-deck for Man creatures
     for (const pe of afterPass.pendingEffects) {
@@ -246,7 +256,7 @@ describe('Thrice Outnumbered (le-142)', () => {
     };
 
     // Transition to EOT — pending effects are queued
-    const afterPass = dispatch(inSitePhase, { type: 'pass', player: PLAYER_1 });
+    const afterPass = dispatch({ ...inSitePhase, phaseState: SIGNAL_END }, { type: 'pass', player: PLAYER_1 });
 
     // Find the pending effect for PLAYER_1 (resource player)
     const p1Effect = afterPass.pendingEffects.find(e => e.actor === PLAYER_1);
@@ -310,7 +320,7 @@ describe('Thrice Outnumbered (le-142)', () => {
     };
 
     // Transition to EOT — pending effects are queued
-    const afterTransition = dispatch(inSitePhase, { type: 'pass', player: PLAYER_1 });
+    const afterTransition = dispatch({ ...inSitePhase, phaseState: SIGNAL_END }, { type: 'pass', player: PLAYER_1 });
     expect(afterTransition.pendingEffects.length).toBe(2);
 
     // PLAYER_1 passes (skips fetch) — should emit a text-notification effect
@@ -354,7 +364,7 @@ describe('Thrice Outnumbered (le-142)', () => {
       }),
     };
 
-    const afterTransition = dispatch(inSitePhase, { type: 'pass', player: PLAYER_1 });
+    const afterTransition = dispatch({ ...inSitePhase, phaseState: SIGNAL_END }, { type: 'pass', player: PLAYER_1 });
     expect(afterTransition.pendingEffects.length).toBe(2);
 
     // PLAYER_1 passes (skips fetch — no Man in discard)

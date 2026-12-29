@@ -18,7 +18,7 @@
  * | 1 | Cannot be duplicated (game scope, max 1)               | IMPLEMENTED | duplication-limit gates play-hazard          |
  * | 2 | Can be played as a hazard long-event during M/H        | IMPLEMENTED | generic hazard long-event play flow          |
  * | 3 | End-of-turn optional fetch to deck (both players) for  | IMPLEMENTED | on-event: end-of-turn actor:both +           |
- * |   | unique Dragon manifestation OR Drake creature          |             | fireEndOfTurnFetchEffects (reducer-site.ts)  |
+ * |   | unique Dragon manifestation OR Drake creature          |             | fireEndOfTurnFetchEffects (reducer-end-of-turn.ts)  |
  * | 4 | With DoN: optional fetch to hand for Dragon manif.     | IMPLEMENTED | on-event: end-of-turn actor:both, when:DoN  |
  *    |   and/or Drake creature (separate choices, AND/OR)     |             | to:'hand' mode in fetch pending effect       |
  *
@@ -37,12 +37,11 @@ import {
   Phase,
   makeMHState,
   viableActions,
-  makeSitePhase,
   playHazardAndResolve,
   handCardId,
   P1_COMPANY,
 } from '../test-helpers.js';
-import type { CardInPlay, CardInstanceId, CardDefinitionId, GameState } from '../../index.js';
+import type { CardInPlay, CardInstanceId, CardDefinitionId, GameState, EndOfTurnPhaseState } from '../../index.js';
 import { CardStatus } from '../../index.js';
 import { DOORS_OF_NIGHT } from '../../card-ids.js';
 
@@ -53,6 +52,12 @@ const RAIN_DRAKE = 'td-57' as CardDefinitionId;
 const AGBURANAR_AHUNT = 'td-1' as CardDefinitionId;
 // Non-drake, non-dragon hazard creature (should not match fetch filter)
 const CAVE_TROLL = 'tw-14' as CardDefinitionId;
+
+/** End-of-turn step 3: the actor-"both" fetches are queued on the resource player's pass. */
+const SIGNAL_END = {
+  phase: Phase.EndOfTurn, step: 'signal-end',
+  discardDone: [true, true], resetHandDone: [true, true],
+} as EndOfTurnPhaseState;
 
 describe('From the Pits of Angband (td-27)', () => {
   beforeEach(() => resetMint());
@@ -163,7 +168,7 @@ describe('From the Pits of Angband (td-27)', () => {
     const withEvent = addCardInPlay(base, HAZARD_PLAYER, FROM_THE_PITS);
     const inSitePhase = {
       ...withEvent,
-      phaseState: makeSitePhase({ step: 'play-resources', handledCompanyIds: [], activeCompanyIndex: 0, siteEntered: true }),
+      phaseState: SIGNAL_END,
     };
 
     const afterPass = dispatch(inSitePhase, { type: 'pass', player: PLAYER_1 });
@@ -211,7 +216,7 @@ describe('From the Pits of Angband (td-27)', () => {
     const withEvent = addCardInPlay(base, HAZARD_PLAYER, FROM_THE_PITS);
     const inSitePhase = {
       ...withEvent,
-      phaseState: makeSitePhase({ step: 'play-resources', handledCompanyIds: [], activeCompanyIndex: 0, siteEntered: true }),
+      phaseState: SIGNAL_END,
     };
 
     const afterTransition = dispatch(inSitePhase, { type: 'pass', player: PLAYER_1 });
@@ -257,7 +262,7 @@ describe('From the Pits of Angband (td-27)', () => {
     const withEvent = addCardInPlay(base, HAZARD_PLAYER, FROM_THE_PITS);
     const inSitePhase = {
       ...withEvent,
-      phaseState: makeSitePhase({ step: 'play-resources', handledCompanyIds: [], activeCompanyIndex: 0, siteEntered: true }),
+      phaseState: SIGNAL_END,
     };
 
     const afterTransition = dispatch(inSitePhase, { type: 'pass', player: PLAYER_1 });
@@ -301,7 +306,7 @@ describe('From the Pits of Angband (td-27)', () => {
     const withEvent = addCardInPlay(base, HAZARD_PLAYER, FROM_THE_PITS);
     const inSitePhase = {
       ...withEvent,
-      phaseState: makeSitePhase({ step: 'play-resources', handledCompanyIds: [], activeCompanyIndex: 0, siteEntered: true }),
+      phaseState: SIGNAL_END,
     };
 
     const afterTransition = dispatch(inSitePhase, { type: 'pass', player: PLAYER_1 });
@@ -337,7 +342,7 @@ describe('From the Pits of Angband (td-27)', () => {
     const withEvent = addCardInPlay(base, HAZARD_PLAYER, FROM_THE_PITS);
     const inSitePhase = {
       ...withEvent,
-      phaseState: makeSitePhase({ step: 'play-resources', handledCompanyIds: [], activeCompanyIndex: 0, siteEntered: true }),
+      phaseState: SIGNAL_END,
     };
 
     const afterTransition = dispatch(inSitePhase, { type: 'pass', player: PLAYER_1 });
@@ -378,7 +383,7 @@ describe('From the Pits of Angband (td-27)', () => {
     const withEvent = addCardInPlay(base, HAZARD_PLAYER, FROM_THE_PITS);
     const inSitePhase = {
       ...withEvent,
-      phaseState: makeSitePhase({ step: 'play-resources', handledCompanyIds: [], activeCompanyIndex: 0, siteEntered: true }),
+      phaseState: SIGNAL_END,
     };
 
     const afterTransition = dispatch(inSitePhase, { type: 'pass', player: PLAYER_1 });
@@ -419,7 +424,7 @@ describe('From the Pits of Angband (td-27)', () => {
     const withDoN = addCardInPlay(withPits, HAZARD_PLAYER, DOORS_OF_NIGHT as unknown as CardDefinitionId);
     const inSitePhase = {
       ...withDoN,
-      phaseState: makeSitePhase({ step: 'play-resources', handledCompanyIds: [], activeCompanyIndex: 0, siteEntered: true }),
+      phaseState: SIGNAL_END,
     };
 
     const afterTransition = dispatch(inSitePhase, { type: 'pass', player: PLAYER_1 });
@@ -467,7 +472,7 @@ describe('From the Pits of Angband (td-27)', () => {
     const withDoN = addCardInPlay(withPits, HAZARD_PLAYER, DOORS_OF_NIGHT as unknown as CardDefinitionId);
     const inSitePhase = {
       ...withDoN,
-      phaseState: makeSitePhase({ step: 'play-resources', handledCompanyIds: [], activeCompanyIndex: 0, siteEntered: true }),
+      phaseState: SIGNAL_END,
     };
 
     const afterTransition = dispatch(inSitePhase, { type: 'pass', player: PLAYER_1 });
@@ -526,7 +531,7 @@ describe('From the Pits of Angband (td-27)', () => {
     const withDoN = addCardInPlay(withPits, HAZARD_PLAYER, DOORS_OF_NIGHT as unknown as CardDefinitionId);
     const inSitePhase = {
       ...withDoN,
-      phaseState: makeSitePhase({ step: 'play-resources', handledCompanyIds: [], activeCompanyIndex: 0, siteEntered: true }),
+      phaseState: SIGNAL_END,
     };
 
     const afterTransition = dispatch(inSitePhase, { type: 'pass', player: PLAYER_1 });
@@ -577,7 +582,7 @@ describe('From the Pits of Angband (td-27)', () => {
     const withDoN = addCardInPlay(withPits, HAZARD_PLAYER, DOORS_OF_NIGHT as unknown as CardDefinitionId);
     const inSitePhase = {
       ...withDoN,
-      phaseState: makeSitePhase({ step: 'play-resources', handledCompanyIds: [], activeCompanyIndex: 0, siteEntered: true }),
+      phaseState: SIGNAL_END,
     };
 
     const afterTransition = dispatch(inSitePhase, { type: 'pass', player: PLAYER_1 });
@@ -644,7 +649,7 @@ describe('From the Pits of Angband (td-27)', () => {
     const withDoN = addCardInPlay(withPits, HAZARD_PLAYER, DOORS_OF_NIGHT as unknown as CardDefinitionId);
     const inSitePhase = {
       ...withDoN,
-      phaseState: makeSitePhase({ step: 'play-resources', handledCompanyIds: [], activeCompanyIndex: 0, siteEntered: true }),
+      phaseState: SIGNAL_END,
     };
 
     const afterTransition = dispatch(inSitePhase, { type: 'pass', player: PLAYER_1 });
@@ -681,7 +686,7 @@ describe('From the Pits of Angband (td-27)', () => {
     const withEvent = addCardInPlay(base, HAZARD_PLAYER, FROM_THE_PITS);
     const inSitePhase = {
       ...withEvent,
-      phaseState: makeSitePhase({ step: 'play-resources', handledCompanyIds: [], activeCompanyIndex: 0, siteEntered: true }),
+      phaseState: SIGNAL_END,
     };
 
     const afterTransition = dispatch(inSitePhase, { type: 'pass', player: PLAYER_1 });
