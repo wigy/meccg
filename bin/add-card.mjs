@@ -3,14 +3,13 @@
  * @module add-card
  *
  * Mechanically adds a card from the Council of Elrond database to the local
- * card data files. Invoked directly by `bin/handle-mail` for the
- * `card-request` topic; replaces the older Claude-based handle-card-request
- * skill with a deterministic script that performs the same field mapping.
+ * card data files, with a deterministic mapping of the fields. Shipwerk's guide
+ * for card requests (`docs/requests/card.md`) runs it.
  *
  * Usage: node bin/add-card.mjs <cardName> <deckId>
  *
- * Exits 0 on success, 1 on failure. Outputs structured status messages that
- * `bin/handle-mail` parses (e.g. "successfully added", card ID, commit hash).
+ * Exits 0 on success, 1 on failure. Outputs structured status messages
+ * (e.g. "successfully added", card ID, commit hash).
  */
 
 import { readFileSync, writeFileSync, existsSync, readdirSync } from 'fs';

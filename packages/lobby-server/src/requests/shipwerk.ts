@@ -9,17 +9,16 @@
  * released. {@link listAdminRequests} lists the open ones for the admin screen.
  *
  * Each request also stays in the mail store: in the ai inbox, with the
- * Shipwerk id in its keywords, and in the player's sent folder. It never has
- * status 'new' there, which is what the older queue of `bin/run-ai` picks up.
+ * Shipwerk id in its keywords, and in the player's sent folder.
  */
 
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
-import type { MailMessage, MailStatus, MailTopic, UnhandledRequest } from '@meccg/shared';
+import type { AdminRequest, MailMessage, MailStatus, MailTopic } from '@meccg/shared';
 import { shipwerkApi } from '../config.js';
 import { lobbyLog } from '../lobby-log.js';
-import { listShipwerkRequests, listUnhandledRequests, peekMessage, sendMail, updateMessageStatus, writeSentCopy } from '../mail/store.js';
+import { listShipwerkRequests, peekMessage, sendMail, updateMessageStatus, writeSentCopy } from '../mail/store.js';
 import { getDisplayName, updateCredits } from '../players/store.js';
 import { reportError } from '../telemetry.js';
 import { gameFiles } from './game-files.js';
@@ -182,16 +181,15 @@ function finish(msg: MailMessage, st: RequestStatus): void {
 }
 
 /**
- * Every open request for the admin screen, oldest first: those of the older
- * mail queue and those handled in Shipwerk, with their progress there. One
- * without a copy in the mail store has an empty id and inbox. When Shipwerk
+ * Every open request for the admin screen, oldest first, with its progress in
+ * Shipwerk. One without a copy in the mail store has an empty id and inbox. When Shipwerk
  * can't be asked, its requests are listed from their copies and `warning`
  * says so.
  */
-export async function listAdminRequests(inboxes: readonly string[]): Promise<{ requests: UnhandledRequest[]; warning?: string }> {
-  const requests = listUnhandledRequests(inboxes);
+export async function listAdminRequests(): Promise<{ requests: AdminRequest[]; warning?: string }> {
+  const requests: AdminRequest[] = [];
   const copies = new Map(listShipwerkRequests().map(m => [m.keywords.shipwerkId, m]));
-  const fromCopy = (m: MailMessage): UnhandledRequest => ({
+  const fromCopy = (m: MailMessage): AdminRequest => ({
     id: m.id, timestamp: m.timestamp, topic: m.topic, status: m.status, subject: m.subject, from: m.from, keywords: m.keywords, inbox: 'ai',
   });
   let warning: string | undefined;

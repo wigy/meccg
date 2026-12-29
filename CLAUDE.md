@@ -88,7 +88,7 @@ Do NOT run `npm test` or `npm run test:nightly` before pushing — full suites r
 
 ### Player requests
 
-- Bug reports, wishes, card and certification requests go to Shipwerk when `SHIPWERK_API_URL` and `SHIPWERK_API_TOKEN` are set (its production deployments set them): `packages/lobby-server/src/requests/`. The guide for each kind is in `docs/requests/`; it is sent along with the request, so changing how requests are handled means editing the guide. The admin page's Requests tab lists the open ones with their progress from Shipwerk (`listAdminRequests`). Without the variables they wait in the `ai` and `admin` inboxes for `bin/run-ai`.
+- Bug reports, wishes, card and certification requests go to Shipwerk, which needs `SHIPWERK_API_URL` and `SHIPWERK_API_TOKEN` (its production deployments set them): `packages/lobby-server/src/requests/`. The guide for each kind is in `docs/requests/`; it is sent along with the request, so changing how requests are handled means editing the guide. The admin page's Requests tab lists the open ones with their progress from Shipwerk (`listAdminRequests`). Without the variables a request is refused with a 503. Releases and deployments are made in Shipwerk too.
 
 ## AI Training Policy
 

@@ -28,8 +28,7 @@ interface Secrets {
 
 /** Load secrets from disk, generating missing ones. */
 function loadSecrets(): Secrets {
-  // The file may hold fields owned by other tools (e.g. claudeOauthToken for
-  // bin/run-ai), so unknown keys must survive the rewrite below.
+  // The file may hold fields owned by other tools so unknown keys must survive the rewrite below.
   let existing: Record<string, unknown> & Partial<Secrets> = {};
   try {
     existing = JSON.parse(fs.readFileSync(SECRETS_PATH, 'utf-8')) as Record<string, unknown> & Partial<Secrets>;
@@ -84,14 +83,9 @@ export const DEV = process.argv.includes('--dev') || process.env.DEV === '1';
 /** Directory containing the stock deck catalog (shipped with the repo). */
 export const DECK_CATALOG_DIR = process.env.DECK_CATALOG_DIR ?? path.join(__dirname, '../../../data/decks');
 
-/** Reviewer player names who receive review requests and can approve changes. */
-export const REVIEWER_PLAYERS: readonly string[] = ['admin'];
-
 /**
  * Player names allowed to use the admin screen (`/api/admin/*`): the user
- * list, per-user detail, and credit top-ups. Kept separate from
- * {@link REVIEWER_PLAYERS} because reviewing content and administering
- * accounts are different privileges, even though one account holds both today.
+ * list, per-user detail, and credit top-ups.
  */
 export const ADMIN_PLAYERS: readonly string[] = ['admin'];
 
@@ -127,8 +121,8 @@ export const PUBLIC_URL = process.env.PUBLIC_URL?.replace(/\/+$/, '');
 /**
  * Shipwerk's requests API, where players' bug reports, wishes, card and
  * certification requests are worked on. Its deployments set both variables;
- * null leaves requests in the mail queue of `bin/run-ai`. Read per call, so
- * tests can set them.
+ * null means that requests can't be taken. Read per call, so tests can set
+ * them.
  */
 export function shipwerkApi(): { readonly url: string; readonly token: string } | null {
   const url = process.env.SHIPWERK_API_URL?.replace(/\/+$/, '');
