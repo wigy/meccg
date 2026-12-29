@@ -24,7 +24,7 @@ import {
   buildTestState, makePlayDeck, resetMint,
   findCharInstanceId, findHandCardId,
   playPermanentEventAndResolve,
-  addCardToDiscardPile,
+  addCardToDiscardPile, addCardInPlay,
   grantedActionsFor,
   dispatch,
 } from '../../test-helpers.js';
@@ -47,6 +47,9 @@ const GIFTS_AS_GIVEN_OF_OLD = 'le-188' as CardDefinitionId;
 const GOBLINS_OF_GOBLIN_GATE = 'le-265' as CardDefinitionId;
 /** Isengard — a Fallen-wizard Wizardhaven (haven site). */
 const ISENGARD = 'wh-56' as CardDefinitionId;
+
+/** Master of the House — permanent-event with an actor "both" end-of-turn recall. */
+const MASTER_OF_THE_HOUSE = 'as-16' as CardDefinitionId;
 
 const HOOD_FETCH = 'pallandos-hood-fetch';
 const STAVE_FETCH = 'stave-of-pallando-fetch';
@@ -151,5 +154,33 @@ describe('Rule 7.03 — Step 3: order of end-of-turn passive-condition actions',
 
     expect(afterBoth.players[RESOURCE_PLAYER].hand.some(c => c.definitionId === GIFTS_AS_GIVEN_OF_OLD)).toBe(true);
     expect(afterBoth.players[RESOURCE_PLAYER].hand.some(c => c.definitionId === GOBLINS_OF_GOBLIN_GATE)).toBe(true);
+  });
+
+  test('an actor "both" end-of-turn permanent-event is queued on the resource player\'s signal-end pass, resource player first', () => {
+    const base = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.EndOfTurn,
+      players: [
+        { id: PLAYER_1, companies: [{ site: ISENGARD, characters: [] }], hand: [], siteDeck: [ISENGARD], playDeck: makePlayDeck() },
+        { id: PLAYER_2, companies: [{ site: ISENGARD, characters: [] }], hand: [], siteDeck: [ISENGARD], playDeck: makePlayDeck() },
+      ],
+    });
+    const withMaster = addCardInPlay(base, RESOURCE_PLAYER, MASTER_OF_THE_HOUSE);
+    const state = {
+      ...withMaster,
+      phaseState: { phase: Phase.EndOfTurn, step: 'signal-end', discardDone: [true, true], resetHandDone: [true, true] },
+    } as GameState;
+
+    const queued = dispatch(state, { type: 'pass', player: PLAYER_1 });
+    expect(queued.phaseState.phase).toBe(Phase.EndOfTurn);
+    expect(queued.pendingEffects.map(e => e.actor)).toEqual([PLAYER_1, PLAYER_2]);
+
+    const afterP1 = dispatch(queued, { type: 'pass', player: PLAYER_1 });
+    const afterP2 = dispatch(afterP1, { type: 'pass', player: PLAYER_2 });
+    expect(afterP2.pendingEffects).toHaveLength(0);
+
+    const ended = dispatch(afterP2, { type: 'pass', player: PLAYER_1 });
+    expect(ended.phaseState.phase).toBe(Phase.Untap);
+    expect(ended.turnNumber).toBe(state.turnNumber + 1);
   });
 });

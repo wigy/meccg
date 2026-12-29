@@ -69,6 +69,8 @@ const MASTER = 'as-16' as CardDefinitionId;
 // seed several copies into a discard pile.
 const WANDERING_ELDAR = 'le-97' as CardDefinitionId;
 const GALADHRIM = 'as-10' as CardDefinitionId;
+// Elf-lord Revealed in Wrath — the Elf creature from the reported game.
+const ELF_LORD = 'le-69' as CardDefinitionId;
 // Non-matching discard fodder: a Man hazard creature and a plain hazard event.
 const RUFFIANS = 'tw-8' as CardDefinitionId;
 const STRANGE_RATIONS = 'le-345' as CardDefinitionId;
@@ -129,7 +131,7 @@ const readyState = (
  * with the Master in the hazard player's `cardsInPlay` as a permanent-event and
  * the given cards seeded into each player's discard pile.
  */
-const eotFetchState = (
+const eotSiteState = (
   p1Discard: readonly CardDefinitionId[],
   p2Discard: readonly CardDefinitionId[],
   masterInPlay = true,
@@ -163,6 +165,24 @@ const eotFetchState = (
     }),
   };
 };
+
+/**
+ * Signal-end fixture (end-of-turn step 3): discard and reset-hand are done, the
+ * Master is in the hazard player's `cardsInPlay`, P1 is the resource player.
+ */
+const eotFetchState = (
+  p1Discard: readonly CardDefinitionId[],
+  p2Discard: readonly CardDefinitionId[],
+  masterInPlay = true,
+): GameState => ({
+  ...eotSiteState(p1Discard, p2Discard, masterInPlay),
+  phaseState: {
+    phase: Phase.EndOfTurn,
+    step: 'signal-end',
+    discardDone: [true, true],
+    resetHandDone: [true, true],
+  } as EndOfTurnPhaseState,
+});
 
 /** End-of-turn reset-hand state with the Master in P2's `cardsInPlay`. */
 const exhaustState = (exhaustingPlayer: 0 | 1): GameState => {
@@ -312,15 +332,24 @@ describe('Master of the House (as-16)', () => {
 
   // ─── #7: each player may recall one Elf creature from discard to hand ─────
 
-  test('entering end-of-turn queues one recall for EACH player', () => {
+  test('entering end-of-turn from the site phase queues nothing', () => {
+    const state = eotSiteState([WANDERING_ELDAR], [GALADHRIM]);
+    const afterPass = dispatch(state, { type: 'pass', player: PLAYER_1 });
+
+    expect(afterPass.phaseState.phase).toBe(Phase.EndOfTurn);
+    expect(afterPass.pendingEffects).toHaveLength(0);
+  });
+
+  test('signal-end pass queues one recall for EACH player, resource player first', () => {
     const state = eotFetchState([WANDERING_ELDAR], [GALADHRIM]);
     const afterPass = dispatch(state, { type: 'pass', player: PLAYER_1 });
 
     expect(afterPass.phaseState.phase).toBe(Phase.EndOfTurn);
+    expect((afterPass.phaseState as EndOfTurnPhaseState).step).toBe('signal-end');
+    expect(afterPass.activePlayer).toBe(PLAYER_1);
+    expect(afterPass.turnNumber).toBe(state.turnNumber);
     expect(afterPass.pendingEffects).toHaveLength(2);
-    expect(afterPass.pendingEffects.map(e => e.actor)).toEqual(
-      expect.arrayContaining([PLAYER_1, PLAYER_2]),
-    );
+    expect(afterPass.pendingEffects.map(e => e.actor)).toEqual([PLAYER_1, PLAYER_2]);
     for (const pe of afterPass.pendingEffects) {
       expect(pe.type).toBe('card-effect');
       if (pe.type === 'card-effect') {
@@ -335,12 +364,74 @@ describe('Master of the House (as-16)', () => {
     }
   });
 
+  test('the recall is queued only once: after both are declined a second pass ends the turn', () => {
+    // Only the hazard player has an Elf creature.
+    const state = eotFetchState([], [GALADHRIM]);
+    const queued = dispatch(state, { type: 'pass', player: PLAYER_1 });
+    expect(queued.pendingEffects).toHaveLength(2);
+
+    const afterP1 = dispatch(queued, { type: 'pass', player: PLAYER_1 });
+    const afterP2 = dispatch(afterP1, { type: 'pass', player: PLAYER_2 });
+    expect(afterP2.pendingEffects).toHaveLength(0);
+    expect(afterP2.phaseState.phase).toBe(Phase.EndOfTurn);
+
+    const ended = dispatch(afterP2, { type: 'pass', player: PLAYER_1 });
+    expect(ended.phaseState.phase).toBe(Phase.Untap);
+    expect(ended.activePlayer).toBe(PLAYER_2);
+    expect(ended.turnNumber).toBe(state.turnNumber + 1);
+    expect(ended.pendingEffects).toHaveLength(0);
+  });
+
+  test('regression: recall is not offered before step 3, then fetchable in signal-end', () => {
+    // Master in P1's own cardsInPlay; Elf-lord Revealed in Wrath in P1's discard.
+    const base = eotSiteState([ELF_LORD], [], false);
+    const state = addCardInPlay(base, RESOURCE_PLAYER, MASTER);
+
+    const inEot = dispatch(state, { type: 'pass', player: PLAYER_1 });
+    expect(inEot.phaseState.phase).toBe(Phase.EndOfTurn);
+    expect(inEot.pendingEffects).toHaveLength(0);
+
+    const afterD1 = dispatch(inEot, { type: 'pass', player: PLAYER_1 });
+    const afterD2 = dispatch(afterD1, { type: 'pass', player: PLAYER_2 });
+    expect(afterD2.pendingEffects).toHaveLength(0);
+
+    // Finish reset-hand (passing where offered) until signal-end.
+    let cur = afterD2;
+    for (let i = 0; i < 6 && (cur.phaseState as EndOfTurnPhaseState).step !== 'signal-end'; i++) {
+      const phase = cur.phaseState as EndOfTurnPhaseState;
+      const actor = phase.resetHandDone[0] ? PLAYER_2 : PLAYER_1;
+      cur = dispatch(cur, { type: 'pass', player: actor });
+      expect(cur.pendingEffects).toHaveLength(0);
+    }
+    expect((cur.phaseState as EndOfTurnPhaseState).step).toBe('signal-end');
+
+    const queued = dispatch(cur, { type: 'pass', player: PLAYER_1 });
+    expect((queued.phaseState as EndOfTurnPhaseState).step).toBe('signal-end');
+    const elf = queued.players[RESOURCE_PLAYER].discardPile.find(c => c.definitionId === ELF_LORD)!;
+    const offers = viableActions(queued, PLAYER_1, 'fetch-from-pile');
+    expect(offers.some(o => (o.action as FetchFromPileAction).cardInstanceId === elf.instanceId)).toBe(true);
+
+    const afterFetch = dispatch(queued, {
+      type: 'fetch-from-pile', player: PLAYER_1,
+      cardInstanceId: elf.instanceId, source: 'discard-pile', to: 'hand',
+    });
+    expect(afterFetch.players[RESOURCE_PLAYER].hand.some(c => c.definitionId === ELF_LORD)).toBe(true);
+
+    const afterP2 = dispatch(afterFetch, { type: 'pass', player: PLAYER_2 });
+    const ended = dispatch(afterP2, { type: 'pass', player: PLAYER_1 });
+    expect(ended.phaseState.phase).toBe(Phase.Untap);
+    expect(ended.activePlayer).toBe(PLAYER_2);
+    expect(ended.turnNumber).toBe(state.turnNumber + 1);
+  });
+
   test('control: no recall is queued when the Master is not in play', () => {
     const state = eotFetchState([WANDERING_ELDAR], [GALADHRIM], false);
     const afterPass = dispatch(state, { type: 'pass', player: PLAYER_1 });
 
-    expect(afterPass.phaseState.phase).toBe(Phase.EndOfTurn);
+    // One signal-end pass ends the turn, with no recall queued.
     expect(afterPass.pendingEffects).toHaveLength(0);
+    expect(afterPass.phaseState.phase).toBe(Phase.Untap);
+    expect(afterPass.turnNumber).toBe(state.turnNumber + 1);
   });
 
   test('the resource player recalls an Elf creature from his discard pile to his HAND', () => {
