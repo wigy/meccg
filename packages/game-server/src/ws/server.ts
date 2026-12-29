@@ -60,8 +60,6 @@ const session = new GameSession({
   },
 });
 
-console.log(`MECCG server listening on port ${PORT}${DEV ? ' (dev mode)' : ''}`);
-
 wss.on('connection', (ws) => {
   session.addConnection(ws);
 });
@@ -100,3 +98,7 @@ function shutdown() {
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);
 process.on('SIGUSR2', shutdown);
+
+// Announced last: whoever waits for this line may signal the server right away,
+// and a SIGTERM before the handlers above exist would kill it without a save.
+console.log(`MECCG server listening on port ${PORT}${DEV ? ' (dev mode)' : ''}`);
