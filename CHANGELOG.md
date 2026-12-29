@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.302.1 — 2026-12-29
+
+### Fixes
+
+- Master of the House – permanent-event ability not triggering
+- AI tapped characters for + 1 support against Assassin rather than canceling attacks against Wizard
+
+## 0.302.0 — 2026-12-29
+
+### Fixes
+
+- **Audit**: Build password-reset links only from the configured public URL
+
+### Other changes
+
+- Merge pull request #3875 from wigy/fix/report-account-delete-catches
+- Merge pull request #3871 from wigy/fix/version-from-environment
+- Merge pull request #3876 from wigy/feat/admin-shipwerk-requests
+
 ## 0.301.0 — 2026-12-28
 
 ### Other changes
