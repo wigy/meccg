@@ -161,11 +161,9 @@ const RESET_EMAIL_COOLDOWN_MS = 60_000;
 /** When each account was last sent a password-reset email (epoch ms). */
 const lastResetEmailAt = new Map<string, number>();
 
-/** Base URL for links in outgoing email: PUBLIC_URL, else the request's own host. */
-function publicBaseUrl(req: http.IncomingMessage): string {
-  if (PUBLIC_URL) return PUBLIC_URL;
-  const proto = (req.headers['x-forwarded-proto'] as string | undefined)?.split(',')[0] ?? 'http';
-  return `${proto}://${req.headers.host ?? 'localhost'}`;
+/** Base URL for links in outgoing email: PUBLIC_URL only, never request headers (null when unset). */
+function publicBaseUrl(): string | null {
+  return PUBLIC_URL || null;
 }
 
 /** Inboxes that hold AI work-queue requests, managed via /api/admin/requests. */
@@ -804,6 +802,11 @@ const API_ROUTES: Partial<Record<string, ExactRoute>> = {
       sendJson(res, 503, { error: 'Email is not available on this server' });
       return;
     }
+    const baseUrl = publicBaseUrl();
+    if (!baseUrl) {
+      sendJson(res, 503, { error: 'Password reset by email is not available on this server' });
+      return;
+    }
     // Answer the same way whether or not the account exists, so the form
     // cannot be used to probe for registered names or addresses.
     sendJson(res, 200, { ok: true });
@@ -814,7 +817,7 @@ const API_ROUTES: Partial<Record<string, ExactRoute>> = {
     if (now - (lastResetEmailAt.get(player.name) ?? 0) < RESET_EMAIL_COOLDOWN_MS) return;
     lastResetEmailAt.set(player.name, now);
 
-    const link = `${publicBaseUrl(req)}/?reset=${signPasswordResetToken(player.name, player.passwordHash)}`;
+    const link = `${baseUrl}/?reset=${signPasswordResetToken(player.name, player.passwordHash)}`;
     sendEmail({
       to: player.email,
       subject: 'MECCG password reset',

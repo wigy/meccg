@@ -9,5 +9,6 @@ services:
     environment:
       LOBBY_PORT: "8080"
       GAME_PORT_BASE: "4000"
+      PUBLIC_URL: "${PUBLIC_URL:-}"
     volumes:
       - ${HOME}/.meccg:/data/.meccg

@@ -118,8 +118,9 @@ export const MAIL_CONFIG = {
 } as const;
 
 /**
- * Public base URL of the lobby, used for links in outgoing email. Falls back
- * to the request's Host header when unset.
+ * Public base URL of the lobby, used for links in outgoing email. Required for
+ * password-reset email: when unset, reset email is disabled. It never falls
+ * back to the request's Host header, which the client controls.
  */
 export const PUBLIC_URL = process.env.PUBLIC_URL?.replace(/\/+$/, '');
 

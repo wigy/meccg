@@ -15,7 +15,8 @@ import * as http from 'http';
 import * as net from 'net';
 import type { Duplex } from 'stream';
 import { WebSocketServer } from 'ws';
-import { LOBBY_PORT, DEV } from './config.js';
+import { LOBBY_PORT, DEV, PUBLIC_URL } from './config.js';
+import { isEmailEnabled } from './email/smtp.js';
 import { closeLiveReloadStreams, handleRequest } from './http/routes.js';
 import { playerConnected } from './lobby/lobby.js';
 import { getPayloadFromCookie } from './auth/session.js';
@@ -141,6 +142,9 @@ function proxyGameUpgrade(
 
 server.listen(LOBBY_PORT, () => {
   lobbyLog.log('boot', { port: LOBBY_PORT, dev: DEV });
+  if (isEmailEnabled() && !PUBLIC_URL) {
+    lobbyLog.log('config-warning', { message: 'PUBLIC_URL is not set: password-reset email is disabled' });
+  }
 });
 
 // Graceful shutdown. Must release the port FAST: on a nodemon restart the
