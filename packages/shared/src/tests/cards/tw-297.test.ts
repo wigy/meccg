@@ -44,9 +44,9 @@ import {
   viableActions, dispatch, makePlayDeck,
   findCharInstanceId,
   ARAGORN, SARUMAN, RIVENDELL, MORIA,
-  makeMHState,
+  makeMHState, buildPalantirFetchState,
 } from '../test-helpers.js';
-import type { ActivateGrantedAction, GameState } from '../../index.js';
+import type { ActivateGrantedAction, GameState, SupportCorruptionCheckAction } from '../../index.js';
 import { computeLegalActions } from '../../index.js';
 
 const ANNUMINAS = 'tw-297' as CardDefinitionId;
@@ -237,5 +237,43 @@ describe('Palantír of Annúminas (tw-297)', () => {
 
     const enabled = dispatch(state, enable[0]);
     expect(grantActions(enabled, 'annuminas-fetch-sage-only').length).toBe(1);
+  });
+
+  test('Rule 7.1.1: untapped company mates may tap in support of the corruption check after the fetch', () => {
+    // Regression: game my7rxgcv-4ujrim seq 942 — only the roll was offered.
+    const state = buildPalantirFetchState();
+    const afterActivation = dispatch(state, grantActions(state, 'annuminas-fetch-sage-only')[0]);
+    const piles = [...afterActivation.players[0].playDeck, ...afterActivation.players[0].discardPile];
+    const pick = viableActions(afterActivation, PLAYER_1, 'fetch-from-pile')
+      .find(ea => piles.find(c => c.instanceId === (ea.action as { cardInstanceId: string }).cardInstanceId)?.definitionId === RINGLORE)!;
+    const afterFetch = dispatch(afterActivation, pick.action);
+
+    const saruman = findCharInstanceId(afterFetch, RESOURCE_PLAYER, SARUMAN);
+    const aragorn = findCharInstanceId(afterFetch, RESOURCE_PLAYER, ARAGORN);
+    const pending = afterFetch.pendingResolutions.find(r => r.kind.type === 'corruption-check')!;
+    expect(pending.kind).toMatchObject({ characterId: saruman, allowSupport: true });
+
+    const supports = viableActions(afterFetch, PLAYER_1, 'support-corruption-check')
+      .map(ea => ea.action as SupportCorruptionCheckAction);
+    expect(supports).toHaveLength(1);
+    expect(supports[0].supportingCharacterId).toBe(aragorn);
+    expect(supports[0].targetCharacterId).toBe(saruman);
+    expect(viableActions(afterFetch, PLAYER_1, 'corruption-check').length).toBe(1);
+
+    const afterSupport = dispatch(afterFetch, supports[0]);
+    expect(afterSupport.players[0].characters[aragorn].status).toBe(CardStatus.Tapped);
+    expect(afterSupport.pendingResolutions.some(r => r.kind.type === 'corruption-check')).toBe(true);
+    expect(viableActions(afterSupport, PLAYER_1, 'corruption-check').length).toBe(1);
+  });
+
+  test('Rule 7.1.1: passing without fetching queues a corruption check that allows support', () => {
+    const state = buildPalantirFetchState();
+    const afterActivation = dispatch(state, grantActions(state, 'annuminas-fetch-sage-only')[0]);
+    const pass = computeLegalActions(afterActivation, PLAYER_1)
+      .find(ea => ea.viable && ea.action.type === 'pass')!;
+    expect(pass).toBeDefined();
+    const afterPass = dispatch(afterActivation, pass.action);
+    const pending = afterPass.pendingResolutions.find(r => r.kind.type === 'corruption-check');
+    expect(pending?.kind).toMatchObject({ allowSupport: true });
   });
 });

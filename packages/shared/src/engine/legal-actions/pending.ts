@@ -1395,7 +1395,8 @@ export function corruptionCheckModifierScope(
  * any reactive aids (short-event plays, modifier grants) and, when the
  * entry carries `allowSupport`, one `support-corruption-check` per
  * untapped company mate (tap for +1, CoE 7.1.1 — offered for item-transfer
- * checks and for checks granted mid-game by Ren the Unclean tw-83). An
+ * checks, post-fetch card-effect checks such as Palantír and Dwarven Rings,
+ * and checks granted mid-game by Ren the Unclean tw-83). An
  * entry with `noResourceAid`
  * suppresses the reactive short-event plays ("you cannot play resources
  * to aid your character's corruption checks") — activating an in-play
@@ -1594,7 +1595,8 @@ function corruptionCheckEntryActions(
   // Tap-in-support (`allowSupport`, CoE 7.1.1): each untapped company mate
   // of the checking character may tap for +1 to the roll before it is
   // made, exactly like the Free Council window. Set for item-transfer
-  // checks and for checks granted mid-game by Ren the Unclean tw-83
+  // checks, post-fetch card-effect checks (Palantír, Dwarven Rings) and
+  // for checks granted mid-game by Ren the Unclean tw-83
   // ("Your characters may tap in support").
   const supportActions: EvaluatedAction[] = [];
   if (top.kind.allowSupport) {

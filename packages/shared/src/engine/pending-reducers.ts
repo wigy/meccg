@@ -5299,6 +5299,7 @@ export function applyPlayOrDiscardFetchedItemResolution(
       characterId: postCorruptionCheck.characterId,
       modifier: postCorruptionCheck.modifier,
       reason: 'card effect',
+      allowSupport: true, // CoE 7.1.1
     });
   };
 
