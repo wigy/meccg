@@ -41,7 +41,7 @@
 import type { CardDefinitionId, CardInstanceId, GameState, PendingResolution, PlayerId } from '../index.js';
 import type { Condition, EventMaintenanceEffect } from '../types/effects.js';
 import { getPlayerIndex } from '../state-utils.js';
-import { discardEventCard, cardName, defById, findEventMaintenanceEffect, matchesDefinition } from './reducer-utils.js';
+import { discardEventCard, cardName, defById, findEventMaintenanceEffect, matchesDefinitionAnyRace } from './reducer-utils.js';
 import { logDetail } from './legal-actions/log.js';
 import { enqueueResolution } from './pending.js';
 
@@ -62,7 +62,7 @@ export function matchingMaintenanceHandCards(
   return player.hand
     .filter(c => {
       const def = defById(state, c.definitionId);
-      return def !== undefined && def !== null && matchesDefinition(def, filter);
+      return def !== undefined && def !== null && matchesDefinitionAnyRace(def, filter);
     })
     .map(c => c.instanceId);
 }
