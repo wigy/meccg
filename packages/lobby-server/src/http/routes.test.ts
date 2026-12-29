@@ -41,8 +41,9 @@ let mailId = '';
 function writeReplayFixtures(): void {
   const dir = path.join(home, '.meccg', 'logs', 'games');
   fs.mkdirSync(dir, { recursive: true });
+  // Seat p1 belongs to the registered player `alice`; p2 to someone else.
   const players = ['p1', 'p2'].map(id => ({
-    id, name: id, hand: [], playDeck: [], siteDeck: [], discardPile: [], sideboard: [], siteDiscardPile: [],
+    id, name: id === 'p1' ? 'alice' : 'p2', hand: [], playDeck: [], siteDeck: [], discardPile: [], sideboard: [], siteDiscardPile: [],
     killPile: [], outOfPlayPile: [], companies: [], characters: {}, agents: [],
   }));
   const line = (stateSeq: number, phase: string): string => JSON.stringify({
@@ -273,6 +274,31 @@ describe('replay god view route', () => {
     expect(live.body).toContain('God view is only available for finished games');
     expect((await get('/api/replay/glive-1/frames/0?seat=p1')).status).toBe(200);
     expect((await get('/api/replay/gdone-1/frames/0?god=1')).status).toBe(400);
+  });
+});
+
+describe('replay access of unfinished games', () => {
+  test('a live game is replayable only from its own seat; finished games stay public', async () => {
+    const { signLobbyToken } = await import('../auth/jwt.js');
+    const bob = `meccg-session=${signLobbyToken('bob')}`;
+    const get = (p: string, cookie: string) => fetch(base + p, { headers: { cookie } });
+    const msg = 'A game in progress can only be replayed from your own seat';
+
+    expect((await get('/api/replay/glive-1/frames/0?seat=p1', alice)).status).toBe(200);
+    const other = await get('/api/replay/glive-1/frames/0?seat=p2', alice);
+    expect(other.status).toBe(403);
+    expect(await other.json()).toEqual({ error: msg });
+    expect((await get('/api/replay/glive-1/frames/0?seat=p1', bob)).status).toBe(403);
+    expect((await get('/api/replay/glive-1/frames/0?seat=p2', bob)).status).toBe(403);
+    const timeline = await get('/api/replay/glive-1', bob);
+    expect(timeline.status).toBe(403);
+    expect(await timeline.json()).toEqual({ error: msg });
+    expect((await get('/api/replay/glive-1', alice)).status).toBe(200);
+
+    for (const seat of ['p1', 'p2']) {
+      expect((await get(`/api/replay/gdone-1/frames/0?seat=${seat}`, bob)).status).toBe(200);
+    }
+    expect((await get('/api/replay/gdone-1', bob)).status).toBe(200);
   });
 });
 
