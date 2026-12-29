@@ -8699,6 +8699,7 @@ export function resolvePendingEffect(state: GameState): ReducerResult {
         characterId: current.postCorruptionCheck.characterId,
         modifier: current.postCorruptionCheck.modifier,
         reason: 'card effect',
+        allowSupport: true, // CoE 7.1.1
       });
     }
   }
@@ -8892,6 +8893,7 @@ export function handleFetchFromPile(state: GameState, action: GameAction): Reduc
           characterId: current.postCorruptionCheck.characterId,
           modifier: current.postCorruptionCheck.modifier,
           reason: 'Palantír',
+          allowSupport: true, // CoE 7.1.1
         });
       }
     } else {
@@ -8911,6 +8913,7 @@ export function handleFetchFromPile(state: GameState, action: GameAction): Reduc
           characterId: current.postCorruptionCheck.characterId,
           modifier: current.postCorruptionCheck.modifier,
           reason: 'card effect',
+          allowSupport: true, // CoE 7.1.1
         });
       }
     }

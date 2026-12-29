@@ -19,7 +19,7 @@ import {
   PLAYER_1, PLAYER_2, RESOURCE_PLAYER,
   ARAGORN, BILBO, LEGOLAS,
   RIVENDELL, LORIEN, MINAS_TIRITH,
-  CardStatus,
+  CardStatus, buildPalantirFetchState, viableActions, findCharInstanceId, SARUMAN,
 } from '../../test-helpers.js';
 import type { CardInstanceId, FreeCouncilPhaseState, GameState } from '../../../index.js';
 import type { SupportCorruptionCheckAction } from '../../../types/actions-universal.js';
@@ -121,5 +121,21 @@ describe('Rule 10.02 — Corruption Check Support', () => {
 
     const after = dispatch(state, forSecond!);
     expect(after.players[RESOURCE_PLAYER].characters[legolas].status).toBe(CardStatus.Tapped);
+  });
+
+  test('a card-effect post-fetch corruption check (Palantír of Annúminas) offers company-mate support', () => {
+    const state = buildPalantirFetchState();
+    const fetch = viableActions(state, PLAYER_1, 'activate-granted-action')
+      .find(a => (a.action as { actionId: string }).actionId === 'annuminas-fetch-sage-only')!;
+    const afterActivation = dispatch(state, fetch.action);
+    const pass = viableFor(afterActivation, PLAYER_1).find(a => a.action.type === 'pass')!;
+    const afterPass = dispatch(afterActivation, pass.action);
+
+    const saruman = findCharInstanceId(afterPass, RESOURCE_PLAYER, SARUMAN);
+    const supports = viableFor(afterPass, PLAYER_1)
+      .filter(a => a.action.type === 'support-corruption-check')
+      .map(a => a.action as SupportCorruptionCheckAction);
+    expect(supports).toHaveLength(1);
+    expect(supports[0].targetCharacterId).toBe(saruman);
   });
 });
