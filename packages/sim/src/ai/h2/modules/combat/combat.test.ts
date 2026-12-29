@@ -22,6 +22,7 @@ import { evaluateDecision } from '../../core/registry.js';
 import { loadScenario, scenarioView } from '../../scenario-store.js';
 import { testWinProbModel } from '../../test-support.js';
 import { combatModule } from './combat.js';
+import { attackStillDefeatable } from './mp-value.js';
 import type { AgentContext } from '../../../../types.js';
 import { createHeuristic2Agent } from '../../agent.js';
 
@@ -703,5 +704,80 @@ describe('a strike the target can cancel with his own item', () => {
     const balin = find(rank(SCENARIO), a => a.type === 'assign-strike'
       && (a as unknown as { characterId: string }).characterId === BALIN)!;
     expect(balin.outcomes.some(o => /Elven Cloak cancels the strike on Balin/.test(o.label))).toBe(true);
+  });
+});
+
+describe('Assassin: cancelling two attacks against a tapped Radagast (my7rxgcv-4ujrim)', () => {
+  // Assassin (tw-8) pre-assigns all three strikes to the tapped Radagast. The
+  // AI passed all three cancel-by-tap windows (seqs 818, 823, 827) and the last
+  // strike wounded him. The plan is to cancel two attacks, tapping the
+  // characters worth least untapped, and face the one that is left.
+  const isCancel = (characterId: string) => (action: GameAction): boolean =>
+    action.type === 'cancel-by-tap'
+    && (action as unknown as { characterId?: string }).characterId === characterId;
+  const nameToId = (scenarioId: string, definitionId: string): string => {
+    const view = contextFor(scenarioId).view;
+    return Object.values(view.self.characters).find(c => c.definitionId === definitionId)!.instanceId;
+  };
+  const A = 'combat/assassin-cancel-two-radagast';
+  const B = 'combat/assassin-cancel-two-radagast-after-one';
+
+  test('scenario A: the engine offers cancel-by-tap for the four untapped companions', () => {
+    const offered = contextFor(A).legalActions
+      .filter(a => a.type === 'cancel-by-tap')
+      .map(a => (a as unknown as { characterId: string }).characterId)
+      .sort();
+    const expected = ['tw-126', 'tw-159', 'tw-168', 'tw-162'].map(d => nameToId(A, d)).sort();
+    expect(offered).toEqual(expected);
+  });
+
+  test('scenario A: tapping Halbarad is ranked first and above passing', () => {
+    const evaluations = rank(A);
+    const halbarad = find(evaluations, isCancel(nameToId(A, 'tw-162')))!;
+    const pass = find(evaluations, a => a.type === 'pass')!;
+    expect(evaluations[0]).toBe(halbarad);
+    expect(halbarad.utility).toBeGreaterThan(pass.utility);
+  });
+
+  test('scenario A: Halbarad outranks the Beorn, Gimli and Legolas cancels', () => {
+    const evaluations = rank(A);
+    const halbarad = find(evaluations, isCancel(nameToId(A, 'tw-162')))!;
+    for (const definitionId of ['tw-126', 'tw-159', 'tw-168']) {
+      const other = find(evaluations, isCancel(nameToId(A, definitionId)))!;
+      expect(halbarad.utility).toBeGreaterThan(other.utility);
+    }
+  });
+
+  test('scenario A: the Halbarad rationale plans two cancels and faces one strike', () => {
+    const halbarad = find(rank(A), isCancel(nameToId(A, 'tw-162')))!;
+    const leaves = leavesOf(halbarad);
+    expect(leaves.find(l => l.label === 'cancels planned')?.value).toBe(2);
+    expect(leaves.find(l => l.label === 'strikes faced')?.value).toBe(1);
+  });
+
+  test('scenario B: Halbarad outranks passing and Legolas', () => {
+    const evaluations = rank(B);
+    const halbarad = find(evaluations, isCancel(nameToId(B, 'tw-162')))!;
+    const legolas = find(evaluations, isCancel(nameToId(B, 'tw-168')))!;
+    const pass = find(evaluations, a => a.type === 'pass')!;
+    expect(halbarad.utility).toBeGreaterThan(pass.utility);
+    expect(halbarad.utility).toBeGreaterThan(legolas.utility);
+  });
+
+  test('scenario B: passing is priced against the 2 strikes that are left', () => {
+    const pass = find(rank(B), a => a.type === 'pass')!;
+    expect(leavesOf(pass).find(l => l.label === 'strikes faced')?.value).toBe(2);
+  });
+});
+
+describe('attackStillDefeatable', () => {
+  const combat = contextFor('combat/assassin-cancel-by-tap-after-assignment').view.combat!;
+
+  test('is true for an uncancelled attack whose strikes are all unresolved', () => {
+    expect(attackStillDefeatable(combat)).toBe(true);
+  });
+
+  test('is false once an attack was cancelled', () => {
+    expect(attackStillDefeatable({ ...combat, anyAttackCanceled: true })).toBe(false);
   });
 });

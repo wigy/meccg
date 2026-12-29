@@ -131,11 +131,19 @@ export function strikeCompletesTheAttack(combat: CombatState): boolean {
 
 /**
  * Whether the attack can still be defeated at all: no already-resolved strike
- * ended in anything other than a defeat. Once one strike has got through, the
- * creature is going to the attacker's discard pile whatever happens next, and
- * the kill MP term must drop to zero rather than lingering as optimism.
+ * ended in anything other than a defeat, and no attack of it was cancelled.
+ * Once one strike has got through, the creature is going to the attacker's
+ * discard pile whatever happens next, and the kill MP term must drop to zero
+ * rather than lingering as optimism.
+ *
+ * A cancelled attack (`combat.anyAttackCanceled`, set by cancel-by-tap and
+ * the other attack cancels) is never a defeated one, and `combat-finalize.ts`
+ * awards the kill only when no attack was cancelled and every strike
+ * succeeded — so a single cancel ends the kill MP for good, whatever the
+ * remaining assignments look like.
  */
 export function attackStillDefeatable(combat: CombatState): boolean {
+  if (combat.anyAttackCanceled) return false;
   return combat.strikeAssignments.every((assignment, index) =>
     index === combat.currentStrikeIndex || !assignment.resolved || assignment.result === 'success');
 }
