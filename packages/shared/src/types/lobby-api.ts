@@ -17,15 +17,11 @@ import type { ProductId, SealedModeId } from '../sealed/products.js';
  * Message status lifecycle.
  *
  * Human-facing:  new → read → deleted
- * AI request:    new → processing → processed → success | failed
+ * Request:       waiting → processing → success | declined
  *
- * `processed` is an INTERMEDIATE state for AI work that opened a pull request:
- * the handler finished and the PR is awaiting a merge/close decision. The
- * run-ai loop sweeps `processed` messages, inspects their PR, and resolves them
- * to the terminal `success` (PR merged) or `failed` (PR closed unmerged, or no
- * PR link at all). AI work with no PR (e.g. a card added straight to master, a
- * planning reply) goes directly to `success`/`failed`. `approved`/`declined`
- * remain the reviewer's lobby-inbox verdict on a review-request.
+ * A request follows its state in Shipwerk. The statuses 'processed', 'failed'
+ * and 'approved', and the review, planning and implementation topics, are only
+ * found in mail from before requests were handled there.
  */
 export type MailStatus =
   | 'new' | 'read' | 'deleted'
@@ -88,7 +84,7 @@ export interface MailMessage {
   readonly recipients: readonly string[];
 }
 
-/** One of the viewing player's open requests, with its queue position (GET /api/mail/requests). */
+/** One of the viewing player's open requests, as it stands in Shipwerk (GET /api/mail/requests). */
 export interface OpenRequestInfo {
   /** Message ID. */
   readonly id: string;
@@ -100,8 +96,6 @@ export interface OpenRequestInfo {
   readonly status: MailStatus;
   /** ISO 8601 timestamp of when the request was filed. */
   readonly timestamp: string;
-  /** Number of open requests (any player's) served before this one; only for status 'new'. */
-  readonly ahead: number;
 }
 
 /** The progress of a request that is handled in Shipwerk, for the admin's list. */
@@ -116,12 +110,8 @@ export interface ShipwerkProgress {
   readonly url?: string;
 }
 
-/**
- * A pending request surfaced to the AI worker via the system API and to the
- * admin requests tab. This is the API-side equivalent of what `bin/requests`
- * produces by grepping the on-disk inboxes directly.
- */
-export interface UnhandledRequest {
+/** A player's request, as the admin's Requests tab lists it. */
+export interface AdminRequest {
   /** How Shipwerk is doing with it, when it is handled there and could be asked. */
   readonly shipwerk?: ShipwerkProgress;
   /** Message ID. */
@@ -130,7 +120,7 @@ export interface UnhandledRequest {
   readonly timestamp: string;
   /** Message topic. */
   readonly topic: MailTopic;
-  /** Message status (always 'new' here, but surfaced for clarity). */
+  /** Message status. */
   readonly status: MailStatus;
   /** Subject line. */
   readonly subject: string;
