@@ -16,6 +16,7 @@ import { readJson, readJsonDir } from '../json-store.js';
 import { loadRatingHistory, loadRatings } from './ratings.js';
 import type { PlayerRatingSummary, StoredRatingHistoryEntry } from './ratings.js';
 import { toDirName } from '../players/store.js';
+import { neutralError, reportError } from '../telemetry.js';
 import type { DeckList, GameFormat, GameMp, PlayerGame, PlayerGameSide, ScoreboardRow } from '@meccg/shared';
 
 /**
@@ -281,7 +282,9 @@ export function archivePlayerGames(name: string, { dryRun = false }: { dryRun?: 
   let files: string[];
   try {
     files = fs.readdirSync(dir).filter(f => f.endsWith('.json')).sort();
-  } catch {
+  } catch (err) {
+    // expected: no game has been recorded yet; any other error is reported.
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') reportError(neutralError(err), 'archivePlayerGames');
     return { gameIds: [], opponents: [] };
   }
   const gameIds: string[] = [];
