@@ -393,7 +393,8 @@ export function renderSiteArea(
     );
   }
 
-  // Extra-move choice list during the extra-mh-move-offer step
+  // Extra-move choice list during the extra-mh-move-offer step (see also the
+  // gangways-offer list below)
   // (`grant-extra-mh-phase` resources — Forced March le-185, Bridge tw-202,
   // Leg It Double Quick le-202, Ûvatha Unleashed le-248, World Gnawed by the
   // Nameless as-110): the engine legally offers `extra-mh-move` to send the
@@ -405,6 +406,16 @@ export function renderSiteArea(
     appendActiveCompanyChoiceList(
       area, view, company, view.phaseState.activeCompanyIndex, 'extra-mh-move', options.onAction,
       action => `Move to ${resolveCardDef(action.destinationSite, view, cardPool)?.name ?? action.destinationSite as string}`,
+    );
+  }
+
+  // Gangways over the Fire (ba-60) — gangways-offer step: the engine offers
+  // `gangways-extra-move` to send the company that just finished its M/H phase
+  // on another Under-deeps movement, but the board only showed "Continue" (pass).
+  if (options?.onAction && view.phaseState.phase === Phase.MovementHazard && view.phaseState.step === 'gangways-offer') {
+    appendActiveCompanyChoiceList(
+      area, view, company, view.phaseState.activeCompanyIndex, 'gangways-extra-move', options.onAction,
+      action => `Move to ${resolveCardDef(action.destinationSite, view, cardPool)?.name ?? action.destinationSite as string} (Under-deeps)`,
     );
   }
 
