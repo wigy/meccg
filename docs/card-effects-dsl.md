@@ -13719,6 +13719,13 @@ events only.
 
 When absent, the effect fires for the source card's owner only.
 
+`end-of-turn` effects with `actor: "both"` that fetch from the discard pile
+(Master of the House as-16, Thrice Outnumbered le-142) are queued in
+end-of-turn step 3 (CoE 2.VI.iii), when the resource player signals the end of
+the turn — resource player first. The turn does not end on that pass; once both
+fetches are resolved or declined, the resource player's next pass ends it. With
+no such card in play, the first pass ends the turn.
+
 ```json
 {
   "type": "on-event",
