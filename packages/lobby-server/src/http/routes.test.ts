@@ -29,6 +29,7 @@ process.env.HOME = home;
 process.env.MASTER_KEY = 'test-master-key';
 process.env.JWT_SECRET = 'test-jwt-secret';
 process.env.PUZZLES_FILE = path.join(home, 'puzzles.json');
+process.env.APP_VERSION = 'v9.8.7';
 
 let server: http.Server;
 let base = '';
@@ -458,5 +459,13 @@ describe('POST /api/system/players/top-up-low-credits', () => {
     const again = await (await post('test-master-key')).json() as Result;
     expect(again.toppedUp).toEqual([]);
     expect(getCredits('Low Player')).toBe(DEFAULT_CREDITS + 150);
+  });
+});
+
+describe('lobby page', () => {
+  test('shows the deployed version from APP_VERSION, without its v', async () => {
+    const res = await fetch(`${base}/`);
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain('window.__MECCG_VERSION="9.8.7"');
   });
 });
