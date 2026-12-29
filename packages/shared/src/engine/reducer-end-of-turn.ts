@@ -13,13 +13,15 @@ import { GAME_LENGTH_RULES } from '../constants.js';
 import { isSiteCard } from '../types/cards.js';
 import { CardStatus, Alignment } from '../types/common.js';
 import { Phase } from '../types/state-phases.js';
-import type { EndOfTurnWinSiteRule } from '../types/effects.js';
+import type { EndOfTurnWinSiteRule, MoveEffect } from '../types/effects.js';
+import type { PendingEffect } from '../types/state-combat.js';
+import { moveToFetchToDeckPayload } from './reducer-move.js';
 import { matchesContext, matchesCondition } from '../effects/condition-matcher.js';
 import { shuffle } from '../rng.js';
 import { resolveHandSize } from './effects/index.js';
 import { logHeading, logDetail } from './legal-actions/log.js';
 import type { ReducerResult } from './reducer-utils.js';
-import { completeDeckExhaust, defById, discardCardsInPlayWhere, findById, getOnEventEffects, handleExchangeSideboard, isSelfDiscardMove, removeById, startDeckExhaust, toCardInstance, updatePlayer } from './reducer-utils.js';
+import { completeDeckExhaust, defById, gateDeckSearchFetch, discardCardsInPlayWhere, findById, getOnEventEffects, handleExchangeSideboard, isSelfDiscardMove, removeById, startDeckExhaust, toCardInstance, updatePlayer } from './reducer-utils.js';
 import { cardNamesPlayedThisTurn } from './card-play-prohibition.js';
 import { buildInPlayNames } from './recompute-derived.js';
 import { enterUntapPhase } from './reducer-untap.js';
@@ -354,10 +356,77 @@ function fireEndOfTurnSelfDiscards(state: GameState): GameState {
 }
 
 /**
+ * Scan all cardsInPlay for permanent hazard events with an
+ * `on-event: end-of-turn, actor: "both"` + move-to-deck apply shape.
+ * For each found effect, enqueue one fetch-to-deck pending effect per player
+ * (both players can optionally fetch from their own discard pile).
+ *
+ * Used by *Master of the House* (as-16) and *Thrice Outnumbered* (le-142):
+ * "Each player may take one Man hazard creature from his discard pile and
+ * shuffle it into his play deck at the end of each turn."
+ *
+ * Queued in end-of-turn step 3 (CoE 2.VI.iii: "The resource player signals
+ * the end of the turn. Actions with end-of-turn passive conditions are
+ * declared and resolved in an order chosen by the resource player"), when the
+ * resource player signals the end of the turn — resource player first.
+ */
+export function fireEndOfTurnFetchEffects(state: GameState): GameState {
+  let newState = state;
+  const inPlayNames = buildInPlayNames(state);
+
+  // Scan both players' cardsInPlay for matching permanent events.
+  for (const player of newState.players) {
+    for (const card of player.cardsInPlay) {
+      const def = defById(newState, card.definitionId);
+      for (const effect of getOnEventEffects(def, 'end-of-turn')) {
+        if (effect.actor !== 'both') continue;
+        if (effect.apply.type !== 'move') continue;
+
+        // Evaluate the optional `when` condition (e.g. "if Doors of Night is in play")
+        if (effect.when && !matchesContext(effect.when, { inPlay: inPlayNames })) {
+          logDetail(`end-of-turn: "${def?.name}" — when condition not met, skipping`);
+          continue;
+        }
+
+        const payload = moveToFetchToDeckPayload(effect.apply as unknown as MoveEffect);
+        if (!payload) continue;
+
+        const dest = payload.to === 'hand' ? 'hand' : 'deck';
+        logDetail(`end-of-turn: "${def?.name}" — firing fetch-to-${dest} for both players`);
+
+        // Enqueue one pending fetch effect per player (resource player first)
+        const ordered = [...newState.players].sort((x, y) => Number(y.id === state.activePlayer) - Number(x.id === state.activePlayer));
+        for (const targetPlayer of ordered) {
+          // cancel-deck-search (as-13): a minion player's own discard-pile
+          // retrieval is automatically canceled — skip that player's fetch.
+          const gatedPayload = gateDeckSearchFetch(newState, targetPlayer.id, payload);
+          if (!gatedPayload) continue;
+          const pendingEffect: PendingEffect = {
+            type: 'card-effect',
+            cardInstanceId: card.instanceId,
+            effect: gatedPayload,
+            actor: targetPlayer.id,
+            skipDiscard: true,
+          };
+          newState = {
+            ...newState,
+            pendingEffects: [...newState.pendingEffects, pendingEffect],
+          };
+          logDetail(`end-of-turn: queued fetch-to-${dest} for player ${targetPlayer.id as string} from "${def?.name}"`);
+        }
+      }
+    }
+  }
+
+  return newState;
+}
+
+/**
  * Step 3 (signal-end): Resource player signals end of turn.
  * Pass switches the active player and advances to the next turn's Untap phase.
  */
 function handleEndOfTurnSignalEnd(state: GameState, action: GameAction): ReducerResult {
+  const eotState = requirePhaseState(state, Phase.EndOfTurn);
   if (action.type === 'pass' && action.player !== state.activePlayer) {
     // Non-active player declining their optional allow-store-eot storing
     // window (CoE 2.II.4: "may attempt to store"). This is not the
@@ -369,6 +438,18 @@ function handleEndOfTurnSignalEnd(state: GameState, action: GameAction): Reducer
   }
 
   if (action.type === 'pass') {
+    // CoE 2.VI.iii: end-of-turn passive-condition actions (Master of the House,
+    // Thrice Outnumbered) are declared in step 3. Queue them once; the resource
+    // player's next pass then ends the turn.
+    if (!eotState.endTriggersQueued) {
+      const queued = fireEndOfTurnFetchEffects(state);
+      const added = queued.pendingEffects.length - state.pendingEffects.length;
+      if (added > 0) {
+        logDetail(`End-of-Turn signal-end: queued ${added} end-of-turn trigger(s) — resource player passes again to end the turn`);
+        return { state: { ...queued, phaseState: { ...eotState, endTriggersQueued: true } } };
+      }
+    }
+
     // CoE 10.39: A New Ringlord (wh-60) — the Fallen-wizard's end-of-turn
     // One Ring roll. Fires before the turn ends; may win the game or
     // eliminate the Fallen-wizard.

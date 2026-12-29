@@ -26,7 +26,7 @@ import { availableDI, conditionalDISpentOnFollowers, normalUnusedDI } from './le
 import { crossAlignmentInfluencePenalty } from '../alignment-rules.js';
 import type { ReducerResult } from './reducer-utils.js';
 import { controlCostOf } from './control-cost.js';
-import { fireCharacterGainsItemChecks, removeCharacterFromPlay, activeCompany, activeCompanyAt, specialMovementCompanyFields, agentAttackSiteBoost, gateDeckSearchFetch, hasSiteFlag, markPrisonersRescued, makeCombatState, matchesDefinition, companySiteName, resolveAttackerChoosesDefenders, resolveDefenderFreeStrikeAssignment, canAttackAlignment, companyAttemptSupportBonus, companyHasBalrog, companyHasRingwraith, cvccAttackPermitted, siteDeniesCompanyAttack, cardName, characterEntries, cleanupEmptyCompanies, companyEffectiveSize, clonePlayers, collectGlobalCheckModifier, globalCheckExtraRollSource, roll2d6KeepBetter, influenceModificationsNullified, defById, diceRollEffect, drawCardsExhausting, effectiveGeneralInfluence, findById, findCharacterCompany, getCardEffects, getOnEventEffects, isSelfDiscardMove, getOpponentInfluenceOverride, generalInfluenceSubstitutionValue, companySiteRegion, factionPlayableSiteRegions, influenceRegionPenalty, hazardPlayer, isCovertCompany, leaderControlEligibility, parseHomesiteNames, playerById, companySiteDef, playedAfterFactionMpPin, factionContainerHost, unrevealedOnGuardDiscarded, agentAttackAllowedOnSkip, companySkipsSiteOnGuardCards, siteLockAntiMinion, findAttachment, updateAttachment, removeAttachment, removeById, rescuablePrisonersAtSite, roll2d6, sweepCompanyMembershipChangedEvents, sweepDepartureEvents, toCardInstance, tapCompanyCardsOnItemPlay, updatePlayer, wrongActionType, siteStartOfPhaseAttacks, buildFactionCheckContext, findCardEffect, inPlayEffects, hasCardEffect, setCompaniesSiteStatus } from './reducer-utils.js';
+import { fireCharacterGainsItemChecks, removeCharacterFromPlay, activeCompany, activeCompanyAt, specialMovementCompanyFields, agentAttackSiteBoost, hasSiteFlag, markPrisonersRescued, makeCombatState, matchesDefinition, companySiteName, resolveAttackerChoosesDefenders, resolveDefenderFreeStrikeAssignment, canAttackAlignment, companyAttemptSupportBonus, companyHasBalrog, companyHasRingwraith, cvccAttackPermitted, siteDeniesCompanyAttack, cardName, characterEntries, cleanupEmptyCompanies, companyEffectiveSize, clonePlayers, collectGlobalCheckModifier, globalCheckExtraRollSource, roll2d6KeepBetter, influenceModificationsNullified, defById, diceRollEffect, drawCardsExhausting, effectiveGeneralInfluence, findById, findCharacterCompany, getCardEffects, getOnEventEffects, isSelfDiscardMove, getOpponentInfluenceOverride, generalInfluenceSubstitutionValue, companySiteRegion, factionPlayableSiteRegions, influenceRegionPenalty, hazardPlayer, isCovertCompany, leaderControlEligibility, parseHomesiteNames, playerById, companySiteDef, playedAfterFactionMpPin, factionContainerHost, unrevealedOnGuardDiscarded, agentAttackAllowedOnSkip, companySkipsSiteOnGuardCards, siteLockAntiMinion, findAttachment, updateAttachment, removeAttachment, removeById, rescuablePrisonersAtSite, roll2d6, sweepCompanyMembershipChangedEvents, sweepDepartureEvents, toCardInstance, tapCompanyCardsOnItemPlay, updatePlayer, wrongActionType, siteStartOfPhaseAttacks, buildFactionCheckContext, findCardEffect, inPlayEffects, hasCardEffect, setCompaniesSiteStatus } from './reducer-utils.js';
 import { openBonusItemUnlocks, unlocksForItem } from './bonus-item-unlock.js';
 import { normalAttackOverride } from './normal-attack-override.js';
 import { handlePlayPermanentEvent, handlePlayResourceShortEvent, handlePlayShortEvent, dispatchShortEventByCardType } from './reducer-events.js';
@@ -41,12 +41,11 @@ import { resolveEffective, getEffectiveSiteType, siteAutoAttacksForcedDetainment
 import { parseConstraintScope, buildConstraintKind } from './constraint-kind.js';
 import { getActiveAutoAttacks, isReduceAttacksToOneInPlay, consumePendingAttackModifier, installPendingAttackModifier } from './manifestations.js';
 import { isDetainmentAttack } from './detainment.js';
-import { moveToFetchToDeckPayload } from './reducer-move.js';
 import { buildSiteRepeatedAttackCombat, facingAlliesFor } from './site-repeated-attack.js';
 import { fireStageCardPlayedTriggers } from './stage-card-played.js';
 import { removeItemFromSetAside } from './set-aside.js';
-import type { MoveEffect, SiteEntryAttackSpec, SiteEntryRollAttackEffect, SitePhaseRingAutoTestSiteRule } from '../types/effects.js';
-import type { PendingEffect, StrikeAssignment } from '../types/state-combat.js';
+import type { SiteEntryAttackSpec, SiteEntryRollAttackEffect, SitePhaseRingAutoTestSiteRule } from '../types/effects.js';
+import type { StrikeAssignment } from '../types/state-combat.js';
 import { freshEndOfTurnPhaseState, SITE_COMPANY_SLOT_RESET, siteSelectNextCompany } from './state-factories.js';
 
 
@@ -137,8 +136,7 @@ export function handleSite(state: GameState, action: GameAction): ReducerResult 
   }
 
   logDetail(`Site: active player ${action.player as string} passed → advancing to End-of-Turn phase`);
-  const withFetch = fireEndOfTurnFetchEffects(state);
-  const withChecks = fireEndOfTurnCorruptionChecks(withFetch);
+  const withChecks = fireEndOfTurnCorruptionChecks(state);
   const withPlague = fireEndOfTurnSiteWoundRolls(withChecks);
   const withRingTests = fireEndOfTurnCharacterReturns(fireEndOfTurnGoldRingTests(withPlague));
   return {
@@ -5304,66 +5302,6 @@ function returnOnGuardCardsToHand(state: GameState): GameState {
  * Used by *Covetous Thoughts* (le-107).
  */
 
-/**
- * Scan all cardsInPlay for permanent hazard events with an
- * `on-event: end-of-turn, actor: "both"` + move-to-deck apply shape.
- * For each found effect, enqueue one fetch-to-deck pending effect per player
- * (both players can optionally fetch from their own discard pile).
- *
- * Used by *Thrice Outnumbered* (le-142): "Each player may take one Man
- * hazard creature from his discard pile and shuffle it into his play deck
- * at the end of each turn."
- */
-function fireEndOfTurnFetchEffects(state: GameState): GameState {
-  let newState = state;
-  const inPlayNames = buildInPlayNames(state);
-
-  // Scan both players' cardsInPlay for matching permanent events.
-  for (const player of newState.players) {
-    for (const card of player.cardsInPlay) {
-      const def = defById(newState, card.definitionId);
-      for (const effect of getOnEventEffects(def, 'end-of-turn')) {
-        if (effect.actor !== 'both') continue;
-        if (effect.apply.type !== 'move') continue;
-
-        // Evaluate the optional `when` condition (e.g. "if Doors of Night is in play")
-        if (effect.when && !matchesContext(effect.when, { inPlay: inPlayNames })) {
-          logDetail(`end-of-turn: "${def?.name}" — when condition not met, skipping`);
-          continue;
-        }
-
-        const payload = moveToFetchToDeckPayload(effect.apply as unknown as MoveEffect);
-        if (!payload) continue;
-
-        const dest = payload.to === 'hand' ? 'hand' : 'deck';
-        logDetail(`end-of-turn: "${def?.name}" — firing fetch-to-${dest} for both players`);
-
-        // Enqueue one pending fetch effect per player (resource player first)
-        for (const targetPlayer of newState.players) {
-          // cancel-deck-search (as-13): a minion player's own discard-pile
-          // retrieval is automatically canceled — skip that player's fetch.
-          const gatedPayload = gateDeckSearchFetch(newState, targetPlayer.id, payload);
-          if (!gatedPayload) continue;
-          const pendingEffect: PendingEffect = {
-            type: 'card-effect',
-            cardInstanceId: card.instanceId,
-            effect: gatedPayload,
-            actor: targetPlayer.id,
-            skipDiscard: true,
-          };
-          newState = {
-            ...newState,
-            pendingEffects: [...newState.pendingEffects, pendingEffect],
-          };
-          logDetail(`end-of-turn: queued fetch-to-${dest} for player ${targetPlayer.id as string} from "${def?.name}"`);
-        }
-      }
-    }
-  }
-
-  return newState;
-}
-
 function fireEndOfTurnCorruptionChecks(state: GameState): GameState {
   const resourcePlayer = playerById(state, state.activePlayer)!;
 
@@ -5860,15 +5798,14 @@ function finishDissolvedCompanySlot(state: GameState, siteState: SitePhaseState)
 
 /**
  * Close the site phase: return unused on-guard cards, fire end-of-turn
- * fetch/corruption/ring-test effects, clean up empty companies, and advance
+ * corruption/ring-test effects, clean up empty companies, and advance
  * to the End-of-Turn discard step. Shared by the normal all-companies-handled
  * path and the pass fallback for when every company dissolved mid-phase.
  */
 function endSitePhase(state: GameState): ReducerResult {
   // Return remaining on-guard cards to hazard player's hand
   const cleanedState = returnOnGuardCardsToHand(state);
-  const withFetch = fireEndOfTurnFetchEffects(cleanedState);
-  const withChecks = fireEndOfTurnCorruptionChecks(withFetch);
+  const withChecks = fireEndOfTurnCorruptionChecks(cleanedState);
   const withPlague = fireEndOfTurnSiteWoundRolls(withChecks);
   const withRingTests = fireEndOfTurnCharacterReturns(fireEndOfTurnGoldRingTests(withPlague));
   // `specialMovement` (Gwaihir/Paths of the Dead) is granted in the

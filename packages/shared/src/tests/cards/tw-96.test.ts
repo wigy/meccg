@@ -35,7 +35,7 @@
  * | 3 | Rule 2: keying to Shadow-hold/Shadow-land vs any-Ring    | IMPLEMENTED | grant-creature-keying siteFilter siteTypes/      |
  * |   | hero company                                             |             | regionTypes + companyFilter (new)               |
  * | 4 | Rule 3: end-of-turn fetch to hand (both players), gated  | IMPLEMENTED | on-event end-of-turn actor:both,                |
- * |   | on Doors of Night                                        |             | fireEndOfTurnFetchEffects (reducer-site.ts)     |
+ * |   | on Doors of Night                                        |             | fireEndOfTurnFetchEffects (reducer-end-of-turn.ts)     |
  *
  * Playable: YES — all rules implemented.
  * Certified: 2026-08-02
@@ -46,13 +46,13 @@ import {
   PLAYER_1, PLAYER_2, HAZARD_PLAYER, RESOURCE_PLAYER,
   ARAGORN, LEGOLAS,
   LORIEN, MINAS_TIRITH, RIVENDELL, BREE, MORIA,
-  resetMint, buildTestState, makeMHState, makeSitePhase, viableActions,
+  resetMint, buildTestState, makeMHState, viableActions,
   addCardInPlay, dispatch,
 } from '../test-helpers.js';
 import { THE_ONE_RING, DOORS_OF_NIGHT } from '../../card-ids.js';
 import { Phase, Alignment, RegionType } from '../../index.js';
 import type {
-  CardDefinitionId, CardInstanceId, CardInPlay, GameState, PlayHazardAction, MovementHazardPhaseState,
+  CardDefinitionId, CardInstanceId, CardInPlay, GameState, PlayHazardAction, MovementHazardPhaseState, EndOfTurnPhaseState,
 } from '../../index.js';
 import { CardStatus } from '../../index.js';
 
@@ -121,6 +121,12 @@ function offeredAtAll(state: GameState, instanceId: CardInstanceId): boolean {
     ea => (ea.action as PlayHazardAction).cardInstanceId === instanceId,
   );
 }
+
+/** End-of-turn step 3: the actor-"both" fetches are queued on the resource player's pass. */
+const SIGNAL_END = {
+  phase: Phase.EndOfTurn, step: 'signal-end',
+  discardDone: [true, true], resetHandDone: [true, true],
+} as EndOfTurnPhaseState;
 
 describe('The Nazgûl are Abroad (tw-96)', () => {
   beforeEach(() => resetMint());
@@ -258,11 +264,11 @@ describe('The Nazgûl are Abroad (tw-96)', () => {
     const withAbroad = addCardInPlay(base, HAZARD_PLAYER, NAZGUL_ABROAD);
     const inSitePhase = {
       ...withAbroad,
-      phaseState: makeSitePhase({ step: 'play-resources', handledCompanyIds: [], activeCompanyIndex: 0, siteEntered: true }),
+      phaseState: SIGNAL_END,
     };
 
     const afterTransition = dispatch(inSitePhase, { type: 'pass', player: PLAYER_1 });
-    expect(afterTransition.phaseState.phase).toBe(Phase.EndOfTurn);
+    expect(afterTransition.phaseState.phase).toBe(Phase.Untap);
     expect(afterTransition.pendingEffects.length).toBe(0);
   });
 
@@ -284,7 +290,7 @@ describe('The Nazgûl are Abroad (tw-96)', () => {
     const withDoN = addCardInPlay(withAbroad, HAZARD_PLAYER, DOORS_OF_NIGHT as unknown as CardDefinitionId);
     const inSitePhase = {
       ...withDoN,
-      phaseState: makeSitePhase({ step: 'play-resources', handledCompanyIds: [], activeCompanyIndex: 0, siteEntered: true }),
+      phaseState: SIGNAL_END,
     };
 
     const afterTransition = dispatch(inSitePhase, { type: 'pass', player: PLAYER_1 });
@@ -319,7 +325,7 @@ describe('The Nazgûl are Abroad (tw-96)', () => {
     const withDoN = addCardInPlay(withAbroad, HAZARD_PLAYER, DOORS_OF_NIGHT as unknown as CardDefinitionId);
     const inSitePhase = {
       ...withDoN,
-      phaseState: makeSitePhase({ step: 'play-resources', handledCompanyIds: [], activeCompanyIndex: 0, siteEntered: true }),
+      phaseState: SIGNAL_END,
     };
 
     const afterTransition = dispatch(inSitePhase, { type: 'pass', player: PLAYER_1 });
@@ -355,7 +361,7 @@ describe('The Nazgûl are Abroad (tw-96)', () => {
     const withDoN = addCardInPlay(withAbroad, HAZARD_PLAYER, DOORS_OF_NIGHT as unknown as CardDefinitionId);
     const inSitePhase = {
       ...withDoN,
-      phaseState: makeSitePhase({ step: 'play-resources', handledCompanyIds: [], activeCompanyIndex: 0, siteEntered: true }),
+      phaseState: SIGNAL_END,
     };
 
     const afterTransition = dispatch(inSitePhase, { type: 'pass', player: PLAYER_1 });
