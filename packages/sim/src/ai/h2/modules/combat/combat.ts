@@ -20,7 +20,12 @@
  *
  * It also owns the attack-level decisions — cancelling the attack,
  * cancel-by-tap, halving strikes, assigning a strike to a target — for as
- * long as `assignmentPhase` has not reached `'done'`. That window can
+ * long as `assignmentPhase` has not reached `'done'`. Cancel-by-tap is priced
+ * as the whole plan the engine allows (up to `cancelByTapRemaining` cancels,
+ * tapping the characters worth least untapped, then facing what is left),
+ * because the first cancel already forfeits the kill MP and one cancel at a
+ * time never sees the cheaper "cancel two" line (game my7rxgcv-4ujrim,
+ * seqs 818/823/827). That window can
  * reopen after a strike already has a target (a multi-attack creature such
  * as Assassin, tw-8, assigns every strike up front, and CRF 22 lets it be
  * cancelled by tap even after facing an earlier strike), so this is not the
@@ -111,6 +116,8 @@ interface StrikeContext {
   readonly hasCurrentStrike: boolean;
   /** What tapping or losing each character forgoes, beyond its MP. */
   readonly characterValue: CharacterValue;
+  /** The actions on offer, for decisions that price a plan across them. */
+  readonly legalActions: readonly GameAction[];
 }
 
 /** Find a character or ally in the acting player's company by instance ID. */
@@ -156,6 +163,7 @@ function buildContext(context: ModuleContext): StrikeContext | null {
     killTsd: killMp > 0 ? standing.tsdAfter({ kill: killMp }) - standing.tsd : 0,
     killMp,
     stillDefeatable: attackStillDefeatable(combat),
+    legalActions: context.legalActions,
     characterValue: computeCharacterValue(view, cardPool, standing, tunables),
   };
 
@@ -337,6 +345,14 @@ function facingOutcomes(
  * the decision is about.
  */
 function remainingStrikes(combat: CombatState): number {
+  // In the cancel-by-tap sub-phase every strike is already assigned, and the
+  // window reopens after attacks were faced (game my7rxgcv-4ujrim, seqs 823
+  // and 827), so `strikesTotal` would count strikes that already resolved.
+  if (combat.assignmentPhase === 'cancel-by-tap' && combat.strikeAssignments.length > 0) {
+    return combat.strikeAssignments
+      .filter(a => !a.resolved)
+      .reduce((sum, a) => sum + 1 + a.excessStrikes, 0);
+  }
   if (combat.phase === 'assign-strikes' || combat.strikeAssignments.length === 0) {
     return combat.strikesTotal;
   }
@@ -758,29 +774,87 @@ function evaluateAttackWindow(action: GameAction, context: StrikeContext): Evalu
     }
 
     case 'cancel-by-tap': {
-      // One attack of a multi-attack creature, at the cost of a tap. What is
-      // left is what is left *of the assignment* — a creature that pre-assigns
-      // every strike to one character (Assassin, tw-8) is still pointed at that
-      // character after one of them is cancelled, and pricing the remainder as
-      // though the company could answer it with fresh parriers would make
-      // cancelling look worse than taking the whole attack. And a cancelled
-      // strike is never defeated, so the attack can no longer be beaten and
-      // its kill MP goes with the tap.
-      const cancelled = combat.strikesPerAttack ?? 1;
-      const { outcomes, detail } = facing(
-        Math.max(0, remaining - cancelled), 'face what is left',
-        assignedTargets(context).slice(cancelled), { defeatable: false });
-      return evaluationFrom(context, action,
-        `tap to cancel ${cancelled} strike(s)`,
-        outcomes.map(o => ({ ...o, dtsd: o.dtsd - tunables.tapTempoCost })),
-        [
-          ...detail,
-          leaf('tap tempo', tunables.tapTempoCost, { unit: 'tsd', tunable: 'tapTempoCost' }),
-          ...(context.killMp > 0 && context.stillDefeatable
-            ? [leaf('kill MP forfeited', context.killTsd, { unit: 'tsd', note: 'a cancelled strike is never defeated, so the attack cannot be beaten' })]
-            : []),
-        ],
-        [...ASSUMPTIONS, ...ATTACK_ASSUMPTIONS]);
+      // Priced as the whole cancel plan, not one cancel at a time. Assassin
+      // (tw-8) allows up to two cancels, and the first already gives up the
+      // kill MP, so "cancel two, face one" costs only one more tap than
+      // "cancel one, face two" — a line the one-cancel pricing never saw, and
+      // which lost to keeping the kill-MP chance (game my7rxgcv-4ujrim, seqs
+      // 818, 823 and 827: the AI passed all three windows and Radagast was
+      // wounded by the last strike). What is left is what is left *of the
+      // assignment*: a creature that pre-assigns every strike to one
+      // character is still pointed at that character after a cancel. A
+      // cancelled attack is never defeated, so the kill MP goes with the
+      // first cancel (`attackStillDefeatable` reads `anyAttackCanceled` for
+      // the windows that follow).
+      const fields = action as unknown as { characterId?: CardInstanceId; strikeCharacterId?: CardInstanceId };
+      const tapperId = fields.characterId;
+      const perAttack = combat.strikesPerAttack ?? 1;
+      const tapperName = tapperId ? nameOfInstance(context, tapperId) : 'a companion';
+      const priceOf = (id: CardInstanceId | undefined): { tsd: number; reason: string } =>
+        id ? context.characterValue.tapCost(id) : { tsd: tunables.tapTempoCost, reason: 'unknown tapper — flat tempo' };
+      // `tapCost` is flat for every companion that forfeits no influence attempt
+      // or resource play, and the plan taps the same cheapest companions for
+      // whichever candidate is chosen, so the candidates would tie and the pick
+      // would be arbitrary. A hair of the *chosen* character's own strength
+      // breaks the tie toward the one worth least untapped — a weak fighter
+      // with little influence (Halbarad) over the one who supports the next
+      // strike (Legolas, Beorn). Too small to overturn what `tapCost` found.
+      const TIE_BREAK_TSD = 0.001;
+      const chosenStats = tapperId ? context.view.self.characters[tapperId]?.effectiveStats : undefined;
+      const tieBreak = chosenStats ? TIE_BREAK_TSD * (chosenStats.prowess + chosenStats.directInfluence) : 0;
+
+      // The strikeCharacterId form (Carrion Feeders) stays a single cancel.
+      let maxCancels = 1;
+      let others: { id: CardInstanceId; tsd: number; reason: string }[] = [];
+      if (tapperId && fields.strikeCharacterId === undefined) {
+        const seen = new Set<CardInstanceId>([tapperId]);
+        for (const offered of context.legalActions) {
+          if (offered.type !== 'cancel-by-tap') continue;
+          const other = offered as unknown as { characterId?: CardInstanceId; strikeCharacterId?: CardInstanceId };
+          if (!other.characterId || other.strikeCharacterId !== undefined || seen.has(other.characterId)) continue;
+          seen.add(other.characterId);
+          others.push({ id: other.characterId, ...priceOf(other.characterId) });
+        }
+        others = others.sort((a, b) => a.tsd - b.tsd);
+        const attacksToCome = Math.ceil(remaining / perAttack);
+        maxCancels = Math.max(1, Math.min(combat.cancelByTapRemaining ?? 1, 1 + others.length, attacksToCome));
+      }
+
+      let best: { k: number; evaluation: Evaluation } | null = null;
+      for (let k = 1; k <= maxCancels; k++) {
+        const taps = [
+          (() => {
+            const own = priceOf(tapperId);
+            return {
+              id: tapperId, name: tapperName, tsd: own.tsd + (own.tsd > 0 ? tieBreak : 0),
+              reason: own.tsd > 0 ? `${own.reason}; a hair more for the stronger fighter and influencer` : own.reason,
+            };
+          })(),
+          ...others.slice(0, k - 1).map(o => ({ id: o.id, name: nameOfInstance(context, o.id), tsd: o.tsd, reason: o.reason })),
+        ];
+        const tapTotal = taps.reduce((sum, t) => sum + t.tsd, 0);
+        const cancelledStrikes = k * perAttack;
+        const { outcomes, detail } = facing(
+          Math.max(0, remaining - cancelledStrikes), 'face what is left',
+          assignedTargets(context).slice(cancelledStrikes), { defeatable: false });
+        const evaluation = evaluationFrom(context, action,
+          `tap ${tapperName} to cancel ${k} attack(s)`,
+          outcomes.map(o => ({ ...o, dtsd: o.dtsd - tapTotal })),
+          [
+            ...detail,
+            ...taps.map(t => leaf('tap cost', t.tsd, { unit: 'tsd', tunable: 'tapTempoCost', note: `${t.name} taps — ${t.reason}` })),
+            leaf('cancels planned', k, {
+              note: 'later cancels are taken in the next window, with the cheapest characters then offered',
+            }),
+            ...(context.killMp > 0 && context.stillDefeatable
+              ? [leaf('kill MP forfeited', context.killTsd, { unit: 'tsd', note: 'a cancelled strike is never defeated, so the attack cannot be beaten' })]
+              : []),
+          ],
+          [...ASSUMPTIONS, ...ATTACK_ASSUMPTIONS,
+            'cancels beyond the first are assumed to be made with the cheapest characters still offered']);
+        if (best === null || evaluation.utility > best.evaluation.utility) best = { k, evaluation };
+      }
+      return best ? best.evaluation : null;
     }
 
     case 'halve-strikes': {
