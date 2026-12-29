@@ -558,7 +558,8 @@
     "rarity": "C3",
     "unique": false,
     "eventType": "short",
-    "effects": [],
+    "effects": [{ "type": "tap-items-in-play" }],
+    "certified": "2026-12-29",
     "text": "Tap all untapped items in play. Items effects not requiring tapping apply normally."
   },
   {
