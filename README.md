@@ -81,6 +81,10 @@ bin/run-dev-server
 
 Open **<http://localhost:8080>**, register an account, and start a game against another player or against AI.
 
+## Deployment settings
+
+Password-reset email needs `MAIL_SERVICE` or `MAIL_HOST` (with `MAIL_USER`, `MAIL_PASS`, `MAIL_FROM`) and also `PUBLIC_URL`, the public address of the lobby, for example `PUBLIC_URL=https://ai-meccg.com`. The links in the email are built only from `PUBLIC_URL`, never from request headers. When it is unset, the forgot-password form answers 503 and the server logs a `config-warning` at startup. `docker-compose.yml` passes `PUBLIC_URL` through from the environment.
+
 ## QA
 
 The `service` section of `shipwerk.yml` tells QA Runner how to build (using the `Dockerfile`) and run the lobby server for every commit, so the card data and the DSL-driven game can be tried by hand. Testers register their own players through the UI; no data is seeded and state is lost when the deployment is replaced.

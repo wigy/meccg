@@ -30,7 +30,7 @@ import { PLAYER_1, PLAYER_2, RESOURCE_PLAYER, HAZARD_PLAYER, pool } from './test
 import { charIdAt, companyIdAt, draftInstId, findCharInstanceId, findHandCardId, getOnGuardCard, handCardId, viableActions, viableFor } from './test-helpers-queries.js';
 import { getCharacter } from './test-helpers-assertions.js';
 import { dispatch, enqueueCorruptionCheck, executeAction, resolveChain, runActions, setupAutoAttackStep } from './test-helpers-dispatch.js';
-import { setItemStatus, buildTestState, mint, addCardInPlay, addCardToHand, addStoredCard, pushCardInPlay, attachAllyToChar, attachItemToChar, attachHolderWithCreature, setAllyStatus, setCharStatus } from './test-helpers-core.js';
+import { enablePalantirUse, setItemStatus, buildTestState, mint, addCardInPlay, addCardToHand, addStoredCard, pushCardInPlay, attachAllyToChar, attachItemToChar, attachHolderWithCreature, setAllyStatus, setCharStatus } from './test-helpers-core.js';
 import type { CharacterEntry } from './test-helpers-core.js';
 
 const THE_ONE_RING = 'tw-347' as CardDefinitionId;
@@ -4578,4 +4578,38 @@ export function viableTransfers(state: GameState, playerId: PlayerId): TransferI
   return viableFor(state, playerId)
     .filter(a => a.action.type === 'transfer-item')
     .map(a => a.action as TransferItemAction);
+}
+
+/**
+ * Organization-phase state for the Palantír of Annúminas (tw-297) fetch:
+ * PLAYER_1's company at Moria holds Saruman (bearer, Palantír use enabled),
+ * untapped Aragorn II and a tapped Bilbo; Ringlore (tw-318) is in the discard
+ * pile. Used to check that the post-fetch corruption check allows company-mate
+ * support (CoE 7.1.1).
+ */
+export function buildPalantirFetchState(): GameState {
+  const SARUMAN_DEF = 'tw-181' as CardDefinitionId;
+  const state = buildTestState({
+    activePlayer: PLAYER_1,
+    phase: Phase.Organization,
+    players: [
+      {
+        id: PLAYER_1,
+        companies: [{
+          site: MORIA,
+          characters: [
+            { defId: SARUMAN_DEF, items: ['tw-297' as CardDefinitionId] },
+            ARAGORN,
+            { defId: BILBO, status: CardStatus.Tapped },
+          ],
+        }],
+        hand: [],
+        siteDeck: [RIVENDELL],
+        playDeck: makePlayDeck(),
+        discardPile: ['tw-318' as CardDefinitionId],
+      },
+      { id: PLAYER_2, companies: [{ site: LORIEN, characters: [] }], hand: [], siteDeck: [MORIA] },
+    ],
+  });
+  return enablePalantirUse(state, SARUMAN_DEF);
 }
