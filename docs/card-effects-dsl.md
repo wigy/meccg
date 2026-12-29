@@ -15879,6 +15879,35 @@ company containing at least one minor item" is
 
 Used by: *Rats!* (le-131).
 
+### 44d. `tap-items-in-play`
+
+A hazard short-event clause with no target. When its chain entry resolves,
+every untapped item in play — borne by any character of **both** players, the
+hazard player's own included — becomes tapped. Tapped and inverted items keep
+their status; stored items and items in piles are not in play and are untouched.
+No pending resolution or player input is needed.
+
+| Field | Required | Description |
+|-------|----------|-------------|
+| `filter` | no | DSL condition evaluated against the item's card definition (context `{ item: { subtype, name, keywords } }`). Only matching items are tapped. Absent = every untapped item. |
+
+```json
+{ "type": "tap-items-in-play" }
+```
+
+**Resolution**: `chain-reducer.ts` (branch next to The Reek's
+`company-tap-characters`) maps every character's `items`, setting untapped items
+that match `filter` to `tapped`, and logs each item tapped and the total (or "no
+untapped items in play"). The entry then resolves and the event is discarded as
+usual.
+
+Passive item effects (stat modifiers and the like) do not depend on the item's
+status, so they still apply while the item is tapped; only abilities with a tap
+cost need an untapped item. Tapped items untap in their controller's untap
+phase as usual.
+
+Used by: *Slip Treacherously* (as-38).
+
 ### 45. `force-return-to-origin`
 
 Hazard environment (long-event) clause enforcing **CoE rule 5.31 — Company

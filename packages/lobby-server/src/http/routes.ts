@@ -134,7 +134,14 @@ function getRulesIndex(): RuleEntry[] {
   return rulesIndex;
 }
 
+/**
+ * The version shown to players. Shipwerk's deployments set `APP_VERSION` to the
+ * released tag (`v0.301.0`) and never touch `package.json`, which is only the
+ * fallback for servers started by hand. The page adds its own `v`.
+ */
 const LOBBY_VERSION: string = (() => {
+  const deployed = process.env.APP_VERSION?.trim().replace(/^v/, '');
+  if (deployed) return deployed;
   try {
     const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '../../package.json'), 'utf-8')) as { version?: string };
     return pkg.version ?? '0.0.0';

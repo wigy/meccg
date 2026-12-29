@@ -419,7 +419,11 @@ function moveDir(source: string, target: string): void {
   try {
     fs.renameSync(source, target);
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code !== 'EXDEV') throw err;
+    // expected: the target is on another filesystem, so copy; any other error is reported.
+    if ((err as NodeJS.ErrnoException).code !== 'EXDEV') {
+      reportError(neutralError(err), 'moveDir');
+      throw err;
+    }
     fs.cpSync(source, target, { recursive: true });
     fs.rmSync(source, { recursive: true, force: true });
   }
