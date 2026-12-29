@@ -35,6 +35,7 @@ interface Sent {
 const sent: Sent[] = [];
 const auth: (string | undefined)[] = [];
 let status: Record<string, unknown> = { status: 'waiting', cost_usd: 0 };
+let listed: Record<string, unknown>[] = [];
 let refuse = false;
 
 const shipwerk = http.createServer((req, res) => {
@@ -44,6 +45,10 @@ const shipwerk = http.createServer((req, res) => {
     auth.push(req.headers.authorization);
     if (refuse) {
       res.writeHead(503).end('{"error":"restarting"}');
+      return;
+    }
+    if (req.url?.startsWith('/requests?')) {
+      res.writeHead(200).end(JSON.stringify({ requests: listed, total: listed.length }));
       return;
     }
     if (req.method === 'POST') sent.push(JSON.parse(raw) as Sent);
@@ -70,7 +75,7 @@ beforeAll(async () => {
   store = await import('../mail/store.js');
   players = await import('../players/store.js');
   requests = await import('./shipwerk.js');
-  for (const name of ['alice', 'bob']) {
+  for (const name of ['alice', 'bob', 'admin']) {
     players.createPlayer({ name, email: `${name}@example.com`, passwordHash: 'x', createdAt: '2026-01-01T00:00:00.000Z' });
   }
   cookie = `meccg-session=${signLobbyToken('alice')}`;
@@ -98,6 +103,7 @@ afterAll(() => {
 beforeEach(() => {
   sent.length = 0;
   refuse = false;
+  listed = [];
   status = { status: 'waiting', cost_usd: 0 };
   fs.rmSync(path.join(home, 'players', 'ai', 'mail'), { recursive: true, force: true });
   for (const name of ['alice', 'bob']) fs.rmSync(path.join(home, 'players', name, 'mail'), { recursive: true, force: true });
@@ -143,6 +149,50 @@ describe('filing', () => {
     expect((await post('/api/mail/bug-report', bug)).status).toBe(500);
     expect(store.listSent('alice')).toEqual([]);
     expect(store.listInbox('ai')).toEqual([]);
+  });
+});
+
+describe('the admin list', () => {
+  interface Listed { requests: { id: string; from: string; subject: string; status: string; shipwerk?: object }[]; warning?: string; total?: number }
+  const list = async (route: string): Promise<Listed> => {
+    const { signLobbyToken } = await import('../auth/jwt.js');
+    const res = await fetch(base + route, { headers: { cookie: `meccg-session=${signLobbyToken('admin')}` } });
+    expect(res.status).toBe(200);
+    return await res.json() as Listed;
+  };
+  const inShipwerk = {
+    id: 7, status: 'working', stage: 'coding', state: 'failed', type: 'bug', title: 'Stuck', requester: 'alice',
+    created_at: '2026-08-01T10:00:00.000Z', url: 'https://sw.example.com/projects/5/work/7', cost_usd: 0,
+  };
+  const progress = { id: 7, stage: 'coding', state: 'failed', url: inShipwerk.url };
+
+  test('requests in Shipwerk are open ones, with who asked and their progress', async () => {
+    await post('/api/mail/bug-report', bug);
+    listed = [inShipwerk, { ...inShipwerk, id: 8, status: 'waiting', title: 'No copy', requester: 'bob', created_at: '2026-07-01T10:00:00.000Z' }];
+    const { requests: open, warning } = await list('/api/admin/requests');
+    expect(warning).toBeUndefined();
+    expect(open).toHaveLength(2);
+    expect(open[0]).toMatchObject({ id: '', from: 'bob', subject: 'No copy', status: 'waiting' });
+    expect(open[1]).toMatchObject({ id: store.listInbox('ai')[0].id, from: 'alice', subject: 'Bug Report: Stuck', status: 'processing', shipwerk: progress });
+    expect((await list('/api/admin/requests/old')).total).toBe(0);
+  });
+
+  test('their copies are listed when Shipwerk cannot be asked', async () => {
+    await post('/api/mail/bug-report', bug);
+    refuse = true;
+    const { requests: open, warning } = await list('/api/admin/requests');
+    expect(warning).toContain('Shipwerk');
+    expect(open).toHaveLength(1);
+    expect(open[0]).toMatchObject({ from: 'alice', status: 'waiting' });
+    expect(open[0].shipwerk).toBeUndefined();
+  });
+
+  test('a finished one moves to the older requests', async () => {
+    await post('/api/mail/bug-report', bug);
+    status = { status: 'done', cost_usd: 0 };
+    await requests.checkRequests();
+    expect((await list('/api/admin/requests')).requests).toEqual([]);
+    expect((await list('/api/admin/requests/old')).requests[0]).toMatchObject({ from: 'alice', status: 'success' });
   });
 });
 

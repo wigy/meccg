@@ -44,7 +44,7 @@
  *   and rebuild all ratings; the account is kept (admin session)
  * - DELETE /api/admin/users/:name — body `{ confirm: "<name>", purgeGames, dryRun? }`: delete the account so
  *   the name can be registered again; 409 while in a game or a running tournament (admin session)
- * - GET /api/admin/requests — open (status 'new') requests across the AI/admin inboxes (admin session)
+ * - GET /api/admin/requests — open requests: status 'new' across the AI/admin inboxes, and those handled in Shipwerk with their progress (admin session)
  * - GET /api/admin/requests/old?offset=N — handled requests, newest first, 50 per page (admin session)
  * - GET /api/admin/requests/:inbox/:id — one request's full message, without marking it read (admin session)
  * - DELETE /api/admin/requests/:inbox/:id — delete a request (admin session)
@@ -99,9 +99,9 @@ import { listMySavedGames } from '../games/my-games.js';
 import { gameLogDir, loadReplayIndex, loadReplayFrame } from '../games/replay.js';
 import { emitEvent, neutralError, reportError, runServerSpan } from '../telemetry.js';
 import { askReplay } from '../games/replay-ask.js';
-import { sendMail, isRecipientList, writeSentCopy, listInbox, listSent, listOpenRequests, peekMessage, readMessage, reviewFinalizeDisposition, deleteMessage, updateMessageStatus, countUnread, countUnreadAnnouncements, listUnhandledRequests } from '../mail/store.js';
+import { sendMail, isRecipientList, writeSentCopy, listInbox, listSent, listOpenRequests, listShipwerkRequests, peekMessage, readMessage, reviewFinalizeDisposition, deleteMessage, updateMessageStatus, countUnread, countUnreadAnnouncements, listUnhandledRequests } from '../mail/store.js';
 import type { ReplayAskRequest, AiSealedView, GameFormat, MailSender, MailStatus, MailTopic } from '@meccg/shared';
-import { fileRequest } from '../requests/shipwerk.js';
+import { fileRequest, listAdminRequests } from '../requests/shipwerk.js';
 import { parseRules, searchRules, type RuleEntry } from '../rules/rules-index.js';
 import { lobbyLog } from '../lobby-log.js';
 import { findPlayer, findPlayerByEmail, createPlayer, isValidPlayerName, listPlayerDecks, listCatalogDecks, findDeckById, savePlayerDeck, deletePlayerDeck, getCurrentDeck, setCurrentDeck, isSealedDeckId, getDisplayName, setDisplayName, touchLastMailView, getCredits, setPasswordHash, readCreditHistory, updateCredits, listPlayers, getPlayerProfile, pendingTopUp, DEFAULT_CREDITS } from '../players/store.js';
@@ -929,13 +929,14 @@ const API_ROUTES: Partial<Record<string, ExactRoute>> = {
   'GET /api/admin/users': { guard: 'admin', context: 'admin-users', error: 'Failed to load users', handle: ({ res }) => {
     sendJson(res, 200, { users: listPlayers(), initialCredits: DEFAULT_CREDITS });
   } },
-  'GET /api/admin/requests': { guard: 'admin', context: 'admin-requests', error: 'Failed to load requests', handle: ({ res }) => {
-    sendJson(res, 200, { requests: listUnhandledRequests(REQUEST_INBOXES) });
+  'GET /api/admin/requests': { guard: 'admin', context: 'admin-requests', error: 'Failed to load requests', handle: async ({ res }) => {
+    sendJson(res, 200, await listAdminRequests(REQUEST_INBOXES));
   } },
   'GET /api/admin/requests/old': { guard: 'admin', context: 'admin-requests-old', error: 'Failed to load old requests', handle: ({ res, url }) => {
     const offset = Math.max(0, Number(url.searchParams.get('offset')) || 0);
+    const inShipwerk = new Set(listShipwerkRequests().map(m => m.id));
     const old = listUnhandledRequests(REQUEST_INBOXES, { includeAll: true })
-      .filter(r => r.status !== 'new')
+      .filter(r => r.status !== 'new' && !inShipwerk.has(r.id))
       .reverse();
     sendJson(res, 200, { requests: old.slice(offset, offset + OLD_REQUESTS_PAGE_SIZE), total: old.length });
   } },

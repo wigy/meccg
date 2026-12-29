@@ -22,7 +22,7 @@ import { resolveInstanceId } from '../types/state.js';
 import type { ReducerResult } from './reducer-utils.js';
 import { findCapturingPressGang, capturePressGang } from './press-gang.js';
 import { findEliminateInsteadOfDiscardHost, consumeEliminateInsteadOfDiscardHost } from './eliminate-instead-of-discard.js';
-import { removeCharacterFromPlay, discardEventCard, clearPlannedMovement, retargetMergedCompanyConstraints, cleanupEmptyCompanies, gateDeckSearchFetch, companyHasImmobileCharacter, companyHasRingwraith, moveSideboardCard, nextCompanyId, handleFetchFromPile, sweepAutoDiscardHazards, sweepAutoDiscardResourceEvents, sweepCompanyMembershipChangedEvents, sweepDepartureEvents, removeAttachment, removeById, stagePointsOfCard, toCardInstance, updatePlayer, updateCharacter, wrongActionType, findCharacterCompany, findById, playerById, getCardEffects, getOnEventEffects, isSelfStoreMove, itemKeywordsOf, companyById, companySiteDef, defById, discardCardsInPlayWhere, selfSideboardToDeckMove, siteDeniesCompanyMove, siteForbidsStorage, siteMovementRolls, matchesDefinition, isUniqueCharacterInPlay, findCardEffect, hasCardEffect, enqueueCorruptionChecksAllInPlay } from './reducer-utils.js';
+import { removeCharacterFromPlay, discardEventCard, clearPlannedMovement, retargetMergedCompanyConstraints, cleanupEmptyCompanies, gateDeckSearchFetch, companyHasImmobileCharacter, companyHasRingwraith, moveSideboardCard, nextCompanyId, handleFetchFromPile, sweepAutoDiscardHazards, sweepAutoDiscardResourceEvents, sweepCompanyMembershipChangedEvents, sweepDepartureEvents, removeAttachment, removeById, stagePointsOfCard, toCardInstance, updatePlayer, updateCharacter, wrongActionType, findCharacterCompany, findById, playerById, getCardEffects, getOnEventEffects, isSelfStoreMove, itemKeywordsOf, companyById, companySiteDef, defById, discardCardsInPlayWhere, selfSideboardToDeckMove, siteDeniesCompanyMove, siteForbidsStorage, siteMovementRolls, matchesDefinition, isUniqueCharacterInPlay, findCardEffect, hasCardEffect, enqueueCorruptionChecksAllInPlay, findDuplicationLimitEffect, copiesOnCharacter } from './reducer-utils.js';
 import { manifestationOfEntityInPlay } from './manifestations.js';
 import { handlePlayPermanentEvent, handlePlayShortEvent, handlePlayResourceShortEvent } from './reducer-events.js';
 import { handleGrantActionApply } from './grant-action-apply.js';
@@ -1380,7 +1380,9 @@ function handleMoveToInfluence(state: GameState, action: GameAction): ReducerRes
  * item card (CoE 2.II.5 transfers items only — non-item attachments such as the
  * recruitment-vehicle Stage resources riding in `CharacterInPlay.items` stay
  * with the character they were placed with), and that both characters are at
- * the same site (not necessarily same company).
+ * the same site (not necessarily same company), and that the target does not
+ * already bear the maximum copies allowed by a character-scoped
+ * `duplication-limit`.
  *
  * If the item carries {@link ItemInPlay.combinedWithInstanceId} (Andúril, the
  * Flame of the West combined with Narsil), its bonded companion moves along
@@ -1411,6 +1413,20 @@ function handleTransferItem(state: GameState, action: GameAction): ReducerResult
   if (hasPlayFlag(itemDef, 'no-transfer')) {
     logDetail(`Transfer rejected: ${itemDef.name} carries the no-transfer play-flag`);
     return { state, error: `${itemDef.name} may not be transferred` };
+  }
+
+  // Character-scoped `duplication-limit` ("Cannot be duplicated on a given
+  // character"): backstop for the legal-action suppression.
+  const charDupLimit = findDuplicationLimitEffect(itemDef, 'character');
+  if (charDupLimit) {
+    const target = player.characters[toCharId];
+    const copies = copiesOnCharacter(state, target, itemDef, 'items');
+    if (copies >= charDupLimit.max) {
+      const targetDef = resolveDef(state, toCharId);
+      const targetName = isCharacterCard(targetDef) ? targetDef.name : 'that character';
+      logDetail(`Transfer rejected: ${itemDef.name} duplication-limit on ${targetName} (${copies}/${charDupLimit.max})`);
+      return { state, error: `${itemDef.name} cannot be duplicated on ${targetName}` };
+    }
   }
 
   const removed = removeAttachment(player, 'items', itemInstId);
