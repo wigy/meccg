@@ -6706,6 +6706,48 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
     }
   }
 
+  // Slip Treacherously (as-38): tap-items-in-play — hazard short event that taps
+  // every untapped item borne by any character of either player (optionally
+  // restricted by `filter`). Applied directly; the entry is then marked resolved
+  // and the event is discarded with the chain.
+  if (isLiveShortEvent(entry, { untargeted: true })) {
+    const slipCardDef = defById(current, entry.card.definitionId);
+    const tapItemsEffect = findCardEffect(slipCardDef, 'tap-items-in-play');
+    if (tapItemsEffect) {
+      logDetail(`tap-items-in-play "${slipCardDef?.name ?? '?'}"`);
+      let tappedCount = 0;
+      for (const playerIndex of [0, 1] as const) {
+        const owner = current.players[playerIndex];
+        for (const charId of Object.keys(owner.characters) as CardInstanceId[]) {
+          const ch = owner.characters[charId];
+          if (!ch || !ch.items.some(i => i.status === CardStatus.Untapped)) continue;
+          const chDef = defById(current, ch.definitionId);
+          const items = ch.items.map(item => {
+            if (item.status !== CardStatus.Untapped) return item;
+            const itemDef = defById(current, item.definitionId);
+            if (tapItemsEffect.filter) {
+              const ctx = {
+                item: {
+                  subtype: itemDef && 'subtype' in itemDef ? itemDef.subtype : undefined,
+                  name: itemDef?.name,
+                  keywords: itemDef && 'keywords' in itemDef ? itemDef.keywords : undefined,
+                },
+              };
+              if (!matchesCondition(tapItemsEffect.filter, ctx)) return item;
+            }
+            logDetail(`  tapping "${itemDef?.name ?? '?'}" borne by "${chDef?.name ?? '?'}" (player ${playerIndex + 1})`);
+            tappedCount++;
+            return { ...item, status: CardStatus.Tapped };
+          });
+          current = updatePlayer(current, playerIndex, p =>
+            updateCharacter(p, charId, c => ({ ...c, items })),
+          );
+        }
+      }
+      logDetail(tappedCount > 0 ? `  tapped ${tappedCount} item(s)` : '  no untapped items in play');
+    }
+  }
+
   // Heedless Revelry (le-114) played normally: company-tap-roll — hazard short
   // event that rolls 2d6 per untapped character matching the filter (with
   // per-character modifiers, e.g. -2 for hero characters); roll > mind taps

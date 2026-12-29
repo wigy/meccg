@@ -2511,6 +2511,7 @@ export type TriggeredActionType =
   | 'cancel-chain-entry'
   | 'return-chain-entry-card-to-hand'
   | 'company-tap-characters'
+  | 'tap-items-in-play'
   | 'reveal-hand-cards-per-character'
   | 'company-return-to-origin'
   | 'counter-cancel-attack'
@@ -9720,6 +9721,25 @@ export interface CompanyStrikeEffect extends EffectBase {
 }
 
 /**
+ * When this hazard short-event resolves, every untapped item in play — borne
+ * by any character of either player, the hazard player's own included — becomes
+ * tapped. Tapped and inverted items keep their status; stored items and items in
+ * piles are not in play. Item effects that do not require tapping still apply
+ * (passive effects do not depend on the item's status).
+ *
+ * Used by Slip Treacherously (as-38): "Tap all untapped items in play."
+ */
+export interface TapItemsInPlayEffect extends EffectBase {
+  readonly type: 'tap-items-in-play';
+  /**
+   * Optional filter evaluated against the item's card definition (context
+   * `{ item: { subtype, name, keywords } }`). Only matching items are tapped;
+   * absent means every untapped item.
+   */
+  readonly filter?: Condition;
+}
+
+/**
  * When this hazard short-event resolves on the active movement/hazard company,
  * tap every untapped character in that company whose effective mind is strictly
  * below the {@link mindBelow} threshold and that satisfies the optional
@@ -11884,6 +11904,7 @@ export type CardEffect =
   | TargetCharacterStatModifierEffect
   | CompanyStrikeEffect
   | CompanyTapCharactersEffect
+  | TapItemsInPlayEffect
   | CompanyTapRollEffect
   | CompanyTapOneCharacterEffect
   | DiscardItemOrWoundCharacterEffect

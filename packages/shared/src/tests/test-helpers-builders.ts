@@ -4479,6 +4479,65 @@ export function playRevealingCharacter(state: GameState, eventDefId: CardDefinit
 }
 
 /**
+ * Slip Treacherously (as-38) fixture, M/H phase: P1 (resource player) has two
+ * minion companies at Under-gates — Orc Captain bearing Ancient Black Axe and
+ * Luitprand bearing Glamdring — and P2 (hazard player) holds the event and has
+ * an Orc Captain bearing a Dagger.
+ */
+export function slipTreacherouslyState(): GameState {
+  const orcCaptain = 'le-31' as CardDefinitionId;
+  const luitprand = 'le-23' as CardDefinitionId;
+  const underGates = 'as-165' as CardDefinitionId;
+  const dolGuldur = 'le-367' as CardDefinitionId;
+  let s = buildTestState({
+    phase: Phase.Organization,
+    activePlayer: PLAYER_1,
+    recompute: true,
+    players: [
+      {
+        id: PLAYER_1,
+        alignment: Alignment.Ringwraith,
+        companies: [
+          { site: underGates, characters: [orcCaptain] },
+          { site: underGates, characters: [luitprand] },
+        ],
+        hand: [],
+        siteDeck: [],
+      },
+      {
+        id: PLAYER_2,
+        alignment: Alignment.Ringwraith,
+        companies: [{ site: dolGuldur, characters: [orcCaptain] }],
+        hand: ['as-38' as CardDefinitionId],
+        siteDeck: [],
+      },
+    ],
+  });
+  s = attachItemToChar(s, RESOURCE_PLAYER, orcCaptain, 'as-122' as CardDefinitionId);
+  s = attachItemToChar(s, RESOURCE_PLAYER, luitprand, 'tw-244' as CardDefinitionId);
+  s = attachItemToChar(s, HAZARD_PLAYER, orcCaptain, 'tw-206' as CardDefinitionId);
+  return { ...s, phaseState: makeMHState() };
+}
+
+/** Viable `play-hazard` actions for Slip Treacherously (as-38) held by the hazard player. */
+export function slipActions(state: GameState): PlayHazardAction[] {
+  const id = findHandCardId(state, HAZARD_PLAYER, 'as-38' as CardDefinitionId);
+  return computeLegalActions(state, PLAYER_2)
+    .filter(a => a.viable && a.action.type === 'play-hazard' && a.action.cardInstanceId === id)
+    .map(a => a.action as PlayHazardAction);
+}
+
+/** Play Slip Treacherously (as-38) against the first offered company and resolve the chain. */
+export function playSlip(state: GameState): GameState {
+  return resolveChain(dispatch(state, slipActions(state)[0]));
+}
+
+/** Status of the item `itemDefId` borne by character `charDefId` of `playerIdx`. */
+export function itemStatusOf(state: GameState, playerIdx: number, charDefId: CardDefinitionId, itemDefId: CardDefinitionId) {
+  return getCharacter(state, playerIdx, charDefId).items.find(i => i.definitionId === itemDefId)!.status;
+}
+
+/**
  * Organization-phase state for the duplication-limit transfer tests: PLAYER_1
  * has one Rivendell company with Bilbo (untapped `itemDefId`), Aragorn (tapped
  * `itemDefId`) and Legolas (no item). Returns the state plus character and item
