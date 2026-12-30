@@ -6,8 +6,23 @@
  * without waiting out the idle-exit grace period.
  */
 
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 import type WebSocket from 'ws';
-import { describe, test, expect, vi, beforeEach } from 'vitest';
+import { describe, test, expect, vi, beforeEach, beforeAll } from 'vitest';
+
+// SAVE_DIR is read once when lobby.ts loads, so it must be set before
+// lobby.ts is imported — hence the dynamic import below. A human rejoin
+// needs a save file.
+const saveDir = fs.mkdtempSync(path.join(os.tmpdir(), 'meccg-stop-game-saves-'));
+process.env.SAVE_DIR = saveDir;
+
+/** Write an autosave for a name pair, as a crashed game server leaves one. */
+function writeSave(name1: string, name2: string): void {
+  const key = [name1.toLowerCase(), name2.toLowerCase()].sort().join('_vs_');
+  fs.writeFileSync(path.join(saveDir, `${key}-autosave.json`), '{}');
+}
 
 const launchGame = vi.fn();
 const killGame = vi.fn();
@@ -48,7 +63,10 @@ vi.mock('../mail/store.js', () => ({
   mailNotification: () => ({ type: 'mail-notification', unreadCount: 0, unreadAnnouncements: 0 }),
 }));
 
-import { playerConnected } from './lobby.js';
+let playerConnected: typeof import('./lobby.js')['playerConnected'];
+beforeAll(async () => {
+  ({ playerConnected } = await import('./lobby.js'));
+});
 
 /** A fake lobby WebSocket that records sent messages and exposes its handlers. */
 function fakeWs(): {
@@ -200,6 +218,7 @@ describe('stop-game', () => {
     const bob = fakeWs();
     playerConnected('Alice', alice.ws);
     playerConnected('Bob', bob.ws);
+    writeSave('Alice', 'Bob');
 
     say(alice, { type: 'rejoin-game', opponent: 'Bob' });
     await settle();
