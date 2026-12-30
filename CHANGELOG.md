@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.302.2 — 2026-12-30
+
+### Other changes
+
+- Merge pull request #3884 from wigy/chore/remove-pre-shipwerk-pipeline
+
 ## 0.302.1 — 2026-12-29
 
 ### Fixes
