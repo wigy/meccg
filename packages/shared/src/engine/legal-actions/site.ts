@@ -467,7 +467,8 @@ function revealOnGuardAttacksActions(
 
       // Check creature keying against the site (rule 2.V.i: "keyed to the site").
       // Only the site-based key methods apply here (site-type, site-name,
-      // site-keyword, adjacent-to); region keying is for movement (company
+      // site-in-region (`siteInRegionNames`: "may also be played at sites in
+      // these regions"), site-keyword, adjacent-to); region keying is for movement (company
       // moving through regions) and does not apply at the site phase. Each
       // entry's `when` gate is evaluated against the same context shape the
       // M/H matcher uses (`inPlay` names + the site's own path counts), so a
@@ -489,6 +490,11 @@ function revealOnGuardAttacksActions(
           }
           if (key.siteNames && key.siteNames.includes(siteDef.name)) {
             logDetail(`On-guard creature "${def.name}" keyable by site-name: ${siteDef.name}`);
+            keyable = true;
+            break;
+          }
+          if (key.siteInRegionNames && key.siteInRegionNames.includes(siteDef.region)) {
+            logDetail(`On-guard creature "${def.name}" keyable by site-in-region: ${siteDef.region}`);
             keyable = true;
             break;
           }
