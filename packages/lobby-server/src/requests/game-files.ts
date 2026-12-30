@@ -8,7 +8,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import type { CardDefinition, ReplayFrameMeta } from '@meccg/shared';
+import { nameCards, type CardDefinition, type ReplayFrameMeta } from '@meccg/shared';
 import { gameLogDir, loadRecordedFrames, loadRecordedState } from '../games/replay.js';
 import { neutralError, reportError } from '../telemetry.js';
 
@@ -38,20 +38,6 @@ const MAX_BYTES = 5_000_000;
 function actionLine(f: ReplayFrameMeta): string {
   const where = [f.phase, f.step].filter(Boolean).join('/');
   return `${f.seq} turn ${f.turn ?? '-'} ${where} active=${f.activePlayer ?? '-'} ${f.reason ?? ''} ${f.action ? JSON.stringify(f.action) : ''}`.trimEnd();
-}
-
-/** Replace card references in a state by `instance definition name`. */
-function nameCards(value: unknown, name: (definitionId: string) => string): unknown {
-  if (Array.isArray(value)) return value.map(v => nameCards(v, name));
-  if (value === null || typeof value !== 'object') return value;
-  const card = value as Record<string, unknown>;
-  const { instanceId, definitionId, ...rest } = card;
-  if (typeof instanceId === 'string' && typeof definitionId === 'string') {
-    const label = `${instanceId} ${definitionId} ${name(definitionId)}`.trimEnd();
-    if (Object.keys(rest).length === 0) return label;
-    return { card: label, ...(nameCards(rest, name) as object) };
-  }
-  return Object.fromEntries(Object.entries(card).map(([k, v]) => [k, nameCards(v, name)]));
 }
 
 /**

@@ -16,4 +16,5 @@ export { buildScenarioState, validateScenario, SCENARIO_HUMAN_ID, SCENARIO_OPPON
 export type { BuildScenarioOptions } from './build.js';
 export { buildPosition, parsePosition } from './position.js';
 export type { TestPosition, TestSeat, TestPositionSave } from './position.js';
+export { buildReportedGame, nameCards, unnameCards } from './reported-state.js';
 export { PUZZLE_RESULT_PREFIX, evaluatePuzzle, puzzleFailureReason, countsAsPuzzleAction } from './puzzle.js';

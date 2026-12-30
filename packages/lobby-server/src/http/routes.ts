@@ -25,6 +25,7 @@
  * - POST /api/mail/bug-report — file a bug report or visual/play improvement suggestion (goes to Shipwerk, copies to both players' sent)
  * - GET /api/changelog — the repository CHANGELOG.md as markdown (any session)
  * - POST /api/test/position — on test servers only (TEST_API): store a prepared position as the game the player continues next (any session)
+ * - POST /api/test/state?against=&as= — on test servers only: the same with a `state-<sequence>.json` file of a bug report (any session)
  * - GET /api/scenarios — the playable scenarios: id, title, description, goal, difficulty, and for puzzles `puzzle`, `maxActions`, the player's `solved`, `bestActions`, `attempts` (any session)
  * - GET /api/rules?q=TEXT[&limit=N] — search the Council of Elrond rules by rule number or words (any session)
  * - GET /api/rules/:id — one rule by id, e.g. 1.3.2 (any session)
@@ -105,7 +106,7 @@ import type { ReplayAskRequest, AiSealedView, GameFormat, MailSender, MailStatus
 import { fileRequest, listAdminRequests } from '../requests/shipwerk.js';
 import { parseRules, searchRules, type RuleEntry } from '../rules/rules-index.js';
 import { lobbyLog } from '../lobby-log.js';
-import { prepareTestPosition } from '../games/test-position.js';
+import { prepareReportedState, prepareTestPosition } from '../games/test-position.js';
 import { findPlayer, findPlayerByEmail, createPlayer, isValidPlayerName, listPlayerDecks, listCatalogDecks, findDeckById, savePlayerDeck, deletePlayerDeck, getCurrentDeck, setCurrentDeck, isSealedDeckId, getDisplayName, setDisplayName, touchLastMailView, getCredits, setPasswordHash, readCreditHistory, updateCredits, listPlayers, getPlayerProfile, pendingTopUp, DEFAULT_CREDITS } from '../players/store.js';
 import { deleteAccount, resetPlayerStats } from '../players/account-admin.js';
 import { currentAiSealedWeek } from '../sealed/ai-deck.js';
@@ -781,6 +782,14 @@ const API_ROUTES: Partial<Record<string, ExactRoute>> = {
       return;
     }
     const result = prepareTestPosition(playerName, await readJson<unknown>(req));
+    sendJson(res, result.status, result.body);
+  } },
+  'POST /api/test/state': { guard: 'session', context: 'test-state', error: 'Failed to load the state', handle: async ({ req, res, url }, playerName) => {
+    if (!testApiEnabled()) {
+      sendJson(res, 404, { error: 'Not found' });
+      return;
+    }
+    const result = prepareReportedState(playerName, url.searchParams.get('against') ?? 'pseudo-ai', url.searchParams.get('as') ?? 'p1', await readJson<unknown>(req));
     sendJson(res, result.status, result.body);
   } },
   'POST /api/login': { guard: 'none', context: 'login', error: 'Login failed', handle: async ({ req, res }) => {

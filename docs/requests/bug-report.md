@@ -10,7 +10,9 @@ and the files of that game are attached.
   phase and step, the active player, the reason and the action.
 - `state-<sequence>.json`: the complete game state at the reported moment, the
   steps before it and the one after it. A card is shown as
-  `instance definition name`, e.g. `p1-8 tw-156 Gandalf`.
+  `instance definition name`, e.g. `p1-8 tw-156 Gandalf`; one with more fields
+  has that in `cardIs`. On a test server these files load as they are
+  (`POST /api/test/state`, see `test.guide` in `shipwerk.yml`).
 - `cards.json`: the card of each instance, and the card definitions the game
   was played with.
 
@@ -56,7 +58,11 @@ it from the code.
   (`packages/shared/src/tests/rules/`) or the card
   (`packages/shared/src/tests/cards/<card id>.test.ts`) when there is one; a
   matching `test.todo()` is turned into it. Helpers go in `test-helpers.ts`.
-- Whoever builds the fix doesn't have the game's files. Write down the exact
+- Whoever builds the fix and whoever tests it have the game's files too, but the
+  regression test must not use them, nor name the players. Write down the exact
   situation the test needs: cards by name and id, where they are, the phase and
   step, the action, and what should happen instead.
 - Always use card names, never bare ids.
+- Manual testing: load a named `state-<sequence>.json` from before the bug, say
+  whose seat to take, repeat the step from `actions.txt`, and say what should
+  happen now.

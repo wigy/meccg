@@ -55,6 +55,17 @@ test:
 
     What can't be prepared: allies, followers, agents, on-guard cards and
     movement under way. Play to them from the nearest position.
+
+    A bug report from a game: its files are with your task. Each
+    state-<sequence>.json loads as it is, also with what can't be prepared:
+
+    curl -b cookies -H 'Content-Type: application/json' --data-binary @state-10.json 'URL/api/test/state?against=pseudo-ai&as=p1'
+
+    as is your seat in that game, p1 or p2. Start the game as above. Load a state
+    from before the reported moment and take the reported step yourself: a state
+    recorded after a bug keeps what the bug did to it, whatever was fixed since.
+    actions.txt lists the steps. A state an older version recorded may be refused;
+    then prepare the situation as a position.
 release:
   changelog: CHANGELOG.md
 service:
