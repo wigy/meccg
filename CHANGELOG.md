@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.303.0 — 2026-12-30
+
+### Fixes
+
+- Gangways over the Fire
+- Goblin-Faces should be recyclable with Thrice Outnumbered
+- Token of good will
+
+### Other changes
+
+- Merge pull request #3884 from wigy/chore/remove-pre-shipwerk-pipeline
+
 ## 0.302.2 — 2026-12-30
 
 ### Other changes
