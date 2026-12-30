@@ -289,6 +289,87 @@ describe('Thrice Outnumbered (le-142)', () => {
     expect(inDiscard).toBe(false);
   });
 
+  test('at EOT, a player can fetch Goblin-faces (Orcs. Men.) from discard pile', () => {
+    const GOBLIN_FACES = 'wh-13' as CardDefinitionId;
+    const ORC_LIEUTENANT = 'tw-073' as CardDefinitionId;
+
+    const base = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.Site,
+      players: [
+        {
+          id: PLAYER_1,
+          companies: [{ site: RIVENDELL, characters: [ARAGORN] }],
+          hand: [],
+          siteDeck: [MORIA],
+          discardPile: [GOBLIN_FACES, ORC_LIEUTENANT],
+        },
+        {
+          id: PLAYER_2,
+          companies: [{ site: LORIEN, characters: [LEGOLAS] }],
+          hand: [],
+          siteDeck: [MINAS_TIRITH],
+        },
+      ],
+    });
+    const withEvent = addCardInPlay(base, HAZARD_PLAYER, THRICE_OUTNUMBERED);
+    const afterPass = dispatch({ ...withEvent, phaseState: SIGNAL_END }, { type: 'pass', player: PLAYER_1 });
+
+    const goblin = afterPass.players[RESOURCE_PLAYER].discardPile.find(c => c.definitionId === GOBLIN_FACES)!;
+    const fetches = viableActions(afterPass, PLAYER_1, 'fetch-from-pile');
+    expect(fetches.map(a => (a.action as { cardInstanceId: CardInstanceId }).cardInstanceId))
+      .toEqual([goblin.instanceId]);
+
+    const afterFetch = dispatch(afterPass, {
+      type: 'fetch-from-pile',
+      player: PLAYER_1,
+      cardInstanceId: goblin.instanceId,
+      source: 'discard-pile',
+    });
+    expect(afterFetch.players[RESOURCE_PLAYER].playDeck.some(c => c.definitionId === GOBLIN_FACES)).toBe(true);
+    expect(afterFetch.players[RESOURCE_PLAYER].discardPile.some(c => c.definitionId === GOBLIN_FACES)).toBe(false);
+  });
+
+  test('hazard player can pay maintenance by discarding Goblin-faces from hand', () => {
+    const GOBLIN_FACES = 'wh-13' as CardDefinitionId;
+
+    const base = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.LongEvent,
+      players: [
+        {
+          id: PLAYER_1,
+          companies: [{ site: RIVENDELL, characters: [ARAGORN] }],
+          hand: [],
+          siteDeck: [MORIA],
+        },
+        {
+          id: PLAYER_2,
+          companies: [{ site: LORIEN, characters: [LEGOLAS] }],
+          hand: [GOBLIN_FACES],
+          siteDeck: [MINAS_TIRITH],
+        },
+      ],
+    });
+    const withEvent = addCardInPlay(base, HAZARD_PLAYER, THRICE_OUTNUMBERED);
+    const thriceInstanceId = withEvent.players[HAZARD_PLAYER].cardsInPlay[0].instanceId;
+    const afterPass = dispatch(withEvent, { type: 'pass', player: PLAYER_1 });
+    const inHand = afterPass.players[HAZARD_PLAYER].hand.find(c => c.definitionId === GOBLIN_FACES)!;
+
+    const offered = viableActions(afterPass, PLAYER_2, 'pay-event-maintenance');
+    expect(offered.some(a => (a.action as { cardInstanceId?: CardInstanceId }).cardInstanceId === inHand.instanceId)).toBe(true);
+
+    const afterMaint = dispatch(afterPass, {
+      type: 'pay-event-maintenance',
+      player: PLAYER_2,
+      paymentType: 'discard-from-hand',
+      cardInstanceId: inHand.instanceId,
+      sourceInstanceId: thriceInstanceId,
+    });
+    expectInDiscardPile(afterMaint, HAZARD_PLAYER, GOBLIN_FACES);
+    expect(afterMaint.players[HAZARD_PLAYER].cardsInPlay.some(c => c.definitionId === THRICE_OUTNUMBERED)).toBe(true);
+  });
+
   test('passing on fetch-to-deck emits a text-notification effect naming the card', () => {
     const base = buildTestState({
       activePlayer: PLAYER_1,

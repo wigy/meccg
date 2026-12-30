@@ -42,6 +42,8 @@ Character-specific keywords:
 - `"balrog-specific"` — carried by minion characters whose text reads "Balrog specific" (CoE 1.3.4/1.3.B4-5: the card is specific to the Balrog avatar). Exposed as `target.keywords` in the `influence-check` resolver context (`availableDI` in `legal-actions/organization.ts`) so a bonus like `{ "when": { "reason": "influence-check", "target.keywords": { "$includes": "balrog-specific" } } }` can target them the same way `target.race` does. Used by Bûthrakaur (ba-5): "+3 direct influence against Balrog specific characters."
 - `"agent"` — the character is an agent. Agents count as both a character and a hazard for deck-building. They have home sites, can be played as a hazard face-down, and are subject to the 36-mind agent limit. No behaviour is gated on this keyword yet; it is present as a data marker for future rule enforcement (rule 1.05, 3.15, 9.x).
 
+A `race` filter on a `fetch-to-deck` effect (and on an `event-maintenance` `handCardFilter`) matches a creature's `additionalRaces` too, so a multi-race creature such as Goblin-faces ("Orcs. Men.") counts as a Man hazard creature for Thrice Outnumbered.
+
 Cross-card fetch-filter keywords — tags with no behavior of their own, existing
 solely so a `fetch-to-deck`/`enqueue-pending-fetch` `filter` on one card can
 find another card across the whole pool by a property its printed text calls
