@@ -304,6 +304,30 @@ export function loadRecordedState(gameId: string, frameIndex: number): GameState
 }
 
 /**
+ * Whether `viewer` may see `seat`'s frames of a game: any seat once the game is
+ * finished, otherwise only the seat's own player (names compare
+ * case-insensitively). 'not-found' when there is no log for the game.
+ */
+export function replayAccess(gameId: string, seat: string, viewer: string): 'ok' | 'not-found' | 'forbidden' {
+  const cached = cachedIndex(gameId);
+  if (!cached) return 'not-found';
+  if (cached.index.finished) return 'ok';
+  const owner = cached.index.seats.find(s => s.id === seat)?.name;
+  return owner !== undefined && owner.toLowerCase() === viewer.toLowerCase() ? 'ok' : 'forbidden';
+}
+
+/**
+ * Whether `viewer` may see the timeline of a game: finished games are open,
+ * unfinished ones only to their own players.
+ */
+export function replayTimelineAccess(gameId: string, viewer: string): 'ok' | 'not-found' | 'forbidden' {
+  const cached = cachedIndex(gameId);
+  if (!cached) return 'not-found';
+  if (cached.index.finished) return 'ok';
+  return cached.index.seats.some(s => s.name.toLowerCase() === viewer.toLowerCase()) ? 'ok' : 'forbidden';
+}
+
+/**
  * The replay timeline for a finished game, or null when there is nothing
  * replayable: no log on disk (games played before state logging, or logs
  * pruned since), an empty or truncated log, or a recording whose state shape
