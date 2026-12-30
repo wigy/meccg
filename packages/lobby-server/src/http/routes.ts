@@ -94,7 +94,9 @@ import { shutdownAllGames } from '../games/launcher.js';
 import { listModels } from '../games/models.js';
 import { loadScoreboard, loadPlayerGames } from '../games/scoreboard.js';
 import { listMySavedGames } from '../games/my-games.js';
-import { gameLogDir, loadReplayIndex, loadReplayFrame } from '../games/replay.js';
+import { gameLogDir, loadReplayIndex, loadReplayFrame, replayAccess, replayTimelineAccess } from '../games/replay.js';
+
+const LIVE_REPLAY_FORBIDDEN = 'A game in progress can only be replayed from your own seat';
 import { emitEvent, neutralError, reportError, runServerSpan } from '../telemetry.js';
 import { askReplay } from '../games/replay-ask.js';
 import { sendMail, isRecipientList, listInbox, listSent, listOpenRequests, listShipwerkRequests, readMessage, deleteMessage, updateMessageStatus, countUnread, countUnreadAnnouncements, listRequests } from '../mail/store.js';
@@ -1199,12 +1201,16 @@ export const API_PATTERN_ROUTES: readonly PatternRoute[] = [
 
   // ---- Replay of a finished game ----
 
-  { method: 'GET', route: '/api/replay/{gameId}/frames/{frame}', re: /^\/api\/replay\/([^/]+)\/frames\/(\d+)$/, guard: 'session', context: 'replay-frame', error: 'Failed to load replay frame', handle: ({ res, url, params }) => {
+  { method: 'GET', route: '/api/replay/{gameId}/frames/{frame}', re: /^\/api\/replay\/([^/]+)\/frames\/(\d+)$/, guard: 'session', context: 'replay-frame', error: 'Failed to load replay frame', handle: ({ res, url, params }, playerName) => {
     const gameId = decodeURIComponent(params[0]);
     const frameIndex = parseInt(params[1], 10);
     const seat = url.searchParams.get('seat');
     if (!seat) {
       sendJson(res, 400, { error: 'A seat is required' });
+      return;
+    }
+    if (replayAccess(gameId, seat, playerName) === 'forbidden') {
+      sendJson(res, 403, { error: LIVE_REPLAY_FORBIDDEN });
       return;
     }
     const god = url.searchParams.get('god') === '1';
@@ -1255,8 +1261,13 @@ export const API_PATTERN_ROUTES: readonly PatternRoute[] = [
         sendJson(res, result.reason === 'not-found' ? 404 : 400, { error: result.message });
     }
   } },
-  { method: 'GET', route: '/api/replay/{gameId}', re: /^\/api\/replay\/([^/]+)$/, guard: 'session', context: 'replay', error: 'Failed to load replay', handle: ({ res, params }) => {
-    const index = loadReplayIndex(decodeURIComponent(params[0]));
+  { method: 'GET', route: '/api/replay/{gameId}', re: /^\/api\/replay\/([^/]+)$/, guard: 'session', context: 'replay', error: 'Failed to load replay', handle: ({ res, params }, playerName) => {
+    const gameId = decodeURIComponent(params[0]);
+    if (replayTimelineAccess(gameId, playerName) === 'forbidden') {
+      sendJson(res, 403, { error: LIVE_REPLAY_FORBIDDEN });
+      return;
+    }
+    const index = loadReplayIndex(gameId);
     if (!index) {
       sendJson(res, 404, { error: 'No replayable recording exists for this game' });
       return;

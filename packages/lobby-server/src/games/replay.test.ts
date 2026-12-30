@@ -24,7 +24,7 @@ import {
 import type {
   GameState, GameConfig, GameAction, PlayerId, CardDefinitionId, CardInstanceId,
 } from '@meccg/shared';
-import { loadReplayIndex, loadReplayFrame } from './replay.js';
+import { loadReplayIndex, loadReplayFrame, replayAccess, replayTimelineAccess } from './replay.js';
 
 const ALICE = 'p1' as PlayerId;
 const BOB = 'p2' as PlayerId;
@@ -230,6 +230,34 @@ describe('loadReplayFrame', () => {
 
     expect(loadReplayFrame(gameId, 0, 'p1')).toBeNull();
     expect(loadReplayIndex(gameId)).toBeNull();
+  });
+});
+
+describe('replayAccess', () => {
+  test('finished games are open to any viewer and seat', () => {
+    const [, over] = (() => {
+      const base = recorded.states[0];
+      return [base, { ...base, phaseState: { phase: 'game-over', winner: ALICE, finalScores: {}, finishedPlayers: [], winReason: 'last-player' } } as unknown as GameState];
+    })();
+    writeLog('macc01-over', [stateLine(over, null, 'game-over')]);
+    expect(replayAccess('macc01-over', 'p1', 'Mallory')).toBe('ok');
+    expect(replayAccess('macc01-over', 'p2', 'Mallory')).toBe('ok');
+    expect(replayTimelineAccess('macc01-over', 'Mallory')).toBe('ok');
+  });
+
+  test('an unfinished game is open only to the seat owner, ignoring case', () => {
+    expect(replayAccess(GAME, 'p1', 'alice')).toBe('ok');
+    expect(replayAccess(GAME, 'p2', 'BOB')).toBe('ok');
+    expect(replayAccess(GAME, 'p2', 'alice')).toBe('forbidden');
+    expect(replayAccess(GAME, 'p1', 'Mallory')).toBe('forbidden');
+    expect(replayAccess(GAME, 'p9', 'Alice')).toBe('forbidden');
+    expect(replayTimelineAccess(GAME, 'bob')).toBe('ok');
+    expect(replayTimelineAccess(GAME, 'Mallory')).toBe('forbidden');
+  });
+
+  test('an unknown game is not found', () => {
+    expect(replayAccess('mnope-000000', 'p1', 'Alice')).toBe('not-found');
+    expect(replayTimelineAccess('mnope-000000', 'Alice')).toBe('not-found');
   });
 });
 

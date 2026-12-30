@@ -90,7 +90,10 @@ async function loadFrame(index: number, seat: string, god: boolean): Promise<Pla
   const r = await apiGet<{ view: PlayerView }>(
     `/api/replay/${encodeURIComponent(session.index.gameId)}/frames/${index}`
     + `?seat=${encodeURIComponent(seat)}${god ? '&god=1' : ''}`);
-  if (!r.ok) return null;
+  if (!r.ok) {
+    if (r.error && !god) showNotification(r.error);
+    return null;
+  }
   // The session may have been torn down while the request was in flight.
   session?.cache.set(key, r.data.view);
   return r.data.view;
