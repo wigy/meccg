@@ -1066,6 +1066,28 @@ export function matchesDefinition(def: CardDefinition, condition: Condition): bo
 }
 
 /**
+ * Like {@link matchesDefinition}, but a creature printed with several races
+ * ("Orcs. Men." — Goblin-faces wh-13, stored as `race: "orc"` plus
+ * `additionalRaces: ["man"]`) counts as each of its races, so a `race: "man"`
+ * filter matches it too. This mirrors the engine's per-race treatment of
+ * attacks (`creatureAttackRaces`). Used by filters that name a race on a
+ * card pile or hand (Thrice Outnumbered's fetch and maintenance).
+ */
+export function matchesDefinitionAnyRace(def: CardDefinition, condition: Condition): boolean {
+  if (matchesDefinition(def, condition)) return true;
+  const rec = def as unknown as Record<string, unknown>;
+  const extra = rec.additionalRaces;
+  if (!rec.race || !Array.isArray(extra) || extra.length === 0) return false;
+  for (const r of extra) {
+    if (matchesCondition(condition, { ...rec, race: r })) {
+      logDetail(`filter matched ${def.name} via additional race ${String(r)}`);
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
  * Like {@link matchesDefinition}, but also matches a definition whose
  * `cardType` carries the *opposite* alignment prefix (`hero-` ↔ `minion-`)
  * in two cases:
@@ -1089,7 +1111,7 @@ export function matchesDefinitionAcrossAlignment(
   condition: Condition,
   playerAlignment: Alignment,
 ): boolean {
-  if (matchesDefinition(def, condition)) return true;
+  if (matchesDefinitionAnyRace(def, condition)) return true;
   const isDual = (def as { alignment?: string }).alignment === 'dual';
   if (playerAlignment !== Alignment.FallenWizard && !isDual) return false;
   const cardType = (def as { cardType?: string }).cardType;

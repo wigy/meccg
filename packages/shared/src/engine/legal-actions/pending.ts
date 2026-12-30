@@ -50,7 +50,7 @@ import { buildPlayOptionContext, availableDI, modifyCorruptionCheckGrantActions,
 import { playResourcesActions } from './site.js';
 import { logDetail } from './log.js';
 import { canPayCost } from '../cost-evaluator.js';
-import { activeCompany, companySiteName, cardName, matchesDefinition, findCharacterCompany, riddlingCompanyBonus, findById, findAttachment, playerById, activePlayerState, getCardEffects, companyById, countCopiesInPlay, defById, findEventMaintenanceEffect, findDuplicationLimitEffect, effectiveGeneralInfluence, generalInfluenceControlLimit, defNamesOf, itemKeywordsOf, itemSubtypesOf, siteRegionTypeOf, deckSearchCancellerFor, regionAdjacentSwapEligibleSites, isCardNameEffectCanceled, fetchZoneItemInstanceIds, characterHasCannotUntapConstraint, onGuardEventDuplicationBlocked, findCardEffect, hasCardEffect, characterHasRequiredRace, copiesOnCharacter, copiesInCompany } from '../reducer-utils.js';
+import { activeCompany, companySiteName, cardName, matchesDefinition, matchesDefinitionAnyRace, findCharacterCompany, riddlingCompanyBonus, findById, findAttachment, playerById, activePlayerState, getCardEffects, companyById, countCopiesInPlay, defById, findEventMaintenanceEffect, findDuplicationLimitEffect, effectiveGeneralInfluence, generalInfluenceControlLimit, defNamesOf, itemKeywordsOf, itemSubtypesOf, siteRegionTypeOf, deckSearchCancellerFor, regionAdjacentSwapEligibleSites, isCardNameEffectCanceled, fetchZoneItemInstanceIds, characterHasCannotUntapConstraint, onGuardEventDuplicationBlocked, findCardEffect, hasCardEffect, characterHasRequiredRace, copiesOnCharacter, copiesInCompany } from '../reducer-utils.js';
 import { extraGeneralInfluence } from '../../alignment-rules.js';
 import { isBalrogAvatarDef } from '../../state-utils.js';
 import { effectiveItemCorruptionPoints } from '../../item-corruption.js';
@@ -3142,7 +3142,7 @@ export function eventMaintenanceActions(
       for (const handCard of actorPlayer.hand) {
         const handDef = defById(state, handCard.definitionId);
         if (!handDef) continue;
-        if (!matchesDefinition(handDef, handCardFilter)) continue;
+        if (!matchesDefinitionAnyRace(handDef, handCardFilter)) continue;
         logDetail(
           `event-maintenance (${stage}): offering hand card ${handCard.definitionId as string} as payment `
           + `(${remainingToPay} of ${stageCount} still due)`,
