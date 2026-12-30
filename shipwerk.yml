@@ -15,10 +15,18 @@ test:
   guide: |
     How to test the running game on a QA server. Production has no test API.
 
-    Accounts: anyone can register, on the page or with
-    POST /api/register {"name", "email", "password"}. No mail is sent. It sets a
-    session cookie; POST /api/login {"name", "password"} signs in again. Register
-    new ones for each test.
+    Accounts, all with the password tester:
+
+    - tester1 to tester4: players with decks of their own, one of each alignment,
+      legal in tournaments. Selected: tester1 hero, tester2 minion, tester3
+      fallen-wizard, tester4 balrog.
+    - admin: the admin page, and creating and starting tournaments (they need 4
+      players).
+
+    Sign in on the page or with POST /api/login {"name", "password"}, which sets a
+    session cookie. There are no finished games, tournaments or mail: make what
+    the test needs. For what a new player sees, register one, on the page or with
+    POST /api/register {"name", "email", "password"}; no mail is sent.
 
     Game situations: never play on until the right cards turn up. Prepare the
     position instead, signed in, with POST /api/test/position, for example:
@@ -82,3 +90,6 @@ service:
     timeout: 120s
   dependencies:
     embedded: []
+  seed:
+    command: npx tsx packages/lobby-server/src/seed.ts
+    timeout: 60s

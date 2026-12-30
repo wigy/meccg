@@ -94,6 +94,7 @@ Do NOT run `npm test` or `npm run test:nightly` before pushing — full suites r
 
 - `POST /api/test/position` lets testers start a game in a prepared position (`packages/shared/src/scenarios/position.ts`, `packages/lobby-server/src/games/test-position.ts`). `POST /api/test/state` does the same with a `state-<sequence>.json` file of a bug report (`reported-state.ts`). They exist only on test servers: `TEST_API` is set in `shipwerk.yml`, and `testApiEnabled` also refuses where `SHIPWERK_API_TOKEN` is set (production). Never set `TEST_API` elsewhere.
 - `test.guide` in `shipwerk.yml` tells Shipwerk's spec writer and QA agent how to test the app. Keep it in step with the test API and with how players register and start games.
+- Test servers start with the accounts in `packages/lobby-server/src/players/test-accounts.ts` (`service.seed` in `shipwerk.yml` runs `src/seed.ts`; a failure fails the deployment). When testing a new feature needs data testers can't make quickly, add it there and to the guide. Keep it small, fixed and made up: never copy players' data.
 
 ## AI Training Policy
 
