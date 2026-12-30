@@ -90,6 +90,11 @@ Do NOT run `npm test` or `npm run test:nightly` before pushing — full suites r
 
 - Bug reports, wishes, card and certification requests go to Shipwerk, which needs `SHIPWERK_API_URL` and `SHIPWERK_API_TOKEN` (its production deployments set them): `packages/lobby-server/src/requests/`. The guide for each kind is in `docs/requests/`; it is sent along with the request, so changing how requests are handled means editing the guide. The admin page's Requests tab lists the open ones with their progress from Shipwerk (`listAdminRequests`). Without the variables a request is refused with a 503. Releases and deployments are made in Shipwerk too.
 
+### Test API
+
+- `POST /api/test/position` lets testers start a game in a prepared position (`packages/shared/src/scenarios/position.ts`, `packages/lobby-server/src/games/test-position.ts`). It exists only on test servers: `TEST_API` is set in `shipwerk.yml`, and `testApiEnabled` also refuses where `SHIPWERK_API_TOKEN` is set (production). Never set `TEST_API` elsewhere.
+- `test.guide` in `shipwerk.yml` tells Shipwerk's spec writer and QA agent how to test the app. Keep it in step with the test API and with how players register and start games.
+
 ## AI Training Policy
 
 - **Only recorded human games may teach the trained AI.** Behavioural-cloning targets come from `export-human` (human seats in lobby logs) and nothing else. Never export Heuristics 1 (or any other AI agent) self-play as imitation data: no AI seat has ever won a game against a human, so cloning one only reproduces a losing policy.
