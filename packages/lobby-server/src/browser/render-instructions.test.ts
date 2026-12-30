@@ -99,11 +99,11 @@ const resolveDiceCheck: EvaluatedAction = {
   viable: true,
 } as EvaluatedAction;
 
-const viewWith = (legalActions: EvaluatedAction[]): PlayerView =>
+const viewWith = (legalActions: EvaluatedAction[], self: Record<string, unknown> = {}): PlayerView =>
   ({
     phaseState: { phase: Phase.MovementHazard, step: null },
     legalActions,
-    self: { id: 'p1' },
+    self: { id: 'p1', ...self },
     activePlayer: 'p1',
   } as unknown as PlayerView);
 
@@ -1642,5 +1642,71 @@ describe('renderPassButton — spawn-replay-creature (Monstrosity of Diverse Sha
     tierInPhasePass.children[0].onclick?.();
 
     expect(sent).toEqual(spawnReplayEval.action);
+  });
+});
+
+/**
+ * Regression test for game my8g4nai-z1s53f, seq 149: Token of Goodwill
+ * (dm-160) cancelled a Lawless Men attack with Théoden as the diplomat. After
+ * his passed corruption check the engine offered one `goodwill-attempt` per
+ * Healing Herbs in the company, but the action type was neither pass-like nor
+ * a {@link renderPassButton} choice, so the panel had no control at all. Each
+ * offering now gets its own button naming the item and its bearer (the two
+ * Healing Herbs are otherwise identical), and the fizzle action reads
+ * "Goodwill Attempt Fails".
+ */
+const goodwillAttempt = (itemInstanceId: string | undefined, need: number): EvaluatedAction => ({
+  action: {
+    type: 'goodwill-attempt',
+    player: 'p1',
+    characterInstanceId: 'p1-197' as CardInstanceId,
+    ...(itemInstanceId ? { itemInstanceId: itemInstanceId as CardInstanceId } : {}),
+    need,
+    explanation: `Token of Goodwill: need roll >= ${need}`,
+  },
+  viable: true,
+}) as EvaluatedAction;
+
+describe('renderPassButton — Token of Goodwill (dm-160)', () => {
+  const offerings = [goodwillAttempt('p1-200', 5), goodwillAttempt('p1-199', 5)];
+  const self = {
+    characters: {
+      'p1-191': { instanceId: 'p1-191', items: [{ instanceId: 'p1-200' }] },
+      'p1-193': { instanceId: 'p1-193', items: [{ instanceId: 'p1-199' }] },
+    },
+  };
+
+  beforeEach(() => {
+    appState.lastInstanceLookup = lookupOf({ 'p1-200': 'tw-255', 'p1-199': 'tw-255', 'p1-191': 'tw-144', 'p1-193': 'tw-116' });
+  });
+
+  test('renders one button per item, naming the bearer', () => {
+    renderPassButton(viewWith(offerings, self), () => { /* no-op */ });
+
+    expect(passBtn.classList.contains('hidden')).toBe(true);
+    expect(waitingEl.classList.contains('hidden')).toBe(true);
+    expect(tierInPhasePass.children.map(c => c.textContent)).toEqual([
+      'Discard Healing Herbs (Elrohir) and roll',
+      'Discard Healing Herbs (Adrazar) and roll',
+    ]);
+  });
+
+  test('clicking a button sends that action', () => {
+    let sent: unknown = null;
+    renderPassButton(viewWith(offerings, self), action => { sent = action; });
+
+    tierInPhasePass.children[1].onclick?.();
+
+    expect(sent).toEqual(offerings[1].action);
+  });
+
+  test('the fizzle action renders a Goodwill Attempt Fails button that sends it', () => {
+    const fizzle = goodwillAttempt(undefined, 13);
+    let sent: unknown = null;
+    renderPassButton(viewWith([fizzle], self), action => { sent = action; });
+
+    expect(tierInPhasePass.children.map(c => c.textContent)).toEqual(['Goodwill Attempt Fails']);
+    tierInPhasePass.children[0].onclick?.();
+    expect(sent).toEqual(fizzle.action);
   });
 });

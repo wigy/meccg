@@ -338,6 +338,19 @@ const NO_PASS_CHOICES: readonly ChoiceEntry[] = [
     types: ['riddling-guess'],
     render: (actions, _view, onAction, tier) => renderRiddlingGuessPicker(actions, tier, onAction),
   },
+  // Token of Goodwill (dm-160): after the diplomat's passed corruption check,
+  // pick the company item to discard for the offering roll. The bearer's name
+  // tells identical items apart. Bug report: game my8g4nai-z1s53f, seq 149.
+  oneButtonPer(['goodwill-attempt'], 'goodwill-attempt-choice-btn',
+    (action, view) => {
+      const itemId = action.itemInstanceId;
+      if (!itemId) return 'Goodwill Attempt Fails';
+      const bearer = Object.values(view.self.characters)
+        .find(c => c.items.some(i => i.instanceId === itemId));
+      const bearerPart = bearer ? ` (${instanceName(bearer.instanceId)})` : '';
+      return `Discard ${instanceName(itemId)}${bearerPart} and roll`;
+    },
+    action => action.explanation),
   // Forced discard of a victim-chosen card (`force-discard-card`): Echoes of
   // the Song (wh-17), Rolled down to the Sea (wh-29). Bug report
   // 362df0456e01aa75 (game mxahfra8-6uedrd, seq 594).
