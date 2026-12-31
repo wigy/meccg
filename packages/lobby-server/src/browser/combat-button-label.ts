@@ -83,3 +83,13 @@ export function combatButtonLabel(action: GameAction, hasStayUntappedOption: boo
   if (action.type === 'pass') return 'Pass';
   return action.type;
 }
+
+/**
+ * Label for the button of a tap-to-cancel `cancel-attack` whose host card sits
+ * in a company other than the attacked one (Adûnaphel the Ringwraith le-50,
+ * game my8smvnx-u9sd4f, seq 350). Names the card so the player sees which one
+ * taps, e.g. "Cancel Attack (tap Adûnaphel the Ringwraith)".
+ */
+export function otherCompanyCancelAttackLabel(cardName: string): string {
+  return `Cancel Attack (tap ${cardName})`;
+}
