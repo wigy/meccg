@@ -44,7 +44,7 @@ import { controlCostOf } from '../control-cost.js';
 import { activePlayerState, companyMHPhaseOptionSpent, cardName, characterEntries, companyAttemptSupportBonus, companyEffectiveSize, companyEffectiveSizeOf, companySiteName, defById, defNamesOf, effectiveInPlayDef, isAttackingCreatureCard, findCharacterCompany, findPlayerAvatar, findFallenWizardAvatarName, getCardEffects, isCorruptionCardDef, itemKeywordsOf, itemsMatchingFilter, matchesDefinition, playerById, stagePointsOfCard, toCardInstance, findDuplicationLimitEffect, findPlayConditionEffect, playerHasProtectedWizardhaven, protectedWizardhavenCount, parseHomesiteNames, siteRegionTypeOf, isCardNameInPlayForPlayer, altShortEventReshuffleEffect, playerHasReshuffleMatch, playerPlaysAsSauron, findAttachment, findCardEffect, hasCardEffect, gateDeckSearchFetch } from '../reducer-utils.js';
 import { constraintFromCard, countConstraintsFromDefinition } from '../pending.js';
 import { isUntapLocked } from '../character-status.js';
-import { fetchZoneItemInstanceIds, hasSitePlayableFetchCandidate, isUniqueCharacterInPlay, hasSiteFlag, isUnderDeepsSiteRef, getOnEventEffects, collectTapTakeItemCandidates, characterHasCannotUntapConstraint, isCharacterHeldPrisoner } from '../reducer-utils.js';
+import { fetchZoneItemInstanceIds, hasSitePlayableFetchCandidate, isUniqueCharacterInPlay, hasSiteFlag, isUnderDeepsSiteRef, getOnEventEffects, collectTapTakeItemCandidates, characterHasCannotUntapConstraint, isCharacterHeldPrisoner, unpairedResourcePairingCards, reinterpretInPlayNames } from '../reducer-utils.js';
 import { manifestationOfEntityInPlay, charactersInPlayNames } from '../manifestations.js';
 import { findMoveEffectByShape, moveToFetchToDeckPayload } from '../reducer-move.js';
 import type { ResolverContext } from '../effects/index.js';
@@ -4492,6 +4492,80 @@ const COMBAT_SUPPORT_EFFECT_TYPES: ReadonlySet<string> = new Set([
   ...COMBAT_ONLY_EFFECT_TYPES, 'modify-attack', 'play-target', 'set-character-status', 'play-condition', 'deck-restriction',
 ]);
 
+/** The result of {@link discardModePairing}: the Crown and the names it makes the card see. */
+export interface DiscardModePairing {
+  /** Instance ID of the unpaired Crown of Flowers (dm-121) the card is played with. */
+  readonly cofInstanceId: CardInstanceId;
+  /** The in-play names reinterpreted under the Crown's assumptions. */
+  readonly inPlayNames: readonly string[];
+}
+
+/**
+ * Whether a resource short-event's single-target discard-in-play mode is
+ * playable only "with" an unpaired Crown of Flowers (dm-121): the mode's
+ * `when` gate fails against the real in-play names but holds under the
+ * Crown's reinterpretation ("as though Gates of Morning were in play"). The
+ * Cock Crows (tw-342): "Alternatively, if Gates of Morning is in play,
+ * discard one hazard permanent-event."
+ *
+ * Returns `null` when the gate already holds (a real Gates of Morning — the
+ * Crown is then not used), when the card has no such gated mode, or when no
+ * unpaired pairing card satisfies it. With several unpaired Crowns the first
+ * one in `cardsInPlay` is used.
+ */
+export function discardModePairing(
+  state: GameState,
+  player: PlayerState,
+  def: ResourceEventCard,
+  inPlayNames: readonly string[],
+): DiscardModePairing | null {
+  const discardInPlay = findMoveEffectByShape(def, 'target', 'in-play', 'discard');
+  if (!discardInPlay?.when || discardInPlay.targetScope) return null;
+  if (matchesCondition(discardInPlay.when, { inPlay: inPlayNames })) return null;
+  const pairing = unpairedResourcePairingCards(state, player)[0];
+  if (!pairing) return null;
+  const reinterpreted = reinterpretInPlayNames(inPlayNames, pairing);
+  const pairingDefId = player.cardsInPlay.find(c => c.instanceId === pairing.instanceId)?.definitionId;
+  const pairingName = pairingDefId ? cardName(state, pairingDefId) : 'pairing card';
+  if (!matchesCondition(discardInPlay.when, { inPlay: reinterpreted })) {
+    logDetail(`${def.name}: discard mode gate not met even with ${pairingName} (${pairing.instanceId as string})`);
+    return null;
+  }
+  logDetail(`${def.name}: discard mode playable with ${pairingName} (${pairing.instanceId as string}) as though [${pairing.assumeInPlay.join(', ')}] were in play`);
+  return { cofInstanceId: pairing.instanceId, inPlayNames: reinterpreted };
+}
+
+/**
+ * Restricts the actions emitted for each hand card played "with" a Crown of
+ * Flowers ({@link discardModePairing}) to its discard-in-play mode: viable
+ * `play-short-event` actions carrying `discardTargetInstanceId` are stamped
+ * with `cofInstanceId`; every other viable action for that card is dropped,
+ * because the Crown reinterprets only that mode. Not-playable entries are kept
+ * so the UI can still explain why the card is unplayable.
+ */
+export function applyDiscardModePairings(
+  actions: EvaluatedAction[],
+  pairings: ReadonlyMap<CardInstanceId, CardInstanceId>,
+): EvaluatedAction[] {
+  if (pairings.size === 0) return actions;
+  const out: EvaluatedAction[] = [];
+  for (const ea of actions) {
+    const a = ea.action;
+    const handCardId = 'cardInstanceId' in a ? a.cardInstanceId : undefined;
+    const cofInstanceId = handCardId ? pairings.get(handCardId) : undefined;
+    if (cofInstanceId === undefined || !ea.viable) {
+      out.push(ea);
+      continue;
+    }
+    if (a.type === 'play-short-event' && a.discardTargetInstanceId !== undefined) {
+      out.push({ ...ea, action: { ...a, cofInstanceId } });
+      continue;
+    }
+    logDetail(`Dropping ${a.type} for ${handCardId as string}: Crown of Flowers ${cofInstanceId as string} reinterprets only the discard mode`);
+  }
+  return out;
+}
+
 /**
  * Whether every effect of a short event only acts during combat (e.g.
  * Concealment's cancel-attack), so the card has no immediate effect outside
@@ -4610,6 +4684,8 @@ export function playResourceShortEventActions(
 
   const actions: EvaluatedAction[] = [];
   const inPlayNames = buildInPlayNames(state);
+  // Hand card → unpaired Crown of Flowers it is played with (discard mode only).
+  const pairedCards = new Map<CardInstanceId, CardInstanceId>();
 
   for (const handCard of player.hand) {
     const def = defById(state, handCard.definitionId);
@@ -4829,10 +4905,19 @@ export function playResourceShortEventActions(
       continue;
     }
 
+    // Crown of Flowers (dm-121) pairing for a `when`-gated discard mode (The
+    // Cock Crows tw-342 "if Gates of Morning is in play"): the card is judged
+    // against the Crown's reinterpreted in-play names, and only its discard
+    // actions survive (stamped with `cofInstanceId`, see
+    // {@link applyDiscardModePairings}).
+    const pairing = discardModePairing(state, player, def, inPlayNames);
+    if (pairing) pairedCards.set(handCard.instanceId, pairing.cofInstanceId);
+    const cardInPlayNames = pairing?.inPlayNames ?? inPlayNames;
+
     // Combat-only cards (offered by the combat generators; the caller's
     // catch-all marks them not-playable) and Sudden Call (le-235).
     const combatOrCouncil = shortEventCombatAndCouncilGate(
-      state, player, playerId, handCard.instanceId, def, inPlayNames, false,
+      state, player, playerId, handCard.instanceId, def, cardInPlayNames, false,
     );
     if (combatOrCouncil) {
       actions.push(...combatOrCouncil);
@@ -5134,7 +5219,7 @@ export function playResourceShortEventActions(
 
     // Empty discard pools do not block the card while the alternative
     // sideboard-fetch mode is available (ba-36): it then offers mode 2 only.
-    const pools = collectShortEventTargetPools(state, playerId, def, playTarget, inPlayNames, {
+    const pools = collectShortEventTargetPools(state, playerId, def, playTarget, cardInPlayNames, {
       discardOptional: sideboardModeAvailable,
       emptyRegionPoolBlocksCombinable: false,
     });
@@ -5334,7 +5419,7 @@ export function playResourceShortEventActions(
     }
   }
 
-  return actions;
+  return applyDiscardModePairings(actions, pairedCards);
 }
 
 /**

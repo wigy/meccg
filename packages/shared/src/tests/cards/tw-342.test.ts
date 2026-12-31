@@ -16,6 +16,11 @@
  * - discard-in-play move effect with when gate: organization.ts and long-event.ts
  *   both now check the `when` condition on move effects before enumerating targets,
  *   so the card is only offered as a non-combat action when GoM is in play.
+ * - Crown of Flowers (dm-121) pairing: with an unpaired Crown in play and no
+ *   real Gates of Morning, the discard mode is judged "as though Gates of
+ *   Morning were in play" (`discardModePairing`). The discard actions carry
+ *   `cofInstanceId`, and the Crown is discarded when The Cock Crows is
+ *   declared. With a real Gates of Morning the Crown is not used.
  */
 
 import { describe, test, expect, beforeEach } from 'vitest';
@@ -32,13 +37,33 @@ import {
   CardStatus,
   handCardId, companyIdAt, dispatch, expectInDiscardPile,
   resolveChain, RESOURCE_PLAYER, HAZARD_PLAYER,
-  attachHazardToChar,
+  attachHazardToChar, ELROND,
 } from '../test-helpers.js';
-import type { CardInPlay, CardInstanceId, PlayShortEventAction } from '../../index.js';
+import type { CardInPlay, CardInstanceId, GameState, PlayShortEventAction, SitePhaseState } from '../../index.js';
 import type { CardDefinitionId } from '../../index.js';
 import { RegionType, SiteType, computeLegalActions } from '../../index.js';
+import { CROWN_OF_FLOWERS } from '../../card-ids.js';
 
 const THE_COCK_CROWS = 'tw-342' as CardDefinitionId;
+const MOUNT_GRAM = 'tw-415' as CardDefinitionId;
+
+const SITE_PHASE: SitePhaseState = {
+  phase: Phase.Site,
+  step: 'play-resources',
+  activeCompanyIndex: 0,
+  handledCompanyIds: [],
+  siteEntered: true,
+  resourcePlayed: false,
+  minorItemAvailable: false,
+  hoardBountyAvailable: false,
+  thoroughSearchAvailable: false,
+  declaredAgentAttack: null,
+  automaticAttacksResolved: 0,
+  awaitingOnGuardReveal: false,
+  pendingResourceAction: null,
+  opponentInteractionThisTurn: null,
+  pendingOpponentInfluence: null,
+};
 
 describe('The Cock Crows (tw-342)', () => {
   beforeEach(() => resetMint());
@@ -389,5 +414,136 @@ describe('The Cock Crows (tw-342)', () => {
     expect(after.combat!.phase).toBe('assign-strikes');
     expectInDiscardPile(after, HAZARD_PLAYER, FOOLISH_WORDS);
     expectInDiscardPile(after, RESOURCE_PLAYER, THE_COCK_CROWS);
+  });
+
+  describe('played with an unpaired Crown of Flowers (dm-121)', () => {
+    const cofInPlay: CardInPlay = {
+      instanceId: 'cof-1' as CardInstanceId,
+      definitionId: CROWN_OF_FLOWERS,
+      status: CardStatus.Untapped,
+    };
+    const gomInPlay: CardInPlay = {
+      instanceId: 'gom-1' as CardInstanceId,
+      definitionId: GATES_OF_MORNING,
+      status: CardStatus.Untapped,
+    };
+    // Regression (Bug Report: Crown of Flowers + The Cock Crows, game
+    // my8w17q8-9b1rvm seq 296): with an unpaired Crown and no Gates of
+    // Morning, The Cock Crows was not offered to discard Lure of the Senses
+    // in the site phase. Crown: "The resource is considered to be played …
+    // as though Gates of Morning were in play".
+    test('site phase play-resources: discard mode offered with the Crown', () => {
+      const base = buildTestState({
+        activePlayer: PLAYER_1,
+        phase: Phase.Site,
+        recompute: true,
+        players: [
+          { id: PLAYER_1, companies: [{ site: MOUNT_GRAM, characters: [ELROND] }], hand: [THE_COCK_CROWS], siteDeck: [MINAS_TIRITH], cardsInPlay: [cofInPlay] },
+          { id: PLAYER_2, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand: [], siteDeck: [RIVENDELL] },
+        ],
+      });
+      const withLure = attachHazardToChar(base, RESOURCE_PLAYER, ELROND, LURE_OF_THE_SENSES, HAZARD_PLAYER);
+      const state: GameState = { ...withLure, phaseState: SITE_PHASE };
+      const lureId = Object.values(state.players[RESOURCE_PLAYER].characters)[0].hazards[0].instanceId;
+
+      const playActions = viableActions(state, PLAYER_1, 'play-short-event');
+      expect(playActions).toHaveLength(1);
+      const action = playActions[0].action as PlayShortEventAction;
+      expect(action.discardTargetInstanceId).toBe(lureId);
+      expect(action.cofInstanceId).toBe('cof-1');
+    });
+
+    test('organization phase: discard mode offered with the Crown', () => {
+      const base = buildTestState({
+        activePlayer: PLAYER_1,
+        phase: Phase.Organization,
+        recompute: true,
+        players: [
+          { id: PLAYER_1, companies: [{ site: MOUNT_GRAM, characters: [ELROND] }], hand: [THE_COCK_CROWS], siteDeck: [MINAS_TIRITH], cardsInPlay: [cofInPlay] },
+          { id: PLAYER_2, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand: [], siteDeck: [RIVENDELL] },
+        ],
+      });
+      const withLure = attachHazardToChar(base, RESOURCE_PLAYER, ELROND, LURE_OF_THE_SENSES, HAZARD_PLAYER);
+      const state: GameState = withLure;
+      const lureId = Object.values(state.players[RESOURCE_PLAYER].characters)[0].hazards[0].instanceId;
+
+      const playActions = viableActions(state, PLAYER_1, 'play-short-event');
+      expect(playActions).toHaveLength(1);
+      const action = playActions[0].action as PlayShortEventAction;
+      expect(action.discardTargetInstanceId).toBe(lureId);
+      expect(action.cofInstanceId).toBe('cof-1');
+    });
+
+    test('long-event phase: discard mode offered with the Crown', () => {
+      const base = buildTestState({
+        activePlayer: PLAYER_1,
+        phase: Phase.LongEvent,
+        recompute: true,
+        players: [
+          { id: PLAYER_1, companies: [{ site: MOUNT_GRAM, characters: [ELROND] }], hand: [THE_COCK_CROWS], siteDeck: [MINAS_TIRITH], cardsInPlay: [cofInPlay] },
+          { id: PLAYER_2, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand: [], siteDeck: [RIVENDELL] },
+        ],
+      });
+      const withLure = attachHazardToChar(base, RESOURCE_PLAYER, ELROND, LURE_OF_THE_SENSES, HAZARD_PLAYER);
+      const state: GameState = withLure;
+      const lureId = Object.values(state.players[RESOURCE_PLAYER].characters)[0].hazards[0].instanceId;
+
+      const playActions = viableActions(state, PLAYER_1, 'play-short-event');
+      expect(playActions).toHaveLength(1);
+      const action = playActions[0].action as PlayShortEventAction;
+      expect(action.discardTargetInstanceId).toBe(lureId);
+      expect(action.cofInstanceId).toBe('cof-1');
+    });
+
+    test('resolution discards the hazard, The Cock Crows and the Crown', () => {
+      const base = buildTestState({
+        activePlayer: PLAYER_1,
+        phase: Phase.Site,
+        recompute: true,
+        players: [
+          { id: PLAYER_1, companies: [{ site: MOUNT_GRAM, characters: [ELROND] }], hand: [THE_COCK_CROWS], siteDeck: [MINAS_TIRITH], cardsInPlay: [cofInPlay] },
+          { id: PLAYER_2, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand: [], siteDeck: [RIVENDELL] },
+        ],
+      });
+      const withLure = attachHazardToChar(base, RESOURCE_PLAYER, ELROND, LURE_OF_THE_SENSES, HAZARD_PLAYER);
+      const state: GameState = { ...withLure, phaseState: SITE_PHASE };
+      expect(Object.values(state.players[RESOURCE_PLAYER].characters)[0].hazards).toHaveLength(1);
+      const playActions = viableActions(state, PLAYER_1, 'play-short-event');
+      expect(playActions).toHaveLength(1);
+
+      const after = resolveChain(dispatch(state, playActions[0].action));
+
+      const elrond = Object.values(after.players[RESOURCE_PLAYER].characters)[0];
+      expect(elrond.hazards).toHaveLength(0);
+      expectInDiscardPile(after, HAZARD_PLAYER, LURE_OF_THE_SENSES);
+      expectInDiscardPile(after, RESOURCE_PLAYER, THE_COCK_CROWS);
+      expectInDiscardPile(after, RESOURCE_PLAYER, CROWN_OF_FLOWERS);
+      expect(after.players[RESOURCE_PLAYER].cardsInPlay.some(c => c.instanceId === 'cof-1')).toBe(false);
+    });
+
+    test('with a real Gates of Morning the Crown is not used and stays in play', () => {
+      const base = buildTestState({
+        activePlayer: PLAYER_1,
+        phase: Phase.Organization,
+        recompute: true,
+        players: [
+          { id: PLAYER_1, companies: [{ site: MOUNT_GRAM, characters: [ELROND] }], hand: [THE_COCK_CROWS], siteDeck: [MINAS_TIRITH], cardsInPlay: [cofInPlay, gomInPlay] },
+          { id: PLAYER_2, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand: [], siteDeck: [RIVENDELL] },
+        ],
+      });
+      const withLure = attachHazardToChar(base, RESOURCE_PLAYER, ELROND, LURE_OF_THE_SENSES, HAZARD_PLAYER);
+      const state: GameState = withLure;
+      const lureId = Object.values(state.players[RESOURCE_PLAYER].characters)[0].hazards[0].instanceId;
+
+      const playActions = viableActions(state, PLAYER_1, 'play-short-event');
+      expect(playActions).toHaveLength(1);
+      const action = playActions[0].action as PlayShortEventAction;
+      expect(action.discardTargetInstanceId).toBe(lureId);
+      expect(action.cofInstanceId).toBeUndefined();
+
+      const after = resolveChain(dispatch(state, action));
+      expectInDiscardPile(after, HAZARD_PLAYER, LURE_OF_THE_SENSES);
+      expect(after.players[RESOURCE_PLAYER].cardsInPlay.some(c => c.instanceId === 'cof-1')).toBe(true);
+    });
   });
 });
