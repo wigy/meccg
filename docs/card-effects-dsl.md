@@ -4753,6 +4753,16 @@ Apply types:
   GoM-conditional effects on the paired resource activate even without a real
   Gates of Morning on the table.
 
+  Short events are discarded on play, so they are not paired this way.
+  Instead an unpaired Crown is offered alongside them: a cancel-attack short
+  event whose `when` gate holds only under the Crown's assumptions (Fifteen
+  Birds in Five Firtrees dm-129) in combat, and the single-target
+  discard-in-play mode of a resource short event whose `when` gate holds only
+  under them (The Cock Crows tw-342 "if Gates of Morning is in play",
+  `discardModePairing` in `legal-actions/organization.ts`). The action carries
+  `cofInstanceId`, and the Crown is discarded when the short event is
+  declared.
+
   ```json
   { "type": "on-event", "event": "self-enters-play",
     "apply": { "type": "offer-resource-play",

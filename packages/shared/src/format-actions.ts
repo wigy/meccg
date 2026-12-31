@@ -404,7 +404,9 @@ export function describeAction(
       // chosen option here, the player cannot tell which ability they are
       // about to select.
       const optionTag = action.optionId ? ` (${humanizeOptionId(action.optionId)})` : '';
-      return `Play short-event ${instName(action.cardInstanceId)}${targetTag}${discardTag}${optionTag}`;
+      // Played "with" an unpaired Crown of Flowers (dm-121, The Cock Crows tw-342).
+      const cofTag = action.cofInstanceId ? ` with ${instName(action.cofInstanceId)}` : '';
+      return `Play short-event ${instName(action.cardInstanceId)}${targetTag}${discardTag}${optionTag}${cofTag}`;
     }
     case 'play-hazard': {
       const target = action.targetCharacterId

@@ -23,7 +23,7 @@ import { resolveDef, getEffectiveSkills, buildBearerContext, collectCharacterEff
 import { revealInstances } from './visibility.js';
 import type { ReducerResult } from './reducer-utils.js';
 import { applyCharacterStatusChange } from './character-status.js';
-import { discardEventCard, makeCombatState, clearPlannedMovement, companyById, deckSearchCancellerFor, companySiteName, companySiteRegion, companySubphaseScope, defById, diceRollEffect, discardOrRecyclePlayedEvent, factionPlayableSiteRegions, findAttachment, findById, findCharacterCompany, specialMovementCompanyFields, findDuplicationLimitEffect, gateDeckSearchFetch, getCardEffects, getOnEventEffects, influenceRegionPenalty, isCovertCompany, matchesDefinition, playedAfterFactionMpPin, factionContainerHost, collectFactionInfluenceRestriction, influenceModificationsNullified, removeAttachment, removeById, roll2d6, rollDiceForPlayer, toCardInstance, updateCharacter, updatePlayer, wrongActionType, applyTapSiteOnPlayFlag, attackSourceCreatureInstanceId, findCardEffect, hasCardEffect, setCompaniesSiteStatus, itemBodyCheckModifiers } from './reducer-utils.js';
+import { discardEventCard, makeCombatState, clearPlannedMovement, companyById, deckSearchCancellerFor, companySiteName, companySiteRegion, companySubphaseScope, defById, diceRollEffect, discardOrRecyclePlayedEvent, factionPlayableSiteRegions, findAttachment, findById, findCharacterCompany, specialMovementCompanyFields, findDuplicationLimitEffect, gateDeckSearchFetch, getCardEffects, getOnEventEffects, influenceRegionPenalty, isCovertCompany, matchesDefinition, playedAfterFactionMpPin, factionContainerHost, collectFactionInfluenceRestriction, influenceModificationsNullified, removeAttachment, removeById, roll2d6, rollDiceForPlayer, toCardInstance, updateCharacter, updatePlayer, wrongActionType, applyTapSiteOnPlayFlag, attackSourceCreatureInstanceId, findCardEffect, hasCardEffect, setCompaniesSiteStatus, itemBodyCheckModifiers, unpairedResourcePairingCards, cardName } from './reducer-utils.js';
 import { flagCouncilCall } from './reducer-end-of-turn.js';
 import { addRemovalProtection } from './removal-protection.js';
 import { addConstraint, dequeueResolution, enqueueCorruptionCheck, enqueueResolution, sweepExpired } from './pending.js';
@@ -936,10 +936,29 @@ export function handlePlayResourceShortEvent(state: GameState, action: GameActio
   if (action.discardTargetInstanceId && findMoveEffectByShape(def, 'target', 'in-play', 'discard')) {
     const targetName = resolveDef(workingState, action.discardTargetInstanceId)?.name
       ?? (action.discardTargetInstanceId as string);
-    return declareOnChain(`discard of ${targetName} resolves on chain resolution`, {
+    // Played "with" Crown of Flowers (dm-121) as though Gates of Morning were
+    // in play (The Cock Crows tw-342): the Crown is discarded together with
+    // the short event when it is declared — "Discard Crown of Flowers when the
+    // resource is discarded" — mirroring the combat cancel-attack pairing.
+    const cofId = action.cofInstanceId;
+    if (cofId && !unpairedResourcePairingCards(state, player).some(c => c.instanceId === cofId)) {
+      return { state, error: `Crown of Flowers ${cofId as string} is not an unpaired card in play` };
+    }
+    const declared = declareOnChain(`discard of ${targetName} resolves on chain resolution`, {
       discardTargetInstanceId: action.discardTargetInstanceId,
       ...costTap,
     });
+    if (!cofId || declared.error) return declared;
+    const cofCard = player.cardsInPlay.find(c => c.instanceId === cofId)!;
+    logDetail(`${def.name}: played with ${cardName(state, cofCard.definitionId)} (${cofId as string}) — discarding it with the short event`);
+    return {
+      ...declared,
+      state: updatePlayer(declared.state, playerIndex, p => ({
+        ...p,
+        cardsInPlay: removeById(p.cardsInPlay, cofId),
+        discardPile: [...p.discardPile, toCardInstance(cofCard)],
+      })),
+    };
   }
 
   // A short event that retypes a named region (Master of Wood, Water, or
