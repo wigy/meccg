@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.303.1 — 2026-12-31
+
+### Fixes
+
+- **Audit**: Serve replay frames of unfinished games only to the seat's own player
+
 ## 0.303.0 — 2026-12-30
 
 ### Fixes
