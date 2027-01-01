@@ -16,6 +16,7 @@ import './instrument.js';
 import { WebSocketServer } from 'ws';
 import { getScenario } from '@meccg/shared';
 import { GameSession, type GameSessionOptions } from './game-session.js';
+import { GAME_WS_OPTIONS } from './ws-options.js';
 import { shutdownTelemetry } from '../telemetry.js';
 
 // `--scenario <id>`: the id is the flag's value, not a player name.
@@ -46,7 +47,7 @@ const LOCKED_DECKS = process.env.LOCKED_DECKS
   ? JSON.parse(process.env.LOCKED_DECKS) as GameSessionOptions['lockedDecks'] : undefined;
 const TUTORIAL = process.argv.includes('--tutorial');
 
-const wss = new WebSocketServer({ port: PORT });
+const wss = new WebSocketServer({ ...GAME_WS_OPTIONS, port: PORT });
 const session = new GameSession({
   dev: DEV,
   tutorial: TUTORIAL,

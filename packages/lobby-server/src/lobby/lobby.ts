@@ -28,6 +28,7 @@ import { modularAgentSpec } from '../runtime-config.js';
 import { findFinishedGame, loadGameRecord } from '../games/scoreboard.js';
 import { loadRatings } from '../games/ratings.js';
 import { emitEvent, neutralError, reportError } from '../telemetry.js';
+import { isOversizedMessageError } from '@meccg/game-server';
 import {
   advanceIfRoundComplete, finishMatchGame, getTournament, markMatchPlaying,
   type Tournament, type TournamentMatch,
@@ -483,6 +484,13 @@ export function playerConnected(name: string, ws: WebSocket): void {
       // expected-input: a malformed lobby message is invalid user input, not a crash.
       send(ws, { type: 'error', message: 'Invalid message format' });
     }
+  });
+
+  ws.on('error', (err) => {
+    // expected-input: `ws` closes a connection that sends a message over
+    // maxPayload with code 1009 itself; that is client input, not a crash.
+    if (isOversizedMessageError(err)) return;
+    reportError(err, 'lobby-ws');
   });
 
   ws.on('close', () => {

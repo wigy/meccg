@@ -13,6 +13,6 @@
   "dependencies": {
     "@meccg/shared": "*",
     "@meccg/sim": "*",
-    "ws": "^8.19.0"
+    "ws": "^8.23.4"
   }
 }

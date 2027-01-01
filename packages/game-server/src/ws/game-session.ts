@@ -40,6 +40,7 @@ import { buildCompletedGameRecord, writeCompletedGameRecord, GAME_RECORDS_DIR } 
 import type { CompletedGameRecord, PlayerDeckInfo } from './game-record.js';
 import { recordRatedGame, toRatableGame } from './rating-store.js';
 import { neutralError, reportError } from '../telemetry.js';
+import { isOversizedMessageError } from './ws-options.js';
 
 const SAVE_DIR = process.env.SAVE_DIR ?? path.join(os.homedir(), '.meccg', 'saves');
 const PLAYERS_DIR = path.join(os.homedir(), '.meccg', 'players');
@@ -335,6 +336,13 @@ export class GameSession {
         });
         this.send(ws, { type: 'error', message: `Internal error handling '${msg.type}'` });
       }
+    });
+
+    ws.on('error', (err) => {
+      // expected-input: `ws` closes a connection that sends a message over
+      // maxPayload with code 1009 itself; that is client input, not a crash.
+      if (isOversizedMessageError(err)) return;
+      reportError(err, 'ws-connection');
     });
 
     ws.on('close', () => {
