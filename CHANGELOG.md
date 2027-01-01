@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.303.2 — 2027-01-01
+
+### Fixes
+
+- Adunaphel unable to be revealed on guard at Dead Marshes.
+- Crown of Flowers + The Cock Crows
+
 ## 0.303.1 — 2026-12-31
 
 ### Fixes
