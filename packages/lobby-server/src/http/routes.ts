@@ -215,10 +215,12 @@ export function readBody(req: http.IncomingMessage, limit = MAX_BODY_BYTES): Pro
         req.removeListener('data', onData);
         req.removeListener('end', onEnd);
         req.removeListener('error', onError);
-        // Expected: the 413 answer drops the socket of this unfinished body, so
-        // Node ends the request with an 'aborted' error. It is not a crash and
-        // is not reported; the listener only keeps the error from going uncaught.
-        req.on('error', () => undefined);
+        req.on('error', (err: NodeJS.ErrnoException) => {
+          // expected-input: the 413 answer drops the socket of this unfinished
+          // body, so Node ends the request with an 'aborted' (ECONNRESET) error.
+          if (err.code === 'ECONNRESET' || err.message === 'aborted') return;
+          reportError(err, 'readBody');
+        });
         chunks.length = 0;
         reject(new BodyTooLargeError(limit));
         return;
@@ -226,10 +228,13 @@ export function readBody(req: http.IncomingMessage, limit = MAX_BODY_BYTES): Pro
       chunks.push(chunk);
     };
     const onEnd = (): void => resolve(Buffer.concat(chunks).toString());
-    const onError = (err: Error): void => { reportError(err, 'readBody'); reject(err); };
     req.on('data', onData);
     req.on('end', onEnd);
     req.on('error', onError);
+    function onError(err: Error): void {
+      reportError(err, 'readBody');
+      reject(err);
+    }
   });
 }
 

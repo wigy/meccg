@@ -27,6 +27,7 @@ import { modularAgentSpec } from '../runtime-config.js';
 import { findFinishedGame, loadGameRecord } from '../games/scoreboard.js';
 import { loadRatings } from '../games/ratings.js';
 import { emitEvent, neutralError, reportError } from '../telemetry.js';
+import { isOversizedMessageError } from '@meccg/game-server';
 import {
   advanceIfRoundComplete, finishMatchGame, getTournament, markMatchPlaying,
   type Tournament, type TournamentMatch,
@@ -487,7 +488,7 @@ export function playerConnected(name: string, ws: WebSocket): void {
   ws.on('error', (err) => {
     // expected-input: `ws` closes a connection that sends a message over
     // maxPayload with code 1009 itself; that is client input, not a crash.
-    if ((err as { code?: unknown }).code === 'WS_ERR_UNSUPPORTED_MESSAGE_LENGTH') return;
+    if (isOversizedMessageError(err)) return;
     reportError(err, 'lobby-ws');
   });
 
