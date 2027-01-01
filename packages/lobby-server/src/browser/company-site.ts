@@ -483,9 +483,14 @@ export function renderSiteArea(
           const cancelAction = options?.onAction && viableActions(view.legalActions).find(
             a => a.type === 'cancel-movement' && a.companyId === company.id,
           );
-          const cls = cancelAction
+          let cls = cancelAction
             ? 'company-card company-card--site company-card--cancelable'
             : 'company-card company-card--site';
+          // A destination site can be tapped during M/H (Long Winter le-117
+          // with Doors of Night in play taps sites with two or more
+          // Wildernesses in their path); draw it sideways like a tapped
+          // current site so the board shows it.
+          if (company.destinationSite.status === CardStatus.Tapped) cls += ' company-card--tapped';
           const destElId = siteElementInstanceId(company.id as string, company.destinationSite.instanceId, options?.renderedSiteInstances);
           const img = createCardImage(destDefId as string, destDef, imgPath, cls, destElId);
           // Show site-back until the site is revealed during M/H. Covers Org,
@@ -522,7 +527,11 @@ export function renderSiteArea(
     const revealedImg = revealedDef ? cardImageProxyPath(revealedDef) : undefined;
     if (revealedDefId && revealedDef && revealedImg) {
       const revealedElId = siteElementInstanceId(company.id as string, revealedSite.instanceId, options?.renderedSiteInstances);
-      const siteImg = createCardImage(revealedDefId as string, revealedDef, revealedImg, 'company-card company-card--site', revealedElId);
+      // The revealed destination can be tapped during M/H (Long Winter
+      // le-117 with Doors of Night); the hazard player must see it sideways.
+      let siteCls = 'company-card company-card--site';
+      if (revealedSite.status === CardStatus.Tapped) siteCls += ' company-card--tapped';
+      const siteImg = createCardImage(revealedDefId as string, revealedDef, revealedImg, siteCls, revealedElId);
       applyHazardOnGuardClick(siteImg, view, company, options?.onAction);
       area.appendChild(siteImg);
     } else {
