@@ -29,6 +29,8 @@ import type { CardInstanceId } from './types/common.js';
 interface CharacterBoundCard {
   /** The character this card is attached to, if any. */
   readonly attachedTo?: CardInstanceId;
+  /** The leader controlling this faction (`leader-control`), if any. */
+  readonly controlledBy?: CardInstanceId;
 }
 
 /**
@@ -55,4 +57,39 @@ export function isAttachedToPresentCharacter(
   presentCharacterIds: ReadonlySet<string>,
 ): boolean {
   return card.attachedTo != null && presentCharacterIds.has(card.attachedTo as string);
+}
+
+/**
+ * The cards in `cardsInPlay` that the UI draws with a specific character:
+ * those attached to it (`attachedTo`) and those under its control
+ * (`controlledBy`). The latter are leader-controlled factions — an Orc or
+ * Troll leader (CoE/LE `leader-control`) who takes a faction under their own
+ * control holds it the way a character holds an ally, so it belongs with the
+ * leader rather than in the flat cards-in-play row.
+ *
+ * Unlike {@link cardsAttachedToCharacter}, which the engine uses to read a
+ * character's attached events, this includes controlled factions, so it is
+ * meant for rendering only.
+ */
+export function cardsHeldByCharacter<T extends CharacterBoundCard>(
+  cardsInPlay: readonly T[],
+  characterInstanceId: CardInstanceId,
+): readonly T[] {
+  return cardsInPlay.filter(c => c.attachedTo === characterInstanceId || c.controlledBy === characterInstanceId);
+}
+
+/**
+ * True when this card is attached to, or controlled by, a character currently
+ * in play — i.e. it is drawn with that character (see
+ * {@link cardsHeldByCharacter}) and so must be excluded from the flat
+ * cards-in-play row. Leader-controlled factions (`leader-control`) are held
+ * by their Orc or Troll leader. A card whose character has left play falls
+ * back to the flat row, so it is never dropped.
+ */
+export function isHeldByPresentCharacter(
+  card: CharacterBoundCard,
+  presentCharacterIds: ReadonlySet<string>,
+): boolean {
+  return isAttachedToPresentCharacter(card, presentCharacterIds)
+    || (card.controlledBy != null && presentCharacterIds.has(card.controlledBy as string));
 }

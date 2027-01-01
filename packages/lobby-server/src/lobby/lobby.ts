@@ -19,6 +19,7 @@ import { killGame, launchGame } from '../games/launcher.js';
 import type { LaunchOptions, LaunchResult } from '../games/launcher.js';
 import { resolveModelFile } from '../games/models.js';
 import { signGameToken } from '../auth/jwt.js';
+import { writeJson } from '../json-store.js';
 import { lobbyLog } from '../lobby-log.js';
 import { getDisplayName, getCredits, findOwnDeckById, findDeckById, listCatalogDecks } from '../players/store.js';
 import { AI_SEALED_DECK, aiGameProblem, aiSealedSeat, hasSealedDeckSelected, isAiSealedDeckId, pairPlayers, sealedPoolsOf } from '../sealed/play.js';
@@ -1133,6 +1134,16 @@ function savePaths(name1: string, name2: string): string[] {
 /** Whether the next game between a name pair continues a saved one. */
 function hasSave(name1: string, name2: string): boolean {
   return savePaths(name1, name2).some(p => fs.existsSync(p));
+}
+
+/**
+ * Make `save` the game that `name1` and `name2` continue the next time they
+ * play each other, in place of any save they have. Used by the test API.
+ */
+export function replaceSave(name1: string, name2: string, save: object): void {
+  const [manual, auto] = savePaths(name1, name2);
+  writeJson(auto, save);
+  fs.rmSync(manual, { force: true });
 }
 
 /**

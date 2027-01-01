@@ -32,9 +32,15 @@ describe('shipwerk.yml', () => {
 
   test('has no keys outside the v1 schema', () => {
     expect(unknownKeys(config, ['version', 'project', 'test', 'release', 'service'])).toEqual([]);
-    expect(unknownKeys(service, ['build', 'port', 'env', 'ready', 'dependencies'])).toEqual([]);
+    expect(unknownKeys(service, ['build', 'port', 'env', 'ready', 'dependencies', 'seed'])).toEqual([]);
     expect(unknownKeys(build, ['context', 'dockerfile'])).toEqual([]);
     expect(unknownKeys(service.ready as object, ['path', 'timeout'])).toEqual([]);
     expect(unknownKeys(service.dependencies as object, ['embedded'])).toEqual([]);
+    expect(unknownKeys(service.seed as object, ['command', 'timeout'])).toEqual([]);
+  });
+
+  test('the seed command runs a script that exists', () => {
+    const { command } = service.seed as { command: string };
+    expect(fs.existsSync(path.join(root, command.split(' ').at(-1)!))).toBe(true);
   });
 });

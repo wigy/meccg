@@ -80,6 +80,17 @@ export const GAME_TOKEN_EXPIRY = '24h';
 /** Whether the server is in dev mode. */
 export const DEV = process.argv.includes('--dev') || process.env.DEV === '1';
 
+/**
+ * Whether testers may prepare game positions (`POST /api/test/position`). Only
+ * `shipwerk.yml` sets TEST_API, which QA Runner's deployments alone read. The
+ * requests API's token is a second lock: Shipwerk gives it to production only,
+ * so a server that has it never offers this, whatever TEST_API says. Read per
+ * call, so tests can set both.
+ */
+export function testApiEnabled(): boolean {
+  return process.env.TEST_API === '1' && !process.env.SHIPWERK_API_TOKEN;
+}
+
 /** Directory containing the stock deck catalog (shipped with the repo). */
 export const DECK_CATALOG_DIR = process.env.DECK_CATALOG_DIR ?? path.join(__dirname, '../../../data/decks');
 

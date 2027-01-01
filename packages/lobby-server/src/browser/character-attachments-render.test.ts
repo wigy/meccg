@@ -154,3 +154,107 @@ describe('character-attached permanent/short events render with their bearer', (
     expect(renderedInstanceIds(container)).toContain(ATTACHED_INST as string);
   });
 });
+
+// --- Leader-controlled faction fixtures -------------------------------------
+
+const ORC_CAPTAIN = 'le-31' as CardDefinitionId;
+const ORCS_OF_THE_ASH_MOUNTAINS = 'le-279' as CardDefinitionId;
+const DOORS_OF_NIGHT = 'tw-28' as CardDefinitionId;
+
+const LEADER_COMPANY_ID = 'company-p1-2';
+const LEADER_INST = 'p1-107' as CardInstanceId;
+const FACTION_INST = 'p1-20' as CardInstanceId;   // controlledBy the leader
+const DOORS_INST = 'p1-44' as CardInstanceId;     // general permanent
+
+const leaderCharacters: Record<string, CharacterInPlay> = {
+  [LEADER_INST as string]: {
+    instanceId: LEADER_INST,
+    definitionId: ORC_CAPTAIN,
+    status: CardStatus.Untapped,
+    items: [],
+    allies: [],
+    hazards: [],
+    followers: [],
+    effectiveStats: { prowess: 5, body: 8, directInfluence: 0, corruptionPoints: 0 },
+  } as unknown as CharacterInPlay,
+};
+
+const leaderCompany = {
+  id: LEADER_COMPANY_ID,
+  characters: [LEADER_INST],
+  currentSite: null,
+  siteCardOwned: true,
+  destinationSite: null,
+  movementPath: [],
+  onGuardCards: [],
+  moved: false,
+} as unknown as Company;
+
+/** A ringwraith player's side holding a leader-controlled faction and Doors of Night. */
+function leaderSide(id: string, chars: Record<string, CharacterInPlay>) {
+  return {
+    id,
+    alignment: 'ringwraith',
+    companies: chars[LEADER_INST as string] ? [leaderCompany] : [],
+    characters: chars,
+    cardsInPlay: [
+      { instanceId: FACTION_INST, definitionId: ORCS_OF_THE_ASH_MOUNTAINS, status: CardStatus.Untapped, controlledBy: LEADER_INST },
+      { instanceId: DOORS_INST, definitionId: DOORS_OF_NIGHT, status: CardStatus.Untapped },
+    ],
+  };
+}
+
+/** The leader fixture on `self` (default) or on `opponent`. */
+function leaderView(opts?: { characters?: Record<string, CharacterInPlay>; side?: 'self' | 'opponent' }): PlayerView {
+  const chars = opts?.characters ?? leaderCharacters;
+  const empty = { id: 'p2', alignment: 'hero', companies: [], characters: {}, cardsInPlay: [] };
+  const filled = leaderSide('p1', chars);
+  const onOpponent = opts?.side === 'opponent';
+  return {
+    self: onOpponent ? empty : filled,
+    opponent: onOpponent ? filled : empty,
+    activePlayer: 'p1',
+    phaseState: { phase: 'site' },
+    legalActions: [],
+  } as unknown as PlayerView;
+}
+
+describe('leader-controlled faction renders with its leader', () => {
+  test('the faction is drawn in the leader\'s .character-attachments strip', () => {
+    const block = renderCompanyBlock(leaderCompany, leaderCharacters, leaderView(), pool, 'self') as unknown as StubEl;
+
+    const strip = block.all().find(e => e.className === 'character-attachments');
+    expect(strip).toBeDefined();
+    expect(renderedInstanceIds(strip!)).toContain(FACTION_INST as string);
+    expect(renderedInstanceIds(strip!)).not.toContain(DOORS_INST as string);
+  });
+
+  test('the flat cards-in-play row leaves the faction out and keeps general cards', () => {
+    const container = new StubEl('div');
+    renderCardsInPlayRow(container as unknown as HTMLElement, leaderView(), pool);
+
+    const ids = renderedInstanceIds(container);
+    expect(ids).toContain(DOORS_INST as string);
+    expect(ids).not.toContain(FACTION_INST as string);
+  });
+
+  test('a faction whose leader is not in play falls back to the flat row', () => {
+    const container = new StubEl('div');
+    renderCardsInPlayRow(container as unknown as HTMLElement, leaderView({ characters: {} }), pool);
+
+    expect(renderedInstanceIds(container)).toContain(FACTION_INST as string);
+  });
+
+  test('the opponent\'s faction is drawn with the opponent\'s leader', () => {
+    const view = leaderView({ side: 'opponent' });
+    const block = renderCompanyBlock(leaderCompany, leaderCharacters, view, pool, 'opponent') as unknown as StubEl;
+
+    const strip = block.all().find(e => e.className === 'character-attachments');
+    expect(strip).toBeDefined();
+    expect(renderedInstanceIds(strip!)).toContain(FACTION_INST as string);
+
+    const container = new StubEl('div');
+    renderCardsInPlayRow(container as unknown as HTMLElement, view, pool);
+    expect(renderedInstanceIds(container)).not.toContain(FACTION_INST as string);
+  });
+});
