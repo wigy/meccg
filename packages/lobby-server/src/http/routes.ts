@@ -183,14 +183,61 @@ const MIME_TYPES: Record<string, string> = {
   '.ttf': 'font/ttf',
 };
 
-/** Read the full request body as a string. */
-function readBody(req: http.IncomingMessage): Promise<string> {
+/**
+ * Largest request body the lobby reads (1 MiB). Decks, bug reports and the
+ * other JSON bodies are a few KB; anything bigger is refused with a 413 so an
+ * anonymous client cannot stream the lobby out of memory.
+ */
+export const MAX_BODY_BYTES = 1024 * 1024;
+
+/** Thrown by {@link readBody} when a request body passes {@link MAX_BODY_BYTES}. */
+export class BodyTooLargeError extends Error {
+  constructor(limit: number) {
+    super(`Request body exceeds ${limit} bytes`);
+    this.name = 'BodyTooLargeError';
+  }
+}
+
+/**
+ * Read the full request body as a string, rejecting with
+ * {@link BodyTooLargeError} once more than `limit` bytes have arrived.
+ *
+ * @internal Exported for tests.
+ */
+export function readBody(req: http.IncomingMessage, limit = MAX_BODY_BYTES): Promise<string> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
-    req.on('data', (chunk: Buffer) => chunks.push(chunk));
-    req.on('end', () => resolve(Buffer.concat(chunks).toString()));
+    let size = 0;
+    const onData = (chunk: Buffer): void => {
+      size += chunk.length;
+      if (size > limit) {
+        req.pause();
+        req.removeListener('data', onData);
+        req.removeListener('end', onEnd);
+        chunks.length = 0;
+        reject(new BodyTooLargeError(limit));
+        return;
+      }
+      chunks.push(chunk);
+    };
+    const onEnd = (): void => resolve(Buffer.concat(chunks).toString());
+    req.on('data', onData);
+    req.on('end', onEnd);
     req.on('error', (err) => { reportError(err, 'readBody'); reject(err); });
   });
+}
+
+/**
+ * Answer a {@link BodyTooLargeError}: 413 with `Connection: close`, then drop
+ * the socket once the response is written so the rest of the body is not read.
+ */
+function sendBodyTooLarge(req: http.IncomingMessage, res: http.ServerResponse): void {
+  if (res.headersSent) {
+    req.socket.destroy();
+    return;
+  }
+  res.writeHead(413, { 'Content-Type': 'application/json', Connection: 'close' });
+  res.end(JSON.stringify({ error: 'Request body too large' }), () => req.socket.destroy());
 }
 
 /** Read the request body and parse it as JSON (throws on invalid JSON). */
@@ -296,7 +343,8 @@ async function sendCreditedRequest(
 
 /**
  * Run a route handler with the standard error scaffold: a thrown error is
- * logged under `context` and answered with a 500 carrying `errorMessage`.
+ * logged under `context` and answered with a 500 carrying `errorMessage`,
+ * except a {@link BodyTooLargeError}, which is answered with a 413.
  */
 async function tryRoute(
   res: http.ServerResponse,
@@ -307,6 +355,11 @@ async function tryRoute(
   try {
     await handler();
   } catch (err) {
+    if (err instanceof BodyTooLargeError) {
+      // expected-input: an oversized request body is invalid client input, not a crash.
+      sendBodyTooLarge(res.req, res);
+      return;
+    }
     reportError(err, context);
     lobbyLog.log('error', { context, error: String(err) });
     sendJson(res, 500, { error: errorMessage });
@@ -1229,6 +1282,11 @@ export const API_PATTERN_ROUTES: readonly PatternRoute[] = [
     try {
       body = await readJson<Partial<ReplayAskRequest>>(req);
     } catch (err) {
+      if (err instanceof BodyTooLargeError) {
+        // expected-input: an oversized request body is invalid client input, not a crash.
+        sendBodyTooLarge(req, res);
+        return;
+      }
       reportError(err, 'replay-ask-ai');
       sendJson(res, 400, { error: 'Invalid request body' });
       return;

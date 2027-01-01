@@ -484,6 +484,13 @@ export function playerConnected(name: string, ws: WebSocket): void {
     }
   });
 
+  ws.on('error', (err) => {
+    // expected-input: `ws` closes a connection that sends a message over
+    // maxPayload with code 1009 itself; that is client input, not a crash.
+    if ((err as { code?: unknown }).code === 'WS_ERR_UNSUPPORTED_MESSAGE_LENGTH') return;
+    reportError(err, 'lobby-ws');
+  });
+
   ws.on('close', () => {
     // Only remove if this is still the current connection for this player
     const current = onlinePlayers.get(name);
