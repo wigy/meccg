@@ -61,10 +61,48 @@ export function nextStrikePhase(combat: CombatState): Partial<CombatState> | nul
 }
 
 /**
+ * At the boundary between two attacks of a multi-attack creature (Assassin
+ * tw-8: "Three attacks (of one strike each)"), take the current-attack-only
+ * modifiers (`combat.currentAttackOnlyModifiers`, e.g. Black Arrow tw-494's
+ * "-1 to the prowess and body of any one attack") back out of
+ * `strikeProwess` / `creatureBody`, so the later attacks are faced at their
+ * own stats (CoE 2.IV.vii.2.1: the attacks resolve in succession, each
+ * separate). The boundary is reached when a whole number of attacks
+ * (`strikesPerAttack` strikes each) has been resolved and strikes remain —
+ * counted, not indexed, so it holds whatever order the defender chose.
+ * The change is recorded in the public attack log. Returns `combat`
+ * unchanged when no such modifier is pending or the attack is not over.
+ */
+export function endCurrentAttackOnlyModifiers(combat: CombatState): CombatState {
+  const mods = combat.currentAttackOnlyModifiers;
+  if (!mods) return combat;
+  const strikesPerAttack = combat.strikesPerAttack ?? 1;
+  const resolvedCount = combat.strikeAssignments.filter(a => a.resolved).length;
+  const unresolvedCount = combat.strikeAssignments.length - resolvedCount;
+  if (!(resolvedCount > 0 && unresolvedCount > 0 && resolvedCount % strikesPerAttack === 0)) return combat;
+  const newProwess = combat.strikeProwess - mods.prowess;
+  const newBody = combat.creatureBody === null ? null : combat.creatureBody - mods.body;
+  logDetail(`Attack boundary (${resolvedCount} strike(s) resolved, ${unresolvedCount} remaining): current-attack-only modifiers end — strike prowess ${combat.strikeProwess} → ${newProwess}, creature body ${combat.creatureBody ?? 'n/a'} → ${newBody ?? 'n/a'}`);
+  const source = mods.sources[0];
+  const after: CombatState = {
+    ...combat,
+    strikeProwess: newProwess,
+    creatureBody: newBody,
+    currentAttackOnlyModifiers: undefined,
+  };
+  return recordAttackChanges(combat, after, {
+    ...(source ? { sourceInstanceId: source.instanceId, sourceDefinitionId: source.definitionId, playedBy: source.playedBy } : {}),
+    note: 'later attacks unaffected',
+  });
+}
+
+/**
  * Advance combat after a strike concludes: merge `combat` into `state` and
  * either continue with the next strike phase (via {@link nextStrikePhase}) or,
  * when no unresolved strikes remain, finalize the combat. This is the shared
- * tail of every strike-resolution handler.
+ * tail of every strike-resolution handler. First it ends any
+ * current-attack-only modifiers at an attack boundary
+ * ({@link endCurrentAttackOnlyModifiers}).
  *
  * Multi-attack cancel-by-tap creatures (Assassin tw-8, Slayer le-90, Nameless
  * Thing dm-109 — `forceSingleTarget` + `combat-cancel-attack-by-tap`) let the
@@ -78,9 +116,10 @@ export function nextStrikePhase(combat: CombatState): Partial<CombatState> | nul
  */
 export function advanceStrikeOrFinalize(
   state: GameState,
-  combat: CombatState,
+  rawCombat: CombatState,
   effects?: GameEffect[],
 ): ReducerResult {
+  const combat = endCurrentAttackOnlyModifiers(rawCombat);
   if (combat.forceSingleTarget && combat.cancelByTapRemaining && combat.cancelByTapRemaining > 0) {
     const strikesPerAttack = combat.strikesPerAttack ?? 1;
     const resolvedCount = combat.strikeAssignments.filter(a => a.resolved).length;
