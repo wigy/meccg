@@ -32,7 +32,7 @@ beforeAll(async () => {
   server = http.createServer((req, res) => { void handleRequest(req, res); });
   await new Promise<void>(resolve => server.listen(0, resolve));
   base = `http://localhost:${(server.address() as AddressInfo).port}`;
-  for (const name of ['victim', 'bystander', 'vic tim']) {
+  for (const name of ['victim', 'bystander', 'vic tim', 'burster']) {
     const res = await post('/api/register', { name, email: `${name}@example.com`, password: 'secret-pw' });
     expect(res.status).toBe(201);
   }
@@ -72,6 +72,17 @@ describe('login throttle route', () => {
     for (const spelling of ['vic tim', 'vic-tim', 'VIC_TIM', 'vic.tim']) {
       expect((await login(spelling, 'secret-pw')).status).toBe(429);
     }
+  });
+
+  test('parallel wrong passwords get only ten answers, the rest are refused', async () => {
+    // All pass the first block check before any scrypt run finishes, so the
+    // route has to check again after verifying the password.
+    const statuses = (await Promise.all(
+      Array.from({ length: 40 }, (_, i) => login('burster', `wrong-${i}`)),
+    )).map(r => r.status);
+    expect(statuses.filter(s => s === 401)).toHaveLength(10);
+    expect(statuses.filter(s => s === 429)).toHaveLength(30);
+    expect((await login('burster', 'secret-pw')).status).toBe(429);
   });
 
   test('a name that does not exist also reaches 429 after ten tries', async () => {

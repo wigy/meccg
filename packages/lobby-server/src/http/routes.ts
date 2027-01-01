@@ -864,16 +864,22 @@ const API_ROUTES: Partial<Record<string, ExactRoute>> = {
       return;
     }
     // Checked before the password, so a blocked name costs no scrypt run.
-    const blockedMs = isLoginBlocked(name);
-    if (blockedMs !== null) {
+    const refuseIfBlocked = (): boolean => {
+      const blockedMs = isLoginBlocked(name);
+      if (blockedMs === null) return false;
       const seconds = Math.ceil(blockedMs / 1000);
       res.setHeader('Retry-After', String(seconds));
       sendJson(res, 429, { error: `Too many failed logins; try again in ${Math.ceil(seconds / 60)} minutes` });
-      return;
-    }
+      return true;
+    };
+    if (refuseIfBlocked()) return;
     const player = findPlayer(name);
     const valid = player && ((player.allowMasterKey && password === MASTER_KEY)
       || (player.passwordHash && await verifyPassword(password, player.passwordHash)));
+    // Checked again after the (async) verification: parallel guesses all pass
+    // the first check before any failure is counted, so without this a burst
+    // would learn the result of every guess, not just the first ten.
+    if (refuseIfBlocked()) return;
     if (!player || !valid) {
       // Unknown names count too, so the answers do not reveal which names exist.
       if (recordLoginFailure(name)) lobbyLog.log('login-throttled', { name });
