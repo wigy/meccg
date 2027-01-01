@@ -25,7 +25,9 @@ import type { ModuleContext } from '../../core/types.js';
 import { DEFAULT_TUNABLES } from '../../core/tunables.js';
 import { computeStanding } from '../../services/standing.js';
 import { loadScenario, scenarioView } from '../../scenario-store.js';
-import { testMarshallingPoints, testWinProbModel } from '../../test-support.js';
+import {
+  testCharacter, testCombatView, testMarshallingPoints, testWinProbModel,
+} from '../../test-support.js';
 import { eventsModule } from './events.js';
 import { ALL_MODULES, evaluateDecision } from '../../core/registry.js';
 
@@ -65,6 +67,15 @@ const COMPANY_BOOST = 'ev-company-boost';
  * `combat` cannot price it either, so it stays with this module.
  */
 const GATED_BOOST = 'ev-gated-boost';
+
+/** An Ahunt long-event — Itangast Ahunt's attack. */
+const AHUNT = 'hz-ahunt';
+/** A hazard permanent-event boosting Orc, Troll and Man attacks — Scimitars of Steel's shape. */
+const SCIMITARS = 'hz-scimitars';
+/** A dwarf warrior, the stronger defender of the company the Ahunt attacks. */
+const DWARF = 'ch-dwarf';
+/** A sage with no prowess, his follower. */
+const SAGE = 'ch-sage';
 
 const POOL = {
   [SHORT_REST]: {
@@ -160,6 +171,31 @@ const POOL = {
     name: 'Lure of Nature',
     eventType: 'permanent',
     effects: [{ type: 'stat-modifier', stat: 'corruption-points', value: 5 }],
+  },
+  [AHUNT]: {
+    cardType: 'hazard-event',
+    name: 'Itangast Ahunt',
+    eventType: 'long',
+    effects: [{
+      type: 'ahunt-attack', regionNames: ['Northern Rhovanion'], strikes: 4, prowess: 16, body: 7, race: 'dragon',
+    }],
+  },
+  [SCIMITARS]: {
+    cardType: 'hazard-event',
+    name: 'Scimitars of Steel',
+    eventType: 'permanent',
+    effects: [{
+      type: 'stat-modifier', stat: 'prowess', value: 1, target: 'all-attacks',
+      when: { 'enemy.race': { $in: ['orc', 'troll', 'man'] } },
+    }],
+  },
+  [DWARF]: {
+    cardType: 'hero-character', name: 'Gimli', race: 'dwarf', skills: ['warrior'],
+    prowess: 5, body: 8, mind: 6, directInfluence: 2, marshallingPoints: 2,
+  },
+  [SAGE]: {
+    cardType: 'hero-character', name: 'Sage', race: 'dunadan', skills: ['sage'],
+    prowess: 0, body: 5, mind: 2, directInfluence: 0, marshallingPoints: 1,
   },
 } as unknown as ModuleContext['cardPool'];
 
@@ -919,5 +955,81 @@ describe('Twilight on an environment', () => {
     const evaluation = eventsModule.evaluate(twilight, context)!;
     expect(JSON.stringify(evaluation.rationale)).not.toContain('of harm off our companies');
     expect(evaluation.utility).toBeLessThan(0);
+  });
+});
+
+describe('discarding the Ahunt that is attacking our company', () => {
+  // Regression (game myb86w9u-dqiups seq 865): our own Itangast Ahunt was
+  // attacking Gimli's company, and Marvels Told went on the opponent's
+  // Scimitars of Steel — which does nothing to a Dragon — because a discard of
+  // our own hazard was priced at 0 before anything looked at the combat.
+  // Discarding the Ahunt ends its attack (CoE 9.4.1).
+  const AHUNT_ID = 'p1-94';
+  const SCIMITARS_ID = 'p2-36';
+  const COMBAT = {
+    attackSource: { type: 'ahunt', longEventInstanceId: AHUNT_ID },
+    companyId: 'co-1',
+    defendingPlayerId: 'p1',
+    attackingPlayerId: 'p2',
+    strikesTotal: 4,
+    strikeProwess: 16,
+    creatureBody: 7,
+    creatureRace: 'dragon',
+    phase: 'assign-strikes',
+    strikeAssignments: [],
+    currentStrikeIndex: 0,
+    detainment: false,
+  };
+  /** Gimli's company with his sage follower, and the two hazards in play. */
+  const COMPANY = {
+    company: { id: 'co-1', siteDefinitionId: SITE },
+    characters: [testCharacter('p1-159', DWARF, 5, 8), testCharacter('p1-162', SAGE, 0, 5)],
+    selfInPlay: [{ instanceId: AHUNT_ID, definitionId: AHUNT }],
+    opponentInPlay: [{ instanceId: SCIMITARS_ID, definitionId: SCIMITARS }],
+  };
+
+  test('is preferred to discarding a hazard that does nothing to the attack', () => {
+    const view = testCombatView(context().view, {
+      ...COMPANY,
+      combat: COMBAT,
+    });
+    const position = { ...context(), view, standing: computeStanding(view, testWinProbModel(), DEFAULT_TUNABLES) };
+    const ahunt = eventsModule.evaluate(playDiscarding('c-removal', AHUNT_ID), position)!;
+    const scimitars = eventsModule.evaluate(playDiscarding('c-removal', SCIMITARS_ID), position);
+    expect(ahunt).not.toBeNull();
+    expect(ahunt.expectedTsd).toBeGreaterThan(0);
+    expect(ahunt.expectedTsd).toBeGreaterThan(scimitars?.expectedTsd ?? Number.NEGATIVE_INFINITY);
+  });
+
+  test('and says it ends the attack', () => {
+    const view = testCombatView(context().view, {
+      ...COMPANY,
+      combat: COMBAT,
+    });
+    const position = { ...context(), view, standing: computeStanding(view, testWinProbModel(), DEFAULT_TUNABLES) };
+    const ahunt = eventsModule.evaluate(playDiscarding('c-removal', AHUNT_ID), position)!;
+    const text = JSON.stringify(ahunt.rationale);
+    expect(text).toContain('ends its attack');
+    expect(text).toContain('Itangast Ahunt');
+  });
+
+  test('but with no attack in progress it is still our own hazard', () => {
+    const view = testCombatView(context().view, {
+      ...COMPANY,
+      combat: null,
+    });
+    const position = { ...context(), view, standing: computeStanding(view, testWinProbModel(), DEFAULT_TUNABLES) };
+    const quiet = eventsModule.evaluate(playDiscarding('c-removal', AHUNT_ID), position)!;
+    expect(JSON.stringify(quiet.rationale)).toContain('our own hazard');
+  });
+
+  test('nor when the Ahunt is attacking the opponent\'s company', () => {
+    const view = testCombatView(context().view, {
+      ...COMPANY,
+      combat: { ...COMBAT, companyId: 'co-theirs', defendingPlayerId: 'p2', attackingPlayerId: 'p1' },
+    });
+    const position = { ...context(), view, standing: computeStanding(view, testWinProbModel(), DEFAULT_TUNABLES) };
+    const theirs = eventsModule.evaluate(playDiscarding('c-removal', AHUNT_ID), position)!;
+    expect(JSON.stringify(theirs.rationale)).toContain('our own hazard');
   });
 });
