@@ -105,7 +105,7 @@ export function applyBannedVsBalrogSwap(
 
   const bannedDef = defById(state, banned.definitionId);
   const fetchedDef = defById(state, sideboardCard.definitionId);
-  logDetail(`Rule 1.36: ${player.name} removes ${bannedDef?.name ?? (banned.definitionId)} from the game (Balrog opponent) and brings ${fetchedDef?.name ?? (sideboardCard.definitionId)} from the sideboard into the play deck`);
+  logDetail(`Rule 1.36: ${player.name} removes ${bannedDef?.name ?? (banned.definitionId as string)} from the game (Balrog opponent) and brings ${fetchedDef?.name ?? (sideboardCard.definitionId as string)} from the sideboard into the play deck`);
 
   const [shuffled, rng] = shuffle([...player.playDeck, sideboardCard], state.rng);
   return {

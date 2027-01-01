@@ -72,7 +72,7 @@ function phaseStateFor(phase: ScenarioPhase): GameState['phaseState'] {
         characterPlayedThisTurn: false,
         sideboardFetchedThisTurn: 0,
         sideboardFetchDestination: null,
-      };
+      } as GameState['phaseState'];
   }
 }
 
@@ -131,8 +131,8 @@ export function buildScenarioState(def: ScenarioDefinition, opts: BuildScenarioO
     seed: def.seed,
   }, pool);
 
-  const human = minter(SCENARIO_HUMAN_ID);
-  const opponent = minter(SCENARIO_OPPONENT_ID);
+  const human = minter(SCENARIO_HUMAN_ID as string);
+  const opponent = minter(SCENARIO_OPPONENT_ID as string);
 
   // Human: companies, characters, items and attached hazards.
   const characters: Record<string, CharacterInPlay> = {};

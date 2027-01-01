@@ -276,9 +276,9 @@ describe('Wandering Eldar (le-97)', () => {
     const allyId = passed.state.players[RESOURCE_PLAYER].characters[aragornId].allies[0].instanceId;
     expect(new Set(combat.strikeAssignments.map(a => a.characterId as string))).toEqual(
       new Set([
-        aragornId,
-        findCharInstanceId(passed.state, RESOURCE_PLAYER, BILBO),
-        allyId,
+        aragornId as string,
+        findCharInstanceId(passed.state, RESOURCE_PLAYER, BILBO) as string,
+        allyId as string,
       ]),
     );
     // The attacker never gets an assignment step.

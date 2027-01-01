@@ -56,11 +56,7 @@ import {
   RESOURCE_PLAYER, HAZARD_PLAYER,
 } from '../test-helpers.js';
 import type {
-  CardInPlay,
-  CardInstanceId,
-  CardDefinitionId,
-  DeclareAgentAttackAction,
-  GameState,
+  CardInPlay, CardInstanceId, CardDefinitionId, DeclareAgentAttackAction, GameState, SitePhaseState,
 } from '../../index.js';
 import { RegionType, SiteType } from '../../index.js';
 
@@ -436,7 +432,7 @@ describe('Rank upon Rank (dm-80)', () => {
       players: withCopy.players.map((p, i) => i === RESOURCE_PLAYER
         ? { ...p, companies: [{ ...p.companies[0], onGuardCards: [onGuard] }] }
         : p) as unknown as GameState['players'],
-      phaseState: { ...withCopy.phaseState, step: 'reveal-on-guard-attacks', siteEntered: false },
+      phaseState: { ...withCopy.phaseState, step: 'reveal-on-guard-attacks', siteEntered: false } as SitePhaseState,
     };
   };
 

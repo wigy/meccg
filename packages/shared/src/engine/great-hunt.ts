@@ -137,7 +137,7 @@ export function buildGreatHuntCombat(
   };
   const inPlayNames = buildInPlayNames(state);
   const creatureRace = cDef.race;
-  const creatureRaces = creatureAttackRaces(creatureDef);
+  const creatureRaces = creatureAttackRaces(creatureDef as { race?: Race; additionalRaces?: readonly Race[] });
   const attackBoostCtx = { companyId, creatureInstanceId, ...(creatureRaces ? { creatureRaces } : {}) };
   const effectiveProwess = resolveAttackProwess(state, cDef.prowess, inPlayNames, creatureRace, false, undefined, attackBoostCtx);
   const effectiveStrikes = resolveAttackStrikes(state, cDef.strikes, inPlayNames, creatureRace, false, attackBoostCtx);
@@ -519,7 +519,7 @@ export function sweepGreatHuntDiscards(state: GameState): GameState {
     const processed = new Set(tracker.kind.processedDiscardIds.map(id => id as string));
 
     const newlyDiscarded = working.players[opponentIndex].discardPile.filter(
-      c => !processed.has(c.instanceId),
+      c => !processed.has(c.instanceId as string),
     );
     if (newlyDiscarded.length === 0) continue;
 

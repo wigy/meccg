@@ -387,10 +387,10 @@ function runHomeActions(state: GameState, playerId: PlayerId): GameAction[] {
         const effect = findCardEffect(allyDef, 'run-home-to-haven');
         if (!effect) continue;
         if (size > effect.maxCompanySize) {
-          logDetail(`run-home: ${allyDef?.name ?? ally.definitionId} — company size ${size} exceeds max ${effect.maxCompanySize}`);
+          logDetail(`run-home: ${allyDef?.name ?? ally.definitionId as string} — company size ${size} exceeds max ${effect.maxCompanySize}`);
           continue;
         }
-        logDetail(`run-home: offering ${allyDef?.name ?? ally.definitionId} to move company ${company.id as string} to nearest haven ${siteDef.nearestHaven}`);
+        logDetail(`run-home: offering ${allyDef?.name ?? ally.definitionId as string} to move company ${company.id as string} to nearest haven ${siteDef.nearestHaven}`);
         actions.push({ type: 'run-home', player: playerId, companyId: company.id, allyInstanceId: ally.instanceId });
       }
     }

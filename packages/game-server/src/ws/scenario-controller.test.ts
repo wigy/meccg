@@ -147,7 +147,7 @@ describe('ScenarioController puzzle', () => {
   test('counts human actions but not chain-priority passes', () => {
     const c = controller();
     c.noteHumanAction(passAction);
-    c.noteHumanAction({ type: 'pass-chain-priority', player: HUMAN });
+    c.noteHumanAction({ type: 'pass-chain-priority', player: HUMAN } as GameAction);
     expect(c.humanActions).toBe(1);
   });
 

@@ -63,7 +63,7 @@ import {
   getCharacter,
   dispatch,
 } from '../test-helpers.js';
-import type { CardDefinitionId, GameState } from '../../index.js';
+import type { CardDefinitionId, GameState, PlayerState } from '../../index.js';
 import { Phase, Alignment, CardStatus, computeLegalActions } from '../../index.js';
 
 // ── Local card-ID constants (single-use — not promoted to card-ids.ts) ──
@@ -138,7 +138,7 @@ function pallandoEotWithHood(discard: CardDefinitionId[] = [GIFTS_AS_GIVEN_OF_OL
   return {
     ...state,
     phaseState: { phase: Phase.EndOfTurn, step: 'discard', discardDone: [false, false], resetHandDone: [false, false] },
-  };
+  } as GameState;
 }
 
 /** Return a copy of `state` with the given P1 character's status changed. */
@@ -165,7 +165,7 @@ const withHoodStatus = (state: GameState, pallandoId: ReturnType<typeof findChar
           items: pallando.items.map(it => it.definitionId === PALLANDOS_HOOD ? { ...it, status } : it),
         },
       },
-    };
+    } as PlayerState;
   }) as unknown as GameState['players'],
 });
 

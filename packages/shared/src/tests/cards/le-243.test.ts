@@ -41,10 +41,8 @@ import {
 } from '../test-helpers.js';
 import { Alignment } from '../../index.js';
 import type {
-  CardDefinitionId,
-  GameState,
-  SitePhaseState,
-  PlayShortEventAction,
+  CardDefinitionId, GameState, SitePhaseState,
+  PlayShortEventAction, PlayHeroResourceAction,
 } from '../../index.js';
 import { resolveInfluenceAttemptRoll } from '../../engine/reducer-site.js';
 
@@ -268,7 +266,7 @@ describe('Thing Stolen (le-243)', () => {
 
     const itemActions = viableActionsForHandCard(afterEvent, PLAYER_1, 'play-hero-resource', RESOURCE_PLAYER, BLAZON_OF_THE_EYE);
     expect(itemActions).toHaveLength(1);
-    const afterItem = dispatch(afterEvent, (itemActions[0].action));
+    const afterItem = dispatch(afterEvent, (itemActions[0].action as PlayHeroResourceAction));
 
     expect(getCharacter(afterItem, RESOURCE_PLAYER, LAGDUF).items.map(i => i.definitionId)).toEqual([BLAZON_OF_THE_EYE]);
     expect((afterItem.phaseState as SitePhaseState).stolenItemPlayed).toBe(true);

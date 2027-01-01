@@ -207,8 +207,8 @@ export function openExchangeModal(
   const sideboardIds = new Set<string>();
   for (const a of exchangeActions) {
     if (a.type !== 'exchange-sideboard') continue;
-    discardIds.add(a.discardCardInstanceId);
-    sideboardIds.add(a.sideboardCardInstanceId);
+    discardIds.add(a.discardCardInstanceId as string);
+    sideboardIds.add(a.sideboardCardInstanceId as string);
   }
 
   // If the modal is already open (e.g. re-rendered after a previous swap),
@@ -459,9 +459,9 @@ export function showCharacterActionTooltip(
 
   const items: TooltipMenuItem[] = [];
 
-  const influenceActions = options.influenceActions?.get(charInstId) ?? [];
-  const splitAction = options.splitActions?.get(charInstId);
-  const moveActions = options.moveToCompanyActions?.get(charInstId);
+  const influenceActions = options.influenceActions?.get(charInstId as string) ?? [];
+  const splitAction = options.splitActions?.get(charInstId as string);
+  const moveActions = options.moveToCompanyActions?.get(charInstId as string);
 
   for (const ia of influenceActions) {
     let label: string;
@@ -477,7 +477,7 @@ export function showCharacterActionTooltip(
 
   // Blocked reassignments are listed disabled with the engine's reason, so a
   // move the rules forbid (e.g. Wizard's Myrmidon) is explained, not hidden.
-  for (const blocked of options.blockedInfluenceActions?.get(charInstId) ?? []) {
+  for (const blocked of options.blockedInfluenceActions?.get(charInstId as string) ?? []) {
     const ctrlId = blocked.action.controlledBy;
     const ctrlDef = ctrlId === 'general' ? undefined : cachedInstanceLookup(ctrlId);
     const ctrlName = ctrlDef ? cardPool[ctrlDef as string]?.name : undefined;
@@ -513,7 +513,7 @@ export function showCharacterActionTooltip(
   }
 
   const mergeActionsForCompany = options.companyId
-    ? options.mergeActions?.get(options.companyId)
+    ? options.mergeActions?.get(options.companyId as string)
     : undefined;
   if (mergeActionsForCompany && mergeActionsForCompany.length > 0) {
     items.push({
@@ -533,7 +533,7 @@ export function showCharacterActionTooltip(
     });
   }
 
-  const sideboardIntents = options.sideboardIntentActions?.get(charInstId) ?? [];
+  const sideboardIntents = options.sideboardIntentActions?.get(charInstId as string) ?? [];
   for (const intent of sideboardIntents) {
     items.push({
       label: sideboardIntentLabel(intent),
@@ -541,29 +541,29 @@ export function showCharacterActionTooltip(
     });
   }
 
-  const ccAction = options.corruptionCheckActions?.get(charInstId);
+  const ccAction = options.corruptionCheckActions?.get(charInstId as string);
   if (ccAction) {
     items.push({ label: 'Corruption Check', onClick: () => onAction(ccAction) });
   }
 
-  const ccSupportAction = options.supportCorruptionCheckActions?.get(charInstId);
+  const ccSupportAction = options.supportCorruptionCheckActions?.get(charInstId as string);
   if (ccSupportAction) {
     items.push({ label: 'Tap for CC Support (+1)', onClick: () => onAction(ccSupportAction) });
   }
 
-  const restoreAction = options.restoreCharacterActions?.get(charInstId);
+  const restoreAction = options.restoreCharacterActions?.get(charInstId as string);
   if (restoreAction) {
     const charStatus = lastView?.self.characters[charInstId]?.status;
     const label = charStatus === CardStatus.Inverted ? 'Heal (Hall of Fire)' : 'Untap (Hall of Fire)';
     items.push({ label, onClick: () => onAction(restoreAction) });
   }
 
-  const tapByEffectAction = options.tapCharacterByEffectActions?.get(charInstId);
+  const tapByEffectAction = options.tapCharacterByEffectActions?.get(charInstId as string);
   if (tapByEffectAction) {
     items.push({ label: 'Tap (Mandatory)', onClick: () => onAction(tapByEffectAction) });
   }
 
-  const burglaryActions = options.declareBurglaryActions?.get(charInstId) ?? [];
+  const burglaryActions = options.declareBurglaryActions?.get(charInstId as string) ?? [];
   for (const ba of burglaryActions) {
     const cardDefId = cachedInstanceLookup(ba.cardInstanceId);
     const cardName = cardDefId ? cardPool[cardDefId as string]?.name : undefined;
@@ -573,13 +573,13 @@ export function showCharacterActionTooltip(
     });
   }
 
-  const grantedActionsForChar = options.grantedActions?.get(charInstId) ?? [];
+  const grantedActionsForChar = options.grantedActions?.get(charInstId as string) ?? [];
   items.push(...buildGrantedActionMenuItems(grantedActionsForChar, onAction, id => {
     const defId = cachedInstanceLookup(id);
     return defId ? cardPool[defId as string]?.name : undefined;
   }));
 
-  const discardAction = options.discardCharacterActions?.get(charInstId);
+  const discardAction = options.discardCharacterActions?.get(charInstId as string);
   if (discardAction) {
     const charDefId = cachedInstanceLookup(charInstId);
     const charName = charDefId ? cardPool[charDefId as string]?.name : undefined;
@@ -777,7 +777,7 @@ export function showInPlayGrantedActionMenu(
       onClick: () => {
         const choices = group
           .filter(a => a.targetCardId !== undefined)
-          .map(a => ({ action: a, instanceId: a.targetCardId as CardInstanceId }));
+          .map(a => ({ action: a as GameAction, instanceId: a.targetCardId as CardInstanceId }));
         if (choices.length === 0) {
           onAction(group[0]);
           return;

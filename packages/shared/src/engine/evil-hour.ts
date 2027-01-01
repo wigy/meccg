@@ -44,14 +44,14 @@ import { logDetail } from './legal-actions/log.js';
  */
 function inPlayScoringInstances(player: PlayerState): Set<string> {
   const ids = new Set<string>();
-  for (const cip of player.cardsInPlay) ids.add(cip.instanceId);
+  for (const cip of player.cardsInPlay) ids.add(cip.instanceId as string);
   for (const company of player.companies) {
     for (const charId of company.characters) {
-      ids.add(charId);
+      ids.add(charId as string);
       const char = player.characters[charId];
       if (!char) continue;
-      for (const item of char.items) ids.add(item.instanceId);
-      for (const ally of char.allies) ids.add(ally.instanceId);
+      for (const item of char.items) ids.add(item.instanceId as string);
+      for (const ally of char.allies) ids.add(ally.instanceId as string);
     }
   }
   return ids;

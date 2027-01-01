@@ -231,13 +231,13 @@ export function buildTestState(opts: BuildTestStateOpts): GameState {
   const phase = opts.phase;
   let phaseState: GameState['phaseState'];
   if (phase === Phase.Organization) {
-    phaseState = { phase: Phase.Organization, characterPlayedThisTurn: false, sideboardFetchedThisTurn: 0, sideboardFetchDestination: null };
+    phaseState = { phase: Phase.Organization, characterPlayedThisTurn: false, sideboardFetchedThisTurn: 0, sideboardFetchDestination: null } as GameState['phaseState'];
   } else if (phase === Phase.Untap) {
-    phaseState = { phase: Phase.Untap, untapped: false, hazardSideboardDestination: null, hazardSideboardFetched: 0, hazardSideboardAccessed: false, resourcePlayerPassed: false, hazardPlayerPassed: false };
+    phaseState = { phase: Phase.Untap, untapped: false, hazardSideboardDestination: null, hazardSideboardFetched: 0, hazardSideboardAccessed: false, resourcePlayerPassed: false, hazardPlayerPassed: false } as GameState['phaseState'];
   } else if (phase === Phase.LongEvent) {
-    phaseState = { phase: Phase.LongEvent };
+    phaseState = { phase: Phase.LongEvent } as GameState['phaseState'];
   } else if (phase === Phase.EndOfTurn) {
-    phaseState = { phase: Phase.EndOfTurn, step: 'discard', discardDone: [false, false], resetHandDone: [false, false] };
+    phaseState = { phase: Phase.EndOfTurn, step: 'discard', discardDone: [false, false], resetHandDone: [false, false] } as GameState['phaseState'];
   } else {
     phaseState = { phase } as GameState['phaseState'];
   }
@@ -401,9 +401,9 @@ export function shareSiteInstances(state: GameState, playerIdx: 0 | 1): GameStat
   const companies = player.companies.map(company => {
     const site = company.currentSite;
     if (!site) return company;
-    const existing = firstByDef.get(site.definitionId);
+    const existing = firstByDef.get(site.definitionId as string);
     if (!existing) {
-      firstByDef.set(site.definitionId, site);
+      firstByDef.set(site.definitionId as string, site);
       return company;
     }
     return { ...company, currentSite: existing, siteCardOwned: false };

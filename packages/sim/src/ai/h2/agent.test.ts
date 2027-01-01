@@ -61,7 +61,7 @@ function decisionContext(legalActions: readonly GameAction[], random: () => numb
     legalActions,
     evaluated: [],
     random,
-  };
+  } as unknown as AgentContext;
 }
 
 describe('module-owned decisions', () => {

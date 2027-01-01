@@ -29,17 +29,17 @@ const ALLY_ACTION: CancelByTapAction = {
 
 describe('resolveCancelByTapAllyAction', () => {
   test('resolves the action for the ally tapping to cancel an attack', () => {
-    const action = resolveCancelByTapAllyAction([ALLY_ACTION], ALLY_INSTANCE_ID);
+    const action = resolveCancelByTapAllyAction([ALLY_ACTION], ALLY_INSTANCE_ID as string);
     expect(action).toBe(ALLY_ACTION);
   });
 
   test('does not resolve for an unrelated character (Gandalf) in the same company', () => {
-    const action = resolveCancelByTapAllyAction([ALLY_ACTION], GANDALF_INSTANCE_ID);
+    const action = resolveCancelByTapAllyAction([ALLY_ACTION], GANDALF_INSTANCE_ID as string);
     expect(action).toBeUndefined();
   });
 
   test('returns undefined when no cancel-by-tap action is legal', () => {
-    const action = resolveCancelByTapAllyAction([], ALLY_INSTANCE_ID);
+    const action = resolveCancelByTapAllyAction([], ALLY_INSTANCE_ID as string);
     expect(action).toBeUndefined();
   });
 });

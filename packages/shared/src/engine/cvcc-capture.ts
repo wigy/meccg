@@ -77,7 +77,7 @@ function captureEffectOf(state: GameState, definitionId: CardInPlay['definitionI
 /** Printed race of a character definition (empty string for non-characters). */
 function raceOf(state: GameState, definitionId: CardInPlay['definitionId']): string {
   const def = defById(state, definitionId);
-  return def && isCharacterCard(def) ? (def.race) : '';
+  return def && isCharacterCard(def) ? (def.race as string) : '';
 }
 
 /**
@@ -104,7 +104,7 @@ export function cvccCapturePlayActions(state: GameState, playerId: PlayerId, com
     const eff = captureEffectOf(state, card.definitionId);
     if (!eff) continue;
     const name = cardName(state, card.definitionId);
-    if (!eff.defenderAlignments.includes(defPlayer.alignment)) {
+    if (!eff.defenderAlignments.includes(defPlayer.alignment as string)) {
       logDetail(`${name}: defending company is not a ${eff.defenderAlignments.join('/')} company — not playable`);
       continue;
     }
@@ -208,10 +208,10 @@ function detachChildren(state: GameState, holderIdx: number, hostId: CardInstanc
   return updatePlayer(state, holderIdx, p => ({
     ...p,
     cardsInPlay: p.cardsInPlay
-      .filter(c => !ids.has(c.instanceId))
+      .filter(c => !ids.has(c.instanceId as string))
       .map(c => {
         if (c.instanceId !== hostId || !c.setAside) return c;
-        const pruned = c.setAside.filter(id => !ids.has(id));
+        const pruned = c.setAside.filter(id => !ids.has(id as string));
         if (pruned.length > 0) return { ...c, setAside: pruned };
         const { setAside: _s, ...rest } = c;
         void _s;
@@ -258,7 +258,7 @@ export function eliminateSetAsideCharacter(state: GameState, characterId: CardIn
   const host = holder.cardsInPlay.find(c => c.instanceId === hostId);
   const group = setAsideGroups(state, host?.setAside ?? [], holder).groups.find(g => g.characterId === characterId);
   const possessions = group?.possessions ?? [];
-  const ids = new Set<string>([characterId, ...possessions.map(c => c.instanceId as string)]);
+  const ids = new Set<string>([characterId as string, ...possessions.map(c => c.instanceId as string)]);
   logDetail(`${cardName(state, child.definitionId)} held off to the side is eliminated — ${possessions.length} possession(s) discarded`);
 
   let s = detachChildren(state, holderIdx, hostId, ids);
@@ -339,10 +339,10 @@ function releaseCaptives(state: GameState, holderIdx: number, hostId: CardInstan
   const { groups, loose } = setAsideGroups(state, childIds, holder);
   const ids = new Set<string>();
   for (const g of groups) {
-    ids.add(g.characterId);
-    for (const c of g.possessions) ids.add(c.instanceId);
+    ids.add(g.characterId as string);
+    for (const c of g.possessions) ids.add(c.instanceId as string);
   }
-  for (const c of loose) ids.add(c.instanceId);
+  for (const c of loose) ids.add(c.instanceId as string);
   let s = detachChildren(state, holderIdx, hostId, ids);
   s = discardToOwners(s, holderIdx, loose.map(toCardInstance));
 

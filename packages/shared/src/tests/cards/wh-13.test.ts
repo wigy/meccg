@@ -236,7 +236,7 @@ describe('Goblin-faces (wh-13)', () => {
         s = executeAction(s, PLAYER_1, 'choose-strike-order');
       } else if (s.combat.phase === 'resolve-strike') {
         const targetId = s.combat.strikeAssignments[s.combat.currentStrikeIndex].characterId;
-        const { roll, tap } = rollFor(targetId);
+        const { roll, tap } = rollFor(targetId as string);
         s = executeAction(s, PLAYER_1, 'resolve-strike', roll, tap);
       } else if (s.combat.phase === 'body-check' && s.combat.bodyCheckTarget === 'character') {
         // Attacker (hazard player) rolls the character body check (CoE 3.I.1).
@@ -327,7 +327,7 @@ describe('Goblin-faces (wh-13)', () => {
         s = executeAction(s, PLAYER_1, 'choose-strike-order');
       } else if (s.combat.phase === 'resolve-strike') {
         const targetId = s.combat.strikeAssignments[s.combat.currentStrikeIndex].characterId;
-        const { roll, tap } = rollFor(targetId);
+        const { roll, tap } = rollFor(targetId as string);
         s = executeAction(s, PLAYER_1, 'resolve-strike', roll, tap);
       } else if (s.combat.phase === 'body-check' && s.combat.bodyCheckTarget === 'character') {
         s = executeAction(s, PLAYER_2, 'body-check-roll', 3);

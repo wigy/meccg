@@ -54,5 +54,5 @@ export function isAttachedToPresentCharacter(
   card: CharacterBoundCard,
   presentCharacterIds: ReadonlySet<string>,
 ): boolean {
-  return card.attachedTo != null && presentCharacterIds.has(card.attachedTo);
+  return card.attachedTo != null && presentCharacterIds.has(card.attachedTo as string);
 }

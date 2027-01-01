@@ -60,11 +60,11 @@ export function itemDraftActions(state: GameState, playerId: PlayerId): Evaluate
   const seenDefIds = new Set<string>();
   for (const itemCard of itemDraft.unassignedItems) {
     const defId = itemCard.definitionId;
-    if (seenDefIds.has(defId)) {
+    if (seenDefIds.has(defId as string)) {
       logDetail(`Skipping duplicate item instance ${itemCard.instanceId as string} (defId ${defId as string} already offered)`);
       continue;
     }
-    seenDefIds.add(defId);
+    seenDefIds.add(defId as string);
     const itemDef = defById(state, defId);
     const itemName = itemDef ? itemDef.name : defId as string;
     const isItem = isItemCard(itemDef);
@@ -155,12 +155,12 @@ export function itemDraftActions(state: GameState, playerId: PlayerId): Evaluate
     const seenEventDefIds = new Set<string>();
     for (const deckCard of [...player.playDeck, ...player.sideboard]) {
       const defId = deckCard.definitionId;
-      if (seenEventDefIds.has(defId)) continue;
+      if (seenEventDefIds.has(defId as string)) continue;
       const def = defById(state, defId);
       const isItem = isItemCard(def);
       const effects = isItem ? [] : getCardEffects(def);
       if (!effects.some(e => e.type === 'starting-company-placement')) continue;
-      seenEventDefIds.add(defId);
+      seenEventDefIds.add(defId as string);
       // Recruitment vehicle (Thrall of the Voice, wh-82) is "placed with a
       // character": offer one placement per character in the starting company,
       // so it attaches to that character and reduces its mind. Open to the
@@ -187,7 +187,7 @@ export function itemDraftActions(state: GameState, playerId: PlayerId): Evaluate
             if (charDupLimit) {
               const copiesOnChar = (player.characters[charId]?.items ?? []).filter(i => i.definitionId === defId).length;
               if (copiesOnChar >= charDupLimit.max) {
-                logDetail(`${def?.name ?? defId}: cannot be duplicated on character ${String(charId)} (${copiesOnChar} already attached)`);
+                logDetail(`${def?.name ?? defId as string}: cannot be duplicated on character ${String(charId)} (${copiesOnChar} already attached)`);
                 return false;
               }
             }
@@ -196,10 +196,10 @@ export function itemDraftActions(state: GameState, playerId: PlayerId): Evaluate
           for (const charId of eligibleChars) {
             evaluated.push(viableAction({ type: 'place-starting-company-event', player: playerId, cardDefId: defId, companyId: company.id, targetCharacterInstanceId: charId }));
           }
-          logDetail(`Recruitment vehicle '${def?.name ?? defId}' offered for ${eligibleChars.length} character(s) in company ${company.id as string}${agentOnly ? ' (agents only)' : ''}`);
+          logDetail(`Recruitment vehicle '${def?.name ?? defId as string}' offered for ${eligibleChars.length} character(s) in company ${company.id as string}${agentOnly ? ' (agents only)' : ''}`);
         } else {
           evaluated.push(viableAction({ type: 'place-starting-company-event', player: playerId, cardDefId: defId, companyId: company.id }));
-          logDetail(`Starting company event '${def?.name ?? defId}' offered for company ${company.id as string}`);
+          logDetail(`Starting company event '${def?.name ?? defId as string}' offered for company ${company.id as string}`);
         }
       }
     }

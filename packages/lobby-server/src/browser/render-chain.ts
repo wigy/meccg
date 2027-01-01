@@ -69,7 +69,7 @@ export function renderChainPanel(
     if (entry.negated) row.classList.add('chain-entry--negated');
     // Instance ID for FLIP animation tracking
     if (entry.card) {
-      row.dataset.instanceId = entry.card.instanceId;
+      row.dataset.instanceId = entry.card.instanceId as string;
     }
 
     // Card thumbnail
@@ -300,7 +300,7 @@ function createChainThumb(
       if (imgPath) {
         img.src = imgPath;
         img.alt = def.name;
-        img.dataset.cardId = defId;
+        img.dataset.cardId = defId as string;
         return img;
       }
     }
@@ -317,7 +317,7 @@ function resolveCardName(
 ): string {
   if (!defId) return 'Unknown';
   const def = cardPool[defId as string];
-  return def ? def.name : (defId);
+  return def ? def.name : (defId as string);
 }
 
 /** Resolve a card instance ID to its display name via instance lookup. */

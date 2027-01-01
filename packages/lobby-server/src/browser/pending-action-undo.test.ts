@@ -149,7 +149,7 @@ function sentTypes(): string[] {
 
 /** A minimal state message offering the given actions. */
 function stateMsg(actions: readonly GameAction[], seq = 1): StateMessage {
-  const legalActions: EvaluatedAction[] = actions.map(action => ({ action, viable: true }));
+  const legalActions: EvaluatedAction[] = actions.map(action => ({ action, viable: true }) as EvaluatedAction);
   return {
     type: 'state',
     view: {
@@ -259,8 +259,8 @@ describe('pending-action module', () => {
 
   test('concede and finished bypass the window', () => {
     const send = vi.fn();
-    expect(queueAction({ type: 'concede', player: PLAYER }, send)).toBe('sent');
-    expect(queueAction({ type: 'finished', player: PLAYER }, send)).toBe('sent');
+    expect(queueAction({ type: 'concede', player: PLAYER } as GameAction, send)).toBe('sent');
+    expect(queueAction({ type: 'finished', player: PLAYER } as GameAction, send)).toBe('sent');
     expect(send).toHaveBeenCalledTimes(2);
   });
 
@@ -278,7 +278,7 @@ describe('pending-action module', () => {
   test('a pending action that is no longer legal is dropped', () => {
     const send = vi.fn();
     queueAction(PASS, send);
-    expect(reconcilePending([{ action: DRAW, viable: true }])).toBe(true);
+    expect(reconcilePending([{ action: DRAW, viable: true } as EvaluatedAction])).toBe(true);
     vi.advanceTimersByTime(UNDO_WINDOW_MS);
     expect(send).not.toHaveBeenCalled();
   });
@@ -286,7 +286,7 @@ describe('pending-action module', () => {
   test('a pending action that is still legal stays pending', () => {
     const send = vi.fn();
     queueAction(PASS, send);
-    expect(reconcilePending([{ action: PASS, viable: true }])).toBe(false);
+    expect(reconcilePending([{ action: PASS, viable: true } as EvaluatedAction])).toBe(false);
     vi.advanceTimersByTime(UNDO_WINDOW_MS);
     expect(send).toHaveBeenCalledTimes(1);
   });

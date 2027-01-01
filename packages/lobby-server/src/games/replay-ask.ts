@@ -63,7 +63,7 @@ function fail(reason: ReplayAskFailure, message: string): ReplayAskResult {
 /** Ask an agent about one frame of a finished game, from one seat's own view. */
 export async function askReplay(
   params: ReplayAskParams,
-  spawnFn: SpawnFn = nodeSpawn,
+  spawnFn: SpawnFn = nodeSpawn as unknown as SpawnFn,
   killGroup: (pid: number) => void = pid => process.kill(-pid, 'SIGKILL'),
 ): Promise<ReplayAskResult> {
   const { gameId, frameIndex, seat, agent } = params;

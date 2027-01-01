@@ -86,7 +86,7 @@ describe('Galadriel (tw-153)', () => {
     const eotState = phaseStateAs<EndOfTurnPhaseState>(state);
     const resetState: typeof state = {
       ...state,
-      phaseState: { ...eotState, step: 'reset-hand' as const, discardDone: [true, true] },
+      phaseState: { ...eotState, step: 'reset-hand' as const, discardDone: [true, true] } as EndOfTurnPhaseState,
     };
 
     // Player 1 should get a draw-cards action for 2 cards (9 - 7)

@@ -167,7 +167,7 @@ export function renderSingleView(
   }
 
   const movableIds = getMovableCompanyIds(view);
-  const hasLegalMovement = movableIds.has(company.id);
+  const hasLegalMovement = movableIds.has(company.id as string);
   const influenceActions = owner === 'self' ? getMoveToInfluenceActions(view) : undefined;
   const blockedInfluenceActions = owner === 'self' ? getBlockedMoveToInfluenceActions(view) : undefined;
   const transferActions = owner === 'self' ? getTransferItemActions(view) : undefined;
@@ -317,7 +317,7 @@ export function renderAllCompaniesView(
   // Collect site instance IDs that already have companies
   const companySiteIds = new Set<string>();
   for (const company of view.self.companies) {
-    if (company.currentSite) companySiteIds.add(company.currentSite.instanceId);
+    if (company.currentSite) companySiteIds.add(company.currentSite.instanceId as string);
   }
 
   // Sibling companies at the same location share one site card instance (the
@@ -329,12 +329,12 @@ export function renderAllCompaniesView(
   // Self companies
   for (const company of view.self.companies) {
     if (visibleCompanyIds && !visibleCompanyIds.has(company.id)) continue;
-    const hasLegalMovement = movableIds.has(company.id);
+    const hasLegalMovement = movableIds.has(company.id as string);
     const block = renderCompanyBlock(company, view.self.characters, view, cardPool, 'self', { hasLegalMovement, onAction: lastOnAction, influenceActions, blockedInfluenceActions, transferActions, storeItemActions: storeItemActs, discardItemFromCompanyActions: discardItemFromCompanyActs, splitActions, moveToCompanyActions: moveToCompanyActs, mergeActions, sideboardIntentActions: sideboardIntentActs, corruptionCheckActions: ccActions, supportCorruptionCheckActions: ccSupportActs, restoreCharacterActions: restoreActs, tapCharacterByEffectActions: tapByEffectActs, declareBurglaryActions: burglaryActs, grantedActions: grantedActs, selectCardBearerActions: bearerActs, discardCharacterActions: discardActs, renderedSiteInstances });
 
     if (selectCompanyActions.size > 0) {
       // M/H phase select-company step: highlight selectable companies
-      const selectAction = selectCompanyActions.get(company.id);
+      const selectAction = selectCompanyActions.get(company.id as string);
       if (selectAction) {
         block.classList.add('company-block--target');
         block.onclick = (e) => {
@@ -386,10 +386,10 @@ export function renderAllCompaniesView(
         };
       }
     } else if (targetActions && company.currentSite
-      && (targetActions.get(company.currentSite.instanceId) ?? []).some(a => !a.newCompany)) {
+      && (targetActions.get(company.currentSite.instanceId as string) ?? []).some(a => !a.newCompany)) {
       // This company is a valid target for playing the selected character
       block.classList.add('company-block--target');
-      const actions = targetActions.get(company.currentSite.instanceId)!.filter(a => !a.newCompany);
+      const actions = targetActions.get(company.currentSite.instanceId as string)!.filter(a => !a.newCompany);
       const targetCompanyId = company.id;
       block.onclick = () => {
         // For now, use the first action (GI preferred, DI options come later)
@@ -442,11 +442,11 @@ export function renderAllCompaniesView(
   // when narrowed to a corruption-check batch: agents don't take checks).
   if (!visibleCompanyIds) {
     for (const agent of view.self.agents) {
-      const selectAction = selectCompanyActions.get(agent.id);
+      const selectAction = selectCompanyActions.get(agent.id as string);
       const block = renderAgentBlock(agent, view, cardPool, lastOnAction, {
-        revealActions: revealAgentActs.get(agent.id),
-        moveActions: agentMoveActs.get(agent.id),
-        otherActions: agentOtherActs.get(agent.id),
+        revealActions: revealAgentActs.get(agent.id as string),
+        moveActions: agentMoveActs.get(agent.id as string),
+        otherActions: agentOtherActs.get(agent.id as string),
         selectAction,
       });
       overview.appendChild(block);
@@ -471,7 +471,7 @@ export function renderAllCompaniesView(
     // Rule 2.IV.6.1: when the opponent's companies cannot legally join at a
     // shared site, the hazard player (the viewer) picks the one that remains
     // via `select-company` naming an opponent company.
-    const oppSelectAction = selectCompanyActions.get(company.id);
+    const oppSelectAction = selectCompanyActions.get(company.id as string);
     if (oppSelectAction) {
       block.classList.add('company-block--target');
       block.onclick = (e) => {

@@ -62,7 +62,7 @@ describe('Red Arrow (tw-312)', () => {
     });
 
     const aragornId = findCharInstanceId(state, RESOURCE_PLAYER, ARAGORN);
-    const attempt = riderAttempt(state, aragornId);
+    const attempt = riderAttempt(state, aragornId as string);
     expect(attempt).toBeDefined();
     expect(attempt!.need).toBe(0);
   });
@@ -102,7 +102,7 @@ describe('Red Arrow (tw-312)', () => {
     });
 
     const aragornId = findCharInstanceId(state, RESOURCE_PLAYER, ARAGORN);
-    const attempt = riderAttempt(state, aragornId);
+    const attempt = riderAttempt(state, aragornId as string);
     expect(attempt).toBeDefined();
     expect(attempt!.need).toBe(6);
   });

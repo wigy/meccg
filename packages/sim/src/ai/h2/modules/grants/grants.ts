@@ -369,7 +369,7 @@ export const grantsModule: H2Module = {
     const threshold = (record.rollThreshold ?? 0) + (noTap ? NO_TAP_PENALTY : 0);
     const success = pAtLeast(threshold);
     const name = printed?.name ?? sourceCardDefinitionId;
-    const bearer = nameOf(context.cardPool, character.definitionId, characterId);
+    const bearer = nameOf(context.cardPool, character.definitionId as string, characterId);
 
     const outcomes: Outcome[] = [
       {

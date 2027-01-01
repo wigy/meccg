@@ -446,7 +446,7 @@ function reduceAction(state: GameState, action: GameAction): ReducerResult {
     case Phase.GameOver: {
       if (action.type === 'finished') {
         const goState = state.phaseState;
-        if (goState.finishedPlayers.includes(action.player)) {
+        if (goState.finishedPlayers.includes(action.player as string)) {
           return { state, error: 'Already finished' };
         }
         return {
@@ -454,7 +454,7 @@ function reduceAction(state: GameState, action: GameAction): ReducerResult {
             ...state,
             phaseState: {
               ...goState,
-              finishedPlayers: [...goState.finishedPlayers, action.player],
+              finishedPlayers: [...goState.finishedPlayers, action.player as string],
             },
           },
         };

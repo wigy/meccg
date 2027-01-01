@@ -13,7 +13,7 @@ import { GAME_LENGTH_RULES } from '../constants.js';
 import { isSiteCard } from '../types/cards.js';
 import { CardStatus, Alignment } from '../types/common.js';
 import { Phase } from '../types/state-phases.js';
-import type { EndOfTurnWinSiteRule } from '../types/effects.js';
+import type { EndOfTurnWinSiteRule, MoveEffect } from '../types/effects.js';
 import type { PendingEffect } from '../types/state-combat.js';
 import { moveToFetchToDeckPayload } from './reducer-move.js';
 import { matchesContext, matchesCondition } from '../effects/condition-matcher.js';
@@ -351,7 +351,7 @@ function fireEndOfTurnSelfDiscards(state: GameState): GameState {
     state,
     card => getOnEventEffects(defById(state, card.definitionId), 'end-of-turn')
       .some(e => isSelfDiscardMove(e.apply) && (!e.when || matchesCondition(e.when, context))),
-    card => logDetail(`end-of-turn: "${defById(state, card.definitionId)?.name ?? (card.definitionId)}" discards itself`),
+    card => logDetail(`end-of-turn: "${defById(state, card.definitionId)?.name ?? (card.definitionId as string)}" discards itself`),
   ).state;
 }
 
@@ -388,7 +388,7 @@ export function fireEndOfTurnFetchEffects(state: GameState): GameState {
           continue;
         }
 
-        const payload = moveToFetchToDeckPayload(effect.apply);
+        const payload = moveToFetchToDeckPayload(effect.apply as unknown as MoveEffect);
         if (!payload) continue;
 
         const dest = payload.to === 'hand' ? 'hand' : 'deck';

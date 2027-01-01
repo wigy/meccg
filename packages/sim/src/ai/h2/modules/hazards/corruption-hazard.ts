@@ -83,9 +83,9 @@ function lossDelta(context: ModuleContext, characterId: CardInstanceId): MpDelta
     const source = (printed?.marshallingCategory ?? 'misc') as MpSource;
     delta[source] = (delta[source] ?? 0) - points;
   };
-  add(character.definitionId);
-  for (const item of character.items) add(item.definitionId);
-  for (const ally of character.allies) add(ally.definitionId);
+  add(character.definitionId as string);
+  for (const item of character.items) add(item.definitionId as string);
+  for (const ally of character.allies) add(ally.definitionId as string);
   return delta;
 }
 
@@ -113,7 +113,7 @@ export function corruptionHazardGain(
   if (!character) return null;
   const printed = context.cardPool[character.definitionId as string] as unknown as
     { name?: string; race?: string } | undefined;
-  const name = printed?.name ?? (characterId);
+  const name = printed?.name ?? (characterId as string);
   if (printed?.race && IMMUNE_TO_CORRUPTION.has(printed.race)) {
     return { tsd: 0, wasted: true, reason: `${name} never makes corruption checks — the card does nothing on him` };
   }

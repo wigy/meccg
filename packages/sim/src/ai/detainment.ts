@@ -91,7 +91,7 @@ function defendingSite(
 ): SiteShape | undefined {
   const site = company.revealedDestinationSite ?? company.currentSite;
   if (!site) return undefined;
-  return cardPool[site.definitionId];
+  return cardPool[site.definitionId] as unknown as SiteShape | undefined;
 }
 
 /**

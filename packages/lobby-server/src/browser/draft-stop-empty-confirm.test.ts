@@ -105,14 +105,14 @@ const draftPickEval = (characterInstanceId: CardInstanceId): EvaluatedAction => 
   viable: true,
 } as EvaluatedAction);
 
-const draftPlayerState = (drafted: CardDefinitionId[]): DraftPlayerState => (({
+const draftPlayerState = (drafted: CardDefinitionId[]): DraftPlayerState => ({
   pool: [],
   drafted: drafted.map((definitionId, i) => ({ instanceId: `p1-${i}` as CardInstanceId, definitionId })),
   draftedStageResources: [],
   currentPick: null,
   stopped: false,
   favourites: [],
-}));
+} as unknown as DraftPlayerState);
 
 const draftView = (drafted: CardDefinitionId[], legalActions: EvaluatedAction[]): PlayerView => ({
   phaseState: {

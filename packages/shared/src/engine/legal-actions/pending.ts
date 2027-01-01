@@ -113,7 +113,7 @@ export function transferReturnedItemActions(
     if (!inst) continue;
     const itemDef = defById(state, inst.definitionId);
     if (!isItemCard(itemDef)) continue;
-    const itemName = itemDef?.name ?? (itemId);
+    const itemName = itemDef?.name ?? (itemId as string);
     for (const mateId of company.characters) {
       // Skin-changer (td-152): only unwounded characters may receive an item.
       if (kind.anyNumberToUnwounded && owner.characters[mateId]?.status === CardStatus.Inverted) {
@@ -1129,7 +1129,7 @@ export function opposedRollActions(
   }
 
   const sourceName = defById(state, kind.sourceDefinitionId)?.name ?? '?';
-  const rollerName = resolveDef(state, rolling)?.name ?? (rolling);
+  const rollerName = resolveDef(state, rolling)?.name ?? (rolling as string);
   const stat = opposedRollStat(state, player, rolling, kind.addStat);
   const explanation = kind.challengerRoll === undefined
     ? `${sourceName}: roll for ${rollerName} (roll + ${kind.addStat} ${stat})`
@@ -1287,7 +1287,7 @@ export function wizardSearchOnStoreActions(
   for (const card of player.playDeck) {
     const def = defById(state, card.definitionId);
     if (def && isCharacterCard(def) && isAvatarCharacter(def)) {
-      deckWizardDefIds.add(card.definitionId);
+      deckWizardDefIds.add(card.definitionId as string);
     }
   }
   for (const defId of deckWizardDefIds) {
@@ -1556,7 +1556,7 @@ function corruptionCheckEntryActions(
   // the player may spend the auto-pass on this check, or roll normally and
   // keep it for a later one — the engine must not spend it on its own.
   const autoPassVariants: EvaluatedAction[] = optionalAutoPasses.map(constraint => {
-    const sourceName = defById(state, constraint.sourceDefinitionId)?.name ?? (constraint.sourceDefinitionId);
+    const sourceName = defById(state, constraint.sourceDefinitionId)?.name ?? (constraint.sourceDefinitionId as string);
     logDetail(`Corruption check (${reason}): optional auto-pass from ${sourceName} (constraint ${constraint.id}) offered`);
     return viableAction({
       ...(rollAction.action as CorruptionCheckAction),
@@ -1606,7 +1606,7 @@ function corruptionCheckEntryActions(
         if (cid === characterId) continue;
         const supporter = player.characters[cid];
         if (!supporter || supporter.status !== CardStatus.Untapped) continue;
-        logDetail(`Support available: ${defNamesOf(state, [supporter])[0] ?? (cid)} can tap for +1 to ${charName}'s corruption check`);
+        logDetail(`Support available: ${defNamesOf(state, [supporter])[0] ?? (cid as string)} can tap for +1 to ${charName}'s corruption check`);
         supportActions.push(viableAction({
           type: 'support-corruption-check',
           player: playerId,
@@ -1626,7 +1626,7 @@ function corruptionCheckEntryActions(
     const itemDef = defById(state, item.definitionId);
     const boostEffect = findCardEffect(itemDef, 'corruption-check-boost');
     if (!boostEffect) continue;
-    logDetail(`Support available: ${itemDef?.name ?? (item.definitionId)} can tap for a bonus to ${charName}'s corruption check`);
+    logDetail(`Support available: ${itemDef?.name ?? (item.definitionId as string)} can tap for a bonus to ${charName}'s corruption check`);
     supportActions.push(viableAction({
       type: 'support-corruption-check',
       player: playerId,
@@ -2325,9 +2325,9 @@ function applyOnlyRevealedHazardsOnCompany(
     const targetCompanyId = (ea.action as { targetCompanyId?: CompanyId }).targetCompanyId;
     if (targetCompanyId !== protectedCompany) return true;
     const cardInstId = (ea.action as { cardInstanceId?: CardInstanceId }).cardInstanceId;
-    if (!cardInstId || allowed.has(cardInstId)) return true;
+    if (!cardInstId || allowed.has(cardInstId as string)) return true;
     const def = resolveDef(state, cardInstId);
-    logDetail(`Constraint ${constraint.id as string} (only-revealed-hazards-on-company): dropping unrevealed "${def?.name ?? cardInstId}" against protected company ${protectedCompany as string}`);
+    logDetail(`Constraint ${constraint.id as string} (only-revealed-hazards-on-company): dropping unrevealed "${def?.name ?? cardInstId as string}" against protected company ${protectedCompany as string}`);
     return false;
   });
 }
@@ -2841,7 +2841,7 @@ export function eligibleCompanyDiscardItems(
     if (!ch) continue;
     for (const item of ch.items) {
       const itemDef = defById(state, item.definitionId);
-      const itemName = itemDef?.name ?? (item.instanceId);
+      const itemName = itemDef?.name ?? (item.instanceId as string);
       if (!isItemCard(itemDef)) {
         logDetail(`discard-one-company-item: skipping ${itemName} (not an item)`);
         continue;
@@ -2949,7 +2949,7 @@ export function discardSubstituteOfferActions(
         if (!kind.requiredInstanceIds.includes(item.instanceId)) continue;
         const doomedDef = defById(state, item.definitionId);
         if (!substituteCovers(substitute, doomedDef)) continue;
-        logDetail(`discard-substitute-offer: ${substitute.name} may be discarded instead of ${doomedDef?.name ?? (item.definitionId)}`);
+        logDetail(`discard-substitute-offer: ${substitute.name} may be discarded instead of ${doomedDef?.name ?? (item.definitionId as string)}`);
         actions.push(viableAction({ type: 'use-discard-substitute', player: actor, itemInstanceId: item.instanceId }));
       }
     }
@@ -2985,7 +2985,7 @@ export function forceDiscardCardActions(
     const remaining = top.kind.remaining ?? 1;
     for (const c of hand) {
       const cardDef = defById(state, c.definitionId);
-      const cardName = cardDef?.name ?? (c.instanceId);
+      const cardName = cardDef?.name ?? (c.instanceId as string);
       logDetail(`force-discard-card: offering hand card "${cardName}" (${c.instanceId as string}) — ${remaining} left to discard`);
       actions.push(viableAction({
         type: 'force-discard-card',
@@ -2999,7 +2999,7 @@ export function forceDiscardCardActions(
   for (const instanceId of top.kind.candidateInstanceIds) {
     const defId = resolveInstanceId(state, instanceId);
     const cardDef = defId ? defById(state, defId) : undefined;
-    const cardName = cardDef?.name ?? (instanceId);
+    const cardName = cardDef?.name ?? (instanceId as string);
     logDetail(`force-discard-card: offering candidate "${cardName}" (${instanceId as string})`);
     actions.push(viableAction({
       type: 'force-discard-card',
@@ -3081,7 +3081,7 @@ export function removeCorruptionOfferActions(
       : undefined;
     const isCorruption = hazardDef?.cardType === 'hazard-corruption' || hazardKeywords?.includes('corruption') === true;
     if (!isCorruption) continue;
-    const name = hazardDef?.name ?? (hazard.instanceId);
+    const name = hazardDef?.name ?? (hazard.instanceId as string);
     logDetail(`remove-corruption-offer: offering removal of "${name}" from ${characterId as string}`);
     actions.push(viableAction({ type: 'remove-corruption-offer', player: actor, corruptionInstanceId: hazard.instanceId }));
   }
@@ -3368,7 +3368,7 @@ export function itemPlacementOfferActions(
   const itemIds = fetchZoneItemInstanceIds(state, player, zones, filter);
   const nameOf = (id: CardInstanceId): string => {
     const card = player.hand.find(c => c.instanceId === id) ?? player.discardPile.find(c => c.instanceId === id);
-    return (card ? defById(state, card.definitionId)?.name : undefined) ?? (id);
+    return (card ? defById(state, card.definitionId)?.name : undefined) ?? (id as string);
   };
 
   // Company-scoped form (Mithril dm-173): one action per (item, untapped
@@ -3434,7 +3434,7 @@ export function namedCardPlayOfferActions(
     for (const charId of company.characters) {
       const charData = player.characters[charId];
       if (!charData) continue;
-      logDetail(`named-card-play-offer: offering ${offerCardName} onto ${defById(state, charData.definitionId)?.name ?? (charId)}`);
+      logDetail(`named-card-play-offer: offering ${offerCardName} onto ${defById(state, charData.definitionId)?.name ?? (charId as string)}`);
       actions.push(viableAction({
         type: 'play-named-card-offer',
         player: actor,
@@ -3523,7 +3523,7 @@ export function tapOneCharacterActions(
   const ownerPlayer = state.players.find(p => p.companies.some(co => co.id === companyId));
   for (const charId of tapOneCharacterCandidates(state, companyId, filter)) {
     const ch = ownerPlayer?.characters[charId];
-    const charName = (ch ? defById(state, ch.definitionId)?.name : undefined) ?? (charId);
+    const charName = (ch ? defById(state, ch.definitionId)?.name : undefined) ?? (charId as string);
     logDetail(`tap-one-character: offering ${charName} to tap`);
     actions.push(viableAction({
       type: 'tap-character-by-effect',
@@ -3610,7 +3610,7 @@ export function havenRestoreCharacterActions(
     const ch = ownerPlayer?.characters[charId];
     if (!ch) continue;
     if (ch.status !== CardStatus.Tapped && ch.status !== CardStatus.Inverted) continue;
-    const charName = defById(state, ch.definitionId)?.name ?? (charId);
+    const charName = defById(state, ch.definitionId)?.name ?? (charId as string);
     // A bearer-cannot-untap constraint (Reforging tw-314, Rescue Prisoners
     // tw-315, etc.) blocks untapping but not healing wounded → tapped, per
     // the same distinction the normal untap phase honours (reducer-untap.ts).
@@ -3656,7 +3656,7 @@ export function untapCompanyCharactersActions(
   for (const charId of company?.characters ?? []) {
     const ch = ownerPlayer?.characters[charId];
     if (!ch || ch.status !== CardStatus.Tapped) continue;
-    const charName = defById(state, ch.definitionId)?.name ?? (charId);
+    const charName = defById(state, ch.definitionId)?.name ?? (charId as string);
     if (characterHasCannotUntapConstraint(state, ch.instanceId)) {
       logDetail(`untap-company-characters: skipping ${charName} — bearer-cannot-untap constraint active`);
       continue;
@@ -3830,7 +3830,7 @@ export function revealChooseActions(
     .map(c => [c.instanceId as string, c.definitionId]));
   const actions: EvaluatedAction[] = [];
   for (const id of eligibleInstanceIds) {
-    const definitionId = inPile.get(id);
+    const definitionId = inPile.get(id as string);
     if (!definitionId) continue;
     logDetail(`reveal-choose (${chosenTo}): offering "${cardName(state, definitionId)}"`);
     actions.push(viableAction({ type, player: actor, cardInstanceId: id }));
@@ -4004,7 +4004,7 @@ export function revealDeckChooseAttackerActions(
   const inDeck = new Map(cardPlayer.playDeck.map(c => [c.instanceId as string, c.definitionId]));
   const actions: EvaluatedAction[] = [];
   for (const id of eligibleInstanceIds) {
-    const definitionId = inDeck.get(id);
+    const definitionId = inDeck.get(id as string);
     if (!definitionId) continue;
     logDetail(`Long Dark Reach: offering to attack with "${cardName(state, definitionId)}"`);
     actions.push(viableAction({ type: 'choose-long-dark-reach-attacker', player: actor, cardInstanceId: id, definitionId }));
@@ -4260,7 +4260,7 @@ export function postAttackPlayOfferActions(
       if (!def) continue;
       if (afterAttackCharacterPlayTarget(def)) {
         for (const charId of afterAttackPlayTargets(state, player, company, def)) {
-          logDetail(`post-attack-play-offer: ${def.name ?? handCard.definitionId} playable on ${cardName(state, player.characters[charId].definitionId, '?')}`);
+          logDetail(`post-attack-play-offer: ${def.name ?? handCard.definitionId as string} playable on ${cardName(state, player.characters[charId].definitionId, '?')}`);
           actions.push(viableAction({
             type: 'play-permanent-event',
             player: actor,
@@ -4271,7 +4271,7 @@ export function postAttackPlayOfferActions(
       } else {
         // No character play-target (e.g. Mount Slain as-50): the card resolves
         // against a programmatically-found target, not a chosen bearer.
-        logDetail(`post-attack-play-offer: ${def.name ?? handCard.definitionId} playable (no bearer required)`);
+        logDetail(`post-attack-play-offer: ${def.name ?? handCard.definitionId as string} playable (no bearer required)`);
         actions.push(viableAction({
           type: 'play-permanent-event',
           player: actor,
@@ -4324,7 +4324,7 @@ export function influenceRevealPlayOfferActions(
   const def = handCard ? defById(state, handCard.definitionId) : undefined;
 
   if (player && handCard && influencer && def) {
-    const name = def.name ?? (handCard.definitionId);
+    const name = def.name ?? (handCard.definitionId as string);
     if (isCharacterCard(def)) {
       // Influence is the one cost rule 10.13 keeps. Mind is the printed value:
       // the card is still in hand, so it has no effective stats yet.

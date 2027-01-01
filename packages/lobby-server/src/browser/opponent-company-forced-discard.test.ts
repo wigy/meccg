@@ -156,7 +156,7 @@ function setup(view: PlayerView): ReturnType<typeof vi.fn> {
   setLastOnAction(onAction);
   setLastView(view);
   setLastCardPool(pool);
-  setCachedInstanceLookup((id: CardInstanceId) => id === WORMSBANE_INST ? WORMSBANE : OIN);
+  setCachedInstanceLookup((id: CardInstanceId) => (id === WORMSBANE_INST ? WORMSBANE : OIN) as unknown as never);
   return onAction;
 }
 

@@ -595,7 +595,7 @@ describe('Voices of Malice (le-250)', () => {
       type: 'play-short-event',
       player: PLAYER_1,
       cardInstanceId: voicesId,
-      targetScoutInstanceId: layosKey,
+      targetScoutInstanceId: layosKey as unknown as CardInstanceId,
       discardTargetInstanceId: firstTargetId,
     }));
     const ciryaherAfter = next.players[0].characters[ciryaherKey];

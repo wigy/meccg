@@ -100,7 +100,7 @@ const selfPlayDeck: ViewCard[] = ['p1-70', 'p1-56', 'p1-21', 'p1-37', 'p1-14', '
 const chooseAction = (cardInstanceId: string): EvaluatedAction => ({
   action: { type: 'choose-revealed-card', player: SELF_ID, cardInstanceId: cardInstanceId as CardInstanceId },
   viable: true,
-});
+} as EvaluatedAction);
 
 const revealedIds = ['p1-70', 'p1-56', 'p1-21', 'p1-37', 'p1-14', 'p1-29', 'p1-2', 'p1-55'];
 const legalActions: EvaluatedAction[] = revealedIds.map(chooseAction);

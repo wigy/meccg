@@ -75,7 +75,7 @@ import {
 } from '../test-helpers.js';
 import { computeLegalActions } from '../../engine/legal-actions/index.js';
 import { Phase, CardStatus, Alignment } from '../../index.js';
-import type { CardDefinitionId, CardInstanceId, GameState, PlayShortEventAction } from '../../index.js';
+import type { CardDefinitionId, CardInstanceId, GameState, PlayShortEventAction, ResolveDiceCheckAction } from '../../index.js';
 
 const WHIP_EVENT = 'le-254' as CardDefinitionId;
 const WHIP_ITEM = 'le-348' as CardDefinitionId;
@@ -222,7 +222,7 @@ describe("Where There's a Whip (le-254)", () => {
     s = { ...s, cheatRollTotal: 2 };
     const rollActions = computeLegalActions(s, PLAYER_1).filter(a => a.viable && a.action.type === 'resolve-dice-check');
     expect(rollActions).toHaveLength(1);
-    s = dispatch(s, rollActions[0].action);
+    s = dispatch(s, rollActions[0].action as ResolveDiceCheckAction);
     expectCharStatus(s, RESOURCE_PLAYER, LAGDUF, CardStatus.Tapped);
     expectCharStatus(s, RESOURCE_PLAYER, LIEUT_MORGUL, CardStatus.Tapped);
   });
@@ -257,7 +257,7 @@ describe("Where There's a Whip (le-254)", () => {
     s = { ...s, cheatRollTotal: 10 };
     const rollActions = computeLegalActions(s, PLAYER_1).filter(a => a.viable && a.action.type === 'resolve-dice-check');
     expect(rollActions).toHaveLength(1);
-    s = dispatch(s, rollActions[0].action);
+    s = dispatch(s, rollActions[0].action as ResolveDiceCheckAction);
 
     expectCharNotInPlay(s, RESOURCE_PLAYER, orcId);
     expect(s.players[RESOURCE_PLAYER].discardPile.map(c => c.definitionId)).toContain(ORC_CAPTAIN);
@@ -275,7 +275,7 @@ describe("Where There's a Whip (le-254)", () => {
     let s = dispatch(state, whipActionsForTarget(state, bearerId)[0]);
     s = { ...s, cheatRollTotal: 11 };
     const rollActions = computeLegalActions(s, PLAYER_1).filter(a => a.viable && a.action.type === 'resolve-dice-check');
-    s = dispatch(s, rollActions[0].action);
+    s = dispatch(s, rollActions[0].action as ResolveDiceCheckAction);
 
     expectCharInPlay(s, RESOURCE_PLAYER, orcId);
     expectCharStatus(s, RESOURCE_PLAYER, ORC_CAPTAIN, CardStatus.Inverted);
@@ -290,7 +290,7 @@ describe("Where There's a Whip (le-254)", () => {
     let s = dispatch(state, whipActionsForTarget(state, bearerId)[0]);
     s = { ...s, cheatRollTotal: 9 };
     const rollActions = computeLegalActions(s, PLAYER_1).filter(a => a.viable && a.action.type === 'resolve-dice-check');
-    s = dispatch(s, rollActions[0].action);
+    s = dispatch(s, rollActions[0].action as ResolveDiceCheckAction);
 
     expectCharInPlay(s, RESOURCE_PLAYER, getCharacter(s, RESOURCE_PLAYER, ORC_CAPTAIN).instanceId);
     expectCharStatus(s, RESOURCE_PLAYER, ORC_CAPTAIN, CardStatus.Untapped);
@@ -311,7 +311,7 @@ describe("Where There's a Whip (le-254)", () => {
 
     s = { ...s, cheatRollTotal: 10 };
     const rollActions = computeLegalActions(s, PLAYER_1).filter(a => a.viable && a.action.type === 'resolve-dice-check');
-    s = dispatch(s, rollActions[0].action);
+    s = dispatch(s, rollActions[0].action as ResolveDiceCheckAction);
 
     expectCharInPlay(s, RESOURCE_PLAYER, astarId);
     expectCharStatus(s, RESOURCE_PLAYER, ASTERNAK, CardStatus.Inverted);
@@ -326,7 +326,7 @@ describe("Where There's a Whip (le-254)", () => {
     let s = dispatch(state, whipActionsForTarget(state, bearerId)[0]);
     s = { ...s, cheatRollTotal: 9 };
     const rollActions = computeLegalActions(s, PLAYER_1).filter(a => a.viable && a.action.type === 'resolve-dice-check');
-    s = dispatch(s, rollActions[0].action);
+    s = dispatch(s, rollActions[0].action as ResolveDiceCheckAction);
 
     expectCharStatus(s, RESOURCE_PLAYER, ASTERNAK, CardStatus.Untapped);
   });

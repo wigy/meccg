@@ -227,7 +227,7 @@ export function sweepSetAside(state: GameState): GameState {
   const liveHosts = new Set<string>();
   for (const p of state.players) {
     for (const c of p.cardsInPlay) {
-      if (!isSetAsideCard(c)) liveHosts.add(c.instanceId);
+      if (!isSetAsideCard(c)) liveHosts.add(c.instanceId as string);
     }
   }
 
@@ -239,7 +239,7 @@ export function sweepSetAside(state: GameState): GameState {
     let playerChanged = false;
     for (const card of p.cardsInPlay) {
       const host = card.setAsideHost;
-      if (host === undefined || liveHosts.has(host)) {
+      if (host === undefined || liveHosts.has(host as string)) {
         keep.push(card);
         continue;
       }
@@ -278,21 +278,21 @@ export function sweepSetAside(state: GameState): GameState {
   const remainingChildIds = new Set<string>();
   for (const p of newPlayers) {
     for (const c of p.cardsInPlay) {
-      if (isSetAsideCard(c)) remainingChildIds.add(c.instanceId);
+      if (isSetAsideCard(c)) remainingChildIds.add(c.instanceId as string);
     }
   }
 
   const finalPlayers = newPlayers.map((p): PlayerState => {
     const cardsInPlay: CardInPlay[] = p.cardsInPlay.map(c => {
       if (!c.setAside) return c;
-      const pruned = c.setAside.filter(id => remainingChildIds.has(id));
+      const pruned = c.setAside.filter(id => remainingChildIds.has(id as string));
       if (pruned.length > 0) return { ...c, setAside: pruned };
       const { setAside: _s, ...rest } = c;
       void _s;
       return rest;
     });
-    const discards = discardsByPlayer.get(p.id);
-    const siteReturns = siteReturnsByPlayer.get(p.id);
+    const discards = discardsByPlayer.get(p.id as string);
+    const siteReturns = siteReturnsByPlayer.get(p.id as string);
     return {
       ...p,
       cardsInPlay,

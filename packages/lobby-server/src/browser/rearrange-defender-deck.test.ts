@@ -98,7 +98,7 @@ const oppPlayDeck = [
 const rearrangeAction = (destination: 'top' | 'bottom'): EvaluatedAction => ({
   action: { type: 'rearrange-defender-deck-card', player: SELF_ID, cardInstanceId: 'p2-85' as CardInstanceId, destination },
   viable: true,
-});
+} as EvaluatedAction);
 
 const view = {
   self: { id: SELF_ID, playDeck: [], siteDeck: [], sideboard: [], killPile: [], outOfPlayPile: [], discardPile: [] },

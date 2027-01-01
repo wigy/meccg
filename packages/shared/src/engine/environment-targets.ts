@@ -54,8 +54,8 @@ export function findEnvironmentTargets(
   for (const player of state.players) {
     for (const card of player.cardsInPlay) {
       if (isSetAsideCard(card) && !opts.mayTargetSetAside) continue;
-      if (isEnvironmentDefinition(state, card.definitionId)) {
-        targets.push({ instanceId: card.instanceId, definitionId: card.definitionId });
+      if (isEnvironmentDefinition(state, card.definitionId as string)) {
+        targets.push({ instanceId: card.instanceId, definitionId: card.definitionId as string });
       }
     }
   }
@@ -63,8 +63,8 @@ export function findEnvironmentTargets(
     for (const entry of state.chain.entries) {
       if (entry.resolved || entry.negated) continue;
       if (!entry.card) continue;
-      if (isEnvironmentDefinition(state, entry.card.definitionId)) {
-        targets.push({ instanceId: entry.card.instanceId, definitionId: entry.card.definitionId });
+      if (isEnvironmentDefinition(state, entry.card.definitionId as string)) {
+        targets.push({ instanceId: entry.card.instanceId, definitionId: entry.card.definitionId as string });
       }
     }
   }

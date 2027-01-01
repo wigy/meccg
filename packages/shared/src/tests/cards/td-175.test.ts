@@ -61,7 +61,7 @@ import {
   isSiteCard, buildMovementMap, getReachableSites,
   reduce,
 } from '../../index.js';
-import type { SiteCard, CardDefinitionId, CardInstanceId, SitePhaseState, PlaySiteAutoAttackAction } from '../../index.js';
+import type { SiteCard, CardDefinitionId, CardInstanceId, GameState, SitePhaseState, PlaySiteAutoAttackAction } from '../../index.js';
 
 const FRAMSBURG = 'td-175' as CardDefinitionId;
 const ADAMANT_HELMET = 'td-96' as CardDefinitionId;
@@ -327,13 +327,13 @@ describe('Framsburg (td-175)', () => {
       }
       if (result.state.combat.phase === 'resolve-strike') {
         const resolveActions = viableActions(
-          { ...result.state, cheatRollTotal: 12 },
+          { ...result.state, cheatRollTotal: 12 } as GameState,
           PLAYER_1,
           'resolve-strike',
         );
         expect(resolveActions.length).toBeGreaterThan(0);
         result = reduce(
-          { ...result.state, cheatRollTotal: 12 },
+          { ...result.state, cheatRollTotal: 12 } as GameState,
           resolveActions[0].action,
         );
         expect(result.error).toBeUndefined();
@@ -413,13 +413,13 @@ describe('Framsburg (td-175)', () => {
         const currentChar = combat.strikeAssignments[combat.currentStrikeIndex].characterId;
         const roll = currentChar === bilboId ? 4 : 12;
         const resolveActions = viableActions(
-          { ...result.state, cheatRollTotal: roll },
+          { ...result.state, cheatRollTotal: roll } as GameState,
           PLAYER_1,
           'resolve-strike',
         );
         expect(resolveActions.length).toBeGreaterThan(0);
         result = reduce(
-          { ...result.state, cheatRollTotal: roll },
+          { ...result.state, cheatRollTotal: roll } as GameState,
           resolveActions[0].action,
         );
         expect(result.error).toBeUndefined();
@@ -431,7 +431,7 @@ describe('Framsburg (td-175)', () => {
         const bodyActions = viableActions(result.state, PLAYER_2, 'body-check-roll');
         expect(bodyActions.length).toBeGreaterThan(0);
         result = reduce(
-          { ...result.state, cheatRollTotal: 12 },
+          { ...result.state, cheatRollTotal: 12 } as GameState,
           bodyActions[0].action,
         );
         expect(result.error).toBeUndefined();

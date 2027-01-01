@@ -79,7 +79,7 @@ beforeEach(() => {
   banner.classList.add('hidden');
   // Combat overlay column: col[data-combat-char-id] > wrap > img.
   const col = body.appendChild(new StubEl());
-  col.dataset.combatCharId = ARAGORN;
+  col.dataset.combatCharId = ARAGORN as string;
   wrap = col.appendChild(new StubEl());
   wrap.classList.add('character-card-wrap');
   wrap.appendChild(new StubEl('IMG'));

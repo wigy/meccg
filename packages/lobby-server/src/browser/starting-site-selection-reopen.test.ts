@@ -94,7 +94,7 @@ const selectAction = (siteInstanceId: string, viable: boolean): EvaluatedAction 
   action: { type: 'select-starting-site', player: SELF_ID, siteInstanceId: siteInstanceId as CardInstanceId },
   viable,
   ...(viable ? {} : { reason: 'not an allowed starting site for this alignment' }),
-});
+} as EvaluatedAction);
 
 const view = {
   self: { id: SELF_ID, playDeck: [], siteDeck, sideboard: [], killPile: [], outOfPlayPile: [], discardPile: [], companies: [] },

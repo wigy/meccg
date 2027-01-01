@@ -230,7 +230,7 @@ function fillNotPlayable(state: GameState, playerId: PlayerId, evaluated: Evalua
   const covered = referencedInstanceIds(evaluated);
   const extras: EvaluatedAction[] = [];
   for (const card of player.hand) {
-    if (covered.has(card.instanceId)) continue;
+    if (covered.has(card.instanceId as string)) continue;
     const def = defById(state, card.definitionId);
     const name = def ? (def as unknown as Record<string, unknown>)['name'] as string : card.definitionId as string;
     extras.push(notPlayable(playerId, card.instanceId, `${name} cannot be played during this step`));
@@ -620,7 +620,7 @@ function computePhaseLegalActions(state: GameState, playerId: PlayerId): Evaluat
     case 'free-council':      evaluated = freeCouncilActions(state, playerId); break;
     case 'game-over': {
       const goState = state.phaseState as { finishedPlayers: readonly string[] };
-      evaluated = goState.finishedPlayers.includes(playerId)
+      evaluated = goState.finishedPlayers.includes(playerId as string)
         ? []
         : asViable([{ type: 'finished', player: playerId }]);
       break;

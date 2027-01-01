@@ -239,9 +239,9 @@ describe('Darkness Made by Malice (ba-15)', () => {
         pendingResourceAction: null,
         opponentInteractionThisTurn: null,
         pendingOpponentInfluence: null,
-      },
+      } as GameState['phaseState'],
     };
-    const atEnterOrSkip = dispatch(inSitePhase, { type: 'select-company', player: PLAYER_1, companyId: companyId });
+    const atEnterOrSkip = dispatch(inSitePhase, { type: 'select-company', player: PLAYER_1, companyId: companyId as never });
 
     const viableTypes = new Set(
       computeLegalActions(atEnterOrSkip, PLAYER_1).filter(ea => ea.viable).map(ea => ea.action.type),

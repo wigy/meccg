@@ -35,7 +35,7 @@ function inPlayCardIds(player: PlayerState): Set<string> {
   const ids = new Set<string>();
   for (const cip of player.cardsInPlay) {
     if (cip.setAsideHost !== undefined) continue;
-    ids.add(cip.instanceId);
+    ids.add(cip.instanceId as string);
   }
   return ids;
 }
@@ -83,15 +83,15 @@ export function applyDiscardOnCardLeaves(prev: GameState, next: GameState): Game
           (!effect.containedOnly || l.cip.containedBy === cip.instanceId)
           && matchesContext(effect.filter, { card: l.def }));
         if (triggered) {
-          logDetail(`discard-on-card-leaves-play: "${def?.name ?? (cip.definitionId)}" — a matching card left ${player.name}'s play area`);
-          carriersToDiscard.add(cip.instanceId);
+          logDetail(`discard-on-card-leaves-play: "${def?.name ?? (cip.definitionId as string)}" — a matching card left ${player.name}'s play area`);
+          carriersToDiscard.add(cip.instanceId as string);
         }
       }
     }
   }
 
   if (carriersToDiscard.size === 0) return next;
-  return discardCardsInPlayWhere(next, card => carriersToDiscard.has(card.instanceId)).state;
+  return discardCardsInPlayWhere(next, card => carriersToDiscard.has(card.instanceId as string)).state;
 }
 
 /**
@@ -108,7 +108,7 @@ export function clearOrphanedContainedBy(state: GameState): GameState {
     if (!p.cardsInPlay.some(c => c.containedBy !== undefined)) return p;
     const present = new Set(p.cardsInPlay.filter(c => c.setAsideHost === undefined).map(c => c.instanceId as string));
     const cardsInPlay = p.cardsInPlay.map(c => {
-      if (c.containedBy === undefined || present.has(c.containedBy)) return c;
+      if (c.containedBy === undefined || present.has(c.containedBy as string)) return c;
       changed = true;
       logDetail(`contain-influenced-factions: carrier ${c.containedBy as string} left play — ${c.instanceId as string} is no longer contained`);
       const { containedBy: _drop, ...rest } = c;

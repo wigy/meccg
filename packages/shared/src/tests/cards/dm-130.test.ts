@@ -82,7 +82,7 @@ function toUntapPhase(state: GameState, activePlayer = PLAYER_1): GameState {
       phase: Phase.Untap, untapped: false, hazardSideboardDestination: null,
       hazardSideboardFetched: 0, hazardSideboardAccessed: false,
       resourcePlayerPassed: false, hazardPlayerPassed: false,
-    },
+    } as GameState['phaseState'],
   };
 }
 
@@ -93,7 +93,7 @@ function toEndOfTurnSignalEnd(state: GameState): GameState {
     phaseState: {
       phase: Phase.EndOfTurn, step: 'signal-end',
       discardDone: [true, true], resetHandDone: [true, true],
-    },
+    } as GameState['phaseState'],
   };
 }
 
@@ -146,7 +146,7 @@ describe('Fireworks (dm-130)', () => {
             filter: { 'site.definitionId': MINAS_TIRITH as string },
             excludesCharacterPlay: true,
           },
-        },
+        } as GameState['activeConstraints'][number],
       ],
     };
     expect(viableActions(state, PLAYER_1, 'play-permanent-event')).toHaveLength(1);
@@ -567,7 +567,7 @@ describe('Fireworks (dm-130)', () => {
         characterPlayedThisTurn: false,
         sideboardFetchedThisTurn: 0,
         sideboardFetchDestination: null,
-      },
+      } as GameState['phaseState'],
       players: [
         {
           ...rolled.players[RESOURCE_PLAYER],

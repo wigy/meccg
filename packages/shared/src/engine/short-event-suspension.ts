@@ -56,8 +56,8 @@ export function isImmuneToShortEventsInPhase(def: CardDefinition | undefined, ph
 
 /** The company a constraint is bound to, or undefined for player-targeted ones. */
 function constraintCompanyId(state: GameState, c: ActiveConstraint): string | undefined {
-  if (c.target.kind === 'company') return c.target.companyId;
-  if (c.target.kind === 'character') return findPlayerAndCompany(state, c.target.characterId)?.company.id;
+  if (c.target.kind === 'company') return c.target.companyId as string;
+  if (c.target.kind === 'character') return findPlayerAndCompany(state, c.target.characterId)?.company.id as string | undefined;
   return undefined;
 }
 

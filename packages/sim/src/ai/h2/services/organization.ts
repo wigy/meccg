@@ -383,7 +383,7 @@ function goalList(
   for (const plan of commitment?.plans ?? []) {
     if (plan.goal.mp <= 0) continue;
     if (plan.goal.cardInstanceId !== undefined) {
-      committedCards.add(plan.goal.cardInstanceId);
+      committedCards.add(plan.goal.cardInstanceId as string);
     }
     const inHand = view.self.hand.find(c => c.instanceId === plan.goal.cardInstanceId);
     const def = inHand ? cardPool[inHand.definitionId] : undefined;
@@ -411,15 +411,15 @@ function goalList(
   // printed strikes, then site ID.
   const bestByCard = new Map<string, ReturnType<typeof enumerateGoalCandidates>[number]>();
   for (const candidate of enumerateGoalCandidates(view, cardPool, standing)) {
-    if (committedCards.has(candidate.cardInstanceId)) continue;
-    const held = bestByCard.get(candidate.cardInstanceId);
+    if (committedCards.has(candidate.cardInstanceId as string)) continue;
+    const held = bestByCard.get(candidate.cardInstanceId as string);
     const better = !held
       || candidate.automaticAttackCount < held.automaticAttackCount
       || (candidate.automaticAttackCount === held.automaticAttackCount
         && (candidate.automaticAttackStrikes < held.automaticAttackStrikes
           || (candidate.automaticAttackStrikes === held.automaticAttackStrikes
             && candidate.siteDefinitionId < held.siteDefinitionId)));
-    if (better) bestByCard.set(candidate.cardInstanceId, candidate);
+    if (better) bestByCard.set(candidate.cardInstanceId as string, candidate);
   }
   for (const candidate of bestByCard.values()) {
     const def = cardPool[candidate.cardDefinitionId];
@@ -583,7 +583,7 @@ function headroomCandidates(
   }
   const hand = view.self.hand
     .map((card): HeadroomCandidate | null => {
-      const found = headroomCandidate(card.definitionId, cardPool, standing, tunables, 1);
+      const found = headroomCandidate(card.definitionId as string, cardPool, standing, tunables, 1);
       return found ? { ...found, instanceId: card.instanceId } : null;
     })
     .filter((found): found is HeadroomCandidate => found !== null);
@@ -638,7 +638,7 @@ function buildComputeOrganization(
   const baselineController = new Map<string, string>();
   for (const character of Object.values(view.self.characters)) {
     for (const follower of character.followers) {
-      baselineController.set(follower, character.instanceId);
+      baselineController.set(follower as string, character.instanceId as string);
     }
   }
   const baselineFreeGi = (view.self.generalInfluence ?? GENERAL_INFLUENCE)
@@ -677,8 +677,8 @@ function buildComputeOrganization(
       // character without a mind costs the pool nothing.
       if (!def || !isCharacterCard(def) || isAvatarCharacter(def) || def.mind === null) continue;
       const followerMind = Object.values(view.self.characters)
-        .filter(other => controllerOf(other.instanceId) === id)
-        .reduce((sum, other) => sum + mindOf(cardPool, view, other.instanceId), 0);
+        .filter(other => controllerOf(other.instanceId as string) === id)
+        .reduce((sum, other) => sum + mindOf(cardPool, view, other.instanceId as string), 0);
       candidates.push({ instanceId: id, freed: def.mind - followerMind, costTsd: removalCostOf(id) });
     }
     const key = `${deficit}#${candidates.map(c => `${c.instanceId}:${c.freed}`).join('|')}`;

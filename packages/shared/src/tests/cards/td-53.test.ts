@@ -50,7 +50,7 @@ const LONELY_MOUNTAIN = 'tw-428' as CardDefinitionId;
 /** Instance id of the card the attack comes from (creature / Ahunt / At-Home). */
 const SOURCE_ID = 'pow-source-1' as CardInstanceId;
 const sourceCard = (definitionId: CardDefinitionId): CardInPlay[] =>
-  [{ instanceId: SOURCE_ID, definitionId, status: CardStatus.Untapped }];
+  [{ instanceId: SOURCE_ID, definitionId, status: CardStatus.Untapped } as CardInPlay];
 
 /** Aragorn (prowess 6, body 9) facing one strike from `creature` (a real in-play card). */
 const creatureCombat = (creature: CardDefinitionId, race: Race, prowess: number, body: number | null): GameState =>

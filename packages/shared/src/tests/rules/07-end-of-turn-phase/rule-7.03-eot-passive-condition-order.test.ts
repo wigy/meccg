@@ -101,7 +101,7 @@ function pallandoSignalEndWithBothItems(): GameState {
   return {
     ...withBoth,
     phaseState: { phase: Phase.EndOfTurn, step: 'signal-end', discardDone: [true, true], resetHandDone: [true, true] },
-  };
+  } as GameState;
 }
 
 describe('Rule 7.03 — Step 3: order of end-of-turn passive-condition actions', () => {

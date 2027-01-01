@@ -60,7 +60,7 @@ export function buildCompanyCharacterContext(
   return {
     character: {
       name: charDef.name,
-      race: charDef.race,
+      race: charDef.race as string,
       ...(mind !== null && mind !== undefined ? { mind } : {}),
       unique: charDef.unique === true,
       isAvatar: charDef.mind === null,
@@ -84,7 +84,7 @@ function companyBoundEffects<T extends CardEffect>(
   for (const { card, def, effect } of inPlayEffects(state, effectType)) {
     if ((card.companyId as string | undefined) !== (companyId as string)) continue;
     if (card.setAsideHost !== undefined) continue;
-    found.push({ name: 'name' in def ? (def as { name: string }).name : (card.definitionId), effect: effect as unknown as T });
+    found.push({ name: 'name' in def ? (def as { name: string }).name : (card.definitionId as string), effect: effect as unknown as T });
   }
   return found;
 }

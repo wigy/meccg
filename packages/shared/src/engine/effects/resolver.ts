@@ -625,7 +625,7 @@ export function collectCharacterEffects(
   // Skip stat-modifier effects with target "company" — handled below.
   const active = pickActiveItemsForCharacter(state, char);
   for (const item of char.items) {
-    if (!active.has(item.instanceId)) continue;
+    if (!active.has(item.instanceId as string)) continue;
     const itemDef = resolveDef(state, item.instanceId);
     if (!itemDef) continue;
     const itemResults: CollectedEffect[] = [];
@@ -730,7 +730,7 @@ export function collectCharacterEffects(
   const suppressed = state.combat?.suppressedWeaponInstanceIds;
   if (suppressed && suppressed.length > 0) {
     const suppressedSet = new Set(suppressed.map(i => i as string));
-    return results.filter(r => !suppressedSet.has(r.sourceInstance));
+    return results.filter(r => !suppressedSet.has(r.sourceInstance as string));
   }
 
   return results;
@@ -856,7 +856,7 @@ function forEachCompanyMemberSource(
  */
 function itemsInUse(state: GameState, member: CharacterInPlay): readonly ItemInPlay[] {
   const active = pickActiveItemsForCharacter(state, member);
-  return member.items.filter(item => active.has(item.instanceId));
+  return member.items.filter(item => active.has(item.instanceId as string));
 }
 
 /**

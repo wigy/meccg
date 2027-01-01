@@ -129,7 +129,7 @@ describe('Mask Torn (wh-26)', () => {
         step: 'reset-hand' as const,
         discardDone: [true, true] as [boolean, boolean],
         resetHandDone: [true, false] as [boolean, boolean],
-      },
+      } as EndOfTurnPhaseState,
     };
     const withEvent = addCardInPlay(resetHandState, HAZARD_PLAYER, MASK_TORN);
 

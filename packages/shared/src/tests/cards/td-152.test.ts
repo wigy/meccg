@@ -40,9 +40,7 @@ import {
   CardStatus,
 } from '../test-helpers.js';
 import type {
-  CardDefinitionId,
-  CardInstanceId,
-  AssignStrikeAction,
+  CardDefinitionId, CardInstanceId, AssignStrikeAction, GameAction,
 } from '../../index.js';
 import { Phase, Race } from '../../index.js';
 
@@ -128,7 +126,7 @@ describe('Skin-changer (td-152)', () => {
     expect(extra).toHaveLength(1);
     expect(extra[0].characterId).toBe(beornId);
 
-    const afterSecond = dispatch(afterFirst, extra[0]);
+    const afterSecond = dispatch(afterFirst, extra[0] as GameAction);
     const assignments = afterSecond.combat!.strikeAssignments;
     expect(assignments).toHaveLength(2);
     expect(assignments.every(a => a.characterId === beornId && a.excessStrikes === 0)).toBe(true);
@@ -215,12 +213,12 @@ describe('Skin-changer (td-152)', () => {
     expect(transfers.every(a => a.targetCharacterId === aragornId)).toBe(true);
     expect(offers.some(a => !a.itemInstanceId)).toBe(true);
 
-    const afterFirst = dispatch(eot, { type: 'transfer-returned-item', player: PLAYER_1, ...transfers[0] });
+    const afterFirst = dispatch(eot, { type: 'transfer-returned-item', player: PLAYER_1, ...transfers[0] } as GameAction);
     const second = viableActions(afterFirst, PLAYER_1, 'transfer-returned-item')
       .map(ea => ea.action as { itemInstanceId?: CardInstanceId; targetCharacterId?: CardInstanceId })
       .filter(a => a.itemInstanceId);
     expect(second).toHaveLength(1);
-    const afterBoth = dispatch(afterFirst, { type: 'transfer-returned-item', player: PLAYER_1, ...second[0] });
+    const afterBoth = dispatch(afterFirst, { type: 'transfer-returned-item', player: PLAYER_1, ...second[0] } as GameAction);
 
     const aragornItems = afterBoth.players[RESOURCE_PLAYER].characters[aragornId].items.map(i => i.definitionId);
     expect(aragornItems).toEqual(expect.arrayContaining([DAGGER_OF_WESTERNESSE, GLAMDRING]));

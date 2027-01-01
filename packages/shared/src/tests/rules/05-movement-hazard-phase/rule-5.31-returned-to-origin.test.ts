@@ -73,7 +73,7 @@ describe('Rule 5.31 — Company Returned to Origin', () => {
     expect(inSitePhase.phaseState.phase).toBe(Phase.Site);
 
     // Resource player selects the returned company for its site phase.
-    const atEnterOrSkip = dispatch(inSitePhase, { type: 'select-company', player: PLAYER_1, companyId: companyId });
+    const atEnterOrSkip = dispatch(inSitePhase, { type: 'select-company', player: PLAYER_1, companyId: companyId as never });
 
     const viableTypes = new Set(
       computeLegalActions(atEnterOrSkip, PLAYER_1).filter(ea => ea.viable).map(ea => ea.action.type),

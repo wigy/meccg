@@ -56,7 +56,7 @@ export function characterDeckDraftActions(state: GameState, playerId: PlayerId):
 
     const context = {
       card: {
-        name: def?.name ?? (charCard.instanceId),
+        name: def?.name ?? (charCard.instanceId as string),
         isCharacter: isChar,
         isAvatar: isAvatarCharacter(def),
       },

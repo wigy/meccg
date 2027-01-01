@@ -94,9 +94,9 @@ const selfPlayDeck: ViewCard[] = ['p1-181', 'p1-58', 'p1-175', 'p1-188', 'p1-187
 const arrangeAction = (cardInstanceId: string): EvaluatedAction => ({
   action: { type: 'arrange-deck-top-card', player: SELF_ID, cardInstanceId: cardInstanceId as CardInstanceId },
   viable: true,
-});
+} as EvaluatedAction);
 
-const legalActions: EvaluatedAction[] = selfPlayDeck.map(c => arrangeAction(c.instanceId));
+const legalActions: EvaluatedAction[] = selfPlayDeck.map(c => arrangeAction(c.instanceId as string));
 
 const view = {
   self: { id: SELF_ID, playDeck: selfPlayDeck, siteDeck: [], sideboard: [], killPile: [], outOfPlayPile: [], discardPile: [] },

@@ -46,16 +46,8 @@ import { CardStatus, Race, BARROW_DOWNS } from '../../index.js';
 import { resolveInstanceId } from '../../types/state.js';
 import { discardOrphanedSiteAttachedEvents } from '../../engine/reducer-utils.js';
 import type {
-  CardInPlay,
-  CardInstanceId,
-  CardDefinitionId,
-  CombatState,
-  ConstraintId,
-  PlayHazardAction,
-  RescuePrisonerAction,
-  SitePhaseState,
-  HazardHost,
-  ActiveConstraint,
+  CardInPlay, CardInstanceId, CardDefinitionId, CombatState, ConstraintId,
+  PlayHazardAction, PlayHeroResourceAction, RescuePrisonerAction, SitePhaseState, HazardHost, ActiveConstraint,
 } from '../../index.js';
 
 const TROLL_PURSE = 'dm-95' as CardDefinitionId;
@@ -121,7 +113,7 @@ describe('Troll-purse (dm-95)', () => {
 
     const playActions = viableActions(state, PLAYER_1, 'play-hero-resource');
     expect(playActions.length).toBeGreaterThan(0);
-    const after = dispatch(state, playActions[0].action);
+    const after = dispatch(state, playActions[0].action as PlayHeroResourceAction);
 
     // A re-face combat was initiated for the site's Orc auto-attack at +3.
     expect(after.combat).not.toBeNull();
@@ -138,7 +130,7 @@ describe('Troll-purse (dm-95)', () => {
   test('playing an item at the site with no Troll-purse does NOT re-face (normal play)', () => {
     const state = buildSitePhaseState({ site: THE_UNDER_GROTTOS, hand: [DAGGER_OF_WESTERNESSE] });
     const playActions = viableActions(state, PLAYER_1, 'play-hero-resource');
-    const after = dispatch(state, playActions[0].action);
+    const after = dispatch(state, playActions[0].action as PlayHeroResourceAction);
     expect(after.combat).toBeNull();
     expect((after.phaseState as SitePhaseState).step).toBe('play-resources');
   });
@@ -155,7 +147,7 @@ describe('Troll-purse (dm-95)', () => {
         ...base.phaseState,
         step: 'troll-purse-attacks',
         trollPurseReface: { hostInstanceId: 'troll-purse-1' as CardInstanceId, prowessBonus: 3, resolved: 1 },
-      },
+      } as SitePhaseState,
     };
     const after = dispatch(ready, { type: 'pass', player: PLAYER_1 });
     const siteState = after.phaseState as SitePhaseState;

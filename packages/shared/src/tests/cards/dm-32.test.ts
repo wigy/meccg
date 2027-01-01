@@ -167,7 +167,7 @@ describe("Hermit's Hill (dm-32)", () => {
       ea => (ea.action as ActivateGrantedAction).actionId === 'discard-minors-for-major',
     );
     expect(grantEA).toBeDefined();
-    const afterDiscard = dispatch(state, grantEA!.action);
+    const afterDiscard = dispatch(state, grantEA!.action as ActivateGrantedAction);
 
     // Glamdring (major item) should now be playable
     const playActions = viableActions(afterDiscard, PLAYER_1, 'play-hero-resource');
@@ -197,7 +197,7 @@ describe("Hermit's Hill (dm-32)", () => {
     );
     expect(grantEA).toBeDefined();
 
-    const afterDiscard = dispatch(state, grantEA!.action);
+    const afterDiscard = dispatch(state, grantEA!.action as ActivateGrantedAction);
 
     // All items removed from characters
     const finalItemCount = Object.values(afterDiscard.players[0].characters)

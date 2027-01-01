@@ -186,7 +186,7 @@ describe('Gandalf (wh-4)', () => {
         characterPlayedThisTurn: false,
         sideboardFetchedThisTurn: 1,
         sideboardFetchDestination: 'discard',
-      },
+      } as GameState['phaseState'],
     };
 
     const actions = untapActions(state);

@@ -302,7 +302,7 @@ function renderBubbles(pointers: readonly TutorialPointer[]): void {
   for (const pointer of pointers) {
     const bubble = el('div', 'tutorial-bubble');
     if (pointer.anchor) bubble.dataset.anchor = ANCHOR_ELEMENT_IDS[pointer.anchor];
-    if (pointer.cardDefId) bubble.dataset.cardDef = pointer.cardDefId;
+    if (pointer.cardDefId) bubble.dataset.cardDef = pointer.cardDefId as string;
     if (pointer.side) bubble.dataset.side = pointer.side;
     bubble.textContent = pointer.label;
     container.appendChild(bubble);

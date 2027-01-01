@@ -192,7 +192,7 @@ describe("Hermit's Hill (le-382)", () => {
     );
     expect(grant).toBeDefined();
 
-    const after = dispatch(state, grant!.action);
+    const after = dispatch(state, grant!.action as ActivateGrantedAction);
 
     const itemsLeft = Object.values(after.players[0].characters)
       .reduce((sum, ch) => sum + ch.items.length, 0);
@@ -214,7 +214,7 @@ describe("Hermit's Hill (le-382)", () => {
       ea => (ea.action as ActivateGrantedAction).actionId === 'discard-minors-for-gold-ring',
     );
     expect(grant).toBeDefined();
-    const unlocked = dispatch(state, grant!.action);
+    const unlocked = dispatch(state, grant!.action as ActivateGrantedAction);
 
     // Bright Gold Ring's own text restriction (Free-hold where gold rings are
     // playable) does not match Hermit's Hill — the unlock bypasses it.

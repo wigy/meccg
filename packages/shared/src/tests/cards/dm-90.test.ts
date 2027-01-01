@@ -279,7 +279,7 @@ describe('dm-90: Spells of the Barrow-wights', () => {
       phaseState: {
         phase: Phase.EndOfTurn, step: 'signal-end',
         discardDone: [true, true], resetHandDone: [true, true],
-      },
+      } as GameState['phaseState'],
     };
     return { state, aragornId, hostId };
   }

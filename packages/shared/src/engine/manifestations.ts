@@ -97,7 +97,7 @@ export function manifestationOfEntityInPlay(
   state: GameState,
   def: CardDefinition,
 ): string | null {
-  const nameOf = (d: CardDefinition): string => d.name ?? (d.id);
+  const nameOf = (d: CardDefinition): string => d.name ?? (d.id as string);
   for (const player of state.players) {
     // Characters in play.
     for (const char of Object.values(player.characters)) {
@@ -133,7 +133,7 @@ export function manifestationInCardsInPlay(
   state: GameState,
   def: CardDefinition,
 ): string | null {
-  const nameOf = (d: CardDefinition): string => d.name ?? (d.id);
+  const nameOf = (d: CardDefinition): string => d.name ?? (d.id as string);
   for (const player of state.players) {
     for (const card of player.cardsInPlay) {
       const cardDef = defById(state, card.definitionId);
@@ -170,7 +170,7 @@ export function blockingManifestationForCharacterPlay(
 ): string | null {
   const inCharacters = manifestationOfEntityInPlay(state, def);
   if (inCharacters) return inCharacters;
-  const nameOf = (d: CardDefinition): string => d.name ?? (d.id);
+  const nameOf = (d: CardDefinition): string => d.name ?? (d.id as string);
   for (const player of state.players) {
     for (const card of player.cardsInPlay) {
       const sisterDef = defById(state, card.definitionId);
@@ -229,7 +229,7 @@ function chainCardInPile(state: GameState, m: ManifestId, pile: readonly CardIns
 export function isManifestationDefeated(state: GameState, m: ManifestId): boolean {
   // Legendary Hoard (td-127): a Dragon held inverted under a hoard is out of
   // play pending the hoard's discard — its chain counts as defeated.
-  if (hoardHeldManifestIds(state).has(m)) return true;
+  if (hoardHeldManifestIds(state).has(m as string)) return true;
   for (const player of state.players) {
     if (chainCardInPile(state, m, player.outOfPlayPile)) return true;
     if (chainCardInPile(state, m, player.killPile)) return true;
@@ -263,7 +263,7 @@ export function applyManifestationCascade(state: GameState): GameState {
       for (const card of pile) {
         const def = defById(state, card.definitionId);
         const m = manifestIdOf(def);
-        if (m) removed.add(m);
+        if (m) removed.add(m as string);
       }
     }
   }
@@ -281,7 +281,7 @@ export function applyManifestationCascade(state: GameState): GameState {
     for (const card of p.cardsInPlay) {
       const def = defById(state, card.definitionId);
       const m = manifestIdOf(def);
-      if (m && removed.has(m)) {
+      if (m && removed.has(m as string)) {
         const owner = ownerOf(card.instanceId) as string;
         (additions[owner] ??= []).push(toCardInstance(card));
         changed = true;
@@ -427,7 +427,7 @@ export function getActiveAutoAttacks(
     const mirrorKind = mirror.kind;
     const mirrorDef = state.cardPool[mirrorKind.mirrorSiteDefinitionId] as SiteCard | undefined;
     const mirrorAttacks = mirrorDef?.automaticAttacks ?? [];
-    logDetail(`mirror-automatic-attacks: ${siteDef.name} automatic-attacks replaced with ${mirrorDef?.name ?? mirrorKind.mirrorSiteDefinitionId}'s ${mirrorAttacks.length} attack(s), +${mirrorKind.prowessBoost} prowess`);
+    logDetail(`mirror-automatic-attacks: ${siteDef.name} automatic-attacks replaced with ${mirrorDef?.name ?? mirrorKind.mirrorSiteDefinitionId as string}'s ${mirrorAttacks.length} attack(s), +${mirrorKind.prowessBoost} prowess`);
     return mirrorAttacks.map(a => ({
       ...a,
       prowess: a.prowess + mirrorKind.prowessBoost,
@@ -940,5 +940,5 @@ export function attackManifestationIds(
   const def = defId ? defById(state, defId) : undefined;
   if (!def) return [];
   const m = manifestIdOf(def);
-  return m && m !== def.id ? [def.id, m] : [def.id];
+  return m && m !== def.id ? [def.id as string, m as string] : [def.id as string];
 }

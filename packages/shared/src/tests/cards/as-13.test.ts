@@ -381,7 +381,7 @@ describe('Lady of the Golden Wood (as-13)', () => {
         ...(base.phaseState as EndOfTurnPhaseState),
         step: 'reset-hand' as const,
         discardDone: [true, true] as [boolean, boolean],
-        resetHandDone: (exhaustingPlayer === 0 ? [false, true] : [true, false]),
+        resetHandDone: (exhaustingPlayer === 0 ? [false, true] : [true, false]) as [boolean, boolean],
       } as EndOfTurnPhaseState,
     };
     return addCardInPlay(resetHandState, 0, LADY);

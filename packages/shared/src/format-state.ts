@@ -168,11 +168,11 @@ function appendCompanyCharacters(
   for (const charId of characterIds) {
     const char = characters[charId as string];
     if (!char) continue;
-    for (const fId of char.followers) followerIds.add(fId);
+    for (const fId of char.followers) followerIds.add(fId as string);
   }
 
   for (const charId of characterIds) {
-    if (followerIds.has(charId)) continue;
+    if (followerIds.has(charId as string)) continue;
     const char = characters[charId as string];
     if (!char) continue;
 
@@ -490,7 +490,7 @@ function renderState(input: RenderInput): string {
         ? activePlayer.companies
         : activePlayer.opponentCompanies ?? [];
       if (allCompanies.length > input.phaseState.activeCompanyIndex) {
-        activeCompanyId = allCompanies[input.phaseState.activeCompanyIndex].id;
+        activeCompanyId = allCompanies[input.phaseState.activeCompanyIndex].id as string;
       }
     }
   }
@@ -617,10 +617,10 @@ function renderState(input: RenderInput): string {
     const presentSiteDefIds = new Set<string>();
     const presentCompanyIds = new Set<string>();
     for (const company of [...player.companies, ...(player.opponentCompanies ?? [])]) {
-      presentCompanyIds.add(company.id);
+      presentCompanyIds.add(company.id as string);
       if (!company.currentSite) continue;
       const defId = instOf(company.currentSite.instanceId);
-      if (defId) presentSiteDefIds.add(defId);
+      if (defId) presentSiteDefIds.add(defId as string);
     }
     const flatCardsInPlay = cardsInPlay.filter(c =>
       !isAttachedToPresentSite(c, presentSiteDefIds) && !isAttachedToPresentCompany(c, presentCompanyIds));

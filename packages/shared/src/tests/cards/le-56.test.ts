@@ -148,8 +148,8 @@ describe('Ren the Ringwraith (le-56)', () => {
     const grants = renGrants(state);
     expect(grants.length).toBe(2); // one per company
     const targeted = new Set(grants.map(g => g.targetCompanyId as string));
-    expect(targeted.has(companyIdAt(state, RESOURCE_PLAYER, 0))).toBe(true);
-    expect(targeted.has(companyIdAt(state, RESOURCE_PLAYER, 1))).toBe(true);
+    expect(targeted.has(companyIdAt(state, RESOURCE_PLAYER, 0) as string)).toBe(true);
+    expect(targeted.has(companyIdAt(state, RESOURCE_PLAYER, 1) as string)).toBe(true);
     // Ren is always the tapping source.
     const renId = findCharInstanceId(state, RESOURCE_PLAYER, REN);
     expect(grants.every(g => g.characterId === renId)).toBe(true);

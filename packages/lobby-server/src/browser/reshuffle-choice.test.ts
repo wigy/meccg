@@ -27,7 +27,7 @@ const playShortEventAction: GameAction = {
   type: 'play-short-event',
   player: RESOURCE_PLAYER,
   cardInstanceId: SUDDEN_CALL,
-};
+} as GameAction;
 
 const playChoice: ShortEventPlayChoice = { label: 'Play Sudden Call', action: playShortEventAction };
 
@@ -35,7 +35,7 @@ const reshuffleAction: GameAction = {
   type: 'reshuffle-card-from-hand',
   player: RESOURCE_PLAYER,
   cardInstanceId: SUDDEN_CALL,
-};
+} as GameAction;
 
 describe('a hand card offers "return to play deck" alongside playing it', () => {
   test('when a reshuffle action exists, both the play and reshuffle choices are offered', () => {

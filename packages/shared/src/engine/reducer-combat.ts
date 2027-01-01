@@ -226,7 +226,7 @@ function handleAssignStrike(state: GameState, action: GameAction, combat: Combat
         ? companyById(defPlayer.companies, combat.companyId)
         : null;
       noMoreDefenderAny = defCompany
-        ? defCompany.characters.every(id => assignedDefIds.has(id))
+        ? defCompany.characters.every(id => assignedDefIds.has(id as string))
         : false;
       if (noMoreDefenderAny) {
         logDetail('CvCC defender-any: no unassigned defenders left, skipping remaining unpaired attackers to excess');
@@ -401,7 +401,7 @@ function handleApplyAttackerAttackOption(state: GameState, action: GameAction, c
   const newProwess = combat.strikeProwess + prowessBump;
   const newDetainment = combat.detainment || effect.detainment === true;
   logDetail(
-    `Attacker applies "${def?.name ?? card.definitionId}" to the ${combat.creatureRace ?? '?'} attack: prowess ${combat.strikeProwess}${prowessBump ? ` ${formatSignedNumber(prowessBump)} → ${newProwess}` : ''}${newDetainment && !combat.detainment ? ', now detainment' : ''}`,
+    `Attacker applies "${def?.name ?? card.definitionId as string}" to the ${combat.creatureRace ?? '?'} attack: prowess ${combat.strikeProwess}${prowessBump ? ` ${formatSignedNumber(prowessBump)} → ${newProwess}` : ''}${newDetainment && !combat.detainment ? ', now detainment' : ''}`,
   );
   return {
     state: {
@@ -452,7 +452,7 @@ function autoAssignEachCharacterStrikes(state: GameState, combat: CombatState): 
   const facingAllies = defender && company
     ? findCompanyAllies(defender, company.characters)
       .filter(({ ally }) => {
-        if (protectedIds.has(ally.instanceId)) {
+        if (protectedIds.has(ally.instanceId as string)) {
           logDetail(`Each character faces one strike: ally ${ally.instanceId as string} is protected from strike assignment — skipping`);
           return false;
         }
@@ -477,7 +477,7 @@ function autoAssignEachCharacterStrikes(state: GameState, combat: CombatState): 
     return null;
   }
   const facing = (company?.characters ?? []).filter(charId => {
-    if (protectedIds.has(charId)) {
+    if (protectedIds.has(charId as string)) {
       logDetail(`Each character faces one strike: ${charId as string} is protected from strike assignment — skipping`);
       return false;
     }
@@ -728,7 +728,7 @@ function handleCombatPass(state: GameState, action: GameAction, combat: CombatSt
           ? companyById(defPlayer.companies, combat.companyId)
           : null;
         const hasUnassignedDefs = defCompany
-          ? defCompany.characters.some(id => !assignedDefIds.has(id))
+          ? defCompany.characters.some(id => !assignedDefIds.has(id as string))
           : false;
         if (hasUnassignedDefs) {
           logDetail(`CvCC: attacker passed phase 2 — ${combat.strikesTotal - pairedCount} unpaired attacker(s), entering defender-any`);

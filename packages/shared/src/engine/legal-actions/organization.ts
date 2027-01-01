@@ -1055,8 +1055,8 @@ export function organizationActions(state: GameState, playerId: PlayerId): Evalu
   const recruitViaEventInstances = new Set<string>();
   for (const ea of recruitViaEventEvaluated) {
     const a = ea.action as { characterInstanceId?: CardInstanceId; viaEventInstanceId?: CardInstanceId };
-    if (a.characterInstanceId) recruitViaEventInstances.add(a.characterInstanceId);
-    if (a.viaEventInstanceId) recruitViaEventInstances.add(a.viaEventInstanceId);
+    if (a.characterInstanceId) recruitViaEventInstances.add(a.characterInstanceId as string);
+    if (a.viaEventInstanceId) recruitViaEventInstances.add(a.viaEventInstanceId as string);
   }
 
   // Manifestation swaps (Strider ba-1 → Aragorn II): playable whenever a
@@ -1065,7 +1065,7 @@ export function organizationActions(state: GameState, playerId: PlayerId): Evalu
   actions.push(...manifestationSwapEvaluated);
   for (const ea of manifestationSwapEvaluated) {
     const a = ea.action as { cardInstanceId?: CardInstanceId };
-    if (a.cardInstanceId) recruitViaEventInstances.add(a.cardInstanceId);
+    if (a.cardInstanceId) recruitViaEventInstances.add(a.cardInstanceId as string);
   }
 
   // Discard-to-recruit (Folco Boffin dm-180): likewise playable whenever a
@@ -1074,7 +1074,7 @@ export function organizationActions(state: GameState, playerId: PlayerId): Evalu
   actions.push(...discardToRecruitEvaluated);
   for (const ea of discardToRecruitEvaluated) {
     const a = ea.action as { cardInstanceId?: CardInstanceId };
-    if (a.cardInstanceId) recruitViaEventInstances.add(a.cardInstanceId);
+    if (a.cardInstanceId) recruitViaEventInstances.add(a.cardInstanceId as string);
   }
 
   // Item-cache hand-store actions (Armory dm-116): place minor items from hand
@@ -1090,13 +1090,13 @@ export function organizationActions(state: GameState, playerId: PlayerId): Evalu
 
   // Mark remaining hand cards as not playable during organization
   for (const handCard of player.hand) {
-    if (evaluatedInstances.has(handCard.instanceId)) continue;
-    if (permanentEventInstances.has(handCard.instanceId)) continue;
-    if (shortEventInstances.has(handCard.instanceId)) continue;
-    if (resourceShortEventInstances.has(handCard.instanceId)) continue;
-    if (recruitViaEventInstances.has(handCard.instanceId)) continue;
-    if (cofPairInstances.has(handCard.instanceId)) continue;
-    if (itemCacheHandStoreInstances.has(handCard.instanceId)) continue;
+    if (evaluatedInstances.has(handCard.instanceId as string)) continue;
+    if (permanentEventInstances.has(handCard.instanceId as string)) continue;
+    if (shortEventInstances.has(handCard.instanceId as string)) continue;
+    if (resourceShortEventInstances.has(handCard.instanceId as string)) continue;
+    if (recruitViaEventInstances.has(handCard.instanceId as string)) continue;
+    if (cofPairInstances.has(handCard.instanceId as string)) continue;
+    if (itemCacheHandStoreInstances.has(handCard.instanceId as string)) continue;
     actions.push(notPlayable(playerId, handCard.instanceId, 'Not playable during the organization'));
   }
 
@@ -1218,7 +1218,7 @@ export function returnAttachedToHandActions(state: GameState, playerId: PlayerId
         e => e.type === 'return-to-hand' && e.during.includes('organization'),
       );
       if (!canReturn) continue;
-      logDetail(`Return-to-hand available: ${def?.name ?? (attached.definitionId)} may return to hand`);
+      logDetail(`Return-to-hand available: ${def?.name ?? (attached.definitionId as string)} may return to hand`);
       actions.push(viableAction({ type: 'return-attached-to-hand', player: playerId, cardInstanceId: attached.instanceId }));
     }
   }
@@ -1276,7 +1276,7 @@ export function siteSageRingTestActivations(state: GameState, playerId: PlayerId
       if (!sage || sage.status !== CardStatus.Untapped) continue;
       const sageDef = defById(state, sage.definitionId);
       if (!sageDef || !isCharacterCard(sageDef)) continue;
-      const skills = getEffectiveSkills(state, sage, sageDef);
+      const skills = getEffectiveSkills(state, sage, sageDef as { skills?: readonly string[] });
       if (!skills.includes('sage')) continue;
       for (const ringInstanceId of ringInstanceIds) {
         logDetail(`sage-tap-ring-test at ${siteDef.name}: ${sageDef.name} may tap to test a gold ring (modifier ${formatSignedNumber((rule as { rollModifier: number }).rollModifier)})`);
@@ -1456,7 +1456,7 @@ function collectGrantedActionActivations(state: GameState, playerId: PlayerId, p
             if (companion.status !== CardStatus.Untapped) continue;
             const companionDef = defById(state, companion.definitionId);
             if (!companionDef || !isCharacterCard(companionDef)) continue;
-            if (!getEffectiveSkills(state, companion, companionDef).includes('sage')) continue;
+            if (!getEffectiveSkills(state, companion, companionDef as { skills?: readonly string[] }).includes('sage')) continue;
             logDetail(`Grant-action ${effect.action} available: ${companionDef.name} (sage) can tap to activate (source: ${hazardDef?.name ?? '?'})`);
             actions.push(grantedActionFor(playerId, companionId, hazard, effect));
             emitted++;
@@ -2632,7 +2632,7 @@ export function enumerateGrantActionTargets(
         for (const memberId of company.characters) {
           const member = p.characters[memberId];
           if (!member) continue;
-          if (allowedDefIds.length > 0 && !allowedDefIds.includes(member.definitionId)) continue;
+          if (allowedDefIds.length > 0 && !allowedDefIds.includes(member.definitionId as string)) continue;
           if (characterTargetMatches(state, member, charId, targets, 'tapped')) {
             matches.push({ instanceId: member.instanceId, definitionId: member.definitionId });
           }
@@ -2736,7 +2736,7 @@ function sitePlayableFetchIsEmpty(
   const siteDefId = resolveInstanceId(state, site.instanceId) ?? site.definitionId;
   const zones = apply.fetchFrom ?? ['discard-pile'];
   if (!hasSitePlayableFetchCandidate(state, player, zones, apply.filter, siteDefId)) {
-    logDetail(`Grant-action ${effect.action} on ${sourceName}: no card in [${zones.join(', ')}] matches the filter and is playable at ${defById(state, siteDefId)?.name ?? (siteDefId)} — withheld`);
+    logDetail(`Grant-action ${effect.action} on ${sourceName}: no card in [${zones.join(', ')}] matches the filter and is playable at ${defById(state, siteDefId)?.name ?? (siteDefId as string)} — withheld`);
     return true;
   }
   return false;
@@ -2927,7 +2927,7 @@ export function endOfOrgEligibility(
           if (requiredSkill) {
             const charDef = defById(state, char.definitionId);
             if (!charDef || !isCharacterCard(charDef)) continue;
-            if (!getEffectiveSkills(state, char, charDef).includes(requiredSkill)) continue;
+            if (!getEffectiveSkills(state, char, charDef as { skills?: readonly string[] }).includes(requiredSkill as Skill)) continue;
           }
           eligibleTargets.push(charInstId);
         }
@@ -3130,14 +3130,14 @@ export function collectDiscardInPlayTargets(
       // Noose of the Sea (td-51): "Such short-events have no effect on this
       // card" — immune to a short-event declared in its `playedDuring` phase.
       if (isImmuneToShortEventsInPhase(cDef, state.phaseState.phase)) {
-        logDetail(`${cDef?.name ?? c.definitionId} is immune to short-events played during ${state.phaseState.phase} — not a discard target`);
+        logDetail(`${cDef?.name ?? c.definitionId as string} is immune to short-events played during ${state.phaseState.phase} — not a discard target`);
         continue;
       }
       // A dual creature/permanent-event card played as a creature sits in
       // `cardsInPlay` while it attacks, but it is a creature, not a
       // permanent-event — Marvels Told (td-134) cannot discard it.
       if (isAttackingCreatureCard(state, c.instanceId)) {
-        logDetail(`${cDef?.name ?? c.definitionId} (${c.instanceId as string}) is the attacking creature, not an in-play event — not a discard target`);
+        logDetail(`${cDef?.name ?? c.definitionId as string} (${c.instanceId as string}) is the attacking creature, not an in-play event — not a discard target`);
         continue;
       }
       if (cDef && matchesDefinition(effectiveInPlayDef(cDef), filter)) {
@@ -3790,7 +3790,7 @@ export function buildPlayOptionContext(
     target: {
       race: def.race,
       status: statusToken(char.status),
-      skills: getEffectiveSkills(state, char, def),
+      skills: getEffectiveSkills(state, char, def as { skills?: readonly string[] }),
       keywords: (def.keywords as readonly string[] | undefined) ?? [],
       name: def.name,
       mind: def.mind,
@@ -4319,7 +4319,7 @@ export function withdrawAgentTargetActions(
   for (const agent of opponent?.agents ?? []) {
     if (!agent.revealed) continue;
     const agentDef = defById(state, agent.character.definitionId);
-    const agentName = agentDef?.name ?? (agent.character.definitionId);
+    const agentName = agentDef?.name ?? (agent.character.definitionId as string);
     logDetail(`Withdrawn to Mordor: can target face-up agent ${agentName} (${agent.id as string})`);
     actions.push(viableAction({ type: 'play-short-event', player: playerId, cardInstanceId, targetAgentId: agent.id }));
   }
@@ -4690,7 +4690,7 @@ export function playResourceShortEventActions(
   for (const handCard of player.hand) {
     const def = defById(state, handCard.definitionId);
     if (!isResourceEventCard(def)) continue;
-    if (alreadyEvaluated.has(handCard.instanceId)) continue;
+    if (alreadyEvaluated.has(handCard.instanceId as string)) continue;
     const entry = shortEventEntryGate(state, player, playerId, handCard.instanceId, def);
     if (entry) {
       actions.push(...entry);

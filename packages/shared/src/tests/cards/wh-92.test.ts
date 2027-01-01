@@ -64,7 +64,7 @@ import {
   getCharacter,
   dispatch,
 } from '../test-helpers.js';
-import type { CardDefinitionId, GameState } from '../../index.js';
+import type { CardDefinitionId, GameState, PlayerState } from '../../index.js';
 import { Phase, Alignment, CardStatus, computeLegalActions } from '../../index.js';
 
 // ── Local card-ID constants (single-use — not promoted to card-ids.ts) ──
@@ -139,7 +139,7 @@ function alatarEotWithGarb(discard: CardDefinitionId[] = [RISKY_BLOW, TRUE_FANA,
   return {
     ...state,
     phaseState: { phase: Phase.EndOfTurn, step: 'discard', discardDone: [false, false], resetHandDone: [false, false] },
-  };
+  } as GameState;
 }
 
 /** Return a copy of `state` with the given P1 character's status changed. */
@@ -166,7 +166,7 @@ const withGarbStatus = (state: GameState, alatarId: ReturnType<typeof findCharIn
           items: alatar.items.map(it => it.definitionId === HUNTSMANS_GARB ? { ...it, status } : it),
         },
       },
-    };
+    } as PlayerState;
   }) as unknown as GameState['players'],
 });
 

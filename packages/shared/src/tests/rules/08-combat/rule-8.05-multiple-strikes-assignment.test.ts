@@ -43,7 +43,7 @@ function twoStrikeCombat(opts: { strikeProwess: number; charStatus?: CardStatus 
     currentStrikeIndex: 0,
     phase: 'resolve-strike',
   };
-  return { state: { ...state, combat }, characterId: characterId };
+  return { state: { ...state, combat }, characterId: characterId as string };
 }
 
 describe('Rule 8.05 — Multiple Strikes Assignment', () => {

@@ -51,12 +51,8 @@ import {
 } from '../test-helpers.js';
 import { Phase } from '../../index.js';
 import type {
-  GameState,
-  CardDefinitionId,
-  AgentInPlay,
-  MovementHazardPhaseState,
-  PendingResolution,
-  OpponentInfluenceAttempt,
+  GameState, CardDefinitionId, AgentInPlay, SiteInPlay,
+  MovementHazardPhaseState, PendingResolution, OpponentInfluenceAttempt,
   AgentInfluenceAttemptAction,
 } from '../../index.js';
 
@@ -119,7 +115,7 @@ describe('Golodhros (dm-14)', () => {
     const built = makeAgent(GOLODHROS);
     const agent: AgentInPlay = {
       ...built,
-      siteStack: [{ instanceId: mint(), definitionId: opts.agentSite, status: CardStatus.Untapped }],
+      siteStack: [{ instanceId: mint(), definitionId: opts.agentSite, status: CardStatus.Untapped } as SiteInPlay],
       revealed: false,
     };
 

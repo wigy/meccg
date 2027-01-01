@@ -127,7 +127,7 @@ describe('Bûrat (as-1)', () => {
         buddyGroupPlayedThisTurn: ['as-1', 'as-5', 'as-6'],
         sideboardFetchedThisTurn: 0,
         sideboardFetchDestination: null,
-      },
+      } as GameState['phaseState'],
     };
 
     const actions = computeLegalActions(stateAfterTuma, PLAYER_1);
@@ -159,7 +159,7 @@ describe('Bûrat (as-1)', () => {
         characterPlayedThisTurn: true,
         sideboardFetchedThisTurn: 0,
         sideboardFetchDestination: null,
-      },
+      } as GameState['phaseState'],
     };
 
     const actions = computeLegalActions(stateAfterMionid, PLAYER_1);

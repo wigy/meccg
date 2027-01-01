@@ -57,10 +57,7 @@ import {
   rollGoldRingTest, ringPlayOffer,
 } from '../test-helpers.js';
 import type {
-  CardDefinitionId,
-  GameState,
-  PlaySiteAutoAttackAction,
-  GoldRingTestRollAction,
+  CardDefinitionId, GameState, PlaySiteAutoAttackAction, PlayHeroResourceAction, GoldRingTestRollAction,
 } from '../../index.js';
 
 const THE_UNDER_GROTTOS = 'dm-39' as CardDefinitionId;
@@ -108,7 +105,7 @@ describe('The Under-grottos (dm-39)', () => {
 
     const playActions = viableActions(state, PLAYER_1, 'play-hero-resource');
     expect(playActions.length).toBeGreaterThan(0);
-    const afterPlay = dispatch(state, playActions[0].action);
+    const afterPlay = dispatch(state, playActions[0].action as PlayHeroResourceAction);
 
     expect(afterPlay.pendingResolutions.find(r => r.kind.type === 'gold-ring-test')).toBeUndefined();
   });

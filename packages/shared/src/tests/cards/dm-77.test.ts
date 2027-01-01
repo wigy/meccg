@@ -236,11 +236,11 @@ describe('Out of the Black Sky (dm-77)', () => {
 
     // Aragorn prowess 6 + Sword of Gondolin +2 = 8; roll 12 → 20 > 18 (Khamûl's
     // prowess) beats the strike outright (an 18-18 tie would NOT defeat it).
-    const resolveActions = viableActions({ ...s, cheatRollTotal: 12 }, PLAYER_1, 'resolve-strike');
+    const resolveActions = viableActions({ ...s, cheatRollTotal: 12 } as GameState, PLAYER_1, 'resolve-strike');
     expect(resolveActions.length).toBeGreaterThan(0);
     const tapAction = resolveActions.find(a => 'tapToFight' in a.action && (a.action as { tapToFight: boolean }).tapToFight)?.action
       ?? resolveActions[0].action;
-    const result = reduce({ ...s, cheatRollTotal: 12 }, tapAction);
+    const result = reduce({ ...s, cheatRollTotal: 12 } as GameState, tapAction);
     expect(result.error).toBeUndefined();
 
     // Creature body check: roll 12 > Khamûl's body 8 → body check fails → strike defeated.

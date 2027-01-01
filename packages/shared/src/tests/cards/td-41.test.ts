@@ -65,12 +65,8 @@ import {
 } from '../test-helpers.js';
 import { Phase, Alignment, Race, reduce } from '../../index.js';
 import type {
-  GameState,
-  CombatState,
-  CardDefinitionId,
-  CardInstanceId,
-  MovementHazardPhaseState,
-  PlayHazardAction,
+  GameState, CombatState, CardDefinitionId, CardInstanceId,
+  MovementHazardPhaseState, PlayHazardAction, PendingResolution,
 } from '../../index.js';
 import type { ResolutionId } from '../../types/pending.js';
 
@@ -341,7 +337,7 @@ describe('Left Behind (td-41)', () => {
         actor: PLAYER_1,
         scope: { kind: 'phase', phase: Phase.Site },
         kind: { type: 'left-behind-rejoin', companyId: bId, originCompanyId: aId },
-      }],
+      } as PendingResolution],
     };
 
     // Both the rejoin and a decline (pass) are offered.
@@ -380,7 +376,7 @@ describe('Left Behind (td-41)', () => {
         actor: PLAYER_1,
         scope: { kind: 'phase', phase: Phase.Site },
         kind: { type: 'left-behind-rejoin', companyId: bId, originCompanyId: aId },
-      }],
+      } as PendingResolution],
     };
 
     const s = dispatch(state, { type: 'pass', player: PLAYER_1 });

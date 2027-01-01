@@ -63,7 +63,7 @@ function signalEndState(alignment: Alignment) {
     step: 'signal-end',
     discardDone: [true, true],
     resetHandDone: [true, true],
-  };
+  } as EndOfTurnPhaseState;
   return { ...base, phaseState };
 }
 

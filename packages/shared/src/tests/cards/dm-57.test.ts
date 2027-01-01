@@ -42,7 +42,7 @@ import {
 } from '../test-helpers.js';
 import { computeLegalActions } from '../../engine/legal-actions/index.js';
 import { Phase, RegionType, reduce } from '../../index.js';
-import type { GameState, CardDefinitionId, PlayHazardAction } from '../../index.js';
+import type { GameState, CardDefinitionId, PlayHazardAction, SeizedByTerrorRollAction } from '../../index.js';
 
 const FACES_OF_THE_DEAD = 'dm-57' as CardDefinitionId;
 
@@ -232,7 +232,7 @@ describe('Faces of the Dead (dm-57)', () => {
     s = { ...s, cheatRollTotal: 4 };
     const rollAction = computeLegalActions(s, PLAYER_1)
       .find(a => a.viable && a.action.type === 'seized-by-terror-roll')!;
-    const result = reduce(s, rollAction.action);
+    const result = reduce(s, rollAction.action as SeizedByTerrorRollAction);
     expect(result.error).toBeUndefined();
 
     // The dice-roll effect clients see carries the card's own name.
@@ -276,7 +276,7 @@ describe('Faces of the Dead (dm-57)', () => {
       .filter(a => a.viable && a.action.type === 'seized-by-terror-roll');
     expect(rollActions).toHaveLength(1);
 
-    s = dispatch(s, rollActions[0].action);
+    s = dispatch(s, rollActions[0].action as SeizedByTerrorRollAction);
 
     const company = s.players[RESOURCE_PLAYER].companies.find(c => c.id === P1_COMPANY);
     expect(company!.characters).toContain(aragornId);
@@ -317,7 +317,7 @@ describe('Faces of the Dead (dm-57)', () => {
       .filter(a => a.viable && a.action.type === 'seized-by-terror-roll');
     expect(rollActions).toHaveLength(1);
 
-    s = dispatch(s, rollActions[0].action);
+    s = dispatch(s, rollActions[0].action as SeizedByTerrorRollAction);
 
     // Original company keeps Legolas but not Aragorn.
     const original = s.players[RESOURCE_PLAYER].companies.find(c => c.id === P1_COMPANY);

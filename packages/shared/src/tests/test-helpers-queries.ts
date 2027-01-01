@@ -446,7 +446,7 @@ export function collectRaceValuesFromCardData(): RaceDataValue[] {
       visit(childValue, cardId, childKey.startsWith('$') ? key : childKey);
     }
   };
-  for (const card of Object.values(pool)) visit(card, card.id, null);
+  for (const card of Object.values(pool)) visit(card, card.id as string, null);
   return found;
 }
 
@@ -473,7 +473,7 @@ export function collectCreatureTypesFromCardData(): RaceDataValue[] {
       visit(childValue, cardId, childKey);
     }
   };
-  for (const card of Object.values(pool)) visit(card, card.id, null);
+  for (const card of Object.values(pool)) visit(card, card.id as string, null);
   return found;
 }
 

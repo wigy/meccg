@@ -64,13 +64,8 @@ import {
 } from '../test-helpers.js';
 import { Phase } from '../../index.js';
 import type {
-  GameState,
-  CardDefinitionId,
-  PlayHazardAction,
-  AgentInPlay,
-  MovementHazardPhaseState,
-  PendingResolution,
-  OpponentInfluenceAttempt,
+  GameState, CardDefinitionId, PlayHazardAction, AgentInPlay,
+  SiteInPlay, MovementHazardPhaseState, PendingResolution, OpponentInfluenceAttempt,
 } from '../../index.js';
 
 const YOUR_WELCOME = 'dm-104' as CardDefinitionId;
@@ -139,7 +134,7 @@ describe('Your Welcome Is Doubtful (dm-104)', () => {
         status: opts?.agentTapped ? CardStatus.Tapped : CardStatus.Untapped,
       },
       siteStack: opts?.agentSite
-        ? [{ instanceId: mint(), definitionId: opts.agentSite, status: CardStatus.Untapped }]
+        ? [{ instanceId: mint(), definitionId: opts.agentSite, status: CardStatus.Untapped } as SiteInPlay]
         : [],
       revealed: opts?.agentSite !== undefined,
     };

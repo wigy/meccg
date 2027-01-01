@@ -103,7 +103,7 @@ describe('Slip Treacherously (as-38)', () => {
         phase: Phase.Untap, untapped: false, hazardSideboardDestination: null,
         hazardSideboardFetched: 0, hazardSideboardAccessed: false,
         resourcePlayerPassed: false, hazardPlayerPassed: false,
-      },
+      } as GameState['phaseState'],
     };
     const after = dispatch(untapState, { type: 'untap', player: PLAYER_1 });
     expect(itemStatusOf(after, RESOURCE_PLAYER, ORC_CAPTAIN, ANCIENT_BLACK_AXE)).toBe(CardStatus.Untapped);

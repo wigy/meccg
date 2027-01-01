@@ -173,7 +173,7 @@ describe('Cruel Caradhras (td-9)', () => {
       viableActions(s, PLAYER_1, 'assign-strike')
         .map(a => (a.action as { characterId: CardInstanceId }).characterId as string),
     );
-    expect(assignTargets).toEqual(new Set([aragornId, legolasId, gimliId]));
+    expect(assignTargets).toEqual(new Set([aragornId as string, legolasId as string, gimliId as string]));
   });
 
   test('the strikes cannot be canceled', () => {

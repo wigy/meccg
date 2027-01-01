@@ -326,8 +326,8 @@ describe('Rule 8.30 — Character Eliminated from Body Check', () => {
       if (a.type !== 'salvage-item') throw new Error('expected salvage-item');
       return a.recipientCharacterId as string;
     }));
-    expect(recipients.has(aragornId)).toBe(true);
-    expect(recipients.has(gimliId)).toBe(true);
+    expect(recipients.has(aragornId as string)).toBe(true);
+    expect(recipients.has(gimliId as string)).toBe(true);
   });
 
   test('no item-salvage when eliminated character has no items', () => {

@@ -95,7 +95,7 @@ function opponentCompany(): Company {
     siteOfOrigin: null,
     onGuardCards: [],
     hazards: [],
-  };
+  } as unknown as Company;
 }
 
 function opponentCharacters(): Readonly<Record<string, CharacterInPlay>> {

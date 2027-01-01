@@ -104,8 +104,8 @@ function unmaskOwnDeckFetchCandidates(
   if (candidateIds.size === 0) return playDeckView;
   const realDefById = new Map(realPlayDeck.map(c => [c.instanceId as string, c.definitionId]));
   return playDeckView.map(c =>
-    candidateIds.has(c.instanceId)
-      ? { instanceId: c.instanceId, definitionId: realDefById.get(c.instanceId) ?? c.definitionId }
+    candidateIds.has(c.instanceId as string)
+      ? { instanceId: c.instanceId, definitionId: realDefById.get(c.instanceId as string) ?? c.definitionId }
       : c,
   );
 }
@@ -131,13 +131,13 @@ function unmaskPeekedDeckCards(
   const peekedIds = new Set<string>();
   for (const ea of legalActions) {
     if (ea.viable && ea.action.type === 'finish-peek-deck') {
-      for (const id of ea.action.cardInstanceIds) peekedIds.add(id);
+      for (const id of ea.action.cardInstanceIds) peekedIds.add(id as string);
     }
   }
   if (peekedIds.size === 0) return playDeckView;
   return playDeckView.map((c, i) => {
     const real = realPlayDeck[i];
-    return real && peekedIds.has(real.instanceId)
+    return real && peekedIds.has(real.instanceId as string)
       ? { instanceId: real.instanceId, definitionId: real.definitionId }
       : c;
   });
@@ -177,7 +177,7 @@ function publicSiteInstanceIds(state: GameState, playerIndex: number): ReadonlyS
   const ids = new Set<string>();
   if (state.phaseState.phase === Phase.Setup && state.phaseState.setupStep.step === 'character-draft') {
     for (const pairing of state.phaseState.setupStep.draftState[playerIndex].stageResourceSites ?? []) {
-      ids.add(pairing.siteInstanceId);
+      ids.add(pairing.siteInstanceId as string);
     }
   }
   return ids;
@@ -185,7 +185,7 @@ function publicSiteInstanceIds(state: GameState, playerIndex: number): ReadonlyS
 
 /** Redacts a site pile to UNKNOWN_SITE but keeps the identity of sites listed in `publicIds`. */
 function redactSitePile(pile: readonly CardInstance[], publicIds: ReadonlySet<string>): readonly ViewCard[] {
-  return pile.map(c => publicIds.has(c.instanceId)
+  return pile.map(c => publicIds.has(c.instanceId as string)
     ? { instanceId: c.instanceId, definitionId: c.definitionId }
     : { instanceId: c.instanceId, definitionId: UNKNOWN_SITE });
 }
@@ -356,15 +356,15 @@ function opponentRevealedCards(state: GameState, player: PlayerState): ViewCard[
   );
   // The other face-down zones: the sideboard, on-guard cards not yet revealed
   // (placed on the *viewer's* companies), and face-down agents.
-  for (const c of player.sideboard) hiddenIds.add(c.instanceId);
+  for (const c of player.sideboard) hiddenIds.add(c.instanceId as string);
   for (const p of state.players) {
     for (const co of p.companies) {
       for (const og of co.onGuardCards) {
-        if (!og.revealed && ownerOf(og.instanceId) === player.id) hiddenIds.add(og.instanceId);
+        if (!og.revealed && ownerOf(og.instanceId) === player.id) hiddenIds.add(og.instanceId as string);
       }
     }
   }
-  for (const a of player.agents) if (!a.revealed) hiddenIds.add(a.character.instanceId);
+  for (const a of player.agents) if (!a.revealed) hiddenIds.add(a.character.instanceId as string);
   let masked = 0;
   return Object.entries(state.revealedInstances)
     .filter(([instanceId]) => ownerOf(instanceId as CardInstanceId) === player.id)

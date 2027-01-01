@@ -55,7 +55,7 @@ function itemOf(
     const def: CardDefinition | undefined = context.cardPool[item.definitionId];
     const fields = def as unknown as { name?: string; marshallingCategory?: string } | undefined;
     return {
-      name: fields?.name ?? (instanceId),
+      name: fields?.name ?? (instanceId as string),
       definitionId: item.definitionId,
       source: (fields?.marshallingCategory ?? 'item') as MpSource,
     };
@@ -93,7 +93,7 @@ function evaluateSalvage(action: GameAction, context: ModuleContext): Evaluation
   const fields = context.cardPool[item.definitionId] as unknown as {
     name?: string; marshallingPoints?: number; marshallingCategory?: string; corruptionPoints?: number;
   } | undefined;
-  const name = fields?.name ?? (item.definitionId);
+  const name = fields?.name ?? (item.definitionId as string);
   const mp = fields?.marshallingPoints ?? 0;
   const source = (fields?.marshallingCategory ?? 'item') as MpSource;
   const points = mp > 0 ? standing.tsdAfter({ [source]: mp }) - standing.tsd : 0;

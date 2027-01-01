@@ -32,7 +32,7 @@ const plusProwess: GameAction = {
   cardInstanceId: BLACK_VAPOUR,
 } as GameAction;
 
-const nameOf = (id: CardInstanceId): string => (id === MANY_TURNS ? 'Many Turns and Doublings' : id);
+const nameOf = (id: CardInstanceId): string => (id === MANY_TURNS ? 'Many Turns and Doublings' : id as string);
 
 describe('Black Vapour can counter Many Turns and Doublings from hand', () => {
   test('handCardActions groups the counter-cancel-roll action for the hand card', () => {

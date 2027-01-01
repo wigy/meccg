@@ -122,7 +122,7 @@ export function hashState(state: GameState): string {
  */
 export function withStandardCardPool(state: GameState): GameState {
   if ((state as unknown as Record<string, unknown>)['cardPool']) return state;
-  return { ...state, cardPool: loadCardPool() };
+  return { ...state, cardPool: loadCardPool() } as unknown as GameState;
 }
 
 /** Absolute path of a scenario file. */

@@ -324,7 +324,7 @@ describe('Records Unread (as-130)', () => {
           remainingPool: [[], []],
         },
       },
-    };
+    } as GameState;
 
     const actions = computeLegalActions(state, PLAYER_1)
       .filter(ea => ea.action.type === 'assign-starting-item');

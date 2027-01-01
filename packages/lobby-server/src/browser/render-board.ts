@@ -50,7 +50,7 @@ function renderDraftedStageResources(
 ): void {
   const pairings = dps.stageResourceSites ?? [];
   for (const sr of dps.draftedStageResources) {
-    if (skipInstanceIds.has(sr.instanceId)) continue;
+    if (skipInstanceIds.has(sr.instanceId as string)) continue;
     const srDef = cardPool[sr.definitionId as string];
     if (!srDef) continue;
     const srImgPath = cardImageProxyPath(srDef);
@@ -66,12 +66,12 @@ function renderDraftedStageResources(
       // a minor item beside it (like an item attached to a character).
       const group = document.createElement('div');
       group.className = 'drafted-card-group';
-      group.appendChild(createCardImage(site.definitionId, siteDef, siteImgPath, 'drafted-card', site.instanceId));
-      group.appendChild(createCardImage(sr.definitionId, srDef, srImgPath, 'drafted-card drafted-item', sr.instanceId));
+      group.appendChild(createCardImage(site.definitionId as string, siteDef, siteImgPath, 'drafted-card', site.instanceId as string));
+      group.appendChild(createCardImage(sr.definitionId as string, srDef, srImgPath, 'drafted-card drafted-item', sr.instanceId as string));
       el.appendChild(group);
     } else {
       // Unassociated Stage resource: show full-size, exactly like a character.
-      el.appendChild(createCardImage(sr.definitionId, srDef, srImgPath, 'drafted-card', sr.instanceId));
+      el.appendChild(createCardImage(sr.definitionId as string, srDef, srImgPath, 'drafted-card', sr.instanceId as string));
     }
   }
 }
@@ -107,17 +107,17 @@ function renderDraftedCharactersWithThralls(
   for (const pairing of pairings) {
     const sr = draftedStageResources.find(s => s.instanceId === pairing.stageResourceInstanceId);
     if (!sr) continue;
-    pairedResourceIds.add(sr.instanceId);
-    const list = thrallsByChar.get(pairing.characterInstanceId) ?? [];
+    pairedResourceIds.add(sr.instanceId as string);
+    const list = thrallsByChar.get(pairing.characterInstanceId as string) ?? [];
     list.push(sr);
-    thrallsByChar.set(pairing.characterInstanceId, list);
+    thrallsByChar.set(pairing.characterInstanceId as string, list);
   }
 
   for (const card of drafted) {
-    const img = createCardImageFromDefId(card.definitionId, cardPool, 'drafted-card', card.instanceId);
+    const img = createCardImageFromDefId(card.definitionId, cardPool, 'drafted-card', card.instanceId as string);
     if (!img) continue;
 
-    const thralls = thrallsByChar.get(card.instanceId) ?? [];
+    const thralls = thrallsByChar.get(card.instanceId as string) ?? [];
     if (thralls.length === 0) {
       el.appendChild(img);
       continue;
@@ -127,7 +127,7 @@ function renderDraftedCharactersWithThralls(
     group.className = 'drafted-card-group';
     group.appendChild(img);
     for (const thrall of thralls) {
-      const tImg = createCardImageFromDefId(thrall.definitionId, cardPool, 'drafted-card drafted-item', thrall.instanceId);
+      const tImg = createCardImageFromDefId(thrall.definitionId, cardPool, 'drafted-card drafted-item', thrall.instanceId as string);
       if (tImg) group.appendChild(tImg);
     }
     el.appendChild(group);
@@ -223,7 +223,7 @@ function renderPlacementCompanies(
         a => a.type === 'place-character' && a.characterInstanceId === charInstId,
       ) ?? null;
       const img = createCardImageFromDefId(defId, cardPool,
-        placeAction ? 'drafted-card drafted-card-selectable' : 'drafted-card', charInstId);
+        placeAction ? 'drafted-card drafted-card-selectable' : 'drafted-card', charInstId as string);
       if (!img) continue;
 
       const char = view.self.characters[charInstId];
@@ -260,7 +260,7 @@ function renderSitesAndCharacters(
   separateSites = false,
 ): void {
   for (const site of sites) {
-    const img = createCardImageFromDefId(site.definitionId, cardPool, 'drafted-card', site.instanceId);
+    const img = createCardImageFromDefId(site.definitionId, cardPool, 'drafted-card', site.instanceId as string);
     if (img) el.appendChild(img);
   }
 

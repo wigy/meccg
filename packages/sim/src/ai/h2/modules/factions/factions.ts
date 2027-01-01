@@ -64,7 +64,7 @@ function factionOf(
   if (!def) return null;
   const record = def as unknown as { name?: string; marshallingPoints?: number };
   return {
-    name: record.name ?? (instanceId),
+    name: record.name ?? (instanceId as string),
     marshallingPoints: record.marshallingPoints ?? 0,
   };
 }

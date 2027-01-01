@@ -69,7 +69,7 @@ export function sweepKeywordReplaced(state: GameState): GameState {
       const lastIndexByKeyword = new Map<string, number>();
       char.items.forEach((attached, index) => {
         for (const keyword of replacedByKeywords(getCardEffects(defById(state, attached.definitionId)))) {
-          if (hasKeyword(state, attached.definitionId, keyword)) {
+          if (hasKeyword(state, attached.definitionId as string, keyword)) {
             lastIndexByKeyword.set(keyword, index);
           }
         }
@@ -78,10 +78,10 @@ export function sweepKeywordReplaced(state: GameState): GameState {
 
       const keptItems = char.items.filter((attached, index) => {
         for (const keyword of replacedByKeywords(getCardEffects(defById(state, attached.definitionId)))) {
-          if (!hasKeyword(state, attached.definitionId, keyword)) continue;
+          if (!hasKeyword(state, attached.definitionId as string, keyword)) continue;
           if (lastIndexByKeyword.get(keyword) === index) continue;
           const def = defById(state, attached.definitionId);
-          logDetail(`Keyword-replaced: "${def?.name ?? (attached.definitionId)}" displaced by a later "${keyword}" card on the same character — returning to hand`);
+          logDetail(`Keyword-replaced: "${def?.name ?? (attached.definitionId as string)}" displaced by a later "${keyword}" card on the same character — returning to hand`);
           returnedToHand.push(toCardInstance(attached));
           return false;
         }

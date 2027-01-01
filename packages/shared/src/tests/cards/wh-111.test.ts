@@ -168,7 +168,7 @@ function playInstIdsFor(state: GameState, defId: CardDefinitionId, source: 'hand
   const instIds = new Set(pile.filter(c => c.definitionId === defId).map(c => c.instanceId as string));
   return viableActions(state, PLAYER_1, 'play-hero-resource')
     .map(ea => ea.action as PlayHeroResourceAction)
-    .filter(a => instIds.has(a.cardInstanceId))
+    .filter(a => instIds.has(a.cardInstanceId as string))
     .filter(a => (source === 'discard' ? a.fromDiscard === true : a.fromDiscard !== true))
     .map(a => a.cardInstanceId);
 }

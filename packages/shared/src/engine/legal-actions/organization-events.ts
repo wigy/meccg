@@ -1102,7 +1102,7 @@ export function playPermanentEventActions(state: GameState, playerId: PlayerId):
           const cDef = defById(state, ch.definitionId);
           if (!cDef || !isCharacterCard(cDef)) return false;
           if ((cDef as { race?: Race }).race === Race.Ringwraith) return true;
-          return getEffectiveSkills(state, ch, cDef).includes('shadow-magic');
+          return getEffectiveSkills(state, ch, cDef as { skills?: readonly string[] }).includes('shadow-magic');
         });
         for (const charId of company.characters) {
           const charData = player.characters[charId];

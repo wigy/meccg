@@ -186,7 +186,7 @@ export function resolveWinConditionRoll(
   const bands: readonly RollBand[] = apply.bands;
   const modifiers: readonly RollModifier[] = apply.rollModifiers ?? [];
   const sourceDef = defById(state, sourceDefinitionId);
-  const cardName = sourceDef?.name ?? (sourceDefinitionId);
+  const cardName = sourceDef?.name ?? (sourceDefinitionId as string);
 
   // Dynamic modifiers (sages in company, stage points) read off the
   // character's *bearer* — the owner for the self-played win-condition cards,

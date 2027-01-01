@@ -51,7 +51,7 @@ describe("Gollum's Fate (tw-247)", () => {
     state = attachAllyToChar(state, RESOURCE_PLAYER, FRODO, GOLLUM);
 
     const eventInstance = handCardId(state, RESOURCE_PLAYER);
-    expect(playShortEventActions(state, eventInstance)).toHaveLength(0);
+    expect(playShortEventActions(state, eventInstance as string)).toHaveLength(0);
   });
 
   test('not playable at Mount Doom without Gollum in the company', () => {
@@ -62,7 +62,7 @@ describe("Gollum's Fate (tw-247)", () => {
     });
 
     const eventInstance = handCardId(state, RESOURCE_PLAYER);
-    expect(playShortEventActions(state, eventInstance)).toHaveLength(0);
+    expect(playShortEventActions(state, eventInstance as string)).toHaveLength(0);
   });
 
   test('not playable at Mount Doom with Gollum but without The One Ring', () => {
@@ -74,7 +74,7 @@ describe("Gollum's Fate (tw-247)", () => {
     state = attachAllyToChar(state, RESOURCE_PLAYER, FRODO, GOLLUM);
 
     const eventInstance = handCardId(state, RESOURCE_PLAYER);
-    expect(playShortEventActions(state, eventInstance)).toHaveLength(0);
+    expect(playShortEventActions(state, eventInstance as string)).toHaveLength(0);
   });
 
   test('playable with The One Ring and Gollum at Mount Doom → immediate win', () => {
@@ -86,7 +86,7 @@ describe("Gollum's Fate (tw-247)", () => {
     state = attachAllyToChar(state, RESOURCE_PLAYER, FRODO, GOLLUM);
 
     const eventInstance = handCardId(state, RESOURCE_PLAYER);
-    const actions = playShortEventActions(state, eventInstance);
+    const actions = playShortEventActions(state, eventInstance as string);
     expect(actions).toHaveLength(1);
 
     const after = dispatch(state, actions[0]);

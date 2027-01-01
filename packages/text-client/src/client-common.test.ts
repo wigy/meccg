@@ -99,7 +99,7 @@ describe('installReconnect', () => {
     // is what filled the heap and wrote 512 MB of retry lines to the lobby log.
     const exit = vi.spyOn(process, 'exit').mockImplementation((() => {
       throw new Error('exited');
-    }));
+    }) as never);
     const reconnect = vi.fn(() => {
       const next = fakeSocket();
       installReconnect(next, 'AI', reconnect);

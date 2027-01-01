@@ -176,7 +176,7 @@ describe('Rule 8.40 — CvCC Initiation Conditions', () => {
     // Should advance to select-company (since there's only one company, it might advance to end-of-turn)
     const ps = s.phaseState as SitePhaseState;
     // Either select-company for remaining companies, or end-of-turn if no more companies
-    expect(['select-company', 'discard'].includes(ps.step)
+    expect(['select-company', 'discard'].includes(ps.step as string)
       || s.phaseState.phase === 'end-of-turn').toBe(true);
   });
 

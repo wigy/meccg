@@ -248,7 +248,7 @@ export function collectRegionTypeConversions(state: GameState): RegionTypeConver
   for (const { card, effect: e } of inPlayEffects(state, 'region-type-conversion')) {
     const siteDefId = card.attachedToSite;
     if (card.pendingTriggerAttack || !siteDefId) continue;
-    const regions = anchoredRegionSet(state, siteDefId, e.includeAdjacent ?? false);
+    const regions = anchoredRegionSet(state, siteDefId as string, e.includeAdjacent ?? false);
     if (regions.size > 0) out.push({ regions, to: e.to });
   }
   return out;

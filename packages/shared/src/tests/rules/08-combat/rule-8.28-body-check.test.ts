@@ -25,7 +25,7 @@ import {
   Phase, companyIdAt, RESOURCE_PLAYER, HAZARD_PLAYER,
 } from '../../test-helpers.js';
 import { CardStatus } from '../../../index.js';
-import type { TwoDiceSix } from '../../../index.js';
+import type { DieRoll, TwoDiceSix } from '../../../index.js';
 
 describe('Rule 8.28 — Body Check', () => {
   beforeEach(() => resetMint());
@@ -53,8 +53,8 @@ describe('Rule 8.28 — Body Check', () => {
     // exact scenario from the bug report. `cheatRollTotal: 10` forces the
     // body-check roll deterministically.
     const woundedState = setCharStatus(state, RESOURCE_PLAYER, ARAGORN, CardStatus.Inverted);
-    const staleDefRoll: TwoDiceSix = { die1: 2, die2: 4 };
-    const staleAtkRoll: TwoDiceSix = { die1: 2, die2: 2 };
+    const staleDefRoll: TwoDiceSix = { die1: 2 as DieRoll, die2: 4 as DieRoll };
+    const staleAtkRoll: TwoDiceSix = { die1: 2 as DieRoll, die2: 2 as DieRoll };
     const cheated = {
       ...woundedState,
       phaseState: makeShadowMHState(),

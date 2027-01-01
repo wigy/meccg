@@ -71,7 +71,7 @@ describe('Rule 10.49 — Step 6: Avatar Elimination Penalty', () => {
       pendingCheck: null,
     };
 
-    let state: GameState = { ...stateWithElim, phaseState: fcState };
+    let state: GameState = { ...stateWithElim, phaseState: fcState } as GameState;
 
     // P1 passes (no characters to check; Gandalf is eliminated)
     state = dispatch(state, { type: 'pass', player: PLAYER_1 });

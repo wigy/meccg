@@ -114,7 +114,7 @@ export function findInfluenceVariants(
  */
 export function influenceVariantLabel(
   action: InfluenceAttemptAction,
-  nameOf: (id: CardInstanceId) => string = id => id,
+  nameOf: (id: CardInstanceId) => string = id => id as string,
 ): string {
   const need = `need ${action.need}+`;
   if (action.placeUnderLeaderControl) {
@@ -223,10 +223,10 @@ function titleCharacterOf(
     const char = charMap[id as string];
     if (!char) continue;
     for (const fId of char.followers) {
-      if (present.has(fId)) followers.add(fId);
+      if (present.has(fId as string)) followers.add(fId as string);
     }
   }
-  const standalone = company.characters.filter(id => !followers.has(id));
+  const standalone = company.characters.filter(id => !followers.has(id as string));
   return getTitleCharacter(standalone.length > 0 ? standalone : company.characters, charMap, cardPool);
 }
 
@@ -467,7 +467,7 @@ export function renderCompanyBlock(
   }
 
   block.className = isInactive ? 'company-block company-block--inactive' : 'company-block company-block--active';
-  block.dataset.companyId = company.id;
+  block.dataset.companyId = company.id as string;
 
   // Company name (omitted in single-company view)
   if (!options?.hideTitle) {
@@ -550,13 +550,13 @@ export function renderCompanyBlock(
     const char = charMap[charInstId as string];
     if (!char) continue;
     for (const fId of char.followers) {
-      if (companyCharacterIds.has(fId)) followerIds.add(fId);
+      if (companyCharacterIds.has(fId as string)) followerIds.add(fId as string);
     }
   }
   /** Restrict a character's followers to those physically present in this company. */
   const withPresentFollowers = (char: CharacterInPlay): CharacterInPlay =>
-    char.followers.some(fId => !companyCharacterIds.has(fId))
-      ? { ...char, followers: char.followers.filter(fId => companyCharacterIds.has(fId)) }
+    char.followers.some(fId => !companyCharacterIds.has(fId as string))
+      ? { ...char, followers: char.followers.filter(fId => companyCharacterIds.has(fId as string)) }
       : char;
 
   const titleChar = titleCharacterOf(company, charMap, cardPool);
@@ -585,7 +585,7 @@ export function renderCompanyBlock(
   const buildInfluenceClick = (charInstId: CardInstanceId): CardClick | undefined => {
     if (!options?.influenceActions || !options.onAction) return undefined;
     const onAction = options.onAction;
-    const actions = options.influenceActions.get(charInstId);
+    const actions = options.influenceActions.get(charInstId as string);
 
     if (influenceMoveSourceId) {
       // Targeting mode: this character is a valid controller target
@@ -615,7 +615,7 @@ export function renderCompanyBlock(
     if (!actions || actions.length === 0) {
       // Only blocked moves: keep the character clickable (no glow) so the
       // action tooltip can show why each reassignment is not allowed.
-      const blocked = options.blockedInfluenceActions?.get(charInstId);
+      const blocked = options.blockedInfluenceActions?.get(charInstId as string);
       if (!blocked || blocked.length === 0) return undefined;
       return click('');
     }
@@ -649,7 +649,7 @@ export function renderCompanyBlock(
    */
   const characterName = (id: CardInstanceId): string => {
     const defId = charMap[id as string]?.definitionId ?? cachedInstanceLookup(id);
-    return (defId && cardPool[defId as string]?.name) ?? (id);
+    return (defId && cardPool[defId as string]?.name) ?? (id as string);
   };
 
   /**
@@ -732,7 +732,7 @@ export function renderCompanyBlock(
     // resolution requires the defending player to pick one company item to
     // lose. While this is pending, it is the *only* legal action for the
     // player, so it always takes priority over any other item interaction.
-    const forcedDiscardAction = options.discardItemFromCompanyActions?.get(itemInstId);
+    const forcedDiscardAction = options.discardItemFromCompanyActions?.get(itemInstId as string);
     if (forcedDiscardAction) {
       const itemDefId = cachedInstanceLookup(itemInstId);
       const itemName = itemDefId ? cardPool[itemDefId as string]?.name : undefined;
@@ -758,10 +758,10 @@ export function renderCompanyBlock(
     }
 
     // Not in targeting mode — gather the item's possible actions.
-    const storeAction = options.storeItemActions?.get(itemInstId);
+    const storeAction = options.storeItemActions?.get(itemInstId as string);
     const hasStore = !!storeAction && storeAction.characterId === charInstId;
-    const transferActions = options.transferActions?.get(itemInstId) ?? [];
-    const grantedActions = options.grantedActions?.get(itemInstId) ?? [];
+    const transferActions = options.transferActions?.get(itemInstId as string) ?? [];
+    const grantedActions = options.grantedActions?.get(itemInstId as string) ?? [];
 
     const resolution = resolveItemClick(grantedActions, hasStore ? storeAction : undefined, transferActions);
     if (resolution.kind === 'none') return undefined;
@@ -867,7 +867,7 @@ export function renderCompanyBlock(
     }
 
     if (!options?.onAction || !options.grantedActions) return undefined;
-    const actions = options.grantedActions.get(instId);
+    const actions = options.grantedActions.get(instId as string);
     if (!actions || actions.length === 0) return undefined;
     const onAction = options.onAction;
     if (actions.length === 1) {
@@ -917,8 +917,8 @@ export function renderCompanyBlock(
       });
     }
 
-    const splitAction = options.splitActions?.get(charInstId);
-    const moveActions = options.moveToCompanyActions?.get(charInstId);
+    const splitAction = options.splitActions?.get(charInstId as string);
+    const moveActions = options.moveToCompanyActions?.get(charInstId as string);
     if (!splitAction && (!moveActions || moveActions.length === 0)) return undefined;
 
     const allRegress = [
@@ -938,7 +938,7 @@ export function renderCompanyBlock(
   /** Get merge actions for this company if the character is the title character. */
   const getMergeActionsForChar = (charInstId: CardInstanceId): MergeCompaniesAction[] | undefined => {
     if (!isTitleChar(charInstId)) return undefined;
-    const acts = options?.mergeActions?.get(company.id);
+    const acts = options?.mergeActions?.get(company.id as string);
     return acts && acts.length > 0 ? acts : undefined;
   };
 
@@ -984,20 +984,20 @@ export function renderCompanyBlock(
     const influenceResult = buildInfluenceClick(charInstId);
     const companyResult = buildCompanyMoveClick(charInstId);
     const mergeActionsForChar = getMergeActionsForChar(charInstId);
-    const sideboardIntents = options?.sideboardIntentActions?.get(charInstId);
+    const sideboardIntents = options?.sideboardIntentActions?.get(charInstId as string);
     const hasSideboard = sideboardIntents && sideboardIntents.length > 0;
-    const ccAction = options?.corruptionCheckActions?.get(charInstId);
-    const ccSupportAction = options?.supportCorruptionCheckActions?.get(charInstId);
-    const restoreAction = options?.restoreCharacterActions?.get(charInstId);
-    const tapByEffectAction = options?.tapCharacterByEffectActions?.get(charInstId);
-    const burglaryActionsForChar = options?.declareBurglaryActions?.get(charInstId) ?? [];
+    const ccAction = options?.corruptionCheckActions?.get(charInstId as string);
+    const ccSupportAction = options?.supportCorruptionCheckActions?.get(charInstId as string);
+    const restoreAction = options?.restoreCharacterActions?.get(charInstId as string);
+    const tapByEffectAction = options?.tapCharacterByEffectActions?.get(charInstId as string);
+    const burglaryActionsForChar = options?.declareBurglaryActions?.get(charInstId as string) ?? [];
     const hasBurglary = burglaryActionsForChar.length > 0;
-    const bearerAction = options?.selectCardBearerActions?.get(charInstId);
-    const discardAction = options?.discardCharacterActions?.get(charInstId);
+    const bearerAction = options?.selectCardBearerActions?.get(charInstId as string);
+    const discardAction = options?.discardCharacterActions?.get(charInstId as string);
     // Grant-actions declared directly on the character card itself (e.g.
     // Gandalf's test-gold-ring, tw-156) are keyed by the character's own
     // instance ID, same as attached items/hazards are keyed by their own ID.
-    const grantedActionsForChar = options?.grantedActions?.get(charInstId) ?? [];
+    const grantedActionsForChar = options?.grantedActions?.get(charInstId as string) ?? [];
     const hasGrantedActions = grantedActionsForChar.length > 0;
 
     // Check for opponent influence actions
@@ -1167,7 +1167,7 @@ export function renderCompanyBlock(
     row.appendChild(renderCharacterColumn(withPresentFollowers(titleChar), cardPool, true, charMap, buildCombinedClick(titleChar.instanceId), buildCombinedClick, buildItemClick, buildHazardClick, inPlayDefs, bearerAlignment, attachedEventCandidates, renderAttachedEvent, storedDefs));
   }
   for (const charInstId of company.characters) {
-    if (followerIds.has(charInstId)) continue;
+    if (followerIds.has(charInstId as string)) continue;
     const char = charMap[charInstId as string];
     if (!char) continue;
     if (titleChar && char.instanceId === titleChar.instanceId) continue;
@@ -1233,7 +1233,7 @@ export function renderDummyCompanyBlock(
     area.className = 'company-site-area';
     const imgPath = cardImageProxyPath(siteDef);
     if (imgPath) {
-      area.appendChild(createCardImage(siteDefId as string, siteDef, imgPath, 'company-card company-card--site', siteInstanceId));
+      area.appendChild(createCardImage(siteDefId as string, siteDef, imgPath, 'company-card company-card--site', siteInstanceId as string));
     }
     row.appendChild(area);
   }
@@ -1567,7 +1567,7 @@ export function renderInPlayCardImage(
   onAction?: (action: GameAction) => void,
   options?: { readonly showSiteBadge?: boolean },
 ): HTMLElement | null {
-  const img = createCardImageFromDefId(card.definitionId, cardPool, 'company-card', card.instanceId);
+  const img = createCardImageFromDefId(card.definitionId, cardPool, 'company-card', card.instanceId as string);
   if (!img) return null;
   if (card.status === CardStatus.Tapped) img.classList.add('company-card--tapped');
   /** Highlight `img` with `cls` and run `fn` on click, stopping propagation. */
@@ -1917,7 +1917,7 @@ export function renderCardsInPlayRow(
     for (const c of companies) {
       if (!c.currentSite) continue;
       const defId = cachedInstanceLookup(c.currentSite.instanceId);
-      if (defId) ids.add(defId);
+      if (defId) ids.add(defId as string);
     }
     return ids;
   };

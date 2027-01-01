@@ -95,13 +95,13 @@ describe('Parsimony of Seclusion (td-52)', () => {
     const offered = new Set(plays.map(a => a.optionTargetInstanceId as string));
     for (const defId of [AGBURANAR, AGBURANAR_AHUNT, AGBURANAR_ROUSED, SMAUG]) {
       const inst = discard.find(c => c.definitionId === defId)!;
-      expect(offered.has(inst.instanceId)).toBe(true);
+      expect(offered.has(inst.instanceId as string)).toBe(true);
     }
     // Non-unique Cave-drake and the Orc creature do not qualify.
     const caveDrake = discard.find(c => c.definitionId === CAVE_DRAKE)!;
     const orc = discard.find(c => c.definitionId === ORC_PATROL)!;
-    expect(offered.has(caveDrake.instanceId)).toBe(false);
-    expect(offered.has(orc.instanceId)).toBe(false);
+    expect(offered.has(caveDrake.instanceId as string)).toBe(false);
+    expect(offered.has(orc.instanceId as string)).toBe(false);
     expect(plays).toHaveLength(4);
   });
 
@@ -153,10 +153,10 @@ describe('Parsimony of Seclusion (td-52)', () => {
     const offered = new Set(plays.map(a => a.optionTargetInstanceId as string));
     for (const defId of [AGBURANAR, AGBURANAR_AHUNT, AGBURANAR_ROUSED]) {
       const inst = discard.find(c => c.definitionId === defId)!;
-      expect(offered.has(inst.instanceId)).toBe(true);
+      expect(offered.has(inst.instanceId as string)).toBe(true);
     }
     const smaug = discard.find(c => c.definitionId === SMAUG)!;
-    expect(offered.has(smaug.instanceId)).toBe(false);
+    expect(offered.has(smaug.instanceId as string)).toBe(false);
     expect(plays).toHaveLength(3);
   });
 

@@ -255,12 +255,12 @@ function candidatesFor(
     // variants score alike either way, and which one is played is settled by the
     // tie-break rather than here.
     const detainment = attackIsDetainment(
-      view, cardPool, company, card.definitionId, play.keyedBy,
+      view, cardPool, company, card.definitionId as string, play.keyedBy,
     );
-    const creature = creatureProfile(cardPool, card.definitionId, detainment);
+    const creature = creatureProfile(cardPool, card.definitionId as string, detainment);
     if (!creature) continue;
     seen.add(play.cardInstanceId);
-    const added = boostFor(boost, cardPool, card.definitionId);
+    const added = boostFor(boost, cardPool, card.definitionId as string);
     candidates.push({
       instanceId: play.cardInstanceId,
       name: creature.name,
@@ -539,7 +539,7 @@ function evaluateLimitCard(action: GameAction, context: ModuleContext): Evaluati
     name?: string;
     effects?: readonly { type?: string; tapValue?: number; untapCost?: number; value?: number }[];
   } | undefined;
-  const name = def?.name ?? (card.definitionId);
+  const name = def?.name ?? (card.definitionId as string);
   const effect = def?.effects?.find(e => e.type === (action.type === 'discard-card-for-hazard-limit'
     ? 'discard-for-hazard-limit' : 'hazard-limit-swap'));
   if (!effect) return null;
@@ -906,7 +906,7 @@ function unlockedPlays(
     .map(a => (a as unknown as { cardInstanceId: string }).cardInstanceId));
   const unlocked: { action: GameAction; name: string; keyedTo: string }[] = [];
   for (const card of view.self.hand) {
-    if (offered.has(card.instanceId)) continue;
+    if (offered.has(card.instanceId as string)) continue;
     const def = cardPool[card.definitionId] as unknown as {
       cardType?: string; name?: string;
       keyedTo?: readonly {
@@ -941,7 +941,7 @@ function unlockedPlays(
         targetCompanyId: company.id,
         keyedBy,
       } as unknown as GameAction,
-      name: def.name ?? (card.definitionId),
+      name: def.name ?? (card.definitionId as string),
       keyedTo: keyedBy.value,
     });
   }
@@ -996,7 +996,7 @@ function futureBoostGain(
   const handled = new Set(((view.phaseState as unknown as { handledCompanyIds?: readonly string[] })
     .handledCompanyIds ?? []));
   const companiesLeft = view.opponent.companies
-    .filter(c => c.id !== company.id && !handled.has(c.id)).length;
+    .filter(c => c.id !== company.id && !handled.has(c.id as string)).length;
   const windows = eventType === 'permanent' ? tunables.planHorizonTurns : companiesLeft;
   const draws = eventType === 'permanent' ? 2 * tunables.planHorizonTurns : companiesLeft;
   const share = affected.length / unseen.length;
@@ -1109,12 +1109,12 @@ function evaluateHazardEvent(
   const def = cardPool[card.definitionId] as unknown as {
     name?: string; effects?: readonly { type?: string; to?: string; count?: number }[];
   } | undefined;
-  const name = def?.name ?? (card.definitionId);
+  const name = def?.name ?? (card.definitionId as string);
 
   const tidings = duplicatedAutoAttacks(action, context, company, cardPool[card.definitionId]);
   if (tidings) return tidings;
 
-  let gain: { tsd: number; reason: string; wasted?: boolean } = boostGain(cardPool[card.definitionId], card.definitionId, context, company)
+  let gain: { tsd: number; reason: string; wasted?: boolean } = boostGain(cardPool[card.definitionId], card.definitionId as string, context, company)
     ?? factionAttackGain(cardPool[card.definitionId], record.targetFactionInstanceId, context)
     ?? removalGain(cardPool[card.definitionId], record, context)
     ?? corruptionHazardGain(cardPool[card.definitionId], record.targetCharacterId as never, company, context)
@@ -1352,7 +1352,7 @@ function handUpgradeGain(
     const withIt = recoveryGain(effects, context, name)?.tsd ?? 0;
     if (withIt <= without) continue;
     tsd += withIt;
-    upgraded.push(nameOfDefinition(cardPool[card.definitionId], card.definitionId));
+    upgraded.push(nameOfDefinition(cardPool[card.definitionId], card.definitionId as string));
   }
   if (upgraded.length === 0) return null;
   return { tsd, reason: `upgrades ${upgraded.join(', ')} in hand, played after it` };
@@ -1432,7 +1432,7 @@ function deckUpgradeGain(
   const copies = new Map<string, { hand: boolean; deck: number }>();
   for (const card of view.self.hand) {
     if ((card.instanceId as string) === instanceId) continue;
-    copies.set(card.definitionId, { hand: true, deck: 0 });
+    copies.set(card.definitionId as string, { hand: true, deck: 0 });
   }
   for (const id of unseen) {
     const entry = copies.get(id) ?? { hand: false, deck: 0 };
@@ -1509,7 +1509,7 @@ function evaluateOnGuard(action: GameAction, context: ModuleContext): Evaluation
   const { tunables } = context;
   // Only asked whether the card is a creature at all; the placement's own
   // profile — detainment included — is built by `placeOnly` below.
-  const creature = creatureProfile(context.cardPool, card.definitionId, false);
+  const creature = creatureProfile(context.cardPool, card.definitionId as string, false);
 
   if (creature) {
     // Worth the attack it would make, with no card price: the card is only
@@ -1555,7 +1555,7 @@ function evaluateOnGuard(action: GameAction, context: ModuleContext): Evaluation
   }
 
   const name = context.cardPool[card.definitionId]?.name
-    ?? (card.definitionId);
+    ?? (card.definitionId as string);
   return freeOption(
     action, context, name,
     'not a creature: what it would do on reveal is the card\'s text, which this module does not '
@@ -1614,8 +1614,8 @@ function placeOnly(context: ModuleContext, plan: Plan, instanceId: string): Bund
   // No keying is declared by a placement — what the card would be revealed under
   // is not decided yet — so the detainment prediction falls back to the union of
   // the creature's keying, which is the engine's own fallback for a reveal.
-  const detainment = attackIsDetainment(view, cardPool, plan.company, card.definitionId);
-  const creature = creatureProfile(cardPool, card.definitionId, detainment);
+  const detainment = attackIsDetainment(view, cardPool, plan.company, card.definitionId as string);
+  const creature = creatureProfile(cardPool, card.definitionId as string, detainment);
   if (!creature) return null;
   const candidate: Candidate = {
     instanceId,

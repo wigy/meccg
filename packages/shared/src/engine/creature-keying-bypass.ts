@@ -28,7 +28,7 @@ import { regionTypeCounts } from './reducer-utils.js';
 function findCompany(state: GameState, companyId: CompanyId): { company: Company; ownerId: string } | undefined {
   for (const p of state.players) {
     const company = p.companies.find(c => c.id === companyId);
-    if (company) return { company, ownerId: p.id };
+    if (company) return { company, ownerId: p.id as string };
   }
   return undefined;
 }

@@ -88,8 +88,8 @@ export function unseenDeckCards(view: PlayerView, ownDeck: OwnDeckList): string[
     seen.push({ instanceId: ch.instanceId, definitionId: ch.definitionId }, ...ch.items, ...ch.allies);
   }
   for (const card of seen) {
-    const left = remaining.get(card.definitionId);
-    if (left !== undefined) remaining.set(card.definitionId, left - 1);
+    const left = remaining.get(card.definitionId as string);
+    if (left !== undefined) remaining.set(card.definitionId as string, left - 1);
   }
   const unseen: string[] = [];
   for (const [id, count] of remaining) {
@@ -103,10 +103,10 @@ function candidateSites(view: PlayerView): string[] {
   const ids = new Set<string>();
   for (const company of view.self.companies) {
     for (const site of [company.currentSite, company.destinationSite]) {
-      if (site) ids.add(site.definitionId);
+      if (site) ids.add(site.definitionId as string);
     }
   }
-  for (const site of view.self.siteDeck) ids.add(site.definitionId);
+  for (const site of view.self.siteDeck) ids.add(site.definitionId as string);
   return [...ids].sort();
 }
 
@@ -124,7 +124,7 @@ function buildDeckReach(
   const everyone = Object.keys(view.self.characters) as CardInstanceId[];
 
   const pending: { definitionId: string; where: 'hand' | 'deck' }[] = [
-    ...view.self.hand.map(c => ({ definitionId: c.definitionId, where: 'hand' as const })),
+    ...view.self.hand.map(c => ({ definitionId: c.definitionId as string, where: 'hand' as const })),
     ...(ownDeck ? unseenDeckCards(view, ownDeck) : []).map(id => ({ definitionId: id, where: 'deck' as const })),
   ];
 

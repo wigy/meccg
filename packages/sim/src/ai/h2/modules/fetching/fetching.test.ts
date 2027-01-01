@@ -272,7 +272,10 @@ describe('swapping a card between the discard pile and the sideboard', () => {
       context,
       actions,
       scored: actions.map(action => ({
-        action: action,
+        action: action as unknown as {
+          discardCardInstanceId: string;
+          sideboardCardInstanceId: string;
+        },
         tsd: fetchingModule.evaluate(action, context)!.expectedTsd,
       })),
     };

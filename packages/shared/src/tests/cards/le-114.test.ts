@@ -55,7 +55,7 @@ import {
 } from '../test-helpers.js';
 import { computeLegalActions } from '../../engine/legal-actions/index.js';
 import { Phase, CardStatus, Alignment } from '../../index.js';
-import type { GameState, CardDefinitionId, PlayHazardAction, CompanyTapRollAction, SitePhaseState } from '../../index.js';
+import type { GameState, CardDefinitionId, PlayHazardAction, CompanyTapRollAction, PlayShortEventAction, SitePhaseState } from '../../index.js';
 
 const HEEDLESS_REVELRY = 'le-114' as CardDefinitionId;
 // Hero characters (hero rolls are modified by -2)
@@ -363,7 +363,7 @@ describe('Heedless Revelry (le-114) — on-guard reveal', () => {
       player: PLAYER_1,
       cardInstanceId: handCardId(withOG, RESOURCE_PLAYER),
       targetScoutInstanceId: charIdAt(withOG, RESOURCE_PLAYER),
-    });
+    } as PlayShortEventAction);
 
     expect(afterPlay.pendingResolutions).toHaveLength(1);
     expect(afterPlay.pendingResolutions[0].kind.type).toBe('on-guard-window');

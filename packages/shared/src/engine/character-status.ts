@@ -88,9 +88,9 @@ export function applyCharacterStatusChange(
       return state;
     }
   }
-  const requested = cardStatusFromName(status);
+  const requested = cardStatusFromName(status as CardStatusName);
   const set = (s: GameState, to: CardStatus): GameState =>
-    updatePlayer(s, ownerIndex, p => updateCharacter(p, charId, c => ({ ...c, status: to })));
+    updatePlayer(s, ownerIndex, p => updateCharacter(p, charId as string, c => ({ ...c, status: to })));
 
   if (requested === CardStatus.Inverted) {
     logDetail(`${opts.label}: ${charId as string} → wounded`);

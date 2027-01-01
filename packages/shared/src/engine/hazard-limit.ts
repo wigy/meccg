@@ -95,7 +95,7 @@ export function effectiveHazardLimit(
     if (constraint.kind.type !== 'hazard-limit-modifier') continue;
     if (constraint.target.kind !== 'company') continue;
     if (constraint.target.companyId !== companyId) continue;
-    if (preRevealHazardLimitConstraintIds.includes(constraint.id)) continue;
+    if (preRevealHazardLimitConstraintIds.includes(constraint.id as string)) continue;
     const delta = hazardLimitModifierDelta(constraint.kind, resolvedSitePath, destinationRegion);
     if (delta !== null) limit = applyFlooredHazardLimitDelta(limit, delta, constraint.kind.floor);
   }

@@ -123,7 +123,7 @@ function discardTargetAction(): GameAction {
     player: PLAYER,
     cardInstanceId: COCK_CROWS_INST,
     discardTargetInstanceId: LURE_INST,
-  };
+  } as GameAction;
 }
 
 function boardView(legalActionsRaw: GameAction[]): PlayerView {

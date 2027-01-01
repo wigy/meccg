@@ -111,7 +111,7 @@ const voteli: CharacterInPlay = {
   followers: [],
   controlledBy: SARUMAN_INST,
   effectiveStats: { prowess: 3, body: 6, directInfluence: 1, corruptionPoints: 0 },
-};
+} as unknown as CharacterInPlay;
 
 const company = {
   id: COMPANY_ID,

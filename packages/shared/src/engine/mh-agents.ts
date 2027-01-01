@@ -393,7 +393,7 @@ function foldAgentInfluenceBoost(
   for (const constraint of matchingCheckModifiers(state, 'influence', { characterId: agentCharacterInstanceId, ctx })) {
     if (!constraint.kind.when) continue;
     boost += constraint.kind.value;
-    consumedIds.push(constraint.id);
+    consumedIds.push(constraint.id as string);
     logDetail(`Agent influence boost ${formatSignedNumber(constraint.kind.value)} from ${constraint.sourceDefinitionId as string} (consumed)`);
   }
   return { boost, consumedIds };
@@ -542,7 +542,7 @@ function computeAgentInfluenceAttempt(
     // A converted-creature ally (Ready to His Will) carries its mind on the
     // instance override; otherwise the target must be a real ally card.
     if (!allyInst.statOverride && (!allyDef || !isAllyCard(allyDef))) return { error: 'Target is not an ally' };
-    targetName = allyDef?.name ?? (allyInst.instanceId);
+    targetName = allyDef?.name ?? (allyInst.instanceId as string);
     targetMind = allyEffectiveMind(state, allyInst, findCharacterCompany(resourcePlayer.companies, oppCharId));
     controllerDI = controllerUnusedDI(oppCharId);
     targetAtAgentHome = allyDef !== undefined && isAllyCard(allyDef) && atHome(allyDef);
@@ -625,7 +625,7 @@ function declareAgentInfluenceAttempt(
   if ('error' in revealed) return { state, error: revealed.error };
   let newState: GameState = {
     ...revealed,
-    activeConstraints: revealed.activeConstraints.filter(c => !consumedIds.includes(c.id)),
+    activeConstraints: revealed.activeConstraints.filter(c => !consumedIds.includes(c.id as string)),
   };
 
   // An automatically successful attempt needs no attacker roll.

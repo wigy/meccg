@@ -236,7 +236,7 @@ export const handModule: H2Module = {
         ? view.self.hand.find(card => card.instanceId === discardedId)?.definitionId
         : undefined;
       const planKeep = discarding && thrownDefinition !== undefined
-        ? keepCostTsd(thrownDefinition, context.ownDeck, tunables)
+        ? keepCostTsd(thrownDefinition as string, context.ownDeck, tunables)
         : 0;
       // What a discard costs is what *that card* was worth, not what a card is
       // worth on average. This is the whole point of the shadow price: the
@@ -318,7 +318,7 @@ export const handModule: H2Module = {
     // fetches resources and characters.
     const reachable = view.self.sideboard
       .filter(card => isHazard(context.cardPool[card.definitionId]) === (access.seat === 'hazard'))
-      .map(card => prices.quote(card.definitionId))
+      .map(card => prices.quote(card.definitionId as string))
       .sort((a, b) => b.tsd - a.tsd);
     // Only the best card is priced, even where the variant may take five. The
     // second one's worth depends on the plan the first one changes — `hazards`

@@ -67,7 +67,7 @@ function cardOf(
     corruptionPoints?: number;
   };
   return {
-    name: fields.name ?? (instanceId),
+    name: fields.name ?? (instanceId as string),
     source: (fields.marshallingCategory ?? 'misc') as MpSource,
     marshallingPoints: fields.marshallingPoints ?? 0,
     corruption: fields.corruptionPoints ?? 0,

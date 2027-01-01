@@ -135,7 +135,7 @@ describe('Eyes of Mandos (dm-126)', () => {
   test('not offered outside the organization phase (play-window)', () => {
     // Same fixture, but in the long-event phase: the play-window binds the card
     // to the organization phase, so it is not playable here.
-    const state: GameState = { ...buildEyes({}), phaseState: { phase: Phase.LongEvent } };
+    const state: GameState = { ...buildEyes({}), phaseState: { phase: Phase.LongEvent } as GameState['phaseState'] };
     const cardId = findHandCardId(state, RESOURCE_PLAYER, EYES_OF_MANDOS);
     const plays = viableActions(state, PLAYER_1, 'play-short-event')
       .filter(a => (a.action as PlayShortEventAction).cardInstanceId === cardId);
@@ -195,8 +195,8 @@ describe('Eyes of Mandos (dm-126)', () => {
     // still in the play deck — nothing lost, the resolution is cleared.
     expect(p1.playDeck).toHaveLength(9);
     const deckIds = new Set(p1.playDeck.map(c => c.instanceId as string));
-    for (const id of top8) if (id !== chosen) expect(deckIds.has(id)).toBe(true);
-    for (const id of bottomTwo) expect(deckIds.has(id)).toBe(true);
+    for (const id of top8) if (id !== chosen) expect(deckIds.has(id as string)).toBe(true);
+    for (const id of bottomTwo) expect(deckIds.has(id as string)).toBe(true);
     expect(resolved.pendingResolutions.some(r => r.kind.type === 'reveal-choose')).toBe(false);
 
     assertEveryInstanceReachable(resolved);

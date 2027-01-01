@@ -49,7 +49,7 @@ export function discardOrphanedLongEventAttachedEvents(state: GameState): GameSt
       && !player.cardsInPlay.some(c => c.instanceId === card.attachedToLongEvent),
     card => {
       const def = state.cardPool[card.definitionId];
-      logDetail(`long-event-attached event: discarding "${def?.name ?? (card.definitionId)}" — target long-event ${card.attachedToLongEvent as string} left play`);
+      logDetail(`long-event-attached event: discarding "${def?.name ?? (card.definitionId as string)}" — target long-event ${card.attachedToLongEvent as string} left play`);
     },
   );
   return next;
@@ -74,7 +74,7 @@ export function sweepProtectedLongEventCascade(prev: GameState, next: GameState)
       if (targetIdx < 0) continue; // target already gone (or never there)
       const targetCard = result.players[pi].cardsInPlay[targetIdx];
       const def = result.cardPool[targetCard.definitionId];
-      logDetail(`long-event protection: discarding "${def?.name ?? (targetId)}" — protector ${card.instanceId as string} left play`);
+      logDetail(`long-event protection: discarding "${def?.name ?? (targetId as string)}" — protector ${card.instanceId as string} left play`);
       result = discardEventCard(result, targetId, pi);
     }
   }

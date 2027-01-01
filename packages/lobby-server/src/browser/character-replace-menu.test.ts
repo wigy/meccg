@@ -35,7 +35,7 @@ const swapAction: GameAction = {
   player: PLAYER,
   characterId: STRIDER,
   cardInstanceId: ARAGORN,
-};
+} as GameAction;
 
 describe('a hand character that can replace an in-play manifestation', () => {
   test('Aragorn II in hand offers replacing Strider and dispatches the swap', () => {
@@ -62,7 +62,7 @@ describe('a hand character that can be played normally or replace an in-play cha
     player: PLAYER,
     characterId: FOLCO,
     cardInstanceId: SAM,
-  };
+  } as GameAction;
 
   test('Sam Gamgee in hand offers both normal play and replacing Folco Boffin', () => {
     setCachedInstanceLookup((id: CardInstanceId): CardDefinitionId | undefined =>

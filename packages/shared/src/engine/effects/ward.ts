@@ -100,7 +100,7 @@ export function applyWardToBearer(
   if (discarded.length === 0) return state;
 
   let next = updatePlayer(state, charOwnerIndex, p =>
-    updateCharacter(p, charInstanceId, c => ({ ...c, hazards: keptHazards })),
+    updateCharacter(p, charInstanceId as string, c => ({ ...c, hazards: keptHazards })),
   );
   for (const haz of discarded) {
     // Route to the deck-owner's discard pile if the instance id prefix

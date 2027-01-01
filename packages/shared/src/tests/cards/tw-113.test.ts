@@ -374,7 +374,7 @@ describe('Witch-king of Angmar (tw-113)', () => {
     // player there, so the [2.III.3] sweep does not touch PLAYER_2's effect.
     const turn2LongEvent: GameState = {
       ...afterTap, chain: null, activePlayer: PLAYER_2, turnNumber: 2,
-      phaseState: { phase: Phase.LongEvent },
+      phaseState: { phase: Phase.LongEvent } as GameState['phaseState'],
     };
     const afterTurn2 = dispatch(turn2LongEvent, { type: 'pass', player: PLAYER_2 });
     expect(getEffectiveSiteType(afterTurn2, MORIA, SiteType.ShadowHold)).toBe(SiteType.DarkHold);
@@ -383,7 +383,7 @@ describe('Witch-king of Angmar (tw-113)', () => {
     // this is when his hazard long-events (and this effect) are discarded.
     const turn3LongEvent: GameState = {
       ...afterTurn2, chain: null, activePlayer: PLAYER_1, turnNumber: 3,
-      phaseState: { phase: Phase.LongEvent },
+      phaseState: { phase: Phase.LongEvent } as GameState['phaseState'],
     };
     const afterTurn3 = dispatch(turn3LongEvent, { type: 'pass', player: PLAYER_1 });
     expect(getEffectiveSiteType(afterTurn3, MORIA, SiteType.ShadowHold)).toBe(SiteType.ShadowHold);

@@ -92,9 +92,9 @@ export function buildSiteRepeatedAttackCombat(
   const protectedSet = new Set((opts.protectedFromStrikeAssignment ?? []).map(id => id as string));
   // For each-character, only non-protected characters face a strike. Allies
   // (CoE 2.V.2.2) face a strike too, unless immune or themselves protected.
-  const facingChars = company.characters.filter(id => !protectedSet.has(id));
+  const facingChars = company.characters.filter(id => !protectedSet.has(id as string));
   const facingAllies = isEachCharacter
-    ? facingAlliesFor(state, state.players[activePlayerIndex], company).filter(id => !protectedSet.has(id))
+    ? facingAlliesFor(state, state.players[activePlayerIndex], company).filter(id => !protectedSet.has(id as string))
     : [];
   const preAssignedStrikes: StrikeAssignment[] = isEachCharacter
     ? [

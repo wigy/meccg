@@ -25,13 +25,13 @@ const agentAction: GameAction = {
   type: 'play-agent-hazard',
   player: HAZARD_PLAYER,
   agentCardInstanceId: AGENT_INSTANCE,
-};
+} as GameAction;
 
 const onGuardAction: GameAction = {
   type: 'place-on-guard',
   player: HAZARD_PLAYER,
   cardInstanceId: AGENT_INSTANCE,
-};
+} as GameAction;
 
 describe('agent card offers an on-guard placement alongside playing it', () => {
   test('when an on-guard action exists, both plays are offered', () => {

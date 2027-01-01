@@ -85,7 +85,7 @@ function stageCardOf(
   };
   if (fields.alignment !== 'stage') return null;
   return {
-    name: fields.name ?? (instanceId),
+    name: fields.name ?? (instanceId as string),
     source: (fields.marshallingCategory ?? 'misc') as MpSource,
     marshallingPoints: fields.marshallingPoints ?? 0,
     // The engine's own tally (`reducer-utils.ts`), not a re-reading of the

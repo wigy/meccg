@@ -666,7 +666,7 @@ describe('Marvels Told (td-134)', () => {
       type: 'play-short-event',
       player: PLAYER_1,
       cardInstanceId: marvelsId,
-      targetScoutInstanceId: elrondKey,
+      targetScoutInstanceId: elrondKey as unknown as CardInstanceId,
       discardTargetInstanceId: firstTargetId,
     }));
     const aragornAfter = next.players[0].characters[aragornKey];

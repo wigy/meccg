@@ -287,7 +287,7 @@ describe('The Nazgûl are Abroad (tw-96)', () => {
       ],
     });
     const withAbroad = addCardInPlay(base, HAZARD_PLAYER, NAZGUL_ABROAD);
-    const withDoN = addCardInPlay(withAbroad, HAZARD_PLAYER, DOORS_OF_NIGHT);
+    const withDoN = addCardInPlay(withAbroad, HAZARD_PLAYER, DOORS_OF_NIGHT as unknown as CardDefinitionId);
     const inSitePhase = {
       ...withDoN,
       phaseState: SIGNAL_END,
@@ -322,7 +322,7 @@ describe('The Nazgûl are Abroad (tw-96)', () => {
       ],
     });
     const withAbroad = addCardInPlay(base, HAZARD_PLAYER, NAZGUL_ABROAD);
-    const withDoN = addCardInPlay(withAbroad, HAZARD_PLAYER, DOORS_OF_NIGHT);
+    const withDoN = addCardInPlay(withAbroad, HAZARD_PLAYER, DOORS_OF_NIGHT as unknown as CardDefinitionId);
     const inSitePhase = {
       ...withDoN,
       phaseState: SIGNAL_END,
@@ -358,7 +358,7 @@ describe('The Nazgûl are Abroad (tw-96)', () => {
       ],
     });
     const withAbroad = addCardInPlay(base, HAZARD_PLAYER, NAZGUL_ABROAD);
-    const withDoN = addCardInPlay(withAbroad, HAZARD_PLAYER, DOORS_OF_NIGHT);
+    const withDoN = addCardInPlay(withAbroad, HAZARD_PLAYER, DOORS_OF_NIGHT as unknown as CardDefinitionId);
     const inSitePhase = {
       ...withDoN,
       phaseState: SIGNAL_END,

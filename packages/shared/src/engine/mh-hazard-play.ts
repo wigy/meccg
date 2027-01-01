@@ -292,7 +292,7 @@ function handleSideboardWithNazgul(
   const charge = chargeHazardLimit(state, mhState, targetCompany.id, 'sideboard-with-nazgul');
   if ('error' in charge) return { state, error: charge.error };
 
-  logDetail(`Rule 5.24: ${player.name} taps and discards Nazgûl "${def?.name ?? (card.definitionId)}" to access sideboard (${action.destination}) — counts against hazard limit (${charge.phaseState.hazardsPlayedThisCompany}/${charge.limit})`);
+  logDetail(`Rule 5.24: ${player.name} taps and discards Nazgûl "${def?.name ?? (card.definitionId as string)}" to access sideboard (${action.destination}) — counts against hazard limit (${charge.phaseState.hazardsPlayedThisCompany}/${charge.limit})`);
   const afterDiscard = discardEventCard(state, action.cardInstanceId, playerIndex);
 
   return {
@@ -1673,7 +1673,7 @@ export function handleTapAllyDiscardHazard(
   const ownerIdx = getPlayerIndex(newState, ownerId);
   const removedCard = removed;
   newState = updatePlayer(newState, ownerIdx, p => ({ ...p, discardPile: [...p.discardPile, toCardInstance(removedCard)] }));
-  logDetail(`tap-ally-discard-hazard: discarded "${defById(state, removedCard.definitionId)?.name ?? removedCard.definitionId}" to ${ownerId as string}'s discard pile`);
+  logDetail(`tap-ally-discard-hazard: discarded "${defById(state, removedCard.definitionId)?.name ?? removedCard.definitionId as string}" to ${ownerId as string}'s discard pile`);
 
   // Rule 5.27: the resource player acted → the hazard player may resume.
   const updatedMh = mhState.hazardPlayerPassed ? { ...mhState, hazardPlayerPassed: false } : mhState;
@@ -1740,7 +1740,7 @@ export function findForcingEnvironment(
       logDetail(`Rule 5.31: "${def.name}" exempts company ${company.id as string} — contains a ranger`);
       continue;
     }
-    if (eff.condition && !matchesCondition(eff.condition, context)) {
+    if (eff.condition && !matchesCondition(eff.condition, context as unknown as Record<string, unknown>)) {
       continue;
     }
     logDetail(`Rule 5.31: "${def.name}" forces company ${company.id as string} to return to origin (site path: ${path.join(',') || 'none'})`);
@@ -2033,7 +2033,7 @@ export function endCompanyMH(state: GameState, mhState: MovementHazardPhaseState
     // assembled the final state below.
     companyArrivedAt = {
       companyId: company.id,
-      siteInstanceId: company.destinationSite.instanceId,
+      siteInstanceId: company.destinationSite.instanceId as never,
       originDefinitionId: originSite?.definitionId,
     };
   } else if (mhStateLocal.returnedToOrigin) {
@@ -2211,7 +2211,7 @@ export function endCompanyMH(state: GameState, mhState: MovementHazardPhaseState
     const movedCompany = newPlayers[activeIndex].companies[mhState.activeCompanyIndex];
     const movedCharIds = new Set(movedCompany.characters.map(id => id as string));
     const factionsToDiscard = newPlayers[activeIndex].cardsInPlay.filter(
-      c => c.controlledBy !== undefined && movedCharIds.has(c.controlledBy),
+      c => c.controlledBy !== undefined && movedCharIds.has(c.controlledBy as string),
     );
     if (factionsToDiscard.length > 0) {
       const discardSet = new Set(factionsToDiscard.map(c => c.instanceId as string));
@@ -2221,7 +2221,7 @@ export function endCompanyMH(state: GameState, mhState: MovementHazardPhaseState
       }
       newPlayers[activeIndex] = {
         ...newPlayers[activeIndex],
-        cardsInPlay: newPlayers[activeIndex].cardsInPlay.filter(c => !discardSet.has(c.instanceId)),
+        cardsInPlay: newPlayers[activeIndex].cardsInPlay.filter(c => !discardSet.has(c.instanceId as string)),
         discardPile: [...newPlayers[activeIndex].discardPile, ...factionsToDiscard.map(toCardInstance)],
       };
     }
@@ -2609,7 +2609,7 @@ function fireArrivalSelfDiscards(
     state,
     card => !card.attachedToSite && getOnEventEffects(defById(state, card.definitionId), 'company-arrives-at-site')
       .some(e => isSelfDiscardMove(e.apply) && (!e.when || matchesCondition(e.when, context))),
-    card => logDetail(`company-arrives-at-site: "${defById(state, card.definitionId)?.name ?? (card.definitionId)}" discards itself`),
+    card => logDetail(`company-arrives-at-site: "${defById(state, card.definitionId)?.name ?? (card.definitionId as string)}" discards itself`),
   ).state;
 }
 
@@ -2672,11 +2672,11 @@ function siteDeckDestinations(
   const seenDefs = new Set<string>();
   const dests: CardInstance[] = [];
   for (const siteInst of player.siteDeck) {
-    if (seenDefs.has(siteInst.definitionId)) continue;
+    if (seenDefs.has(siteInst.definitionId as string)) continue;
     const destDef = defById(state, siteInst.definitionId);
     if (!destDef || !isSiteCard(destDef)) continue;
     if (!accept(destDef, siteInst)) continue;
-    seenDefs.add(siteInst.definitionId);
+    seenDefs.add(siteInst.definitionId as string);
     dests.push(siteInst);
   }
   return dests;
@@ -2700,7 +2700,7 @@ export function gangwaysExtraDestinations(
   if (!currentDef) return [];
   const used = new Set(usedSiteDefIds.map(id => id as string));
   return siteDeckDestinations(state, player, (destDef, siteInst) =>
-    !used.has(siteInst.definitionId)
+    !used.has(siteInst.definitionId as string)
     && isUnderDeepsAdjacent(state, currentDef, destDef, player.id));
 }
 
@@ -2737,7 +2737,7 @@ function enqueueLeftBehindRejoins(state: GameState, activeIndex: number): GameSt
       && origin.currentSite.instanceId === b.currentSite.instanceId;
     if (!origin || !sameSite) {
       logDetail(`Left Behind: company ${b.id as string} cannot rejoin (original company absent or at a different site) — staying separate`);
-      clearFlags.add(b.id);
+      clearFlags.add(b.id as string);
       continue;
     }
     logDetail(`Left Behind: offering ${b.id as string} the option to rejoin ${origin.id as string}`);
@@ -2752,7 +2752,7 @@ function enqueueLeftBehindRejoins(state: GameState, activeIndex: number): GameSt
   if (clearFlags.size > 0) {
     s = updatePlayer(s, activeIndex, p => ({
       ...p,
-      companies: p.companies.map(c => clearFlags.has(c.id)
+      companies: p.companies.map(c => clearFlags.has(c.id as string)
         ? { ...c, leftBehind: undefined, leftBehindOriginCompanyId: undefined, leftBehindExtraPhasePending: undefined }
         : c),
     }));
@@ -2835,7 +2835,7 @@ export function findTapSelfExtraMHPhaseSources(
       const effect = def && findCardEffect(def, 'tap-self-extra-mh-phase');
       if (!effect || effect.source !== source) continue;
       if (effect.condition && !matchesCondition(effect.condition, buildCompanyCompositionContext(state, player, company, effect.counts ?? []))) continue;
-      sources.push({ instanceId: card.instanceId, name: def && 'name' in def ? (def as { name: string }).name : (card.definitionId), effect });
+      sources.push({ instanceId: card.instanceId, name: def && 'name' in def ? (def as { name: string }).name : (card.definitionId as string), effect });
     }
   }
   return sources;
@@ -3251,7 +3251,7 @@ export function finalizeCompanyMH(state: GameState, mhState: MovementHazardPhase
           ...c,
           moved: false,
           extraRegionDistance: undefined,
-          arrivedFrom: awaitingJoinChoice.has(c.id) ? c.arrivedFrom : undefined,
+          arrivedFrom: awaitingJoinChoice.has(c.id as string) ? c.arrivedFrom : undefined,
         })),
       })),
       phaseState: freshSitePhaseState(),
@@ -3350,7 +3350,7 @@ export function handleGangwaysOffer(
 /** Local card-name lookup (definition name or the id as a fallback). */
 function cardNameLocal(state: GameState, defId: CardDefinitionId): string {
   const def = defById(state, defId);
-  return def?.name ?? (defId);
+  return def?.name ?? (defId as string);
 }
 
 /**
@@ -3397,10 +3397,10 @@ export function extraMHMoveDestinations(
   const allSites: SiteCard[] = [];
   const siteInstMap = new Map<CardDefinitionId, CardInstanceId>();
   for (const siteInst of player.siteDeck) {
-    if (seenSiteDefIds.has(siteInst.definitionId)) continue;
+    if (seenSiteDefIds.has(siteInst.definitionId as string)) continue;
     const siteDef = defById(state, siteInst.definitionId);
     if (!siteDef || !isSiteCard(siteDef)) continue;
-    seenSiteDefIds.add(siteInst.definitionId);
+    seenSiteDefIds.add(siteInst.definitionId as string);
     allSites.push(siteDef);
     siteInstMap.set(siteDef.id, siteInst.instanceId);
   }
@@ -3520,7 +3520,7 @@ export function extraMHUnderDeepsDestinations(
   if (!currentDef) return [];
   const attempted = new Set(attemptedSiteDefIds.map(id => id as string));
   return siteDeckDestinations(state, player, (destDef, siteInst) =>
-    !attempted.has(siteInst.definitionId)
+    !attempted.has(siteInst.definitionId as string)
     && (destDef.keywords?.includes('under-deeps') ?? false)
     && isUnderDeepsAdjacent(state, currentDef, destDef));
 }
@@ -4211,7 +4211,7 @@ function hazardLimitAbilityCard<K extends 'hazard-limit-swap' | 'discard-for-haz
   const def = defById(state, card.definitionId);
   const effect = findCardEffect(def, effectType);
   if (!effect) return { error: `${action.type}: no ${effectType} effect on ${card.definitionId as string}` };
-  return { playerIndex, card, effect, defName: def?.name ?? card.definitionId };
+  return { playerIndex, card, effect, defName: def?.name ?? card.definitionId as string };
 }
 
 /** Set the status of one of `playerIndex`'s in-play cards. */
@@ -4478,8 +4478,8 @@ export function handlePlayCreatureFromDiscard(
   const charge = chargeHazardLimit(state, mhState, action.targetCompanyId, 'play-creature-from-discard');
   if ('error' in charge) return { state, error: charge.error };
 
-  const creatureName = creatureDef.name ?? (creatureCard.definitionId);
-  const eventName = eventDef?.name ?? (eventCard.definitionId);
+  const creatureName = creatureDef.name ?? (creatureCard.definitionId as string);
+  const eventName = eventDef?.name ?? (eventCard.definitionId as string);
   const bodyModifier = effect.bodyModifier ?? 0;
   logDetail(
     `${eventName}: playing "${creatureName}" from discard pile (prowess ${effect.prowessModifier >= 0 ? '+' : ''}${effect.prowessModifier}`
@@ -4565,8 +4565,8 @@ export function handleAttackNazgulPermanentEvent(
     return { state, error: 'attack-nazgul-permanent-event: creatures must initiate a new chain' };
   }
 
-  const nazgulName = nazgulDef?.name ?? (nazgulCard.definitionId);
-  const eventName = eventDef?.name ?? (eventCard.definitionId);
+  const nazgulName = nazgulDef?.name ?? (nazgulCard.definitionId as string);
+  const eventName = eventDef?.name ?? (eventCard.definitionId as string);
   logDetail(
     `${eventName}: triggering "${nazgulName}" (owner ${action.targetNazgulOwnerId as string}) to attack from its permanent-event state `
     + `against company ${action.targetCompanyId as string} — does NOT count against hazard limit`,
@@ -4652,7 +4652,7 @@ export function handleSpawnReplayCreature(
   }
 
   // "This card must have already attacked the company this turn."
-  const creatureName = creatureDef.name ?? (creatureCard.definitionId);
+  const creatureName = creatureDef.name ?? (creatureCard.definitionId as string);
   if (!mhState.hazardsEncountered.includes(creatureName)) {
     return { state, error: `spawn-replay-creature: "${creatureName}" has not attacked this company this turn` };
   }

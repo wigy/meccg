@@ -122,7 +122,7 @@ function dischargeBearerStrikeDefeatedItems(
   for (const item of charData.items) {
     const itemDef = defById(state, item.definitionId);
     if (getOnEventEffects(itemDef, 'bearer-strike-defeated').some(e => isSelfDiscardMove(e.apply))) {
-      const itemName = itemDef?.name ?? (item.definitionId);
+      const itemName = itemDef?.name ?? (item.definitionId as string);
       logDetail(`bearer-strike-defeated: discarding "${itemName}" from ${charId as string} — a strike against him failed`);
       itemsToDiscard.push(item);
     }
@@ -242,7 +242,7 @@ export function resolveStrikeCore(
   let cheatRollTotal;
   let rerollPair: { readonly first: TwoDiceSix; readonly second: TwoDiceSix } | undefined;
   const rollLabel = mode === 'dodge' ? 'Strike (dodge)' : mode === 'reroll' ? (rerollSourceName ?? 'Strike (reroll)') : 'Strike';
-  const charLabel = charDef?.name ?? (targetDefId);
+  const charLabel = charDef?.name ?? (targetDefId as string);
   const effects: GameEffect[] = [];
 
   if (mode === 'reroll') {
@@ -840,7 +840,7 @@ export function salvageLeavingCharacterItems(
   const salvageItems = charData.items.filter(item => isItemCard(defById(state, item.definitionId)));
   const nonItemPermanentEvents = charData.items.filter(item => !isItemCard(defById(state, item.definitionId)));
   for (const item of nonItemPermanentEvents) {
-    logDetail(`Discarding non-item permanent event "${cardName(state, item.definitionId, item.instanceId)}" from removed character (not salvageable, CoE 3.I.2)`);
+    logDetail(`Discarding non-item permanent event "${cardName(state, item.definitionId, item.instanceId as string)}" from removed character (not salvageable, CoE 3.I.2)`);
   }
   const recipients: CardInstanceId[] = company
     ? company.characters.filter(ch => {
@@ -924,7 +924,7 @@ export function resolveStrikeCvCC(
   const atkCharData = atkPlayer.characters[strike.attackingCharacterId];
   if (!atkCharData) return { state, error: `Attacking character ${strike.attackingCharacterId as string} not found` };
   const atkCharDef = defById(state, atkCharData.definitionId);
-  const atkCharName = atkCharDef?.name ?? (strike.attackingCharacterId);
+  const atkCharName = atkCharDef?.name ?? (strike.attackingCharacterId as string);
 
   // Look up defender character
   const defPlayerIdx = getPlayerIndex(state, combat.defendingPlayerId);
@@ -932,7 +932,7 @@ export function resolveStrikeCvCC(
   const defCharData = defPlayer.characters[strike.characterId];
   if (!defCharData) return { state, error: `Defending character ${strike.characterId as string} not found` };
   const defCharDef = defById(state, defCharData.definitionId);
-  const defCharName = defCharDef?.name ?? (strike.characterId);
+  const defCharName = defCharDef?.name ?? (strike.characterId as string);
 
   // Compute attacker prowess
   let atkProwess = atkCharData.effectiveStats.prowess;

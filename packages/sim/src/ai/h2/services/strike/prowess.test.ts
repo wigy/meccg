@@ -90,7 +90,7 @@ describe('choosing who faces a strike', () => {
       const defenders = availableDefenders(view, CARD_POOL, combat);
       for (const defender of defenders) {
         expect(defender.status).toBe(CardStatus.Untapped);
-        expect(assigned.has(defender.instanceId)).toBe(false);
+        expect(assigned.has(defender.instanceId as string)).toBe(false);
       }
       const needs = defenders.map((d: StrikeTarget) => predictedNeed(d, CARD_POOL, combat));
       expect([...needs].sort((a, b) => a - b)).toEqual(needs);

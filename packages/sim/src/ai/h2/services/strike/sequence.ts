@@ -431,7 +431,7 @@ export function resolveAttacks(
     // A character can hold more than one settled strike (`excessStrikes`), so
     // the roster takes each of them once while the sequence takes the list.
     ...forced.filter((t, i) => forced.findIndex(o => o.instanceId === t.instanceId) === i),
-    ...roster.filter(t => !forcedIds.has(t.instanceId)),
+    ...roster.filter(t => !forcedIds.has(t.instanceId as string)),
   ].map(target => ({ target, struck: 0 }));
 
   const situationFor = (target: StrikeTarget, profile: AttackProfile): StrikeSituation => ({
@@ -760,9 +760,9 @@ export function resolveAttacks(
         // whatever the last strike did to him; if it eliminated him the strike
         // is resolved for the defence unrolled.
         const pinnedId = profile.singleTarget
-          ? state.pinned ?? (settled?.instanceId)
+          ? state.pinned ?? (settled?.instanceId as string | undefined)
           : undefined;
-        const aimedAt = pinnedId ?? (settled?.instanceId);
+        const aimedAt = pinnedId ?? (settled?.instanceId as string | undefined);
         const settledEntry = aimedAt !== undefined
           ? state.roster.find(e => e.target.instanceId === aimedAt)
           : undefined;

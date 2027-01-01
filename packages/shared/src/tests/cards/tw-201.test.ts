@@ -33,6 +33,7 @@ import {
 import type {
   CardDefinitionId,
   ActivateGrantedAction,
+  StoreItemAction,
 } from '../../index.js';
 import { computeLegalActions, HAND_SIZE } from '../../index.js';
 import { resolveHandSize } from '../../engine/effects/index.js';
@@ -212,7 +213,7 @@ describe('Book of Mazarbul (tw-201)', () => {
 
     const storeActions = viableActions(base, PLAYER_1, 'store-item');
     expect(storeActions).toHaveLength(1);
-    const afterStore = dispatch(base, (storeActions[0].action));
+    const afterStore = dispatch(base, (storeActions[0].action as StoreItemAction));
 
     const gandalf = Object.values(afterStore.players[0].characters)[0];
     expect(gandalf.items).toHaveLength(0);

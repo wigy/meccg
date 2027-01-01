@@ -347,7 +347,7 @@ describe('Rule 3.30 — Join Companies', () => {
           scope: { kind: 'company-mh-phase', companyId: source.id },
           target: { kind: 'company', companyId: source.id },
           kind: { type: 'hazard-limit-modifier', value: -1 },
-        },
+        } as GameState['activeConstraints'][number],
       ],
     };
 

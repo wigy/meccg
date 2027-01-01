@@ -207,7 +207,7 @@ describe('Lore of the Ages (td-129)', () => {
 
     // Resolve the enqueued corruption check first (roll comfortably passes).
     const corruptionAction = viableActions(after, PLAYER_1, 'corruption-check')[0];
-    const resolved = dispatch(after, { ...corruptionAction.action, player: PLAYER_1 });
+    const resolved = dispatch(after, { ...corruptionAction.action, player: PLAYER_1 } as never);
 
     // Legolas: prowess 5 + 1 boost = 6; roll 5 + 6 = 11 > strikeProwess 9 → defeats the strike outright.
     let finished = runCreatureCombat(resolved, LEGOLAS, 5, null, /* tapToFight */ true);

@@ -62,7 +62,7 @@ export function longEventActions(state: GameState, playerId: PlayerId): Evaluate
     if (!isResourceEventCard(def)) continue;
 
     if (def.eventType === 'long') {
-      evaluatedInstances.add(cardInstanceId);
+      evaluatedInstances.add(cardInstanceId as string);
 
       // Check uniqueness: unique long-events can't be played if already in play
       if (def.unique) {
@@ -144,7 +144,7 @@ export function longEventActions(state: GameState, playerId: PlayerId): Evaluate
 
   // Mark remaining hand cards as not playable during long-event phase
   for (const handCard of player.hand) {
-    if (evaluatedInstances.has(handCard.instanceId)) continue;
+    if (evaluatedInstances.has(handCard.instanceId as string)) continue;
     actions.push(notPlayable(playerId, handCard.instanceId, 'Only resource events can be played during the long-event phase'));
   }
 

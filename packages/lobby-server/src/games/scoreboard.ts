@@ -84,7 +84,7 @@ function gameArchiveDir(): string {
 export function loadGameRecord(gameId: string): ScoreboardGameRecord | null {
   if (!/^[a-zA-Z0-9_-]+$/.test(gameId)) return null;
   const record = readJson<unknown>(path.join(gameRecordsDir(), `${gameId}.json`));
-  return record !== null && typeof record === 'object' && !Array.isArray(record) ? record : null;
+  return record !== null && typeof record === 'object' && !Array.isArray(record) ? record as ScoreboardGameRecord : null;
 }
 
 /**

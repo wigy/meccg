@@ -106,7 +106,7 @@ export function renderResult(record: GameResultRecord, header: ReplayHeader): st
   if (record.outcome === 'completed') {
     const winnerInfo = record.winner === null
       ? 'Draw'
-      : `${header.players.find(p => p.id === record.winner)?.name ?? (record.winner)} wins`;
+      : `${header.players.find(p => p.id === record.winner)?.name ?? (record.winner as string)} wins`;
     const scores = record.finalScores
       ? ` (${header.players.map(p => `${p.name} ${record.finalScores?.[p.id as string] ?? '?'}`).join(' — ')})`
       : '';

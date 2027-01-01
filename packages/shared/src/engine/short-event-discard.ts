@@ -476,7 +476,7 @@ export function applyTapDiscardInPlay(state: GameState, action: GameAction): Red
   }
 
   let newState = updatePlayer(state, playerIndex, p => updateCharacter(p, action.characterId, c => ({ ...c, status: CardStatus.Tapped })));
-  const cardName = targetDef.name ?? (target.definitionId);
+  const cardName = targetDef.name ?? (target.definitionId as string);
   newState = discardEventCard(newState, action.targetInstanceId, opponentIndex);
   newState = dropConstraintsSourcedBy(newState, [target.instanceId]);
   // See recomputeLiveAttackAfterDiscard: the discarded card may have been

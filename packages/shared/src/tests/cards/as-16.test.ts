@@ -181,7 +181,7 @@ const eotFetchState = (
     step: 'signal-end',
     discardDone: [true, true],
     resetHandDone: [true, true],
-  },
+  } as EndOfTurnPhaseState,
 });
 
 /** End-of-turn reset-hand state with the Master in P2's `cardsInPlay`. */
@@ -214,7 +214,7 @@ const exhaustState = (exhaustingPlayer: 0 | 1): GameState => {
       ...(base.phaseState as EndOfTurnPhaseState),
       step: 'reset-hand' as const,
       discardDone: [true, true] as [boolean, boolean],
-      resetHandDone: (exhaustingPlayer === 0 ? [false, true] : [true, false]),
+      resetHandDone: (exhaustingPlayer === 0 ? [false, true] : [true, false]) as [boolean, boolean],
     } as EndOfTurnPhaseState,
   };
   return addCardInPlay(resetHandState, 1, MASTER);

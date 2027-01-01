@@ -29,16 +29,16 @@ const LORE_ACTION: TapAllyCombatBoostAction = {
 
 describe('resolveTapCombatBoostAction', () => {
   test('resolves the boost for the Lore of the Ages card under its bearer', () => {
-    expect(resolveTapCombatBoostAction([LORE_ACTION], LORE_INSTANCE_ID)).toBe(LORE_ACTION);
+    expect(resolveTapCombatBoostAction([LORE_ACTION], LORE_INSTANCE_ID as string)).toBe(LORE_ACTION);
   });
 
   test('does not resolve for the bearer or another item', () => {
-    expect(resolveTapCombatBoostAction([LORE_ACTION], BEARER_INSTANCE_ID)).toBeUndefined();
-    expect(resolveTapCombatBoostAction([LORE_ACTION], OTHER_ITEM_INSTANCE_ID)).toBeUndefined();
+    expect(resolveTapCombatBoostAction([LORE_ACTION], BEARER_INSTANCE_ID as string)).toBeUndefined();
+    expect(resolveTapCombatBoostAction([LORE_ACTION], OTHER_ITEM_INSTANCE_ID as string)).toBeUndefined();
   });
 
   test('returns undefined when no boost is legal', () => {
-    expect(resolveTapCombatBoostAction([], LORE_INSTANCE_ID)).toBeUndefined();
+    expect(resolveTapCombatBoostAction([], LORE_INSTANCE_ID as string)).toBeUndefined();
   });
 });
 

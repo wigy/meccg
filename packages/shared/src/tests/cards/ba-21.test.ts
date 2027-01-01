@@ -165,9 +165,9 @@ describe('Monstrosity of Diverse Shape (ba-21)', () => {
         continue;
       }
       // Any residual roll phase (e.g. body-check) — resolve for whichever player.
-      const anyRoll = viableActions({ ...next, cheatRollTotal: 12 }, PLAYER_1, 'body-check-roll')
-        .concat(viableActions({ ...next, cheatRollTotal: 12 }, PLAYER_2, 'body-check-roll'));
-      if (anyRoll.length > 0) { next = dispatch({ ...next, cheatRollTotal: 12 }, anyRoll[0].action); continue; }
+      const anyRoll = viableActions({ ...next, cheatRollTotal: 12 } as GameState, PLAYER_1, 'body-check-roll')
+        .concat(viableActions({ ...next, cheatRollTotal: 12 } as GameState, PLAYER_2, 'body-check-roll'));
+      if (anyRoll.length > 0) { next = dispatch({ ...next, cheatRollTotal: 12 } as GameState, anyRoll[0].action); continue; }
       break;
     }
     expect(next.combat).toBeNull();

@@ -115,8 +115,8 @@ describe('No More Nonsense (le-210)', () => {
     expect(actions).toHaveLength(2);
     expect(actions.every(a => a.targetCharacterId === leaderId)).toBe(true);
     expect(new Set(actions.map(a => a.opposedCharacterId as string))).toEqual(new Set([
-      findCharInstanceId(state, RESOURCE_PLAYER, GRISHNAKH),
-      findCharInstanceId(state, RESOURCE_PLAYER, LAYOS),
+      findCharInstanceId(state, RESOURCE_PLAYER, GRISHNAKH) as string,
+      findCharInstanceId(state, RESOURCE_PLAYER, LAYOS) as string,
     ]));
   });
 

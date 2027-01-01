@@ -35,12 +35,12 @@ const takeTrophyAction: TakeTrophyAction = {
   player: P1,
   characterId: CAPTAIN_INST,
   creatureInstanceId: CREATURE_INST,
-};
+} as TakeTrophyAction;
 
 describe('buildTakeTrophyMap', () => {
   test('keys the take-trophy action by the eligible character receiving the trophy', () => {
     const map = buildTakeTrophyMap([takeTrophyAction]);
-    expect(map.get(CAPTAIN_INST)).toBe(takeTrophyAction);
+    expect(map.get(CAPTAIN_INST as string)).toBe(takeTrophyAction);
   });
 
   test('produces an empty map when no character is offered a trophy', () => {

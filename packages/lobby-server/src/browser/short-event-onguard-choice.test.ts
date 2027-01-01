@@ -34,7 +34,7 @@ const cancelEnvironmentAction: GameAction = {
   player: HAZARD_PLAYER,
   cardInstanceId: TWILIGHT,
   targetInstanceId: 'p2-10' as CardInstanceId,
-};
+} as GameAction;
 
 const playChoice: ShortEventPlayChoice = { label: 'Cancel Gwaihir', action: cancelEnvironmentAction };
 
@@ -42,7 +42,7 @@ const onGuardAction: GameAction = {
   type: 'place-on-guard',
   player: HAZARD_PLAYER,
   cardInstanceId: TWILIGHT,
-};
+} as GameAction;
 
 describe('short-event hazard card offers an on-guard placement alongside playing it', () => {
   test('when an on-guard action exists, both the play and on-guard choices are offered', () => {
@@ -66,7 +66,7 @@ describe('short-event hazard card offers an on-guard placement alongside playing
       type: 'discard-card',
       player: HAZARD_PLAYER,
       cardInstanceId: TWILIGHT,
-    };
+    } as GameAction;
 
     const choices = shortEventPlayChoices([playChoice], discardAction, onGuardAction);
 

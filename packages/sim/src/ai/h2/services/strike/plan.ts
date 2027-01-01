@@ -273,7 +273,7 @@ export function attackOutcomes(
     supportCount: a.supporters.length,
   }));
 
-  const open = roster.filter(t => !assigned.has(t.instanceId) && !supporters.has(t.instanceId));
+  const open = roster.filter(t => !assigned.has(t.instanceId as string) && !supporters.has(t.instanceId as string));
   const openUntapped = open.filter(t => t.status === CardStatus.Untapped);
   const openOther = open.filter(t => t.status !== CardStatus.Untapped);
   const remaining = Math.max(0, profile.strikes - plan.assignments.length);
@@ -292,7 +292,7 @@ export function attackOutcomes(
     for (const o of otherPicks) {
       // An attacker-assigned untapped character still chooses fight or stay; the
       // defence would pick per objective. TODO: enumerate; fight is the default.
-      const attackerStrikes = [...u, ...o].map(target => ({ target, mode: 'fight' as const, supportCount: 0 }));
+      const attackerStrikes = [...u, ...o].map(target => ({ target, mode: 'fight' as FaceMode, supportCount: 0 }));
       const all = [...defended, ...attackerStrikes];
       const excessTargets = excess > 0 ? all.map((_, i) => i) : [-1];
       for (const onto of excessTargets) {
@@ -339,7 +339,7 @@ export function defencePlans(
     // TODO(rules): confirm whether allies may support; characters only for now.
     const spare = search.support === false
       ? []
-      : untapped.filter(t => !facingIds.has(t.instanceId) && !t.isAlly);
+      : untapped.filter(t => !facingIds.has(t.instanceId as string) && !t.isAlly);
 
     for (let modeMask = 0; modeMask < 1 << n; modeMask++) {
       // Allies cannot take the stay-untapped option (mirrors `sequence.ts`).
@@ -350,7 +350,7 @@ export function defencePlans(
       for (;;) {
         plans.push({
           assignments: facing.map((t, i) => ({
-            characterId: t.instanceId,
+            characterId: t.instanceId as string,
             mode: (modeMask >> i) & 1 ? 'stay-untapped' : 'fight',
             supporters: spare.filter((_, s) => choices[s] === i).map(s => s.instanceId as string),
           })),
@@ -395,7 +395,7 @@ export function defencePlanCount(
     const facingIds = new Set(facing.map(t => t.instanceId as string));
     const spare = search.support === false
       ? 0
-      : untapped.filter(t => !facingIds.has(t.instanceId) && !t.isAlly).length;
+      : untapped.filter(t => !facingIds.has(t.instanceId as string) && !t.isAlly).length;
     const allies = facing.filter(t => t.isAlly).length;
     count += 2 ** (n - allies) * (n + 1) ** spare;
   }
@@ -441,7 +441,7 @@ export function bestPlan(
   let best = exhaustive(defencePlans(roster, profile, { ...search, support: false }));
   const facing = new Set(best.plan.assignments.map(a => a.characterId));
   const spare = roster.filter(t =>
-    t.status === CardStatus.Untapped && !t.isAlly && !facing.has(t.instanceId));
+    t.status === CardStatus.Untapped && !t.isAlly && !facing.has(t.instanceId as string));
   for (const supporter of spare) {
     const id = supporter.instanceId as string;
     let improved: Scored | null = null;

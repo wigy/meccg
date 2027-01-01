@@ -286,7 +286,7 @@ describe('Rule 3.08 — Ringwraith Follower Rules', () => {
         hazardSideboardAccessed: true,
         resourcePlayerPassed: false,
         hazardPlayerPassed: true,
-      },
+      } as typeof base.phaseState,
       players: base.players.map((p, i) => i !== RESOURCE_PLAYER ? p : {
         ...p,
         characters: {

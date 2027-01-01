@@ -22,13 +22,13 @@ const OTHER: AssignStrikeAction = { type: 'assign-strike', player: P1, character
 
 describe('assignStrikeChoices', () => {
   test('offers both plain and face-all-strikes choices for the Horn of Defiance bearer', () => {
-    const choices = assignStrikeChoices([PLAIN, ALL_STRIKES, OTHER], GLORFINDEL);
+    const choices = assignStrikeChoices([PLAIN, ALL_STRIKES, OTHER], GLORFINDEL as string);
     expect(choices.map(c => c.action)).toEqual([PLAIN, ALL_STRIKES]);
     expect(choices.map(c => c.label)).toEqual(['Assign strike', 'Face all strikes']);
   });
 
   test('offers a single choice for a character with only a plain assignment', () => {
-    const choices = assignStrikeChoices([PLAIN, ALL_STRIKES, OTHER], WACHO);
+    const choices = assignStrikeChoices([PLAIN, ALL_STRIKES, OTHER], WACHO as string);
     expect(choices.map(c => c.action)).toEqual([OTHER]);
   });
 });

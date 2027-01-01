@@ -380,7 +380,7 @@ export function handleCancelAttackByInPlayItem(
   const { item, hostCharId } = found;
 
   const itemDef = defById(state, item.definitionId);
-  const itemName = itemDef?.name ?? (item.definitionId);
+  const itemName = itemDef?.name ?? (item.definitionId as string);
   const cancelEffect = findCardEffect(itemDef, 'cancel-attack');
 
   const tapCost = cancelEffect?.cost?.tap;
@@ -513,7 +513,7 @@ export function handleCancelWeaponEffects(
   );
 
   logDetail(
-    `Whip of Many Thongs: tap to cancel all effects of ${targetDef?.name ?? action.weaponInstanceId} `
+    `Whip of Many Thongs: tap to cancel all effects of ${targetDef?.name ?? action.weaponInstanceId as string} `
     + `(${action.weaponInstanceId as string}) until end of combat`,
   );
 
@@ -699,7 +699,7 @@ export function handleCancelAttack(state: GameState, action: GameAction, combat:
       return { state, error: `Crown of Flowers ${cofId as string} is not an unpaired card in play` };
     }
     const cofCard = defPlayer.cardsInPlay.find(c => c.instanceId === cofId)!;
-    logDetail(`Cancel-attack ${cardDef?.name ?? handCard.definitionId}: played with ${cardName(state, cofCard.definitionId)} (${cofId as string}) — discarding it with the short event`);
+    logDetail(`Cancel-attack ${cardDef?.name ?? handCard.definitionId as string}: played with ${cardName(state, cofCard.definitionId)} (${cofId as string}) — discarding it with the short event`);
     resultState = updatePlayer(resultState, defPlayerIndex, p => ({
       ...p,
       cardsInPlay: removeById(p.cardsInPlay, cofId),
@@ -721,7 +721,7 @@ export function handleCancelAttack(state: GameState, action: GameAction, combat:
       target: { kind: 'player', playerId: action.player },
       kind: { type: 'attack-card-played' },
     });
-    logDetail(`${cardDef?.name ?? handCard.definitionId}: added attack-card-played marker (cancel-attack duplication-limit scope attack)`);
+    logDetail(`${cardDef?.name ?? handCard.definitionId as string}: added attack-card-played marker (cancel-attack duplication-limit scope attack)`);
   }
 
   // Turn-scoped duplication limit: record this play as a constraint so the
@@ -738,7 +738,7 @@ export function handleCancelAttack(state: GameState, action: GameAction, combat:
       target: { kind: 'player', playerId: action.player },
       kind: { type: 'attack-card-played' },
     });
-    logDetail(`${cardDef?.name ?? handCard.definitionId}: added turn-scoped duplication marker (cannot be duplicated on a given turn)`);
+    logDetail(`${cardDef?.name ?? handCard.definitionId as string}: added turn-scoped duplication marker (cannot be duplicated on a given turn)`);
   }
 
   // Dual-mode "reduce prowess" variant (e.g. The Tormented Earth): instead of
@@ -749,7 +749,7 @@ export function handleCancelAttack(state: GameState, action: GameAction, combat:
     if (!resultState.combat) return { state, error: 'No active combat to reduce prowess' };
     const before = resultState.combat.strikeProwess;
     const after = before - cancelEffect.prowessPenalty;
-    logDetail(`${cardDef?.name ?? handCard.definitionId}: reduce attack prowess ${before} → ${after} (-${cancelEffect.prowessPenalty})`);
+    logDetail(`${cardDef?.name ?? handCard.definitionId as string}: reduce attack prowess ${before} → ${after} (-${cancelEffect.prowessPenalty})`);
     const reducedCombat = recordAttackChanges(resultState.combat, { ...resultState.combat, strikeProwess: after }, {
       sourceInstanceId: handCard.instanceId,
       sourceDefinitionId: handCard.definitionId,

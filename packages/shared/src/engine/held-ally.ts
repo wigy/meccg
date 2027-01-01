@@ -142,10 +142,10 @@ export function settleHeldAllyAttack(state: GameState, combat: CombatState, defe
     logDetail(`${hostName}: attack by ${allyName} not defeated — both stay in play`);
     return state;
   }
-  const removeIds = new Set([host.instanceId, ...(ally ? [ally.instanceId as string] : [])]);
+  const removeIds = new Set([host.instanceId as string, ...(ally ? [ally.instanceId as string] : [])]);
   let next = updatePlayer(state, atkIdx, p => ({
     ...p,
-    cardsInPlay: p.cardsInPlay.filter(c => !removeIds.has(c.instanceId)),
+    cardsInPlay: p.cardsInPlay.filter(c => !removeIds.has(c.instanceId as string)),
     discardPile: [
       ...p.discardPile,
       toCardInstance(host),

@@ -39,7 +39,7 @@ import {
   viableActions, grantedActionsFor, expectInDiscardPile, expectCharStatus, resolveChain,
   RESOURCE_PLAYER, HAZARD_PLAYER,
 } from '../test-helpers.js';
-import type { ActivateGrantedAction, CardDefinitionId, GameState, PlayHazardAction } from '../../index.js';
+import type { ActivateGrantedAction, CardDefinitionId, GameState, MovementHazardPhaseState, PlayHazardAction } from '../../index.js';
 import { CardStatus, Race } from '../../index.js';
 
 const ENDLESS_WHISPERS = 'dm-54' as CardDefinitionId;
@@ -57,7 +57,7 @@ function inUntapPhase(state: GameState): GameState {
       hazardSideboardAccessed: false,
       resourcePlayerPassed: false,
       hazardPlayerPassed: false,
-    },
+    } as GameState['phaseState'],
   };
 }
 
@@ -131,7 +131,7 @@ describe('Endless Whispers (dm-54)', () => {
         ...makeMHState({ activeCompanyIndex: 0 }),
         hazardsPlayedThisCompany: 2,
         hazardLimitAtReveal: 2,
-      },
+      } as MovementHazardPhaseState,
     };
     const aragornId = charIdAt(state, RESOURCE_PLAYER);
     const plays = (viableActions(state, PLAYER_2, 'play-hazard') as { action: PlayHazardAction }[])

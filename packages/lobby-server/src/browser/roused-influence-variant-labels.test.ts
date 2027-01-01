@@ -27,7 +27,7 @@ const NAMES: Record<string, string> = {
   [GREATER_ITEM]: 'Black Mace',
   [SUPPORTER]: 'Orc Captain',
 };
-const nameOf = (id: CardInstanceId): string => NAMES[id as string] ?? (id);
+const nameOf = (id: CardInstanceId): string => NAMES[id as string] ?? (id as string);
 
 /** The variants the engine emits for the influencer (mirrors the seq-2446 log). */
 const variants: GameAction[] = [

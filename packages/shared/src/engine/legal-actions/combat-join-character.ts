@@ -61,7 +61,7 @@ export function combatJoinCharacterActions(
     const eventDef = defById(state, eventCard.definitionId);
     const effect = findCardEffect(eventDef, 'combat-join-character');
     if (!effect) continue;
-    const eventName = eventDef?.name ?? (eventCard.definitionId);
+    const eventName = eventDef?.name ?? (eventCard.definitionId as string);
 
     if (effect.requiresCompanyHomesite) {
       const hasHomesite = company.characters.some(id => {

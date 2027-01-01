@@ -110,7 +110,7 @@ export function handlePlayPermanentEvent(state: GameState, action: GameAction): 
         c => c.instanceId === action.discardCardInstanceId,
       )!;
       newState = discardEventCard(newState, action.discardCardInstanceId, playerIndex);
-      logDetail(`Discarded in-play card ${defById(newState, inPlayCard.definitionId)?.name ?? (inPlayCard.definitionId)} for no effect`);
+      logDetail(`Discarded in-play card ${defById(newState, inPlayCard.definitionId)?.name ?? (inPlayCard.definitionId as string)} for no effect`);
     } else {
       // Check the marshalling point pile (killPile), where successfully stored
       // items are placed per CoE rule 2.II.4.1 (e.g. a Sapling of the White
@@ -142,7 +142,7 @@ export function handlePlayPermanentEvent(state: GameState, action: GameAction): 
       ...removed.player,
       discardPile: [...removed.player.discardPile, toCardInstance(removed.attachment)],
     }));
-    logDetail(`Discarded item ${defById(newState, removed.attachment.definitionId)?.name ?? (removed.attachment.definitionId)} from character ${removed.charId as string} for ${def.name}`);
+    logDetail(`Discarded item ${defById(newState, removed.attachment.definitionId)?.name ?? (removed.attachment.definitionId as string)} from character ${removed.charId as string} for ${def.name}`);
   }
 
   // Initiate or push onto chain — card enters play upon resolution.
@@ -624,7 +624,7 @@ export function handlePlayResourceShortEvent(state: GameState, action: GameActio
     if (state.phaseState.phase !== Phase.Site) return { state, error: `${def.name} can only be played during the site phase` };
     if (target.status !== CardStatus.Untapped) return { state, error: `${def.name}: the character must be untapped to tap` };
     logDetail(`${def.name}: tapping ${state.cardPool[target.definitionId]?.name ?? targetId} to play the riddle game`);
-    const tapped = updatePlayer(state, playerIndex, p => updateCharacter(p, targetId, c => ({ ...c, status: CardStatus.Tapped })));
+    const tapped = updatePlayer(state, playerIndex, p => updateCharacter(p, targetId as string, c => ({ ...c, status: CardStatus.Tapped })));
     return routeShortEventToChain(tapped, playerIndex, action.player, handCard, 'riddle game', {
       type: 'short-event',
       targetCharacterId: targetId,
@@ -935,7 +935,7 @@ export function handlePlayResourceShortEvent(state: GameState, action: GameActio
   // window.
   if (action.discardTargetInstanceId && findMoveEffectByShape(def, 'target', 'in-play', 'discard')) {
     const targetName = resolveDef(workingState, action.discardTargetInstanceId)?.name
-      ?? (action.discardTargetInstanceId);
+      ?? (action.discardTargetInstanceId as string);
     // Played "with" Crown of Flowers (dm-121) as though Gates of Morning were
     // in play (The Cock Crows tw-342): the Crown is discarded together with
     // the short event when it is declared — "Discard Crown of Flowers when the
@@ -1053,7 +1053,7 @@ export function handlePlayResourceShortEvent(state: GameState, action: GameActio
       return { state, error: `${def.name} option '${selectedOption.id}': set-character-status missing status` };
     }
     const targetName = resolveDef(workingState, action.targetCharacterId)?.name
-      ?? (action.targetCharacterId);
+      ?? (action.targetCharacterId as string);
     return declareOnChain(`option "${selectedOption.id}" status change on ${targetName} resolves on chain resolution`, {
       targetCharacterId: action.targetCharacterId,
       optionId: action.optionId,
@@ -1322,7 +1322,7 @@ export function handlePlayResourceShortEvent(state: GameState, action: GameActio
         }
         if (remaining.length !== char.hazards.length) {
           newState = updatePlayer(newState, playerIndex, p =>
-            updateCharacter(p, charId, c => ({ ...c, hazards: remaining })),
+            updateCharacter(p, charId as string, c => ({ ...c, hazards: remaining })),
           );
         }
       }
@@ -1583,7 +1583,7 @@ export function handlePlayResourceShortEvent(state: GameState, action: GameActio
               // no bonus.
               const activeItemIds = pickActiveItemsForCharacter(newState, char);
               const matchingItems = char.items.filter(item => {
-                if (!activeItemIds.has(item.instanceId)) return false;
+                if (!activeItemIds.has(item.instanceId as string)) return false;
                 const itemDef = defById(newState, item.definitionId);
                 return itemDef && matchesCondition(boostEffect.itemFilter!, { item: {
                   name: itemDef.name ?? '',
@@ -1593,7 +1593,7 @@ export function handlePlayResourceShortEvent(state: GameState, action: GameActio
                 } });
               });
               for (const item of matchingItems) {
-                const itemName = defById(newState, item.definitionId)?.name ?? item.definitionId;
+                const itemName = defById(newState, item.definitionId)?.name ?? item.definitionId as string;
                 if (boostEffect.stat === 'creature-body') {
                   logDetail(`${def.name}: adding attack-scoped -${boostValue < 0 ? -boostValue : boostValue} creature-body (strikes faced by ${charId as string}, via ${itemName})`);
                   newState = addConstraint(newState, {
@@ -1696,7 +1696,7 @@ export function handlePlayResourceShortEvent(state: GameState, action: GameActio
     if (!casterId || !caster || !company?.characters.includes(casterId)) {
       return { state, error: `${def.name}: requires a caster in the attacked company` };
     }
-    const casterName = defById(newState, caster.definitionId)?.name ?? casterId;
+    const casterName = defById(newState, caster.definitionId)?.name ?? casterId as string;
     const casterProwess = caster.effectiveStats.prowess;
     const rolled = rollDiceForPlayer(newState, defPlayerIndex, `${def.name}: ${casterName}`);
     newState = rolled.state;
@@ -2137,7 +2137,7 @@ export function handlePlayResourceShortEvent(state: GameState, action: GameActio
       if (!foundCard) return withDiscard;
       return updateCharacter(
         { ...withDiscard, playDeck: p.playDeck.filter(c => c.instanceId !== foundCard.instanceId) },
-        scoutId,
+        scoutId as string,
         ch => ({
           ...ch,
           items: [...ch.items, { instanceId: foundCard.instanceId, definitionId: foundCard.definitionId, status: CardStatus.Untapped }],
@@ -2497,7 +2497,7 @@ export function handlePlayResourceShortEvent(state: GameState, action: GameActio
       const mind = (agentDef && isCharacterCard(agentDef) ? agentDef.mind : 0) ?? 0;
       const returnToHand = mind >= withdrawAgentEffect.returnMindThreshold;
       logDetail(
-        `${def.name}: agent ${agentDef?.name ?? (agent.character.definitionId)} mind ${mind} ` +
+        `${def.name}: agent ${agentDef?.name ?? (agent.character.definitionId as string)} mind ${mind} ` +
         `${returnToHand ? `≥ ${withdrawAgentEffect.returnMindThreshold} → returned to owner's hand` : `< ${withdrawAgentEffect.returnMindThreshold} → discarded`}`,
       );
 
@@ -2660,7 +2660,7 @@ function applyPlayOptionAddConstraint(
       let destSiteDefId: string | null = null;
       if (charCompany2?.destinationSite?.instanceId) {
         const resolved = resolveInstanceId(state, charCompany2.destinationSite.instanceId);
-        if (resolved) destSiteDefId = resolved;
+        if (resolved) destSiteDefId = resolved as string;
       }
       if (!destSiteDefId && mh.destinationSiteName) {
         for (const [defId, d] of Object.entries(state.cardPool)) {
@@ -3446,7 +3446,7 @@ function applyShortEventOnEntersPlay(
           sourceDefinitionId: handCard.definitionId,
           scope,
           target: { kind: 'player', playerId },
-          kind: { type: 'site-path-reduction', reductions: reductions },
+          kind: { type: 'site-path-reduction', reductions: reductions as Partial<Record<import('../types/common.js').RegionType, number>> },
         });
         continue;
       }

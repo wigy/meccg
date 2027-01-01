@@ -43,12 +43,7 @@ import { CardStatus } from '../../index.js';
 import { computeLegalActions } from '../../engine/legal-actions/index.js';
 import { discardOrphanedPermanentEventAttachedTraps, discardOrphanedSiteAttachedEvents } from '../../engine/reducer-utils.js';
 import type {
-  CardDefinitionId,
-  CardInPlay,
-  CardInstanceId,
-  GameState,
-  PlayHazardAction,
-  SitePhaseState,
+  CardDefinitionId, CardInPlay, CardInstanceId, GameState, PlayHazardAction, PlayHeroResourceAction, SitePhaseState,
 } from '../../index.js';
 
 const KNOWN_TO_AN_OUNCE = 'td-39' as CardDefinitionId;
@@ -86,7 +81,7 @@ const ktaoPlays = (state: GameState) => {
   const handIds = new Set(state.players[HAZARD_PLAYER].hand
     .filter(c => c.definitionId === KNOWN_TO_AN_OUNCE).map(c => c.instanceId as string));
   return computeLegalActions(state, PLAYER_2).filter(ea =>
-    ea.action.type === 'play-hazard' && handIds.has((ea.action).cardInstanceId));
+    ea.action.type === 'play-hazard' && handIds.has((ea.action).cardInstanceId as string));
 };
 const viablePlays = (state: GameState) => ktaoPlays(state).filter(ea => ea.viable).map(ea => ea.action as PlayHazardAction);
 
@@ -97,7 +92,7 @@ const sitePhase = (site: CardDefinitionId, hazardInPlay: (state: GameState) => G
 const playDagger = (state: GameState): GameState => {
   const plays = viableActions(state, PLAYER_1, 'play-hero-resource');
   expect(plays.length).toBeGreaterThan(0);
-  return dispatch(state, plays[0].action);
+  return dispatch(state, plays[0].action as PlayHeroResourceAction);
 };
 
 describe('Known to an Ounce (td-39)', () => {

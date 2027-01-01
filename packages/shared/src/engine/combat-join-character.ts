@@ -53,7 +53,7 @@ export function handleCombatJoinCharacter(state: GameState, action: GameAction, 
   const charCard = findById(player.hand, action.characterInstanceId)!;
   const eventDef = defById(state, eventCard.definitionId);
   const effect = findCardEffect(eventDef, 'combat-join-character')!;
-  const eventName = eventDef?.name ?? (eventCard.definitionId);
+  const eventName = eventDef?.name ?? (eventCard.definitionId as string);
 
   const charId = charCard.instanceId;
   const newChar = freshCharacterInPlay(charCard, action.controlledBy, [{ instanceId: eventCard.instanceId, definitionId: eventCard.definitionId, status: CardStatus.Untapped }]);

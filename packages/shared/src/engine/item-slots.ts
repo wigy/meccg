@@ -124,8 +124,8 @@ export function pickActiveItems(
   const declared = new Set(declaredInUse as readonly string[]);
   const ordered = declared.size === 0
     ? items
-    : [...items.filter(i => declared.has(i.instanceId)),
-       ...items.filter(i => !declared.has(i.instanceId))];
+    : [...items.filter(i => declared.has(i.instanceId as string)),
+       ...items.filter(i => !declared.has(i.instanceId as string))];
 
   // First pass: admit items up to each slot's capacity (carrying order).
   const active = new Set<string>();

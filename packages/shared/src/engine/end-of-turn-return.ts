@@ -35,7 +35,7 @@ export function fireEndOfTurnCharacterReturns(state: GameState): GameState {
     const player = newState.players[playerIndex];
     const charInPlay = player.characters[characterId];
     const company = player.companies.find(c => c.characters.includes(characterId));
-    const charName = defById(newState, charInPlay.definitionId)?.name ?? (characterId);
+    const charName = defById(newState, charInPlay.definitionId)?.name ?? (characterId as string);
     logDetail(`end-of-turn: ${charName} still in play — returning to ${player.id as string}'s hand`);
 
     const returned = returnCharacterToHand(newState, playerIndex, characterId, charInPlay);

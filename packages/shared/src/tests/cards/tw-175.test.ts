@@ -98,7 +98,7 @@ describe('Pallando (tw-175)', () => {
     const eotState = phaseStateAs<EndOfTurnPhaseState>(state);
     const resetState: typeof state = {
       ...state,
-      phaseState: { ...eotState, step: 'reset-hand' as const, discardDone: [true, true] },
+      phaseState: { ...eotState, step: 'reset-hand' as const, discardDone: [true, true] } as EndOfTurnPhaseState,
     };
 
     // Player has 7 cards with Pallando in play → hand size is 9 → must draw 2
@@ -130,7 +130,7 @@ describe('Pallando (tw-175)', () => {
     const eotState = phaseStateAs<EndOfTurnPhaseState>(state);
     const resetState: typeof state = {
       ...state,
-      phaseState: { ...eotState, step: 'reset-hand' as const, discardDone: [true, true] },
+      phaseState: { ...eotState, step: 'reset-hand' as const, discardDone: [true, true] } as EndOfTurnPhaseState,
     };
 
     // Must discard 1 card (10 - 9 = 1)

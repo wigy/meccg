@@ -49,7 +49,7 @@ function getCardIdToImage(cardPool: Readonly<Record<string, CardDefinition>>): M
   for (const card of Object.values(cardPool)) {
     const imgPath = cardImageProxyPath(card) ?? (card.image || undefined);
     if (imgPath) {
-      cardIdToImage.set(card.id, imgPath);
+      cardIdToImage.set(card.id as string, imgPath);
     }
   }
   return cardIdToImage;
@@ -116,7 +116,7 @@ export function renderCollapsibleJson(value: unknown, indent: string): string {
     if (/^p\d+-\d+$/.test(value)) {
       const defId = cachedInstanceLookup(value as CardInstanceId);
       if (defId) {
-        return `<span class="card-name" data-card-id="${escapeHtml(defId)}" style="color:#e8a">"${escapeHtml(value)}"</span>`;
+        return `<span class="card-name" data-card-id="${escapeHtml(defId as string)}" style="color:#e8a">"${escapeHtml(value)}"</span>`;
       }
     }
     return `<span style="color:#e8a">"${escapeHtml(value)}"</span>`;

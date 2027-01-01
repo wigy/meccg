@@ -79,7 +79,7 @@ describe('Framsburg (as-146)', () => {
       site: FRAMSBURG, characters: [GORBAG], hand: [BLACK_HIDE_SHIELD],
     }));
     const companyId = state.players[RESOURCE_PLAYER].companies[0].id;
-    const after = dispatch(state, { type: 'select-company', player: PLAYER_1, companyId: companyId });
+    const after = dispatch(state, { type: 'select-company', player: PLAYER_1, companyId: companyId as never });
     expect((after.phaseState as NoTapState).firstMinorItemNoTapAvailable).toBe(true);
   });
 
@@ -88,7 +88,7 @@ describe('Framsburg (as-146)', () => {
       site: BREE_LE, characters: [GORBAG], hand: [BLACK_HIDE_SHIELD],
     }));
     const companyId = state.players[RESOURCE_PLAYER].companies[0].id;
-    const after = dispatch(state, { type: 'select-company', player: PLAYER_1, companyId: companyId });
+    const after = dispatch(state, { type: 'select-company', player: PLAYER_1, companyId: companyId as never });
     expect((after.phaseState as NoTapState).firstMinorItemNoTapAvailable).toBeFalsy();
   });
 

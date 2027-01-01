@@ -419,7 +419,7 @@ export function buildConstraintKind(
       if (halvings.length === 0 && Object.keys(reductions).length === 0) return null;
       return {
         type: 'site-path-reduction',
-        reductions: reductions,
+        reductions: reductions as Partial<Record<RegionType, number>>,
         ...(halvings.length > 0 ? { halve: halvings as RegionType[] } : {}),
       };
     }

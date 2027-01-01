@@ -220,9 +220,9 @@ describe('Ren the Unclean (tw-83)', () => {
     const checks = afterTap.pendingResolutions.filter(r => r.kind.type === 'corruption-check');
     expect(checks).toHaveLength(4);
     const byActor = new Map<string, number>();
-    for (const c of checks) byActor.set(c.actor, (byActor.get(c.actor) ?? 0) + 1);
-    expect(byActor.get(PLAYER_1)).toBe(2);
-    expect(byActor.get(PLAYER_2)).toBe(2);
+    for (const c of checks) byActor.set(c.actor as string, (byActor.get(c.actor as string) ?? 0) + 1);
+    expect(byActor.get(PLAYER_1 as string)).toBe(2);
+    expect(byActor.get(PLAYER_2 as string)).toBe(2);
 
     // The moving player's (PLAYER_1) checks are unblocked; the tapper's
     // (PLAYER_2) checks wait on every moving-player check ID.

@@ -84,7 +84,7 @@ describe('tw-348 The White Tree', () => {
     };
     const p0 = state.players[0];
     const updatedP0 = { ...p0, killPile: [...p0.killPile, saplingInstance] };
-    state = { ...state, players: [updatedP0, state.players[1]] };
+    state = { ...state, players: [updatedP0, state.players[1]] } as typeof state;
 
     const actions = computeLegalActions(state, PLAYER_1);
     const playActions = actions
@@ -182,7 +182,7 @@ describe('tw-348 The White Tree', () => {
     };
     const p0 = state.players[0];
     const updatedP0 = { ...p0, killPile: [...p0.killPile, saplingInstance] };
-    state = { ...state, players: [updatedP0, state.players[1]] };
+    state = { ...state, players: [updatedP0, state.players[1]] } as typeof state;
 
     const whiteTreeId = handCardId(state, RESOURCE_PLAYER);
 
@@ -578,7 +578,7 @@ describe('tw-348 The White Tree', () => {
     const wtInPlay = { instanceId: mint(), definitionId: THE_WHITE_TREE, status: CardStatus.Untapped };
     const p0 = state.players[0];
     const updatedP0 = { ...p0, cardsInPlay: [...p0.cardsInPlay, wtInPlay] };
-    state = { ...state, players: [updatedP0, state.players[1]] };
+    state = { ...state, players: [updatedP0, state.players[1]] } as typeof state;
 
     const actions = computeLegalActions(state, PLAYER_1);
     const playActions = actions

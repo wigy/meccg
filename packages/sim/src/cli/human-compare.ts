@@ -386,7 +386,7 @@ for (const target of targets) {
       evaluated: view.legalActions,
       random: () => 0.5,
       ownDeck,
-    };
+    } as unknown as AgentContext;
 
     let played: GameAction;
     try {
@@ -399,7 +399,7 @@ for (const target of targets) {
     if (detailType !== undefined) {
       cardsByInstance.clear();
       for (const card of view.self.hand) {
-        cardsByInstance.set(card.instanceId, card.definitionId);
+        cardsByInstance.set(card.instanceId as unknown as string, card.definitionId as unknown as string);
       }
     }
 
@@ -432,8 +432,8 @@ for (const target of targets) {
       // between a card and an action that names none, which says nothing about
       // valuation.
       if (detailType !== undefined && humanType === detailType && played.type === detailType) {
-        const humanCard = describeCard(namedCard(decision.chosen));
-        const agentCard = describeCard(namedCard(played));
+        const humanCard = describeCard(namedCard(decision.chosen) as unknown as string | undefined);
+        const agentCard = describeCard(namedCard(played) as unknown as string | undefined);
         detail.human.set(humanCard, (detail.human.get(humanCard) ?? 0) + 1);
         detail.agent.set(agentCard, (detail.agent.get(agentCard) ?? 0) + 1);
       }

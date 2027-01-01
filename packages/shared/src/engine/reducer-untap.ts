@@ -255,7 +255,7 @@ function performUntap(state: GameState): GameState {
     }
     if (isHaven) {
       for (const charId of company.characters) {
-        charsAtHaven.add(charId);
+        charsAtHaven.add(charId as string);
       }
     }
   }
@@ -290,7 +290,7 @@ function performUntap(state: GameState): GameState {
         state, company.currentSite.definitionId, siteDef.siteType, company.currentSite.instanceId,
       );
       for (const charId of company.characters) {
-        charSiteType.set(charId, effectiveType);
+        charSiteType.set(charId as string, effectiveType);
       }
     }
     logDetail(`Untap: "${untapMindRoll.sourceName}" untap-mind-roll active for ${player.id as string}`);
@@ -321,27 +321,27 @@ function performUntap(state: GameState): GameState {
     // since the sweep below only ever walks `player.characters`.
     if (!(c.target.characterId in player.characters)) continue;
     if (c.kind.type === 'bearer-cannot-untap' && isBearerCannotUntapLive(state, c)) {
-      cannotUntapIds.add(c.target.characterId);
+      cannotUntapIds.add(c.target.characterId as string);
     }
     if (c.kind.type === 'character-is-prisoner' || c.kind.type === 'character-pressed' || c.kind.type === 'character-captured-by-bearer') {
       // Prisoners (8.35) and Press-ganged characters (ba-22) are locked "off to
       // the side": they never untap or heal.
-      prisonerIds.add(c.target.characterId);
-      cannotUntapIds.add(c.target.characterId);
+      prisonerIds.add(c.target.characterId as string);
+      cannotUntapIds.add(c.target.characterId as string);
     }
     // Scoped to this player's own characters: a skip-next-untap constraint on
     // an opponent's character must not be consumed (and its source card
     // silently vanished) during THIS player's untap phase — it belongs to the
     // constrained character's own owner's next untap phase.
     if (c.kind.type === 'skip-next-untap' && c.target.characterId as string in player.characters) {
-      cannotUntapIds.add(c.target.characterId);
-      skipNextUntap.set(c.target.characterId, {
-        constraintId: c.id,
-        cardInstanceId: c.kind.cardInstanceId,
+      cannotUntapIds.add(c.target.characterId as string);
+      skipNextUntap.set(c.target.characterId as string, {
+        constraintId: c.id as string,
+        cardInstanceId: c.kind.cardInstanceId as string,
       });
     }
     if (c.kind.type === 'skip-untap-and-heal') {
-      skipUntapAndHealIds.add(c.target.characterId);
+      skipUntapAndHealIds.add(c.target.characterId as string);
     }
   }
   // Endless Whispers (dm-54): a borne `bearer-never-untaps` card locks the
@@ -534,20 +534,20 @@ function performUntap(state: GameState): GameState {
     const player = stateAfterUntap.players[playerIndex];
     const cardsToDiscard: import('../types/state-cards.js').CardInstance[] = [];
     for (const c of player.cardsInPlay) {
-      if (discardCardIds.has(c.instanceId)) cardsToDiscard.push(toCardInstance(c));
+      if (discardCardIds.has(c.instanceId as string)) cardsToDiscard.push(toCardInstance(c));
     }
     for (const ch of Object.values(player.characters)) {
       for (const item of ch.items) {
-        if (discardCardIds.has(item.instanceId)) cardsToDiscard.push(toCardInstance(item));
+        if (discardCardIds.has(item.instanceId as string)) cardsToDiscard.push(toCardInstance(item));
       }
     }
     stateAfterUntap = updatePlayer(stateAfterUntap, playerIndex, p => ({
       ...p,
-      cardsInPlay: p.cardsInPlay.filter(c => !discardCardIds.has(c.instanceId)),
+      cardsInPlay: p.cardsInPlay.filter(c => !discardCardIds.has(c.instanceId as string)),
       characters: Object.fromEntries(
         Object.entries(p.characters).map(([id, ch]) => [
           id,
-          { ...ch, items: ch.items.filter(item => !discardCardIds.has(item.instanceId)) },
+          { ...ch, items: ch.items.filter(item => !discardCardIds.has(item.instanceId as string)) },
         ]),
       ),
       discardPile: [...p.discardPile, ...cardsToDiscard],
@@ -555,7 +555,7 @@ function performUntap(state: GameState): GameState {
     stateAfterUntap = {
       ...stateAfterUntap,
       activeConstraints: stateAfterUntap.activeConstraints.filter(
-        c => !consumedConstraintIds.has(c.id),
+        c => !consumedConstraintIds.has(c.id as string),
       ),
     };
   }
@@ -756,9 +756,9 @@ function advanceToOrganization(state: GameState): ReducerResult {
       playerId: player.id,
     });
     for (const charId of company.characters) {
-      charSiteType.set(charId, siteType);
-      charAtHaven.set(charId, atHaven);
-      charCompanySize.set(charId, company.characters.length);
+      charSiteType.set(charId as string, siteType);
+      charAtHaven.set(charId as string, atHaven);
+      charCompanySize.set(charId as string, company.characters.length);
     }
   }
 
@@ -813,7 +813,7 @@ function advanceToOrganization(state: GameState): ReducerResult {
               char.items.some(i => i.instanceId === card.instanceId) ? 'items'
               : char.hazards.some(h => h.instanceId === card.instanceId) ? 'hazards' : 'allies';
             logDetail(`organization-phase-start: queuing self-discard for ${def?.name ?? '?'} on ${charId} (slot=${slot}, size=${companyCharCount}, atHaven=${atHaven})`);
-            orgStartDiscards.push({ charId: charId as CardInstanceId, slot, cardInstanceId: card.instanceId });
+            orgStartDiscards.push({ charId: charId as CardInstanceId, slot, cardInstanceId: card.instanceId as string });
             continue;
           }
           if (oe.apply.type === 'enqueue-opponent-elimination-roll') {
@@ -884,7 +884,7 @@ function advanceToOrganization(state: GameState): ReducerResult {
             char.items.some(i => i.instanceId === card.instanceId) ? 'items'
             : char.hazards.some(h => h.instanceId === card.instanceId) ? 'hazards' : 'allies';
           logDetail(`Untap-phase-end: queuing self-discard for ${def?.name ?? '?'} on ${charId} (slot=${slot})`);
-          untapEndDiscards.push({ charId: charId as CardInstanceId, slot, cardInstanceId: card.instanceId });
+          untapEndDiscards.push({ charId: charId as CardInstanceId, slot, cardInstanceId: card.instanceId as string });
         }
       }
     }
@@ -965,7 +965,7 @@ function advanceToOrganization(state: GameState): ReducerResult {
   for (const co of player.companies) {
     const sDef = co.currentSite ? advanced.cardPool[co.currentSite.definitionId] : undefined;
     const sType = sDef && isSiteCard(sDef) ? sDef.siteType : null;
-    companyToSiteType.set(co.id, sType);
+    companyToSiteType.set(co.id as string, sType);
   }
 
   for (let pi = 0; pi < 2; pi++) {
@@ -975,7 +975,7 @@ function advanceToOrganization(state: GameState): ReducerResult {
     for (const char of Object.values(p.characters)) {
       const charDef = advanced.cardPool[char.definitionId];
       if (charDef && isCharacterCard(charDef) && isAvatarCharacter(charDef)) {
-        playerAvatarId = char.definitionId;
+        playerAvatarId = char.definitionId as string;
         break;
       }
     }
@@ -1013,7 +1013,7 @@ function advanceToOrganization(state: GameState): ReducerResult {
         if (idx !== pi) return pl;
         return {
           ...pl,
-          cardsInPlay: pl.cardsInPlay.filter(c => !discardIds.has(c.instanceId)),
+          cardsInPlay: pl.cardsInPlay.filter(c => !discardIds.has(c.instanceId as string)),
           discardPile: [...pl.discardPile, ...toDiscard.map(c => (toCardInstance(c)))],
         };
       }) as unknown as typeof advanced.players,

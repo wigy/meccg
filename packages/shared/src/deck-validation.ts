@@ -218,7 +218,7 @@ function countCopiesPerCard(sections: readonly DeckEntries[]): Map<string, numbe
   for (const section of sections) {
     for (const entry of section) {
       if (entry.card === null) continue;
-      counts.set(entry.card, (counts.get(entry.card) ?? 0) + entry.qty);
+      counts.set(entry.card as string, (counts.get(entry.card as string) ?? 0) + entry.qty);
     }
   }
   return counts;
@@ -695,7 +695,7 @@ export function validateDeck(
     const dualHazardResourceCounts = new Map<string, number>();
     for (const { card, qty, def } of entryDefs(resources, cardPool)) {
       if (!def || !defHasPlayFlag(def, 'playable-as-resource')) continue;
-      dualHazardResourceCounts.set(card, (dualHazardResourceCounts.get(card) ?? 0) + qty);
+      dualHazardResourceCounts.set(card as string, (dualHazardResourceCounts.get(card as string) ?? 0) + qty);
     }
     for (const [cardId, count] of dualHazardResourceCounts) {
       if (count <= 2) continue;

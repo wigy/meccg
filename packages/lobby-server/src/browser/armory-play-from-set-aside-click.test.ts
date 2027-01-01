@@ -124,7 +124,7 @@ const findImg = (container: StubEl, id: CardInstanceId): StubEl | undefined =>
 describe('Armory (dm-116) play item from under Armory', () => {
   test('findSetAsideItemPlayActions only returns fromSetAside plays of that card', () => {
     const fromHand = { ...playFromArmory(GLOIN), cardInstanceId: 'p1-14' as CardInstanceId, fromSetAside: undefined } as GameAction;
-    const actions: GameAction[] = [playFromArmory(GLOIN), fromHand, { type: 'pass', player: PLAYER }];
+    const actions: GameAction[] = [playFromArmory(GLOIN), fromHand, { type: 'pass', player: PLAYER } as GameAction];
     expect(findSetAsideItemPlayActions(actions, HORN_INST)).toEqual([playFromArmory(GLOIN)]);
     expect(findSetAsideItemPlayActions(actions, 'p1-14' as CardInstanceId)).toEqual([]);
   });

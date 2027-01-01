@@ -311,12 +311,12 @@ function buildHazardPlan(
   const hazards: Hazard[] = [];
   const supports: Support[] = [];
   for (const card of view.self.hand) {
-    const hazard = hazardOf(cardPool, card.instanceId, card.definitionId, killTsdOf);
+    const hazard = hazardOf(cardPool, card.instanceId, card.definitionId as string, killTsdOf);
     if (hazard) {
       hazards.push(hazard);
       continue;
     }
-    const support = supportOf(view, cardPool, card.instanceId, card.definitionId);
+    const support = supportOf(view, cardPool, card.instanceId, card.definitionId as string);
     if (support) supports.push(support);
   }
 
@@ -369,7 +369,7 @@ function buildHazardPlan(
       const published = exposure.hazardLimit(company.id) ?? 0;
       const base = published > 0 ? published : Math.max(company.characters.length, 2);
       return {
-        companyId: company.id,
+        companyId: company.id as string,
         label: `${company.characters.length}-character company`,
         roster: rosterOf(company, view.opponent.characters, cardPool),
         price: denialPricer(cardPool, standing, tunables, denial),
@@ -446,7 +446,7 @@ function buildHazardPlan(
       for (const target of targets) {
         if (target.slots <= 0 || target.roster.length === 0) continue;
         for (const hazard of hazards) {
-          if (!unassigned.has(hazard.instanceId)) continue;
+          if (!unassigned.has(hazard.instanceId as string)) continue;
           const marginal = harmOf(target, cardPool, [...target.assigned, hazard], tunables, boost, attackerChoice)
             - attackHarm(target, boost);
           if (!best || marginal > best.marginal) best = { kind: 'creature', hazard, target, marginal };
@@ -459,7 +459,7 @@ function buildHazardPlan(
         // some boostable attack has been assigned, which is why the rounds are
         // re-made rather than sorted once.
         for (const support of supports) {
-          if (!unplayed.has(support.instanceId)) continue;
+          if (!unplayed.has(support.instanceId as string)) continue;
           const marginal = attacksHarm(mergeBoosts(boost, support.boost))
             - attacksNow - tunables.hazardCardPrice;
           if (!best || marginal > best.marginal) best = { kind: 'support', support, target, marginal };
@@ -471,11 +471,11 @@ function buildHazardPlan(
       if (best.kind === 'creature') {
         best.target.assigned.push(best.hazard);
         best.target.harm += best.marginal;
-        unassigned.delete(best.hazard.instanceId);
+        unassigned.delete(best.hazard.instanceId as string);
       } else {
         boost = mergeBoosts(boost, best.support.boost);
         best.target.supports.push(best.support);
-        unplayed.delete(best.support.instanceId);
+        unplayed.delete(best.support.instanceId as string);
         reprice();
       }
     }
@@ -527,7 +527,7 @@ function buildHazardPlan(
           const upTo = harmOf(
             target, cardPool, target.assigned.slice(0, index + 1), tunables, boardBoost, attackerChoice,
           );
-          assigned.set(hazard.instanceId, {
+          assigned.set(hazard.instanceId as string, {
             instanceId: hazard.instanceId,
             name: hazard.name,
             targetCompanyId: target.companyId,
@@ -551,7 +551,7 @@ function buildHazardPlan(
           const after = targets.reduce(
             (sum, t) => sum + harmOf(t, cardPool, t.assigned, tunables, applied, attackerChoice), 0,
           );
-          assigned.set(support.instanceId, {
+          assigned.set(support.instanceId as string, {
             instanceId: support.instanceId,
             name: support.name,
             targetCompanyId: target.companyId,
@@ -586,8 +586,8 @@ function buildHazardPlan(
     ...supports.map(s => ({ instanceId: s.instanceId, name: s.name, support: true })),
   ];
   for (const card of unused) {
-    if (assignments.has(card.instanceId)) continue;
-    assignments.set(card.instanceId, {
+    if (assignments.has(card.instanceId as string)) continue;
+    assignments.set(card.instanceId as string, {
       instanceId: card.instanceId,
       name: card.name,
       targetCompanyId: null,
@@ -608,7 +608,7 @@ function buildHazardPlan(
     assignments: ordered,
     totalHarm,
     slots,
-    worth: (instanceId: CardInstanceId) => assignments.get(instanceId) ?? null,
+    worth: (instanceId: CardInstanceId) => assignments.get(instanceId as string) ?? null,
 
     harmIfLimitsHalved(): number {
       if (halvedHarm !== null) return halvedHarm;

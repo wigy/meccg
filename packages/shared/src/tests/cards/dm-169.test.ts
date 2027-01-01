@@ -119,7 +119,7 @@ describe('Forgotten Scrolls (dm-169)', () => {
           remainingPool: [[], []],
         },
       },
-    };
+    } as GameState;
 
     const actions = computeLegalActions(state, PLAYER_1)
       .filter(ea => ea.action.type === 'assign-starting-item');

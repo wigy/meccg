@@ -197,7 +197,7 @@ export function handleCombatPlayHazard(
   } else {
     // Attach to target's hazards
     logDetail(`Combat play-hazard: attaching "${def.name}" to ${targetCharId as string}`);
-    newState = updatePlayer(newState, defenderIndex, p => updateCharacter(p, targetCharId, c => ({
+    newState = updatePlayer(newState, defenderIndex, p => updateCharacter(p, targetCharId as string, c => ({
       ...c,
       hazards: [...c.hazards, { instanceId: handCard.instanceId, definitionId: handCard.definitionId, status: CardStatus.Untapped }],
     })));

@@ -100,16 +100,16 @@ const uniqueRevealed: ViewCard = { instanceId: 'p2-101' as CardInstanceId, defin
 // Still-hidden cards elsewhere in a (typically much larger) discard pile,
 // unrelated to this reveal — the pile browser must not show these.
 const hiddenPile: ViewCard[] = Array.from({ length: 6 }, (_, i) =>
-  ({ instanceId: `p2-hidden-${i}` as CardInstanceId, definitionId: UNKNOWN_CARD }));
+  ({ instanceId: `p2-hidden-${i}` as CardInstanceId, definitionId: UNKNOWN_CARD }) as unknown as ViewCard);
 
 const oppDiscard: ViewCard[] = [...hiddenPile, ...revealedRemovable, uniqueRevealed];
 
 const removeAction = (cardInstanceId: string): EvaluatedAction => ({
   action: { type: 'remove-revealed-card', player: 'p1' as PlayerId, cardInstanceId: cardInstanceId as CardInstanceId },
   viable: true,
-});
+} as EvaluatedAction);
 
-const passAction: EvaluatedAction = { action: { type: 'pass', player: 'p1' as PlayerId }, viable: true };
+const passAction: EvaluatedAction = { action: { type: 'pass', player: 'p1' as PlayerId }, viable: true } as EvaluatedAction;
 
 const legalActions: EvaluatedAction[] = [
   removeAction('p2-29'), removeAction('p2-56'), removeAction('p2-4'), removeAction('p2-18'), passAction,

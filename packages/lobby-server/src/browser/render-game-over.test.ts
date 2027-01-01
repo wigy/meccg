@@ -18,7 +18,7 @@
  */
 
 import { describe, test, expect } from 'vitest';
-import type { CardDefinition, CardDefinitionId } from '@meccg/shared';
+import type { CardDefinition, CardDefinitionId, CharacterInPlay } from '@meccg/shared';
 import { collectMPCards } from './render-game-over.js';
 
 const ARKENSTONE_M = 'le-418' as CardDefinitionId;
@@ -57,7 +57,7 @@ describe('collectMPCards includes regular stored items without a storable-at eff
       { instanceId: 'p1-11', definitionId: BLASTING_FIRE, storedAtSite: 'le-367' as CardDefinitionId },
     ];
 
-    const result = collectMPCards({}, [], killPile, cardPool);
+    const result = collectMPCards({} as Readonly<Record<string, CharacterInPlay>>, [], killPile, cardPool);
 
     expect(result.item).toEqual([
       { defId: ARKENSTONE_M, mp: 3 },

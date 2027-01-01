@@ -44,10 +44,10 @@ describe('Concealment can be paid by tapping a scout ally', () => {
   const map = groupCancelAttackActionsByScout(actions, CONCEALMENT);
 
   test('Gollum is a clickable scout target for the selected Concealment', () => {
-    expect(map.get(GOLLUM)).toEqual([cancel(CONCEALMENT, GOLLUM)]);
+    expect(map.get(GOLLUM as string)).toEqual([cancel(CONCEALMENT, GOLLUM)]);
   });
 
   test('Gollum\'s bearer keeps its own, separate scout action', () => {
-    expect(map.get(BEARER)).toEqual([cancel(CONCEALMENT, BEARER)]);
+    expect(map.get(BEARER as string)).toEqual([cancel(CONCEALMENT, BEARER)]);
   });
 });

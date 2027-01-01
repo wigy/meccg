@@ -139,7 +139,7 @@ export function draftActions(state: GameState, playerId: PlayerId): EvaluatedAct
     if (isStageResourceCard(charDef)) {
       const stageContext = {
         card: {
-          name: charDef?.name ?? (charCard.instanceId),
+          name: charDef?.name ?? (charCard.instanceId as string),
           isStageResource: true,
           // Open to the Summons (wh-46): a Ringwraith may draft this one Stage
           // resource "in lieu of a minor item" (CoE 1.9.R2), unlike ordinary
@@ -185,7 +185,7 @@ export function draftActions(state: GameState, playerId: PlayerId): EvaluatedAct
 
     const context = {
       card: {
-        name: charDef?.name ?? (charCard.instanceId),
+        name: charDef?.name ?? (charCard.instanceId as string),
         isCharacter: isChar,
         mind,
         unique: isChar ? charDef.unique : false,
@@ -194,7 +194,7 @@ export function draftActions(state: GameState, playerId: PlayerId): EvaluatedAct
         isOrcOrTroll,
       },
       ctx: {
-        opponentHasCard: opponentDrafted.has(charCard.definitionId),
+        opponentHasCard: opponentDrafted.has(charCard.definitionId as string),
         currentMind,
         mindLimit: GENERAL_INFLUENCE,
         projectedMind: currentMind + (mind !== null ? mind : 0),
@@ -241,11 +241,11 @@ function stageResourcePairingTail(
   const unpaired = unpairedSiteStageResources(state, draft);
   for (const stageResource of unpaired) {
     const stageResourceDef = defById(state, stageResource.definitionId);
-    const resName = stageResourceDef?.name ?? (stageResource.instanceId);
+    const resName = stageResourceDef?.name ?? (stageResource.instanceId as string);
     logDetail(`${resName} needs a paired Ruins & Lairs site from the site deck`);
     for (const siteCard of siteDeck) {
       if (!siteMatchesStageResourceTarget(state, stageResourceDef, siteCard)) continue;
-      const siteName = defById(state, siteCard.definitionId)?.name ?? (siteCard.instanceId);
+      const siteName = defById(state, siteCard.definitionId)?.name ?? (siteCard.instanceId as string);
       logDetail(`  ${resName} can pair with site ${siteName}`);
       evaluated.push(viableAction({
         type: 'select-stage-resource-site',

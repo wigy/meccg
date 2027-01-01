@@ -174,7 +174,7 @@ describe('opponent-influence-attempt targeting a character (not just its attache
     const block = renderCompanyBlock(company(), v.opponent.characters, v, pool, 'opponent', {
       onAction: (a) => { dispatched = a; },
     });
-    addOpponentInfluenceTargets(block, opponentInfluenceActions() as never[], (a) => { dispatched = a; });
+    addOpponentInfluenceTargets(block as unknown as HTMLElement, opponentInfluenceActions() as never[], (a) => { dispatched = a; });
 
     const charImg = cardImage(block, TARGET_CHAR_INSTANCE);
     expect(charImg).toBeDefined();
@@ -191,7 +191,7 @@ describe('opponent-influence-attempt targeting a character (not just its attache
     const block = renderCompanyBlock(company(), v.opponent.characters, v, pool, 'opponent', {
       onAction: (a) => { dispatched = a; },
     });
-    addOpponentInfluenceTargets(block, opponentInfluenceActions() as never[], (a) => { dispatched = a; });
+    addOpponentInfluenceTargets(block as unknown as HTMLElement, opponentInfluenceActions() as never[], (a) => { dispatched = a; });
 
     const allyImg = cardImage(block, QUICKBEAM_INSTANCE);
     expect(allyImg).toBeDefined();

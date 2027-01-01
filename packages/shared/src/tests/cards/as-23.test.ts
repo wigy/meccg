@@ -37,10 +37,7 @@ import {
 import { computeLegalActions } from '../../engine/legal-actions/index.js';
 import { Phase } from '../../index.js';
 import type {
-  GameState,
-  CardDefinitionId,
-  PlayHazardAction,
-  ChooseTapOrRollAction,
+  GameState, CardDefinitionId, PlayHazardAction, ChooseTapOrRollAction, ResolveDiceCheckAction,
 } from '../../index.js';
 
 const A_LIE_IN_YOUR_EYES = 'as-23' as CardDefinitionId;
@@ -166,7 +163,7 @@ describe('A Lie in Your Eyes (as-23)', () => {
     const rollActions = computeLegalActions(s2, PLAYER_2)
       .filter(a => a.viable && a.action.type === 'resolve-dice-check');
     expect(rollActions).toHaveLength(1);
-    const s = dispatch(s2, rollActions[0].action);
+    const s = dispatch(s2, rollActions[0].action as ResolveDiceCheckAction);
 
     expectCharNotInPlay(s, RESOURCE_PLAYER, frodoId);
     const discardDefIds = s.players[0].discardPile.map(c => c.definitionId);
@@ -178,13 +175,13 @@ describe('A Lie in Your Eyes (as-23)', () => {
   test('opponent lets the card-player roll — a roll of exactly mind+6 leaves the character in play', () => {
     const { state: s0, frodoId } = playOnFrodo();
 
-    const s1 = dispatch(s0, { type: 'choose-tap-or-roll', player: PLAYER_1, choice: 'roll' });
+    const s1 = dispatch(s0, { type: 'choose-tap-or-roll', player: PLAYER_1, choice: 'roll' } as ChooseTapOrRollAction);
 
     // Roll = 11 (= mind 5 + 6): "greater than" requires strictly more than 11.
     const s2 = { ...s1, cheatRollTotal: 11 };
     const rollActions = computeLegalActions(s2, PLAYER_2)
       .filter(a => a.viable && a.action.type === 'resolve-dice-check');
-    const s = dispatch(s2, rollActions[0].action);
+    const s = dispatch(s2, rollActions[0].action as ResolveDiceCheckAction);
 
     expectCharInPlay(s, RESOURCE_PLAYER, frodoId);
     expectCharStatus(s, RESOURCE_PLAYER, FRODO, CardStatus.Untapped);
@@ -222,11 +219,11 @@ describe('A Lie in Your Eyes (as-23)', () => {
     });
     s = dispatch(s, { type: 'pass-chain-priority', player: PLAYER_1 });
     s = dispatch(s, { type: 'pass-chain-priority', player: PLAYER_2 });
-    s = dispatch(s, { type: 'choose-tap-or-roll', player: PLAYER_1, choice: 'roll' });
+    s = dispatch(s, { type: 'choose-tap-or-roll', player: PLAYER_1, choice: 'roll' } as ChooseTapOrRollAction);
     s = { ...s, cheatRollTotal: 12 };
     const rollActions = computeLegalActions(s, PLAYER_2)
       .filter(a => a.viable && a.action.type === 'resolve-dice-check');
-    s = dispatch(s, rollActions[0].action);
+    s = dispatch(s, rollActions[0].action as ResolveDiceCheckAction);
 
     expectCharNotInPlay(s, RESOURCE_PLAYER, frodoId);
     // Sam (the follower) is not among Frodo's discarded possessions — he is

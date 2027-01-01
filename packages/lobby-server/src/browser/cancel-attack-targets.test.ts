@@ -52,7 +52,7 @@ describe('groupCancelAttackActionsByScout', () => {
 
     const map = groupCancelAttackActionsByScout([cancelAction, reduceProwessAction], TORMENTED_EARTH);
 
-    expect(map.get(SCOUT)).toEqual([cancelAction, reduceProwessAction]);
+    expect(map.get(SCOUT as string)).toEqual([cancelAction, reduceProwessAction]);
   });
 
   test('ignores actions for cards other than the selected one', () => {
@@ -61,7 +61,7 @@ describe('groupCancelAttackActionsByScout', () => {
 
     const map = groupCancelAttackActionsByScout([selected, other], TORMENTED_EARTH);
 
-    expect(map.get(SCOUT)).toEqual([selected]);
+    expect(map.get(SCOUT as string)).toEqual([selected]);
   });
 
   test('ignores costless cancel-attack actions with no scout and no target character', () => {
@@ -81,8 +81,8 @@ describe('groupCancelAttackActionsByScout', () => {
 
     const map = groupCancelAttackActionsByScout([forScout, forOtherScout], FLATTER_A_FOE);
 
-    expect(map.get(SCOUT)).toEqual([forScout]);
-    expect(map.get(OTHER_SCOUT)).toEqual([forOtherScout]);
+    expect(map.get(SCOUT as string)).toEqual([forScout]);
+    expect(map.get(OTHER_SCOUT as string)).toEqual([forOtherScout]);
   });
 
   test('keys by the scout when an action names both a scout and a target character', () => {
@@ -95,8 +95,8 @@ describe('groupCancelAttackActionsByScout', () => {
 
     const map = groupCancelAttackActionsByScout([both], FLATTER_A_FOE);
 
-    expect(map.get(SCOUT)).toEqual([both]);
-    expect(map.has(OTHER_SCOUT)).toBe(false);
+    expect(map.get(SCOUT as string)).toEqual([both]);
+    expect(map.has(OTHER_SCOUT as string)).toBe(false);
   });
 
   test('keeps separate scouts in separate groups', () => {
@@ -105,7 +105,7 @@ describe('groupCancelAttackActionsByScout', () => {
 
     const map = groupCancelAttackActionsByScout([forScout, forOtherScout], TORMENTED_EARTH);
 
-    expect(map.get(SCOUT)).toEqual([forScout]);
-    expect(map.get(OTHER_SCOUT)).toEqual([forOtherScout]);
+    expect(map.get(SCOUT as string)).toEqual([forScout]);
+    expect(map.get(OTHER_SCOUT as string)).toEqual([forOtherScout]);
   });
 });

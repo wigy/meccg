@@ -271,7 +271,7 @@ describe('Reluctant Final Parting (dm-84)', () => {
     });
     const resetHand: GameState = {
       ...base,
-      phaseState: { ...(base.phaseState as EndOfTurnPhaseState), step: 'reset-hand' as const, discardDone: [true, true] as [boolean, boolean], resetHandDone: [false, true] as [boolean, boolean] },
+      phaseState: { ...(base.phaseState as EndOfTurnPhaseState), step: 'reset-hand' as const, discardDone: [true, true] as [boolean, boolean], resetHandDone: [false, true] as [boolean, boolean] } as EndOfTurnPhaseState,
     };
     const state = addCardInPlay(resetHand, HAZARD_PLAYER, RELUCTANT_FINAL_PARTING);
 

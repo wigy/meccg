@@ -159,7 +159,7 @@ export function applyCardPlayProhibitions(
     }
     if (explained.has(instId)) continue;
     explained.add(instId);
-    const name = def?.name ?? (defId);
+    const name = def?.name ?? (defId as string);
     logDetail(`prohibit-card-play: ${name} may not be played while a card prohibiting it is in play`);
     result.push(notPlayable(playerId, instId, `${name}: cannot be played while it is prohibited by a card in play`));
   }
@@ -215,7 +215,7 @@ export function applyCharacterPlayProhibitions(
     }
     if (explained.has(instId)) continue;
     explained.add(instId);
-    const name = def?.name ?? (defId);
+    const name = def?.name ?? (defId as string);
     logDetail(`prohibit-character-play: ${name} may not be brought into play while a card prohibiting it is in play`);
     result.push(notPlayable(playerId, instId as CardInstanceId, `${name}: cannot be brought into play while a card in play prohibits it`));
   }
@@ -269,7 +269,7 @@ export function applyPendingPlayFilter(
     explained.add(instId);
     const defId = resolveInstanceId(state, instId as CardInstanceId);
     const def = defId ? defById(state, defId) : undefined;
-    const name = def?.name ?? (defId);
+    const name = def?.name ?? (defId as string);
     logDetail(`pending-play: ${name} is already declared and awaiting resolution — not playable again`);
     result.push(notPlayable(playerId, instId as CardInstanceId, `${name}: already declared and awaiting resolution`));
   }

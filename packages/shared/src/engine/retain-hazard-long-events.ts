@@ -66,7 +66,7 @@ export function sweepRetainedHazardLongEvents(prev: GameState, next: GameState):
     },
     (card, player) => {
       const def = defById(next, card.definitionId);
-      logDetail(`retain-hazard-long-events: discarding "${def?.name ?? (card.definitionId)}" from ${player.name}`);
+      logDetail(`retain-hazard-long-events: discarding "${def?.name ?? (card.definitionId as string)}" from ${player.name}`);
     },
   ).state;
 }

@@ -10,6 +10,7 @@
 import { describe, expect, test } from 'vitest';
 import { computeLegalActions, loadCardPool } from '@meccg/shared';
 import type { CardInstanceId, CompanyId } from '@meccg/shared';
+import type { AgentContext } from '../../../types.js';
 import { createHeuristic2Agent } from '../agent.js';
 import { loadScenario, scenarioView } from '../scenario-store.js';
 import { companyMayPlay } from './named-target.js';
@@ -62,7 +63,7 @@ describe('a card restricted to a named character', () => {
     expect(legalActions.some(a => a.type === 'enter-site')).toBe(true);
     const decision = createHeuristic2Agent().chooseAction({
       view, cardPool: pool, legalActions, evaluated: view.legalActions, random: () => 0.5,
-    });
+    } as unknown as AgentContext);
     expect(decision.action.type).toBe('pass');
   });
   test('an item target needs that item in the company (Barrow-blade upgrades a Dagger)', () => {

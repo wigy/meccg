@@ -113,7 +113,7 @@ const playFromDiscardAction: EvaluatedAction = {
   viable: true,
 } as EvaluatedAction;
 
-const passAction: EvaluatedAction = { action: { type: 'pass', player: PLAYER_1 }, viable: true };
+const passAction: EvaluatedAction = { action: { type: 'pass', player: PLAYER_1 }, viable: true } as EvaluatedAction;
 
 const view = {
   self: { id: 'p1', playDeck: [], siteDeck: [], sideboard: [], killPile: [], outOfPlayPile: [], discardPile: selfDiscard },

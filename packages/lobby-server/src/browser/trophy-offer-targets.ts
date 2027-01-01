@@ -19,7 +19,7 @@ import type { TakeTrophyAction } from '@meccg/shared';
 export function buildTakeTrophyMap(actions: readonly TakeTrophyAction[]): Map<string, TakeTrophyAction> {
   const map = new Map<string, TakeTrophyAction>();
   for (const action of actions) {
-    map.set(action.characterId, action);
+    map.set(action.characterId as string, action);
   }
   return map;
 }

@@ -13,6 +13,7 @@
 
 import { isResourceEventCard, type CardDefinition, type ResourceEventCard, type SiteCard } from '../types/cards.js';
 import { ACTS_AS_SITE_ID_SUFFIX, type ActsAsSiteEffect } from '../types/effects.js';
+import type { HeroSiteCard, MinionSiteCard, FallenWizardSiteCard, BalrogSiteCard } from '../types/cards-sites.js';
 import type { CardDefinitionId } from '../types/common.js';
 // ---- The Wizards (TW) — base set ----
 import twCharacters from './tw-characters.json';
@@ -187,7 +188,7 @@ function synthesizeActsAsSiteDefinition(source: ResourceEventCard, effect: ActsA
     // whichever side (origin or destination) resolves to this definition,
     // without needing to strip the id suffix to find the source card.
     effects: [effect],
-  };
+  } as HeroSiteCard | MinionSiteCard | FallenWizardSiteCard | BalrogSiteCard;
 }
 
 /**

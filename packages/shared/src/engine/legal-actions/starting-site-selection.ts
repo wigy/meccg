@@ -47,7 +47,7 @@ export function startingSiteSelectionActions(state: GameState, playerId: PlayerI
         },
         ctx: {
           isAllowedSite: allowedDefIds.has(defIdStr),
-          alreadySelected: selectedSet.has(siteCard.instanceId),
+          alreadySelected: selectedSet.has(siteCard.instanceId as string),
         },
       };
 

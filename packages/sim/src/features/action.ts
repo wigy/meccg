@@ -90,7 +90,7 @@ function featurizeCandidate(
 ): number[] {
   const refs: string[] = [];
   const nums: number[] = [];
-  walkParams(evaluated.action, 0, instanceLookup, refs, nums);
+  walkParams(evaluated.action as unknown as Record<string, unknown>, 0, instanceLookup, refs, nums);
   return [
     actionTypeIndex(evaluated.action.type),
     evaluated.viable ? 1 : 0,

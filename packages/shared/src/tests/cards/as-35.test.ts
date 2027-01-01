@@ -123,11 +123,11 @@ describe('Returned Beyond All Hope (as-35)', () => {
     const offered = new Set(plays.map(a => a.optionTargetInstanceId as string));
     for (const defId of [ELF_LORD, DURINS_FOLK, KNIGHTS_OF_THE_PRINCE]) {
       const inst = discard.find(c => c.definitionId === defId)!;
-      expect(offered.has(inst.instanceId)).toBe(true);
+      expect(offered.has(inst.instanceId as string)).toBe(true);
     }
     // The Orc creature is not one of the four listed types.
     const orc = discard.find(c => c.definitionId === ORC_PATROL)!;
-    expect(offered.has(orc.instanceId)).toBe(false);
+    expect(offered.has(orc.instanceId as string)).toBe(false);
     expect(plays).toHaveLength(3);
   });
 
