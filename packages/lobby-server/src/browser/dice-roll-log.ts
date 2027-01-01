@@ -121,3 +121,87 @@ export function diceRollNotification(
     ? { message, opts: { self: selfName } }
     : { message, opts: { opponent: opponentName ?? playerName } };
 }
+
+/**
+ * Header line opening a roll in the per-game message panel —
+ * `── <label> ──` — or null for the discarded half of an old-format
+ * two-roll strike, which belongs to the kept roll that follows it.
+ */
+export function diceRollHeader(effect: DiceRollEffect): string | null {
+  if (isLegacyDiscardedRoll(effect)) return null;
+  return `── ${stripCardMarkers(effect.label)} ──`;
+}
+
+/** Colour of a roll's result line: from the side of the subject in the header. */
+export type RollResultTone = 'success' | 'failure' | 'neutral';
+
+/** The short, coloured last line of a roll in the message panel. */
+export interface RollResultLine {
+  /** Result text, e.g. `✔ SUCCESS — strike defeated`. */
+  readonly text: string;
+  /** Colour of the line. */
+  readonly tone: RollResultTone;
+}
+
+/**
+ * Result line for a strike roll or body check, read from the effect's
+ * `breakdown.outcome`, or null when the roll carries no outcome.
+ *
+ * The tone always describes the character or creature named in the header,
+ * not the player who rolled: a defeated strike is a success, a survived body
+ * check is passed — the same colours for both players.
+ */
+export function diceRollResult(effect: DiceRollEffect): RollResultLine | null {
+  const outcome = effect.breakdown?.outcome;
+  if (!outcome) return null;
+  const isBodyCheck = effect.label.startsWith('Body check');
+  if (isBodyCheck) {
+    switch (outcome) {
+      case 'eliminated': return { text: '✘ Body check FAILED — eliminated', tone: 'failure' };
+      case 'wounded':
+      case 'failed': return { text: '✔ Body check PASSED — survives', tone: 'success' };
+      default: return null;
+    }
+  }
+  switch (outcome) {
+    case 'success': return { text: '✔ SUCCESS — strike defeated', tone: 'success' };
+    case 'tie': return { text: 'TIE — strike ineffectual', tone: 'neutral' };
+    case 'wounded': return { text: '✘ FAILURE — strike succeeds', tone: 'failure' };
+    case 'eliminated': return { text: '✘ FAILURE — eliminated', tone: 'failure' };
+    default: return null;
+  }
+}
+
+/** One entry of a roll in the per-game message panel. */
+export interface RollLogEntry {
+  /** Message text (any player prefix comes from `opts`). */
+  readonly message: string;
+  /** Options for {@link showNotification}. */
+  readonly opts: NotificationOptions;
+}
+
+/**
+ * All message-panel entries of one roll, in order: the header
+ * ({@link diceRollHeader}), the roll line ({@link diceRollNotification}) and
+ * the result line ({@link diceRollResult}), each when present.
+ *
+ * A two-roll strike (`alternateRoll`) gets the header only: the engine's text
+ * notification that follows quotes both rolls and the outcome.
+ *
+ * @param selfName - Name of the player using this client.
+ * @param opponentName - Display name for the opponent, when known.
+ */
+export function diceRollLogEntries(
+  effect: DiceRollEffect,
+  selfName: string,
+  opponentName: string | null,
+): RollLogEntry[] {
+  const entries: RollLogEntry[] = [];
+  const header = diceRollHeader(effect);
+  if (header) entries.push({ message: header, opts: { tone: 'roll-header' } });
+  const notification = diceRollNotification(effect, selfName, opponentName);
+  if (notification) entries.push(notification);
+  const result = effect.alternateRoll ? null : diceRollResult(effect);
+  if (result) entries.push({ message: result.text, opts: { tone: `roll-${result.tone}` } });
+  return entries;
+}

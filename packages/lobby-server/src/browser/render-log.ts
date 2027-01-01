@@ -31,7 +31,9 @@ import { clearRollHistory } from './roll-history.js';
 import { openWhyPopup } from './why-popup.js';
 
 /** Kind of a game message — drives CSS colouring. */
-export type GameMessageKind = 'info' | 'error' | 'opponent' | 'self' | 'system';
+export type GameMessageKind =
+  | 'info' | 'error' | 'opponent' | 'self' | 'system'
+  | 'roll-header' | 'roll-success' | 'roll-failure' | 'roll-neutral';
 
 /** A single stored message in the per-game log. */
 export interface GameMessage {
@@ -145,6 +147,10 @@ function buildEntryElement(msg: GameMessage): HTMLElement {
     : msg.kind === 'opponent' ? ' toast--opponent'
     : msg.kind === 'self' ? ' toast--self'
     : msg.kind === 'system' ? ' toast--system'
+    : msg.kind === 'roll-header' ? ' toast--roll-header'
+    : msg.kind === 'roll-success' ? ' toast--roll-success'
+    : msg.kind === 'roll-failure' ? ' toast--roll-failure'
+    : msg.kind === 'roll-neutral' ? ' toast--roll-neutral'
     : '';
   entry.className = `toast${kindClass}`;
   entry.innerHTML = msg.html;
@@ -201,6 +207,12 @@ export interface NotificationOptions {
   self?: string;
   /** Engine detail lines explaining the entry; adds a "Why?" button. */
   details?: string[];
+  /**
+   * Dice-roll styling: a `── <roll> ──` header or a coloured result line
+   * (see `dice-roll-log.ts`). Overrides the self/opponent colour; `error`
+   * still takes precedence.
+   */
+  tone?: 'roll-header' | 'roll-success' | 'roll-failure' | 'roll-neutral';
 }
 
 /**
@@ -219,7 +231,7 @@ export function showNotification(
   let options: NotificationOptions;
   if (opts === true) {
     options = { error: true };
-  } else if (opts && typeof opts === 'object' && !('error' in opts || 'cardPool' in opts || 'opponent' in opts || 'self' in opts || 'details' in opts)) {
+  } else if (opts && typeof opts === 'object' && !('error' in opts || 'cardPool' in opts || 'opponent' in opts || 'self' in opts || 'details' in opts || 'tone' in opts)) {
     options = { cardPool: opts as Readonly<Record<string, CardDefinition>> };
   } else {
     options = (opts as NotificationOptions) ?? {};
@@ -229,11 +241,13 @@ export function showNotification(
   const displayMessage = prefix ? `${prefix}: ${message}` : message;
   const kind: GameMessageKind = options.error
     ? 'error'
-    : options.opponent !== undefined
-      ? 'opponent'
-      : options.self !== undefined
-        ? 'self'
-        : 'info';
+    : options.tone !== undefined
+      ? options.tone
+      : options.opponent !== undefined
+        ? 'opponent'
+        : options.self !== undefined
+          ? 'self'
+          : 'info';
 
   // Format the message HTML once (with card-image hovers if a pool was given).
   const tmp = document.createElement('div');

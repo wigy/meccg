@@ -5372,6 +5372,36 @@ h2 {
   color: #ff7070;
 }
 
+/* Dice rolls: a muted `── <roll> ──` header opens each roll, and strike
+ * rolls / body checks end with a bold coloured result line (see
+ * dice-roll-log.ts). The header stays on one line inside the panel. */
+.toast--roll-header {
+  color: rgba(196, 163, 90, 0.7);
+  font-size: 0.72rem;
+  font-variant: small-caps;
+  letter-spacing: 0.03em;
+  margin-top: 0.3rem;
+  padding-top: 0.15rem;
+  border-top: 1px solid rgba(196, 163, 90, 0.35);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.toast--roll-success {
+  font-weight: bold;
+  color: #7ee38a;
+}
+
+.toast--roll-failure {
+  font-weight: bold;
+  color: #ff6b6b;
+}
+
+.toast--roll-neutral {
+  font-weight: bold;
+}
+
 .toast--system {
   color: rgba(230, 160, 150, 0.95);
   pointer-events: auto;

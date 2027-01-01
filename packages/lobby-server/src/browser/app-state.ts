@@ -112,6 +112,13 @@ function createDefaultAppState() {
    * (when view.combat becomes null).
    */
   prevCombatAttackingPlayerId: null as import('@meccg/shared').PlayerId | null,
+  /**
+   * Whether a breakdown-based roll result line (see `diceRollLogEntries`)
+   * was shown for the action being logged, so describeRollOutcome's
+   * regular-combat `Rolled …` line would only repeat it. Reset before each
+   * state's deferred effect log is flushed.
+   */
+  rollResultLogged: false,
   /** Current game ID (set on 'assigned' message). */
   currentGameId: null as string | null,
   /** Latest state sequence number (updated on each 'state' message). */
