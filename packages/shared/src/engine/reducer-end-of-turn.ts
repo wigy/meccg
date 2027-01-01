@@ -26,7 +26,7 @@ import { cardNamesPlayedThisTurn } from './card-play-prohibition.js';
 import { buildInPlayNames } from './recompute-derived.js';
 import { enterUntapPhase } from './reducer-untap.js';
 import { sweepExpired, removeConstraint } from './pending.js';
-import { handleStoreItem, handlePlayCharacter } from './reducer-organization.js';
+import { handleStoreItem, handlePlayCharacter, handleDiscardToRecruit } from './reducer-organization.js';
 import { handleGrantActionApply } from './grant-action-apply.js';
 import { handlePlayPermanentEvent, handlePlayResourceShortEvent } from './reducer-events.js';
 import { endGame } from './reducer-free-council.js';
@@ -68,6 +68,11 @@ function discardOrBecomePlayDeck(player: PlayerState, card: CardInstance): Pick<
  *   `legal-actions/end-of-turn.ts`'s `recruitViaEventActions` call). Shared
  *   with the organization/M-H/site phases; guarded there on not being the
  *   organization phase for the one-character-per-turn bookkeeping.
+ * - `discard-to-recruit` — CRF 22 (Folco Boffin dm-180): his replacement
+ *   "can be done at any time that a normal resource could be played", so it
+ *   is offered in the discard and signal-end steps. Like an event play it
+ *   neither marks the player done for the discard step nor ends the turn in
+ *   signal-end; the hand stays one card short until the next reset.
  * - `haven-return` / `run-home` — company relocation options that stay open
  *   through the end-of-turn phase.
  *
@@ -86,6 +91,8 @@ function handleSharedEndOfTurnAction(state: GameState, action: GameAction): Redu
       return handlePlayPermanentEvent(state, action);
     case 'play-character':
       return handlePlayCharacter(state, action);
+    case 'discard-to-recruit':
+      return handleDiscardToRecruit(state, action);
     case 'haven-return':
       return handleHavenReturn(state, action);
     case 'run-home':

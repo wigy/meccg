@@ -277,15 +277,18 @@ export function balrogSwapMenuItems(
 /**
  * Menu for a hand character that may replace an in-play character — one
  * entry per replaceable character, naming the character being removed from
- * the game (manifestation swap) or discarded (discard-to-recruit).
+ * the game (manifestation swap) or discarded (discard-to-recruit). Any
+ * `extraItems` (e.g. the end-of-turn Discard choice, which would otherwise be
+ * unreachable for the card) are appended after the replace entries.
  */
 export function characterReplaceMenuItems(
   actions: readonly GameAction[],
   onAction: (action: GameAction) => void,
   cardPool: Readonly<Record<string, CardDefinition>>,
+  extraItems: readonly TooltipMenuItem[] = [],
 ): TooltipMenuItem[] {
   const cachedInstanceLookup = getCachedInstanceLookup();
-  return actions.flatMap(action => {
+  const items = actions.flatMap((action): TooltipMenuItem[] => {
     if (action.type !== 'manifestation-swap' && action.type !== 'discard-to-recruit') return [];
     const defId = cachedInstanceLookup(action.characterId);
     const name = (defId ? cardPool[defId as string]?.name : undefined) ?? (action.characterId as string);
@@ -294,6 +297,7 @@ export function characterReplaceMenuItems(
       : `Replace ${name} (discarded)`;
     return [{ label, onClick: () => onAction(action) }];
   });
+  return [...items, ...extraItems];
 }
 
 /**
@@ -1799,7 +1803,12 @@ export function renderHand(
       img.className = 'hand-card hand-card-playable';
       if (onAction) {
         img.addEventListener('click', (e) => {
-          showCursorTooltipMenu(e, characterReplaceMenuItems(characterReplaceActions, onAction, cardPool));
+          // End-of-turn discard step: the card may also just be discarded
+          // (Folco Boffin dm-180 at a Haven with a Hobbit in hand), so keep
+          // the discard choices reachable alongside the replace entries.
+          const extra: TooltipMenuItem[] = discardOnlyChoices(discardAction, onGuardAction, reshuffleAction)
+            .map(c => ({ label: c.label, onClick: () => onAction(c.action) }));
+          showCursorTooltipMenu(e, characterReplaceMenuItems(characterReplaceActions, onAction, cardPool, extra));
         });
       }
     } else if (discardAction || reshuffleAction) {
