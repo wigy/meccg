@@ -1391,6 +1391,40 @@ export function makeBodyCheckCombat(opts: {
 }
 
 /**
+ * Build a creature-attack {@link CombatState} whose strikes are already
+ * assigned, one to each of `targetIds` (characters or allies, in order), with
+ * the first strike current and awaiting `resolve-strike`.
+ *
+ * Defaults: strikeProwess 7, creatureRace Spider, creatureBody null,
+ * attackingPlayerId PLAYER_2, defendingPlayerId PLAYER_1.
+ */
+export function makeResolveStrikeCombat(opts: {
+  companyId: CompanyId;
+  targetIds: readonly CardInstanceId[];
+  strikeProwess?: number;
+  creatureRace?: CombatState['creatureRace'];
+  attackingPlayerId?: PlayerId;
+  defendingPlayerId?: PlayerId;
+}): CombatState {
+  return {
+    attackSource: { type: 'creature', instanceId: 'fake-creature' as CardInstanceId },
+    companyId: opts.companyId,
+    defendingPlayerId: opts.defendingPlayerId ?? PLAYER_1,
+    attackingPlayerId: opts.attackingPlayerId ?? PLAYER_2,
+    strikesTotal: opts.targetIds.length,
+    strikeProwess: opts.strikeProwess ?? 7,
+    creatureBody: null,
+    creatureRace: opts.creatureRace ?? Race.Spider,
+    strikeAssignments: opts.targetIds.map(characterId => ({ characterId, excessStrikes: 0, resolved: false })),
+    currentStrikeIndex: 0,
+    phase: 'resolve-strike',
+    assignmentPhase: 'done',
+    bodyCheckTarget: null,
+    detainment: false,
+  };
+}
+
+/**
  * Build a {@link CombatState} in the pre-assignment cancel window against
  * the defending player's first company, for testing cancel-attack effects.
  *
