@@ -15,7 +15,7 @@
  * |---|-------------------------------------------------------|-------------|---------------------------------------------------|
  * | 1 | Eligible as ring-test replacement for matching roll  | IMPLEMENTED | keyword magic-ring matched against test table    |
  * | 2 | Gives the bearer warrior skill                       | IMPLEMENTED | grant-skill effect + getEffectiveSkills()         |
- * | 3 | Natural warrior gets +2 prowess                      | IMPLEMENTED | stat-modifier with when bearer.naturalSkills      |
+ * | 3 | Natural warrior gets +2 prowess                      | IMPLEMENTED | stat-modifier with when bearer.naturalSkills; also in combat |
  * | 4 | Bearer who is only a warrior via the ring gets no +2 | IMPLEMENTED | when condition reads natural skills only          |
  * | 5 | Cannot be duplicated on a given character            | IMPLEMENTED | duplication-limit scope:character max:1           |
  *
@@ -41,8 +41,10 @@
  */
 
 import { describe, test, expect, beforeEach } from 'vitest';
-import type { CardDefinitionId, PlayShortEventAction } from '../../index.js';
+import type { CardDefinitionId, CharacterCard, PlayShortEventAction } from '../../index.js';
+import { Race } from '../../index.js';
 import { computeLegalActions } from '../../engine/legal-actions/index.js';
+import { computeCombatProwess, computeCombatProwessBreakdown } from '../../engine/recompute-derived.js';
 import {
   PLAYER_1, PLAYER_2,
   ARAGORN, FRODO,
@@ -54,9 +56,12 @@ import {
   attachItemToChar, addCardToHand,
   RESOURCE_PLAYER,
   enqueueGoldRingTest,
+  pool,
 } from '../test-helpers.js';
 
 const MAGIC_RING_OF_COURAGE = 'tw-271' as CardDefinitionId;
+// Elf warrior+sage, prowess 6 — the bearer in the reported game.
+const CELEBORN = 'tw-136' as CardDefinitionId;
 const PRECIOUS_GOLD_RING = 'tw-306' as CardDefinitionId;
 // "Warrior only" short event with a play-target filter on target.skills
 // $includes warrior, playable only in response to a live influence attempt.
@@ -206,6 +211,27 @@ describe('Magic Ring of Courage (tw-271)', () => {
     const state = recomputeDerived(attachItemToChar(orgBase(FRODO), RESOURCE_PLAYER, FRODO, MAGIC_RING_OF_COURAGE));
     const frodo = getCharacter(state, RESOURCE_PLAYER, FRODO);
     expect(frodo.effectiveStats.prowess).toBe(1); // unchanged — the +2 gate reads natural skills only
+  });
+
+  test('a natural warrior bearer (Celeborn) keeps the +2 prowess when facing a strike', () => {
+    // Reported game: Celeborn (printed warrior/sage, prowess 6) faced a strike
+    // from a `man` automatic attack and was shown at prowess 6 instead of 8,
+    // because the combat context lacked `bearer.naturalSkills`.
+    const state = recomputeDerived(attachItemToChar(orgBase(CELEBORN), RESOURCE_PLAYER, CELEBORN, MAGIC_RING_OF_COURAGE));
+    const celeborn = getCharacter(state, RESOURCE_PLAYER, CELEBORN);
+    const celebornDef = pool[CELEBORN as string] as CharacterCard;
+    expect(celebornDef.prowess).toBe(6);
+    expect(computeCombatProwess(state, celeborn, celebornDef, Race.Man)).toBe(8);
+    expect(computeCombatProwess(state, celeborn, celebornDef, Race.Orc)).toBe(8);
+    const terms = computeCombatProwessBreakdown(state, celeborn, celebornDef, Race.Man);
+    expect(terms).toContainEqual(expect.objectContaining({ label: 'Magic Ring of Courage', value: 2 }));
+  });
+
+  test('a non-warrior bearer (Frodo) gains no prowess bonus when facing a strike', () => {
+    const state = recomputeDerived(attachItemToChar(orgBase(FRODO), RESOURCE_PLAYER, FRODO, MAGIC_RING_OF_COURAGE));
+    const frodo = getCharacter(state, RESOURCE_PLAYER, FRODO);
+    const frodoDef = pool[FRODO as string] as CharacterCard;
+    expect(computeCombatProwess(state, frodo, frodoDef, Race.Man)).toBe(1);
   });
 
   // ── Rule 5: cannot be duplicated on a given character ────────────────────
