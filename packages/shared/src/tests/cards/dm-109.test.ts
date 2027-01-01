@@ -22,6 +22,7 @@
  * | 4 | Playable at any Under-deeps site (base keying)           | IMPLEMENTED | siteKeywords:["under-deeps"] in keyedTo                |
  * | 5 | (with DoN) playable at adjacent site of Under-deeps site | IMPLEMENTED | adjacentToSiteKeywords:["under-deeps"] with DoN when   |
  * | 6 | (with DoN) playable keyed to a Coastal Sea [{c}]         | IMPLEMENTED | regionTypes:["coastal"] with DoN when                  |
+ * | 7 | Played at a Dark/Shadow-hold vs minion company = detainment | IMPLEMENTED | §2.IV.vii.2.2 + §3.II.2.R1 (attackPlayedAtSiteTypes)    |
  *
  * Playable: YES
  */
@@ -37,7 +38,7 @@ import {
   makeMHState,
   viableActionsForHandCard,
   playCreatureHazardAndResolve, resolveChain,
-  handCardId, companyIdAt, charIdAt, dispatch,
+  handCardId, companyIdAt, charIdAt, dispatch, viableActions,
   RESOURCE_PLAYER, HAZARD_PLAYER,
 } from '../test-helpers.js';
 import {
@@ -56,6 +57,10 @@ const THE_UNDER_VAULTS = 'dm-41' as CardDefinitionId;
 const MOUNT_GRAM = 'tw-415' as CardDefinitionId;
 // Surface site adjacent to The Iron-deeps (dm-33)
 const CARN_DUM = 'tw-380' as CardDefinitionId;
+// Minion fixtures for the Ringwraith-company detainment regression
+const ORC_BRAWLER = 'le-30' as CardDefinitionId;
+const THE_SULFUR_DEEPS_MINION = 'as-161' as CardDefinitionId; // dark-hold, Under-deeps
+const DOL_GULDUR_MINION = 'le-367' as CardDefinitionId;
 
 function baseStateWithHazardInHand(
   cardsInPlay?: Array<{ instanceId: CardInstanceId; definitionId: CardDefinitionId; status: CardStatus }>,
@@ -306,6 +311,8 @@ describe('Nameless Thing (dm-109)', () => {
     expect(afterChain.combat!.multiAttackCount).toBe(3);
     expect(afterChain.combat!.strikesPerAttack).toBe(2);
     expect(afterChain.combat!.cancelByTapRemaining).toBe(1);
+    // Hero company: no §3.II.2.R1 detainment even at a Shadow-hold.
+    expect(afterChain.combat!.detainment).toBe(false);
   });
 
   test('a chain-resolved cancel of one attack removes the full 2-strike allotment (6 → 4)', () => {
@@ -511,5 +518,66 @@ describe('Nameless Thing (dm-109)', () => {
       return ca.characterId === gimliId;
     });
     expect(gimliCancelActions).toHaveLength(0);
+  });
+  // ─── Detainment vs a Ringwraith company (§2.IV.vii.2.2 + §3.II.2.R1) ───────
+
+  test('played at The Sulfur-deeps (Dark-hold) against a Ringwraith company → detainment: strike taps, no body check', () => {
+    const state = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.MovementHazard,
+      recompute: true,
+      players: [
+        {
+          id: PLAYER_1,
+          alignment: Alignment.Ringwraith,
+          companies: [{ site: THE_SULFUR_DEEPS_MINION, characters: [ORC_BRAWLER] }],
+          hand: [],
+          siteDeck: [DOL_GULDUR_MINION],
+        },
+        {
+          id: PLAYER_2,
+          companies: [{ site: LORIEN, characters: [LEGOLAS] }],
+          hand: [NAMELESS_THING],
+          siteDeck: [RIVENDELL],
+        },
+      ],
+    });
+    const ready: GameState = {
+      ...state,
+      phaseState: makeMHState({
+        resolvedSitePath: [],
+        resolvedSitePathNames: [],
+        destinationSiteType: SiteType.DarkHold,
+        destinationSiteName: 'The Sulfur-deeps',
+      }),
+    };
+
+    const creatureId = handCardId(ready, HAZARD_PLAYER);
+    const companyId = companyIdAt(ready, RESOURCE_PLAYER);
+    let s = playCreatureHazardAndResolve(
+      ready, PLAYER_2, creatureId, companyId,
+      { method: 'site-keyword', value: 'under-deeps' },
+    );
+    expect(s.combat).not.toBeNull();
+    expect(s.combat!.detainment).toBe(true);
+    expect(s.combat!.strikesTotal).toBe(6);
+
+    const brawlerId = charIdAt(s, RESOURCE_PLAYER);
+    s = dispatch(s, { type: 'assign-strike', player: PLAYER_2, characterId: brawlerId, tapped: false });
+    // Single-character company: nothing can tap to cancel — pass the window.
+    expect(s.combat!.assignmentPhase).toBe('cancel-by-tap');
+    s = dispatch(s, { type: 'pass', player: PLAYER_1 });
+    expect(s.combat!.phase).toBe('choose-strike-order');
+    s = dispatch(s, { type: 'choose-strike-order', player: PLAYER_1, strikeIndex: 0, characterId: brawlerId, tapped: false });
+    const resolves = viableActions({ ...s, cheatRollTotal: 2 }, PLAYER_1, 'resolve-strike');
+    expect(resolves.length).toBeGreaterThan(0);
+    s = dispatch({ ...s, cheatRollTotal: 2 }, resolves[0].action);
+
+    // Detainment (§3.II.1): Orc Brawler is tapped, not wounded, no body check.
+    expect(s.combat?.phase).not.toBe('body-check');
+    const brawler = s.players[RESOURCE_PLAYER].characters[brawlerId];
+    expect(brawler).toBeDefined();
+    expect(brawler.status).toBe(CardStatus.Tapped);
+    expect(s.players[RESOURCE_PLAYER].companies[0].characters).toContain(brawlerId);
   });
 });
