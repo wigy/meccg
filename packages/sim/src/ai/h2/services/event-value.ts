@@ -44,6 +44,7 @@ import { unseenDeckCards } from './deck-reach.js';
 import { playFloorTsd, windowOf } from './deck-plan.js';
 import { rosterOf } from './strike/prowess.js';
 import type { StrikeTarget } from './strike/prowess.js';
+import type { AttackProfile } from './strike/sequence.js';
 
 /** A declared effect, as far as this module reads one. */
 export interface Effect {
@@ -617,6 +618,9 @@ export function gainOf(
  * `defence` directly regardless of whose zone lists it — a hazard event the
  * opponent played still boosts attacks on us no matter whose bucket the
  * engine files it under, so there is no ownership override for that case.
+ * The exception is the long-event behind an Ahunt attack now attacking one of
+ * our companies: discarding it ends the attack, so it is worth the harm of the
+ * strikes still to come, even when we played it ourselves.
  * A target on our own side (or a free-standing one either side) whose relief
  * this cannot price still declines — that is the same "cannot price it"
  * honesty as before, just now scoped to the right card. A sweep-mode effect
@@ -667,6 +671,14 @@ function reliefFromRemoval(
       return { tsd: 0, reason: 'attached to a character we do not control — discarding it relieves the '
         + 'opponent, not us' };
     }
+    // The long-event behind an Ahunt attack hitting one of our companies now:
+    // discarding it ends the attack (CoE 9.4.1). Checked before the own-hazard
+    // zero below, because the attack is costing us now, and that outweighs
+    // what the card might later do to the opponent (game myb86w9u-dqiups seq
+    // 865: Marvels Told went on Scimitars of Steel while our own Itangast
+    // Ahunt attacked Gimli's company).
+    const ending = reliefFromEndingAttack(context, target, defence);
+    if (ending) return ending;
     // A hazard host holding our characters prisoner (Troll-purse): discarding
     // it rescues them (CoE 3.III.8), which is worth far more than the attack
     // modifiers `defence` reads.
@@ -751,6 +763,52 @@ function reliefFromRemoval(
     tsd: best.relief,
     reason: `discarding ${best.name} takes ${best.relief.toFixed(1)} of harm off our companies — `
       + 'the attacks it was strengthening go back to their printed numbers',
+  };
+}
+
+/**
+ * What discarding `target` is worth when it is the long-event behind the Ahunt
+ * attack now attacking one of our own companies, or null.
+ *
+ * Discarding an Ahunt long-event mid-attack ends that attack (CoE 9.4.1,
+ * `endAhuntAttackIfSourceLeftPlay`), so the relief is the harm of the strikes
+ * still to come: all of them while strikes are being assigned, otherwise the
+ * unresolved ones. Only the current attack is counted — not the Ahunt's later
+ * attacks on our other companies, nor what the opponent loses with it.
+ */
+function reliefFromEndingAttack(
+  context: ModuleContext,
+  target: CardInstanceId,
+  defence: ReturnType<typeof computeDefence>,
+): { tsd: number; reason: string } | null {
+  const { view, cardPool } = context;
+  const combat = view.combat;
+  if (!combat || combat.attackSource.type !== 'ahunt') return null;
+  if (combat.attackSource.longEventInstanceId !== target) return null;
+  if (combat.defendingPlayerId !== view.self.id) return null;
+  const company = view.self.companies.find(c => c.id === combat.companyId);
+  if (!company) return null;
+  const strikes = combat.phase === 'assign-strikes'
+    ? combat.strikesTotal
+    : combat.strikeAssignments.filter(a => !a.resolved).length;
+  if (strikes <= 0) return null;
+  const located = findInPlay(view, target);
+  const name = (located ? cardPool[located.definitionId]?.name : undefined) ?? (target as string);
+  const profile: AttackProfile = {
+    strikeProwess: combat.strikeProwess,
+    strikes,
+    creatureBody: combat.creatureBody,
+    detainment: combat.detainment ?? false,
+    bodyCheckModifier: 0,
+    name,
+  };
+  const harm = defence.harmFrom(rosterOf(company, view.self.characters, cardPool), [profile]);
+  if (harm <= 0) return null;
+  const body = combat.creatureBody ?? '-';
+  return {
+    tsd: harm,
+    reason: `discarding ${name} ends its attack on our company — ${strikes} strike(s) at `
+      + `${combat.strikeProwess}/${body} that would cost ${harm.toFixed(1)}`,
   };
 }
 
