@@ -2537,7 +2537,12 @@ function combatProwessParts(
   weaponsIneffective?: boolean,
 ): { readonly collected: readonly CollectedEffect[]; readonly context: ResolverContext; readonly resolved: number; readonly structuralBonus: number; readonly trophyBonus: number } {
   const inPlayNames = buildInPlayNames(state);
-  const charInfo = buildBearerContext(charDef);
+  // `naturalSkills` (printed skills only) must be present here as well as in
+  // `buildEffectiveStatsContext`: Magic Ring of Courage (tw-271, and its
+  // minion twin) gates its "+2 prowess if already a warrior" on
+  // `bearer.naturalSkills`, so without it the bonus is dropped when the
+  // bearer faces a strike.
+  const charInfo = { ...buildBearerContext(charDef), naturalSkills: charDef.skills };
   // The player whose `characters` dict holds this character. Needed twice: to
   // scope `own-characters` effects (e.g. Descent through Fire ba-56: "+1
   // prowess to all your characters") to that player's company members, and for
