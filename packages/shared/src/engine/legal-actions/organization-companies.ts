@@ -690,6 +690,17 @@ export function computeCompanyMovementPreview(
     candidateSites.length = 0;
   }
 
+  // Rule 2.II.3.1.2 / 3.25 ("Dúnedain, Dwarves, Elves, and/or Hobbits cannot
+  // be in a company with Orcs and/or Trolls, unless at a haven") has the
+  // same "unless at a haven" wording as the one-leader rule above, so the
+  // same reasoning applies: a race-mixed company formed legally at a haven
+  // may stay there, but it can never declare movement, not even haven to
+  // haven, because while moving it is not at a haven (rule 2.IV.5).
+  if (wouldViolateRaceMixing(state, company.characters)) {
+    logDetail(`Company ${company.id as string}: mixes Orcs/Trolls with Dúnedain/Dwarves/Elves/Hobbits — cannot declare movement at all (rule 2.II.3.1.2 / 3.25, ${candidateSites.length} candidates dropped)`);
+    candidateSites.length = 0;
+  }
+
   // Rule 2.II.7.1: no two companies sharing an origin may declare movement
   // to the same new site during one organization phase. Drop any candidate
   // whose definition is already another sibling-at-same-origin's
@@ -1773,14 +1784,19 @@ export function moveToCompanyActions(state: GameState, playerId: PlayerId): Eval
             logDetail(`  → skip: move ${charDef.name} to ${targetCompany.id as string} — leader restriction (rule 3.26)`);
             continue;
           }
-        } else if (targetCompany.destinationSite
-          && wouldViolateLeaderRestriction(state, resultingCharIds, targetCompany.id)) {
+        } else if (targetCompany.destinationSite) {
           // The haven exemption does not cover a company that has already
-          // planned movement: it will leave the haven with more than one
-          // leader, which plan-movement itself forbids (the
-          // more-than-one-leader check in movement planning).
-          logDetail(`  → skip: move ${charDef.name} to ${targetCompany.id as string} — leader restriction (rule 2.II.3.1.3): target has planned movement away from the haven`);
-          continue;
+          // planned movement: it will leave the haven race-mixed or with
+          // more than one leader, which plan-movement itself forbids (the
+          // race-mixing and more-than-one-leader checks in movement planning).
+          if (wouldViolateRaceMixing(state, resultingCharIds)) {
+            logDetail(`  → skip: move ${charDef.name} to ${targetCompany.id as string} — race-mixing restriction (rule 2.II.3.1.2): target has planned movement away from the haven`);
+            continue;
+          }
+          if (wouldViolateLeaderRestriction(state, resultingCharIds, targetCompany.id)) {
+            logDetail(`  → skip: move ${charDef.name} to ${targetCompany.id as string} — leader restriction (rule 2.II.3.1.3): target has planned movement away from the haven`);
+            continue;
+          }
         }
 
         // Rule 3.07 is lifted only at a **Darkhaven**, not at any haven, so it
@@ -1861,10 +1877,18 @@ const DARK_RACES = new Set<Race>([Race.Orc, Race.Troll]);
 
 /**
  * Check if combining the given characters would violate the race-mixing
- * restriction (CoE rule 3.25): Dúnedain, Dwarves, Elves, and Hobbits
- * cannot be in the same company as Orcs and Trolls.
+ * restriction (CoE rule 2.II.3.1.2, tested as rule 3.25): Dúnedain, Dwarves,
+ * Elves, and Hobbits cannot be in the same company as Orcs and Trolls,
+ * unless at a haven.
+ *
+ * This only reports whether the characters mix the races; callers decide
+ * whether the haven exemption applies. The exemption covers only a company
+ * that stays at the haven: a company that has planned (or would declare)
+ * movement is not "at" a haven while moving (rule 2.IV.5), so movement
+ * planning, joins into a planned-to-move company and play-character all
+ * consult this check too.
  */
-function wouldViolateRaceMixing(state: GameState, charInstIds: readonly CardInstanceId[]): boolean {
+export function wouldViolateRaceMixing(state: GameState, charInstIds: readonly CardInstanceId[]): boolean {
   let hasHeroRace = false;
   let hasDarkRace = false;
   for (const id of charInstIds) {
@@ -2048,10 +2072,16 @@ function compositionViolation(
     if (wouldViolateLeaderRestriction(state, mergedCharIds, target.id)) {
       return 'leader restriction (rule 3.26)';
     }
-  } else if (target.destinationSite && wouldViolateLeaderRestriction(state, mergedCharIds, target.id)) {
+  } else if (target.destinationSite) {
     // At a haven, but the surviving company has planned movement and would
-    // leave with more than one leader (rule 2.II.3.1.3).
-    return 'leader restriction (rule 2.II.3.1.3): company has planned movement away from the haven';
+    // leave race-mixed (rule 2.II.3.1.2) or with more than one leader
+    // (rule 2.II.3.1.3).
+    if (wouldViolateRaceMixing(state, mergedCharIds)) {
+      return 'race-mixing restriction (rule 2.II.3.1.2): company has planned movement away from the haven';
+    }
+    if (wouldViolateLeaderRestriction(state, mergedCharIds, target.id)) {
+      return 'leader restriction (rule 2.II.3.1.3): company has planned movement away from the haven';
+    }
   }
 
   // Rule 3.07 is lifted only at a **Darkhaven**, not at any haven, so it is

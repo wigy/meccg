@@ -47,13 +47,17 @@ const FW_WHITE_TOWERS = 'wh-58' as CardDefinitionId;      // fallen-wizard Wizar
 
 // Orc Captain (le-31): an Orc, so any company holding him is overt (MELE §2).
 const ORC_CAPTAIN = 'le-31' as CardDefinitionId;
+// Bard Bowman (tw-124): a Man, so he may share the overt company with Orc
+// Captain away from a Wizardhaven (MEWH §9 / CoE 2.II.3.1.2 bar only Dúnedain,
+// Dwarves, Elves and Hobbits).
+const BARD_BOWMAN = 'tw-124' as CardDefinitionId;
 // Heart Grown Cold (wh-21): "Fallen-wizard players must use minion site cards
 // for hero Havens" — a card that dictates the version of a location directly.
 const HEART_GROWN_COLD = 'wh-21' as CardDefinitionId;
 
 /**
  * A Fallen-wizard at the minion Ettenmoors whose single company is covert (led
- * by the Man Aragorn) or overt (holding an Orc), with `siteDeck` as the
+ * by the Dúnadan Aragorn) or overt (the Man Bard Bowman with an Orc), with `siteDeck` as the
  * locations he may travel to. `siteDiscardPile` seeds locations he has already
  * used, for rule 2.II.7.F2.
  */
@@ -69,7 +73,7 @@ function fwState(
       {
         id: PLAYER_1,
         alignment: Alignment.FallenWizard,
-        companies: [{ site: ETTENMOORS, characters: overt ? [ARAGORN, ORC_CAPTAIN] : [ARAGORN] }],
+        companies: [{ site: ETTENMOORS, characters: overt ? [BARD_BOWMAN, ORC_CAPTAIN] : [ARAGORN] }],
         hand: [],
         siteDeck,
         siteDiscardPile,
