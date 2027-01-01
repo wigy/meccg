@@ -81,3 +81,66 @@ export function testStandingView(
     phaseState: { phase: 'organization' },
   } as unknown as PlayerView;
 }
+
+/**
+ * An untapped, unburdened character as it appears in a view's `characters`
+ * map, with the effective prowess and body the strike pricers read.
+ */
+export function testCharacter(
+  instanceId: string,
+  definitionId: string,
+  prowess: number,
+  body: number,
+): Record<string, unknown> {
+  return {
+    instanceId,
+    definitionId,
+    status: 'untapped',
+    items: [], allies: [], hazards: [], followers: [],
+    controlledBy: 'general',
+    effectiveStats: { prowess, body, directInfluence: 0, corruptionPoints: 0 },
+  };
+}
+
+/** What {@link testCombatView} puts on a base view. */
+export interface TestCombatParts {
+  /** Our one company: its id, its site's definition and its characters. */
+  readonly company: { readonly id: string; readonly siteDefinitionId: string };
+  readonly characters: readonly Record<string, unknown>[];
+  /** Free-standing cards in our and the opponent's `cardsInPlay`. */
+  readonly selfInPlay: readonly { readonly instanceId: string; readonly definitionId: string }[];
+  readonly opponentInPlay: readonly { readonly instanceId: string; readonly definitionId: string }[];
+  /** The combat in progress, or null. */
+  readonly combat: unknown;
+}
+
+/**
+ * A copy of `base` on our own movement/hazard phase, with one company of ours
+ * (built from {@link testCharacter}s), the given cards in play and `combat`.
+ */
+export function testCombatView(base: PlayerView, parts: TestCombatParts): PlayerView {
+  const characters = Object.fromEntries(parts.characters.map(c => [c.instanceId as string, c]));
+  return {
+    ...base,
+    activePlayer: base.self.id,
+    phaseState: { phase: 'movement-hazard' },
+    combat: parts.combat,
+    activeConstraints: [],
+    self: {
+      ...base.self,
+      characters,
+      companies: [{
+        id: parts.company.id,
+        characters: Object.keys(characters),
+        currentSite: { instanceId: `${parts.company.id}-site`, definitionId: parts.company.siteDefinitionId },
+        destinationSite: null,
+        moved: true,
+      }],
+      cardsInPlay: parts.selfInPlay.map(c => ({ ...c, status: 'untapped' })),
+    },
+    opponent: {
+      ...base.opponent,
+      cardsInPlay: parts.opponentInPlay.map(c => ({ ...c, status: 'untapped' })),
+    },
+  } as unknown as PlayerView;
+}
