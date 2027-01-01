@@ -446,6 +446,12 @@ export class GameSession {
           this.send(ws, { type: 'error', message: `'${msg.type}' is not available in the tutorial` });
           break;
         }
+        if (!this.isSeatedOrPending(ws)) {
+          // Spectators, the observer and unjoined sockets must not undo,
+          // rig or void another players' game (each command marks it cheated).
+          this.send(ws, { type: 'error', message: 'Only a player of this game can use developer tools' });
+          break;
+        }
         if (!this.dev) {
           this.send(ws, { type: 'error', message: `'${msg.type}' is only available in development mode (--dev)` });
           break;
@@ -934,6 +940,20 @@ export class GameSession {
     }
     if (this.spectators.has(ws)) return 'spectator';
     return null;
+  }
+
+  /**
+   * Whether a connection belongs to a player of this game: seated, or joined
+   * and still waiting for the opponent. Spectators, the observer and sockets
+   * that never joined are not players.
+   */
+  private isSeatedOrPending(ws: WebSocket): boolean {
+    const role = this.roleOf(ws);
+    if (role !== null && role !== 'spectator') return true;
+    for (const [, p] of this.pending) {
+      if (p.ws === ws) return true;
+    }
+    return false;
   }
 
   /**
