@@ -19,7 +19,7 @@
  */
 
 import { recordAttackChanges } from './attack-log.js';
-import type { GameState, CombatState, StrikeAssignment, GameAction, GameEffect, CardInstanceId, CardDefinitionId, Company, DiceRollEffect, RollBreakdown, RollTerm, MovementHazardPhaseState } from '../index.js';
+import type { GameState, CombatState, StrikeAssignment, GameAction, GameEffect, CardInstanceId, CardDefinitionId, PlayerId, Company, DiceRollEffect, RollBreakdown, RollTerm, MovementHazardPhaseState } from '../index.js';
 import type { CardDefinition } from '../types/cards.js';
 import type { PlayerState } from '../types/state-player.js';
 import type { AllyInPlay, CardInstance, CharacterInPlay } from '../types/state-cards.js';
@@ -2265,6 +2265,32 @@ export function handleCaptureInLieuOfBodyCheck(state: GameState, action: GameAct
 }
 
 /**
+ * For a multi-attack creature (`multiAttackCount > 1`), the
+ * `currentAttackOnlyModifiers` after an in-play item/ally modify-attack adds
+ * `prowess`/`body` to the current attack ("any one attack", Black Arrow
+ * tw-494). A second activation accumulates. Returns `undefined` for
+ * single-attack combats or a no-op modifier, leaving the field unchanged.
+ */
+function currentAttackOnlyModifiersAfter(
+  combat: CombatState,
+  sourceName: string,
+  prowess: number,
+  body: number,
+  source: { instanceId: CardInstanceId; definitionId: CardDefinitionId; playedBy: PlayerId },
+): CombatState['currentAttackOnlyModifiers'] {
+  const attackCount = combat.multiAttackCount ?? 1;
+  if (attackCount <= 1 || (prowess === 0 && body === 0)) return undefined;
+  const prev = combat.currentAttackOnlyModifiers;
+  const next = {
+    prowess: (prev?.prowess ?? 0) + prowess,
+    body: (prev?.body ?? 0) + body,
+    sources: [...(prev?.sources ?? []), source],
+  };
+  logDetail(`${sourceName}: multi-attack creature — prowess ${formatSignedNumber(prowess)} / body ${formatSignedNumber(body)} applies to the current attack only (${attackCount - 1} later attack(s) unaffected; current-attack-only total prowess ${formatSignedNumber(next.prowess)}, body ${formatSignedNumber(next.body)})`);
+  return next;
+}
+
+/**
  * Activate an in-play item's `modify-attack` effect to adjust the
  * current attack's prowess and/or body. When cost is `{ tap: "self" }` the
  * item taps — unless its `discardIfBearerNot` clause fires (bearer race
@@ -2272,7 +2298,13 @@ export function handleCaptureInLieuOfBodyCheck(state: GameState, action: GameAct
  * `{ tap: "bearer" }` only the bearer taps; the item stays untapped (e.g.
  * Star-glass). Modifiers apply uniformly: prowess to every strike (via
  * `combat.strikeProwess`) and body to the creature body check (via
- * `combat.creatureBody`). If `enqueueCorruptionCheck` is true, a corruption
+ * `combat.creatureBody`). Against a multi-attack creature (Assassin tw-8) an
+ * in-play item or ally modifies the current attack only ("any one attack"):
+ * its prowess/body deltas are also recorded in
+ * `combat.currentAttackOnlyModifiers` and taken back out when that attack
+ * ends (`endCurrentAttackOnlyModifiers`), so later attacks keep their own
+ * stats. The played (from-hand / on-guard / alt-permanent-event) path still
+ * modifies the whole combat. If `enqueueCorruptionCheck` is true, a corruption
  * check is enqueued on the bearer after the modification.
  *
  * Used by Black Arrow (tw-494) and Star-glass (tw-330).
@@ -2660,6 +2692,9 @@ export function handleModifyAttack(state: GameState, action: GameAction, combat:
     const newAssignmentPhase = removeRule && combat.assignmentPhase === 'attacker' ? 'defender' : combat.assignmentPhase;
     logDetail(`Modify-attack: tapping ally ${allyName}${removeRule ? ' — attacker-chooses-defenders removed, defender assigns strikes' : ''} (prowess ${formatSignedNumber(allyProwessMod)}, body ${formatSignedNumber(allyBodyMod)})`);
 
+    const allyAttackOnly = currentAttackOnlyModifiersAfter(combat, allyName, allyProwessMod, allyBodyMod, {
+      instanceId: ally.instanceId, definitionId: ally.definitionId, playedBy: action.player,
+    });
     return {
       state: {
         ...state,
@@ -2670,6 +2705,7 @@ export function handleModifyAttack(state: GameState, action: GameAction, combat:
           creatureBody: allyCreatureBody,
           assignmentPhase: newAssignmentPhase,
           ...(removeRule ? { attackerChoosesDefenders: undefined } : {}),
+          ...(allyAttackOnly ? { currentAttackOnlyModifiers: allyAttackOnly } : {}),
         }, { sourceInstanceId: ally.instanceId, sourceDefinitionId: ally.definitionId, playedBy: action.player }),
       },
     };
@@ -2755,6 +2791,9 @@ export function handleModifyAttack(state: GameState, action: GameAction, combat:
     logDetail(`Modify-attack: ${itemName} grants free strike assignment — defender may assign to any character regardless of status${overridesAttackerChooses ? ', overriding attacker-chooses-defenders' : ''}`);
   }
 
+  const itemAttackOnly = currentAttackOnlyModifiersAfter(combat, itemName, prowessModifier, bodyModifier, {
+    instanceId: item.instanceId, definitionId: item.definitionId, playedBy: action.player,
+  });
   let resultState: GameState = {
     ...state,
     players: newPlayers,
@@ -2766,6 +2805,7 @@ export function handleModifyAttack(state: GameState, action: GameAction, combat:
       assignmentPhase: newAssignmentPhase,
       ...(effect.grantsDefenderFreeStrikeAssignment ? { defenderFreeStrikeAssignment: true } : {}),
       ...(overridesAttackerChooses ? { attackerChoosesDefenders: undefined } : {}),
+      ...(itemAttackOnly ? { currentAttackOnlyModifiers: itemAttackOnly } : {}),
     }, { sourceInstanceId: item.instanceId, sourceDefinitionId: item.definitionId, playedBy: action.player }),
   };
 

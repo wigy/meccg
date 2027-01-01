@@ -42,6 +42,7 @@ import { combatButtonLabel, isCombatActionButton, otherCompanyCancelAttackLabel 
 import { withDetainmentSuffix } from './combat-detainment-suffix.js';
 import { withAllStrikesFailSuffix } from './combat-all-strikes-fail-suffix.js';
 import { withIsolatedSuffix } from './combat-isolated-suffix.js';
+import { assignProwessText } from './combat-later-attacks-suffix.js';
 import { inPlayCancelAttackIds, groupCancelAttackActionsByScout, otherCompanyCancelAttackActions } from './cancel-attack-targets.js';
 import { buildTakeTrophyMap, trophyOfferBannerText } from './trophy-offer-targets.js';
 import { resolveAttackerCardInstanceId } from './attacker-card-instance.js';
@@ -435,7 +436,7 @@ function renderPhaseBanner(
       })()
       : `${combat.strikesTotal} strike${combat.strikesTotal !== 1 ? 's' : ''}`;
     const bodyLabel = combat.creatureBody !== null ? `, ${combat.creatureBody} body` : '';
-    phaseText = `${racePrefix}Assign ${strikeLabel} at ${combat.strikeProwess} prowess${bodyLabel} \u2014 ${whose} \u2022 ${assigned} assigned, ${remaining} remaining`;
+    phaseText = `${racePrefix}Assign ${strikeLabel} ${assignProwessText(combat)}${bodyLabel} \u2014 ${whose} \u2022 ${assigned} assigned, ${remaining} remaining`;
   } else if (combat.phase === 'choose-strike-order') {
     const resolved = combat.strikeAssignments.filter(sa => sa.resolved).length;
     phaseText = `${racePrefix}Choose next strike to resolve (${resolved} of ${combat.strikesTotal} resolved)`;

@@ -13,7 +13,7 @@
  * | # | Feature                                             | Status      | Notes                                                  |
  * |---|-----------------------------------------------------|-------------|--------------------------------------------------------|
  * | 1 | Warrior-only gate on activation                     | IMPLEMENTED | `when: bearer.skills $includes warrior`                |
- * | 2 | Tap item → -1 attack prowess (every strike)         | IMPLEMENTED | `combat.strikeProwess += prowessModifier`              |
+ * | 2 | -1 attack prowess (current attack only for multi-attack creatures) | IMPLEMENTED | `combat.strikeProwess += prowessModifier`; `currentAttackOnlyModifiers` reverted at the attack boundary |
  * | 3 | Tap item → -1 creature body (body check)            | IMPLEMENTED | `combat.creatureBody += bodyModifier`                  |
  * | 4 | Man bearer: item taps                               | IMPLEMENTED | `discardIfBearerNot.race` includes `man`               |
  * | 5 | Non-Man bearer (incl. Dúnadan): item is discarded   | IMPLEMENTED | handler moves item to discard pile                     |
@@ -30,12 +30,13 @@ import {
   makeCancelWindowCombat,
   PLAYER_1, PLAYER_2,
   ARAGORN, THEODEN, GIMLI, FRODO,
-  ORC_PATROL,
-  MORIA, LORIEN, RIVENDELL, MINAS_TIRITH,
-  RESOURCE_PLAYER,
+  ORC_PATROL, ASSASSIN,
+  MORIA, LORIEN, RIVENDELL, MINAS_TIRITH, BREE,
+  RESOURCE_PLAYER, HAZARD_PLAYER,
   GLAMDRING,
+  makeMHState, resolveChain, handCardId, companyIdAt, charIdAt,
 } from '../test-helpers.js';
-import { Alignment, CardStatus, Race } from '../../index.js';
+import { Alignment, CardStatus, Race, SiteType } from '../../index.js';
 import type { CardDefinitionId, ModifyAttackAction } from '../../index.js';
 
 const BLACK_ARROW = 'tw-494' as CardDefinitionId;
@@ -134,6 +135,8 @@ describe('Black Arrow (tw-494)', () => {
     // Strike prowess 6 → 5, creature body 7 → 6.
     expect(after.combat!.strikeProwess).toBe(5);
     expect(after.combat!.creatureBody).toBe(6);
+    // Single-attack creature: the modifier covers the whole combat.
+    expect(after.combat!.currentAttackOnlyModifiers).toBeUndefined();
 
     // Item is tapped, still on Théoden.
     const theodenId = findCharInstanceId(after, RESOURCE_PLAYER, THEODEN);
@@ -488,5 +491,159 @@ describe('Black Arrow (tw-494)', () => {
     // No declaration was needed to bring Glamdring into use — Black Arrow
     // never held the weapon slot to begin with.
     expect(viableActions(base, PLAYER_1, 'use-item')).toHaveLength(0);
+  });
+  // ─── Regression: multi-attack creature (Assassin tw-8) ───────────────────
+
+  test('Black Arrow lowers only the first of Assassin\'s three attacks (bug report regression)', () => {
+    // Game myb58y49-izjlk2 seq 285: Black Arrow was tapped against Assassin
+    // ("Three attacks (of one strike each)") and all three attacks were faced
+    // at prowess 10. "Any one attack" covers only the attack being faced; the
+    // later attacks keep Assassin's printed prowess 11.
+    const state = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.MovementHazard,
+      recompute: true,
+      players: [
+        {
+          id: PLAYER_1,
+          companies: [{ site: BREE, characters: [ARAGORN, { defId: THEODEN, items: [BLACK_ARROW] }, GIMLI] }],
+          hand: [],
+          siteDeck: [MINAS_TIRITH],
+        },
+        {
+          id: PLAYER_2,
+          companies: [{ site: LORIEN, characters: [] }],
+          hand: [ASSASSIN],
+          siteDeck: [RIVENDELL],
+        },
+      ],
+    });
+    const gameState = {
+      ...state,
+      phaseState: makeMHState({
+        resolvedSitePath: [],
+        resolvedSitePathNames: [],
+        destinationSiteType: SiteType.BorderHold,
+        destinationSiteName: 'Bree',
+      }),
+    };
+
+    const afterPlay = dispatch(gameState, {
+      type: 'play-hazard',
+      player: PLAYER_2,
+      cardInstanceId: handCardId(gameState, HAZARD_PLAYER),
+      targetCompanyId: companyIdAt(gameState, RESOURCE_PLAYER),
+      keyedBy: { method: 'site-type' as const, value: 'border-hold' },
+    });
+    const afterChain = resolveChain(afterPlay);
+    expect(afterChain.combat!.strikeProwess).toBe(11);
+
+    const modifyActions = viableActions(afterChain, PLAYER_1, 'modify-attack');
+    expect(modifyActions).toHaveLength(1);
+    const afterArrow = dispatch(afterChain, modifyActions[0].action);
+    expect(afterArrow.combat!.strikeProwess).toBe(10);
+    expect(afterArrow.combat!.multiAttackCount).toBe(3);
+    expect(afterArrow.combat!.currentAttackOnlyModifiers?.prowess).toBe(-1);
+
+    const afterPass = dispatch(afterArrow, { type: 'pass', player: PLAYER_1 });
+    const aragornId = charIdAt(afterPass, RESOURCE_PLAYER, 0, 0);
+    const assigned = dispatch(afterPass, { type: 'assign-strike', player: PLAYER_2, characterId: aragornId, tapped: false });
+    expect(assigned.combat!.assignmentPhase).toBe('cancel-by-tap');
+
+    const noCancel = dispatch(assigned, { type: 'pass', player: PLAYER_1 });
+    expect(noCancel.combat!.phase).toBe('choose-strike-order');
+    const firstFaced = dispatch(noCancel, viableActions(noCancel, PLAYER_1, 'choose-strike-order')[0].action);
+    expect(firstFaced.combat!.phase).toBe('resolve-strike');
+    expect(firstFaced.combat!.strikeProwess).toBe(10);
+
+    // Aragorn (prowess 6) rolls 12 and defeats the strike; Assassin has no body.
+    const rolled1 = { ...firstFaced, cheatRollTotal: 12 };
+    const resolve1 = viableActions(rolled1, PLAYER_1, 'resolve-strike')
+      .find(a => 'tapToFight' in a.action && a.action.tapToFight)!.action;
+    const afterFirst = dispatch(rolled1, resolve1);
+
+    expect(afterFirst.combat).not.toBeNull();
+    expect(afterFirst.combat!.strikeProwess).toBe(11);
+    expect(afterFirst.combat!.currentAttackOnlyModifiers).toBeUndefined();
+    const lastEntry = afterFirst.combat!.attackLog![afterFirst.combat!.attackLog!.length - 1];
+    expect(lastEntry.kind).toBe('prowess');
+    expect((lastEntry as { before: number }).before).toBe(10);
+    expect((lastEntry as { after: number }).after).toBe(11);
+
+    // The reopened cancel-by-tap window is passed; the second attack is faced at 11.
+    expect(afterFirst.combat!.assignmentPhase).toBe('cancel-by-tap');
+    const pass2 = dispatch(afterFirst, { type: 'pass', player: PLAYER_1 });
+    const secondFaced = pass2.combat!.phase === 'choose-strike-order'
+      ? dispatch(pass2, viableActions(pass2, PLAYER_1, 'choose-strike-order')[0].action)
+      : pass2;
+    expect(secondFaced.combat!.phase).toBe('resolve-strike');
+    expect(secondFaced.combat!.strikeProwess).toBe(11);
+  });
+
+  test('Black Arrow\'s -1 survives canceling a later Assassin attack before the first is faced', () => {
+    const state = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.MovementHazard,
+      recompute: true,
+      players: [
+        {
+          id: PLAYER_1,
+          companies: [{ site: BREE, characters: [ARAGORN, { defId: THEODEN, items: [BLACK_ARROW] }, GIMLI] }],
+          hand: [],
+          siteDeck: [MINAS_TIRITH],
+        },
+        {
+          id: PLAYER_2,
+          companies: [{ site: LORIEN, characters: [] }],
+          hand: [ASSASSIN],
+          siteDeck: [RIVENDELL],
+        },
+      ],
+    });
+    const gameState = {
+      ...state,
+      phaseState: makeMHState({
+        resolvedSitePath: [],
+        resolvedSitePathNames: [],
+        destinationSiteType: SiteType.BorderHold,
+        destinationSiteName: 'Bree',
+      }),
+    };
+
+    const afterChain = resolveChain(dispatch(gameState, {
+      type: 'play-hazard',
+      player: PLAYER_2,
+      cardInstanceId: handCardId(gameState, HAZARD_PLAYER),
+      targetCompanyId: companyIdAt(gameState, RESOURCE_PLAYER),
+      keyedBy: { method: 'site-type' as const, value: 'border-hold' },
+    }));
+    const afterArrow = dispatch(afterChain, viableActions(afterChain, PLAYER_1, 'modify-attack')[0].action);
+    const afterPass = dispatch(afterArrow, { type: 'pass', player: PLAYER_1 });
+    const aragornId = charIdAt(afterPass, RESOURCE_PLAYER, 0, 0);
+    const gimliId = charIdAt(afterPass, RESOURCE_PLAYER, 0, 2);
+    const assigned = dispatch(afterPass, { type: 'assign-strike', player: PLAYER_2, characterId: aragornId, tapped: false });
+    expect(assigned.combat!.assignmentPhase).toBe('cancel-by-tap');
+
+    // Gimli taps to cancel one attack before any is faced.
+    const canceled = dispatch(assigned, { type: 'cancel-by-tap', player: PLAYER_1, characterId: gimliId });
+    expect(canceled.combat!.strikeAssignments).toHaveLength(2);
+    expect(canceled.combat!.strikeProwess).toBe(10);
+
+    const toOrder = canceled.combat!.assignmentPhase === 'cancel-by-tap' && canceled.combat!.phase === 'assign-strikes'
+      ? dispatch(canceled, { type: 'pass', player: PLAYER_1 })
+      : canceled;
+    expect(toOrder.combat!.phase).toBe('choose-strike-order');
+    const firstFaced = dispatch(toOrder, viableActions(toOrder, PLAYER_1, 'choose-strike-order')[0].action);
+    expect(firstFaced.combat!.strikeProwess).toBe(10);
+
+    const rolled = { ...firstFaced, cheatRollTotal: 12 };
+    const resolve = viableActions(rolled, PLAYER_1, 'resolve-strike')
+      .find(a => 'tapToFight' in a.action && a.action.tapToFight)!.action;
+    const afterFirst = dispatch(rolled, resolve);
+
+    // The last remaining attack is faced at Assassin's printed prowess.
+    expect(afterFirst.combat).not.toBeNull();
+    expect(afterFirst.combat!.strikeProwess).toBe(11);
+    expect(afterFirst.combat!.currentAttackOnlyModifiers).toBeUndefined();
   });
 });
