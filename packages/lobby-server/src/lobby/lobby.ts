@@ -671,7 +671,13 @@ function handleMessage(fromName: string, msg: LobbyClientMessage): void {
     }
 
     case 'rejoin-game': {
-      const opponentName = msg.opponent;
+      // The field comes straight off the socket; a missing or non-string
+      // opponent would otherwise throw from startsWith below.
+      const opponentName = (msg as { opponent?: unknown }).opponent;
+      if (typeof opponentName !== 'string' || opponentName === '') {
+        send(from.ws, { type: 'error', message: 'Invalid message format' });
+        return;
+      }
       const isAi = opponentName.startsWith('AI-');
 
       // If a live game against this opponent is already known — the server
@@ -745,6 +751,14 @@ function handleMessage(fromName: string, msg: LobbyClientMessage): void {
         }
         if (humanOpponent.activeGame && humanOpponent.activeGame.opponent !== fromName) {
           send(from.ws, { type: 'error', message: `${opponentName} is already in another game` });
+          return;
+        }
+        // A human rejoin only resumes a saved game (the game server
+        // autosaves continuously, so a crash or dropped socket always leaves
+        // one). Without a save this would force a fresh, unaccepted game on
+        // the opponent and skip the challenge's deck checks.
+        if (!hasSave(fromName, opponentName)) {
+          send(from.ws, { type: 'error', message: `There is no saved game with ${opponentName} to resume; challenge them instead` });
           return;
         }
       }

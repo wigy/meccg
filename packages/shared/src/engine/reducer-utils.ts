@@ -1464,6 +1464,22 @@ export function unpairedResourcePairingCards(
 }
 
 /**
+ * The in-play card names as the resource played "with" a pairing card sees
+ * them: the pairing's `assumeNotInPlay` names removed and its missing
+ * `assumeInPlay` names added (Crown of Flowers dm-121: "as though Gates of
+ * Morning were in play and Doors of Night were not"). Used to evaluate a
+ * resource's `when: { inPlay: … }` gate under the pairing's reinterpretation.
+ */
+export function reinterpretInPlayNames(
+  names: readonly string[],
+  pairing: UnpairedResourcePairingCard,
+): string[] {
+  const out = names.filter(n => !pairing.assumeNotInPlay.includes(n));
+  for (const n of pairing.assumeInPlay) if (!out.includes(n)) out.push(n);
+  return out;
+}
+
+/**
  * True for a `short` hazard-event whose `self-enters-play-combat` on-event
  * declares one of the combat-reactive applies that resolve and discard
  * immediately during a combat play window instead of attaching to a

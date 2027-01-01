@@ -100,3 +100,48 @@ export function cancelAttackTargetNoun(
   }
   return 'character';
 }
+
+/**
+ * Select the direct tap-to-cancel `cancel-attack` actions whose host is an
+ * in-play card (character, item or ally) of the viewing player in a company
+ * **other** than the attacked one. The engine offers these for effects with
+ * `anyCompany: true` — Adûnaphel the Ringwraith (le-50): "if at a Darkhaven,
+ * she may tap to cancel one hazard creature attack not played at a site
+ * against any one of your companies".
+ *
+ * The combat arena only draws the attacked company, so such a host has no
+ * card to click; the action was legal yet unreachable and the defender could
+ * only Pass (game my8smvnx-u9sd4f, seq 350: Adûnaphel untapped at Dol Guldur
+ * while Barrow-wight attacked her player's other company). The combat view
+ * renders a button for each action returned here.
+ *
+ * Excluded: actions hosted in the attacked company (those stay card clicks),
+ * hand-card cancels (their `cardInstanceId` is not in play, or they name a
+ * `scoutInstanceId` / `targetCharacterId`), and any `mode` variant such as
+ * `free-later-cancel`, which already has its own button.
+ *
+ * @param actions The candidate actions (typically the viable legal actions).
+ * @param attackedCompanyIds In-play ids of the attacked company, from {@link inPlayCancelAttackIds}.
+ * @param ownInPlayIds In-play ids of all the viewer's companies, from {@link inPlayCancelAttackIds}.
+ */
+export function otherCompanyCancelAttackActions<
+  T extends {
+    readonly type: string;
+    readonly cardInstanceId?: CardInstanceId;
+    readonly scoutInstanceId?: CardInstanceId;
+    readonly targetCharacterId?: CardInstanceId;
+    readonly mode?: string;
+  },
+>(
+  actions: readonly T[],
+  attackedCompanyIds: ReadonlySet<string>,
+  ownInPlayIds: ReadonlySet<string>,
+): T[] {
+  return actions.filter(action => {
+    if (action.type !== 'cancel-attack') return false;
+    if (action.scoutInstanceId || action.targetCharacterId || action.mode) return false;
+    const id = action.cardInstanceId as string | undefined;
+    if (!id) return false;
+    return ownInPlayIds.has(id) && !attackedCompanyIds.has(id);
+  });
+}

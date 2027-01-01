@@ -20,7 +20,7 @@ import { resolveDef } from '../effects/index.js';
 import { findPlayerAvatar, matchesDefinition, characterEntries, findCharacterCompany, playerById, defById, companyBlocksJoins, getCardEffects, isHavenForPlayer, generalInfluenceControlLimit, isUniqueCharacterInPlay, playerPlaysAsSauron, playerHasNoCharacterPlayLimit, wouldViolateRingwraithComposition, isDarkhavenSiteDef, siteRegionTypeOf, parseHomesiteNames, ringwraithFollowerSlotCount, hasCardEffect, wizardhavenUseDenied, fwCommittedSiteVersion } from '../reducer-utils.js';
 import { blockingManifestationForCharacterPlay } from '../manifestations.js';
 import { companyAtSiteInstance, companyExemptsCharacterFromInfluence, companyExemptsCharacterFromPlayLimit } from '../company-composition.js';
-import { wouldViolateLeaderRestriction } from './organization-companies.js';
+import { wouldViolateLeaderRestriction, wouldViolateRaceMixing } from './organization-companies.js';
 import { getEffectiveSiteType } from '../effective.js';
 import { availableDI } from './organization.js';
 import { viableAction } from './evaluated.js';
@@ -868,6 +868,16 @@ export function playCharacterActions(
           logDetail(`  → skip ${site.siteName}: ${joined.id as string} would hold more than one leader away from a haven (rule 3.26)`);
           continue;
         }
+        // Rule 2.II.3.1.2 / 3.25: Dúnedain, Dwarves, Elves and Hobbits cannot
+        // be in a company with Orcs or Trolls unless at a haven — same gate as
+        // the leader rule above (a planned-to-move company is leaving it).
+        if (joined
+          && (!isHavenForPlayer(site.siteDef, player.alignment, { state, siteDefinitionId: site.siteDef.id, playerId })
+            || joined.destinationSite)
+          && wouldViolateRaceMixing(state, [...joined.characters, cardInstanceId])) {
+          logDetail(`  → skip ${site.siteName}: ${joined.id as string} would mix Orcs/Trolls with Dúnedain/Dwarves/Elves/Hobbits away from a haven (rule 3.25)`);
+          continue;
+        }
         logDetail(`  → viable: play avatar at ${site.siteName}`);
         results.push(viableAction({
           type: 'play-character',
@@ -991,6 +1001,16 @@ export function playCharacterActions(
             || companyHere.destinationSite)
           && wouldViolateLeaderRestriction(state, [...companyHere.characters, cardInstanceId], companyHere.id)) {
           logDetail(`  → skip ${site.siteName}: ${companyHere.id as string} would hold more than one leader away from a haven (rule 3.26)`);
+          continue;
+        }
+        // Rule 2.II.3.1.2 / 3.25: Dúnedain, Dwarves, Elves and Hobbits cannot
+        // be in a company with Orcs or Trolls unless at a haven — same gate as
+        // the leader rule above (a planned-to-move company is leaving it).
+        if (companyHere
+          && (!isHavenForPlayer(site.siteDef, player.alignment, { state, siteDefinitionId: site.siteDef.id, playerId })
+            || companyHere.destinationSite)
+          && wouldViolateRaceMixing(state, [...companyHere.characters, cardInstanceId])) {
+          logDetail(`  → skip ${site.siteName}: ${companyHere.id as string} would mix Orcs/Trolls with Dúnedain/Dwarves/Elves/Hobbits away from a haven (rule 3.25)`);
           continue;
         }
         if (rawPlayLimitReached && (companyHereId === undefined || !playLimitExemptCompanies.has(companyHereId))) {

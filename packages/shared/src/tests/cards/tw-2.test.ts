@@ -31,7 +31,7 @@
  * |---|--------------------------------------------------------|-------------|----------------------------------------------------|
  * | 1 | Dual play: as a hazard creature OR permanent-event     | IMPLEMENTED | creature-alt-event (mode permanent-event)          |
  * | 2 | Creature-mode base keying {d}{D}                       | IMPLEMENTED | regionTypes/siteTypes in keyedTo                   |
- * | 3 | Creature-mode alt keying (Brown Lands, Dagorlad, …)    | IMPLEMENTED | regionNames in keyedTo                             |
+ * | 3 | Creature-mode alt keying (Brown Lands, Dagorlad, …)    | IMPLEMENTED | regionNames + siteInRegionNames in keyedTo (incl. on-guard reveal at the site) |
  * | 4 | Permanent-event: tapped during opponent's M/H phase    | IMPLEMENTED | tap-alt-permanent-event                            |
  * | 5 | Tapping counts against the hazard limit                | IMPLEMENTED | handleTapAltPermanentEvent                         |
  * | 6 | On tap → short-event: tap any one character            | IMPLEMENTED | tap-character (applyTapCharacter)                  |
@@ -59,6 +59,7 @@ import {
   buildTestState, resetMint, makeMHState,
   playCreatureHazardAndResolve,
   handCardId, companyIdAt, viableActions, dispatch, resolveChain, reduce,
+  buildSitePhaseTwoPlayer, placeOnGuard, makeSitePhase,
   PLAYER_1, PLAYER_2, ARAGORN, LEGOLAS,
   RIVENDELL, LORIEN, MORIA, MINAS_TIRITH,
   HAZARD_PLAYER, RESOURCE_PLAYER,
@@ -68,6 +69,7 @@ import {
 
 const ADUNAPHEL = 'tw-2' as CardDefinitionId;
 const THE_SULFUR_DEEPS = 'dm-35' as CardDefinitionId;
+const DEAD_MARSHES = 'tw-384' as CardDefinitionId;
 const THE_UNDER_COURTS = 'dm-36' as CardDefinitionId;
 
 // 11 ordinary (full) hazard creatures — one short of the 12-creature minimum
@@ -310,5 +312,25 @@ describe('Adûnaphel (tw-2)', () => {
     // State is unchanged: Legolas stays untapped and Adûnaphel stays in play.
     expect(forged.state.players[1].characters[legolasId].status).toBe(CardStatus.Untapped);
     expect(forged.state.players[1].cardsInPlay.some(c => c.instanceId === adunId)).toBe(true);
+  });
+
+  // ─── #3: on-guard reveal at a site in one of her regions ───────────────────
+
+  test('on-guard Adûnaphel can be revealed at Dead Marshes (site in Dagorlad)', () => {
+    resetMint();
+    // Reproduces game my83g9fw-2t4swb: Adûnaphel on-guard on a company that
+    // enters Dead Marshes (shadow-hold in Dagorlad, Undead automatic-attack).
+    // "May also be played at sites in these regions" keys her to the site,
+    // so CoE 2.V.i lets the hazard player reveal her.
+    const base = buildSitePhaseTwoPlayer({ site: DEAD_MARSHES, heroChars: [ARAGORN] });
+    const { state: withOG, ogCard } = placeOnGuard(base, RESOURCE_PLAYER, 0, ADUNAPHEL);
+    const state = { ...withOG, phaseState: makeSitePhase({ step: 'reveal-on-guard-attacks', siteEntered: false }) };
+
+    expect(viableActions(state, PLAYER_2, 'reveal-on-guard')).toHaveLength(1);
+
+    const next = dispatch(state, { type: 'reveal-on-guard', player: PLAYER_2, cardInstanceId: ogCard.instanceId });
+    const entry = next.players[RESOURCE_PLAYER].companies[0].onGuardCards
+      .find(c => c.instanceId === ogCard.instanceId);
+    expect(entry?.revealed).toBe(true);
   });
 });

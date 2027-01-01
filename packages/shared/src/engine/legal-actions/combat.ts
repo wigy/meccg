@@ -30,7 +30,7 @@ import { resolveDef, enemyRaceContext, getEffectiveSkills } from '../effects/ind
 import { canPayCost } from '../cost-evaluator.js';
 import { heroResourceShortEventActions } from './long-event.js';
 import { buildPlayOptionContext, getPlayTargetEffect, grantedActionActivations, playerStateGateMet } from './organization.js';
-import { attackSourceCreatureInstanceId, isHazardCreatureOrEventDef, findCharacterCompany, playerById, getCardEffects, getOnEventEffects, companyById, defById, defNamesOf, itemKeywordsOf, isCovertCompany, findDuplicationLimitEffect, findPlayConditionEffect, inPlayNamesForPlayerDeep, isCardNameInPlayForPlayer, isCardNameInPlayOrCharacters, isCombatReactiveShortEvent, untappedAltPermanentEvents, countCopiesInPlay, companyShadowMagicUsers, resolveCreatureBodyForCheck, findCardEffect, hasCardEffect, characterHasRequiredRace, unpairedResourcePairingCards, copiesOnCharacter } from '../reducer-utils.js';
+import { attackSourceCreatureInstanceId, isHazardCreatureOrEventDef, findCharacterCompany, playerById, getCardEffects, getOnEventEffects, companyById, defById, defNamesOf, itemKeywordsOf, isCovertCompany, findDuplicationLimitEffect, findPlayConditionEffect, inPlayNamesForPlayerDeep, isCardNameInPlayForPlayer, isCardNameInPlayOrCharacters, isCombatReactiveShortEvent, untappedAltPermanentEvents, countCopiesInPlay, companyShadowMagicUsers, resolveCreatureBodyForCheck, findCardEffect, hasCardEffect, characterHasRequiredRace, unpairedResourcePairingCards, reinterpretInPlayNames, copiesOnCharacter } from '../reducer-utils.js';
 import { holdableAttackCreatureInstanceId } from '../held-creature.js';
 import { attackManifestationIds } from '../manifestations.js';
 import { countConstraintsFromDefinition, constraintsOnCompany, multiStrikeAllowance } from '../pending.js';
@@ -3022,14 +3022,9 @@ function cancelAttackActions(
       const ctx = whenContext();
       // Reinterpret both the game-wide `inPlay` list and the attachment-aware
       // `defender.inPlay` list under the Crown's assumptions.
-      const reinterpret = (names: readonly string[]): string[] => {
-        const out = names.filter(n => !pairing.assumeNotInPlay.includes(n));
-        for (const n of pairing.assumeInPlay) if (!out.includes(n)) out.push(n);
-        return out;
-      };
       const defender = ctx['defender'] as { inPlay: readonly string[] } & Record<string, unknown>;
-      ctx['defender'] = { ...defender, inPlay: reinterpret(defender.inPlay) };
-      ctx['inPlay'] = reinterpret(ctx['inPlay'] as readonly string[]);
+      ctx['defender'] = { ...defender, inPlay: reinterpretInPlayNames(defender.inPlay, pairing) };
+      ctx['inPlay'] = reinterpretInPlayNames(ctx['inPlay'] as readonly string[], pairing);
       if (matchesCondition(when, ctx)) return pairing.instanceId;
     }
     return undefined;

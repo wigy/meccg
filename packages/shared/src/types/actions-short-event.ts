@@ -81,6 +81,16 @@ export interface PlayShortEventAction {
    */
   readonly discardTargetInstanceId?: CardInstanceId;
   /**
+   * An in-play, unpaired Crown of Flowers (dm-121) the short event is played
+   * "with". Set only on the single-target discard-in-play mode whose `when`
+   * gate holds solely under the Crown's reinterpretation ("as though Gates of
+   * Morning were in play") — The Cock Crows (tw-342) discarding a hazard
+   * permanent-event without a real Gates of Morning. The Crown is discarded
+   * when the short event is declared ("Discard Crown of Flowers when the
+   * resource is discarded").
+   */
+  readonly cofInstanceId?: CardInstanceId;
+  /**
    * For a {@link CompanyCombatBoostEffect} carrying `costDiscard` (Alert the
    * Folk td-97), the hand-card instances the player chooses to discard as
    * the boost's variable-value payment. One legal action is emitted per
