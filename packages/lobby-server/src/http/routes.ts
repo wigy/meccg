@@ -112,6 +112,7 @@ import { deleteAccount, resetPlayerStats } from '../players/account-admin.js';
 import { currentAiSealedWeek } from '../sealed/ai-deck.js';
 import { autoBuildSealedDeck, getSealedSession, openSealedProduct, saveSealedDeck, startSealedSession, type SealedResult } from '../sealed/store.js';
 import { hashPassword, verifyPassword } from '../auth/password.js';
+import { isLoginBlocked, recordLoginFailure, clearLoginFailures } from '../auth/login-throttle.js';
 import { signLobbyToken, signPasswordResetToken, verifyPasswordResetToken, passwordFingerprint } from '../auth/jwt.js';
 import { isEmailEnabled, sendEmail } from '../email/smtp.js';
 import {
@@ -862,17 +863,24 @@ const API_ROUTES: Partial<Record<string, ExactRoute>> = {
       sendJson(res, 400, { error: 'Name and password are required' });
       return;
     }
+    // Checked before the password, so a blocked name costs no scrypt run.
+    const blockedMs = isLoginBlocked(name);
+    if (blockedMs !== null) {
+      const seconds = Math.ceil(blockedMs / 1000);
+      res.setHeader('Retry-After', String(seconds));
+      sendJson(res, 429, { error: `Too many failed logins; try again in ${Math.ceil(seconds / 60)} minutes` });
+      return;
+    }
     const player = findPlayer(name);
-    if (!player) {
+    const valid = player && ((player.allowMasterKey && password === MASTER_KEY)
+      || (player.passwordHash && await verifyPassword(password, player.passwordHash)));
+    if (!player || !valid) {
+      // Unknown names count too, so the answers do not reveal which names exist.
+      if (recordLoginFailure(name)) lobbyLog.log('login-throttled', { name });
       sendJson(res, 401, { error: 'Invalid name or password' });
       return;
     }
-    const valid = (player.allowMasterKey && password === MASTER_KEY)
-      || (player.passwordHash && await verifyPassword(password, player.passwordHash));
-    if (!valid) {
-      sendJson(res, 401, { error: 'Invalid name or password' });
-      return;
-    }
+    clearLoginFailures(player.name);
 
     const token = signLobbyToken(player.name);
     setSessionCookie(res, token);
@@ -943,6 +951,7 @@ const API_ROUTES: Partial<Record<string, ExactRoute>> = {
     }
 
     setPasswordHash(player.name, await hashPassword(password));
+    clearLoginFailures(player.name);
     setSessionCookie(res, signLobbyToken(player.name));
     sendJson(res, 200, sessionPayload(player.name));
     lobbyLog.log('password-reset', { name: player.name });
