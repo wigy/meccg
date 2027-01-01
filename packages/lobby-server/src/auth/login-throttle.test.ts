@@ -58,4 +58,13 @@ describe('login throttle', () => {
     clearLoginFailures('bOb');
     expect(isLoginBlocked('Bob', T0)).toBeNull();
   });
+
+  test('every spelling that reaches the same account shares one counter', () => {
+    fail('John Doe', 4);
+    fail('john_doe', 3);
+    fail('John.Doe', 3);
+    expect(isLoginBlocked('JOHN-DOE', T0)).not.toBeNull();
+    clearLoginFailures('john doe');
+    expect(isLoginBlocked('John_Doe', T0)).toBeNull();
+  });
 });

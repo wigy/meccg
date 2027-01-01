@@ -5,10 +5,12 @@
  * After {@link MAX_LOGIN_FAILURES} failures within {@link LOGIN_WINDOW_MS}
  * of the first one, logins for that name are refused until the window ends.
  *
- * Counted per lowercase account name only, not per IP address: behind a
+ * Counted per account only, not per IP address: behind a
  * reverse proxy every client may share one address. The state is in memory
  * and lost on restart.
  */
+
+import { toDirName } from '../players/store.js';
 
 /** Failed logins allowed in one window before the name is blocked. */
 export const MAX_LOGIN_FAILURES = 10;
@@ -26,8 +28,13 @@ interface FailureWindow {
 
 const failuresByName = new Map<string, FailureWindow>();
 
+/**
+ * The account a name reaches: the same normalisation the player store uses to
+ * find it, so every spelling of a name ('John Doe', 'john_doe', 'John.Doe')
+ * shares one counter.
+ */
 function key(name: string): string {
-  return name.toLowerCase();
+  return toDirName(name);
 }
 
 function expired(entry: FailureWindow, now: number): boolean {

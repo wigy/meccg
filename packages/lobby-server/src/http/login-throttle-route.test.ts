@@ -32,7 +32,7 @@ beforeAll(async () => {
   server = http.createServer((req, res) => { void handleRequest(req, res); });
   await new Promise<void>(resolve => server.listen(0, resolve));
   base = `http://localhost:${(server.address() as AddressInfo).port}`;
-  for (const name of ['victim', 'bystander']) {
+  for (const name of ['victim', 'bystander', 'vic tim']) {
     const res = await post('/api/register', { name, email: `${name}@example.com`, password: 'secret-pw' });
     expect(res.status).toBe(201);
   }
@@ -59,6 +59,19 @@ describe('login throttle route', () => {
 
   test('a different player can still log in', async () => {
     expect((await login('bystander', 'secret-pw')).status).toBe(200);
+  });
+
+  test('other spellings of a blocked name share its counter and its block', async () => {
+    // 'vic tim', 'vic_tim', 'Vic-Tim' and 'vic.tim' all reach the same account.
+    expect((await login('vic-tim', 'secret-pw')).status).toBe(200);
+    for (const spelling of ['vic tim', 'vic_tim', 'Vic-Tim', 'vic.tim']) {
+      for (let i = 0; i < 2; i++) expect((await login(spelling, 'wrong')).status).toBe(401);
+    }
+    expect((await login('VIC@TIM', 'wrong')).status).toBe(401);
+    expect((await login('vic+tim', 'wrong')).status).toBe(401);
+    for (const spelling of ['vic tim', 'vic-tim', 'VIC_TIM', 'vic.tim']) {
+      expect((await login(spelling, 'secret-pw')).status).toBe(429);
+    }
   });
 
   test('a name that does not exist also reaches 429 after ten tries', async () => {
