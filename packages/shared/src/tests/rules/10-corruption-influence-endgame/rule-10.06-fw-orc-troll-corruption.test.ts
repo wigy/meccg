@@ -21,6 +21,7 @@ import {
   PLAYER_1, PLAYER_2, RESOURCE_PLAYER,
   LEGOLAS, RIVENDELL, LORIEN, MINAS_TIRITH, MORIA,
   findCharInstanceId, expectCharInPlay, expectCharStatus,
+  enqueueCorruptionCheck, dispatchResult, singleDiceRollEffect,
 } from '../../test-helpers.js';
 
 const ALATAR_FW = 'wh-1' as CardDefinitionId; // Fallen-wizard avatar (filler, keeps company non-empty)
@@ -77,5 +78,41 @@ describe('Rule 10.06 — Fallen-Wizard Orc/Troll Corruption', () => {
     const after = dispatch({ ...base, cheatRollTotal: 3, phaseState: fcState }, { type: 'pass', player: PLAYER_1 });
     expectCharInPlay(after, RESOURCE_PLAYER, gorbagId);
     expectCharStatus(after, RESOURCE_PLAYER, GORBAG, CardStatus.Tapped);
+  });
+
+  test('[FALLEN-WIZARD] the Orc\'s tap-and-succeed roll is reported as a passed check', () => {
+    // Roll 4 == CP: the Orc taps and the check counts as a success, so the
+    // dice-roll effect carries a success result naming the tap.
+    const base = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.MovementHazard,
+      recompute: true,
+      players: [
+        {
+          id: PLAYER_1,
+          alignment: Alignment.FallenWizard,
+          companies: [{ site: RIVENDELL, characters: [ALATAR_FW, { defId: GORBAG, items: [LEAST_OF_GOLD_RINGS] }] }],
+          hand: [],
+          siteDeck: [MINAS_TIRITH],
+        },
+        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand: [], siteDeck: [MORIA] },
+      ],
+    });
+    const gorbagId = findCharInstanceId(base, RESOURCE_PLAYER, GORBAG);
+    const withCheck = enqueueCorruptionCheck(base, PLAYER_1, gorbagId);
+
+    const result = dispatchResult({ ...withCheck, cheatRollTotal: 4 }, {
+      type: 'corruption-check',
+      player: PLAYER_1,
+      characterId: gorbagId,
+      corruptionPoints: 4,
+      corruptionModifier: 0,
+      possessions: [],
+      need: 5,
+      explanation: 'Test',
+    });
+
+    expectCharStatus(result.state, RESOURCE_PLAYER, GORBAG, CardStatus.Tapped);
+    expect(singleDiceRollEffect(result.effects).result).toEqual({ success: true, text: '4 vs 4 CP — passed, Gorbag taps' });
   });
 });

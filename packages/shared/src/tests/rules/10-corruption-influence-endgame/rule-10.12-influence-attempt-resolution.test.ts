@@ -34,8 +34,11 @@ import {
   GLAMDRING, RESOURCE_PLAYER, HAZARD_PLAYER,
   expectCharStatus, expectCharInPlay, expectCharNotInPlay, getCharacter,
   expectInDiscardPile, expectNotInHand, attachHazardToChar,
+  buildSitePhaseState, resetMint, resolveChain, handCardId, charIdAt,
+  dispatchResult, singleDiceRollEffect, RANGERS_OF_THE_NORTH, BREE,
 } from '../../test-helpers.js';
 import type { SitePhaseState, OpponentInfluenceAttemptAction } from '../../test-helpers.js';
+import type { InfluenceAttemptAction } from '../../../types/actions-site.js';
 import type { CardDefinitionId } from '../../../index.js';
 
 describe('Rule 10.12 — Resolving an Influence Attempt', () => {
@@ -281,5 +284,28 @@ describe('Rule 10.12 — Resolving an Influence Attempt', () => {
     // ...and its hazard lands in the hazard owner's discard exactly once.
     const copies = afterDefend.players[RESOURCE_PLAYER].discardPile.filter(c => c.instanceId === hazardId);
     expect(copies).toHaveLength(1);
+  });
+});
+
+describe('Rule 10.12 — faction influence roll reports its outcome', () => {
+  test.each([
+    [12, true, '18 vs influence 10 — succeeded'],
+    [2, false, '8 vs influence 10 — failed'],
+  ] as const)('roll %i: result success %s, "%s"', (roll, success, text) => {
+    // Aragorn (+6 toward Rangers of the North, influence number 10) attempts
+    // the faction at Bree. The dice-roll effect carries whether the total
+    // reached the influence number, with both numbers in its text.
+    resetMint();
+    const state = buildSitePhaseState({ site: BREE, characters: [ARAGORN], hand: [RANGERS_OF_THE_NORTH] });
+    const factionInstId = handCardId(state, RESOURCE_PLAYER);
+    const aragornInstId = charIdAt(state, RESOURCE_PLAYER);
+    const attempt = (viableActions(state, PLAYER_1, 'influence-attempt') as { action: InfluenceAttemptAction }[])
+      .find(a => a.action.factionInstanceId === factionInstId && a.action.influencingCharacterId === aragornInstId)!;
+    const afterChain = resolveChain(dispatch(state, attempt.action));
+    const rollAction = viableActions(afterChain, PLAYER_1, 'faction-influence-roll')[0].action;
+
+    const result = dispatchResult({ ...afterChain, cheatRollTotal: roll }, rollAction);
+
+    expect(singleDiceRollEffect(result.effects).result).toEqual({ success, text });
   });
 });

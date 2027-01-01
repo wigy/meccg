@@ -24,7 +24,7 @@ import {
   RIVENDELL, LORIEN, MINAS_TIRITH, MORIA,
   charIdAt, findCharInstanceId, expectCharInPlay, expectCharNotInPlay, expectInPile, expectNotInPile,
   expectInDiscardPile, expectNotInDiscardPile,
-  enqueueCorruptionCheck, assertEveryInstanceReachable,
+  enqueueCorruptionCheck, assertEveryInstanceReachable, dispatchResult, singleDiceRollEffect,
 } from '../../test-helpers.js';
 import type { FreeCouncilPhaseState } from '../../../index.js';
 import type { CardDefinitionId, CardInstanceId } from '../../../index.js';
@@ -220,6 +220,41 @@ describe('Rule 10.01 — Corruption Check', () => {
     expectCharNotInPlay(afterFail, RESOURCE_PLAYER, gandalfId);
     expectInPile(afterFail, RESOURCE_PLAYER, 'outOfPlayPile', gandalfId);
     expectNotInDiscardPile(afterFail, RESOURCE_PLAYER, gandalfId);
+  });
+
+  test.each([
+    [5, true, '5 vs 4 CP — passed'],
+    [4, false, '4 vs 4 CP — failed, Aragorn II discarded'],
+    [3, false, '3 vs 4 CP — failed, Aragorn II discarded'],
+    [2, false, '2 vs 4 CP — failed, Aragorn II eliminated'],
+  ] as const)('the roll of a corruption check carries its outcome: roll %i → success %s, "%s"', (roll, success, text) => {
+    // A hero with CP 4 (gold ring) makes a queued corruption check. The
+    // dice-roll effect tells clients whether it passed, so the game log can
+    // show a ✔/✘ result line without the player reading the board.
+    const base = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.MovementHazard,
+      recompute: true,
+      players: [
+        { id: PLAYER_1, companies: [{ site: RIVENDELL, characters: [{ defId: ARAGORN, items: [LEAST_OF_GOLD_RINGS] }, BILBO] }], hand: [], siteDeck: [MINAS_TIRITH] },
+        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand: [], siteDeck: [MORIA] },
+      ],
+    });
+    const aragornId = findCharInstanceId(base, RESOURCE_PLAYER, ARAGORN);
+    const withCheck = enqueueCorruptionCheck(base, PLAYER_1, aragornId);
+
+    const result = dispatchResult({ ...withCheck, cheatRollTotal: roll }, {
+      type: 'corruption-check',
+      player: PLAYER_1,
+      characterId: aragornId,
+      corruptionPoints: 4,
+      corruptionModifier: 0,
+      possessions: [],
+      need: 5,
+      explanation: 'Test',
+    });
+
+    expect(singleDiceRollEffect(result.effects).result).toEqual({ success, text });
   });
 
   test('Wizard avatar failing with roll == CP is eliminated (outOfPlayPile), not discarded — pending resolution path', () => {

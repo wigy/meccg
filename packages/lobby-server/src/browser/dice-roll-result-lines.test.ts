@@ -86,6 +86,26 @@ describe('diceRollResult', () => {
     expect(diceRollResult(CORRUPTION_CHECK)).toBeNull();
   });
 
+  test('a passed corruption check reads its result as a green SUCCESS line', () => {
+    expect(diceRollResult({ ...CORRUPTION_CHECK, result: { success: true, text: '7 vs 4 CP — passed' } }))
+      .toEqual({ text: '✔ SUCCESS — 7 vs 4 CP — passed', tone: 'success' });
+  });
+
+  test('a failed influence attempt reads its result as a red FAILURE line', () => {
+    expect(diceRollResult({ ...CORRUPTION_CHECK, label: 'Influence: Rangers of the North', result: { success: false, text: '5 vs influence 10 — failed' } }))
+      .toEqual({ text: '✘ FAILURE — 5 vs influence 10 — failed', tone: 'failure' });
+  });
+
+  test('card markers are stripped from the result text', () => {
+    expect(diceRollResult({ ...CORRUPTION_CHECK, result: { success: false, text: '3 vs 4 CP — failed, \x02tw-123\x02Frodo\x02 discarded' } })?.text)
+      .toBe('✘ FAILURE — 3 vs 4 CP — failed, Frodo discarded');
+  });
+
+  test('a breakdown outcome wins over a result', () => {
+    expect(diceRollResult({ ...STRIKE_ROLL, result: { success: false, text: 'ignored' } }))
+      .toEqual({ text: '✔ SUCCESS — strike defeated', tone: 'success' });
+  });
+
   test('a breakdown without an outcome gives no result line', () => {
     expect(diceRollResult({ ...STRIKE_ROLL, breakdown: { ...STRIKE_ROLL.breakdown!, outcome: undefined } })).toBeNull();
   });
@@ -110,6 +130,15 @@ describe('diceRollLogEntries', () => {
     expect(diceRollLogEntries(CORRUPTION_CHECK, 'Alice', 'Bob')).toEqual([
       { message: '── Corruption check: Frodo ──', opts: { tone: 'roll-header' } },
       diceRollNotification(CORRUPTION_CHECK, 'Alice', 'Bob'),
+    ]);
+  });
+
+  test('a corruption check with a result ends with its result line', () => {
+    const checked: DiceRollEffect = { ...CORRUPTION_CHECK, result: { success: false, text: '3 vs 4 CP — failed, Frodo eliminated' } };
+    expect(diceRollLogEntries(checked, 'Alice', 'Bob')).toEqual([
+      { message: '── Corruption check: Frodo ──', opts: { tone: 'roll-header' } },
+      diceRollNotification(checked, 'Alice', 'Bob'),
+      { message: '✘ FAILURE — 3 vs 4 CP — failed, Frodo eliminated', opts: { tone: 'roll-failure' } },
     ]);
   });
 

@@ -26,7 +26,7 @@ import { CardStatus } from '../types/common.js';
 import { Phase } from '../types/state-phases.js';
 import { logDetail } from './legal-actions/log.js';
 import { resolveInstanceId, ownerOf } from '../types/state.js';
-import { gateDeckSearchFetch, roll2d6, diceRollEffect, clonePlayers, companyAttemptSupportBonus, drawCardsExhausting, toCardInstance, removeAttachment, companyKeywordDiscardCandidates, updatePlayer, updateCharacter, findCharacterCompany, specialMovementCompanyFields, getCardEffects, defById, discardCardsInPlayWhere, globalCheckExtraRollSource, roll2d6KeepBetter, playedAfterFactionMpPin, factionContainerHost, buildFactionCheckContext, isCardNameEffectCanceled, setCompaniesSiteStatus } from './reducer-utils.js';
+import { gateDeckSearchFetch, roll2d6, diceRollEffect, clonePlayers, companyAttemptSupportBonus, drawCardsExhausting, toCardInstance, removeAttachment, companyKeywordDiscardCandidates, updatePlayer, updateCharacter, findCharacterCompany, specialMovementCompanyFields, getCardEffects, defById, discardCardsInPlayWhere, globalCheckExtraRollSource, roll2d6KeepBetter, playedAfterFactionMpPin, factionContainerHost, buildFactionCheckContext, isCardNameEffectCanceled, setCompaniesSiteStatus, withRollResult } from './reducer-utils.js';
 import { isFactionCard } from '../types/cards.js';
 import { enqueueCorruptionCheck, enqueueResolution, addConstraint, removeConstraint } from './pending.js';
 import { revealInstances } from './visibility.js';
@@ -866,10 +866,12 @@ function runGrantApply(
     const total = roll.die1 + roll.die2 + modifier;
     const modStr = modifier !== 0 ? ` + ${modifier}` : '';
     logDetail(`Grant-action ${ctx.action.actionId}: ${ctx.charName} discards ${ctx.sourceName} to attempt influencing ${factionDef.name} — rolls ${roll.die1} + ${roll.die2}${modStr} = ${total} vs influence # ${factionDef.influenceNumber}`);
-    const rollEffect = diceRollEffect(bearerPlayer.name, roll, `Influence (${ctx.sourceName}): ${factionDef.name}`, undefined, undefined, alternateRoll);
+    const succeeded = total >= factionDef.influenceNumber;
+    const resultText = `${total} vs influence ${factionDef.influenceNumber} — ${succeeded ? 'succeeded' : 'failed'}`;
+    logDetail(`Grant-action ${ctx.action.actionId}: influence result ${resultText}`);
+    const rollEffect = withRollResult(diceRollEffect(bearerPlayer.name, roll, `Influence (${ctx.sourceName}): ${factionDef.name}`, undefined, undefined, alternateRoll), succeeded, resultText);
 
     const newHand = bearerPlayer.hand.filter((_, i) => i !== handIdx);
-    const succeeded = total >= factionDef.influenceNumber;
     if (succeeded) {
       const mpPin = playedAfterFactionMpPin(state, bearerPlayer);
       const containerHost = factionContainerHost(state, bearerPlayer, factionDef);

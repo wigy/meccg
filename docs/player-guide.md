@@ -69,7 +69,7 @@ Click **Rules** in the navigation bar to look up the official Council of Elrond 
 
 ## Dice rolls in the game log
 
-Each dice roll in the game log starts with a header line naming the roll, such as `── Strike: Beorn ──`, so a series of rolls is easy to tell apart. Strike rolls and body checks end with a bold result line: a green ✔ (`✔ SUCCESS — strike defeated`, `✔ Body check PASSED — survives`) or a red ✘ (`✘ FAILURE — strike succeeds`, `✘ Body check FAILED — eliminated`). The result is always told for the character or creature named in the header, so both players see the same colour. In company-versus-company combat the pair of rolls ends with a `RESULT — …` line.
+Each dice roll in the game log starts with a header line naming the roll, such as `── Strike: Beorn ──`, so a series of rolls is easy to tell apart. Strike rolls and body checks end with a bold result line: a green ✔ (`✔ SUCCESS — strike defeated`, `✔ Body check PASSED — survives`) or a red ✘ (`✘ FAILURE — strike succeeds`, `✘ Body check FAILED — eliminated`). The result is always told for the character or creature named in the header, so both players see the same colour. In company-versus-company combat the pair of rolls ends with a `RESULT — …` line. Corruption checks and influence attempts also end with a ✔ or ✘ result line giving the total against the target, such as `✔ SUCCESS — 7 vs 4 CP — passed` or `✘ FAILURE — 5 vs influence 8 — failed`: the check passed or failed, or the influence attempt succeeded or failed.
 
 ## Scenarios
 
