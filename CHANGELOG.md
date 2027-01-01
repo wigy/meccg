@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixes
+
+- Folco Boffin's replacement (discard him at a Haven to play a Hobbit from hand) is now offered during the end-of-turn phase, in the discard and signal-end steps
+
 ## 0.303.2 — 2027-01-01
 
 ### Fixes

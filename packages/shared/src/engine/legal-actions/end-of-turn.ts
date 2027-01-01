@@ -3,6 +3,11 @@
  *
  * Legal actions during the end-of-turn phase (CoE 2.VI).
  *
+ * Between the steps, the resource player may take actions that are otherwise
+ * legal (CoE 2.VI), such as resource events and Folco Boffin's (dm-180)
+ * discard-to-recruit replacement (CRF 22: "can be done at any time that a
+ * normal resource could be played"), in the `discard` and `signal-end` steps.
+ *
  * The phase has three steps:
  * 1. **discard** — Either player may voluntarily discard a card from hand.
  * 2. **reset-hand** — Both players draw or discard to reach base hand size (8).
@@ -25,6 +30,7 @@ import { logHeading, logDetail } from './log.js';
 import { deckExhaustExchangeActions } from './movement-hazard.js';
 import { heroResourceShortEventActions } from './long-event.js';
 import { recruitViaEventActions } from './recruit-via-event.js';
+import { discardToRecruitActions } from './discard-to-recruit.js';
 import { hasPlayFlag } from '../../effects/play-flags.js';
 import { storeItemActions } from './organization-companies.js';
 import { playPermanentEventActions } from './organization-events.js';
@@ -56,6 +62,10 @@ import { grantedAction } from './granted-action-emit.js';
  * character-recruitment events are also offered here via
  * {@link recruitViaEventActions}.
  *
+ * CRF 22 (Folco Boffin dm-180): "His replacement ability can be done at any
+ * time that a normal resource could be played" — so discard-to-recruit is
+ * offered in the same two steps via {@link discardToRecruitActions}.
+ *
  * Rule 2.1.1: the resource player may also activate any-phase grant-actions
  * (e.g. Gandalf tapping to test a gold ring in his company, tw-156) during
  * the end-of-turn phase, via {@link grantedActionActivations}.
@@ -80,6 +90,7 @@ export function endOfTurnActions(state: GameState, playerId: PlayerId): Evaluate
         base.push(...heroResourceShortEventActions(state, playerId, 'end-of-turn'));
         base.push(...playPermanentEventActions(state, playerId));
         base.push(...recruitViaEventActions(state, playerId));
+        base.push(...discardToRecruitActions(state, playerId));
         base.push(...grantedActionActivations(state, playerId, 'anyPhase'));
       }
       return base;
@@ -92,6 +103,7 @@ export function endOfTurnActions(state: GameState, playerId: PlayerId): Evaluate
         base.push(...heroResourceShortEventActions(state, playerId, 'end-of-turn'));
         base.push(...playPermanentEventActions(state, playerId));
         base.push(...recruitViaEventActions(state, playerId));
+        base.push(...discardToRecruitActions(state, playerId));
         base.push(...grantedActionActivations(state, playerId, 'anyPhase'));
       }
       return base;
