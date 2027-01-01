@@ -21,7 +21,7 @@ import './test-dom-bootstrap.js'; // must precede the render-hand import (load-t
 import { describe, test, expect } from 'vitest';
 import { loadCardPool } from '@meccg/shared';
 import type { CardDefinitionId, CardInstanceId, GameAction, PlayerId } from '@meccg/shared';
-import { characterReplaceMenuItems, playOrReplaceCharacterMenuItems } from './render-hand.js';
+import { characterReplaceMenuItems, discardOnlyChoices, playOrReplaceCharacterMenuItems } from './render-hand.js';
 import { setCachedInstanceLookup } from './render-text-format.js';
 
 const pool = loadCardPool();
@@ -85,5 +85,35 @@ describe('a hand character that can be played normally or replace an in-play cha
     expect(dispatched).toEqual([]);
     items[1].onClick?.();
     expect(dispatched).toEqual([recruitAction]);
+  });
+});
+
+describe('a hand character that can replace an in-play character or be discarded at end of turn', () => {
+  const FOLCO = 'p1-152' as CardInstanceId;
+  const BILBO = 'p1-154' as CardInstanceId;
+  const recruitAction: GameAction = {
+    type: 'discard-to-recruit',
+    player: PLAYER,
+    characterId: FOLCO,
+    cardInstanceId: BILBO,
+  } as GameAction;
+  const discardAction: GameAction = { type: 'discard-card', player: PLAYER, cardInstanceId: BILBO } as GameAction;
+
+  test('Bilbo in hand during the end-of-turn discard step offers replacing Folco Boffin and discarding', () => {
+    setCachedInstanceLookup((id: CardInstanceId): CardDefinitionId | undefined =>
+      id === FOLCO ? ('dm-180' as CardDefinitionId)
+        : id === BILBO ? ('tw-131' as CardDefinitionId)
+          : undefined);
+    const dispatched: GameAction[] = [];
+    const onAction = (a: GameAction): void => { dispatched.push(a); };
+
+    const extra = discardOnlyChoices(discardAction, undefined)
+      .map(c => ({ label: c.label, onClick: () => onAction(c.action) }));
+    const items = characterReplaceMenuItems([recruitAction], onAction, pool, extra);
+
+    expect(items.map(i => i.label)).toEqual(['Replace Folco Boffin (discarded)', 'Discard']);
+    items[0].onClick?.();
+    items[1].onClick?.();
+    expect(dispatched).toEqual([recruitAction, discardAction]);
   });
 });
