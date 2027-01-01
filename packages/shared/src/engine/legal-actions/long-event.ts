@@ -24,7 +24,7 @@ import { CardStatus } from '../../types/common.js';
 import { logHeading, logDetail } from './log.js';
 import { notPlayable } from './action-builders.js';
 import { hasSiteTransformModes, siteTransformShortEventActions } from './site-transform.js';
-import { getPlayTargetEffect, getPlayOptionEffects, playerStateGateMet, grantedActionActivations, collectDiscardInPlayTargets, collectShortEventTargetPools, shortEventPlayActions, goldRingsInCompanyOf, eligiblePlayOptionTargets, playOptionActionsForCard, companyHazardDiscardActions, shortEventEntryGate, shortEventSiteAndAgentGate, shortEventCombatAndCouncilGate } from './organization.js';
+import { getPlayTargetEffect, getPlayOptionEffects, playerStateGateMet, grantedActionActivations, collectDiscardInPlayTargets, collectShortEventTargetPools, shortEventPlayActions, goldRingsInCompanyOf, eligiblePlayOptionTargets, playOptionActionsForCard, companyHazardDiscardActions, shortEventEntryGate, shortEventSiteAndAgentGate, shortEventCombatAndCouncilGate, discardModePairing, applyDiscardModePairings } from './organization.js';
 import { playPermanentEventActions } from './organization-events.js';
 import { findMoveEffectByShape } from '../reducer-move.js';
 import { activeCompany, playerById, defById, getCardEffects, countCopiesInPlay, countCopiesDeclaredInChain, findPlayConditionEffect, isCardNameInPlayForPlayer, collectTapDiscardInPlayTargets, hasCardEffect, findCardEffect } from '../reducer-utils.js';
@@ -186,6 +186,8 @@ export function heroResourceShortEventActions(
   // matching phase too. isOwnTurn distinguishes the two below.
   const isOwnTurn = state.activePlayer === playerId;
   const inPlayNames = buildInPlayNames(state);
+  // Hand card → unpaired Crown of Flowers it is played with (discard mode only).
+  const pairedCards = new Map<CardInstanceId, CardInstanceId>();
 
   for (const handCard of player.hand) {
     const cardInstanceId = handCard.instanceId;
@@ -251,6 +253,14 @@ export function heroResourceShortEventActions(
       continue;
     }
 
+    // Crown of Flowers (dm-121) pairing for a `when`-gated discard mode (The
+    // Cock Crows tw-342 "if Gates of Morning is in play"): judge the card
+    // against the Crown's reinterpreted in-play names; only its discard actions
+    // survive, stamped with `cofInstanceId` (see `applyDiscardModePairings`).
+    const pairing = discardModePairing(state, player, def, inPlayNames);
+    if (pairing) pairedCards.set(cardInstanceId, pairing.cofInstanceId);
+    const cardInPlayNames = pairing?.inPlayNames ?? inPlayNames;
+
     // Site-transform / automatic-attack strike-halving alternatives (Quiet
     // Lands tw-309) — see `siteTransformShortEventActions`.
     if (hasSiteTransformModes(def)) {
@@ -261,7 +271,7 @@ export function heroResourceShortEventActions(
     // Combat-only cards (offered by the combat generators) and Sudden Call
     // (le-235).
     const combatOrCouncil = shortEventCombatAndCouncilGate(
-      state, player, playerId, cardInstanceId, def, inPlayNames, true,
+      state, player, playerId, cardInstanceId, def, cardInPlayNames, true,
     );
     if (combatOrCouncil) {
       actions.push(...combatOrCouncil);
@@ -271,7 +281,7 @@ export function heroResourceShortEventActions(
     // The sideboard-fetch mode that makes a discard optional is organization-
     // only, so an empty discard pool always blocks the card here.
     const playTarget = getPlayTargetEffect(def);
-    const pools = collectShortEventTargetPools(state, playerId, def, playTarget, inPlayNames, {
+    const pools = collectShortEventTargetPools(state, playerId, def, playTarget, cardInPlayNames, {
       discardOptional: false,
       emptyRegionPoolBlocksCombinable: true,
     });
@@ -453,6 +463,6 @@ export function heroResourceShortEventActions(
     }
   }
 
-  return actions;
+  return applyDiscardModePairings(actions, pairedCards);
 }
 

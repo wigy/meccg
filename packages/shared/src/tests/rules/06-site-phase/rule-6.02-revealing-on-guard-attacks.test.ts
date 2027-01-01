@@ -33,6 +33,8 @@ import type { SitePhaseState, RevealOnGuardAction, CardDefinitionId } from '../.
 const FIRST_COMPANY = 0;
 const REVEAL_ON_GUARD_STEP = makeSitePhase({ step: 'reveal-on-guard-attacks', siteEntered: false });
 const AROUSE_DENIZENS = 'tw-6' as CardDefinitionId;
+const ADUNAPHEL = 'tw-2' as CardDefinitionId;
+const DEAD_MARSHES = 'tw-384' as CardDefinitionId;
 
 describe('Rule 6.02 — Step 1: Revealing On-Guard Attacks', () => {
   beforeEach(() => resetMint());
@@ -117,6 +119,31 @@ describe('Rule 6.02 — Step 1: Revealing On-Guard Attacks', () => {
 
     const revealActions = viableActions(testState, PLAYER_2, 'reveal-on-guard');
     expect(revealActions).toHaveLength(0);
+    expect(viableActions(testState, PLAYER_2, 'pass')).toHaveLength(1);
+  });
+
+  test('creature playable at sites in the site\'s region (siteInRegionNames) is offered for reveal', () => {
+    // Adûnaphel "may also be played at sites in" Brown Lands, Dagorlad,
+    // Gorgoroth and Western Mirkwood. Dead Marshes is a shadow-hold in
+    // Dagorlad with an Undead automatic-attack, so she may be keyed to it.
+    const base = buildSitePhaseTwoPlayer({ site: DEAD_MARSHES, heroChars: [ARAGORN] });
+    const { state: withOG, ogCard } = placeOnGuard(base, RESOURCE_PLAYER, FIRST_COMPANY, ADUNAPHEL);
+    const testState = { ...withOG, phaseState: REVEAL_ON_GUARD_STEP };
+
+    const revealActions = viableActions(testState, PLAYER_2, 'reveal-on-guard');
+    expect(revealActions).toHaveLength(1);
+    expect((revealActions[0].action as RevealOnGuardAction).cardInstanceId).toBe(ogCard.instanceId);
+    expect(viableActions(testState, PLAYER_2, 'pass')).toHaveLength(1);
+  });
+
+  test('creature whose siteInRegionNames excludes the site\'s region is NOT offered for reveal', () => {
+    // Moria is a shadow-hold in Redhorn Gate — not one of Adûnaphel's
+    // regions, and not a dark-hold — so she is not keyable there.
+    const base = buildSitePhaseTwoPlayer({ site: MORIA, heroChars: [ARAGORN] });
+    const { state: withOG } = placeOnGuard(base, RESOURCE_PLAYER, FIRST_COMPANY, ADUNAPHEL);
+    const testState = { ...withOG, phaseState: REVEAL_ON_GUARD_STEP };
+
+    expect(viableActions(testState, PLAYER_2, 'reveal-on-guard')).toHaveLength(0);
     expect(viableActions(testState, PLAYER_2, 'pass')).toHaveLength(1);
   });
 

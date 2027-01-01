@@ -38,10 +38,10 @@ import type {
   CardEffect,
 } from '@meccg/shared';
 import { cardImageProxyPath, viableActions, CardStatus, buildInstanceLookup, effectiveItemCorruptionPoints, isItemCard, isCharacterCard } from '@meccg/shared';
-import { combatButtonLabel, isCombatActionButton } from './combat-button-label.js';
+import { combatButtonLabel, isCombatActionButton, otherCompanyCancelAttackLabel } from './combat-button-label.js';
 import { withDetainmentSuffix } from './combat-detainment-suffix.js';
 import { withIsolatedSuffix } from './combat-isolated-suffix.js';
-import { inPlayCancelAttackIds, groupCancelAttackActionsByScout } from './cancel-attack-targets.js';
+import { inPlayCancelAttackIds, groupCancelAttackActionsByScout, otherCompanyCancelAttackActions } from './cancel-attack-targets.js';
 import { buildTakeTrophyMap, trophyOfferBannerText } from './trophy-offer-targets.js';
 import { resolveAttackerCardInstanceId } from './attacker-card-instance.js';
 import { resolveCardElement } from './combat-arrow-card-el.js';
@@ -317,7 +317,7 @@ export function renderCombatView(
   }
 
   // Render combat action buttons in the bottom-right corner (same area as pass button)
-  renderCombatActionButtons(viable, view.legalActions, onAction);
+  renderCombatActionButtons(viable, view.legalActions, onAction, view, cardPool, combat);
 
   // Draw arrows after DOM layout is computed (double-rAF to ensure layout is settled)
   requestAnimationFrame(() => {
@@ -1461,6 +1461,9 @@ function renderCombatActionButtons(
   viable: GameAction[],
   evaluated: readonly EvaluatedAction[],
   onAction: (action: GameAction) => void,
+  view: PlayerView,
+  cardPool: Readonly<Record<string, CardDefinition>>,
+  combat: CombatState,
 ): void {
   // Remove any previously rendered combat action buttons
   for (const old of document.querySelectorAll('.combat-visual-btn')) (old.closest('.why-wrap') ?? old).remove();
@@ -1499,6 +1502,31 @@ function renderCombatActionButtons(
       }
     }
     parent.appendChild(btn);
+  }
+
+  // Tap-to-cancel abilities hosted in another of the defender's companies
+  // (Adûnaphel the Ringwraith's `anyCompany` cancel, game my8smvnx-u9sd4f,
+  // seq 350). The arena only draws the attacked company, so these hosts have
+  // no card to click; give each its own button next to Pass.
+  if (view.self.id === combat.defendingPlayerId) {
+    const attacked = view.self.companies.find(c => c.id === combat.companyId);
+    const attackedIds = attacked
+      ? inPlayCancelAttackIds(attacked.characters, view.self.characters)
+      : new Set<string>();
+    const ownIds = inPlayCancelAttackIds(
+      view.self.companies.flatMap(c => c.characters),
+      view.self.characters,
+    );
+    for (const action of otherCompanyCancelAttackActions(viable, attackedIds, ownIds)) {
+      if (action.type !== 'cancel-attack') continue;
+      const defId = cachedInstanceLookup(action.cardInstanceId);
+      const name = (defId ? cardPool[defId as string]?.name : undefined) ?? (action.cardInstanceId as string);
+      const btn = document.createElement('button');
+      btn.className = 'enter-site-btn combat-visual-btn combat-visual-btn--named';
+      btn.textContent = otherCompanyCancelAttackLabel(name);
+      btn.addEventListener('click', () => onAction(action));
+      parent.appendChild(btn);
+    }
   }
 }
 

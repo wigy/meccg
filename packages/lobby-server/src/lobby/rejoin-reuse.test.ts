@@ -9,8 +9,23 @@
  * clobber the state of the game that replaced it.
  */
 
-import { describe, test, expect, vi } from 'vitest';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 import type WebSocket from 'ws';
+import { describe, test, expect, vi, beforeAll } from 'vitest';
+
+// SAVE_DIR is read once when lobby.ts loads, so it must be set before
+// lobby.ts is imported — hence the dynamic import below. A human rejoin
+// needs a save file.
+const saveDir = fs.mkdtempSync(path.join(os.tmpdir(), 'meccg-rejoin-reuse-saves-'));
+process.env.SAVE_DIR = saveDir;
+
+/** Write an autosave for a name pair, as a crashed game server leaves one. */
+function writeSave(name1: string, name2: string): void {
+  const key = [name1.toLowerCase(), name2.toLowerCase()].sort().join('_vs_');
+  fs.writeFileSync(path.join(saveDir, `${key}-autosave.json`), '{}');
+}
 
 const harness = vi.hoisted(() => ({
   launches: [] as { port: number; endCbs: (() => void)[] }[],
@@ -57,7 +72,10 @@ vi.mock('../mail/store.js', () => ({
 }));
 vi.mock('../lobby-log.js', () => ({ lobbyLog: { log: () => {}, close: () => {} } }));
 
-import { playerConnected } from './lobby.js';
+let playerConnected: typeof import('./lobby.js')['playerConnected'];
+beforeAll(async () => {
+  ({ playerConnected } = await import('./lobby.js'));
+});
 
 /** A fake lobby WebSocket recording sent messages and exposing its handlers. */
 function makeWs() {
@@ -177,6 +195,8 @@ describe('both players rejoining after a game-server crash', () => {
     const firstPort = (ws1.sent.find(m => m.type === 'game-starting'))?.port as number;
     expect(firstPort).toBeDefined();
     const launchCount = harness.launches.length;
+    // The game server autosaved before crashing.
+    writeSave('aragorn', 'boromir');
 
     // The game server crashes: its exit callbacks fire, clearing both
     // players' active-game state...
@@ -193,5 +213,67 @@ describe('both players rejoining after a game-server crash', () => {
     const newPort = harness.launches[harness.launches.length - 1].port;
     expect(ws1.sent.filter(m => m.type === 'game-starting').map(m => m.port)).toContain(newPort);
     expect(ws2.sent.filter(m => m.type === 'game-starting').map(m => m.port)).toContain(newPort);
+  });
+});
+
+describe('rejoin-game with a human opponent', () => {
+  // A rejoin only resumes a saved game. Without that check any player could
+  // force an unrequested game (and a game screen) on any idle player,
+  // skipping the challenge and its deck checks.
+  test('without a saved game launches nothing and leaves the opponent alone', async () => {
+    const ws1 = makeWs();
+    const ws2 = makeWs();
+    playerConnected('gimli', ws1 as unknown as WebSocket);
+    playerConnected('legolas', ws2 as unknown as WebSocket);
+    const launchCount = harness.launches.length;
+
+    ws1.message({ type: 'rejoin-game', opponent: 'legolas' });
+    await settle();
+
+    expect(harness.launches.length).toBe(launchCount);
+    const err = ws1.sent.filter(m => m.type === 'error').pop();
+    expect(err?.message).toBe('There is no saved game with legolas to resume; challenge them instead');
+    expect(ws1.sent.some(m => m.type === 'game-starting')).toBe(false);
+    expect(ws2.sent.some(m => m.type === 'game-starting')).toBe(false);
+
+    const broadcasts = ws2.sent.filter(m => m.type === 'online-players');
+    const players = broadcasts[broadcasts.length - 1].players as { name: string; inGame: boolean }[];
+    expect(players.find(p => p.name === 'gimli')?.inGame).toBe(false);
+    expect(players.find(p => p.name === 'legolas')?.inGame).toBe(false);
+
+    ws1.emit('close');
+    ws2.emit('close');
+  });
+
+  test('with a saved game launches one game and answers both seats', async () => {
+    const ws1 = makeWs();
+    const ws2 = makeWs();
+    playerConnected('a', ws1 as unknown as WebSocket);
+    playerConnected('b', ws2 as unknown as WebSocket);
+    fs.writeFileSync(path.join(saveDir, 'a_vs_b-autosave.json'), '{}');
+    const launchCount = harness.launches.length;
+
+    ws1.message({ type: 'rejoin-game', opponent: 'b' });
+    await settle();
+
+    expect(harness.launches.length).toBe(launchCount + 1);
+    const port = harness.launches[harness.launches.length - 1].port;
+    expect(ws1.sent.filter(m => m.type === 'game-starting').map(m => m.port)).toEqual([port]);
+    expect(ws2.sent.filter(m => m.type === 'game-starting').map(m => m.port)).toEqual([port]);
+  });
+
+  test('without an opponent field answers an error and launches nothing', async () => {
+    const ws = makeWs();
+    playerConnected('pippin', ws as unknown as WebSocket);
+    const launchCount = harness.launches.length;
+
+    ws.message({ type: 'rejoin-game' });
+    await settle();
+
+    expect(harness.launches.length).toBe(launchCount);
+    expect(ws.sent.filter(m => m.type === 'error').pop()?.message).toBe('Invalid message format');
+    expect(ws.sent.some(m => m.type === 'game-starting')).toBe(false);
+
+    ws.emit('close');
   });
 });

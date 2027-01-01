@@ -5623,6 +5623,14 @@ body.large-card-preview #card-preview > img {
   border-color: rgba(90, 196, 120, 0.8);
 }
 
+/* Combat button naming a card (e.g. "Cancel Attack (tap Adûnaphel the
+   Ringwraith)"): wrap a long name within the viewport instead of pushing
+   the button off the left edge on narrow screens. */
+.combat-visual-btn--named {
+  max-width: calc(100vw - 2rem);
+  overflow-wrap: anywhere;
+}
+
 /* Top-tier "special" button — granted card abilities (Carambor-style taps,
    etc.), reusing #tier-special. Purple accent distinguishes it from the
    gold end-of-phase button and the green in-phase-pass buttons below it. */
