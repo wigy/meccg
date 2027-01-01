@@ -30,6 +30,12 @@ export default tseslint.config(
       /** Enum values are compared with string unions throughout the codebase. */
       "@typescript-eslint/no-unsafe-enum-comparison": "off",
       /**
+       * Off since the typescript-eslint 8.79 update: it now also flags
+       * assertions the receiver would accept without them, about 1,500
+       * existing lines. Removing them all would touch hundreds of files.
+       */
+      "@typescript-eslint/no-unnecessary-type-assertion": "off",
+      /**
        * Let an empty `case` label carry an explanatory comment before the next
        * label (grouped pass-through cases); a case with statements still has to
        * end in a break/return.
