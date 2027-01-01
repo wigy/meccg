@@ -745,6 +745,24 @@ export interface CombatState {
    */
   readonly strikesPerAttack?: number;
   /**
+   * Multi-attack creatures only: prowess/body changes from pre-assignment
+   * modify-attack activations that apply to the current attack only ("any one
+   * attack", Black Arrow tw-494). They are already included in
+   * `strikeProwess`/`creatureBody`; they are removed from both when the
+   * current attack ends (see `endCurrentAttackOnlyModifiers` in
+   * `combat-strike.ts`), so the creature's later attacks keep their own stats
+   * (CoE 2.IV.vii.2.1: the attacks of a multi-attack creature are separate).
+   */
+  readonly currentAttackOnlyModifiers?: {
+    readonly prowess: number;
+    readonly body: number;
+    readonly sources: readonly {
+      readonly instanceId: CardInstanceId;
+      readonly definitionId: CardDefinitionId;
+      readonly playedBy: PlayerId;
+    }[];
+  };
+  /**
    * Multi-attack creatures only (`multiAttackCount > 1`): how much of a global
    * strikes boost (e.g. Rank upon Rank dm-80: "+1 strikes" to Man attacks)
    * exceeds the creature's own printed `strikesPerAttack`. Per CRF 22 Assassin:
