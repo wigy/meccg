@@ -12,6 +12,49 @@ project:
     </svg>
 test:
   command: npm ci && npm run build && npm run lint
+  guide: |
+    How to test the running game on a QA server. Production has no test API.
+
+    Accounts: anyone can register, on the page or with
+    POST /api/register {"name", "email", "password"}. No mail is sent. It sets a
+    session cookie; POST /api/login {"name", "password"} signs in again. Register
+    new ones for each test.
+
+    Game situations: never play on until the right cards turn up. Prepare the
+    position instead, signed in, with POST /api/test/position, for example:
+
+    {"against": "pseudo-ai", "phase": "organization", "active": "you",
+     "you": {"companies": [{"site": "Rivendell", "characters": [{"card": "Aragorn II", "items": ["Dagger of Westernesse"]}, "Legolas"]}],
+             "hand": ["Glamdring"], "sites": ["Moria"]},
+     "opponent": {"alignment": "wizard", "companies": [{"site": "Lorien", "characters": ["Gimli"]}], "hand": ["Cave-drake"]}}
+
+    - against: pseudo-ai (one person plays both sides, best for most tests),
+      heuristic-ai, or another account's name (for what two people see: sign the
+      second one in in another browser).
+    - phase: untap, organization, long-event, site or end-of-turn. For
+      movement/hazard, start in organization, plan the movement and go on.
+    - active: whose turn it is, you or opponent. turn: its number.
+    - nextRoll: total of the next dice roll, 2-12. seed: for the rest.
+    - A side has alignment (wizard, ringwraith, fallen-wizard, balrog), companies,
+      hand, sites (its location deck), playDeck (first card drawn first),
+      discardPile, sideboard and cardsInPlay (permanent events). A character is a
+      card, or {"card", "status": untapped|tapped|wounded, "items", "hazards"}.
+      opponent may be left out.
+    - Cards are names or ids (tw-421). A name that several cards share means the
+      one for that side's alignment; use the id for another. A refusal names every
+      mistake.
+
+    The reply says how to start: the next game against that opponent begins in
+    that position. The lobby still wants a deck picked for each side (for the
+    Pseudo-AI a stock one, not Random), then asks about the saved game: press
+    Continue, as Start New throws the position away. Stop a running game first.
+    Post again to start over. These games don't count for scores or ratings.
+
+    The MP shown in a game is the tournament score: no kind of points counts for
+    more than half of it, so points from characters alone show as 0.
+
+    What can't be prepared: allies, followers, agents, on-guard cards and
+    movement under way. Play to them from the nearest position.
 release:
   changelog: CHANGELOG.md
 service:
@@ -22,6 +65,7 @@ service:
   env:
     LOBBY_PORT: "8080"
     GAME_PORT_BASE: "4000"
+    TEST_API: "1"
   ready:
     path: /
     timeout: 120s

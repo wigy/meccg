@@ -26,7 +26,7 @@ import { freshCharacterInPlay, freshUntapPhaseState } from '../engine/state-fact
 import { recomputeDerived } from '../engine/recompute-derived.js';
 import { accrueRevealedInstances } from '../engine/visibility.js';
 import { addCardInPlay, addCardToHand } from './placement.js';
-import type { ScenarioDefinition, ScenarioPhase } from './types.js';
+import type { ScenarioCompany, ScenarioDefinition, ScenarioPhase } from './types.js';
 import { ARAGORN, LEGOLAS, DAGGER_OF_WESTERNESSE, RIVENDELL, LORIEN } from '../card-ids.js';
 
 /** Seat of the human player in every scenario. */
@@ -48,19 +48,27 @@ const OPPONENT_HAND_SIZE = 8;
 const OPPONENT_DECK_SIZE = 20;
 
 let cachedPool: Readonly<Record<string, CardDefinition>> | null = null;
-function cardPool(): Readonly<Record<string, CardDefinition>> {
+/** The card pool, loaded once. */
+export function cardPool(): Readonly<Record<string, CardDefinition>> {
   cachedPool ??= loadCardPool();
   return cachedPool;
 }
 
+/** Mints the cards of one seat; see {@link minter}. */
+export interface Minter {
+  readonly card: (definitionId: CardDefinitionId) => CardInstance;
+  readonly id: () => CardInstanceId;
+}
+
 /** Hands out `<playerId>-<n>` instance ids for one seat. */
-function minter(prefix: string): { card: (definitionId: CardDefinitionId) => CardInstance; id: () => CardInstanceId } {
+export function minter(prefix: string): Minter {
   let counter = 0;
   const id = (): CardInstanceId => `${prefix}-${counter++}` as CardInstanceId;
   return { id, card: definitionId => ({ instanceId: id(), definitionId }) };
 }
 
-function phaseStateFor(phase: ScenarioPhase): GameState['phaseState'] {
+/** The starting phase state of a scenario. */
+export function phaseStateFor(phase: ScenarioPhase): GameState['phaseState'] {
   switch (phase) {
     case 'untap':
       return freshUntapPhaseState();
@@ -74,6 +82,46 @@ function phaseStateFor(phase: ScenarioPhase): GameState['phaseState'] {
         sideboardFetchDestination: null,
       } as GameState['phaseState'];
   }
+}
+
+/**
+ * Place a seat's companies: their sites, characters, items and attached
+ * hazards. Hazards come from the other side of the table, so `other` mints
+ * them.
+ */
+export function placeCompanies(
+  playerId: PlayerId,
+  setups: readonly ScenarioCompany[],
+  own: Minter,
+  other: Minter,
+): { companies: Company[]; characters: Record<string, CharacterInPlay> } {
+  const characters: Record<string, CharacterInPlay> = {};
+  const companies = setups.map((c, index): Company => {
+    const site = own.card(c.site);
+    const ids: CardInstanceId[] = [];
+    for (const ch of c.characters) {
+      const card = own.card(ch.card);
+      ids.push(card.instanceId);
+      const items: ItemInPlay[] = (ch.items ?? []).map(item => ({ ...own.card(item), status: CardStatus.Untapped }));
+      const base = freshCharacterInPlay(card, 'general', items);
+      characters[card.instanceId as string] = {
+        ...base, hazards: (ch.hazards ?? []).map(h => ({ ...other.card(h), status: CardStatus.Untapped })),
+      };
+    }
+    return {
+      id: `company-${playerId as string}-${index}` as CompanyId,
+      characters: ids,
+      currentSite: { ...site, status: CardStatus.Untapped },
+      siteCardOwned: true,
+      destinationSite: null,
+      movementPath: [],
+      moved: false,
+      siteOfOrigin: null,
+      onGuardCards: [],
+      hazards: [],
+    };
+  });
+  return { companies, characters };
 }
 
 /**
@@ -135,33 +183,7 @@ export function buildScenarioState(def: ScenarioDefinition, opts: BuildScenarioO
   const opponent = minter(SCENARIO_OPPONENT_ID as string);
 
   // Human: companies, characters, items and attached hazards.
-  const characters: Record<string, CharacterInPlay> = {};
-  const companies: Company[] = setup.companies.map((c, index) => {
-    const site = human.card(c.site);
-    const ids: CardInstanceId[] = [];
-    for (const ch of c.characters) {
-      const card = human.card(ch.card);
-      ids.push(card.instanceId);
-      const items: ItemInPlay[] = (ch.items ?? []).map(item => ({
-        ...human.card(item), status: CardStatus.Untapped,
-      }));
-      const base = freshCharacterInPlay(card, 'general', items);
-      // Hazards come from the opponent's side of the table.
-      characters[card.instanceId as string] = { ...base, hazards: (ch.hazards ?? []).map(h => ({ ...opponent.card(h), status: CardStatus.Untapped })) };
-    }
-    return {
-      id: `company-${SCENARIO_HUMAN_ID as string}-${index}` as CompanyId,
-      characters: ids,
-      currentSite: { ...site, status: CardStatus.Untapped },
-      siteCardOwned: true,
-      destinationSite: null,
-      movementPath: [],
-      moved: false,
-      siteOfOrigin: null,
-      onGuardCards: [],
-      hazards: [],
-    };
-  });
+  const { companies, characters } = placeCompanies(SCENARIO_HUMAN_ID, setup.companies, human, opponent);
 
   const humanPlayer: PlayerState = {
     ...skeleton.players[0],
