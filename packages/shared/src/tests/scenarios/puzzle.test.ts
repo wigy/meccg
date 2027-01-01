@@ -11,7 +11,7 @@ import {
   buildScenarioState, evaluatePuzzle, puzzleFailureReason, countsAsPuzzleAction, getScenario, SCENARIO_HUMAN_ID,
   ARAGORN, LEGOLAS, RIVENDELL, MORIA, BARROW_DOWNS, DAGGER_OF_WESTERNESSE, SCROLL_OF_ISILDUR, Phase,
 } from '../../index.js';
-import type { GameState, PuzzleSpec, GameAction } from '../../index.js';
+import type { GameState, PuzzleSpec } from '../../index.js';
 
 const base = (): GameState => buildScenarioState(getScenario('survive-the-strike')!);
 
@@ -24,7 +24,7 @@ function withHuman(state: GameState, patch: (p: GameState['players'][0]) => Game
 function without(state: GameState, def: string): GameState {
   return withHuman(state, p => ({
     ...p,
-    characters: Object.fromEntries(Object.entries(p.characters).filter(([, c]) => c.definitionId !== def)) as typeof p.characters,
+    characters: Object.fromEntries(Object.entries(p.characters).filter(([, c]) => c.definitionId !== def)),
   }));
 }
 
@@ -93,7 +93,7 @@ describe('evaluatePuzzle', () => {
     const scenario = (): GameState => buildScenarioState(getScenario('corruption-check')!);
     const inOrganization = (state: GameState): GameState => ({
       ...state,
-      phaseState: { phase: Phase.Organization, characterPlayedThisTurn: false, sideboardFetchedThisTurn: 0, sideboardFetchDestination: null } as GameState['phaseState'],
+      phaseState: { phase: Phase.Organization, characterPlayedThisTurn: false, sideboardFetchedThisTurn: 0, sideboardFetchDestination: null },
     });
 
     test('is running while the untap phase lasts and while the check is pending', () => {
@@ -112,7 +112,7 @@ describe('evaluatePuzzle', () => {
     test('fails when the item is gone', () => {
       const lost = withHuman(inOrganization(scenario()), p => ({
         ...p,
-        characters: Object.fromEntries(Object.entries(p.characters).map(([id, c]) => [id, { ...c, items: [] }])) as typeof p.characters,
+        characters: Object.fromEntries(Object.entries(p.characters).map(([id, c]) => [id, { ...c, items: [] }])),
       }));
       expect(evaluatePuzzle(lost, spec, 2)).toBe('failed');
       expect(puzzleFailureReason(lost, spec, 2)).toBe('the item was lost');
@@ -146,7 +146,7 @@ describe('evaluatePuzzle', () => {
   });
 
   test('chain-priority passes do not count toward the budget', () => {
-    expect(countsAsPuzzleAction({ type: 'pass-chain-priority', player: SCENARIO_HUMAN_ID } as GameAction)).toBe(false);
-    expect(countsAsPuzzleAction({ type: 'pass', player: SCENARIO_HUMAN_ID } as GameAction)).toBe(true);
+    expect(countsAsPuzzleAction({ type: 'pass-chain-priority', player: SCENARIO_HUMAN_ID })).toBe(false);
+    expect(countsAsPuzzleAction({ type: 'pass', player: SCENARIO_HUMAN_ID })).toBe(true);
   });
 });

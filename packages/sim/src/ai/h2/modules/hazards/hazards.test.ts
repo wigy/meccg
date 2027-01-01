@@ -51,7 +51,7 @@ function targetRoster(view: ReturnType<typeof scenarioView>): StrikeTarget[] {
     const c = view.opponent.characters[id];
     return {
       instanceId: c.instanceId,
-      definitionId: c.definitionId as string,
+      definitionId: c.definitionId,
       name: `char${i}`,
       prowess: c.effectiveStats.prowess,
       status: c.status,

@@ -323,7 +323,7 @@ describe('Tûma (as-5)', () => {
         buddyGroupPlayedThisTurn: ['as-1', 'as-5', 'as-6'],
         sideboardFetchedThisTurn: 0,
         sideboardFetchDestination: null,
-      } as GameState['phaseState'],
+      },
     };
 
     const actions = computeLegalActions(stateAfterBurat, PLAYER_1);
@@ -357,7 +357,7 @@ describe('Tûma (as-5)', () => {
         // Mîonid is not in any buddy group — buddyGroupPlayedThisTurn is absent
         sideboardFetchedThisTurn: 0,
         sideboardFetchDestination: null,
-      } as GameState['phaseState'],
+      },
     };
 
     const actions = computeLegalActions(stateAfterMionid, PLAYER_1);

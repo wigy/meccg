@@ -123,7 +123,7 @@ export function strikeProwessTerms(
   const characterTerms: RollTerm[] = [];
   if (combat.defenderProwessFromMind && !allyMatch && charDef && isCharacterCard(charDef) && charDef.mind !== null) {
     // Neeker-breekers: use the character's mind attribute as base prowess
-    logDetail(`Defender prowess from mind: ${charDef.mind} (${charDef.name ?? targetDefId as string})`);
+    logDetail(`Defender prowess from mind: ${charDef.mind} (${charDef.name ?? targetDefId})`);
     characterTerms.push({ label: 'mind', value: charDef.mind });
   } else if (allyMatch) {
     characterTerms.push({ label: 'prowess', value: allyEffectiveProwess(state, allyMatch.ally) });
@@ -289,7 +289,7 @@ export function passiveModifyAttackProwessTerms(
     for (const effect of getCardEffects(itemDef)) {
       if (effect.type !== 'modify-attack' || effect.scope !== 'current-strike' || !effect.passive) continue;
       if (typeof effect.prowessModifier !== 'number') continue;
-      const name = itemDef.name ?? (item.definitionId as string);
+      const name = itemDef.name ?? (item.definitionId);
       logDetail(`Passive modify-attack prowess bonus ${formatSignedNumber(effect.prowessModifier)} from ${name}`);
       terms.push({ label: name, value: effect.prowessModifier, sourceDefinitionId: item.definitionId });
     }

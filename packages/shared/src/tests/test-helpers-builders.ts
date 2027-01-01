@@ -2709,7 +2709,7 @@ export function runCardTriggeredAttackCombat(
       const result = reduce(s, thisAction.action);
       expect(result.error).toBeUndefined();
       s = result.state;
-      defAssigns.add(charId as string);
+      defAssigns.add(charId);
     }
   }
 
@@ -2799,7 +2799,7 @@ export function viableActionsForHandCard(
   );
   return viableActions(state, playerId, actionType).filter(ea => {
     const action = ea.action as { cardInstanceId?: CardInstanceId };
-    return action.cardInstanceId !== undefined && matchingIds.has(action.cardInstanceId as string);
+    return action.cardInstanceId !== undefined && matchingIds.has(action.cardInstanceId);
   });
 }
 
@@ -3372,8 +3372,8 @@ export function buildAhuntOrderEffectsState(opts: {
     ...withCards,
     phaseState: makeMHState({
       step: 'order-effects' as const,
-      resolvedSitePathNames: opts.pathNames as string[],
-      resolvedSitePath: opts.pathTypes as RegionType[],
+      resolvedSitePathNames: opts.pathNames,
+      resolvedSitePath: opts.pathTypes,
     }),
   };
 }
@@ -3823,7 +3823,7 @@ export function buildMHOrderEffectsDrawState(opts: {
     resolvedSitePathNames: opts.pathNames ? [...opts.pathNames] : [],
     ...(opts.movementType !== undefined ? { movementType: opts.movementType } : {}),
   });
-  return { ...state, players, phaseState: mhState } as GameState;
+  return { ...state, players, phaseState: mhState };
 }
 
 /**

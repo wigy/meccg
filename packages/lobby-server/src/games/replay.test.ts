@@ -235,7 +235,7 @@ describe('loadReplayFrame', () => {
 
 describe('replayAccess', () => {
   test('finished games are open to any viewer and seat', () => {
-    const [, over] = (() => {
+    const [, over] = ((): [GameState, GameState] => {
       const base = recorded.states[0];
       return [base, { ...base, phaseState: { phase: 'game-over', winner: ALICE, finalScores: {}, finishedPlayers: [], winReason: 'last-player' } } as unknown as GameState];
     })();

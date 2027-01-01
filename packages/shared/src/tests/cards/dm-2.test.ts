@@ -149,7 +149,7 @@ describe('dm-2 — Baduila', () => {
     const inSitePhase = dispatch(withAgent, discardActions[0].action);
     expect(inSitePhase.phaseState.phase).toBe(Phase.Site);
 
-    const atEnterOrSkip = dispatch(inSitePhase, { type: 'select-company', player: PLAYER_1, companyId: companyId as never });
+    const atEnterOrSkip = dispatch(inSitePhase, { type: 'select-company', player: PLAYER_1, companyId: companyId });
 
     const viableTypes = new Set(
       computeLegalActions(atEnterOrSkip, PLAYER_1).filter(ea => ea.viable).map(ea => ea.action.type),

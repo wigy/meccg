@@ -103,7 +103,7 @@ function showAgentActionTooltip(
 
   showTooltipMenu(anchor, items, {
     placement: 'auto',
-    decorate: (tooltip) => { tooltip.dataset.agentTooltip = agentId as string; },
+    decorate: (tooltip) => { tooltip.dataset.agentTooltip = agentId; },
   });
 }
 
@@ -162,8 +162,8 @@ function renderAgentSiteArea(
     }
     img.alt = def?.name ?? 'Face-down site';
     if (defId) {
-      img.dataset.cardId = defId as string;
-      img.dataset.instanceId = entry.instanceId as string;
+      img.dataset.cardId = defId;
+      img.dataset.instanceId = entry.instanceId;
     }
     fan.appendChild(img);
   }
@@ -199,7 +199,7 @@ export function renderAgentBlock(
 
   const block = document.createElement('div');
   block.className = 'company-block';
-  block.dataset.companyId = agent.id as string;
+  block.dataset.companyId = agent.id;
 
   // Dim the block if the agent has already acted or was played this turn
   const isInactive = agent.remainingActions <= 0 && !options?.selectAction;
@@ -232,7 +232,7 @@ export function renderAgentBlock(
   // Character column
   const col = document.createElement('div');
   col.className = 'character-column';
-  col.dataset.instanceId = agent.character.instanceId as string;
+  col.dataset.instanceId = agent.character.instanceId;
 
   const wrap = document.createElement('div');
   wrap.className = 'character-card-wrap';
@@ -253,8 +253,8 @@ export function renderAgentBlock(
   const imgPath = charDef ? cardImageProxyPath(charDef) : null;
   img.src = agent.revealed ? (imgPath ?? '/images/card-back.jpg') : '/images/card-back.jpg';
   img.alt = charName;
-  if (charDefId) img.dataset.cardId = charDefId as string;
-  img.dataset.instanceId = agent.character.instanceId as string;
+  if (charDefId) img.dataset.cardId = charDefId;
+  img.dataset.instanceId = agent.character.instanceId;
   img.className = 'company-card';
   // Hover tooltip: show character identity and current stats
   const { prowess, body, directInfluence } = agent.character.effectiveStats;
@@ -314,7 +314,7 @@ export function renderOpponentAgentBlock(
 
   const block = document.createElement('div');
   block.className = 'company-block';
-  block.dataset.companyId = agent.id as string;
+  block.dataset.companyId = agent.id;
 
   if (agent.actedThisTurn) block.classList.add('company-block--inactive');
 
@@ -379,8 +379,8 @@ export function renderOpponentAgentBlock(
     const imgPath = charDef ? cardImageProxyPath(charDef) : null;
     img.src = imgPath ?? '/images/card-back.jpg';
     img.alt = charDef?.name ?? 'Agent';
-    if (charDefId) img.dataset.cardId = charDefId as string;
-    img.dataset.instanceId = agent.characterInstanceId as string;
+    if (charDefId) img.dataset.cardId = charDefId;
+    img.dataset.instanceId = agent.characterInstanceId;
   } else {
     img.src = '/images/card-back.jpg';
     img.alt = 'Face-down agent';

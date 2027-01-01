@@ -89,7 +89,7 @@ import {
   getCharacter,
   dispatch,
 } from '../test-helpers.js';
-import type { CardDefinitionId, GameState, PlayerState } from '../../index.js';
+import type { CardDefinitionId, GameState } from '../../index.js';
 import { Phase, Alignment, CardStatus, computeLegalActions } from '../../index.js';
 
 // ── Local card-ID constants (single-use — not promoted to card-ids.ts) ──
@@ -185,7 +185,7 @@ const withRingStatus = (state: GameState, gandalfId: ReturnType<typeof findCharI
           items: gandalf.items.map(it => it.definitionId === RING_OF_FIRE ? { ...it, status } : it),
         },
       },
-    } as PlayerState;
+    };
   }) as unknown as GameState['players'],
 });
 

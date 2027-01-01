@@ -85,7 +85,7 @@ function playWarmNow(base: GameState): GameState {
     player: PLAYER_1,
     cardInstanceId: findHandCardId(base, RESOURCE_PLAYER, WARM_NOW),
     targetCompanyId: companyIdAt(base, RESOURCE_PLAYER),
-  } as PlayShortEventAction);
+  });
 }
 
 describe('Warm Now Be Heart and Limb (td-163)', () => {

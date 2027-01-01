@@ -229,7 +229,7 @@ function handleSupportCorruptionCheck(
     const itemDef = defById(state, item.definitionId);
     const boostEffect = findCardEffect(itemDef, 'corruption-check-boost');
     if (!boostEffect) return { state, error: 'support-corruption-check: item has no corruption-check-boost effect' };
-    logDetail(`Free Council: ${itemDef?.name ?? (item.definitionId as string)} taps for ${formatSignedNumber(boostEffect.value)} to corruption check`);
+    logDetail(`Free Council: ${itemDef?.name ?? (item.definitionId)} taps for ${formatSignedNumber(boostEffect.value)} to corruption check`);
     let boostState = updatePlayer(state, playerIndex, p =>
       updateCharacter(p, checkingCharacterId, ch => ({
         ...ch,
@@ -248,7 +248,7 @@ function handleSupportCorruptionCheck(
   const supportingCharacterId = action.supportingCharacterId;
   if (supportingCharacterId === undefined) return { state, error: 'support-corruption-check: no supporting character or item specified' };
   const supporterDef = resolveDef(state, supportingCharacterId);
-  const supporterName = supporterDef?.name ?? (supportingCharacterId as string);
+  const supporterName = supporterDef?.name ?? (supportingCharacterId);
 
   logDetail(`Free Council: ${supporterName} taps to support corruption check — +1`);
 
@@ -599,7 +599,7 @@ function destroyTheOneRing(state: GameState, owner: PlayerId): GameState {
   }
 
   for (const ring of destroyed) {
-    logDetail(`The One Ring is destroyed — removing ${defById(state, ring.definitionId)?.name ?? (ring.definitionId as string)} from the game`);
+    logDetail(`The One Ring is destroyed — removing ${defById(state, ring.definitionId)?.name ?? (ring.definitionId)} from the game`);
   }
   players[playerIndex] = {
     ...player,

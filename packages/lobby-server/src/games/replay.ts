@@ -161,7 +161,7 @@ function buildIndex(gameId: string, file: string, stat: fs.Stats): CachedIndex {
   if (offsets.length > 0) {
     const first = readState(file, offsets[0], lengths[0]);
     for (const player of first?.players ?? []) {
-      seats.push({ id: player.id as string, name: player.name });
+      seats.push({ id: player.id, name: player.name });
     }
   }
 

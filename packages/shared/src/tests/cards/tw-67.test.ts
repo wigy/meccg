@@ -104,7 +104,7 @@ describe('Muster Disperses (tw-67)', () => {
     const rollActions = computeLegalActions(s, PLAYER_1)
       .filter(a => a.viable && a.action.type === 'resolve-dice-check');
     expect(rollActions).toHaveLength(1);
-    s = dispatch(s, rollActions[0].action as ResolveDiceCheckAction);
+    s = dispatch(s, rollActions[0].action);
 
     expect(s.players[RESOURCE_PLAYER].cardsInPlay.some(c => c.definitionId === EASTERLINGS)).toBe(true);
     expect(s.players[RESOURCE_PLAYER].discardPile.some(c => c.definitionId === EASTERLINGS)).toBe(false);

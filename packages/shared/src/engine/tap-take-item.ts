@@ -78,8 +78,8 @@ export function applyTapTakeItem(state: GameState, action: GameAction): ReducerR
   ));
   if (action.source === 'deck') newState = forgetDeckReveals(newState, playerIndex);
 
-  const itemName = defById(state, card.definitionId)?.name ?? (card.definitionId as string);
-  const charName = defById(state, char.definitionId)?.name ?? (action.characterId as string);
+  const itemName = defById(state, card.definitionId)?.name ?? (card.definitionId);
+  const charName = defById(state, char.definitionId)?.name ?? (action.characterId);
   logDetail(`tap-take-item: ${charName} taps and takes control of ${itemName} from ${action.source}${action.source === 'deck' ? ' (deck reshuffled)' : ''}`);
 
   const picksLeft = effect.count - 1;

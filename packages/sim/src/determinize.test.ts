@@ -70,7 +70,7 @@ describe('determinizer', () => {
       const oppIndex = 1 - view.selfIndex;
       for (const card of world.players[oppIndex].hand) {
         if (card.definitionId === UNKNOWN_CARD) continue; // exhausted-pool fallback
-        expect(oppDeckIds.has(card.definitionId as unknown as string)).toBe(true);
+        expect(oppDeckIds.has(card.definitionId)).toBe(true);
       }
 
       // Hidden opponent sideboard cards receive identities from the deck
@@ -83,7 +83,7 @@ describe('determinizer', () => {
       expect(world.players[oppIndex].sideboard.length).toBeGreaterThan(0);
       for (const card of world.players[oppIndex].sideboard) {
         expect(card.definitionId).not.toBe(UNKNOWN_CARD);
-        expect(oppSideboardIds.has(card.definitionId as unknown as string)).toBe(true);
+        expect(oppSideboardIds.has(card.definitionId)).toBe(true);
       }
     }
     expect(comparedViews).toBeGreaterThan(3);

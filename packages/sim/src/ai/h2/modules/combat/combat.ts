@@ -997,7 +997,7 @@ function evaluateStrikeOrder(action: GameAction, context: StrikeContext): Evalua
 /** The printed name of a character or ally in the defending company. */
 function nameOfInstance(context: StrikeContext, instanceId: CardInstanceId): string {
   return strikeTargets(context.view, context.cardPool, context.combat)
-    .find(t => t.instanceId === instanceId)?.name ?? (instanceId as string);
+    .find(t => t.instanceId === instanceId)?.name ?? (instanceId);
 }
 
 /**

@@ -134,7 +134,7 @@ function planMovement(destinationSite: string, viable = true, companyId = COMPAN
     action: { type: 'plan-movement', player: 'p1', companyId, destinationSite } as unknown as GameAction,
     viable,
     ...(viable ? {} : { reason: 'Too far' }),
-  } as EvaluatedAction;
+  };
 }
 
 function company(id: string, currentSite: { instanceId: string; definitionId: CardDefinitionId } | null, destinationSite: typeof currentSite = null): Company {

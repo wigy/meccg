@@ -229,7 +229,7 @@ describe('Many Foes He Fought (td-131)', () => {
     const extra1 = viableActions(afterFirst, PLAYER_1, 'assign-strike')
       .map(ea => ea.action as AssignStrikeAction)
       .find(a => a.extraSequence === true && a.characterId === aragornId)!;
-    const afterSecond = dispatch(afterFirst, extra1 as GameAction);
+    const afterSecond = dispatch(afterFirst, extra1);
     expect(afterSecond.combat!.strikeAssignments).toHaveLength(2);
     const secondEntry = afterSecond.combat!.strikeAssignments[1];
     expect(secondEntry.characterId).toBe(aragornId);
@@ -240,7 +240,7 @@ describe('Many Foes He Fought (td-131)', () => {
     const extra2 = viableActions(afterSecond, PLAYER_1, 'assign-strike')
       .map(ea => ea.action as AssignStrikeAction)
       .find(a => a.extraSequence === true && a.characterId === aragornId)!;
-    const afterThird = dispatch(afterSecond, extra2 as GameAction);
+    const afterThird = dispatch(afterSecond, extra2);
     expect(afterThird.combat!.strikeAssignments).toHaveLength(3);
     const thirdEntry = afterThird.combat!.strikeAssignments[2];
     expect(thirdEntry.strikeProwessBonus).toBe(-2);
@@ -274,7 +274,7 @@ describe('Many Foes He Fought (td-131)', () => {
     const extra = viableActions(afterFirst, PLAYER_1, 'assign-strike')
       .map(ea => ea.action as AssignStrikeAction)
       .find(a => a.extraSequence === true && a.characterId === aragornId)!;
-    const afterSecond = dispatch(afterFirst, extra as GameAction);
+    const afterSecond = dispatch(afterFirst, extra);
     expect(afterSecond.combat!.phase).toBe('choose-strike-order');
 
     // Order the plain first strike (index 0, no penalty) to resolve first.
@@ -308,7 +308,7 @@ describe('Many Foes He Fought (td-131)', () => {
     const extra = viableActions(afterFirst, PLAYER_1, 'assign-strike')
       .map(ea => ea.action as AssignStrikeAction)
       .find(a => a.extraSequence === true && a.characterId === aragornId)!;
-    const afterSecond = dispatch(afterFirst, extra as GameAction);
+    const afterSecond = dispatch(afterFirst, extra);
 
     // Resolve the additional strike (index 1, -1 prowess) first.
     const ordered = dispatch(afterSecond, { type: 'choose-strike-order', player: PLAYER_1, strikeIndex: 1 });

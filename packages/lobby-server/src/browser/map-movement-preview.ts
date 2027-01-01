@@ -142,7 +142,7 @@ export function buildPossibleMovesLayer(
     if (p.approximate) marker.classList.add('map-possible-move--approximate');
     if (!isOnCurrentLevel(p.def.name, p.def as { keywords?: readonly string[] })) marker.classList.add('map-dot--other-level');
     positionAt(marker, p.coords);
-    marker.dataset.instanceId = p.entry.instanceId as string;
+    marker.dataset.instanceId = p.entry.instanceId;
     marker.dataset.siteName = p.def.name;
 
     const tooltip = document.createElement('div');

@@ -48,7 +48,7 @@ import {
   viableActions, grantedActionsFor, expectInDiscardPile, expectCharStatus, resolveChain,
   RESOURCE_PLAYER, HAZARD_PLAYER,
 } from '../test-helpers.js';
-import type { CardDefinitionId, EndOfTurnPhaseState, GameState, MovementHazardPhaseState, PlayHazardAction } from '../../index.js';
+import type { CardDefinitionId, EndOfTurnPhaseState, GameState, PlayHazardAction } from '../../index.js';
 import { CardStatus, Race } from '../../index.js';
 
 const PALE_DREAM_MAKER = 'dm-78' as CardDefinitionId;
@@ -182,7 +182,7 @@ describe('Pale Dream-maker (dm-78)', () => {
         ...makeMHState({ activeCompanyIndex: 0 }),
         hazardsPlayedThisCompany: 5,
         hazardLimitAtReveal: 2,
-      } as MovementHazardPhaseState,
+      },
     };
     const aragornId = charIdAt(atCap, RESOURCE_PLAYER);
     const plays = viableActions(atCap, PLAYER_2, 'play-hazard') as { action: PlayHazardAction }[];
@@ -212,7 +212,7 @@ describe('Pale Dream-maker (dm-78)', () => {
         ...makeMHState({ activeCompanyIndex: 0 }),
         hazardsPlayedThisCompany: 2,
         hazardLimitAtReveal: 2,
-      } as MovementHazardPhaseState,
+      },
     };
     const aragornId = charIdAt(atCap, RESOURCE_PLAYER);
     const cardInstanceId = atCap.players[HAZARD_PLAYER].hand[0].instanceId;

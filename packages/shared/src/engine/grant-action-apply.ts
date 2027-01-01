@@ -91,7 +91,7 @@ function placeFetchedItemOnCharacter(
     return state;
   }
   const recipientDef = resolveDef(state, recipientId);
-  logDetail(`place-item-on-character: placing ${defById(state, card.definitionId)?.name ?? card.definitionId as string} from ${sourceZone} onto ${recipientDef?.name ?? recipientId as string} (untapped)`);
+  logDetail(`place-item-on-character: placing ${defById(state, card.definitionId)?.name ?? card.definitionId} from ${sourceZone} onto ${recipientDef?.name ?? recipientId} (untapped)`);
   const itemInPlay = { instanceId: card.instanceId, definitionId: card.definitionId, status: CardStatus.Untapped };
   const sZone = sourceZone;
   return updatePlayer(state, playerIndex, p => {
@@ -456,7 +456,7 @@ function runGrantApply(
     const rollCount = apply.rollCount ?? 1;
     const actor = ctx.action.player;
     const currentPhase = state.phaseState.phase;
-    const ringName = defById(state, resolveInstanceId(state, goldRingInstanceId) ?? ('' as import('../types/common.js').CardDefinitionId))?.name ?? (goldRingInstanceId as string);
+    const ringName = defById(state, resolveInstanceId(state, goldRingInstanceId) ?? ('' as import('../types/common.js').CardDefinitionId))?.name ?? (goldRingInstanceId);
     logDetail(`Grant-action ${ctx.action.actionId}: ${ctx.charName} tests ${ringName} — enqueueing gold-ring test (bearer ${bearerId as string}, roll modifier ${formatSignedNumber(rollModifier)}${rollCount > 1 ? `, ${rollCount} rolls — tester chooses one` : ''})`);
     const ringId = goldRingInstanceId;
     const bearer = bearerId;
@@ -626,7 +626,7 @@ function runGrantApply(
             c => c.instanceId === targetId,
             c => {
               const targetDef = s.cardPool[c.definitionId];
-              logDetail(`Grant-action ${ctx.action.actionId}: discarding in-play "${targetDef?.name ?? (c.definitionId as string)}" (${c.instanceId as string})`);
+              logDetail(`Grant-action ${ctx.action.actionId}: discarding in-play "${targetDef?.name ?? (c.definitionId)}" (${c.instanceId as string})`);
             },
           );
           if (removedInstanceIds.length === 0) {
@@ -636,7 +636,7 @@ function runGrantApply(
           const removedSources = new Set(removedInstanceIds.map(id => id as string));
           return {
             ...next,
-            activeConstraints: next.activeConstraints.filter(c => !removedSources.has(c.source as string)),
+            activeConstraints: next.activeConstraints.filter(c => !removedSources.has(c.source)),
           };
         },
       ],
@@ -745,7 +745,7 @@ function runGrantApply(
         return { error: `roll-then-apply: no grant-attempt-support effect in play for company ${actorCompany.id as string}` };
       }
       supportBonus = bonus;
-      supporterName = defById(state, supporter.definitionId)?.name ?? (supportCharacterId as string);
+      supporterName = defById(state, supporter.definitionId)?.name ?? (supportCharacterId);
     }
 
     const { roll, rng, cheatRollTotal } = roll2d6({ ...state, rng: rngRef.rng, cheatRollTotal: rngRef.cheatRollTotal });
@@ -1522,12 +1522,12 @@ function handleInPlayCardGrantAction(
         const heldIds = new Set(held.map(c => c.instanceId as string));
         newPlayers[pi] = {
           ...newPlayers[pi],
-          cardsInPlay: newPlayers[pi].cardsInPlay.filter(c => !heldIds.has(c.instanceId as string)),
+          cardsInPlay: newPlayers[pi].cardsInPlay.filter(c => !heldIds.has(c.instanceId)),
         };
         for (const c of held) {
           const ownerIdx = getPlayerIndex(state, ownerOf(c.instanceId));
           newPlayers[ownerIdx] = { ...newPlayers[ownerIdx], hand: [...newPlayers[ownerIdx].hand, toCardInstance(c)] };
-          logDetail(`In-play grant-action ${action.actionId}: ${sourceName} discarded — "${defById(state, c.definitionId)?.name ?? (c.definitionId as string)}" returned to its owner's hand`);
+          logDetail(`In-play grant-action ${action.actionId}: ${sourceName} discarded — "${defById(state, c.definitionId)?.name ?? (c.definitionId)}" returned to its owner's hand`);
         }
       }
     }

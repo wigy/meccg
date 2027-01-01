@@ -685,7 +685,7 @@ export function finalizeCombat(state: GameState, effects: GameEffect[] = []): Re
         targetCharId = charId;
         break;
       }
-      const cardLabel = defById(stateAfterCombat, pending.sourceCardDefinitionId)?.name ?? pending.sourceCardDefinitionId as string;
+      const cardLabel = defById(stateAfterCombat, pending.sourceCardDefinitionId)?.name ?? pending.sourceCardDefinitionId;
       if (targetCharId) {
         logDetail(`${cardLabel}: attaching to ${targetCharId as string} — first eligible character wounded by this attack`);
         stateAfterCombat = updatePlayer(stateAfterCombat, ownerIdx, p => ({
@@ -724,7 +724,7 @@ export function finalizeCombat(state: GameState, effects: GameEffect[] = []): Re
     const ownerIdx = pending.ownerPlayerIndex;
     const stillDiscarded = stateAfterCombat.players[ownerIdx]?.discardPile
       .some(c => c.instanceId === pending.sourceCardInstanceId);
-    const cardLabel = defById(stateAfterCombat, pending.sourceCardDefinitionId)?.name ?? pending.sourceCardDefinitionId as string;
+    const cardLabel = defById(stateAfterCombat, pending.sourceCardDefinitionId)?.name ?? pending.sourceCardDefinitionId;
     if (stillDiscarded && woundedCharIds.includes(pending.targetCharacterId)) {
       const defIdx = getPlayerIndex(stateAfterCombat, combat.defendingPlayerId);
       logDetail(`${cardLabel}: strike against ${pending.targetCharacterId as string} succeeded — attaching`);
@@ -895,7 +895,7 @@ export function finalizeCombat(state: GameState, effects: GameEffect[] = []): Re
           for (const evt of companyMemberWoundedEvents) {
             if (evt.apply.type === 'force-check') {
               const modifier = evt.apply.modifier ?? 0;
-              const hazardName = hazardDef.name ?? hazard.definitionId as string;
+              const hazardName = hazardDef.name ?? hazard.definitionId;
               logDetail(`Company-member-wounded: ${hazardName} triggers corruption check on bearer ${bearerInstId as string} (modifier ${modifier})`);
               stateAfterCombat = enqueueCorruptionCheck(stateAfterCombat, {
                 source: hazard.instanceId,
@@ -949,7 +949,7 @@ export function finalizeCombat(state: GameState, effects: GameEffect[] = []): Re
         if (!item.storedCreature) return item;
         const itemDef = defById(stateAfterCombat, item.definitionId);
         const creatureDef = defById(stateAfterCombat, item.storedCreature.definitionId);
-        logDetail(`bearer-wounded: releasing creature "${creatureDef?.name ?? item.storedCreature.definitionId as string}" stored on "${itemDef?.name ?? item.definitionId as string}" (bearer ${charId as string} wounded)`);
+        logDetail(`bearer-wounded: releasing creature "${creatureDef?.name ?? item.storedCreature.definitionId}" stored on "${itemDef?.name ?? item.definitionId}" (bearer ${charId as string} wounded)`);
         releasedCreatures.push(item.storedCreature);
         anyReleased = true;
         const { storedCreature: _dropped, ...rest } = item;
@@ -1041,7 +1041,7 @@ export function finalizeCombat(state: GameState, effects: GameEffect[] = []): Re
         if (!charInPlay) continue;
         const charDef = defById(stateAfterCombat, charInPlay.definitionId);
         const effectiveMind = charInPlay.effectiveStats.mind ?? printedMind(charDef);
-        const charName = charDef?.name ?? (charId as string);
+        const charName = charDef?.name ?? (charId);
         logDetail(`Turning Hope to Despair: enqueuing mind roll for ${charName} — need 2d6 + mind ${effectiveMind} >= ${threshold} to stay together`);
         stateAfterCombat = enqueueResolution(stateAfterCombat, {
           source: null,
@@ -1283,7 +1283,7 @@ export function finalizeCombat(state: GameState, effects: GameEffect[] = []): Re
       if (toDiscard.length === 0) return player;
       const discarded = toDiscard.map(c => (toCardInstance(c)));
       for (const c of toDiscard) {
-        allDiscardedIds.add(c.instanceId as string);
+        allDiscardedIds.add(c.instanceId);
         const defName = cardName(stateAfterCombat, c.definitionId, '?');
         logDetail(`Attack-defeated: discarding "${defName}" from cardsInPlay (on-event: attack-defeated)`);
       }
@@ -1295,7 +1295,7 @@ export function finalizeCombat(state: GameState, effects: GameEffect[] = []): Re
       stateAfterCombat = {
         ...stateAfterCombat,
         activeConstraints: stateAfterCombat.activeConstraints.filter(
-          c => !allDiscardedIds.has(c.source as string),
+          c => !allDiscardedIds.has(c.source),
         ),
       };
     }
@@ -1521,7 +1521,7 @@ export function finalizeCombat(state: GameState, effects: GameEffect[] = []): Re
         logDetail(`Lucky Search: scout wounded — discarding found item ${String(foundItemInstanceId)} from ${String(holder.instanceId)}`);
         const item = holder.items.find(i => i.instanceId === foundItemInstanceId)!;
         stateAfterCombat = updatePlayer(stateAfterCombat, defIdx, p => ({
-          ...updateCharacter(p, holder.instanceId as string, ch => ({
+          ...updateCharacter(p, holder.instanceId, ch => ({
             ...ch,
             items: ch.items.filter(i => i.instanceId !== foundItemInstanceId),
           })),
@@ -1554,10 +1554,10 @@ export function finalizeCombat(state: GameState, effects: GameEffect[] = []): Re
     // Revealed cards still in the deck (the found item already left it).
     const revealedSet = new Set(revealedCardInstanceIds.map(id => id as string));
     const nonItemRevealed = stateAfterCombat.players[defIdx].playDeck.filter(
-      c => revealedSet.has(c.instanceId as string),
+      c => revealedSet.has(c.instanceId),
     );
     const remainingDeck = stateAfterCombat.players[defIdx].playDeck.filter(
-      c => !revealedSet.has(c.instanceId as string),
+      c => !revealedSet.has(c.instanceId),
     );
 
     // Reshuffle non-item revealed cards back into the remaining deck. The

@@ -31,14 +31,14 @@ export function inPlayCancelAttackIds(
 ): Set<string> {
   const ids = new Set<string>();
   for (const charId of characters) {
-    ids.add(charId as string);
+    ids.add(charId);
     const char = charMap[charId as string];
     if (!char) continue;
     for (const item of char.items) {
-      ids.add(item.instanceId as string);
+      ids.add(item.instanceId);
     }
     for (const ally of char.allies) {
-      ids.add(ally.instanceId as string);
+      ids.add(ally.instanceId);
     }
   }
   return ids;
@@ -72,9 +72,9 @@ export function groupCancelAttackActionsByScout<
     if (action.cardInstanceId !== selectedCardInstanceId) continue;
     const clickTarget = action.scoutInstanceId ?? action.targetCharacterId;
     if (!clickTarget) continue;
-    const list = map.get(clickTarget as string) ?? [];
+    const list = map.get(clickTarget) ?? [];
     list.push(action);
-    map.set(clickTarget as string, list);
+    map.set(clickTarget, list);
   }
   return map;
 }

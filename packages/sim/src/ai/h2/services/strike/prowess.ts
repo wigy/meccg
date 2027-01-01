@@ -184,7 +184,7 @@ export function nameOf(
   instanceId: CardInstanceId,
 ): string {
   const name = cardPool[definitionId]?.name;
-  return name ?? (instanceId as string);
+  return name ?? (instanceId);
 }
 
 /** The strike prowess a defender must beat, agent rolls included. */
@@ -256,6 +256,6 @@ export function availableDefenders(
 ): StrikeTarget[] {
   const assigned = new Set(combat.strikeAssignments.map(a => a.characterId as string));
   return strikeTargets(view, cardPool, combat)
-    .filter(t => !assigned.has(t.instanceId as string) && t.status === CardStatus.Untapped)
+    .filter(t => !assigned.has(t.instanceId) && t.status === CardStatus.Untapped)
     .sort((a, b) => predictedNeed(a, cardPool, combat) - predictedNeed(b, cardPool, combat));
 }

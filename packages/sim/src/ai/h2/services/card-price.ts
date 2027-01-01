@@ -190,14 +190,14 @@ function buildComputeCardPrices(
   const handPotential = ((): MpDelta => {
     const totals: Record<string, number> = {};
     for (const card of view.self.hand) {
-      const def = printed(cardPool[card.definitionId as string], card.definitionId as string);
+      const def = printed(cardPool[card.definitionId as string], card.definitionId);
       if (!def || def.marshallingPoints <= 0) continue;
       // Points no reachable site can collect never land.
       if (noSitePlays(view, cardPool, cardPool[card.definitionId as string])) continue;
       const source = CHARACTER_TYPES.test(def.cardType) ? 'character' : def.marshallingCategory;
       totals[source] = (totals[source] ?? 0) + def.marshallingPoints;
     }
-    return totals as MpDelta;
+    return totals;
   })();
 
   /**

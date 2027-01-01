@@ -196,7 +196,7 @@ describe('Rule 5.33 — Joining Companies After M/H Phases', () => {
           scope: { kind: 'company-mh-phase', companyId: foldedCo.id },
           target: { kind: 'company', companyId: foldedCo.id },
           kind: { type: 'hazard-limit-modifier', value: -1 },
-        } as GameState['activeConstraints'][number],
+        },
       ],
     };
 

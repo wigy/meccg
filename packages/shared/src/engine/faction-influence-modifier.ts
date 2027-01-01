@@ -241,6 +241,6 @@ export function factionInfluenceModifier(
     parts.push('all other modifications nullified');
   }
 
-  logDetail(`Faction influence modifier for ${factionDef.name} by ${charDef?.name ?? influencerId as string}: ${formatSignedNumber(modifier)}${autoInfluence ? ' (automatic)' : ''} (${parts.join(', ')})`);
+  logDetail(`Faction influence modifier for ${factionDef.name} by ${charDef?.name ?? influencerId}: ${formatSignedNumber(modifier)}${autoInfluence ? ' (automatic)' : ''} (${parts.join(', ')})`);
   return { modifier, parts, autoInfluence, spentBoosters, shuffleFactionOnFailure, drawCardOnSuccess };
 }

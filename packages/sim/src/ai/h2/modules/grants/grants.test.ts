@@ -10,7 +10,6 @@
 import { describe, expect, test } from 'vitest';
 import { computeLegalActions, loadCardPool } from '@meccg/shared';
 import type { GameAction } from '@meccg/shared';
-import type { AgentContext } from '../../../../types.js';
 import { createHeuristic2Agent } from '../../agent.js';
 import type { ModuleContext } from '../../core/types.js';
 import { DEFAULT_TUNABLES } from '../../core/tunables.js';
@@ -124,7 +123,7 @@ function agentChoice(id: string): GameAction {
     legalActions,
     evaluated: context.view.legalActions,
     random: () => 0.5,
-  } as unknown as AgentContext).action;
+  }).action;
 }
 
 /**

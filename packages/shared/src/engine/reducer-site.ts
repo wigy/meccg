@@ -667,7 +667,7 @@ function findUnfiredSiteEntryGate(
   const siteDefId = company.currentSite.definitionId;
   const faced = new Set((siteState.siteEntryGatesFaced ?? []).map(id => id as string));
   for (const { card, def, effect } of inPlayEffects(state, 'site-entry-roll-attack')) {
-    if (card.attachedToSite !== siteDefId || faced.has(card.instanceId as string)) continue;
+    if (card.attachedToSite !== siteDefId || faced.has(card.instanceId)) continue;
     return { instanceId: card.instanceId, name: def.name, effect };
   }
   return null;
@@ -768,7 +768,7 @@ export function buildSiteEntryAttackCombat(
   const siteEffects = companySiteDef(state, company)?.effects;
   const creatureRace = normalizeCreatureRace(attack.creatureType);
   const detainment = isDetainmentAttack({
-    attackRace: creatureRace as Race | null,
+    attackRace: creatureRace,
     defendingAlignment: defender.alignment,
     defendingCovert: isCovertCompany(company, defender, state),
     defendingSiteEffects: siteEffects,
@@ -2040,7 +2040,7 @@ function freePrisonersOfHost(state: GameState, hostInstanceId: CardInstanceId, r
     !(c.kind.type === 'character-is-prisoner'
       && c.kind.hostInstanceId === hostInstanceId
       && c.target.kind === 'character'
-      && freed.has(c.target.characterId as string)),
+      && freed.has(c.target.characterId)),
   );
   // Drop the host record (no remaining prisoners).
   const hazardHosts = state.hazardHosts.filter(h => h.hostCard.instanceId !== hostInstanceId);
@@ -2052,7 +2052,7 @@ function freePrisonersOfHost(state: GameState, hostInstanceId: CardInstanceId, r
   newState = {
     ...newState,
     players: newState.players.map(p => {
-      const rescued = (Object.keys(p.characters) as CardInstanceId[]).filter(id => freed.has(id as string));
+      const rescued = (Object.keys(p.characters) as CardInstanceId[]).filter(id => freed.has(id));
       if (rescued.length === 0) return p;
       const characters = { ...p.characters };
       for (const id of rescued) {
@@ -3726,7 +3726,7 @@ function enqueueItemPlayRoll(
       const chDef = ch ? defById(state, ch.definitionId) : undefined;
       if (!ch || !isCharacterCard(chDef)) continue;
       const skills = [...chDef.skills, ...getItemGrantedSkills(state, ch)];
-      if (skills.includes(roll.perCompanySkill.skill as typeof chDef.skills[number])) skilled++;
+      if (skills.includes(roll.perCompanySkill.skill)) skilled++;
     }
     bonus = skilled * roll.perCompanySkill.value;
   }
@@ -3782,7 +3782,7 @@ function fireItemSelfPlayCorruptionCheck(
   let newState = state;
   for (const effect of effects) {
     const apply = effect.apply as { readonly modifier?: number; readonly onSuccess?: import('../types/effects.js').TriggeredAction };
-    logDetail(`${itemName}: self-enters-play triggers a corruption check for bearer ${charDef?.name ?? (targetCharId as string)}`);
+    logDetail(`${itemName}: self-enters-play triggers a corruption check for bearer ${charDef?.name ?? (targetCharId)}`);
     newState = enqueueCorruptionCheck(newState, {
       source: itemInstanceId,
       actor: player.id,
@@ -3884,7 +3884,7 @@ function fireResourceTapsSiteDiscards(
     if (toDiscard.length === 0) continue;
     for (const item of toDiscard) {
       const def = defById(state, item.definitionId);
-      logDetail(`resource-taps-or-requires-site: discarding "${def?.name ?? (item.definitionId as string)}" from ${charId as string} (site tapped by resource play)`);
+      logDetail(`resource-taps-or-requires-site: discarding "${def?.name ?? (item.definitionId)}" from ${charId as string} (site tapped by resource play)`);
       discarded.push(toCardInstance(item));
     }
     const remaining = char.items.filter(i => !toDiscard.some(d => d.instanceId === i.instanceId));
@@ -4146,11 +4146,11 @@ export function fireSuccessfulInfluenceTriggers(
         const steps = effect.apply.type === 'sequence' ? (effect.apply.apps ?? []) : [effect.apply];
         for (const step of steps) {
           if (step.type === 'enqueue-corruption-check') {
-            if (firedDefIds.has(card.definitionId as string)) {
+            if (firedDefIds.has(card.definitionId)) {
               logDetail(`"${def?.name}": duplicate copy in play — only one corruption check is made (all copies are discarded)`);
               continue;
             }
-            firedDefIds.add(card.definitionId as string);
+            firedDefIds.add(card.definitionId);
             const possessions = characterPossessions(char);
             logDetail(`"${def?.name}": ${charDef.name} made a successful influence attempt — corruption check (modifier ${formatSignedNumber(step.modifier ?? 0)})`);
             next = enqueueCorruptionCheck(next, {
@@ -4163,7 +4163,7 @@ export function fireSuccessfulInfluenceTriggers(
               possessions,
             });
           } else if (isSelfDiscardMove(step)) {
-            discardIds.add(card.instanceId as string);
+            discardIds.add(card.instanceId);
           }
         }
       }
@@ -4171,19 +4171,19 @@ export function fireSuccessfulInfluenceTriggers(
     if (discardIds.size > 0) {
       const newPlayers = clonePlayers(next);
       const ownerNow = newPlayers[pi];
-      const discarded = ownerNow.cardsInPlay.filter(c => discardIds.has(c.instanceId as string));
+      const discarded = ownerNow.cardsInPlay.filter(c => discardIds.has(c.instanceId));
       for (const c of discarded) {
         logDetail(`Successful-influence-attempt: discarding "${cardName(next, c.definitionId, '?')}" from cardsInPlay`);
       }
       newPlayers[pi] = {
         ...ownerNow,
-        cardsInPlay: ownerNow.cardsInPlay.filter(c => !discardIds.has(c.instanceId as string)),
+        cardsInPlay: ownerNow.cardsInPlay.filter(c => !discardIds.has(c.instanceId)),
         discardPile: [...ownerNow.discardPile, ...discarded.map(toCardInstance)],
       };
       next = {
         ...next,
         players: newPlayers,
-        activeConstraints: next.activeConstraints.filter(c => !discardIds.has(c.source as string)),
+        activeConstraints: next.activeConstraints.filter(c => !discardIds.has(c.source)),
       };
     }
   }
@@ -4771,7 +4771,7 @@ function handleOpponentInfluenceAttempt(
     // Under a le-150 nullification the boost is still spent on this attempt,
     // but contributes nothing.
     if (!nullifyMods) boostModifier += constraint.kind.value;
-    consumedBoostIds.push(constraint.id as string);
+    consumedBoostIds.push(constraint.id);
     logDetail(`Opponent influence boost ${formatSignedNumber(nullifyMods ? 0 : constraint.kind.value)} from ${constraint.sourceDefinitionId as string} (consumed)`);
   }
 
@@ -4864,7 +4864,7 @@ function handleOpponentInfluenceAttempt(
   const stateAfterAttempt: GameState = {
     ...stateAfterTap,
     rng, cheatRollTotal,
-    activeConstraints: stateAfterTap.activeConstraints.filter(c => !consumedBoostIds.includes(c.id as string)),
+    activeConstraints: stateAfterTap.activeConstraints.filter(c => !consumedBoostIds.includes(c.id)),
     phaseState: {
       ...siteState,
       opponentInteractionThisTurn: 'influence',
@@ -5332,14 +5332,14 @@ function fireEndOfTurnCorruptionChecks(state: GameState): GameState {
             const itemDef = defById(newState, item.definitionId);
             const cp = isItemCard(itemDef) ? itemDef.corruptionPoints : 0;
             const modifier = cp > 0 ? -cp : 0;
-            logDetail(`end-of-turn: enqueuing check for ${charId as string} — item "${itemDef?.name ?? item.definitionId as string}" cp=${cp} → modifier ${modifier}`);
+            logDetail(`end-of-turn: enqueuing check for ${charId as string} — item "${itemDef?.name ?? item.definitionId}" cp=${cp} → modifier ${modifier}`);
             newState = enqueueCorruptionCheck(newState, {
               source: hazard.instanceId,
               actor: state.activePlayer!,
               scope: { kind: 'phase', phase: Phase.EndOfTurn },
               characterId: charId,
               modifier,
-              reason: `${hDef?.name} (${itemDef?.name ?? item.definitionId as string})`,
+              reason: `${hDef?.name} (${itemDef?.name ?? item.definitionId})`,
               possessions,
               allowSupport: true,
             });
@@ -5388,7 +5388,7 @@ function fireEndOfTurnSiteWoundRolls(state: GameState): GameState {
         for (const effect of getOnEventEffects(hDef, 'end-of-turn')) {
           if (effect.apply.type !== 'enqueue-site-wound-rolls') continue;
           const apply = effect.apply;
-          const sourceName = hDef?.name ?? (hazard.definitionId as string);
+          const sourceName = hDef?.name ?? (hazard.definitionId);
           logDetail(`end-of-turn: "${sourceName}" on ${charId as string} — afflicting every matching character at ${siteName} (roll ${formatSignedNumber(apply.modifier)} vs body)`);
 
           for (const owner of owners) {
@@ -5504,7 +5504,7 @@ function fireEndOfTurnGoldRingTests(state: GameState): GameState {
         const itemDef = defById(newState, item.definitionId) as { subtype?: string; name?: string } | undefined;
         if (!itemDef || itemDef.subtype !== 'gold-ring') continue;
 
-        logDetail(`end-of-turn: auto-testing gold ring "${itemDef.name ?? item.definitionId as string}" on ${charId as string} (${resourcePlayer.alignment} player, modifier ${baseModifier})`);
+        logDetail(`end-of-turn: auto-testing gold ring "${itemDef.name ?? item.definitionId}" on ${charId as string} (${resourcePlayer.alignment} player, modifier ${baseModifier})`);
         newState = enqueueResolution(newState, {
           source: item.instanceId,
           actor: state.activePlayer!,
@@ -5746,7 +5746,7 @@ function fireCvccPreStrikeEffects(
         }
 
         const threshold = effect.apply.threshold ?? 5;
-        const itemName = itemDef.name ?? (item.definitionId as string);
+        const itemName = itemDef.name ?? (item.definitionId);
         logDetail(`CvCC pre-strike: ${itemName} fires — enqueuing ${defMinionAllies.length} ally-discard roll(s)`);
 
         for (const { allyInstanceId, allyMind } of defMinionAllies) {

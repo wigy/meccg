@@ -256,7 +256,7 @@ let rearrangeDefenderDeckIds: ReadonlySet<string> | null = null;
 /** The opponent play-deck cards the rearrange-defender-deck sub-flow still has to place. */
 function rearrangeDefenderDeckCards(): readonly ViewCard[] {
   const ids = rearrangeDefenderDeckIds;
-  return ids ? cachedOppPlayDeck.filter(c => ids.has(c.instanceId as string)) : cachedOppPlayDeck;
+  return ids ? cachedOppPlayDeck.filter(c => ids.has(c.instanceId)) : cachedOppPlayDeck;
 }
 
 /**
@@ -347,10 +347,10 @@ function populateBrowserGrid(): void {
   const sortedCards = [...cachedBrowserCards].sort((a, b) => {
     const aHighlighted = isSelecting
       ? (siteSelectionMatcher?.(a)?.viable ? 1 : 0)
-      : (actionableInstanceIds.has(a.instanceId as string) ? 1 : 0);
+      : (actionableInstanceIds.has(a.instanceId) ? 1 : 0);
     const bHighlighted = isSelecting
       ? (siteSelectionMatcher?.(b)?.viable ? 1 : 0)
-      : (actionableInstanceIds.has(b.instanceId as string) ? 1 : 0);
+      : (actionableInstanceIds.has(b.instanceId) ? 1 : 0);
     return aHighlighted - bHighlighted;
   });
 
@@ -373,7 +373,7 @@ function populateBrowserGrid(): void {
 
     if (isSelecting) {
       const ea = siteSelectionMatcher?.(card);
-      const isInPlayDest = siteSelectionInPlayInstanceIds.has(card.instanceId as string);
+      const isInPlayDest = siteSelectionInPlayInstanceIds.has(card.instanceId);
       if (ea && ea.viable) {
         img.classList.add(isInPlayDest ? 'site-in-play-selectable' : 'site-selectable');
         if (isInPlayDest) {
@@ -448,7 +448,7 @@ function populateBrowserGrid(): void {
       // `fromStored` grant-action: the MP pile browser is the only place this
       // bearer-less card is ever shown, so its ability menu is wired up here
       // instead of on a company-block card image.
-      const grantedActions = cachedKillPileGrantedActions.get(card.instanceId as string) ?? [];
+      const grantedActions = cachedKillPileGrantedActions.get(card.instanceId) ?? [];
       if (grantedActions.length > 0 && cachedOnAction) {
         const onAction = cachedOnAction;
         img.classList.add('site-selectable');
@@ -738,7 +738,7 @@ function buildSiteInstanceMap(
   companyId: string,
 ): { siteInstToDef: Map<string, string>; inPlayInstanceIds: Set<string> } {
   const siteInstToDef = new Map<string, string>();
-  for (const c of view.self.siteDeck) siteInstToDef.set(c.instanceId as string, c.definitionId as string);
+  for (const c of view.self.siteDeck) siteInstToDef.set(c.instanceId, c.definitionId);
   const inPlayInstanceIds = new Set<string>();
   for (const comp of view.self.companies) {
     if (comp.id === companyId) continue;
@@ -746,7 +746,7 @@ function buildSiteInstanceMap(
       if (!site) continue;
       const instIdStr = site.instanceId as string;
       if (siteInstToDef.has(instIdStr)) continue;
-      siteInstToDef.set(instIdStr, site.definitionId as string);
+      siteInstToDef.set(instIdStr, site.definitionId);
       inPlayInstanceIds.add(instIdStr);
     }
   }
@@ -813,7 +813,7 @@ export function openMovementViewer(
   // Match by definition ID so all copies of the same site are highlighted.
   const destDefIds = new Map<string, EvaluatedAction>();
   for (const dest of collectMovementDestinations(view, companyId)) destDefIds.set(dest.defId, dest.action);
-  siteSelectionMatcher = (card) => destDefIds.get(siteInstToDef.get(card.instanceId as string) ?? '');
+  siteSelectionMatcher = (card) => destDefIds.get(siteInstToDef.get(card.instanceId) ?? '');
   siteSelectionInPlayInstanceIds = inPlayInstanceIds;
   siteSelectionCallback = onAction;
   movementShowMapCallback = onShowMap ?? null;

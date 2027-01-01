@@ -44,7 +44,10 @@ import {
   RESOURCE_PLAYER, HAZARD_PLAYER,
 } from '../test-helpers.js';
 import type {
-  CardDefinitionId, CardInPlay, CardInstanceId, CombatState, GameState,
+  CardDefinitionId,
+  CardInstanceId,
+  CombatState,
+  GameState,
   PlayHazardAction,
 } from '../../index.js';
 import { CardStatus, Race } from '../../index.js';
@@ -102,7 +105,7 @@ function makeFuryResolveStrikeState(opts: {
     ? attachItemToChar(withMhState, RESOURCE_PLAYER, ARAGORN, THE_IRON_CROWN)
     : withMhState;
   const withCreature = addP2CardsInPlay(withIronCrown, [
-    { instanceId: CREATURE_ID, definitionId: ORC_CREATURE, status: CardStatus.Untapped } as CardInPlay,
+    { instanceId: CREATURE_ID, definitionId: ORC_CREATURE, status: CardStatus.Untapped },
   ]);
 
   const aragornId = findCharInstanceId(withCreature, RESOURCE_PLAYER, ARAGORN);

@@ -32,7 +32,7 @@ export function onGuardModifyAttackActions(
       .filter(og => !('revealed' in og) || !og.revealed)
       .map(og => og.instanceId as string),
   );
-  return modifyAttackActions.filter(a => onGuardCandidateIds.has(a.cardInstanceId as string));
+  return modifyAttackActions.filter(a => onGuardCandidateIds.has(a.cardInstanceId));
 }
 
 /**
@@ -48,5 +48,5 @@ export function inPlayPermanentModifyAttackActions(
   modifyAttackActions: readonly ModifyAttackAction[],
 ): ModifyAttackAction[] {
   const inPlayIds = new Set(cardsInPlay.map(c => c.instanceId as string));
-  return modifyAttackActions.filter(a => !a.characterInstanceId && inPlayIds.has(a.cardInstanceId as string));
+  return modifyAttackActions.filter(a => !a.characterInstanceId && inPlayIds.has(a.cardInstanceId));
 }

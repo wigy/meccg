@@ -7,7 +7,6 @@
  */
 
 import type { GameState, DraftPlayerState, ItemDraftPlayerState, CharacterDeckDraftPlayerState, SetupStepState, CardInstance, CardInstanceId, GameAction, TwoDiceSix, SiteSelectionPlayerState } from '../index.js';
-import type { CardInPlay } from '../types/state-cards.js';
 import { getAlignmentRules } from '../alignment-rules.js';
 import { shuffle } from '../rng.js';
 import { MAX_STARTING_ITEMS } from '../rules/definitions/item-draft.js';
@@ -128,7 +127,7 @@ function handleCharacterDraft(
         || p.siteInstanceId === action.siteInstanceId)) {
         return { state, error: 'Already paired' };
       }
-      logDetail(`${stageResourceDef?.name ?? (stageResource.definitionId as string)} paired with site ${defById(state, siteCard.definitionId)?.name ?? (siteCard.definitionId as string)}`);
+      logDetail(`${stageResourceDef?.name ?? (stageResource.definitionId)} paired with site ${defById(state, siteCard.definitionId)?.name ?? (siteCard.definitionId)}`);
       const newDraftState = [...draft.draftState] as [DraftPlayerState, DraftPlayerState];
       newDraftState[playerIndex] = {
         ...playerDraft,
@@ -215,10 +214,10 @@ function handleCharacterDraft(
         // copies of the same Stage resource one player may draft, since each
         // drafted copy ends up in that player's play area (CoE 1.9.F4).
         if (stageResourceDuplicationLimitReached(state, playerDraft, charDefId)) {
-          logDetail(`${charDef?.name ?? (charDefId as string)} blocked: already drafted (cannot be duplicated by a given player)`);
-          return { state, error: `${charDef?.name ?? (charDefId as string)} cannot be duplicated by a given player` };
+          logDetail(`${charDef?.name ?? (charDefId)} blocked: already drafted (cannot be duplicated by a given player)`);
+          return { state, error: `${charDef?.name ?? (charDefId)} cannot be duplicated by a given player` };
         }
-        logDetail(`${charDef?.name ?? (charDefId as string)} drafted as a Stage resource (completes this player's round action)`);
+        logDetail(`${charDef?.name ?? (charDefId)} drafted as a Stage resource (completes this player's round action)`);
         const newStageDraftState = [...draft.draftState] as [DraftPlayerState, DraftPlayerState];
         newStageDraftState[playerIndex] = {
           ...playerDraft,
@@ -683,7 +682,7 @@ function handleItemDraft(
       if (charDupLimit) {
         const copiesOnChar = targetChar.items.filter(i => i.definitionId === deckCard.definitionId).length;
         if (copiesOnChar >= charDupLimit.max) {
-          return { state, error: `${eventDef?.name ?? (deckCard.definitionId as string)} cannot be duplicated on a given character` };
+          return { state, error: `${eventDef?.name ?? (deckCard.definitionId)} cannot be duplicated on a given character` };
         }
       }
     }
@@ -713,7 +712,7 @@ function handleItemDraft(
             definitionId: deckCard.definitionId,
             status: CardStatus.Untapped,
             companyId: action.companyId,
-          } as CardInPlay],
+          }],
         }));
     if (newItemDraftState[0].done && newItemDraftState[1].done) {
       return { state: transitionAfterItemDraft(stateWithCard, stepState.remainingPool) };
@@ -764,7 +763,7 @@ function handleItemDraft(
   if (hasCharacterPlayTargetEffect(itemDef)) {
     const charDef = defById(state, existingChar.definitionId);
     if (!isCharacterCard(charDef) || !matchesCharacterPlayTarget(charDef, itemDef)) {
-      return { state, error: `${itemDef?.name ?? (action.itemDefId as string)} cannot be placed on this character` };
+      return { state, error: `${itemDef?.name ?? (action.itemDefId)} cannot be placed on this character` };
     }
   }
 
@@ -775,7 +774,7 @@ function handleItemDraft(
   if (charDupLimit) {
     const copiesOnChar = existingChar.items.filter(i => i.definitionId === itemCard.definitionId).length;
     if (copiesOnChar >= charDupLimit.max) {
-      return { state, error: `${itemDef?.name ?? (action.itemDefId as string)} cannot be duplicated on this character` };
+      return { state, error: `${itemDef?.name ?? (action.itemDefId)} cannot be duplicated on this character` };
     }
   }
 

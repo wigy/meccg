@@ -91,7 +91,7 @@ function nameOf(
   instanceId: CardInstanceId,
 ): string {
   const name = cardPool[definitionId]?.name;
-  return name ?? (instanceId as string);
+  return name ?? (instanceId);
 }
 
 /** Mind cost of a character definition; avatars print none and cost nothing. */

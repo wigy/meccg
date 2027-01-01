@@ -35,5 +35,5 @@ test('Baduila\'s agent-discard-return-to-origin action reaches the agent tooltip
   const view = { legalActions } as unknown as PlayerView;
 
   const otherActions = getAgentOtherActions(view);
-  expect(otherActions.get(AGENT_ID as string)).toEqual([discardAction]);
+  expect(otherActions.get(AGENT_ID)).toEqual([discardAction]);
 });

@@ -135,7 +135,7 @@ describe('untap-site granted-action site-card click (The Worthy Hills)', () => {
     const view = viewWithLegalActions([action]);
     let dispatched: GameAction | undefined;
 
-    const grantedActions = new Map<string, ActivateGrantedAction[]>([[SITE_INSTANCE as string, [action]]]);
+    const grantedActions = new Map<string, ActivateGrantedAction[]>([[SITE_INSTANCE, [action]]]);
     const area = renderSiteArea(companyAtTappedSite(), view, pool, {
       onAction: (a) => { dispatched = a; },
       grantedActions,

@@ -72,7 +72,7 @@ function possessionLoss(
     if (points === 0) continue;
     const source = (fields.marshallingCategory ?? 'misc') as MpSource;
     delta[source] = (delta[source] ?? 0) - points;
-    described.push(`${fields.name ?? (instanceId as string)} (${points} ${source})`);
+    described.push(`${fields.name ?? (instanceId)} (${points} ${source})`);
   }
   return { delta, described };
 }

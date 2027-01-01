@@ -34,7 +34,7 @@ function lookupDef(cards: CardSource, defId: CardDefinitionId): CardDefinition |
 function cardLabel(defId: CardDefinitionId | undefined, cards: CardSource, fallback: string): string {
   if (!defId) return fallback;
   const def = lookupDef(cards, defId);
-  return def ? formatCardName(def) : (defId as string);
+  return def ? formatCardName(def) : (defId);
 }
 
 /**

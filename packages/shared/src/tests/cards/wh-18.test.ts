@@ -373,8 +373,8 @@ describe('Flotsam and Jetsam (wh-18)', () => {
         ...(base.phaseState as EndOfTurnPhaseState),
         step: 'reset-hand' as const,
         discardDone: [true, true] as [boolean, boolean],
-        resetHandDone: (exhaustingPlayer === 0 ? [false, true] : [true, false]) as [boolean, boolean],
-      } as EndOfTurnPhaseState,
+        resetHandDone: (exhaustingPlayer === 0 ? [false, true] : [true, false]),
+      },
     };
     return addCardInPlay(resetHandState, HAZARD_PLAYER, FLOTSAM);
   };
@@ -415,7 +415,7 @@ describe('Flotsam and Jetsam (wh-18)', () => {
         step: 'reset-hand',
         discardDone: [true, true],
         resetHandDone: [true, false],
-      } as EndOfTurnPhaseState,
+      },
     };
     const afterPass = dispatch(
       dispatch(eot, { type: 'deck-exhaust', player: PLAYER_2 }),

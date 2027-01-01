@@ -43,7 +43,7 @@ export function renderDiscardItemPanel(
       item.definitionId,
       cardPool,
       'company-card company-card--item combat-card--assignable',
-      item.instanceId as string,
+      item.instanceId,
     );
     if (!itemEl) continue;
     itemEl.style.cursor = 'pointer';

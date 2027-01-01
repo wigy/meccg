@@ -663,7 +663,7 @@ export async function renderStateMessage(msg: StateMessage): Promise<void> {
     }
     // Pop up the face of a card the opponent just played (e.g. a strike
     // event such as Risky Blow) so its effect on the board is obvious.
-    const popupDefId = playedCardDefIdForPopup(msg.lastAction, msg.view.self.id as string, actionLookup, cardPool);
+    const popupDefId = playedCardDefIdForPopup(msg.lastAction, msg.view.self.id, actionLookup, cardPool);
     if (popupDefId) showPlayedCardPopup(popupDefId, cardPool);
     // A dedicated entry when a player picks a creature race (e.g. Two or
     // Three Tribes Present), so the opponent can see the choice clearly.
@@ -679,7 +679,7 @@ export async function renderStateMessage(msg: StateMessage): Promise<void> {
     const instanceToName = (id: import('@meccg/shared').CardInstanceId): string => {
       const defId = appState.lastInstanceLookup(id);
       const def = defId ? cardPool[defId as string] : undefined;
-      return def?.name ?? (id as string);
+      return def?.name ?? (id);
     };
     const rollLines = describeRollOutcome(msg.lastAction, msg.view, appState.prevSelfDice, appState.prevOpponentDice, appState.prevResolvedCount, appState.prevCombatAttackingPlayerId, instanceToName);
     for (const { line, isSelf } of rollLines) {
@@ -757,7 +757,7 @@ function renderBoard(msg: StateMessage): void {
   renderWithdrawSupport(msg.view, (id) => {
     const defId = appState.lastInstanceLookup(id);
     const def = defId ? cardPool[defId as string] : undefined;
-    return def?.name ?? (id as string);
+    return def?.name ?? (id);
   }, sendAction);
   // Animate cards from old positions to new positions
   animateFromSnapshot();

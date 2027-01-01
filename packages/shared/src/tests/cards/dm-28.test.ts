@@ -188,7 +188,7 @@ describe('Lobelia Sackville-Baggins (dm-28)', () => {
     };
     // Neither Rivendell nor Minas Tirith is Bree/Old Forest/The White Towers or
     // in The Shire — so the allow-list must exclude both from agent-move.
-    const disallowed = new Set<string>([RIVENDELL as string, MINAS_TIRITH as string]);
+    const disallowed = new Set<string>([RIVENDELL, MINAS_TIRITH]);
     const moves = viableActions(withAgent, PLAYER_2, 'agent-move');
     const movedToDisallowed = moves.some(a => {
       const destInst = (a.action as { destinationSiteInstanceId?: string }).destinationSiteInstanceId;

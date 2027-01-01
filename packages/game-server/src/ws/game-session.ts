@@ -974,8 +974,8 @@ export class GameSession {
     const mentorId = `p${++this.playerCounter}` as PlayerId;
 
     this.nameToPlayerId = {
-      [humanName.toLowerCase()]: humanId as string,
-      [mentorName.toLowerCase()]: mentorId as string,
+      [humanName.toLowerCase()]: humanId,
+      [mentorName.toLowerCase()]: mentorId,
     };
 
     const config: GameConfig = {
@@ -993,7 +993,7 @@ export class GameSession {
     this.tutorial = new TutorialController(humanId, mentorId);
     this.state = this.tutorial.armCheat(this.state);
 
-    this.players.set(humanId as string, { ws: p.ws, playerId: humanId, name: humanName });
+    this.players.set(humanId, { ws: p.ws, playerId: humanId, name: humanName });
     this.pending.clear();
     this.send(p.ws, { type: 'assigned', playerId: humanId, gameId: this.state.gameId });
     this.broadcastSpectators();
@@ -1018,7 +1018,7 @@ export class GameSession {
     this.tutorial = new TutorialController(humanId, mentorId, save.tutorialCursor ?? 0);
     this.state = this.tutorial.armCheat(this.state);
 
-    this.players.set(humanId as string, { ws: p.ws, playerId: humanId, name: humanName });
+    this.players.set(humanId, { ws: p.ws, playerId: humanId, name: humanName });
     this.pending.clear();
     this.send(p.ws, { type: 'assigned', playerId: humanId, gameId: this.state.gameId });
     this.broadcastSpectators();
@@ -1054,12 +1054,12 @@ export class GameSession {
     const opponentId = this.state.players[1].id;
     this.playerCounter = 2;
     this.nameToPlayerId = {
-      [humanName.toLowerCase()]: humanId as string,
-      [opponentName]: opponentId as string,
+      [humanName.toLowerCase()]: humanId,
+      [opponentName]: opponentId,
     };
     this.scenario = new ScenarioController(humanId, opponentId, def.puzzle);
 
-    this.players.set(humanId as string, { ws: p.ws, playerId: humanId, name: humanName });
+    this.players.set(humanId, { ws: p.ws, playerId: humanId, name: humanName });
     this.pending.clear();
     this.send(p.ws, { type: 'assigned', playerId: humanId, gameId: this.state.gameId });
     this.broadcastSpectators();
@@ -1077,7 +1077,7 @@ export class GameSession {
   private sendPuzzleProgress(): void {
     const puzzle = this.scenario?.puzzle;
     if (!puzzle || !this.scenario) return;
-    const human = this.players.get(this.scenario.humanId as string);
+    const human = this.players.get(this.scenario.humanId);
     if (!human) return;
     const end = this.scenario.result;
     if (end) {
@@ -1105,7 +1105,7 @@ export class GameSession {
     if (!this.scenario || !this.state || !this.scenarioDef) return;
     const end = this.scenario.checkPuzzle(this.state);
     if (!end) return;
-    const human = this.players.get(this.scenario.humanId as string);
+    const human = this.players.get(this.scenario.humanId);
     const scenarioId = this.scenarioDef.id;
     if (human) {
       this.send(human.ws, {
@@ -1154,7 +1154,7 @@ export class GameSession {
     const p1Id = `p${++this.playerCounter}` as PlayerId;
     const p2Id = `p${++this.playerCounter}` as PlayerId;
 
-    this.nameToPlayerId = { [name1.toLowerCase()]: p1Id as string, [name2.toLowerCase()]: p2Id as string };
+    this.nameToPlayerId = { [name1.toLowerCase()]: p1Id, [name2.toLowerCase()]: p2Id };
 
     const config: GameConfig = {
       players: [
@@ -1274,7 +1274,7 @@ export class GameSession {
   /** Open the per-game log for `state` and write its static data (card pool, initial state). */
   private openGameLog(state: GameState): void {
     this.gameLog.open(state.gameId);
-    this.gameLog.writeStaticData(state.cardPool as unknown as Record<string, unknown>, state);
+    this.gameLog.writeStaticData(state.cardPool, state);
   }
 
   private restoreGame(save: GameSave, p1: PendingPlayer, p2: PendingPlayer, name1: string, name2: string): void {
@@ -1341,8 +1341,8 @@ export class GameSession {
     p1: PendingPlayer, p1Id: PlayerId, name1: string,
     p2: PendingPlayer, p2Id: PlayerId, name2: string,
   ): void {
-    this.players.set(p1Id as string, { ws: p1.ws, playerId: p1Id, name: name1 });
-    this.players.set(p2Id as string, { ws: p2.ws, playerId: p2Id, name: name2 });
+    this.players.set(p1Id, { ws: p1.ws, playerId: p1Id, name: name1 });
+    this.players.set(p2Id, { ws: p2.ws, playerId: p2Id, name: name2 });
     this.pending.clear();
 
     const gameId = this.state?.gameId ?? 'unknown';
@@ -1689,7 +1689,7 @@ export class GameSession {
     const counterRe = new RegExp(`^${prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}-(\\d+)$`);
     let maxCounter = 0;
     const countId = (id: CardInstanceId) => {
-      const m = counterRe.exec(id as string);
+      const m = counterRe.exec(id);
       if (m) maxCounter = Math.max(maxCounter, parseInt(m[1], 10));
     };
     const countInstances = (pile: readonly { instanceId: CardInstanceId }[]) => {

@@ -120,7 +120,7 @@ function widenSelf(s: SelfView, fillers: ZoneFillers): PlayerState {
     deckExhaustionCount: s.deckExhaustionCount,
     lastDiceRoll: s.lastDiceRoll,
     ...SYNTHESIZED_PLAYER_FIELDS,
-  } as unknown as PlayerState;
+  };
 }
 
 /**
@@ -140,7 +140,7 @@ function widenOpponentCompanies(o: OpponentView, fillers: ZoneFillers): PlayerSt
     siteOfOrigin: null,
     onGuardCards: c.onGuardCards.map(og => fillers.opponentOnGuard(og)),
     hazards: [],
-  })) as unknown as PlayerState['companies'];
+  }));
 }
 
 /** Widens the opponent's side: hand, play deck, sideboard and site deck are hidden. */
@@ -173,7 +173,7 @@ function widenOpponent(o: OpponentView, fillers: ZoneFillers): PlayerState {
     deckExhaustionCount: o.deckExhaustionCount,
     lastDiceRoll: o.lastDiceRoll,
     ...SYNTHESIZED_PLAYER_FIELDS,
-  } as unknown as PlayerState;
+  };
 }
 
 /**

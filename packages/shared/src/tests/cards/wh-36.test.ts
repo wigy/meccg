@@ -51,7 +51,7 @@ import {
 } from '../test-helpers.js';
 import { sweepDiscardSelfWhen } from '../../engine/discard-self-when.js';
 import { computeLegalActions } from '../../index.js';
-import type { CardDefinitionId, CardInPlay, CardInstanceId, CorruptionCheckAction, GameState, PlayPermanentEventAction } from '../../index.js';
+import type { CardDefinitionId, CardInstanceId, CorruptionCheckAction, GameState, PlayPermanentEventAction } from '../../index.js';
 
 const THE_WHITE_WIZARD = 'wh-36' as CardDefinitionId;
 const SACRIFICE_OF_FORM = 'tw-321' as CardDefinitionId;
@@ -84,7 +84,7 @@ function baseState(opts: { hand?: CardDefinitionId[]; p2CharDefId?: CardDefiniti
 function withSacrificeOfForm(state: GameState, charDefId: CardDefinitionId = PALLANDO): GameState {
   const charId = findCharInstanceId(state, RESOURCE_PLAYER, charDefId);
   return addP1CardsInPlay(state, [
-    { instanceId: mint(), definitionId: SACRIFICE_OF_FORM, status: CardStatus.Untapped, attachedTo: charId } as unknown as CardInPlay,
+    { instanceId: mint(), definitionId: SACRIFICE_OF_FORM, status: CardStatus.Untapped, attachedTo: charId },
   ]);
 }
 

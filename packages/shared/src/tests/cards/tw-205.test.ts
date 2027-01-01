@@ -62,7 +62,7 @@ describe('Cracks of Doom (tw-205)', () => {
       hand: [CRACKS_OF_DOOM],
     });
     const eventInstance = handCardId(state, RESOURCE_PLAYER);
-    expect(playShortEventActions(state, eventInstance as string)).toHaveLength(0);
+    expect(playShortEventActions(state, eventInstance)).toHaveLength(0);
   });
 
   test('not playable at Mount Doom without The One Ring', () => {
@@ -72,7 +72,7 @@ describe('Cracks of Doom (tw-205)', () => {
       hand: [CRACKS_OF_DOOM],
     });
     const eventInstance = handCardId(state, RESOURCE_PLAYER);
-    expect(playShortEventActions(state, eventInstance as string)).toHaveLength(0);
+    expect(playShortEventActions(state, eventInstance)).toHaveLength(0);
   });
 
   test('playable at Mount Doom with The One Ring, targeting the bearer', () => {
@@ -83,7 +83,7 @@ describe('Cracks of Doom (tw-205)', () => {
     });
     const frodoId = findCharInstanceId(state, RESOURCE_PLAYER, FRODO);
     const eventInstance = handCardId(state, RESOURCE_PLAYER);
-    const actions = playShortEventActions(state, eventInstance as string);
+    const actions = playShortEventActions(state, eventInstance);
     expect(actions).toHaveLength(1);
     expect(actions[0].targetCharacterId).toBe(frodoId);
   });
@@ -95,7 +95,7 @@ describe('Cracks of Doom (tw-205)', () => {
       hand: [CRACKS_OF_DOOM],
     });
     const eventInstance = handCardId(state, RESOURCE_PLAYER);
-    const after = dispatch(state, playShortEventActions(state, eventInstance as string)[0]);
+    const after = dispatch(state, playShortEventActions(state, eventInstance)[0]);
     expect(after.pendingResolutions.some(r => r.kind.type === 'corruption-check')).toBe(true);
   });
 
@@ -106,7 +106,7 @@ describe('Cracks of Doom (tw-205)', () => {
       hand: [CRACKS_OF_DOOM],
     });
     const eventInstance = handCardId(state, RESOURCE_PLAYER);
-    const afterPlay = dispatch(state, playShortEventActions(state, eventInstance as string)[0]);
+    const afterPlay = dispatch(state, playShortEventActions(state, eventInstance)[0]);
 
     // Ring CP 6, modifier −4 → need a die total of 11+ to pass (11 − 4 = 7 > 6).
     const ccAction = viableActions(afterPlay, PLAYER_1, 'corruption-check')[0].action;
@@ -128,7 +128,7 @@ describe('Cracks of Doom (tw-205)', () => {
       hand: [CRACKS_OF_DOOM],
     });
     const eventInstance = handCardId(state, RESOURCE_PLAYER);
-    const afterPlay = dispatch(state, playShortEventActions(state, eventInstance as string)[0]);
+    const afterPlay = dispatch(state, playShortEventActions(state, eventInstance)[0]);
     const ringInstance = getCharacter(afterPlay, RESOURCE_PLAYER, FRODO).items
       .find(i => i.definitionId === THE_ONE_RING)!.instanceId;
 
@@ -150,7 +150,7 @@ describe('Cracks of Doom (tw-205)', () => {
       hand: [CRACKS_OF_DOOM],
     });
     const eventInstance = handCardId(state, RESOURCE_PLAYER);
-    const afterPlay = dispatch(state, playShortEventActions(state, eventInstance as string)[0]);
+    const afterPlay = dispatch(state, playShortEventActions(state, eventInstance)[0]);
     // The Ring is worth 6 item MP while borne.
     const beforeItemMp = afterPlay.players[RESOURCE_PLAYER].marshallingPoints.item;
     expect(beforeItemMp).toBeGreaterThan(0);
@@ -188,7 +188,7 @@ describe('Cracks of Doom (tw-205)', () => {
       hand: [CRACKS_OF_DOOM],
     });
     const eventInstance = handCardId(state, RESOURCE_PLAYER);
-    const afterPlay = dispatch(state, playShortEventActions(state, eventInstance as string)[0]);
+    const afterPlay = dispatch(state, playShortEventActions(state, eventInstance)[0]);
     const frodoId = findCharInstanceId(afterPlay, RESOURCE_PLAYER, FRODO);
 
     const ccAction = viableActions(afterPlay, PLAYER_1, 'corruption-check')[0].action;

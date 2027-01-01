@@ -153,7 +153,7 @@ export function buildHuntCombat(
   };
   const inPlayNames = buildInPlayNames(working);
   const creatureRace = cDef.race;
-  const creatureRaces = creatureAttackRaces(creatureDef as { race?: import('../types/common.js').Race; additionalRaces?: readonly import('../types/common.js').Race[] });
+  const creatureRaces = creatureAttackRaces(creatureDef);
   const attackBoostCtx = { companyId, creatureInstanceId: candidate.instanceId, suppressSpellSources: true, ...(creatureRaces ? { creatureRaces } : {}) };
   const effectiveProwess = resolveAttackProwess(working, cDef.prowess, inPlayNames, creatureRace, false, undefined, attackBoostCtx);
   const effectiveStrikes = resolveAttackStrikes(working, cDef.strikes, inPlayNames, creatureRace, false, attackBoostCtx);
@@ -204,7 +204,7 @@ export function buildHuntCombat(
  */
 export function tapHuntBearerAfterwards(state: GameState, defendingPlayerId: PlayerId, bearerInstanceId: CardInstanceId): GameState {
   const defIdx = getPlayerIndex(state, defendingPlayerId);
-  return updatePlayer(state, defIdx, p => updateCharacter(p, bearerInstanceId as string, ch => {
+  return updatePlayer(state, defIdx, p => updateCharacter(p, bearerInstanceId, ch => {
     if (ch.status !== CardStatus.Untapped) return ch;
     logDetail(`The Hunt: tapping ${bearerInstanceId as string} (was untapped) after the forced attack`);
     return { ...ch, status: CardStatus.Tapped };

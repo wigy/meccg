@@ -312,7 +312,7 @@ function simulate(
   if (!node.expanded) return expand(node, searcher, playerIds, opts);
   if (depth >= (opts.maxDepth ?? 60)) {
     // Depth cap: bootstrap with the net value of this node's actor view.
-    return expand({ ...node, expanded: false } as Node, searcher, playerIds, opts);
+    return expand({ ...node, expanded: false }, searcher, playerIds, opts);
   }
 
   // PUCT selection (opponent nodes minimize searcher value → negate Q).

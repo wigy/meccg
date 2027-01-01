@@ -40,7 +40,6 @@ import type {
   CardDefinitionId,
   CardInstanceId,
   PlayShortEventAction,
-  FetchFromPileAction,
   HazardHost,
 } from '../../index.js';
 import { computeLegalActions, Phase } from '../../index.js';
@@ -334,7 +333,7 @@ describe('Vilya (tw-358)', () => {
       player: PLAYER_1,
       cardInstanceId: glamdringId,
       source: 'discard-pile',
-    } as FetchFromPileAction);
+    });
 
     // Still one pending effect remaining, count now 2
     expect(s.pendingEffects).toHaveLength(1);
@@ -368,7 +367,7 @@ describe('Vilya (tw-358)', () => {
       player: PLAYER_1,
       cardInstanceId: glamdringId,
       source: 'discard-pile',
-    } as FetchFromPileAction);
+    });
 
     // Player passes the second pick — skips rest of the fetch
     s = dispatch(s, { type: 'pass', player: PLAYER_1 });

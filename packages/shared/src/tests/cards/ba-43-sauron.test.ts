@@ -285,7 +285,7 @@ describe('Sauron (ba-43)', () => {
       phaseState: {
         ...(base.phaseState as OrganizationPhaseState),
         characterPlayedThisTurn: true,
-      } as OrganizationPhaseState,
+      },
     };
     const brawlerHandId = findHandCardId(played, RESOURCE_PLAYER, ORC_BRAWLER);
 

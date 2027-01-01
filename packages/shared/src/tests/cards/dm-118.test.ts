@@ -322,7 +322,7 @@ describe('Balance Between Powers (dm-118)', () => {
           resourcePlayerPassed: false,
           hazardPlayerPassed: false,
         },
-      } as GameState);
+      });
 
       expect(maintenanceStage(nextTurn)).toEqual({ stage: 'upkeep', actor: PLAYER_1, remainingToPay: 1 });
     });

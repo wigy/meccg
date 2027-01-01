@@ -300,7 +300,7 @@ function handleOrderPassives(state: GameState, chain: ChainState, action: GameAc
   // Validate all IDs are present
   const deferredIds = new Set(chain.deferredPassives.map(p => p.sourceCardId as string));
   for (const id of ordered) {
-    if (!deferredIds.has(id as string)) {
+    if (!deferredIds.has(id)) {
       return { state, error: `Unknown passive source: ${id as string}` };
     }
   }
@@ -417,7 +417,7 @@ function handleCancelReturnToOrigin(
     newAllies[allyIdx] = { ...newAllies[allyIdx], status: CardStatus.Tapped };
     updatedChars[charId] = { ...charData, allies: newAllies };
     const allyName = (state.cardPool[newAllies[allyIdx].definitionId] as { name?: string })?.name
-      ?? (action.allyInstanceId as string);
+      ?? (action.allyInstanceId);
     logDetail(`cancel-return-to-origin: tapping ${allyName}`);
     tapped = true;
     break;
@@ -431,7 +431,7 @@ function handleCancelReturnToOrigin(
   if (entryIdx === -1) return { state, error: 'cancel-return-to-origin: target chain entry not found' };
 
   const targetName = (state.cardPool[chain.entries[entryIdx].card!.definitionId] as { name?: string })?.name
-    ?? (action.targetInstanceId as string);
+    ?? (action.targetInstanceId);
   logDetail(`cancel-return-to-origin: negating chain entry "${targetName}"`);
 
   const newEntries = chain.entries.map((e, i) =>
@@ -492,7 +492,7 @@ function handleCancelHazardEvent(
   if (!hasCardEffect(sourceDef, 'cancel-hazard-event-play')) {
     return { state, error: 'cancel-hazard-event: source card has no cancel-hazard-event-play effect' };
   }
-  const sourceName = sourceDef?.name ?? (sourceCard.definitionId as string);
+  const sourceName = sourceDef?.name ?? (sourceCard.definitionId);
 
   // The target must be an unresolved, un-negated hazard-event entry declared
   // by the opponent, not revealed from on-guard.
@@ -512,7 +512,7 @@ function handleCancelHazardEvent(
       && entry.payload.fromOnGuard) {
     return { state, error: 'cancel-hazard-event: cannot be used against an on-guard card' };
   }
-  const targetName = targetDef.name ?? (action.targetInstanceId as string);
+  const targetName = targetDef.name ?? (action.targetInstanceId);
 
   // Pay the cost: discard the source card from play.
   logDetail(`cancel-hazard-event: discarding ${sourceName} to cancel "${targetName}"`);
@@ -632,8 +632,8 @@ function handleCounterCancelRoll(
     return { state, error: 'counter-cancel-roll: target does not cancel an attack' };
   }
 
-  const cardName = cardDef?.name ?? (handCard.definitionId as string);
-  const targetName = targetDef?.name ?? (action.targetInstanceId as string);
+  const cardName = cardDef?.name ?? (handCard.definitionId);
+  const targetName = targetDef?.name ?? (action.targetInstanceId);
   logDetail(`counter-cancel-roll: ${cardName} targets "${targetName}" (attack prowess ${combat.strikeProwess}, threshold ${rollEffect.threshold})`);
 
   // Remove the card from its source and place it in the attacker's discard pile
@@ -748,8 +748,8 @@ function handleCounterCancelAttack(
     return { state, error: 'counter-cancel-attack: target does not cancel an attack' };
   }
 
-  const targetName = targetDef?.name ?? (action.targetInstanceId as string);
-  const cardName = cardDef?.name ?? (handCard.definitionId as string);
+  const targetName = targetDef?.name ?? (action.targetInstanceId);
+  const cardName = cardDef?.name ?? (handCard.definitionId);
   logDetail(`counter-cancel-attack: ${cardName} negates chain entry "${targetName}" — the Balrog’s attack survives`);
 
   // Discard the played card (short events are physically discarded at play time).
@@ -899,7 +899,7 @@ function cascadeLinkedDiscards(stateBefore: GameState, stateAfter: GameState): G
  */
 function resolveReturnChainEntryCardToHand(state: GameState, targetInstanceId: CardInstanceId, forPlayer: PlayerId): GameState {
   const targetDef = resolveDef(state, targetInstanceId);
-  const targetName = targetDef?.name ?? (targetInstanceId as string);
+  const targetName = targetDef?.name ?? (targetInstanceId);
   const playerIndex = getPlayerIndex(state, forPlayer);
   const player = state.players[playerIndex];
   const discardIdx = player.discardPile.findIndex(c => c.instanceId === targetInstanceId);
@@ -933,7 +933,7 @@ function resolveReturnChainEntryCardToHand(state: GameState, targetInstanceId: C
  */
 function resolveEnvironmentCancel(state: GameState, targetInstanceId: CardInstanceId, chain: ChainState): GameState {
   const targetDef = resolveDef(state, targetInstanceId);
-  const targetName = targetDef?.name ?? (targetInstanceId as string);
+  const targetName = targetDef?.name ?? (targetInstanceId);
 
   // Check if target is on the chain (environment declared earlier in the same chain)
   const chainIdx = chain.entries.findIndex(
@@ -1216,7 +1216,7 @@ function applyShortEventSelfEntersPlayConstraints(state: GameState, entry: Chain
   if (onEvents.length === 0) return state;
 
   let newState = state;
-  const cardName = def.name ?? (card.definitionId as string);
+  const cardName = def.name ?? (card.definitionId);
   // A hazard short-event played on a character (targetCharacterId) may carry
   // `character-stat-modifier` add-constraint applies — e.g. Glance of Arien
   // (ba-19): -2/-1 prowess/body on The Balrog, -4/-2 while Gates of Morning is
@@ -1237,7 +1237,7 @@ function applyShortEventSelfEntersPlayConstraints(state: GameState, entry: Chain
       // be baked into individual constraints at resolution time.
       if (onEvent.when) {
         const ctx = { inPlay: buildInPlayNames(newState) };
-        if (!matchesCondition(onEvent.when, ctx as unknown as Record<string, unknown>)) {
+        if (!matchesCondition(onEvent.when, ctx)) {
           logDetail(`"${cardName}": character-stat-modifier (all-matching-characters) self-enters-play — when gate not met, skip`);
           continue;
         }
@@ -1276,7 +1276,7 @@ function applyShortEventSelfEntersPlayConstraints(state: GameState, entry: Chain
       }
       if (onEvent.when) {
         const ctx = { inPlay: buildInPlayNames(newState) };
-        if (!matchesCondition(onEvent.when, ctx as unknown as Record<string, unknown>)) {
+        if (!matchesCondition(onEvent.when, ctx)) {
           logDetail(`"${cardName}": character-stat-modifier self-enters-play — when gate not met, skip`);
           continue;
         }
@@ -1332,7 +1332,7 @@ function applyShortEventSelfEntersPlaySetStatus(state: GameState, entry: ChainEn
   if (!targetCharId) return state;
   const def = defById(state, card.definitionId);
   if (!def) return state;
-  const cardName = def.name ?? (card.definitionId as string);
+  const cardName = def.name ?? (card.definitionId);
   // Match only applies aimed at the played-on character — the same predicate
   // `handlePlayResourceShortEvent` routes on. A card whose status apply targets
   // something else (Narya tw-290 untaps a whole company) is not resolved here
@@ -1378,8 +1378,8 @@ function applyItemPlayCorruptionCheckConstraint(
   // The player whose characters make the checks is the active/resource player
   // (the item-player during the upcoming site phase), i.e. the hazard's opponent.
   const targetPlayerId = state.activePlayer ?? entry.declaredBy;
-  const cardName = def.name ?? (card.definitionId as string);
-  const siteName = defById(state, siteDefinitionId)?.name ?? (siteDefinitionId as string);
+  const cardName = def.name ?? (card.definitionId);
+  const siteName = defById(state, siteDefinitionId)?.name ?? (siteDefinitionId);
   logDetail(`${cardName}: installing item-play-corruption-check at ${siteName} (until end of turn) for player ${targetPlayerId as string}`);
   return addConstraint(state, {
     source: card.instanceId,
@@ -1413,7 +1413,7 @@ function applyAgentAttackBoostConstraint(
   const effect = findCardEffect(def, 'agent-attack-boost');
   if (!effect) return state;
   const targetPlayerId = state.activePlayer ?? entry.declaredBy;
-  const siteName = defById(state, siteDefinitionId)?.name ?? (siteDefinitionId as string);
+  const siteName = defById(state, siteDefinitionId)?.name ?? (siteDefinitionId);
   logDetail(`${def.name}: installing agent-attack-boost at ${siteName} (until end of turn): +${effect.strikesBonus ?? 0} strikes, attacker chooses defenders: ${String(effect.attackerChoosesDefenders === true)}`);
   return addConstraint(state, {
     source: card.instanceId,
@@ -1549,7 +1549,7 @@ function applyDiscardAgentAtSite(state: GameState, entry: ChainEntry): GameState
   const agent = hazardPlayer.agents[agentIdx];
   const agentDef = defById(state, agent.character.definitionId);
 
-  logDetail(`${def?.name ?? 'card'}: discarding agent "${agentDef?.name ?? agentInstanceId as string}" at target company's new site (rule 2.IV.4)`);
+  logDetail(`${def?.name ?? 'card'}: discarding agent "${agentDef?.name ?? agentInstanceId}" at target company's new site (rule 2.IV.4)`);
 
   return updatePlayer(state, hazardIndex, p => ({
     ...p,
@@ -1719,7 +1719,7 @@ function applyRollReturnMindThreshold(
       e.apply.type === 'roll-return-mind-threshold',
   );
   if (!onEvent) return { state };
-  const cardName = def?.name ?? (card.definitionId as string);
+  const cardName = def?.name ?? (card.definitionId);
 
   const companyId = entry.payload.type === 'short-event' ? entry.payload.targetCompanyId : undefined;
   let ownerIndex = -1;
@@ -1932,7 +1932,7 @@ function applyCompanyPlayOption(state: GameState, entry: ChainEntry): GameState 
   );
   if (!opt) return state;
 
-  const cardName = def?.name ?? (card.definitionId as string);
+  const cardName = def?.name ?? (card.definitionId);
   return applyCompanyPlayOptionApply(state, opt.apply, cardName, card.instanceId, card.definitionId);
 }
 
@@ -1961,7 +1961,7 @@ function applySiteTypeRemap(state: GameState, entry: ChainEntry): GameState {
     ? { kind: 'next-long-event-phase', playerId: entry.declaredBy, afterTurn: state.turnNumber }
     : { kind: 'turn' };
   logDetail(
-    `${def?.name ?? (card.definitionId as string)}: all ${effect.from} sites become ${effect.to} `
+    `${def?.name ?? (card.definitionId)}: all ${effect.from} sites become ${effect.to} `
     + `(scope ${scope.kind}, owner ${entry.declaredBy as string})`,
   );
   return addConstraint(state, {
@@ -2028,7 +2028,7 @@ function applyForceCheckAllInPlay(state: GameState, entry: ChainEntry): GameStat
   const effect = findCardEffect(def, 'force-check-all-in-play');
   if (!effect) return state;
 
-  const cardName = def?.name ?? (card.definitionId as string);
+  const cardName = def?.name ?? (card.definitionId);
   const movingPlayerId = state.activePlayer ?? entry.declaredBy;
   const current = enqueueCorruptionChecksAllInPlay(state, effect, {
     source: card.instanceId,
@@ -2069,7 +2069,7 @@ function applyForceDiscardTargetItem(state: GameState, entry: ChainEntry): GameS
   const def = defById(state, card.definitionId);
   const effect = findCardEffect(def, 'force-discard-target-item');
   if (!effect) return state;
-  const cardLabel = def?.name ?? (card.definitionId as string);
+  const cardLabel = def?.name ?? (card.definitionId);
 
   const owner = state.players.find(p => p.characters[targetCharId]);
   if (!owner) {
@@ -2077,7 +2077,7 @@ function applyForceDiscardTargetItem(state: GameState, entry: ChainEntry): GameS
     return state;
   }
   const char = owner.characters[targetCharId];
-  const charLabel = defById(state, char.definitionId)?.name ?? (targetCharId as string);
+  const charLabel = defById(state, char.definitionId)?.name ?? (targetCharId);
   const eligible = char.items.filter(item => {
     const itemDef = defById(state, item.definitionId);
     if (!itemDef || !isItemCard(itemDef)) return false;
@@ -2128,7 +2128,7 @@ function applyAttackRaceBoost(state: GameState, entry: ChainEntry): GameState {
   const def = defById(state, card.definitionId);
   const effect = findCardEffect(def, 'attack-race-boost');
   if (!effect) return state;
-  const cardLabel = def?.name ?? (card.definitionId as string);
+  const cardLabel = def?.name ?? (card.definitionId);
 
   const opponent = state.players.find(p => p.id !== entry.declaredBy);
   if (!opponent) {
@@ -2170,7 +2170,7 @@ function applyTargetCharacterStatModifier(state: GameState, entry: ChainEntry): 
   const def = defById(state, card.definitionId);
   const effect = findCardEffect(def, 'target-character-stat-modifier');
   if (!effect) return state;
-  const cardLabel = def?.name ?? (card.definitionId as string);
+  const cardLabel = def?.name ?? (card.definitionId);
 
   const owner = state.players.find(p => p.characters[targetCharId]);
   if (!owner) {
@@ -2178,7 +2178,7 @@ function applyTargetCharacterStatModifier(state: GameState, entry: ChainEntry): 
     return state;
   }
   const charLabel = defById(state, owner.characters[targetCharId].definitionId)?.name
-    ?? (targetCharId as string);
+    ?? (targetCharId);
   logDetail(`${cardLabel}: target-character-stat-modifier — ${charLabel} ${effect.stat} ${effect.value > 0 ? '+' : ''}${effect.value} until the end of the turn`);
   return addConstraint(state, {
     source: card.instanceId,
@@ -2210,7 +2210,7 @@ function applyCycleHand(
 ): GameState {
   const card = entry.card!;
   const def = defById(state, card.definitionId);
-  const cardName = def?.name ?? (card.definitionId as string);
+  const cardName = def?.name ?? (card.definitionId);
   const playerIndex = getPlayerIndex(state, entry.declaredBy);
   let current = state;
 
@@ -2315,7 +2315,7 @@ function resolveDisplaceStoredItem(state: GameState, entry: ChainEntry, storedIt
   const attached = (storedCard as { attachedCards?: readonly CardInstance[] }).attachedCards ?? [];
 
   logDetail(
-    `"${def?.name ?? card.definitionId}": returning stored item ${storedDef?.name ?? (storedCard.definitionId as string)} to ${owner.id as string}'s hand`
+    `"${def?.name ?? card.definitionId}": returning stored item ${storedDef?.name ?? (storedCard.definitionId)} to ${owner.id as string}'s hand`
     + `${attached.length ? ` (discarding ${attached.length} attached card(s))` : ''} and placing card in their marshalling-point pile`,
   );
 
@@ -2353,7 +2353,7 @@ function resolveDiscardStoredPermanentEvent(
   const owner = state.players[ownerIdx];
   const storedCard = owner.killPile.find(c => c.instanceId === storedInstanceId)!;
   const storedDef = defById(state, storedCard.definitionId);
-  logDetail(`"${def?.name ?? entry.payload.type}": discarding stored permanent-event ${storedDef?.name ?? (storedCard.definitionId as string)} from ${owner.id as string}'s marshalling-point pile`);
+  logDetail(`"${def?.name ?? entry.payload.type}": discarding stored permanent-event ${storedDef?.name ?? (storedCard.definitionId)} from ${owner.id as string}'s marshalling-point pile`);
   return updatePlayer(state, ownerIdx, p => ({
     ...p,
     killPile: p.killPile.filter(c => c.instanceId !== storedInstanceId),
@@ -2686,7 +2686,7 @@ function resolveUnEliminateCreature(
 ): { state: GameState; effect: import('../index.js').GameEffect } {
   const card = entry.card!;
   const def = defById(state, card.definitionId);
-  const cardNm = def?.name ?? (card.definitionId as string);
+  const cardNm = def?.name ?? (card.definitionId);
   const declarerIdx = getPlayerIndex(state, entry.declaredBy);
   const opponentIdx = 1 - declarerIdx;
 
@@ -2920,7 +2920,7 @@ function resolvePermanentEvent(
           hand: p.hand.filter(c => c.instanceId !== setAsideHandId),
         }));
         working = placeCardSetAside(working, card.instanceId, toCardInstance(handInst), false, setAsideFromHand.noMp === true);
-        logDetail(`"${def?.name ?? card.definitionId}": "${defById(working, handInst.definitionId)?.name ?? (handInst.definitionId as string)}" placed off to the side with it from hand`);
+        logDetail(`"${def?.name ?? card.definitionId}": "${defById(working, handInst.definitionId)?.name ?? (handInst.definitionId)}" placed off to the side with it from hand`);
       } else {
         logDetail(`"${def?.name ?? card.definitionId}": chosen card ${setAsideHandId as string} is no longer in hand — nothing set aside`);
       }
@@ -2999,7 +2999,7 @@ function resolvePermanentEvent(
           const bouncedIds = new Set(bounced.map(c => c.instanceId as string));
           working = updatePlayer(working, pi, p => ({
             ...p,
-            cardsInPlay: p.cardsInPlay.filter(c => !bouncedIds.has(c.instanceId as string)),
+            cardsInPlay: p.cardsInPlay.filter(c => !bouncedIds.has(c.instanceId)),
           }));
           for (const fc of bounced) {
             const fOwnerIdx = getPlayerIndex(working, ownerOf(fc.instanceId));
@@ -3007,7 +3007,7 @@ function resolvePermanentEvent(
               ...p,
               hand: [...p.hand, toCardInstance(fc)],
             }));
-            logDetail(`"${def?.name ?? card.definitionId}": faction ${defById(working, fc.definitionId)?.name ?? fc.definitionId as string} playable at ${siteDef.name} returned to owner's hand`);
+            logDetail(`"${def?.name ?? card.definitionId}": faction ${defById(working, fc.definitionId)?.name ?? fc.definitionId} playable at ${siteDef.name} returned to owner's hand`);
           }
         }
       } else {
@@ -3154,7 +3154,7 @@ function resolvePermanentEvent(
       if (entry2) {
         const [bearerId, bearer] = entry2;
         logDetail(`"${def?.name ?? '?'}" tap-bearer-on-play: tapping bearer ${bearerId} of item ${targetItemId as string}`);
-        newState = updatePlayer(newState, pi, p => updateCharacter(p, bearerId as import('../types/common.js').CardInstanceId, () => ({
+        newState = updatePlayer(newState, pi, p => updateCharacter(p, bearerId, () => ({
           ...bearer,
           status: CardStatus.Tapped,
         })));
@@ -3288,7 +3288,7 @@ function resolvePermanentEvent(
       if (effect.type !== 'on-event' || effect.event !== 'self-enters-play') continue;
       if (effect.apply.type === 'move') {
         logDetail(`"${def?.name ?? '?'}" entered play — running move apply`);
-        const moveEffect = effect.apply as unknown as import('../types/effects.js').MoveEffect;
+        const moveEffect = effect.apply;
         const ctx: import('./reducer-move.js').MoveContext = {
           sourceCardId: entry.card!.instanceId,
           sourcePlayerIndex: playerIndex,
@@ -3343,7 +3343,7 @@ function resolvePermanentEvent(
         // `legal-actions/organization.ts`) — NOT a blocking pending resolution.
         // Enqueuing a resolution here would collapse the legal-action menu to
         // "pair or pass" and prevent the player from organizing at all.
-        logDetail(`"${def?.name ?? card.definitionId as string}" entered play — resource-play offer available as an organization action`);
+        logDetail(`"${def?.name ?? card.definitionId}" entered play — resource-play offer available as an organization action`);
       } else if (effect.apply.type === 'set-character-status' && effect.apply.status) {
         // A permanent event attached to a character may set its own bearer's
         // status on entering play: Herb-lore dm-136 "If untapped, tap
@@ -3940,7 +3940,7 @@ function applyTapSitesInPlayOnResolve(
             // player" can exclude minion/Balrog-owned sites (Foul Fumes tw-36).
             player: { minion: ownerIsMinion },
           };
-          if (eff.condition && !matchesCondition(eff.condition, ctx as unknown as Record<string, unknown>)) return site;
+          if (eff.condition && !matchesCondition(eff.condition, ctx)) return site;
           tappedCount++;
           logDetail(`tap-sites-in-play (${def?.name ?? '?'}): tapping site "${siteDef.name}" (${site.instanceId as string})`);
           return { ...site, status: CardStatus.Tapped };
@@ -4009,8 +4009,7 @@ function resolveDefendingSiteDef(
     siteDefinitionId = company.currentSite.definitionId;
   }
   if (!siteDefinitionId) return undefined;
-  return state.cardPool[siteDefinitionId] as
-    { readonly name?: string, readonly effects?: readonly import('../types/effects.js').CardEffect[] } | undefined;
+  return state.cardPool[siteDefinitionId];
 }
 
 /**
@@ -4086,7 +4085,7 @@ function collectHavenJumpOffers(
           forceStrike: !!onEvent.apply.forceStrike,
           postAttackEffects,
         });
-        logDetail(`Haven-join offer: ${charDef?.name ?? charInPlay.definitionId as string} at haven may join attacked company`);
+        logDetail(`Haven-join offer: ${charDef?.name ?? charInPlay.definitionId} at haven may join attacked company`);
       }
     }
   }
@@ -4181,7 +4180,7 @@ function initiateCreatureCombat(state: GameState, entry: ChainEntry): GameState 
   // in reducer-site.ts; this covers the movement/hazard keyed-creature path.)
   const cancelSiteDefId = company.currentSite?.definitionId;
   if (!company.destinationSite && cancelSiteDefId && siteAttacksCanceled(state, cancelSiteDefId)) {
-    const cancelSiteName = defById(state, cancelSiteDefId)?.name ?? (cancelSiteDefId as string);
+    const cancelSiteName = defById(state, cancelSiteDefId)?.name ?? (cancelSiteDefId);
     logDetail(`Creature "${creatureDef.name}" attack canceled by Hidden Haven at ${cancelSiteName} — discarding without combat`);
     const hazardIdx = getPlayerIndex(state, hazardPlayerId);
     return updatePlayer(state, hazardIdx, p => ({
@@ -4962,7 +4961,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
           )?.apply.threshold
         : undefined;
       if (rollThreshold != null) {
-        const cardName = defById(current, entry.card!.definitionId)?.name ?? (entry.card!.definitionId as string);
+        const cardName = defById(current, entry.card!.definitionId)?.name ?? (entry.card!.definitionId);
         const declarerIdx = getPlayerIndex(current, entry.declaredBy);
         const { roll, rng, cheatRollTotal } = roll2d6(current);
         const total = roll.die1 + roll.die2;
@@ -4994,7 +4993,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
         && e.apply.removeFromGame === true,
     );
     if (removesSelf) {
-      const cardName = def?.name ?? (entry.card.definitionId as string);
+      const cardName = def?.name ?? (entry.card.definitionId);
       current = removeSpentEventFromGame(current, entry.declaredBy, entry.card.instanceId, cardName);
     }
   }
@@ -5146,7 +5145,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
     const drawEffect = findCardEffect(def, 'draw-cards');
     if (drawEffect) {
       const declaringIndex = getPlayerIndex(current, entry.declaredBy);
-      const cardName = def?.name ?? (entry.card.definitionId as string);
+      const cardName = def?.name ?? (entry.card.definitionId);
       const deckSizeBefore = current.players[declaringIndex].playDeck.length;
       logDetail(`${cardName}: chain resolves draw-cards — drawing ${drawEffect.count} card(s) from play deck (deck size ${deckSizeBefore})`);
       const { state: afterDraw, drawnCards } = drawCardsExhausting(current, declaringIndex, drawEffect.count);
@@ -5183,7 +5182,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
     if (newHandEffect) {
       const declaringIndex = getPlayerIndex(current, entry.declaredBy);
       const player = current.players[declaringIndex];
-      const cardName = def?.name ?? (entry.card.definitionId as string);
+      const cardName = def?.name ?? (entry.card.definitionId);
       const pooled = [...player.playDeck, ...player.hand, ...player.discardPile];
       const [shuffledDeck, nextRng] = shuffle(pooled, current.rng);
       const drawCount = Math.min(newHandEffect.handSize, shuffledDeck.length);
@@ -5219,7 +5218,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
     const targetCompanyId = entry.payload.targetCompanyId;
     if (grantExtraMHPhase && targetCompanyId) {
       const declaringIndex = getPlayerIndex(current, entry.declaredBy);
-      const cardName = def?.name ?? (card.definitionId as string);
+      const cardName = def?.name ?? (card.definitionId);
       const pendingValue = grantExtraMHPhase.movement === 'under-deeps' ? 'under-deeps' as const : true;
       // Earth-tremors (dm-53) / The Way is Shut (dm-98): a `cancel-card-effects`
       // card naming this short event by name (e.g. Bridge, Into Dark Tunnels)
@@ -5278,7 +5277,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
   if (isLiveShortEvent(entry)) {
     const cardDef = defById(current, entry.card.definitionId);
     if (hasPlayFlag(cardDef, 'remove-from-game')) {
-      current = removeSpentEventFromGame(current, entry.declaredBy, entry.card.instanceId, cardDef?.name ?? (entry.card.definitionId as string));
+      current = removeSpentEventFromGame(current, entry.declaredBy, entry.card.instanceId, cardDef?.name ?? (entry.card.definitionId));
     }
   }
 
@@ -5425,7 +5424,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
     const def = defById(current, entry.card.definitionId);
     const forceDiscard = findCardEffect(def, 'force-opponent-discard');
     if (forceDiscard) {
-      const cardName = def?.name ?? (entry.card.definitionId as string);
+      const cardName = def?.name ?? (entry.card.definitionId);
       const opponentId = opponent(current, entry.declaredBy);
       const opponentIdx = getPlayerIndex(current, opponentId);
       const opponentState = current.players[opponentIdx];
@@ -5531,7 +5530,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
     const def = defById(current, entry.card.definitionId);
     const revealRemove = findCardEffect(def, 'reveal-remove-from-discard');
     if (revealRemove) {
-      const cardName = def?.name ?? (entry.card.definitionId as string);
+      const cardName = def?.name ?? (entry.card.definitionId);
       const opponentId = opponent(current, entry.declaredBy);
       const opponentIdx = getPlayerIndex(current, opponentId);
       const opponentState = current.players[opponentIdx];
@@ -5606,7 +5605,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
     const def = defById(current, entry.card.definitionId);
     const penaltyEff = findCardEffect(def, 'reveal-deck-choose-penalty');
     if (penaltyEff) {
-      const cardName = def?.name ?? (entry.card.definitionId as string);
+      const cardName = def?.name ?? (entry.card.definitionId);
       const opponentId = opponent(current, entry.declaredBy);
       const opponentIdx = getPlayerIndex(current, opponentId);
 
@@ -5671,7 +5670,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
     const def = defById(current, entry.card.definitionId);
     const attackerEff = findCardEffect(def, 'reveal-deck-choose-attacker');
     if (attackerEff) {
-      const cardName = def?.name ?? (entry.card.definitionId as string);
+      const cardName = def?.name ?? (entry.card.definitionId);
       const cardPlayerId = entry.declaredBy;
       const targetCompanyId = entry.payload.targetCompanyId;
       const defendingPlayerId = current.activePlayer;
@@ -5760,7 +5759,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
   const flattery = matchRaceThresholdEffect<FlatteryCancelAttackEffect>(current, entry, 'flattery-cancel-attack');
   if (flattery) {
     const { effect, creatureRace, threshold, characterInstanceId, source, actor, scope } = flattery;
-    const charName = defById(current, current.players.find(p => p.characters[characterInstanceId])?.characters[characterInstanceId]?.definitionId ?? ('' as CardDefinitionId))?.name ?? (characterInstanceId as string);
+    const charName = defById(current, current.players.find(p => p.characters[characterInstanceId])?.characters[characterInstanceId]?.definitionId ?? ('' as CardDefinitionId))?.name ?? (characterInstanceId);
     const attackSource = current.combat?.attackSource;
     const attackerName = (attackSource && 'instanceId' in attackSource && attackSource.instanceId
       ? resolveDef(current, attackSource.instanceId)?.name
@@ -5895,7 +5894,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
           actor: defPlayerId,
           scope,
           characterId: entry.payload.targetCharacterId,
-          reason: cardDef?.name ?? (entry.card.definitionId as string),
+          reason: cardDef?.name ?? (entry.card.definitionId),
           onSuccess: {
             type: 'enqueue-goodwill-attempt',
             companyId: current.combat.companyId,
@@ -5914,7 +5913,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
   // (instant variant, no `threshold` — Prowess of Age).
   if (isLiveShortEvent(entry) && entry.payload.counterCancelTargetInstanceId && current.combat) {
     const cardDef = defById(current, entry.card.definitionId);
-    const cardLabel = cardDef?.name ?? (entry.card.definitionId as string);
+    const cardLabel = cardDef?.name ?? (entry.card.definitionId);
     const rollEffect = findCardEffect(cardDef, 'counter-cancel-attack-roll');
     const targetInstanceId = entry.payload.counterCancelTargetInstanceId;
     // Instant variant: no roll, unconditional negation (Prowess of Age Mode
@@ -5982,7 +5981,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
       const ctx = buildChainApplyContext(current, entry);
       for (const effect of getCardEffects(def)) {
         if (!shouldFireOnChainResolution(effect, entry)) continue;
-        logDetail(`Chain resolves ${effect.type} from "${def?.name ?? (entry.card.definitionId as string)}"`);
+        logDetail(`Chain resolves ${effect.type} from "${def?.name ?? (entry.card.definitionId)}"`);
         const r = applyEffect(current, effect, ctx);
         if ('error' in r) {
           logDetail(`applyEffect ${effect.type} failed: ${r.error}`);
@@ -6005,7 +6004,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
       // (Something Has Slipped le-139).
       const targetId = entry.payload.targetCharacterId;
       current = applyCharacterStatusChange(current, targetId, CardStatus.Inverted, {
-        label: `set-character-status{inverted} "${def?.name ?? (entry.card.definitionId as string)}" (no body check)`,
+        label: `set-character-status{inverted} "${def?.name ?? (entry.card.definitionId)}" (no body check)`,
       });
     }
   }
@@ -6045,7 +6044,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
         for (const m of returnCheck.rollModifiers ?? []) {
           if (!m.when || matchesCondition(m.when, fctx)) modTotal += m.value;
         }
-        const cardLabel = defById(current, entry.card!.definitionId)?.name ?? (entry.card!.definitionId as string);
+        const cardLabel = defById(current, entry.card!.definitionId)?.name ?? (entry.card!.definitionId);
         logDetail(`${cardLabel}: enqueuing faction return check for ${factionDef.name} (modifier ${modTotal}, ${returnCheck.comparison} ${returnCheck.threshold})`);
         current = enqueueResolution(current, {
           source: entry.card!.instanceId,
@@ -6074,7 +6073,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
           scope: { kind: 'phase', phase: Phase.MovementHazard },
           kind: {
             type: 'dice-check',
-            label: `Muster: ${defById(current, factionDefId)?.name ?? (factionDefId as string)}`,
+            label: `Muster: ${defById(current, factionDefId)?.name ?? (factionDefId)}`,
             roller: factionOwner,
             modifiers: [{ kind: 'unused-gi', player: factionOwner }],
             threshold: 11,
@@ -6100,7 +6099,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
     const cardDef = defById(current, entry.card.definitionId);
     const multiFactionEffect = findCardEffect(cardDef, 'multi-faction-check');
     if (multiFactionEffect) {
-      const cardLabel = cardDef?.name ?? (entry.card.definitionId as string);
+      const cardLabel = cardDef?.name ?? (entry.card.definitionId);
       const factions: { instanceId: CardInstanceId; ownerId: PlayerId; name: string }[] = [];
       for (const p of current.players) {
         for (const cip of p.cardsInPlay) {
@@ -6212,7 +6211,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
       const svrOwner = current.players.find(p => !!p.characters[targetCharId]);
       const svrChar = svrOwner?.characters[targetCharId];
       const storedValue = svrChar ? characterCardsStoredValue(current, svrChar) : 0;
-      const svrCharName = (svrChar ? defById(current, svrChar.definitionId)?.name : undefined) ?? (targetCharId as string);
+      const svrCharName = (svrChar ? defById(current, svrChar.definitionId)?.name : undefined) ?? (targetCharId);
       logDetail(`${cardDef?.name ?? 'stored-value-roll'}: ${svrCharName} carries ${storedValue} MP+CP — enqueuing roll (discard if > ${svrEffect.threshold})`);
       current = enqueueResolution(current, {
         source: entry.card.instanceId,
@@ -6449,7 +6448,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
             attack: injected,
           },
         });
-        const destSiteName = defById(current, destSiteInst.definitionId)?.name ?? (destSiteInst.definitionId as string);
+        const destSiteName = defById(current, destSiteInst.definitionId)?.name ?? (destSiteInst.definitionId);
         logDetail(`FEAR! FIRE! FOES!: additional automatic-attack (${injected.strikes} strikes, ${injected.prowess} prowess${injected.forceDetainment ? ', detainment' : ''}, no attack type) created at ${destSiteName} this turn`);
       }
     }
@@ -6480,7 +6479,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
             siteDefinitionId: destSiteInst.definitionId,
           },
         });
-        const destSiteName = defById(current, destSiteInst.definitionId)?.name ?? (destSiteInst.definitionId as string);
+        const destSiteName = defById(current, destSiteInst.definitionId)?.name ?? (destSiteInst.definitionId);
         logDetail(`Arouse Defenders: one automatic-attack at ${destSiteName} gets +${boostEffect.prowessBonus} prowess${boostEffect.uncancelable ? ' and cannot be canceled' : ''} this turn`);
       }
     }
@@ -6520,7 +6519,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
             firstCancelRemovesEffect: !!uimEffect.firstCancelRemovesEffect,
           },
         );
-        const destSiteName = defById(current, destSiteInst.definitionId)?.name ?? (destSiteInst.definitionId as string);
+        const destSiteName = defById(current, destSiteInst.definitionId)?.name ?? (destSiteInst.definitionId);
         logDetail(`${uimCardDef?.name ?? 'Card'}: played openly in M/H — will modify the first automatic-attack faced at ${destSiteName} (+${uimEffect.strikesModifier ?? 0} strikes, +${uimEffect.prowessModifier ?? 0} prowess, ${uimEffect.bodyModifier ?? 0} body)`);
       }
     }
@@ -6970,7 +6969,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
       const originSiteInstanceId = company?.currentSite?.instanceId ?? ('' as CardInstanceId);
       const targetCharacterId = entry.payload.targetCharacterId;
       const charDefId = current.players.find(p => p.characters[targetCharacterId])?.characters[targetCharacterId]?.definitionId;
-      const charName = (charDefId ? defById(current, charDefId)?.name : undefined) ?? (targetCharacterId as string);
+      const charName = (charDefId ? defById(current, charDefId)?.name : undefined) ?? (targetCharacterId);
       logDetail(`Enqueuing seized-by-terror dice-check (2d6 + mind >= ${sbtEffect.threshold}) for ${charName}`);
       current = enqueueResolution(current, {
         source: entry.card.instanceId,
@@ -7307,7 +7306,7 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
     const hostDef = defById(current, entry.card.definitionId);
     const revealEff = findCardEffect(hostDef, 'reveal-deck-choose-set-aside');
     if (revealEff) {
-      const hostName = hostDef?.name ?? (entry.card.definitionId as string);
+      const hostName = hostDef?.name ?? (entry.card.definitionId);
       const deckOwnerId = current.activePlayer!;
       const deckOwnerIdx = getPlayerIndex(current, deckOwnerId);
       const deckOwnerName = current.players[deckOwnerIdx].name;

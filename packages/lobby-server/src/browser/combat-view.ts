@@ -136,13 +136,13 @@ export function renderCombatView(
         const def = cardPool[item.definitionId as string];
         if (def && isItemCard(def)) {
           const cp = effectiveItemCorruptionPoints(def, inPlayDefs, player.alignment, bearerRace, storedDefs, itemAttachedEventDefs(view, cardPool, item.instanceId));
-          if (cp > 0) cachedItemCp.set(item.instanceId as string, cp);
+          if (cp > 0) cachedItemCp.set(item.instanceId, cp);
         }
       }
       for (const hazard of char.hazards) {
         const def = cardPool[hazard.definitionId as string] as { corruptionPoints?: number } | undefined;
         if (def?.corruptionPoints && def.corruptionPoints > 0) {
-          cachedItemCp.set(hazard.instanceId as string, def.corruptionPoints);
+          cachedItemCp.set(hazard.instanceId, def.corruptionPoints);
         }
       }
     }
@@ -517,7 +517,7 @@ function renderAttackerRow(
     if (def) {
       const imgPath = cardImageProxyPath(def);
       if (imgPath) {
-        const img = createCardImage(defId as string, def, imgPath, 'combat-card combat-card--attacker', attackerCardInstanceId as string);
+        const img = createCardImage(defId as string, def, imgPath, 'combat-card combat-card--attacker', attackerCardInstanceId);
         container.appendChild(img);
       }
     }
@@ -528,7 +528,7 @@ function renderAttackerRow(
     if (def) {
       const imgPath = cardImageProxyPath(def);
       if (imgPath) {
-        const img = createCardImage(defId as string, def, imgPath, 'combat-card combat-card--attacker', combat.attackSource.siteInstanceId as string);
+        const img = createCardImage(defId as string, def, imgPath, 'combat-card combat-card--attacker', combat.attackSource.siteInstanceId);
         container.appendChild(img);
       }
     }
@@ -542,8 +542,8 @@ function renderAttackerRow(
       const attackerStrikeMap = new Map<string, { index: number; assignment: CombatState['strikeAssignments'][number] }>();
       for (let i = 0; i < combat.strikeAssignments.length; i++) {
         const sa = combat.strikeAssignments[i];
-        if (sa.attackingCharacterId && !attackerStrikeMap.has(sa.attackingCharacterId as string)) {
-          attackerStrikeMap.set(sa.attackingCharacterId as string, { index: i, assignment: sa });
+        if (sa.attackingCharacterId && !attackerStrikeMap.has(sa.attackingCharacterId)) {
+          attackerStrikeMap.set(sa.attackingCharacterId, { index: i, assignment: sa });
         }
       }
       // Highlight unpaired attackers for first-click in both two-step phases:
@@ -589,7 +589,7 @@ function renderAttackerRow(
       if (siteDef) {
         const siteImgPath = cardImageProxyPath(siteDef);
         if (siteImgPath) {
-          const siteImg = createCardImage(siteDefId as string, siteDef, siteImgPath, 'combat-card combat-card--attacker', destSite.instanceId as string);
+          const siteImg = createCardImage(siteDefId as string, siteDef, siteImgPath, 'combat-card combat-card--attacker', destSite.instanceId);
           const eventDefId = cachedInstanceLookup(combat.attackSource.eventInstanceId);
           const eventDef = eventDefId ? cardPool[eventDefId as string] : undefined;
           if (eventDef) {
@@ -598,7 +598,7 @@ function renderAttackerRow(
               const wrapper = document.createElement('div');
               wrapper.className = 'agent-attack-wrapper';
               wrapper.appendChild(siteImg);
-              const thumb = createCardImage(eventDefId as string, eventDef, eventImgPath, 'agent-attack-thumb', combat.attackSource.eventInstanceId as string);
+              const thumb = createCardImage(eventDefId as string, eventDef, eventImgPath, 'agent-attack-thumb', combat.attackSource.eventInstanceId);
               thumb.style.setProperty('--agent-thumb-index', '0');
               wrapper.appendChild(thumb);
               container.appendChild(wrapper);
@@ -694,7 +694,7 @@ function renderDefenderRow(
   // Build a map of canceller ID → cancel-strike action (card abilities like Fatty Bolger)
   const cancelStrikeMap = new Map<string, CancelStrikeAction>();
   for (const a of cancelStrikeActions) {
-    cancelStrikeMap.set(a.cancellerInstanceId as string, a);
+    cancelStrikeMap.set(a.cancellerInstanceId, a);
   }
 
   // Build a map of character ID → cancel-attack actions for the selected card:
@@ -713,8 +713,8 @@ function renderDefenderRow(
   const companyInPlayIds = inPlayCancelAttackIds(company.characters, charMap);
   const cancelAttackInPlayMap = new Map<string, CancelAttackAction>();
   for (const a of cancelAttackActions) {
-    if (!a.scoutInstanceId && companyInPlayIds.has(a.cardInstanceId as string)) {
-      cancelAttackInPlayMap.set(a.cardInstanceId as string, a);
+    if (!a.scoutInstanceId && companyInPlayIds.has(a.cardInstanceId)) {
+      cancelAttackInPlayMap.set(a.cardInstanceId, a);
     }
   }
 
@@ -722,7 +722,7 @@ function renderDefenderRow(
   const chooseOrderMap = new Map<string, ChooseStrikeOrderAction>();
   for (const a of chooseOrderActions) {
     const sa = combat.strikeAssignments[a.strikeIndex];
-    if (sa) chooseOrderMap.set(sa.characterId as string, a);
+    if (sa) chooseOrderMap.set(sa.characterId, a);
   }
 
   // Build a map of item-instance ID → modify-attack action (e.g. Black Arrow).
@@ -730,14 +730,14 @@ function renderDefenderRow(
   // fire the action directly in the pre-assignment window.
   const modifyAttackMap = new Map<string, ModifyAttackAction>();
   for (const a of modifyAttackActions) {
-    modifyAttackMap.set(a.cardInstanceId as string, a);
+    modifyAttackMap.set(a.cardInstanceId, a);
   }
 
   // Build a map of item-instance ID → tap-item-for-strike action (e.g. Shield of Iron-bound Ash).
   // Keyed by cardInstanceId so the item image click handler fires during resolve-strike.
   const tapItemForStrikeMap = new Map<string, TapItemForStrikeAction>();
   for (const a of tapItemForStrikeActions) {
-    tapItemForStrikeMap.set(a.cardInstanceId as string, a);
+    tapItemForStrikeMap.set(a.cardInstanceId, a);
   }
 
   // Build a map of character ID → take-trophy action (trophy-offer phase: the
@@ -750,8 +750,8 @@ function renderDefenderRow(
   for (let i = 0; i < combat.strikeAssignments.length; i++) {
     const sa = combat.strikeAssignments[i];
     // A character can appear multiple times (excess strikes), track the first
-    if (!strikeMap.has(sa.characterId as string)) {
-      strikeMap.set(sa.characterId as string, { index: i, assignment: sa });
+    if (!strikeMap.has(sa.characterId)) {
+      strikeMap.set(sa.characterId, { index: i, assignment: sa });
     }
   }
 
@@ -1004,14 +1004,14 @@ function renderCombatCharacterColumn(
     const attachments = document.createElement('div');
     attachments.className = 'character-attachments';
     for (const item of items) {
-      const itemEl = createCardImageFromDefId(item.definitionId, cardPool, 'company-card company-card--item', item.instanceId as string);
+      const itemEl = createCardImageFromDefId(item.definitionId, cardPool, 'company-card company-card--item', item.instanceId);
       if (!itemEl) continue;
       if (item.status === CardStatus.Tapped) itemEl.classList.add('company-card--tapped');
       else if (item.status === CardStatus.Inverted) itemEl.classList.add('company-card--wounded');
 
       // Hazards are display-only in combat — skip combat click handlers and strike styling.
-      if (hazardIds.has(item.instanceId as string)) {
-        attachments.appendChild(withItemCpBadge(itemEl, item.instanceId as string));
+      if (hazardIds.has(item.instanceId)) {
+        attachments.appendChild(withItemCpBadge(itemEl, item.instanceId));
         continue;
       }
 
@@ -1338,11 +1338,11 @@ function renderCvCCAttackerCharacterColumn(
     const attachments = document.createElement('div');
     attachments.className = 'character-attachments';
     for (const item of items) {
-      const itemEl = createCardImageFromDefId(item.definitionId, cardPool, 'company-card company-card--item', item.instanceId as string);
+      const itemEl = createCardImageFromDefId(item.definitionId, cardPool, 'company-card company-card--item', item.instanceId);
       if (!itemEl) continue;
       if (item.status === CardStatus.Tapped) itemEl.classList.add('company-card--tapped');
       else if (item.status === CardStatus.Inverted) itemEl.classList.add('company-card--wounded');
-      attachments.appendChild(withItemCpBadge(itemEl, item.instanceId as string));
+      attachments.appendChild(withItemCpBadge(itemEl, item.instanceId));
     }
     col.appendChild(attachments);
   }
@@ -1520,7 +1520,7 @@ function renderCombatActionButtons(
     for (const action of otherCompanyCancelAttackActions(viable, attackedIds, ownIds)) {
       if (action.type !== 'cancel-attack') continue;
       const defId = cachedInstanceLookup(action.cardInstanceId);
-      const name = (defId ? cardPool[defId as string]?.name : undefined) ?? (action.cardInstanceId as string);
+      const name = (defId ? cardPool[defId as string]?.name : undefined) ?? (action.cardInstanceId);
       const btn = document.createElement('button');
       btn.className = 'enter-site-btn combat-visual-btn combat-visual-btn--named';
       btn.textContent = otherCompanyCancelAttackLabel(name);
@@ -1617,7 +1617,7 @@ function renderOnGuardModifyAttackPanel(
     img.src = '/images/card-back.jpg';
     img.alt = 'On-guard card';
     img.className = 'company-card company-card--item combat-card--assignable';
-    img.dataset.instanceId = action.cardInstanceId as string;
+    img.dataset.instanceId = action.cardInstanceId;
     img.style.cursor = 'pointer';
     img.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -1656,7 +1656,7 @@ function renderInPlayModifyAttackPanel(
   for (const action of actions) {
     const card = view.self.cardsInPlay.find(c => c.instanceId === action.cardInstanceId);
     if (!card) continue;
-    const img = createCardImageFromDefId(card.definitionId, cardPool, 'company-card company-card--item combat-card--assignable', card.instanceId as string);
+    const img = createCardImageFromDefId(card.definitionId, cardPool, 'company-card company-card--item combat-card--assignable', card.instanceId);
     if (!img) continue;
     img.style.cursor = 'pointer';
     img.addEventListener('click', (e) => {
@@ -1703,11 +1703,11 @@ function renderSalvagePanel(
     if (!imgPath) continue;
 
     const itemEl = createCardImage(
-      item.definitionId as string,
+      item.definitionId,
       def,
       imgPath,
       'company-card company-card--item combat-card--assignable',
-      item.instanceId as string,
+      item.instanceId,
     );
     itemEl.style.cursor = 'pointer';
 

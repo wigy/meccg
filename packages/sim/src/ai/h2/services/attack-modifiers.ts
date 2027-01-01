@@ -87,7 +87,7 @@ function racesOf(value: unknown): readonly string[] | null {
   if (typeof value === 'string') return [value];
   const list = (value as { $in?: unknown } | null)?.$in;
   if (Array.isArray(list) && list.length > 0 && list.every(race => typeof race === 'string')) {
-    return list as readonly string[];
+    return list;
   }
   return null;
 }
@@ -267,12 +267,12 @@ export function boostInPlay(
 /** The view with these free-standing cards taken out of play on both sides. */
 export function withoutInPlay(view: PlayerView, excluding: string | readonly string[]): PlayerView {
   const gone = new Set(typeof excluding === 'string' ? [excluding] : excluding);
-  const keep = (cards: PlayerView['self']['cardsInPlay']) => cards.filter(c => !gone.has(c.instanceId as string));
+  const keep = (cards: PlayerView['self']['cardsInPlay']) => cards.filter(c => !gone.has(c.instanceId));
   return {
     ...view,
     self: { ...view.self, cardsInPlay: keep(view.self.cardsInPlay) },
     opponent: { ...view.opponent, cardsInPlay: keep(view.opponent.cardsInPlay) },
-  } as PlayerView;
+  };
 }
 
 /** What a boost adds to one creature, by the race printed on its card. */

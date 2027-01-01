@@ -215,7 +215,7 @@ export function combatActions(state: GameState, playerId: PlayerId): EvaluatedAc
   // during this step"); the equivalent window between strike sequences
   // (rule 3.iv) is offered separately in `chooseStrikeOrderActions`.
   const preAssignmentResourceEvents = playerId === state.activePlayer && combat.strikeAssignments.length === 0
-    ? combatResourceShortEventActions(state, playerId, combat, state.phaseState.phase as string)
+    ? combatResourceShortEventActions(state, playerId, combat, state.phaseState.phase)
     : [];
   // Rule 2.1.1 / 3.i: the resource player may also activate any-phase
   // grant-actions during the pre-assignment window — most relevantly Cram's
@@ -552,7 +552,7 @@ export function assignStrikeActions(
           .map(id => id as string),
       );
       const unpairedAttackers = atkCompany.characters.filter(
-        id => !usedAttackerIds.has(id as string),
+        id => !usedAttackerIds.has(id),
       );
 
       if (unpairedAttackers.length === 0) {
@@ -569,8 +569,8 @@ export function assignStrikeActions(
 
       const eligibleDefenders: CardInstanceId[] = [];
       for (const charId of company.characters) {
-        if (assignedCharIds.has(charId as string)) continue;
-        if (cvccProtectedChars.has(charId as string)) {
+        if (assignedCharIds.has(charId)) continue;
+        if (cvccProtectedChars.has(charId)) {
           logDetail(`CvCC defender phase: character ${charId as string} protected from assignment — skipping`);
           continue;
         }
@@ -631,7 +631,7 @@ export function assignStrikeActions(
     // collapses the defender's legal menu to only the unassigned forced
     // targets while the list is non-empty.
     const unassignedForced = (combat.forcedStrikeTargets ?? [])
-      .filter(id => !assignedCharIds.has(id as string));
+      .filter(id => !assignedCharIds.has(id));
     const restrictToForced = unassignedForced.length > 0;
 
     // strike-shield (Noble Hound dm-179): collect characters whose controlling
@@ -647,12 +647,12 @@ export function assignStrikeActions(
         const charData = player.characters[charId];
         if (!charData) continue;
         for (const ally of charData.allies) {
-          if (assignedCharIds.has(ally.instanceId as string)) continue;
+          if (assignedCharIds.has(ally.instanceId)) continue;
           const allyDef = defById(state, ally.definitionId);
           const shieldEff = findCardEffect(allyDef, 'strike-shield');
           if (shieldEff) {
             logDetail(`strike-shield: ally ${ally.instanceId as string} not yet assigned — blocking strike on ${charId as string}`);
-            strikeShieldBlockedChars.add(charId as string);
+            strikeShieldBlockedChars.add(charId);
           }
         }
       }
@@ -666,7 +666,7 @@ export function assignStrikeActions(
 
     // Offer untapped characters that don't already have a strike
     for (const charId of company.characters) {
-      if (assignedCharIds.has(charId as string)) continue;
+      if (assignedCharIds.has(charId)) continue;
       if (restrictToForced && !unassignedForced.includes(charId)) continue;
       const charData = player.characters[charId];
       if (!charData) continue;
@@ -675,11 +675,11 @@ export function assignStrikeActions(
       // gate is bypassed so it can be assigned a strike even while tapped or
       // wounded. Alatar's haven-joiners are untapped, so this never changes them.
       const isForcedTarget = unassignedForced.includes(charId);
-      if (strikeShieldBlockedChars.has(charId as string) && !isForcedTarget) {
+      if (strikeShieldBlockedChars.has(charId) && !isForcedTarget) {
         logDetail(`Character ${charId as string} shielded — must assign strike to ally first`);
         continue;
       }
-      if (protectedChars.has(charId as string) && !isForcedTarget) {
+      if (protectedChars.has(charId) && !isForcedTarget) {
         logDetail(`Character ${charId as string} protected from strike assignment (Ruse) — skipping`);
         continue;
       }
@@ -735,7 +735,7 @@ export function assignStrikeActions(
     // may take his strikes.
     if (!restrictToForced && !combat.excludeSoloDefenderAllies) {
       for (const { ally } of findCompanyAllies(player, company.characters)) {
-        if (assignedCharIds.has(ally.instanceId as string)) continue;
+        if (assignedCharIds.has(ally.instanceId)) continue;
         if (hasPlayFlag(state.cardPool[ally.definitionId], 'no-attack')) {
           logDetail(`Ally ${ally.instanceId as string} may not be attacked — excluded from defender strike assignment`);
           continue;
@@ -805,7 +805,7 @@ export function assignStrikeActions(
     // strike, and no forced-strike target is pending.
     if (!restrictToForced && strikesRemaining > 0) {
       for (const charId of company.characters) {
-        if (assignedCharIds.has(charId as string)) continue;
+        if (assignedCharIds.has(charId)) continue;
         const charData = player.characters[charId];
         if (!charData) continue;
         for (const item of charData.items) {
@@ -897,12 +897,12 @@ export function assignStrikeActions(
         const charData = defPlayer.characters[charId];
         if (!charData) continue;
         for (const ally of charData.allies) {
-          if (assignedCharIds.has(ally.instanceId as string)) continue;
+          if (assignedCharIds.has(ally.instanceId)) continue;
           const allyDef = defById(state, ally.definitionId);
           const shieldEff = findCardEffect(allyDef, 'strike-shield');
           if (shieldEff) {
             logDetail(`strike-shield: ally ${ally.instanceId as string} not yet assigned — blocking strike on ${charId as string}`);
-            strikeShieldBlockedChars.add(charId as string);
+            strikeShieldBlockedChars.add(charId);
           }
         }
       }
@@ -911,11 +911,11 @@ export function assignStrikeActions(
     // Collect all combatants: characters + allies (CoE rule 2.V.2.2)
     const allCombatantIds: Array<{ id: CardInstanceId; tapped: boolean }> = [];
     for (const charId of company.characters) {
-      if (attackerProtectedChars.has(charId as string)) {
+      if (attackerProtectedChars.has(charId)) {
         logDetail(`Character ${charId as string} protected from strike assignment — excluded from attacker pool`);
         continue;
       }
-      if (strikeShieldBlockedChars.has(charId as string) && !forcedTargetIds.has(charId as string)) {
+      if (strikeShieldBlockedChars.has(charId) && !forcedTargetIds.has(charId)) {
         logDetail(`Character ${charId as string} shielded — must assign strike to ally first — excluded from attacker pool`);
         continue;
       }
@@ -950,7 +950,7 @@ export function assignStrikeActions(
       return actions;
     }
 
-    const unassigned = allCombatantIds.filter(c => !assignedCharIds.has(c.id as string));
+    const unassigned = allCombatantIds.filter(c => !assignedCharIds.has(c.id));
 
     // Forced-strike targets (e.g. Alatar haven-join): even when the attacker
     // chooses defenders (Assassin tw-8's combat-attacker-chooses-defenders),
@@ -959,7 +959,7 @@ export function assignStrikeActions(
     // without it, an attacker-chooses creature can strike past a forced
     // target entirely.
     const unassignedForced = (combat.forcedStrikeTargets ?? [])
-      .filter(id => !assignedCharIds.has(id as string));
+      .filter(id => !assignedCharIds.has(id));
     const forcedUnassigned = unassignedForced.length > 0
       ? unassigned.filter(c => unassignedForced.includes(c.id))
       : unassigned;
@@ -1021,7 +1021,7 @@ function cvccAttackerAssignActions(
   // Untapped attackers not yet committed
   const availableAttackers: CardInstanceId[] = [];
   for (const charId of atkCompany.characters) {
-    if (usedAttackerIds.has(charId as string)) continue;
+    if (usedAttackerIds.has(charId)) continue;
     const charData = atkPlayer.characters[charId];
     if (charData?.status !== CardStatus.Untapped) {
       logDetail(`CvCC attacker ${charId as string} is ${charData?.status ?? 'unknown'} — not available`);
@@ -1049,7 +1049,7 @@ function cvccAttackerAssignActions(
 
   // Defenders not yet assigned at all
   const unassignedDefenders: CardInstanceId[] = defCompany.characters.filter(
-    id => !assignedDefenderIds.has(id as string),
+    id => !assignedDefenderIds.has(id),
   );
 
   const validTargets: CardInstanceId[] = unassignedDefenders;
@@ -1108,7 +1108,7 @@ function cvccDefenderAnyAssignActions(
       .map(id => id as string),
   );
   const unpairedAttackers = atkCompany.characters.filter(
-    id => !usedAttackerIds.has(id as string),
+    id => !usedAttackerIds.has(id),
   );
 
   // Nothing left to pair — an attacker left the company after the attack was
@@ -1123,7 +1123,7 @@ function cvccDefenderAnyAssignActions(
   // Only offer defenders that have not yet received any strike assignment.
   // Defenders already assigned (reservation or full pair) are not "remaining characters".
   const assignedDefIds = new Set(combat.strikeAssignments.map(a => a.characterId as string));
-  const unassignedDefs = defCompany.characters.filter(id => !assignedDefIds.has(id as string));
+  const unassignedDefs = defCompany.characters.filter(id => !assignedDefIds.has(id));
 
   if (unassignedDefs.length === 0) {
     logDetail('CvCC defender-any: no unassigned defenders remain — pass to resolve');
@@ -1322,7 +1322,7 @@ function selfCancelStrikeActions(
       if (!isTapCost && !isCorruptionCost) continue;
       if (isTapCost && c.status !== CardStatus.Untapped) continue;
 
-      const name = def.name ?? (c.definitionId as string);
+      const name = def.name ?? (c.definitionId);
       if (eff.when && !matchesCondition(eff.when, buildCtx())) {
         logDetail(`Cancel-strike ${name}: when condition not met (target ${targetName})`);
         continue;
@@ -1373,7 +1373,7 @@ function selfDodgeStrikeActions(
       if (eff.type !== 'strike-modifier') continue;
       if (!eff.dodge || eff.cost?.tap !== 'self') continue;
 
-      const name = def.name ?? (c.definitionId as string);
+      const name = def.name ?? (c.definitionId);
       if (eff.when && !matchesCondition(eff.when, buildCtx())) {
         logDetail(`Dodge-strike ${name}: when condition not met (target ${targetName})`);
         continue;
@@ -1542,7 +1542,7 @@ function resolveStrikeActions(
   // Must match the reducer's prowess calculation: base effective prowess,
   // then -1 if tapped, -2 if wounded, -N for excess strikes (CoE 3.iv.7.3)
   const charDef = defById(state, targetDefId);
-  const charName = charDef?.name ?? (currentStrike.characterId as string);
+  const charName = charDef?.name ?? (currentStrike.characterId);
   // Prowess on both sides comes from the same helper the reducer uses
   // (strike-prowess.ts), so the displayed "need" always matches the
   // threshold the roll is actually compared against — including passive
@@ -1606,21 +1606,21 @@ function resolveStrikeActions(
       }
       explanation = `${cardDef?.name ?? 'Strike event'}: cancels the strike against ${charName} outright (no roll)`;
       need = 0;
-      logDetail(`Cancel strike available: ${cardDef?.name ?? handCard.definitionId as string} for ${charName}`);
+      logDetail(`Cancel strike available: ${cardDef?.name ?? handCard.definitionId} for ${charName}`);
     } else if (strikeEffect.dodge) {
       if (strikeEffect.requiredSkill && !struckSkills.some(s => s === strikeEffect.requiredSkill)) {
-        logDetail(`${cardDef?.name ?? handCard.definitionId as string}: ${charName} lacks required skill '${strikeEffect.requiredSkill}' — not playable`);
+        logDetail(`${cardDef?.name ?? handCard.definitionId}: ${charName} lacks required skill '${strikeEffect.requiredSkill}' — not playable`);
         continue;
       }
       if (strikeEffect.requiredSkill && currentStrike.requiredSkillEventPlayed) {
-        logDetail(`${cardDef?.name ?? handCard.definitionId as string}: a skill-required resource has already been played against this strike (CoE 3.iv.5) — not playable`);
+        logDetail(`${cardDef?.name ?? handCard.definitionId}: a skill-required resource has already been played against this strike (CoE 3.iv.5) — not playable`);
         continue;
       }
       // A dodge only spares the character from tapping. A character that is
       // already tapped or wounded gains nothing from it (and Dodge tw-209
       // would still impose its body penalty), so the card is not offered.
       if (!isUntapped) {
-        logDetail(`${cardDef?.name ?? handCard.definitionId as string}: ${charName} is ${targetStatus} — "does not tap" has no effect, not playable`);
+        logDetail(`${cardDef?.name ?? handCard.definitionId}: ${charName} is ${targetStatus} — "does not tap" has no effect, not playable`);
         continue;
       }
       explanation = `${cardDef?.name ?? 'Dodge'}: need ${tapNeed}+ (prowess ${tapProwess} vs ${strikeProwess}, no tap)`;
@@ -1672,11 +1672,11 @@ function resolveStrikeActions(
       continue;
     } else {
       if (strikeEffect.requiredSkill && !struckSkills.some(s => s === strikeEffect.requiredSkill)) {
-        logDetail(`${cardDef?.name ?? handCard.definitionId as string}: ${charName} lacks required skill '${strikeEffect.requiredSkill}' — not playable`);
+        logDetail(`${cardDef?.name ?? handCard.definitionId}: ${charName} lacks required skill '${strikeEffect.requiredSkill}' — not playable`);
         continue;
       }
       if (strikeEffect.requiredSkill && currentStrike.requiredSkillEventPlayed) {
-        logDetail(`${cardDef?.name ?? handCard.definitionId as string}: a skill-required resource has already been played against this strike (CoE 3.iv.5) — not playable`);
+        logDetail(`${cardDef?.name ?? handCard.definitionId}: a skill-required resource has already been played against this strike (CoE 3.iv.5) — not playable`);
         continue;
       }
       const bonus = strikeEffect.prowessBonus ?? 0;
@@ -1686,7 +1686,7 @@ function resolveStrikeActions(
       const bodyNote = bodyPenalty ? `, body ${formatSignedNumber(bodyPenalty)}` : '';
       explanation = `${cardDef?.name ?? 'Strike event'}: need ${modifiedNeed}+ (prowess ${modifiedTapProwess} vs ${strikeProwess}${bonus !== 0 ? `, ${formatSignedNumber(bonus)}` : ''}${bodyNote})`;
       need = modifiedNeed;
-      logDetail(`Strike event available: ${cardDef?.name ?? handCard.definitionId as string} for ${charName} — ${explanation}`);
+      logDetail(`Strike event available: ${cardDef?.name ?? handCard.definitionId} for ${charName} — ${explanation}`);
     }
 
     actions.push(viableAction({
@@ -1708,7 +1708,7 @@ function resolveStrikeActions(
   if (company) {
     for (const charId of company.characters) {
       // Untapped characters without a strike can support
-      if (!assignedCharIds.has(charId as string)) {
+      if (!assignedCharIds.has(charId)) {
         const charData = player.characters[charId];
         if (charData && charData.status === CardStatus.Untapped) {
           logDetail(`Untapped character ${charId as string} can support (no strike assigned)`);
@@ -1730,7 +1730,7 @@ function resolveStrikeActions(
       if (hostChar) {
         for (const ally of hostChar.allies) {
           if (ally.status !== CardStatus.Untapped) continue;
-          if (assignedCharIds.has(ally.instanceId as string)) continue;
+          if (assignedCharIds.has(ally.instanceId)) continue;
           logDetail(`Untapped ally ${ally.instanceId as string} can support`);
           actions.push(viableAction({
             type: 'support-strike',
@@ -1907,7 +1907,7 @@ function cvccResolveStrikeActions(
       : undefined;
     const atkCharDef = atkCharData?.definitionId ? defById(state, atkCharData.definitionId) : undefined;
     const atkCharName = atkCharDef?.name
-      ?? (currentStrike.attackingCharacterId as string | undefined)
+      ?? (currentStrike.attackingCharacterId)
       ?? 'attacker';
 
     const atkStatus = atkCharData?.status ?? CardStatus.Untapped;
@@ -2086,7 +2086,7 @@ function tapItemForStrikeActions(
     if (effect.when) {
       const ctx = modifyAttackWhenContext(combat, { race: charDef.race, skills: charDef.skills, name: charDef.name });
       if (!matchesCondition(effect.when, ctx)) {
-        const itemName = itemDef?.name ?? (item.definitionId as string);
+        const itemName = itemDef?.name ?? (item.definitionId);
         logDetail(`Tap-item-for-strike ${itemName}: when condition not met for bearer ${charDef.name ?? ''}`);
         continue;
       }
@@ -2095,7 +2095,7 @@ function tapItemForStrikeActions(
     const bonus = effect.prowessModifier ?? 0;
     const modifiedProwess = tapProwess + bonus;
     const modifiedNeed = Math.max(2, strikeProwess - modifiedProwess + 1);
-    const itemName = itemDef?.name ?? (item.definitionId as string);
+    const itemName = itemDef?.name ?? (item.definitionId);
     const explanation = `${itemName}: need ${modifiedNeed}+ (prowess ${modifiedProwess} vs ${strikeProwess}, ${formatSignedNumber(bonus)})`;
     logDetail(`Tap-item-for-strike available: ${isDiscardCost ? 'discard' : 'tap'} ${itemName} on ${charDef.name ?? ''} — ${explanation}`);
     actions.push(viableAction({
@@ -2249,11 +2249,11 @@ function tapAllyBodyCheckBoostActions(
   const actions: EvaluatedAction[] = [];
   for (const ally of charData.allies) {
     if (ally.status !== CardStatus.Untapped) continue;
-    if (!struckIds.has(ally.instanceId as string)) continue;
+    if (!struckIds.has(ally.instanceId)) continue;
     const allyDef = defById(state, ally.definitionId);
     const boostEffect = findCardEffect(allyDef, 'ally-body-check-boost');
     if (!boostEffect) continue;
-    const allyName = allyDef?.name ?? (ally.definitionId as string);
+    const allyName = allyDef?.name ?? (ally.definitionId);
     logDetail(`Tap-ally-body-check-boost available: ${allyName} (+${boostEffect.value} body to ${strike.characterId as string})`);
     actions.push(viableAction({ type: 'tap-ally-body-check-boost', player: playerId, cardInstanceId: ally.instanceId }));
   }
@@ -2410,11 +2410,11 @@ function convertCreatureToAllyActions(
     const effect = findCardEffect(cardDef, 'convert-creature-to-ally');
     if (!effect) continue;
     if (creatureStrikes > effect.maxStrikes) {
-      logDetail(`${cardDef?.name ?? handCard.definitionId as string}: creature has ${creatureStrikes} strikes (> ${effect.maxStrikes}) — not playable`);
+      logDetail(`${cardDef?.name ?? handCard.definitionId}: creature has ${creatureStrikes} strikes (> ${effect.maxStrikes}) — not playable`);
       continue;
     }
     if (!effect.races.map(r => r.toLowerCase()).includes(creatureRace)) {
-      logDetail(`${cardDef?.name ?? handCard.definitionId as string}: creature race "${creatureRace}" not eligible — not playable`);
+      logDetail(`${cardDef?.name ?? handCard.definitionId}: creature race "${creatureRace}" not eligible — not playable`);
       continue;
     }
     // Candidate controlling characters. When the card requires the controller
@@ -2429,7 +2429,7 @@ function convertCreatureToAllyActions(
       : [...company.characters];
     if (candidateChars.length === 0) continue;
     for (const charId of candidateChars) {
-      logDetail(`Convert-creature-to-ally available: "${cardDef?.name ?? handCard.definitionId as string}" controlled by ${charId as string}`);
+      logDetail(`Convert-creature-to-ally available: "${cardDef?.name ?? handCard.definitionId}" controlled by ${charId as string}`);
       actions.push(viableAction({
         type: 'convert-creature-to-ally',
         player: playerId,
@@ -2679,7 +2679,7 @@ function cancelAttackActions(
   // (origin), and "moving to" (destination). Lets a cancel-attack `when` gate on
   // `attack.atUnderDeeps` — Great Fissure (ba-61).
   const hasUnderDeeps = (d: unknown): boolean =>
-    !!d && 'keywords' in (d as object)
+    typeof d === 'object' && d !== null && 'keywords' in d
     && !!(d as { keywords?: readonly string[] }).keywords?.includes('under-deeps');
   const atUnderDeeps = hasUnderDeeps(siteDef) || hasUnderDeeps(destSiteDef);
 
@@ -2807,7 +2807,7 @@ function cancelAttackActions(
       if (cancelEffect.cost?.tap !== 'self') continue;
       if (!isDefending && !cancelEffect.anyCompany) continue;
       if (charData.status !== CardStatus.Untapped) {
-        logDetail(`Cancel-attack ${charDef.name ?? charData.definitionId as string}: character tapped, cannot activate`);
+        logDetail(`Cancel-attack ${charDef.name ?? charData.definitionId}: character tapped, cannot activate`);
         continue;
       }
       const ownSiteDef = ownCompany.currentSite ? state.cardPool[ownCompany.currentSite.definitionId] : undefined;
@@ -2819,10 +2819,10 @@ function cancelAttackActions(
         ctx['bearer'] = { companySize: ownCompany.characters.length, atHaven: ownAtHaven };
       }
       if (cancelEffect.when && !matchesCondition(cancelEffect.when, ctx)) {
-        logDetail(`Cancel-attack ${charDef.name ?? charData.definitionId as string}: when condition not met (attack source: ${combat.attackSource.type}, atHaven: ${ownAtHaven})`);
+        logDetail(`Cancel-attack ${charDef.name ?? charData.definitionId}: when condition not met (attack source: ${combat.attackSource.type}, atHaven: ${ownAtHaven})`);
         continue;
       }
-      logDetail(`Cancel-attack available: tap ${charDef.name ?? charData.definitionId as string} (in-play character${isDefending ? '' : `, from ${ownCompany.id as string}`})`);
+      logDetail(`Cancel-attack available: tap ${charDef.name ?? charData.definitionId} (in-play character${isDefending ? '' : `, from ${ownCompany.id as string}`})`);
       actions.push(viableAction({
         type: 'cancel-attack',
         player: playerId,
@@ -2840,14 +2840,14 @@ function cancelAttackActions(
     if (!cancelEffect) continue;
     if (cancelEffect.cost?.tap !== 'self') continue;
     if (ally.status !== CardStatus.Untapped) {
-      logDetail(`Cancel-attack ${allyDef.name ?? ally.definitionId as string}: ally tapped, cannot activate`);
+      logDetail(`Cancel-attack ${allyDef.name ?? ally.definitionId}: ally tapped, cannot activate`);
       continue;
     }
     if (cancelEffect.when && !matchesCondition(cancelEffect.when, whenContext())) {
-      logDetail(`Cancel-attack ${allyDef.name ?? ally.definitionId as string}: when condition not met (creature race: ${combat.creatureRace ?? 'none'})`);
+      logDetail(`Cancel-attack ${allyDef.name ?? ally.definitionId}: when condition not met (creature race: ${combat.creatureRace ?? 'none'})`);
       continue;
     }
-    logDetail(`Cancel-attack available: tap ${allyDef.name ?? ally.definitionId as string} (in-play ally)`);
+    logDetail(`Cancel-attack available: tap ${allyDef.name ?? ally.definitionId} (in-play ally)`);
     actions.push(viableAction({
       type: 'cancel-attack',
       player: playerId,
@@ -2884,7 +2884,7 @@ function cancelAttackActions(
       if (!cancelEffect) continue;
       const tapCost = cancelEffect.cost?.tap;
       if (tapCost !== 'self' && tapCost !== 'self-and-bearer' && tapCost !== 'bearer') continue;
-      const itemName = itemDef.name ?? (item.definitionId as string);
+      const itemName = itemDef.name ?? (item.definitionId);
       // Costs that tap the item require the item itself to be untapped.
       if ((tapCost === 'self' || tapCost === 'self-and-bearer') && item.status !== CardStatus.Untapped) {
         logDetail(`Cancel-attack ${itemName}: item tapped, cannot activate`);
@@ -2935,7 +2935,7 @@ function cancelAttackActions(
     // canceling the attack. One action per candidate replacement site — the
     // player picks which site to flee to.
     if (cancelEffect.siteSwap) {
-      const label = def?.name ?? inPlayCard.definitionId as string;
+      const label = def?.name ?? inPlayCard.definitionId;
       for (const evaluated of siteSwapCancelActions(
         state, playerId, player, company, inPlayCard, cancelEffect.siteSwap, label,
       )) {
@@ -2945,25 +2945,25 @@ function cancelAttackActions(
     }
     // A tap-cost faction (Beasts of the Wood wh-38) must itself be untapped.
     if (tapCost && inPlayCard.status !== CardStatus.Untapped) {
-      logDetail(`Cancel-attack ${def?.name ?? inPlayCard.definitionId as string}: in-play faction is tapped, cannot tap to cancel`);
+      logDetail(`Cancel-attack ${def?.name ?? inPlayCard.definitionId}: in-play faction is tapped, cannot tap to cancel`);
       continue;
     }
     // Company-bound restriction cards (Going Ever Under Dark ba-37) may only
     // cancel an attack against their own company, and only in company-vs-company
     // combat ("an attack against them by an opponent's company").
     if (inPlayCard.companyId && inPlayCard.companyId !== combat.companyId) {
-      logDetail(`Cancel-attack ${def?.name ?? inPlayCard.definitionId as string}: bound to a different company — skipping`);
+      logDetail(`Cancel-attack ${def?.name ?? inPlayCard.definitionId}: bound to a different company — skipping`);
       continue;
     }
     if (cancelEffect.requiresCvCC && !combat.isCvCC) {
-      logDetail(`Cancel-attack ${def?.name ?? inPlayCard.definitionId as string}: requires a company-vs-company attack — skipping`);
+      logDetail(`Cancel-attack ${def?.name ?? inPlayCard.definitionId}: requires a company-vs-company attack — skipping`);
       continue;
     }
     if (cancelEffect.when && !matchesCondition(cancelEffect.when, whenContext())) {
-      logDetail(`Cancel-attack ${def?.name ?? inPlayCard.definitionId as string}: when condition not met (in-play faction)`);
+      logDetail(`Cancel-attack ${def?.name ?? inPlayCard.definitionId}: when condition not met (in-play faction)`);
       continue;
     }
-    logDetail(`Cancel-attack available: ${tapCost ? 'tap' : 'discard'} ${def?.name ?? inPlayCard.definitionId as string} (in-play faction)`);
+    logDetail(`Cancel-attack available: ${tapCost ? 'tap' : 'discard'} ${def?.name ?? inPlayCard.definitionId} (in-play faction)`);
     actions.push(viableAction({ type: 'cancel-attack', player: playerId, cardInstanceId: inPlayCard.instanceId }));
   }
   // Stored cards discarded from the marshalling point pile to cancel (The
@@ -2976,7 +2976,7 @@ function cancelAttackActions(
       (e): e is CancelAttackEffect => e.type === 'cancel-attack' && e.fromStored === true,
     );
     if (!cancelEffect || cancelEffect.cost?.discard !== 'self') continue;
-    const label = def?.name ?? stored.definitionId as string;
+    const label = def?.name ?? stored.definitionId;
     if (cancelEffect.when && !matchesCondition(cancelEffect.when, whenContext())) {
       logDetail(`Cancel-attack ${label}: when condition not met (stored card, source ${combat.attackSource.type}, site ${siteType ?? 'none'})`);
       continue;
@@ -2992,23 +2992,23 @@ function cancelAttackActions(
     // Sleeping as-82: playable only while the player counts as Sauron) apply
     // whenever the card is played from hand.
     if (!playerStateGateMet(state, player, playerId, def)) {
-      logDetail(`Cancel-attack ${def?.name ?? handCard.definitionId as string}: play-condition player-state not satisfied`);
+      logDetail(`Cancel-attack ${def?.name ?? handCard.definitionId}: play-condition player-state not satisfied`);
       continue;
     }
     // Minion resource card, only playable by a character in a covert company.
     if (player.alignment !== Alignment.Ringwraith) {
-      logDetail(`Cancel-attack ${def?.name ?? handCard.definitionId as string}: hand (minion resource) mode requires a minion player`);
+      logDetail(`Cancel-attack ${def?.name ?? handCard.definitionId}: hand (minion resource) mode requires a minion player`);
       continue;
     }
     if (!isCovertCompany(company, player, state)) {
-      logDetail(`Cancel-attack ${def?.name ?? handCard.definitionId as string}: hand (minion resource) mode requires a covert company`);
+      logDetail(`Cancel-attack ${def?.name ?? handCard.definitionId}: hand (minion resource) mode requires a covert company`);
       continue;
     }
     if (cancelEffect.when && !matchesCondition(cancelEffect.when, whenContext())) {
-      logDetail(`Cancel-attack ${def?.name ?? handCard.definitionId as string}: when condition not met (minion resource)`);
+      logDetail(`Cancel-attack ${def?.name ?? handCard.definitionId}: when condition not met (minion resource)`);
       continue;
     }
-    logDetail(`Cancel-attack available: play ${def?.name ?? handCard.definitionId as string} from hand (minion resource, covert company)`);
+    logDetail(`Cancel-attack available: play ${def?.name ?? handCard.definitionId} from hand (minion resource, covert company)`);
     actions.push(viableAction({ type: 'cancel-attack', player: playerId, cardInstanceId: handCard.instanceId }));
   }
 
@@ -3381,7 +3381,7 @@ function cancelAttackActions(
       const def = resolveDef(state, a.action.cardInstanceId);
       const isSpell = !!def && 'keywords' in def && (def as { keywords?: readonly string[] }).keywords?.includes('spell');
       if (isSpell) {
-        logDetail(`Cancel-attack ${def?.name ?? a.action.cardInstanceId as string}: suppressed — spells cannot be used against this attack (The Hunt)`);
+        logDetail(`Cancel-attack ${def?.name ?? a.action.cardInstanceId}: suppressed — spells cannot be used against this attack (The Hunt)`);
       }
       return !isSpell;
     });
@@ -3436,11 +3436,11 @@ function protectFromStrikeAssignmentActions(
       const charDef = defById(state, charData.definitionId);
       if (!charDef || !isCharacterCard(charDef)) continue;
       if (protEff.requireUntapped && charData.status !== CardStatus.Untapped) {
-        logDetail(`protect-from-assignment ${handCard.definitionId as string}: ${charDef.name ?? charId as string} is ${charData.status} — skipping (requires untapped)`);
+        logDetail(`protect-from-assignment ${handCard.definitionId as string}: ${charDef.name ?? charId} is ${charData.status} — skipping (requires untapped)`);
         continue;
       }
       if (protEff.requiredSkill && !charDef.skills.includes(protEff.requiredSkill as import('../../types/common.js').Skill)) {
-        logDetail(`protect-from-assignment ${handCard.definitionId as string}: ${charDef.name ?? charId as string} lacks skill "${protEff.requiredSkill}" — skipping`);
+        logDetail(`protect-from-assignment ${handCard.definitionId as string}: ${charDef.name ?? charId} lacks skill "${protEff.requiredSkill}" — skipping`);
         continue;
       }
       if (protEff.filter) {
@@ -3454,11 +3454,11 @@ function protectFromStrikeAssignmentActions(
           company: { hasShadowMagicUser },
         };
         if (!matchesCondition(protEff.filter, ctx)) {
-          logDetail(`protect-from-assignment ${handCard.definitionId as string}: ${charDef.name ?? charId as string} fails filter — skipping`);
+          logDetail(`protect-from-assignment ${handCard.definitionId as string}: ${charDef.name ?? charId} fails filter — skipping`);
           continue;
         }
       }
-      logDetail(`protect-from-assignment available: ${handCard.definitionId as string} can protect ${charDef.name ?? charId as string}`);
+      logDetail(`protect-from-assignment available: ${handCard.definitionId as string} can protect ${charDef.name ?? charId}`);
       actions.push(viableAction({
         type: 'protect-from-assignment',
         player: playerId,
@@ -3657,7 +3657,7 @@ function cancelWeaponActions(
       const itemDef = defById(state, item.definitionId);
       const eff = findCardEffect(itemDef, 'combat-cancel-weapon');
       if (!eff) continue;
-      const itemName = itemDef?.name ?? (item.definitionId as string);
+      const itemName = itemDef?.name ?? (item.definitionId);
       if (item.status !== CardStatus.Untapped) {
         logDetail(`Cancel-weapon ${itemName}: item tapped, cannot activate`);
         continue;
@@ -3678,13 +3678,13 @@ function cancelWeaponActions(
     const charData = oppPlayer.characters[charId];
     if (!charData) continue;
     for (const item of charData.items) {
-      if (alreadySuppressed.has(item.instanceId as string)) continue;
+      if (alreadySuppressed.has(item.instanceId)) continue;
       const itemDef = defById(state, item.definitionId);
       const keywords = itemDef && 'keywords' in itemDef
         ? (itemDef as { keywords?: readonly string[] }).keywords ?? []
         : [];
       if (!keywords.includes('weapon')) continue;
-      logDetail(`Cancel-weapon available: tap Whip to cancel ${itemDef?.name ?? item.definitionId as string} on ${charId as string}`);
+      logDetail(`Cancel-weapon available: tap Whip to cancel ${itemDef?.name ?? item.definitionId} on ${charId as string}`);
       actions.push(viableAction({
         type: 'cancel-weapon-effects',
         player: playerId,
@@ -3923,13 +3923,13 @@ function modifyAttackActions(
           if (effect.when) {
             const ctx = modifyAttackWhenContext(combat, { race: charDef.race, skills: charDef.skills, name: charDef.name });
             if (!matchesCondition(effect.when, ctx)) {
-              const itemName = itemDef?.name ?? item.definitionId as string;
+              const itemName = itemDef?.name ?? item.definitionId;
               logDetail(`Modify-attack ${itemName}: when condition not met (bearer ${charDef.name ?? ''})`);
               continue;
             }
           }
 
-          const itemName = itemDef?.name ?? item.definitionId as string;
+          const itemName = itemDef?.name ?? item.definitionId;
           logDetail(`Modify-attack available: tap ${itemName} on ${charDef.name ?? ''} (prowess ${effect.prowessModifier ?? 0}, body ${effect.bodyModifier ?? 0})`);
           actions.push(viableAction({ type: 'modify-attack', player: playerId, cardInstanceId: item.instanceId, characterInstanceId: charId }));
         }
@@ -3946,7 +3946,7 @@ function modifyAttackActions(
         );
         if (!effect) continue;
         if (effect.cost?.tap !== 'self') continue;
-        const allyName = allyDef?.name ?? ally.definitionId as string;
+        const allyName = allyDef?.name ?? ally.definitionId;
         if (ally.status !== CardStatus.Untapped) {
           logDetail(`Modify-attack ${allyName}: ally tapped, cannot activate`);
           continue;
@@ -4439,7 +4439,7 @@ function companyCombatBoostActions(
           // no bonus, from Biter and Beater! or otherwise.
           const activeItemIds = pickActiveItemsForCharacter(state, char);
           if (char.items.some(item => {
-            if (!activeItemIds.has(item.instanceId as string)) return false;
+            if (!activeItemIds.has(item.instanceId)) return false;
             const itemDef = defById(state, item.definitionId);
             return itemDef && matchesCondition(effect.itemFilter!, { item: {
               name: itemDef.name ?? '',
@@ -4552,7 +4552,7 @@ function attackRollStrikesFailActions(
       if (!charDef || !isCharacterCard(charDef)) continue;
       if (effect.requiredRace && charDef.race !== effect.requiredRace) continue;
       if (effect.cost && !canPayCost(effect.cost, charData)) continue;
-      logDetail(`Attack-roll-strikes-fail available: ${cardDef?.name ?? handCard.definitionId as string} cast by ${charDef.name}`);
+      logDetail(`Attack-roll-strikes-fail available: ${cardDef?.name ?? handCard.definitionId} cast by ${charDef.name}`);
       actions.push(viableAction({
         type: 'play-short-event',
         player: playerId,
@@ -4605,10 +4605,10 @@ function hazardCreatureForceDiscardActions(
     );
     if (!effect) continue;
     if (effect.when && !matchesCondition(effect.when, whenContext)) {
-      logDetail(`${cardDef?.name ?? handCard.definitionId as string}: when condition not met (creature race: ${combat.creatureRace ?? 'none'})`);
+      logDetail(`${cardDef?.name ?? handCard.definitionId}: when condition not met (creature race: ${combat.creatureRace ?? 'none'})`);
       continue;
     }
-    logDetail(`Force-opponent-discard (hazard-creature) available: ${cardDef?.name ?? handCard.definitionId as string}`);
+    logDetail(`Force-opponent-discard (hazard-creature) available: ${cardDef?.name ?? handCard.definitionId}`);
     actions.push(viableAction({ type: 'play-short-event', player: playerId, cardInstanceId: handCard.instanceId }));
   }
   return actions;
@@ -4770,7 +4770,7 @@ function tapAllyCombatBoostActions(
         c => c.source === ally.instanceId && c.scope.kind === 'attack',
       );
       if (already) {
-        logDetail(`Ally ${allyDef?.name ?? (ally.definitionId as string)}: boost already applied this attack`);
+        logDetail(`Ally ${allyDef?.name ?? (ally.definitionId)}: boost already applied this attack`);
         continue;
       }
 
@@ -4778,7 +4778,7 @@ function tapAllyCombatBoostActions(
       const hasMatch = boostEffects.some(effect => combatTapCompanyBoostHasMatch(state, player, company, effect));
       if (!hasMatch) continue;
 
-      logDetail(`Tap-ally-combat-boost available: ${allyDef?.name ?? (ally.definitionId as string)}`);
+      logDetail(`Tap-ally-combat-boost available: ${allyDef?.name ?? (ally.definitionId)}`);
       actions.push(viableAction({ type: 'tap-ally-combat-boost', player: playerId, cardInstanceId: ally.instanceId }));
     }
 
@@ -4798,14 +4798,14 @@ function tapAllyCombatBoostActions(
         c => c.source === source.instanceId && c.scope.kind === 'attack',
       );
       if (already) {
-        logDetail(`${sourceDef?.name ?? (source.definitionId as string)}: boost already applied this attack`);
+        logDetail(`${sourceDef?.name ?? (source.definitionId)}: boost already applied this attack`);
         continue;
       }
 
       const hasMatch = boostEffects.some(effect => combatTapCompanyBoostHasMatch(state, player, company, effect));
       if (!hasMatch) continue;
 
-      logDetail(`Tap-ally-combat-boost available (bearer taps): ${sourceDef?.name ?? (source.definitionId as string)}`);
+      logDetail(`Tap-ally-combat-boost available (bearer taps): ${sourceDef?.name ?? (source.definitionId)}`);
       actions.push(viableAction({
         type: 'tap-ally-combat-boost',
         player: playerId,
@@ -4849,7 +4849,7 @@ function cancelByTapWindowSelfCancelActions(
     : undefined;
   const targetDefId = charData?.definitionId ?? allyMatch?.ally.definitionId;
   const charDef = defById(state, targetDefId);
-  const charName = charDef?.name ?? (targetCharacterId as string);
+  const charName = charDef?.name ?? (targetCharacterId);
 
   const actions: EvaluatedAction[] = [];
 
@@ -4994,7 +4994,7 @@ function itemSalvageActions(
   // For each available item × each eligible recipient = one action
   for (const item of salvageItems) {
     const itemDef = defById(state, item.definitionId);
-    const itemName = itemDef?.name ?? (item.instanceId as string);
+    const itemName = itemDef?.name ?? (item.instanceId);
 
     if (isItemCard(itemDef) && hasPlayFlag(itemDef, 'no-transfer')) {
       logDetail(`Salvage skip: ${itemName} carries the no-transfer play-flag`);
@@ -5008,7 +5008,7 @@ function itemSalvageActions(
     for (const recipientId of salvageRecipients) {
       const charData = player?.characters[recipientId];
       const charDef = charData ? defById(state, charData.definitionId) : undefined;
-      const charName = charDef?.name ?? (recipientId as string);
+      const charName = charDef?.name ?? (recipientId);
 
       if (playTarget?.filter && charData
           && !matchesCondition(playTarget.filter, buildPlayOptionContext(state, charData, player))) {
@@ -5054,7 +5054,7 @@ function discardItemFromCompanyActions(
 
   return discardItemOptions.map(item => {
     const itemDef = defById(state, item.definitionId);
-    const itemName = itemDef?.name ?? (item.instanceId as string);
+    const itemName = itemDef?.name ?? (item.instanceId);
     logDetail(`Discard-item available: ${itemName}`);
     return viableAction({
       type: 'discard-item-from-company',

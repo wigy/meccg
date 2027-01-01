@@ -66,7 +66,7 @@ function planMovement(playerId: PlayerId, companyId: CompanyId, destinationSite:
  * instance ID if the definition cannot be resolved.
  */
 function siteGroupKey(state: GameState, instanceId: CardInstanceId): string {
-  return (resolveInstanceId(state, instanceId) ?? instanceId) as string;
+  return (resolveInstanceId(state, instanceId) ?? instanceId);
 }
 
 /**
@@ -608,7 +608,7 @@ export function computeCompanyMovementPreview(
       instanceId,
       movementType,
       ...(movementType === 'region' && regionDistance !== undefined ? { regionDistance } : {}),
-      source: deckInstanceIds.has(instanceId as string) ? 'site-deck' : 'in-play',
+      source: deckInstanceIds.has(instanceId) ? 'site-deck' : 'in-play',
     });
   };
 
@@ -701,7 +701,7 @@ export function computeCompanyMovementPreview(
     if (!sibling.currentSite) continue;
     if (sibling.currentSite.definitionId !== company.currentSite.definitionId) continue;
     if (sibling.destinationSite) {
-      blockedByRule_2_II_7_1.add(sibling.destinationSite.definitionId as string);
+      blockedByRule_2_II_7_1.add(sibling.destinationSite.definitionId);
     }
   }
 
@@ -858,7 +858,7 @@ export function computeCompanyMovementPreview(
     let added = 0;
     for (const siteDef of regularCandidates) {
       if (siteDef.name === currentSiteDef.name) continue;
-      if (haveRegion.has(siteDef.id as string)) continue;
+      if (haveRegion.has(siteDef.id)) continue;
       reachable.push({ site: siteDef, movementType: 'region' });
       added++;
     }
@@ -952,8 +952,8 @@ export function computeCompanyMovementPreview(
   for (const r of reachable) {
     const destInstId = siteInstMap.get(r.site.id);
     if (!destInstId) continue;
-    if (seen.has(destInstId as string)) continue;
-    seen.add(destInstId as string);
+    if (seen.has(destInstId)) continue;
+    seen.add(destInstId);
     if (blockedByRule_2_II_7_1.has(r.site.id)) {
       logDetail(`  ${r.site.name} blocked by rule 2.II.7.1 (sibling at same origin already targets it)`);
       continue;
@@ -976,8 +976,8 @@ export function computeCompanyMovementPreview(
   for (const dest of udReachable) {
     const destInstId = siteInstMap.get(dest.id);
     if (!destInstId) continue;
-    if (seen.has(destInstId as string)) continue;
-    seen.add(destInstId as string);
+    if (seen.has(destInstId)) continue;
+    seen.add(destInstId);
     if (blockedByRule_2_II_7_1.has(dest.id)) {
       logDetail(`  ${dest.name} blocked by rule 2.II.7.1 (sibling at same origin already targets it)`);
       continue;
@@ -1003,8 +1003,8 @@ export function computeCompanyMovementPreview(
     if (!legal) continue;
     const destInstId = siteInstMap.get(dest.id);
     if (!destInstId) continue;
-    if (seen.has(destInstId as string)) continue;
-    seen.add(destInstId as string);
+    if (seen.has(destInstId)) continue;
+    seen.add(destInstId);
     if (blockedByRule_2_II_7_1.has(dest.id)) {
       logDetail(`  ${dest.name} blocked by rule 2.II.7.1 (sibling at same origin already targets Deep Mines)`);
       continue;
@@ -1385,7 +1385,7 @@ export function useItemActions(state: GameState, playerId: PlayerId): EvaluatedA
         const itemName = itemDef?.name ?? '?';
         const slot = getItemSlot(itemDef);
         if (slot === null) continue;
-        if (active.has(item.instanceId as string)) {
+        if (active.has(item.instanceId)) {
           logDetail(`  use-item: ${itemName} is already the ${slot} in use on ${charName}`);
           continue;
         }
@@ -1683,8 +1683,8 @@ export function splitCompanyActions(state: GameState, playerId: PlayerId): Evalu
       // be listed in its former controller's followers, and then both leave
       // together. Offering a split the reducer then rejects aborted two of
       // 400 games in a gate run (seeds 4255 and 4418).
-      const leaving = new Set<string>([charInstId as string, ...char.followers.map(f => f as string)]);
-      if (company.characters.every(c => leaving.has(c as string))) {
+      const leaving = new Set<string>([charInstId, ...char.followers.map(f => f as string)]);
+      if (company.characters.every(c => leaving.has(c))) {
         logDetail(`  → skip: splitting ${charDef.name} with ${char.followers.length} follower(s) would empty ${company.id as string}`);
         continue;
       }
@@ -1744,8 +1744,8 @@ export function moveToCompanyActions(state: GameState, playerId: PlayerId): Eval
       // character whose control has reverted to general influence can still
       // be listed in its former controller's followers, and then both leave
       // together — see the identical guard in splitCompanyActions above.
-      const leaving = new Set<string>([charInstId as string, ...char.followers.map(f => f as string)]);
-      if (company.characters.every(c => leaving.has(c as string))) {
+      const leaving = new Set<string>([charInstId, ...char.followers.map(f => f as string)]);
+      if (company.characters.every(c => leaving.has(c))) {
         logDetail(`  → skip: moving ${charDef.name} with ${char.followers.length} follower(s) would empty ${company.id as string}`);
         continue;
       }

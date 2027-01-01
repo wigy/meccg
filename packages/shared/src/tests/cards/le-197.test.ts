@@ -43,7 +43,7 @@ import {
   FOOLISH_WORDS,
 } from '../test-helpers.js';
 import { RegionType, SiteType } from '../../index.js';
-import type { CardDefinitionId, CardInPlay, CardInstanceId, CancelAttackAction, PlayShortEventAction } from '../../index.js';
+import type { CardDefinitionId, CardInPlay, CancelAttackAction, PlayShortEventAction } from '../../index.js';
 
 const IN_THE_NAME_OF_MORDOR = 'le-197' as CardDefinitionId;
 
@@ -243,7 +243,7 @@ describe('In the Name of Mordor (le-197)', () => {
 
   test('alternatively cancels and discards one Nazgûl hazard event in play', () => {
     const witchKing: CardInPlay = {
-      instanceId: mint() as unknown as CardInstanceId,
+      instanceId: mint(),
       definitionId: WITCH_KING,
       status: CardStatus.Untapped,
     };

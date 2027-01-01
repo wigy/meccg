@@ -197,7 +197,7 @@ describe('The Cock Crows (tw-342)', () => {
 
   test('discard mode available during long-event phase when GoM is in play and hazard perm-event exists', () => {
     const gomInPlay: CardInPlay = {
-      instanceId: mint() as unknown as CardInstanceId,
+      instanceId: mint(),
       definitionId: GATES_OF_MORNING,
       status: CardStatus.Untapped,
     };
@@ -228,7 +228,7 @@ describe('The Cock Crows (tw-342)', () => {
 
   test('discard mode NOT available when GoM in play but no hazard permanent-events exist', () => {
     const gomInPlay: CardInPlay = {
-      instanceId: mint() as unknown as CardInstanceId,
+      instanceId: mint(),
       definitionId: GATES_OF_MORNING,
       status: CardStatus.Untapped,
     };
@@ -249,7 +249,7 @@ describe('The Cock Crows (tw-342)', () => {
 
   test('discard mode: playing discards the hazard permanent-event and The Cock Crows', () => {
     const gomInPlay: CardInPlay = {
-      instanceId: mint() as unknown as CardInstanceId,
+      instanceId: mint(),
       definitionId: GATES_OF_MORNING,
       status: CardStatus.Untapped,
     };
@@ -288,7 +288,7 @@ describe('The Cock Crows (tw-342)', () => {
     // (p1's character). The Cock Crows discarded it but it ended up in p1's discardPile
     // instead of p2's. The fix uses ownerOf(instanceId) to route to the card owner's pile.
     const gomInPlay: CardInPlay = {
-      instanceId: mint() as unknown as CardInstanceId,
+      instanceId: mint(),
       definitionId: GATES_OF_MORNING,
       status: CardStatus.Untapped,
     };
@@ -325,7 +325,7 @@ describe('The Cock Crows (tw-342)', () => {
 
   test('multiple hazard perm-events: one discard action per target', () => {
     const gomInPlay: CardInPlay = {
-      instanceId: mint() as unknown as CardInstanceId,
+      instanceId: mint(),
       definitionId: GATES_OF_MORNING,
       status: CardStatus.Untapped,
     };
@@ -363,7 +363,7 @@ describe('The Cock Crows (tw-342)', () => {
     // non-Troll attack in the first place). Orc Patrol stands in for the
     // non-Troll attacker here.
     const gomInPlay: CardInPlay = {
-      instanceId: mint() as unknown as CardInstanceId,
+      instanceId: mint(),
       definitionId: GATES_OF_MORNING,
       status: CardStatus.Untapped,
     };

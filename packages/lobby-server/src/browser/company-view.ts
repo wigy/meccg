@@ -77,13 +77,13 @@ function getCompaniesWithPendingCorruptionChecks(view: PlayerView): CompanyId[] 
   const characterIds = new Set<string>();
   for (const ea of view.legalActions) {
     if (!ea.viable) continue;
-    if (ea.action.type === 'corruption-check') characterIds.add(ea.action.characterId as string);
+    if (ea.action.type === 'corruption-check') characterIds.add(ea.action.characterId);
     else if (ea.action.type === 'support-corruption-check') characterIds.add(ea.action.supportingCharacterId as string);
   }
   if (characterIds.size === 0) return [];
   const companyIds: CompanyId[] = [];
   for (const c of view.self.companies) {
-    if (c.characters.some(id => characterIds.has(id as string))) companyIds.push(c.id);
+    if (c.characters.some(id => characterIds.has(id))) companyIds.push(c.id);
   }
   return companyIds;
 }
@@ -213,7 +213,7 @@ export function selectCompanyPrompt(
   // resource player's companies stays at the shared site, so the choices are
   // the opponent's companies rather than the viewer's own.
   const opponentIds = new Set(view.opponent.companies.map(c => c.id as string));
-  if (selectable.every(a => opponentIds.has(a.companyId as string))) {
+  if (selectable.every(a => opponentIds.has(a.companyId))) {
     return {
       title: 'Select a Company',
       detail: 'Your opponent\'s companies cannot join at this site. Click the one company that remains; the others return to their sites of origin.',
@@ -322,7 +322,7 @@ export function renderCompanyViews(
     // the opponent has the first turn, we deliberately stay in single-company view
     // so the auto-focus below lands on the opponent's starting company.
     setAllCompaniesOverride(
-      shouldOverrideToAllCompanies(activeId, lastActivePlayer, view.self.id as string),
+      shouldOverrideToAllCompanies(activeId, lastActivePlayer, view.self.id),
     );
     setFocusedCompanyId(null);
     setLastActivePlayer(activeId);
@@ -333,7 +333,7 @@ export function renderCompanyViews(
   const curStep = (curPhase === Phase.MovementHazard || curPhase === Phase.Site)
     ? view.phaseState.step : null;
   const lastMhSiteStep = getLastMhSiteStep();
-  if (shouldFocusOwnCompanyAfterSelectCompany(lastMhSiteStep, curStep, activeId, view.self.id as string)) {
+  if (shouldFocusOwnCompanyAfterSelectCompany(lastMhSiteStep, curStep, activeId, view.self.id)) {
     const activeIdx = (view.phaseState as { activeCompanyIndex: number }).activeCompanyIndex;
     if (view.self.companies[activeIdx]) {
       setFocusedCompanyId(view.self.companies[activeIdx].id);
@@ -354,7 +354,7 @@ export function renderCompanyViews(
   const isFocusedOnOpponentCompany = focusedForStaleCheck !== null
     && view.opponent.companies.some(c => c.id === focusedForStaleCheck);
   if (shouldResetFocusOnOpponentCompanyAdvance(
-    isFocusedOnOpponentCompany, lastOpponentActiveCompanyIndex, curOpponentActiveCompanyIndex, activeId, view.self.id as string,
+    isFocusedOnOpponentCompany, lastOpponentActiveCompanyIndex, curOpponentActiveCompanyIndex, activeId, view.self.id,
   )) {
     setFocusedCompanyId(null);
     setAllCompaniesOverride(true);
@@ -482,7 +482,7 @@ export function renderCompanyViews(
   if (shouldClearOverrideForNewCombat(combatActive, lastCombatActive)) {
     setOverrideActiveBeforeCombat(getAllCompaniesOverride()); // capture before clearing
     setAllCompaniesOverride(false);
-  } else if (shouldRestoreOverrideAfterCombat(combatActive, lastCombatActive, activeId, view.self.id as string, getOverrideActiveBeforeCombat())) {
+  } else if (shouldRestoreOverrideAfterCombat(combatActive, lastCombatActive, activeId, view.self.id, getOverrideActiveBeforeCombat())) {
     // Restore the opponent-turn overview once the combat that interrupted it
     // resolves, so the rest of the turn isn't stuck in single-company view.
     // Only fires if the overview was already active (auto-forced) before this

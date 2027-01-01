@@ -60,8 +60,13 @@ import {
 } from '../test-helpers.js';
 import { Phase } from '../../index.js';
 import type {
-  GameState, CardDefinitionId, PlayHazardAction, AgentInPlay,
-  SiteInPlay, MovementHazardPhaseState, PendingResolution, OpponentInfluenceAttempt,
+  GameState,
+  CardDefinitionId,
+  PlayHazardAction,
+  AgentInPlay,
+  MovementHazardPhaseState,
+  PendingResolution,
+  OpponentInfluenceAttempt,
 } from '../../index.js';
 
 const GOOD_SENSE_REVOLTS = 'dm-61' as CardDefinitionId;
@@ -138,7 +143,7 @@ describe('Good Sense Revolts (dm-61)', () => {
         status: opts?.agentTapped ? CardStatus.Tapped : CardStatus.Untapped,
       },
       siteStack: opts?.agentSite
-        ? [{ instanceId: mint(), definitionId: opts.agentSite, status: CardStatus.Untapped } as SiteInPlay]
+        ? [{ instanceId: mint(), definitionId: opts.agentSite, status: CardStatus.Untapped }]
         : [],
       revealed: opts?.agentSite !== undefined,
     };
@@ -156,7 +161,7 @@ describe('Good Sense Revolts (dm-61)', () => {
   }
 
   function agentId(state: GameState): string {
-    return state.players[HAZARD_PLAYER].agents[0].character.instanceId as string;
+    return state.players[HAZARD_PLAYER].agents[0].character.instanceId;
   }
 
   // ─── Playability: both modes offered on one card ──────────────────────────

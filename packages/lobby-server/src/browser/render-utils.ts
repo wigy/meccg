@@ -149,11 +149,11 @@ export function createCardImageFromDefId(
   className = 'drafted-card',
   instanceId?: string,
 ): HTMLImageElement | null {
-  const def = cardPool[defId as string];
+  const def = cardPool[defId];
   if (!def) return null;
   const imgPath = cardImageProxyPath(def);
   if (!imgPath) return null;
-  return createCardImage(defId as string, def, imgPath, className, instanceId);
+  return createCardImage(defId, def, imgPath, className, instanceId);
 }
 
 /**
@@ -174,7 +174,7 @@ export function createCardImageOrBack(
   const def = defId ? cardPool[defId as string] : undefined;
   const imgPath = def ? cardImageProxyPath(def) : undefined;
   if (def && imgPath) {
-    return createCardImage(defId as string, def, imgPath, className, instanceId as string);
+    return createCardImage(defId as string, def, imgPath, className, instanceId);
   }
   const img = document.createElement('img');
   img.src = '/images/card-back.jpg';
@@ -323,7 +323,7 @@ export function appendItemCards(
   const bearerRace = isCharacterCard(charDef) ? charDef.race : undefined;
   for (const item of char.items) {
     const itemDef = cardPool[item.definitionId as string];
-    const itemEl = createCardImageFromDefId(item.definitionId, cardPool, 'drafted-card drafted-item', item.instanceId as string);
+    const itemEl = createCardImageFromDefId(item.definitionId, cardPool, 'drafted-card drafted-item', item.instanceId);
     if (!itemEl) continue;
     const itemCp = itemDef && isItemCard(itemDef) ? effectiveItemCorruptionPoints(itemDef, inPlayDefs, bearerAlignment, bearerRace, storedDefs, itemAttachedEventDefs(view, cardPool, item.instanceId)) : 0;
     if (itemCp > 0) {

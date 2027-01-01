@@ -55,7 +55,6 @@
 import type { GameState } from '../index.js';
 import type { CardInstanceId, CardDefinitionId, CompanyId, PlayerId } from '../types/common.js';
 import type { CombatState } from '../types/state-combat.js';
-import type { CreatureCard } from '../types/cards.js';
 import type { CombatStrikeEffectEffect } from '../types/effects.js';
 import { Race } from '../types/common.js';
 import { Phase } from '../types/state-phases.js';
@@ -99,7 +98,7 @@ export function findLongDarkReachCandidates(
     if (!card) continue;
     const def = defById(state, card.definitionId);
     if (!def || def.cardType !== 'hazard-creature') continue;
-    const creatureDef = def as unknown as CreatureCard;
+    const creatureDef = def;
     const alwaysEligible = creatureDef.race === Race.Ringwraith || creatureDef.race === Race.Dragon;
     if (!alwaysEligible && creatureDef.unique) continue;
     if (!creatureHasNonCoastalRegionKeying(creatureDef)) continue;
@@ -122,9 +121,9 @@ function shuffleUnusedBackToTop(
   const playerIdx = getPlayerIndex(state, playerId);
   const deck = state.players[playerIdx].playDeck;
   const revealedSet = new Set(revealedInstanceIds as readonly string[]);
-  const unused = deck.filter(c => revealedSet.has(c.instanceId as string) && c.instanceId !== chosenInstanceId);
+  const unused = deck.filter(c => revealedSet.has(c.instanceId) && c.instanceId !== chosenInstanceId);
   const chosen = deck.find(c => c.instanceId === chosenInstanceId);
-  const rest = deck.filter(c => !revealedSet.has(c.instanceId as string));
+  const rest = deck.filter(c => !revealedSet.has(c.instanceId));
   const [shuffled, rng] = shuffle(unused, state.rng);
   const newDeck = chosen ? [...shuffled, chosen, ...rest] : [...shuffled, ...rest];
   logDetail(`Long Dark Reach: shuffling ${shuffled.length} unused revealed card(s) back to the top of ${playerId as string}'s play deck`);
@@ -143,8 +142,8 @@ export function fizzleLongDarkReach(
   const playerIdx = getPlayerIndex(state, cardPlayerId);
   const deck = state.players[playerIdx].playDeck;
   const revealedSet = new Set(revealedInstanceIds as readonly string[]);
-  const revealed = deck.filter(c => revealedSet.has(c.instanceId as string));
-  const rest = deck.filter(c => !revealedSet.has(c.instanceId as string));
+  const revealed = deck.filter(c => revealedSet.has(c.instanceId));
+  const rest = deck.filter(c => !revealedSet.has(c.instanceId));
   const [shuffled, rng] = shuffle(revealed, state.rng);
   logDetail(`Long Dark Reach: no eligible creature among the ${revealed.length} revealed card(s) — shuffling them all back to the top`);
   return { ...updatePlayer(state, playerIdx, p => ({ ...p, playDeck: [...shuffled, ...rest] })), rng };
@@ -177,7 +176,7 @@ export function buildLongDarkReachCombat(
   const company = companyById(working.players[defIdx].companies, companyId);
   if (!company) return { state: working, combat: null };
 
-  const cDef = creatureDef as unknown as CreatureCard;
+  const cDef = creatureDef;
   const inPlayNames = buildInPlayNames(working);
   const creatureRace = cDef.race;
   const creatureRaces = creatureAttackRaces(cDef);

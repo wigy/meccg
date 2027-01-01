@@ -205,7 +205,7 @@ export function recruitViaEventActions(state: GameState, playerId: PlayerId): Ev
       events.push({
         instanceId: card.instanceId,
         effect: eff,
-        name: def?.name ?? (card.definitionId as string),
+        name: def?.name ?? (card.definitionId),
       });
     }
   }

@@ -158,7 +158,7 @@ describe('afterInfluenceMove', () => {
     ], 4); // only the holder's mind is charged
     const budget = computeBudget(view, POOL);
     expect(budget.characters['holder'].freeDirectInfluence).toBe(2);
-    const moved = budget.afterInfluenceMove('walker' as never, 'general' as never);
+    const moved = budget.afterInfluenceMove('walker' as never, 'general');
     expect(moved.freeGeneralInfluence).toBe(20 - 4 - 3);
     expect(moved.freeDirectInfluence['holder']).toBe(5);
   });

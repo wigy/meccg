@@ -157,7 +157,7 @@ export function applyStoreItemPlayOfferResolution(
   const pile = rawAction.source === 'hand' ? player.hand : player.discardPile;
   const card = pile.find(c => c.instanceId === rawAction.cardInstanceId)!;
   const def = defById(state, card.definitionId);
-  const itemName = def?.name ?? (card.definitionId as string);
+  const itemName = def?.name ?? (card.definitionId);
 
   let opponentCopy: CardInstance | undefined;
   if (kind.matchOpponentStored) {

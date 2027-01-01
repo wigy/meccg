@@ -71,7 +71,7 @@ const orcStrikeState = (opts: {
     assignmentPhase: 'done' as const,
     bodyCheckTarget: null,
     detainment: false,
-  } as CombatState;
+  };
   const state: GameState = { ...base, combat, phaseState: makeShadowMHState() };
   return { state, defenderId };
 };
@@ -274,7 +274,7 @@ describe('dm-99: Waylaid, Wounded, and Orc-dragged', () => {
       phaseState: {
         phase: Phase.EndOfTurn, step: 'signal-end',
         discardDone: [true, true], resetHandDone: [true, true],
-      } as GameState['phaseState'],
+      },
     };
     return { state, bilboId };
   };

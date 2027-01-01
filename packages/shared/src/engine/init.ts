@@ -130,7 +130,7 @@ interface InstanceMinter {
  * for hazards that physically reside in the opponent's zones).
  */
 function createMinter(prefix: PlayerId): InstanceMinter {
-  return { counter: 0, prefix: prefix as string };
+  return { counter: 0, prefix: prefix };
 }
 
 /**
@@ -435,7 +435,7 @@ export function applyDraftResults(
     for (const card of draftState[index].draftedStageResources) {
       const def = defById(state, card.definitionId);
       if (hasRecruitmentVehicleEffect(def)) {
-        const targetId = thrallTargetByResource.get(card.instanceId as string);
+        const targetId = thrallTargetByResource.get(card.instanceId);
         if (targetId) {
           const target = characters[targetId as string];
           characters[targetId as string] = {
@@ -452,17 +452,17 @@ export function applyDraftResults(
         if (!pairing) {
           // Defensive: a site-targeting Stage resource with no pairing — keep it
           // in hand so it is never lost and can be played later.
-          logDetail(`${def?.name ?? (card.definitionId as string)} has no paired site — keeping in hand`);
+          logDetail(`${def?.name ?? (card.definitionId)} has no paired site — keeping in hand`);
           handAdditions.push({ ...card, pendingDraftStagePoints: true });
-        } else if (collisionSiteDefIds.has(pairing.siteDefId as string)) {
+        } else if (collisionSiteDefIds.has(pairing.siteDefId)) {
           // CRF 22: both players paired the same site definition — set aside to
           // hand; the site stays in the deck and the conversion does not apply.
-          logDetail(`${def?.name ?? (card.definitionId as string)} set aside (site collision) — to hand`);
+          logDetail(`${def?.name ?? (card.definitionId)} set aside (site collision) — to hand`);
           handAdditions.push({ ...card, pendingDraftStagePoints: true });
         } else {
           // Non-colliding pairing: the site becomes a starting Wizardhaven and
           // Hidden Haven enters play bound to it.
-          logDetail(`${def?.name ?? (card.definitionId as string)} converts paired site to a starting Wizardhaven`);
+          logDetail(`${def?.name ?? (card.definitionId)} converts paired site to a starting Wizardhaven`);
           convertedSites.push({ siteInstanceId: pairing.siteInstanceId, siteDefId: pairing.siteDefId });
           cardsInPlayAdditions.push({
             instanceId: card.instanceId,
@@ -490,16 +490,16 @@ export function applyDraftResults(
           return isCharacterCard(cDef) && matchesCharacterPlayTarget(cDef, def);
         });
         if (hasEligibleTarget) {
-          logDetail(`${def?.name ?? (card.definitionId as string)} deferred to item draft for character assignment (CoE 1.9.F4)`);
+          logDetail(`${def?.name ?? (card.definitionId)} deferred to item draft for character assignment (CoE 1.9.F4)`);
           deferredStageResources.push(card);
         } else {
-          logDetail(`${def?.name ?? (card.definitionId as string)} has no qualifying drafted character — keeping in hand`);
+          logDetail(`${def?.name ?? (card.definitionId)} has no qualifying drafted character — keeping in hand`);
           handAdditions.push({ ...card, pendingDraftStagePoints: true });
         }
       } else {
         // CoE 1.9.F4: a drafted Stage resource that needs neither a character nor
         // a site pairing is simply put into play (Bad Company, wh-63).
-        logDetail(`${def?.name ?? (card.definitionId as string)} enters play with the starting company (CoE 1.9.F4)`);
+        logDetail(`${def?.name ?? (card.definitionId)} enters play with the starting company (CoE 1.9.F4)`);
         cardsInPlayAdditions.push({
           instanceId: card.instanceId,
           definitionId: card.definitionId,
@@ -512,7 +512,7 @@ export function applyDraftResults(
     // starting sites in play (the no-card-disappears invariant: they move to a
     // company's currentSite below).
     const convertedSiteInstanceIds = new Set(convertedSites.map(s => s.siteInstanceId as string));
-    const remainingSiteDeck = player.siteDeck.filter(s => !convertedSiteInstanceIds.has(s.instanceId as string));
+    const remainingSiteDeck = player.siteDeck.filter(s => !convertedSiteInstanceIds.has(s.instanceId));
 
     // Base company holds all drafted characters; the first non-colliding paired
     // Hidden Haven site (if any) fills its currentSite. Each additional

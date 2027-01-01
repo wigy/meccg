@@ -273,7 +273,7 @@ describe('Adamant Helmet (td-96)', () => {
     const plays = viableActions(state, PLAYER_2, 'play-hazard') as { action: PlayHeroResourceAction }[];
     expect(plays).toHaveLength(1);
 
-    const next = dispatch(state, plays[0].action as import('../../index.js').GameAction);
+    const next = dispatch(state, plays[0].action);
     // Ward cancels attachment: curse never lands on Aragorn.
     expect(next.players[RESOURCE_PLAYER].characters[aragornId].hazards).toHaveLength(0);
     // Strike prowess bonus is untouched — the curse never entered play.

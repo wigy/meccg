@@ -203,7 +203,7 @@ export function openFullMap(
     if (focused && mode === 'surface' && getPossibleMovesPreference()) {
       const layer = buildPossibleMovesLayer(
         view,
-        focused.id as string,
+        focused.id,
         companyLabel(focused, view, cardPool),
         cardPool,
         onAction ? (action) => { close(); onAction(action); } : undefined,
@@ -256,7 +256,7 @@ export function openFullMap(
   // "Plan movement" — switch this overlay into the destination picker for
   // the focused company when it may declare movement right now.
   const activeCompany = view.self.companies[activeCompanyIndex];
-  if (onPlanMovement && activeCompany && hasViableMovement(view, activeCompany.id as string)) {
+  if (onPlanMovement && activeCompany && hasViableMovement(view, activeCompany.id)) {
     const companyId = activeCompany.id as string;
     const planBtn = document.createElement('button');
     planBtn.className = 'map-plan-movement-btn';

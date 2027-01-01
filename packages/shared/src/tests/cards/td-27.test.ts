@@ -421,7 +421,7 @@ describe('From the Pits of Angband (td-27)', () => {
       ],
     });
     const withPits = addCardInPlay(base, HAZARD_PLAYER, FROM_THE_PITS);
-    const withDoN = addCardInPlay(withPits, HAZARD_PLAYER, DOORS_OF_NIGHT as unknown as CardDefinitionId);
+    const withDoN = addCardInPlay(withPits, HAZARD_PLAYER, DOORS_OF_NIGHT);
     const inSitePhase = {
       ...withDoN,
       phaseState: SIGNAL_END,
@@ -469,7 +469,7 @@ describe('From the Pits of Angband (td-27)', () => {
       ],
     });
     const withPits = addCardInPlay(base, HAZARD_PLAYER, FROM_THE_PITS);
-    const withDoN = addCardInPlay(withPits, HAZARD_PLAYER, DOORS_OF_NIGHT as unknown as CardDefinitionId);
+    const withDoN = addCardInPlay(withPits, HAZARD_PLAYER, DOORS_OF_NIGHT);
     const inSitePhase = {
       ...withDoN,
       phaseState: SIGNAL_END,
@@ -528,7 +528,7 @@ describe('From the Pits of Angband (td-27)', () => {
       ],
     });
     const withPits = addCardInPlay(base, HAZARD_PLAYER, FROM_THE_PITS);
-    const withDoN = addCardInPlay(withPits, HAZARD_PLAYER, DOORS_OF_NIGHT as unknown as CardDefinitionId);
+    const withDoN = addCardInPlay(withPits, HAZARD_PLAYER, DOORS_OF_NIGHT);
     const inSitePhase = {
       ...withDoN,
       phaseState: SIGNAL_END,
@@ -579,7 +579,7 @@ describe('From the Pits of Angband (td-27)', () => {
       ],
     });
     const withPits = addCardInPlay(base, HAZARD_PLAYER, FROM_THE_PITS);
-    const withDoN = addCardInPlay(withPits, HAZARD_PLAYER, DOORS_OF_NIGHT as unknown as CardDefinitionId);
+    const withDoN = addCardInPlay(withPits, HAZARD_PLAYER, DOORS_OF_NIGHT);
     const inSitePhase = {
       ...withDoN,
       phaseState: SIGNAL_END,
@@ -646,7 +646,7 @@ describe('From the Pits of Angband (td-27)', () => {
       ],
     });
     const withPits = addCardInPlay(base, HAZARD_PLAYER, FROM_THE_PITS);
-    const withDoN = addCardInPlay(withPits, HAZARD_PLAYER, DOORS_OF_NIGHT as unknown as CardDefinitionId);
+    const withDoN = addCardInPlay(withPits, HAZARD_PLAYER, DOORS_OF_NIGHT);
     const inSitePhase = {
       ...withDoN,
       phaseState: SIGNAL_END,

@@ -142,7 +142,7 @@ describe('Wûluag (as-6)', () => {
         ...(base.phaseState as OrganizationPhaseState),
         characterPlayedThisTurn: true,
         buddyGroupPlayedThisTurn: ['as-1', 'as-5', 'as-6'],
-      } as OrganizationPhaseState,
+      },
     };
 
     // Wûluag should still be viable despite characterPlayedThisTurn=true
@@ -182,7 +182,7 @@ describe('Wûluag (as-6)', () => {
         ...(base.phaseState as OrganizationPhaseState),
         characterPlayedThisTurn: true,
         // buddyGroupPlayedThisTurn is absent — no buddy group
-      } as OrganizationPhaseState,
+      },
     };
 
     // nonViablePlayCharacterActions returns PlayCharacterAction[]

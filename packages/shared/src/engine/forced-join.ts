@@ -75,7 +75,7 @@ function returnCompanyToOrigin(state: GameState, playerIndex: number, companyId:
     return state;
   }
   const { site, source } = located;
-  const siteName = defById(state, site.definitionId)?.name ?? (site.definitionId as string);
+  const siteName = defById(state, site.definitionId)?.name ?? (site.definitionId);
   logDetail(`Rule 2.IV.6.1: company ${companyId as string} returns to its site of origin ${siteName} (${site.status as string}, reclaimed from ${source})`);
 
   return updatePlayer(state, playerIndex, p => {

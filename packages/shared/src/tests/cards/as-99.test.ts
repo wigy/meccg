@@ -212,7 +212,7 @@ describe('Sack Over the Head (as-99)', () => {
       const endOfOppTurn: GameState = {
         ...captured,
         activePlayer: PLAYER_2,
-        phaseState: { phase: Phase.EndOfTurn, step: 'signal-end', discardDone: [true, true], resetHandDone: [true, true] } as GameState['phaseState'],
+        phaseState: { phase: Phase.EndOfTurn, step: 'signal-end', discardDone: [true, true], resetHandDone: [true, true] },
       };
       const untap = dispatch(endOfOppTurn, { type: 'pass', player: PLAYER_2 });
       expect(untap.phaseState.phase).toBe(Phase.Untap);
@@ -237,7 +237,7 @@ describe('Sack Over the Head (as-99)', () => {
       const endOfOppTurn: GameState = {
         ...captured,
         activePlayer: PLAYER_2,
-        phaseState: { phase: Phase.EndOfTurn, step: 'signal-end', discardDone: [true, true], resetHandDone: [true, true] } as GameState['phaseState'],
+        phaseState: { phase: Phase.EndOfTurn, step: 'signal-end', discardDone: [true, true], resetHandDone: [true, true] },
       };
       const untap = dispatch(endOfOppTurn, { type: 'pass', player: PLAYER_2 });
       const roll = viableActions(untap, PLAYER_1, 'resolve-dice-check')[0];

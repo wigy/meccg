@@ -1023,7 +1023,7 @@ function computeEffectiveStats(
       for (const ce of collected) {
         if (ce.effect.type === 'stat-modifier' && ce.effect.stat === 'corruption-points') {
           const v = evaluateExpr(ce.effect.value, exprCtx);
-          perSource.set(ce.sourceInstance as string, (perSource.get(ce.sourceInstance as string) ?? 0) + v);
+          perSource.set(ce.sourceInstance, (perSource.get(ce.sourceInstance) ?? 0) + v);
         }
       }
       for (const v of perSource.values()) {
@@ -1094,7 +1094,7 @@ function computeEffectiveStats(
         || (bearerBlocksHeroItems && itemDef.cardType === 'hero-resource-item')
         || bearerIsRingwraithAvatar
         || bearerCannotUseItems;
-      if (!heroItemOnOrcTroll && !bearerIsBalrogAvatar && !itemUnusableByAlignment && !weaponSuppressed && activeItems.has(item.instanceId as string)) {
+      if (!heroItemOnOrcTroll && !bearerIsBalrogAvatar && !itemUnusableByAlignment && !weaponSuppressed && activeItems.has(item.instanceId)) {
         if (!itemHasProwessMod) prowess += itemDef.prowessModifier;
         if (!itemHasBodyMod) body += itemDef.bodyModifier;
       }
@@ -1493,8 +1493,8 @@ function playerStagePoints(state: GameState, player: PlayerState): number {
   const countedSiteInstances = new Set<string>();
   for (const company of player.companies) {
     const site = company.currentSite;
-    if (!site || countedSiteInstances.has(site.instanceId as string)) continue;
-    countedSiteInstances.add(site.instanceId as string);
+    if (!site || countedSiteInstances.has(site.instanceId)) continue;
+    countedSiteInstances.add(site.instanceId);
     stagePoints += siteOccupancyStagePointsOfCard(defById(state, site.definitionId));
   }
   // Stage points gated on the running total itself (In the Grip of Ambition
@@ -1625,7 +1625,7 @@ function recomputePlayer(state: GameState, player: PlayerState, inPlayNames: rea
       if (!ch) continue;
       const def = state.cardPool[ch.definitionId];
       const ownName = def?.name ?? null;
-      companionNamesMap.set(cid as string, namesInCompany.filter(n => n !== ownName));
+      companionNamesMap.set(cid, namesInCompany.filter(n => n !== ownName));
     }
   }
 
@@ -1761,7 +1761,7 @@ function recomputePlayer(state: GameState, player: PlayerState, inPlayNames: rea
       // nothing, ahead of the Await-the-Onset pin, the wh-99 override, the §4
       // clamp/exemption and the global item-MP bonus below.
       if (deniesFallenWizardMp(itemDef, player.alignment)) {
-        logDetail(`Item ${itemDef.name ?? item.definitionId as string}: gives no marshalling points to a Fallen-wizard (card text)`);
+        logDetail(`Item ${itemDef.name ?? item.definitionId}: gives no marshalling points to a Fallen-wizard (card text)`);
         continue;
       }
       // agent-home-site-faction-lock (Faithless Steward as-83): the attached
@@ -1990,9 +1990,7 @@ function recomputePlayer(state: GameState, player: PlayerState, inPlayNames: rea
     // A stored card placed with an item (a Reforging restoring Ringil td-184
     // and its hoard-item family) is still worth its stored `storable-at` MP.
     if (card.placedFromStore) {
-      const storable = getCardEffects(def).find(e => e.type === 'storable-at') as
-        | { type: 'storable-at'; marshallingPoints?: number }
-        | undefined;
+      const storable = getCardEffects(def).find(e => e.type === 'storable-at');
       const value = storable?.marshallingPoints;
       if (value !== undefined && value !== 0) {
         const cat = hasMarshallingPoints(def) ? def.marshallingCategory : ('misc' as MarshallingCategory);
@@ -2158,9 +2156,7 @@ function recomputePlayer(state: GameState, player: PlayerState, inPlayNames: rea
     // scores a flat value from there (e.g. Neither so Ancient Nor so Potent
     // dm-73 — "It gives 2 item marshalling points"). Independent of the
     // stored-item / defeated-creature machinery below.
-    const mpInPile = effects?.find(e => e.type === 'mp-in-pile') as
-      | { type: 'mp-in-pile'; category: MarshallingCategory; value: number }
-      | undefined;
+    const mpInPile = effects?.find(e => e.type === 'mp-in-pile');
     if (mpInPile) {
       mp = { ...mp, [mpInPile.category]: mp[mpInPile.category] + mpInPile.value };
       continue;
@@ -2180,9 +2176,7 @@ function recomputePlayer(state: GameState, player: PlayerState, inPlayNames: rea
     }
 
     // Stored items: storable-at effect grants MP (overriding base MP when set).
-    const storableEffectRaw = effects?.find(e => e.type === 'storable-at') as
-      | { type: 'storable-at'; marshallingPoints?: number; subsequentMarshallingPoints?: number }
-      | undefined;
+    const storableEffectRaw = effects?.find(e => e.type === 'storable-at');
     // "Only the first <card> stored is worth N, all others are only worth M"
     // (Kill All But NOT the Halflings le-201): any same-named card stored
     // earlier in this pile demotes this copy to `subsequentMarshallingPoints`.
@@ -2312,9 +2306,7 @@ function recomputePlayer(state: GameState, player: PlayerState, inPlayNames: rea
     const effects = (def as { effects?: readonly CardEffect[] }).effects;
 
     // Sites stored via stolen-knowledge earn misc MPs.
-    const stolenKnowledgeEffect = effects?.find(e => e.type === 'site-rule' && e.rule === 'stolen-knowledge') as
-      | { type: 'site-rule'; rule: 'stolen-knowledge'; marshallingPoints: number }
-      | undefined;
+    const stolenKnowledgeEffect = effects?.find(e => e.type === 'site-rule' && e.rule === 'stolen-knowledge');
     if (stolenKnowledgeEffect) {
       mp = { ...mp, misc: mp.misc + stolenKnowledgeEffect.marshallingPoints };
       continue;
@@ -2659,7 +2651,7 @@ function structuralItemProwessBonus(
       || bearerIsRingwraithAvatar
       || bearerCannotUseItems;
     if (heroItemOnOrcTroll || bearerIsBalrogAvatar || itemUnusableByAlignment || weaponSuppressed) continue;
-    if (!activeItems.has(item.instanceId as string)) continue;
+    if (!activeItems.has(item.instanceId)) continue;
     if (weaponsIneffective && (itemDef.keywords as readonly string[] | undefined)?.includes('weapon')) continue;
     bonus += itemDef.prowessModifier;
   }

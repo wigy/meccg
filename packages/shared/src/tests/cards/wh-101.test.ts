@@ -56,7 +56,7 @@ import {
   getCharacter,
   dispatch,
 } from '../test-helpers.js';
-import type { CardDefinitionId, GameState, PlayerState } from '../../index.js';
+import type { CardDefinitionId, GameState } from '../../index.js';
 import { Phase, Alignment, CardStatus, computeLegalActions } from '../../index.js';
 
 // ── Local card-ID constants (single-use — not promoted to card-ids.ts) ──
@@ -131,7 +131,7 @@ function gandalfEotWithHat(discard: CardDefinitionId[] = [NEW_FRIENDSHIP, WIZARD
   return {
     ...state,
     phaseState: { phase: Phase.EndOfTurn, step: 'discard', discardDone: [false, false], resetHandDone: [false, false] },
-  } as GameState;
+  };
 }
 
 /** Return a copy of `state` with the given P1 character's status changed. */
@@ -158,7 +158,7 @@ const withHatStatus = (state: GameState, gandalfId: ReturnType<typeof findCharIn
           items: gandalf.items.map(it => it.definitionId === GREY_HAT ? { ...it, status } : it),
         },
       },
-    } as PlayerState;
+    };
   }) as unknown as GameState['players'],
 });
 

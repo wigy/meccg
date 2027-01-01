@@ -113,7 +113,7 @@ describe('going back where the company has already been', () => {
     const fresh = travelModule.evaluate(plan, context)!.expectedTsd;
     const returning = travelModule.evaluate(plan, {
       ...context,
-      visited: { [companyId]: [site.definitionId as string] },
+      visited: { [companyId]: [site.definitionId] },
     })!.expectedTsd;
     expect(returning).toBeLessThan(fresh);
   });
@@ -130,7 +130,7 @@ describe('going back where the company has already been', () => {
     const fresh = travelModule.evaluate(plan, context)!.expectedTsd;
     const elsewhere = travelModule.evaluate(plan, {
       ...context,
-      visited: { 'some-other-company': [site.definitionId as string] },
+      visited: { 'some-other-company': [site.definitionId] },
     })!.expectedTsd;
     expect(elsewhere).toBe(fresh);
   });

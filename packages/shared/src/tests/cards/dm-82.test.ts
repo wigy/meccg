@@ -344,7 +344,7 @@ describe('The Reach of Ulmo (dm-82)', () => {
     return {
       ...withReach,
       cardsPlayedThisTurn: { turnNumber: withReach.turnNumber, definitionIds: playedThisTurn },
-      phaseState: { phase: Phase.EndOfTurn, step: 'signal-end', discardDone: [true, true], resetHandDone: [true, true] } as EndOfTurnPhaseState,
+      phaseState: { phase: Phase.EndOfTurn, step: 'signal-end', discardDone: [true, true], resetHandDone: [true, true] },
     };
   }
 
@@ -385,7 +385,7 @@ describe('The Reach of Ulmo (dm-82)', () => {
         step: 'reset-hand' as const,
         discardDone: [true, true] as [boolean, boolean],
         resetHandDone: [false, true] as [boolean, boolean],
-      } as EndOfTurnPhaseState,
+      },
     }, HAZARD_PLAYER, REACH_OF_ULMO);
 
     const exhausting = dispatch(resetHand, { type: 'deck-exhaust', player: PLAYER_1 });

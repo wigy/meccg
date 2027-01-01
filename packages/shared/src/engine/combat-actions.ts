@@ -240,7 +240,7 @@ export function handleCancelStrike(state: GameState, action: GameAction, combat:
 
   let nextState: GameState;
   if (cancellerChar) {
-    const cancellerName = cardName(state, cancellerChar.definitionId, action.cancellerInstanceId as string);
+    const cancellerName = cardName(state, cancellerChar.definitionId, action.cancellerInstanceId);
     logDetail(`${cancellerName} taps to cancel strike against ${currentStrike.characterId as string}`);
 
     nextState = updatePlayer(state, defPlayerIndex, p =>
@@ -328,7 +328,7 @@ export function handleDodgeStrike(state: GameState, action: GameAction, combat: 
   );
   if (!strikeEffect) return { state, error: 'Item has no dodge strike-modifier effect' };
 
-  const itemName = itemDef?.name ?? (found.attachment.definitionId as string);
+  const itemName = itemDef?.name ?? (found.attachment.definitionId);
   logDetail(`${itemName} taps so ${action.characterInstanceId as string} dodges the current strike (no tap unless wounded)`);
 
   const tap = <A extends { status: CardStatus }>(a: A): A => ({ ...a, status: CardStatus.Tapped });
@@ -594,7 +594,7 @@ function globalBodyCheckRollModifier(state: GameState, targetRace: Race | undefi
   for (const { card, def, effect } of inPlayEffects(state, 'body-check-modifier')) {
     if (effect.scope !== 'all-attacks') continue;
     if (effect.when && !matchesCondition(effect.when, ctx)) continue;
-    logDetail(`Global body-check modifier ${formatSignedNumber(effect.value)} from ${def.name ?? (card.definitionId as string)} (attack race ${creatureRace ?? '?'}, target race ${targetRace ?? '?'})`);
+    logDetail(`Global body-check modifier ${formatSignedNumber(effect.value)} from ${def.name ?? (card.definitionId)} (attack race ${creatureRace ?? '?'}, target race ${targetRace ?? '?'})`);
     total += effect.value;
   }
   return total;
@@ -660,7 +660,7 @@ function pendingWoundAdditionalBodyCheckModifiers(state: GameState, combat: Comb
     for (const card of player.cardsInPlay) {
       const def = defById(state, card.definitionId);
       if (!def) continue;
-      collect(def, def.name ?? (card.definitionId as string));
+      collect(def, def.name ?? (card.definitionId));
     }
   }
   if (combat.attackSource.type === 'creature') {
@@ -756,7 +756,7 @@ function bearerCombatBodyCheckModifier(state: GameState, combat: CombatState, st
       if (effect.type !== 'body-check-modifier') continue;
       if (effect.scope !== 'bearer-combat') continue;
       if (effect.when && !matchesCondition(effect.when, ctx)) continue;
-      logDetail(`Bearer-combat body-check modifier ${formatSignedNumber(effect.value)} from ${itemDef.name ?? (item.definitionId as string)} (target ${target ?? '?'}, failedStrike ${fromFailedStrike}, cvcc ${!!combat.isCvCC})`);
+      logDetail(`Bearer-combat body-check modifier ${formatSignedNumber(effect.value)} from ${itemDef.name ?? (item.definitionId)} (target ${target ?? '?'}, failedStrike ${fromFailedStrike}, cvcc ${!!combat.isCvCC})`);
       total += effect.value;
     }
   }
@@ -1470,7 +1470,7 @@ export function handleConvertCreatureToAlly(state: GameState, action: GameAction
   const creatureInPlay = findById(state.players[atkIdx].cardsInPlay, creatureInstanceId);
   if (!creatureInPlay) return { state, error: 'Creature card not in attacker cards-in-play' };
 
-  const creatureName = creatureDef.name ?? (creatureInstanceId as string);
+  const creatureName = creatureDef.name ?? (creatureInstanceId);
   const allyProwess = (creatureDef as { prowess: number }).prowess + effect.ally.prowessModifier;
   const statOverride: import('../types/state-cards.js').AllyStatOverride = {
     mind: effect.ally.mind,
@@ -1485,7 +1485,7 @@ export function handleConvertCreatureToAlly(state: GameState, action: GameAction
   };
 
   logDetail(
-    `Convert-creature-to-ally: "${cardDef?.name ?? handCard.definitionId as string}" converts ${creatureName} ` +
+    `Convert-creature-to-ally: "${cardDef?.name ?? handCard.definitionId}" converts ${creatureName} ` +
     `into an ally (mind ${statOverride.mind}, prowess ${statOverride.prowess}, body ${statOverride.body}) ` +
     `controlled by ${action.controllingCharacterId as string}${effect.controllerTaps ? ' (taps)' : ''}`,
   );
@@ -1638,7 +1638,7 @@ export function handleProtectFromStrikeAssignment(state: GameState, action: Game
 
   const targetDefinitionId = targetChar ? targetChar.definitionId : targetAlly!.attachment.definitionId;
   const cardName_ = cardName(state, playedCard.definitionId);
-  const targetName_ = cardName(state, targetDefinitionId, action.targetCharacterId as string);
+  const targetName_ = cardName(state, targetDefinitionId, action.targetCharacterId);
   logDetail(`${cardName_} played — ${targetName_} is now protected from strike assignment this attack`);
 
   const newHand = removeById(defPlayer.hand, playedCard.instanceId);
@@ -1787,7 +1787,7 @@ export function handleTapItemForStrike(state: GameState, action: GameAction, com
     newDefPlayer = tapped.player;
   }
 
-  const itemName = itemDef?.name ?? (found.attachment.definitionId as string);
+  const itemName = itemDef?.name ?? (found.attachment.definitionId);
   const prowessBonus = effect.prowessModifier ?? 0;
   const bodyModifier = effect.bodyModifier ?? 0;
   const cascade = effect.cascadeDefeatOnSuccess === true;
@@ -1862,8 +1862,8 @@ export function handleFaceStrikeOnTap(state: GameState, action: GameAction, comb
   if (!effect) return { state, error: 'Item has no face-strike-on-tap effect' };
   const reduction = (effect as { bodyReductionOnParry?: number }).bodyReductionOnParry ?? 0;
 
-  const itemName = itemDef?.name ?? (item.definitionId as string);
-  const bearerName = cardName(state, bearer.definitionId, action.characterInstanceId as string);
+  const itemName = itemDef?.name ?? (item.definitionId);
+  const bearerName = cardName(state, bearer.definitionId, action.characterInstanceId);
   logDetail(`Face-strike-on-tap: tapping ${itemName} — ${bearerName} faces a strike regardless of capabilities/status${reduction > 0 ? ` (attack body -${reduction} if parried)` : ''}`);
 
   const newAssignments: StrikeAssignment[] = [...combat.strikeAssignments, {
@@ -1940,7 +1940,7 @@ export function handleTapAllyCombatBoost(state: GameState, action: GameAction, c
     const already = state.activeConstraints.some(c => c.source === action.cardInstanceId && c.scope.kind === 'attack');
     if (already) return { state, error: 'Boost already applied this attack' };
 
-    const sourceName = sourceDef?.name ?? (sourceDefinitionId as string);
+    const sourceName = sourceDef?.name ?? (sourceDefinitionId);
     let newState = updatePlayer(state, playerIndex, p => updateCharacter(p, bearerCharId, c => ({ ...c, status: CardStatus.Tapped })));
 
     let applied = 0;
@@ -2018,7 +2018,7 @@ export function handleTapAllyCombatBoost(state: GameState, action: GameAction, c
   if (already) return { state, error: 'Ally boost already applied this attack' };
 
   // Tap the ally.
-  const allyName = allyDef?.name ?? (ally.definitionId as string);
+  const allyName = allyDef?.name ?? (ally.definitionId);
   let newState = updatePlayer(state, playerIndex, () => tapped.player);
 
   // Apply one attack-scoped character-stat-modifier constraint per matching
@@ -2169,7 +2169,7 @@ export function handleTapAllyBodyCheckBoost(state: GameState, action: GameAction
   const boostEffect = findCardEffect(allyDef, 'ally-body-check-boost');
   if (!boostEffect) return { state, error: 'Ally has no ally-body-check-boost effect' };
 
-  const allyName = allyDef?.name ?? (ally.definitionId as string);
+  const allyName = allyDef?.name ?? (ally.definitionId);
   logDetail(`${allyName} tapped — +${boostEffect.value} body to ${bearerCharId as string} for the pending body check`);
 
   const newAssignments = combat.strikeAssignments.map((a, i) =>
@@ -2635,7 +2635,7 @@ export function handleModifyAttack(state: GameState, action: GameAction, combat:
       return { state, error: 'Attack has no attacker-chooses-defenders rule to remove' };
     }
 
-    const allyName = allyDef?.name ?? ally.definitionId as string;
+    const allyName = allyDef?.name ?? ally.definitionId;
     const updatedAllyChar = {
       ...charData,
       allies: charData.allies.map((a, i) => i === allyIndex ? { ...a, status: CardStatus.Tapped } : a),

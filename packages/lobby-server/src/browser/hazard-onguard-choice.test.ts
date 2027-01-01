@@ -27,7 +27,7 @@ const onGuardAction: GameAction = {
   type: 'place-on-guard',
   player: HAZARD_PLAYER,
   cardInstanceId: LURE_OF_EXPEDIENCE,
-} as GameAction;
+};
 
 describe('character-targeting hazard offers an on-guard placement alongside playing it', () => {
   test('when an on-guard action exists, both plays are offered', () => {
@@ -73,7 +73,7 @@ describe('character-targeting hazard with an untargeted play-option', () => {
     targetCompanyId: 'company-p2-1',
     optionId: 'discard-stage-card',
   } as GameAction;
-  const echoesOnGuard: GameAction = { type: 'place-on-guard', player: HAZARD_PLAYER, cardInstanceId: ECHOES } as GameAction;
+  const echoesOnGuard: GameAction = { type: 'place-on-guard', player: HAZARD_PLAYER, cardInstanceId: ECHOES };
 
   test('the untargeted option is offered as a directly dispatched choice', () => {
     const choices = charTargetHazardPlayChoices('Echoes of the Song', echoesOnGuard, [stageDiscard]);

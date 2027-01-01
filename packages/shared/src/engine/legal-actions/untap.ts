@@ -144,8 +144,8 @@ export function untapActions(state: GameState, playerId: PlayerId): EvaluatedAct
   const recruitViaEventInstances = new Set<string>();
   for (const ea of recruitViaEventEvaluated) {
     const a = ea.action as { characterInstanceId?: CardInstanceId; viaEventInstanceId?: CardInstanceId };
-    if (a.characterInstanceId) recruitViaEventInstances.add(a.characterInstanceId as string);
-    if (a.viaEventInstanceId) recruitViaEventInstances.add(a.viaEventInstanceId as string);
+    if (a.characterInstanceId) recruitViaEventInstances.add(a.characterInstanceId);
+    if (a.viaEventInstanceId) recruitViaEventInstances.add(a.viaEventInstanceId);
   }
 
   // Rule 2.1.1: resource short-events may be played during any phase of the
@@ -156,7 +156,7 @@ export function untapActions(state: GameState, playerId: PlayerId): EvaluatedAct
   const handledInstances = new Set(recruitViaEventInstances);
   for (const ea of callCouncilEvaluated) {
     const a = ea.action as { cardInstanceId?: CardInstanceId };
-    if (a.cardInstanceId) handledInstances.add(a.cardInstanceId as string);
+    if (a.cardInstanceId) handledInstances.add(a.cardInstanceId);
   }
 
   // Rule 2.1.1: "The resource player may play resource short-events and
@@ -169,11 +169,11 @@ export function untapActions(state: GameState, playerId: PlayerId): EvaluatedAct
   actions.push(...permanentEventEvaluated);
   for (const ea of permanentEventEvaluated) {
     const a = ea.action as { cardInstanceId?: CardInstanceId };
-    if (a.cardInstanceId) handledInstances.add(a.cardInstanceId as string);
+    if (a.cardInstanceId) handledInstances.add(a.cardInstanceId);
   }
 
   for (const handCard of player.hand) {
-    if (handledInstances.has(handCard.instanceId as string)) continue;
+    if (handledInstances.has(handCard.instanceId)) continue;
     actions.push(notPlayable(playerId, handCard.instanceId, 'Cards cannot be played during the untap phase'));
   }
   logDetail(`Untap phase: ${player.hand.length - handledInstances.size} hand card(s) marked not playable`);

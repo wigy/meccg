@@ -36,7 +36,6 @@ import type {
   CardDefinitionId,
   CardInstanceId,
   PlayShortEventAction,
-  HavenReturnAction,
 } from '../../index.js';
 import { CardStatus } from '../../index.js';
 import { computeLegalActions } from '../../engine/legal-actions/index.js';
@@ -141,7 +140,7 @@ describe('Great-road (tw-249)', () => {
       player: PLAYER_1,
       cardInstanceId: greatRoadInstance,
       targetCompanyId: companyId,
-    } as PlayShortEventAction);
+    });
 
     const c = after.activeConstraints.find(c => c.kind.type === 'hazard-draw-multiplier');
     expect(c).toBeDefined();
@@ -167,7 +166,7 @@ describe('Great-road (tw-249)', () => {
       player: PLAYER_1,
       cardInstanceId: greatRoadInstance,
       targetCompanyId: companyId,
-    } as PlayShortEventAction);
+    });
 
     const c = after.activeConstraints.find(c => c.kind.type === 'haven-return-option');
     expect(c).toBeDefined();
@@ -192,7 +191,7 @@ describe('Great-road (tw-249)', () => {
       player: PLAYER_1,
       cardInstanceId: handCardId(org, RESOURCE_PLAYER),
       targetCompanyId: org.players[0].companies[0].id,
-    } as PlayShortEventAction);
+    });
 
     // Transplant constraints into an EOT state
     const eot = buildTestState({
@@ -229,7 +228,7 @@ describe('Great-road (tw-249)', () => {
       player: PLAYER_1,
       cardInstanceId: handCardId(org, RESOURCE_PLAYER),
       targetCompanyId: org.players[0].companies[0].id,
-    } as PlayShortEventAction);
+    });
 
     // Build an EOT state with the company at Moria (simulating movement during M/H)
     const eot = buildTestState({
@@ -265,7 +264,7 @@ describe('Great-road (tw-249)', () => {
       type: 'haven-return',
       player: PLAYER_1,
       companyId,
-    } as HavenReturnAction);
+    });
 
     // Company is now at the origin haven (Rivendell)
     expect(afterReturn.players[0].companies[0].currentSite?.definitionId).toBe(rivendellDefId);
@@ -292,7 +291,7 @@ describe('Great-road (tw-249)', () => {
       player: PLAYER_1,
       cardInstanceId: handCardId(org, RESOURCE_PLAYER),
       targetScoutInstanceId: charIdAt(org, RESOURCE_PLAYER, 0),
-    } as PlayShortEventAction);
+    });
 
     const eot = buildTestState({
       activePlayer: PLAYER_1,
@@ -326,7 +325,7 @@ describe('Great-road (tw-249)', () => {
       type: 'haven-return',
       player: PLAYER_1,
       companyId,
-    } as HavenReturnAction);
+    });
 
     // Tapped Moria goes to site discard pile
     expect(afterReturn.players[0].siteDiscardPile.some(c => c.instanceId === moraInstId)).toBe(true);
@@ -355,7 +354,7 @@ describe('Great-road (tw-249)', () => {
       player: PLAYER_1,
       cardInstanceId: handCardId(org, RESOURCE_PLAYER),
       targetCompanyId: org.players[0].companies[0].id,
-    } as PlayShortEventAction);
+    });
 
     const eotPhase = buildTestState({
       activePlayer: PLAYER_1,
@@ -372,7 +371,7 @@ describe('Great-road (tw-249)', () => {
     expect(offered).toHaveLength(0);
 
     const companyId = eot.players[0].companies[0].id;
-    const result = reduce(eot, { type: 'haven-return', player: PLAYER_1, companyId } as HavenReturnAction);
+    const result = reduce(eot, { type: 'haven-return', player: PLAYER_1, companyId });
     expect(result.error).toBeDefined();
   });
 
@@ -390,7 +389,7 @@ describe('Great-road (tw-249)', () => {
       player: PLAYER_1,
       cardInstanceId: handCardId(org, RESOURCE_PLAYER),
       targetCompanyId: org.players[0].companies[0].id,
-    } as PlayShortEventAction);
+    });
     const originHavenInstId = (afterPlay.activeConstraints.find(
       c => c.kind.type === 'haven-return-option',
     )!.kind as { originHavenInstanceId: CardInstanceId }).originHavenInstanceId;
@@ -433,7 +432,7 @@ describe('Great-road (tw-249)', () => {
       type: 'haven-return',
       player: PLAYER_1,
       companyId: greatRoadCompany.id,
-    } as HavenReturnAction);
+    });
 
     // Moria stays in play under the sibling, which now owns it.
     expect(afterReturn.players[0].siteDeck.some(c => c.instanceId === moria.instanceId)).toBe(false);

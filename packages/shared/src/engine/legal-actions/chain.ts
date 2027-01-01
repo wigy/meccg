@@ -260,7 +260,7 @@ function emitHazardSelfCancelBySkillActions(
         },
       };
       if (grant.when && !matchesCondition(grant.when, actorCtx)) continue;
-      logDetail(`Hazard self-cancel: ${charDef && isCharacterCard(charDef) ? charDef.name : '?'} may tap to cancel "${def?.name ?? (card.definitionId as string)}" before it resolves`);
+      logDetail(`Hazard self-cancel: ${charDef && isCharacterCard(charDef) ? charDef.name : '?'} may tap to cancel "${def?.name ?? (card.definitionId)}" before it resolves`);
       actions.push(grantedAction(playerId, charInstId, card, 'cancel-chain-entry', 0));
     }
   }
@@ -370,7 +370,7 @@ function playSkillCancelChainActions(state: GameState, playerId: PlayerId): Eval
           declaredBy: { alignment: declaredByPlayer?.alignment },
         };
         if (!matchesCondition(filter, entryCtx)) {
-          logDetail(`Chain response: ${hazDef.name} — entry "${targetDef?.name ?? (card.definitionId as string)}" does not match filter (cardType ${targetDef?.cardType ?? '?'}, declaredBy ${declaredByPlayer?.alignment ?? '?'})`);
+          logDetail(`Chain response: ${hazDef.name} — entry "${targetDef?.name ?? (card.definitionId)}" does not match filter (cardType ${targetDef?.cardType ?? '?'}, declaredBy ${declaredByPlayer?.alignment ?? '?'})`);
           continue;
         }
       }
@@ -442,7 +442,7 @@ function playReturnChainEntryCardActions(state: GameState, playerId: PlayerId): 
           },
         };
         if (!matchesCondition(filter, entryCtx)) {
-          logDetail(`Chain response: ${hazDef.name} — entry "${targetDef?.name ?? (card.definitionId as string)}" does not match filter`);
+          logDetail(`Chain response: ${hazDef.name} — entry "${targetDef?.name ?? (card.definitionId)}" does not match filter`);
           continue;
         }
       }
@@ -486,7 +486,7 @@ function cancelReturnToOriginChainActions(state: GameState, playerId: PlayerId):
     if (hasTag) {
       returnEntries.push({
         instanceId: card.instanceId,
-        defName: def?.name ?? (card.definitionId as string),
+        defName: def?.name ?? (card.definitionId),
       });
     }
   }
@@ -502,7 +502,7 @@ function cancelReturnToOriginChainActions(state: GameState, playerId: PlayerId):
       const allyDef = defById(state, ally.definitionId);
       const hasCancelEffect = hasCardEffect(allyDef, 'cancel-chain-return-to-origin');
       if (!hasCancelEffect) continue;
-      const allyName = allyDef?.name ?? (ally.definitionId as string);
+      const allyName = allyDef?.name ?? (ally.definitionId);
       if (ally.status !== CardStatus.Untapped) {
         logDetail(`cancel-chain-return-to-origin: ${allyName} is tapped, cannot act`);
         continue;
@@ -566,7 +566,7 @@ function cancelHazardEventChainActions(state: GameState, playerId: PlayerId): Ev
   const actions: EvaluatedAction[] = [];
   for (const source of sources) {
     const sourceName = defById(state, source.definitionId)?.name
-      ?? (source.definitionId as string);
+      ?? (source.definitionId);
     for (const target of targets) {
       logDetail(`cancel-hazard-event: ${sourceName} may be discarded to cancel "${target.name}"`);
       actions.push(viableAction({
@@ -626,7 +626,7 @@ function counterCancelAttackChainActions(state: GameState, playerId: PlayerId): 
     const def = defById(state, handCard.definitionId);
     if (!hasCardEffect(def, 'cancel-chain-attack-cancel')) continue;
     for (const targetInstanceId of cancelEntries) {
-      logDetail(`counter-cancel-attack: ${def?.name ?? (handCard.definitionId as string)} can negate an opponent's cancel-attack on the chain`);
+      logDetail(`counter-cancel-attack: ${def?.name ?? (handCard.definitionId)} can negate an opponent's cancel-attack on the chain`);
       actions.push(viableAction({
         type: 'counter-cancel-attack',
         player: playerId,
@@ -724,16 +724,16 @@ function counterCancelRollChainActions(state: GameState, playerId: PlayerId): Ev
     const rollEffect = findCardEffect(def, 'counter-cancel-attack-roll');
     if (!rollEffect) continue;
     if (attackRace === undefined || !rollEffect.race.includes(attackRace)) {
-      logDetail(`counter-cancel-roll: ${def?.name ?? (c.definitionId as string)} cannot counter a "${attackRace ?? 'raceless'}" attack`);
+      logDetail(`counter-cancel-roll: ${def?.name ?? (c.definitionId)} cannot counter a "${attackRace ?? 'raceless'}" attack`);
       continue;
     }
     if (rollEffect.uniqueOnly && combat.creatureUnique !== true) {
-      logDetail(`counter-cancel-roll: ${def?.name ?? (c.definitionId as string)} requires a unique manifestation attack — this attack is not unique`);
+      logDetail(`counter-cancel-roll: ${def?.name ?? (c.definitionId)} requires a unique manifestation attack — this attack is not unique`);
       continue;
     }
     for (const targetInstanceId of cancelEntries) {
       if (c.fromHand && hazardLimit?.reached) {
-        logDetail(`counter-cancel-roll: ${def?.name ?? (c.definitionId as string)} blocked — hazard limit reached (${hazardLimit.played}/${hazardLimit.limit})`);
+        logDetail(`counter-cancel-roll: ${def?.name ?? (c.definitionId)} blocked — hazard limit reached (${hazardLimit.played}/${hazardLimit.limit})`);
         actions.push({
           action: { type: 'counter-cancel-roll', player: playerId, cardInstanceId: c.instanceId, targetInstanceId },
           viable: false,
@@ -741,7 +741,7 @@ function counterCancelRollChainActions(state: GameState, playerId: PlayerId): Ev
         });
         continue;
       }
-      logDetail(`counter-cancel-roll: ${def?.name ?? (c.definitionId as string)} may counter cancel entry ${targetInstanceId as string}`);
+      logDetail(`counter-cancel-roll: ${def?.name ?? (c.definitionId)} may counter cancel entry ${targetInstanceId as string}`);
       actions.push(viableAction({ type: 'counter-cancel-roll', player: playerId, cardInstanceId: c.instanceId, targetInstanceId }));
     }
   }

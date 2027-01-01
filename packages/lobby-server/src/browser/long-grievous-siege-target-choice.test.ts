@@ -27,7 +27,7 @@ const DALE = 'p1-113' as CardInstanceId;
 const NAMES: Record<string, string> = {
   [ORCS_OF_ANGMAR]: 'Orcs of Angmar', [ICE_ORCS]: 'Ice-orcs', [BREE]: 'Bree', [DALE]: 'Dale',
 };
-const nameOf = (id: CardInstanceId): string => NAMES[id as string] ?? (id as string);
+const nameOf = (id: CardInstanceId): string => NAMES[id as string] ?? (id);
 
 /** The (faction, Border-hold) pairs the engine offered for the played copy. */
 const siegeActions: GameAction[] = [

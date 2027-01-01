@@ -41,13 +41,13 @@ describe('item-borne cancel-attack is surfaced against an automatic-attack', () 
   const ids = inPlayCancelAttackIds([BEARER, OTHER_CHAR], charMap);
 
   test('the equipped Torque of Hues item is an eligible in-play cancel target', () => {
-    expect(ids.has(TORQUE as string)).toBe(true);
+    expect(ids.has(TORQUE)).toBe(true);
   });
 
   test('characters and allies remain eligible', () => {
-    expect(ids.has(BEARER as string)).toBe(true);
-    expect(ids.has(OTHER_CHAR as string)).toBe(true);
-    expect(ids.has(ALLY as string)).toBe(true);
+    expect(ids.has(BEARER)).toBe(true);
+    expect(ids.has(OTHER_CHAR)).toBe(true);
+    expect(ids.has(ALLY)).toBe(true);
   });
 
   test('the item cancel-attack action keys into the in-play map (renderer step)', () => {
@@ -61,10 +61,10 @@ describe('item-borne cancel-attack is surfaced against an automatic-attack', () 
     // Replicates combat-view's cancelAttackInPlayMap construction.
     const map = new Map<string, CancelAttackAction>();
     for (const a of [torqueCancel]) {
-      if (!a.scoutInstanceId && ids.has(a.cardInstanceId as string)) {
-        map.set(a.cardInstanceId as string, a);
+      if (!a.scoutInstanceId && ids.has(a.cardInstanceId)) {
+        map.set(a.cardInstanceId, a);
       }
     }
-    expect(map.get(TORQUE as string)).toBe(torqueCancel);
+    expect(map.get(TORQUE)).toBe(torqueCancel);
   });
 });

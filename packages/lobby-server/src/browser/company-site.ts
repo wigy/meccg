@@ -302,14 +302,14 @@ export function renderSiteArea(
           // and item columns handle granted actions sourced from other cards,
           // and the site card fell through with no click handler of its own.
           const siteGrantedActions = options?.onAction
-            ? options.grantedActions?.get(company.currentSite.instanceId as string) ?? []
+            ? options.grantedActions?.get(company.currentSite.instanceId) ?? []
             : [];
           let cls = 'company-card company-card--site';
           if (company.currentSite.status === CardStatus.Tapped) cls += ' company-card--tapped';
           if (options?.hasLegalMovement || havenReturnAction || siteGrantedActions.length > 0) cls += ' company-card--movable';
           if (!siteOwned) cls += ' company-card--site-ghost';
-          const siteElId = siteElementInstanceId(company.id as string, company.currentSite.instanceId, options?.renderedSiteInstances);
-          const img = createCardImage(siteDefId as string, siteDef, imgPath, cls, siteElId);
+          const siteElId = siteElementInstanceId(company.id, company.currentSite.instanceId, options?.renderedSiteInstances);
+          const img = createCardImage(siteDefId, siteDef, imgPath, cls, siteElId);
           if (options?.hasLegalMovement && options.onAction) {
             const companyId = company.id as string;
             const onAction = options.onAction;
@@ -461,7 +461,7 @@ export function renderSiteArea(
         if (!regionDef) continue;
         const imgPath = cardImageProxyPath(regionDef);
         if (!imgPath) continue;
-        pathEl.appendChild(createCardImage(regionDefId as string, regionDef, imgPath, 'company-card company-card--region', regionInstId as string));
+        pathEl.appendChild(createCardImage(regionDefId, regionDef, imgPath, 'company-card company-card--region', regionInstId));
       }
       area.appendChild(pathEl);
     } else {
@@ -486,8 +486,8 @@ export function renderSiteArea(
           const cls = cancelAction
             ? 'company-card company-card--site company-card--cancelable'
             : 'company-card company-card--site';
-          const destElId = siteElementInstanceId(company.id as string, company.destinationSite.instanceId, options?.renderedSiteInstances);
-          const img = createCardImage(destDefId as string, destDef, imgPath, cls, destElId);
+          const destElId = siteElementInstanceId(company.id, company.destinationSite.instanceId, options?.renderedSiteInstances);
+          const img = createCardImage(destDefId, destDef, imgPath, cls, destElId);
           // Show site-back until the site is revealed during M/H. Covers Org,
           // Long-Event, and early M/H steps before reveal-new-site.
           const notYetRevealed = view.phaseState.phase !== Phase.MovementHazard
@@ -521,8 +521,8 @@ export function renderSiteArea(
     const revealedDef = revealedDefId ? cardPool[revealedDefId as string] : undefined;
     const revealedImg = revealedDef ? cardImageProxyPath(revealedDef) : undefined;
     if (revealedDefId && revealedDef && revealedImg) {
-      const revealedElId = siteElementInstanceId(company.id as string, revealedSite.instanceId, options?.renderedSiteInstances);
-      const siteImg = createCardImage(revealedDefId as string, revealedDef, revealedImg, 'company-card company-card--site', revealedElId);
+      const revealedElId = siteElementInstanceId(company.id, revealedSite.instanceId, options?.renderedSiteInstances);
+      const siteImg = createCardImage(revealedDefId, revealedDef, revealedImg, 'company-card company-card--site', revealedElId);
       applyHazardOnGuardClick(siteImg, view, company, options?.onAction);
       area.appendChild(siteImg);
     } else {
@@ -639,7 +639,7 @@ export function renderSiteArea(
 
         // If the constraint source has activatable granted actions (e.g.
         // ranger tap to cancel River), make the card clickable.
-        const grantedForSource = options?.grantedActions?.get(constraint.source as string);
+        const grantedForSource = options?.grantedActions?.get(constraint.source);
         if (onAction && grantedForSource && grantedForSource.length > 0) {
           cImg.classList.add('constraint-card--activatable');
           cImg.style.cursor = 'pointer';
@@ -685,7 +685,7 @@ export function renderSiteArea(
     const constraintAnchor = area.querySelector<HTMLElement>('.constraint-anchor');
     const onGuardWrapper = area.querySelector<HTMLElement>('.on-guard-wrapper');
     const siteImages = area.querySelectorAll<HTMLElement>('.company-card--site');
-    const siteTarget = constraintAnchor ?? onGuardWrapper ?? (siteImages[siteImages.length - 1] as HTMLElement | null);
+    const siteTarget = constraintAnchor ?? onGuardWrapper ?? (siteImages[siteImages.length - 1]);
 
     if (siteTarget) {
       const wrapper = document.createElement('div');

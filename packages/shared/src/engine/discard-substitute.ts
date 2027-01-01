@@ -88,7 +88,7 @@ export function findDiscardSubstitutes(
       if (effect) {
         found.push({
           instanceId: item.instanceId,
-          name: itemDef?.name ?? (item.definitionId as string),
+          name: itemDef?.name ?? (item.definitionId),
           effect,
         });
       }
@@ -200,7 +200,7 @@ export function discardCardsFromCompany(
     };
     for (const item of hits) {
       discarded.push(toCardInstance(item));
-      const name = defById(state, item.definitionId)?.name ?? (item.definitionId as string);
+      const name = defById(state, item.definitionId)?.name ?? (item.definitionId);
       logDetail(`${reason}: discarding ${name}`);
     }
   }

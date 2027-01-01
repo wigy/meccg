@@ -32,7 +32,7 @@ const rerollTapAction: GameAction = {
   tapToFight: true,
   need: 5,
   explanation: 'Reroll (tapped): need 5+ (prowess 6 vs 10, better of two rolls, +1)',
-} as GameAction;
+};
 
 const rerollStayUntappedAction: GameAction = {
   type: 'play-strike-event',
@@ -41,7 +41,7 @@ const rerollStayUntappedAction: GameAction = {
   tapToFight: false,
   need: 8,
   explanation: 'Reroll (stay untapped): need 8+ (prowess 3 vs 10, better of two rolls, +1)',
-} as GameAction;
+};
 
 describe('strikeEventPlayChoices offers both tap and stay-untapped options for reroll cards', () => {
   test('both variants are offered, each labelled distinctly', () => {
@@ -60,7 +60,7 @@ describe('strikeEventPlayChoices offers both tap and stay-untapped options for r
       cardInstanceId: SWIFT_STROKES,
       need: 6,
       explanation: 'Dodge: need 6+ (prowess 5 vs 10, no tap)',
-    } as GameAction;
+    };
 
     const choices = strikeEventPlayChoices([dodgeAction]);
 

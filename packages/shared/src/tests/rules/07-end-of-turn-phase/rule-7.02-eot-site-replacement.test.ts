@@ -22,7 +22,7 @@ import {
   handCardId,
   RESOURCE_PLAYER,
 } from '../../test-helpers.js';
-import type { CardDefinitionId, PlayShortEventAction, HavenReturnAction } from '../../../index.js';
+import type { CardDefinitionId } from '../../../index.js';
 import { reduce } from '../../../engine/reducer.js';
 
 // Great-road (tw-249): "This is considered movement with no movement/hazard
@@ -51,7 +51,7 @@ describe('Rule 7.02 — End-of-Turn Site Replacement', () => {
       player: PLAYER_1,
       cardInstanceId: handCardId(org, RESOURCE_PLAYER),
       targetCompanyId: org.players[0].companies[0].id,
-    } as PlayShortEventAction);
+    });
 
     // Simulate arriving at end-of-turn with the company having moved to Moria
     // during its M/H phase earlier this turn (the haven-return-option
@@ -83,7 +83,7 @@ describe('Rule 7.02 — End-of-Turn Site Replacement', () => {
       type: 'haven-return',
       player: PLAYER_1,
       companyId,
-    } as HavenReturnAction);
+    });
 
     // The site changed (Moria → Rivendell) — a real site replacement...
     expect(afterReturn.players[0].companies[0].currentSite?.definitionId).toBe(RIVENDELL);

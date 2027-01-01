@@ -131,13 +131,13 @@ describe('Rule 8.36 — Rescuing Prisoners', () => {
         scope: { kind: 'until-cleared' },
         target: { kind: 'character', characterId: aragornId },
         kind: { type: 'character-is-prisoner', hostInstanceId: TROLL_PURSE_INSTANCE },
-      } as ActiveConstraint],
+      }],
       hazardHosts: [{
         hostCard: { instanceId: TROLL_PURSE_INSTANCE, definitionId: TROLL_PURSE },
         rescueSiteCard: { instanceId: siteInstanceId, definitionId: THE_UNDER_GROTTOS },
         prisoners: [aragornId],
         ownedBy: PLAYER_2,
-      } as HazardHost],
+      }],
       phaseState: { ...(base.phaseState), step: 'rescue-tap', rescueInProgress: { hostInstanceId: TROLL_PURSE_INSTANCE, resolved: 1 } },
       players: base.players.map((p, i) => (i !== RESOURCE_PLAYER ? p : {
         ...p,

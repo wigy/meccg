@@ -156,7 +156,7 @@ describe('MEAS §6 — Under-deeps site sub-rules', () => {
       siteStatus: CardStatus.Tapped,
     });
     // The site has been tapped and one extra item play is available.
-    const state: GameState = { ...base, phaseState: { ...base.phaseState, minorItemAvailable: true } as typeof base.phaseState };
+    const state: GameState = { ...base, phaseState: { ...base.phaseState, minorItemAvailable: true } };
     expect(viableActions(state, PLAYER_1, 'play-hero-resource').length).toBeGreaterThanOrEqual(1);
   });
 
@@ -167,7 +167,7 @@ describe('MEAS §6 — Under-deeps site sub-rules', () => {
       hand: [HAUBERK_OF_BRIGHT_MAIL],
       siteStatus: CardStatus.Tapped,
     });
-    const state: GameState = { ...base, phaseState: { ...base.phaseState, minorItemAvailable: true } as typeof base.phaseState };
+    const state: GameState = { ...base, phaseState: { ...base.phaseState, minorItemAvailable: true } };
     // The major item is NOT playable via the minor-only extra allowance.
     expect(viableActions(state, PLAYER_1, 'play-hero-resource')).toHaveLength(0);
   });
@@ -185,7 +185,7 @@ describe('MEAS §6 — Under-deeps site sub-rules', () => {
       hand: [DWARVEN_LIGHT_STONE],
       siteStatus: CardStatus.Tapped,
     });
-    const state: GameState = { ...base, phaseState: { ...base.phaseState, minorItemAvailable: true } as typeof base.phaseState };
+    const state: GameState = { ...base, phaseState: { ...base.phaseState, minorItemAvailable: true } };
     expect(viableActions(state, PLAYER_1, 'play-hero-resource').length).toBeGreaterThanOrEqual(1);
   });
 

@@ -180,7 +180,7 @@ export function influencePenaltyGain(
     && e.cost?.tap === 'bearer') ? tunables.tapTempoCost : 0;
   const tsd = tunables.potentialDiscount * share * spoiled * factionWorth + shedTap;
   const name = cardPool[character.definitionId as string]?.name
-    ?? (characterId as string);
+    ?? (characterId);
   return {
     tsd,
     reason: `${name} holds ${(share * 100).toFixed(0)}% of his company's direct influence; ${penalty} spoils `
@@ -227,7 +227,7 @@ export function directInfluencePenaltyGain(
   if (!character) return null;
   const nameOf = (id: CardInstanceId): string =>
     cardPool[view.opponent.characters[id]?.definitionId as string]?.name
-    ?? (id as string);
+    ?? (id);
   const influenceOf = (id: CardInstanceId): number => Math.max(0,
     view.opponent.characters[id]?.effectiveStats.directInfluence ?? 0);
   const before = influenceOf(characterId);

@@ -73,7 +73,7 @@ export function sweepFallenWizardSpecific(state: GameState): GameState {
       && isFallenWizardSpecific(defById(state, card.definitionId)),
     card => {
       const def = defById(state, card.definitionId);
-      logDetail(`CoE 2.2.F1: Fallen-wizard avatar eliminated — discarding wizard-specific stage card ${def?.name ?? (card.definitionId as string)}`);
+      logDetail(`CoE 2.2.F1: Fallen-wizard avatar eliminated — discarding wizard-specific stage card ${def?.name ?? (card.definitionId)}`);
     },
   ).state;
 }

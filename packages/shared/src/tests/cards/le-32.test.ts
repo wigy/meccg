@@ -39,8 +39,11 @@ import {
 } from '../test-helpers.js';
 import { computeLegalActions } from '../../engine/legal-actions/index.js';
 import type {
-  CardDefinitionId, CharacterCard, InfluenceAttemptAction,
-  GameState, MovementHazardPhaseState, ResolveDiceCheckAction,
+  CardDefinitionId,
+  CharacterCard,
+  InfluenceAttemptAction,
+  GameState,
+  MovementHazardPhaseState,
 } from '../../index.js';
 import { Phase, RegionType } from '../../index.js';
 
@@ -106,7 +109,7 @@ describe('Orc Chieftain (le-32)', () => {
     const rollActions = computeLegalActions(s, PLAYER_1)
       .filter(a => a.viable && a.action.type === 'resolve-dice-check');
     expect(rollActions).toHaveLength(1);
-    s = dispatch(s, rollActions[0].action as ResolveDiceCheckAction);
+    s = dispatch(s, rollActions[0].action);
 
     expectCharNotInPlay(s, RESOURCE_PLAYER, chieftainId);
     const discardDefIds = s.players[RESOURCE_PLAYER].discardPile.map(c => c.definitionId);

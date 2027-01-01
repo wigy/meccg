@@ -31,17 +31,17 @@ const BOW_ACTION: FaceStrikeOnTapAction = {
 
 describe('resolveFaceStrikeOnTapAction', () => {
   test('resolves the action for the bow item facing the strike', () => {
-    const action = resolveFaceStrikeOnTapAction([BOW_ACTION], BOW_INSTANCE_ID as string);
+    const action = resolveFaceStrikeOnTapAction([BOW_ACTION], BOW_INSTANCE_ID);
     expect(action).toBe(BOW_ACTION);
   });
 
   test('does not resolve for an unrelated ally (Gollum) in the same company', () => {
-    const action = resolveFaceStrikeOnTapAction([BOW_ACTION], GOLLUM_INSTANCE_ID as string);
+    const action = resolveFaceStrikeOnTapAction([BOW_ACTION], GOLLUM_INSTANCE_ID);
     expect(action).toBeUndefined();
   });
 
   test('returns undefined when no face-strike-on-tap action is legal', () => {
-    const action = resolveFaceStrikeOnTapAction([], BOW_INSTANCE_ID as string);
+    const action = resolveFaceStrikeOnTapAction([], BOW_INSTANCE_ID);
     expect(action).toBeUndefined();
   });
 });

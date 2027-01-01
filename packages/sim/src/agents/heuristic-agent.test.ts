@@ -89,7 +89,7 @@ function context(random: () => number): AgentContext {
     legalActions: [playHazard('p2-46'), playHazard('p2-58')],
     evaluated: [],
     random,
-  } as unknown as AgentContext;
+  };
 }
 
 describe('createHeuristicAgent', () => {

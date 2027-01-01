@@ -492,7 +492,7 @@ describe('Beorning Skin-changers (ba-10)', () => {
       ) as unknown as GameState['players'],
     };
     const combat: CombatState = {
-      attackSource: { type: 'creature', instanceId: creatureInstanceId } as CombatState['attackSource'],
+      attackSource: { type: 'creature', instanceId: creatureInstanceId },
       companyId: companyIdAt(base, RESOURCE_PLAYER),
       defendingPlayerId: PLAYER_1,
       attackingPlayerId: PLAYER_2,

@@ -84,7 +84,7 @@ export function applyLocationMagicRestriction(
     });
     if (!blockedBy) return ea;
 
-    const name = def?.name ?? (defId as string);
+    const name = def?.name ?? (defId);
     logDetail(`location-magic-restriction: ${name} may not be used — caster's location is under a magic restriction`);
     return notPlayable(playerId, instId as CardInstanceId, `${name}: cannot be used here — magic is suppressed in this region`);
   });

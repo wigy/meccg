@@ -114,7 +114,7 @@ const atAutoAttack = (characters: CharacterEntry[]): GameState => {
 
 // Find the instance id of a hand card by definition id for player 0.
 const handInstId = (state: GameState, defId: CardDefinitionId): string =>
-  state.players[0].hand.find(c => c.definitionId === (defId as string))!.instanceId as string;
+  state.players[0].hand.find(c => c.definitionId === (defId as string))!.instanceId;
 
 const isPlayOf = (ea: { action: unknown }, instId: string): boolean => {
   const a = ea.action as { cardInstanceId?: string };

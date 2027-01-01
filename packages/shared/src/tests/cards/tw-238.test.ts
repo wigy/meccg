@@ -59,7 +59,6 @@ import type {
   CardDefinitionId,
   CardInstanceId,
   PlayShortEventAction,
-  FetchFromPileAction,
 } from '../../index.js';
 import { computeLegalActions, Phase } from '../../index.js';
 import type { SitePhaseState } from '../../index.js';
@@ -228,7 +227,7 @@ describe('Far-sight (tw-238)', () => {
       (a.action as { cardInstanceId: CardInstanceId }).cardInstanceId === glamdringId,
     );
     expect(fetch).toBeDefined();
-    s = dispatch(s, fetch!.action as FetchFromPileAction);
+    s = dispatch(s, fetch!.action);
 
     const p0 = s.players[RESOURCE_PLAYER];
     expect(p0.hand.some(c => c.instanceId === glamdringId)).toBe(true);
@@ -252,7 +251,7 @@ describe('Far-sight (tw-238)', () => {
     const fetch = viableActions(s, PLAYER_1, 'fetch-from-pile').find(a =>
       (a.action as { cardInstanceId: CardInstanceId }).cardInstanceId === glamdringId,
     );
-    s = dispatch(s, fetch!.action as FetchFromPileAction);
+    s = dispatch(s, fetch!.action);
 
     const corruptionChecks = s.pendingResolutions.filter(
       r => r.kind.type === 'corruption-check'

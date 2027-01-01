@@ -46,7 +46,7 @@ import {
   assertEveryInstanceReachable,
 } from '../test-helpers.js';
 import { resolveInstanceId, Race } from '../../index.js';
-import type { ActivateGrantedAction, CombatState, CardDefinitionId, CardInstanceId, StoreCreatureInItemAction } from '../../index.js';
+import type { ActivateGrantedAction, CombatState, CardDefinitionId, CardInstanceId } from '../../index.js';
 
 const ELVEN_ROPE = 'ba-34' as CardDefinitionId;
 // Orc-guard: prowess 8 (< 11, storage-eligible), race orc.
@@ -242,7 +242,7 @@ describe('Elven Rope (ba-34)', () => {
     const miscBefore = afterBodyCheck.players[RESOURCE_PLAYER].marshallingPoints.misc;
 
     const [storeAction] = viableActions(afterBodyCheck, PLAYER_1, 'store-creature-in-item');
-    const afterStore = dispatch(afterBodyCheck, storeAction.action as StoreCreatureInItemAction);
+    const afterStore = dispatch(afterBodyCheck, storeAction.action);
 
     expect(afterStore.combat).toBeNull();
     expect(afterStore.players[RESOURCE_PLAYER].killPile.some(c => c.instanceId === creatureInstanceId)).toBe(false);
@@ -271,7 +271,7 @@ describe('Elven Rope (ba-34)', () => {
     const [bodyCheckAction] = viableActions(state, PLAYER_1, 'body-check-roll');
     const afterBodyCheck = dispatch(state, bodyCheckAction.action);
     const [storeAction] = viableActions(afterBodyCheck, PLAYER_1, 'store-creature-in-item');
-    const stored = dispatch(afterBodyCheck, storeAction.action as StoreCreatureInItemAction);
+    const stored = dispatch(afterBodyCheck, storeAction.action);
     expect(stored.players[RESOURCE_PLAYER].marshallingPoints.misc).toBeGreaterThanOrEqual(3);
 
     // A fresh attack wounds Aragorn: he loses a strike (prowess 6 + roll 2 =

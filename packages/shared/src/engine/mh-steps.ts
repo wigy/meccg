@@ -1319,7 +1319,7 @@ export function collectMatchingAhuntAttacks(
     }
 
     const extendedApplies = effect.extended
-      && matchesCondition(effect.extended.when, { inPlay: inPlayNames } as Record<string, unknown>);
+      && matchesCondition(effect.extended.when, { inPlay: inPlayNames });
 
     const regionNames = extendedApplies && effect.extended
       ? [...effect.regionNames, ...(effect.extended.regionNames ?? [])]
@@ -1377,7 +1377,7 @@ function applyAhuntGroupRewards(
   const rewardInstances = new Map<string, number>();
   for (const { instanceId, effect } of matchingAhunts) {
     if (!effect.groupReward?.toDefenderKillPile) continue;
-    rewardInstances.set(instanceId as string, (rewardInstances.get(instanceId as string) ?? 0) + 1);
+    rewardInstances.set(instanceId, (rewardInstances.get(instanceId) ?? 0) + 1);
   }
   if (rewardInstances.size === 0) return state;
 
@@ -1596,7 +1596,7 @@ function startNextHeldCreatureAttack(state: GameState, mhState: MovementHazardPh
       heldCreatureAttacksFaced: [...(workingMh.heldCreatureAttacksFaced ?? []), next.host.instanceId],
     };
     const creatureDef = defById(working, next.creature.definitionId);
-    const creatureName = creatureDef?.name ?? (next.creature.definitionId as string);
+    const creatureName = creatureDef?.name ?? (next.creature.definitionId);
     const { company } = activeCompanyAt(working, workingMh.activeCompanyIndex);
     const matches = creatureDef && creatureDef.cardType === 'hazard-creature' && company
       ? findCreatureKeyingMatches(creatureDef, workingMh, working, company)
@@ -2020,7 +2020,7 @@ function extraDrawHazardDrawBonus(state: GameState): number {
   for (const { effect } of inPlayEffects(state, 'hazard-draw-per-extra-draw')) {
     if (effect.when) {
       inPlayNames ??= buildInPlayNames(state);
-      if (!matchesCondition(effect.when, { inPlay: inPlayNames } as Record<string, unknown>)) continue;
+      if (!matchesCondition(effect.when, { inPlay: inPlayNames })) continue;
     }
     bonus += effect.value;
   }

@@ -1311,7 +1311,7 @@ export function playResourcesActions(
       && def.eventType === 'permanent'
       && hasPlayFlag(def, 'playable-as-resource')
     ) {
-      evaluatedInstances.add(cardInstanceId as string);
+      evaluatedInstances.add(cardInstanceId);
       const deckSizeCond = findPlayConditionEffect(def, 'active-player-deck-size');
       if (deckSizeCond?.minDeckSize !== undefined) {
         const deckSize = activePlayerDeckSize(state);
@@ -1420,7 +1420,7 @@ export function playResourcesActions(
           (e): e is import('../../index.js').PlayTargetEffect => e.type === 'play-target' && e.target === 'faction',
         );
         if (factionPlayTarget) {
-          evaluatedInstances.add(cardInstanceId as string);
+          evaluatedInstances.add(cardInstanceId);
           actions.push(...factionTargetPermanentEventActions(state, player, cardInstanceId, eventDef, factionPlayTarget));
           continue;
         }
@@ -1443,7 +1443,7 @@ export function playResourcesActions(
             logDetail(`Permanent event ${eventDef.name}: company-targeting resource — only playable during the organization phase`);
             continue;
           }
-          evaluatedInstances.add(cardInstanceId as string);
+          evaluatedInstances.add(cardInstanceId);
           // A company event that declares a site-phase `play-window` ("Playable
           // on a company with a sage during the site phase at a site where gold
           // ring items are playable" — Into the Smoking Cone dm-146) targets the
@@ -1505,7 +1505,7 @@ export function playResourcesActions(
           actions.push(viableAction({ type: 'play-permanent-event', player: playerId, cardInstanceId, targetCompanyId: company.id }));
           continue;
         }
-        evaluatedInstances.add(cardInstanceId as string);
+        evaluatedInstances.add(cardInstanceId);
 
         // Check uniqueness
         if (eventDef.unique) {
@@ -2025,7 +2025,7 @@ export function playResourcesActions(
     // Items — check site is untapped, allows the subtype, and there's an untapped character
     if (isItemCard(def)) {
       const itemDef = def as HeroItemCard;
-      evaluatedInstances.add(cardInstanceId as string);
+      evaluatedInstances.add(cardInstanceId);
 
       // Eddy in Fate's Tide (ba-57): no ally or item may be played at any
       // version of the bound site until this company has tapped its two tax
@@ -2314,7 +2314,7 @@ export function playResourcesActions(
       // only moves that same copy onto a character, so exclude it from the
       // tally — otherwise a unique item such as Thrór's Map (td-158) blocks
       // itself from ever leaving Armory.
-      const selfCopy = setAsideInstanceIds.has(cardInstanceId as string) ? 1 : 0;
+      const selfCopy = setAsideInstanceIds.has(cardInstanceId) ? 1 : 0;
       if (itemDef.unique && countCopiesInPlay(state, itemDef.name) - selfCopy > 0) {
         logDetail(`Item ${itemDef.name}: unique and already in play`);
         actions.push(notPlayable(playerId, cardInstanceId, `${itemDef.name} is unique and already in play`));
@@ -2468,7 +2468,7 @@ export function playResourcesActions(
           }
         }
 
-        const isFromSetAside = setAsideInstanceIds.has(cardInstanceId as string);
+        const isFromSetAside = setAsideInstanceIds.has(cardInstanceId);
         const costCandidates = itemRemovalCostActive ? removalCostCandidates : [undefined];
         for (const costCard of costCandidates) {
           const costDef = costCard ? defById(state, costCard.definitionId) : undefined;
@@ -2491,7 +2491,7 @@ export function playResourcesActions(
     // Allies — check site is untapped, ally is playable at this site, and there's an untapped character
     if (isAllyCard(def)) {
       const allyDef = def;
-      evaluatedInstances.add(cardInstanceId as string);
+      evaluatedInstances.add(cardInstanceId);
 
       // Eddy in Fate's Tide (ba-57): tax gate — see the item branch above.
       if (eddyTaxUnpaid) {
@@ -2538,7 +2538,7 @@ export function playResourcesActions(
         && isHavenForPlayer(siteDefForAlly, player.alignment, { state, siteDefinitionId: siteDefId, playerId });
       const grantedByWizardhaven = wizGrant !== undefined
         && siteIsProtectedWizardhaven
-        && (!wizGrant.effect.filter || matchesCondition(wizGrant.effect.filter, { target: allyDef as unknown as Record<string, unknown> }));
+        && (!wizGrant.effect.filter || matchesCondition(wizGrant.effect.filter, { target: allyDef }));
 
       // Friend of Secret Things (wh-109): a player-scoped `grant-ally-play` with
       // `maxCompanySize` lifts the untapped-site requirement for ally plays by
@@ -2550,7 +2550,7 @@ export function playResourcesActions(
       const grantedByCompanySize = companySizeGrant !== undefined
         && companySizeGrant.effect.allowTappedSite === true
         && company.characters.length <= companySizeGrant.effect.maxCompanySize!
-        && (!companySizeGrant.effect.filter || matchesCondition(companySizeGrant.effect.filter, { target: allyDef as unknown as Record<string, unknown> }));
+        && (!companySizeGrant.effect.filter || matchesCondition(companySizeGrant.effect.filter, { target: allyDef }));
 
       // The tapped-site block: an ally normally requires an untapped site. It is
       // lifted by the ally's own `playable-at-tapped-site` flag / play-target
@@ -2725,7 +2725,7 @@ export function playResourcesActions(
     // Factions — check site is untapped, faction is playable at this site, and there's an untapped character
     if (isFactionCard(def)) {
       const factionDef: FactionCard = def;
-      evaluatedInstances.add(cardInstanceId as string);
+      evaluatedInstances.add(cardInstanceId);
 
       // Most factions require an untapped site (the influence attempt taps it).
       // Snaga-hai (le-286) is "playable at any tapped or untapped Shadow-hold"
@@ -2949,7 +2949,7 @@ export function playResourcesActions(
             for (const item of influencerItems) {
               const itemDef = defById(state, item.definitionId);
               if ((itemDef as { subtype?: string } | undefined)?.subtype !== option.discardItemSubtype) continue;
-              const itemName = itemDef?.name ?? (item.definitionId as string);
+              const itemName = itemDef?.name ?? (item.definitionId);
               const bonusNeed = infNeed - option.value;
               logDetail(`Faction ${factionDef.name}: ${charName} may discard ${option.discardItemSubtype} item "${itemName}" for ${formatSignedNumber(option.value)} (need ${bonusNeed})`);
               actions.push(viableAction({
@@ -3138,7 +3138,7 @@ export function playResourcesActions(
 
   // Mark remaining hand cards as not playable
   for (const handCard of player.hand) {
-    if (evaluatedInstances.has(handCard.instanceId as string)) continue;
+    if (evaluatedInstances.has(handCard.instanceId)) continue;
     const def = defById(state, handCard.definitionId);
     const name = def?.name ?? 'card';
     actions.push(notPlayable(playerId, handCard.instanceId, `${name}: not playable during site phase`));
@@ -3214,7 +3214,7 @@ function remoteFactionInfluenceActions(
     const eventDef = defById(state, eventCard.definitionId);
     const effect = findCardEffect(eventDef, 'remote-faction-influence');
     if (!eventDef || !effect) continue;
-    evaluatedInstances.add(eventCard.instanceId as string);
+    evaluatedInstances.add(eventCard.instanceId);
 
     const reject = (reason: string): void => {
       logDetail(`${eventDef.name}: ${reason} — not playable`);
@@ -3437,7 +3437,7 @@ function sitePhaseGrantActions(
         if (!char || char.status !== CardStatus.Untapped) return false;
         const def = defById(state, char.definitionId);
         if (!isCharacterCard(def)) return false;
-        const skills = getEffectiveSkills(state, char, def as { skills?: readonly string[] });
+        const skills = getEffectiveSkills(state, char, def);
         return skills.includes('sage');
       });
       const scouts = company.characters.filter(cId => {
@@ -3445,7 +3445,7 @@ function sitePhaseGrantActions(
         if (!char || char.status !== CardStatus.Untapped) return false;
         const def = defById(state, char.definitionId);
         if (!isCharacterCard(def)) return false;
-        const skills = getEffectiveSkills(state, char, def as { skills?: readonly string[] });
+        const skills = getEffectiveSkills(state, char, def);
         return skills.includes('scout');
       });
 

@@ -239,7 +239,7 @@ export function nextHeldCreatureAttack(
     const ch = player.characters[charId];
     if (!ch) continue;
     for (const h of ch.hazards) {
-      if (!h.heldCreature || faced.has(h.instanceId as string)) continue;
+      if (!h.heldCreature || faced.has(h.instanceId)) continue;
       if (!hasCardEffect(defById(state, h.definitionId), 'held-creature-attack')) continue;
       return { characterId: charId, host: h, creature: h.heldCreature };
     }

@@ -124,7 +124,7 @@ function rollBodyCheck(state: GameState, rollTotal: number): GameState {
   const fromDefender = viableActions(state, PLAYER_1, 'body-check-roll');
   const actions = fromAttacker.length > 0 ? fromAttacker : fromDefender;
   expect(actions).toHaveLength(1);
-  return dispatch({ ...state, cheatRollTotal: rollTotal }, actions[0].action as unknown as GameAction);
+  return dispatch({ ...state, cheatRollTotal: rollTotal }, actions[0].action);
 }
 
 describe("Dragon's Blood (td-14)", () => {

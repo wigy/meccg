@@ -302,8 +302,8 @@ function findPlayableSites(
   for (const company of player.companies) {
     if (!company.currentSite) continue;
     const siteId = company.currentSite.instanceId;
-    if (seenInstances.has(siteId as string)) continue;
-    seenInstances.add(siteId as string);
+    if (seenInstances.has(siteId)) continue;
+    seenInstances.add(siteId);
 
     const siteDef = resolveDef(state, siteId);
     if (!isSiteCard(siteDef)) continue;

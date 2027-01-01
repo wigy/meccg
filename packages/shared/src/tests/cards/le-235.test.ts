@@ -404,7 +404,7 @@ describe('Sudden Call (le-235)', () => {
       step: 'signal-end',
       discardDone: [true, true],
       resetHandDone: [true, true],
-    } as EndOfTurnPhaseState;
+    };
     const state = { ...base, phaseState };
 
     const actionTypes = computeLegalActions(state, PLAYER_1).map(ea => ea.action.type);
@@ -437,7 +437,7 @@ describe('Sudden Call (le-235)', () => {
       step: 'signal-end',
       discardDone: [true, true],
       resetHandDone: [true, true],
-    } as EndOfTurnPhaseState;
+    };
     const state = { ...base, phaseState };
 
     const cardId = handCardId(state, RESOURCE_PLAYER);

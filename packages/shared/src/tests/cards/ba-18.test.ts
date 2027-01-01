@@ -98,7 +98,7 @@ function toUntapPhase(state: GameState): GameState {
       phase: Phase.Untap, untapped: false, hazardSideboardDestination: null,
       hazardSideboardFetched: 0, hazardSideboardAccessed: false,
       resourcePlayerPassed: false, hazardPlayerPassed: false,
-    } as GameState['phaseState'],
+    },
   };
 }
 

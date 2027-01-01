@@ -41,7 +41,6 @@ import type {
   CardDefinitionId,
   CardInstanceId,
   PlayShortEventAction,
-  HavenReturnAction,
 } from '../../index.js';
 import { CardStatus } from '../../index.js';
 import { computeLegalActions } from '../../engine/legal-actions/index.js';
@@ -151,7 +150,7 @@ describe('Ancient Stair (dm-115)', () => {
       player: PLAYER_1,
       cardInstanceId: stairInstance,
       targetCompanyId: companyId,
-    } as PlayShortEventAction);
+    });
 
     const c = after.activeConstraints.find(c => c.kind.type === 'hazard-draw-multiplier');
     expect(c).toBeDefined();
@@ -177,7 +176,7 @@ describe('Ancient Stair (dm-115)', () => {
       player: PLAYER_1,
       cardInstanceId: stairInstance,
       targetCompanyId: companyId,
-    } as PlayShortEventAction);
+    });
 
     const c = after.activeConstraints.find(c => c.kind.type === 'haven-return-option');
     expect(c).toBeDefined();
@@ -202,7 +201,7 @@ describe('Ancient Stair (dm-115)', () => {
       player: PLAYER_1,
       cardInstanceId: handCardId(org, RESOURCE_PLAYER),
       targetCompanyId: org.players[0].companies[0].id,
-    } as PlayShortEventAction);
+    });
 
     // Company stayed at Glittering Caves (a surface site, not Under-deeps) all turn.
     const eot = buildTestState({
@@ -234,7 +233,7 @@ describe('Ancient Stair (dm-115)', () => {
       player: PLAYER_1,
       cardInstanceId: handCardId(org, RESOURCE_PLAYER),
       targetCompanyId: org.players[0].companies[0].id,
-    } as PlayShortEventAction);
+    });
 
     // Company descended to The Gem-deeps (an Under-deeps site) during its M/H phase.
     const eot = buildTestState({
@@ -266,7 +265,7 @@ describe('Ancient Stair (dm-115)', () => {
       player: PLAYER_1,
       cardInstanceId: handCardId(org, RESOURCE_PLAYER),
       targetCompanyId: org.players[0].companies[0].id,
-    } as PlayShortEventAction);
+    });
 
     const eot = buildTestState({
       activePlayer: PLAYER_1,
@@ -299,7 +298,7 @@ describe('Ancient Stair (dm-115)', () => {
       type: 'haven-return',
       player: PLAYER_1,
       companyId,
-    } as HavenReturnAction);
+    });
 
     // Company is now back at Glittering Caves (the origin surface site).
     expect(afterReturn.players[0].companies[0].currentSite?.definitionId).toBe(GLITTERING_CAVES);

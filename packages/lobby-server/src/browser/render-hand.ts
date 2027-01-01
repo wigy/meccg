@@ -288,7 +288,7 @@ export function characterReplaceMenuItems(
   return actions.flatMap(action => {
     if (action.type !== 'manifestation-swap' && action.type !== 'discard-to-recruit') return [];
     const defId = cachedInstanceLookup(action.characterId);
-    const name = (defId ? cardPool[defId as string]?.name : undefined) ?? (action.characterId as string);
+    const name = (defId ? cardPool[defId as string]?.name : undefined) ?? (action.characterId);
     const label = action.type === 'manifestation-swap'
       ? `Replace ${name} (removed from the game)`
       : `Replace ${name} (discarded)`;
@@ -772,7 +772,7 @@ export function hazardPlayLabel(
     // per eligible faction in play, so name the faction.
     const factionDefId = instanceLookup(action.targetFactionInstanceId);
     const factionDef = factionDefId ? cardPool[factionDefId as string] : undefined;
-    label = `Play on ${factionDef?.name ?? (action.targetFactionInstanceId as string)}`;
+    label = `Play on ${factionDef?.name ?? (action.targetFactionInstanceId)}`;
   }
   // Creature-race-choice hazards (Two or Three Tribes Present dm-97): one
   // action per announceable creature type, so name the type — otherwise every
@@ -792,7 +792,7 @@ export function hazardPlayLabel(
     const optDefId = instanceLookup(action.optionTargetInstanceId);
     const optName = optDefId && cardPool ? cardPool[optDefId as string]?.name : undefined;
     const optionText = action.optionId ? action.optionId.replace(/-/g, ' ') : 'choose';
-    label = `${label} (${optionText}: ${optName ?? (action.optionTargetInstanceId as string)})`;
+    label = `${label} (${optionText}: ${optName ?? (action.optionTargetInstanceId)})`;
   }
   // Tap-an-agent hazards (To Get You Away dm-92): one action per tappable
   // agent and, for take-prisoner strikes, per prison site — name both.
@@ -1018,8 +1018,8 @@ function getHandCards(view: PlayerView): HandCard[] {
     const shownDefIds = new Set(cards.map(c => c.defId as string));
     for (const eventAction of viableActions(view.legalActions)) {
       if (eventAction.type !== 'place-starting-company-event') continue;
-      if (shownDefIds.has(eventAction.cardDefId as string)) continue;
-      shownDefIds.add(eventAction.cardDefId as string);
+      if (shownDefIds.has(eventAction.cardDefId)) continue;
+      shownDefIds.add(eventAction.cardDefId);
       const deckCard = [...view.self.playDeck, ...view.self.sideboard]
         .find(c => c.definitionId === eventAction.cardDefId);
       cards.push({ defId: eventAction.cardDefId, instanceId: deckCard?.instanceId ?? null });
@@ -1318,13 +1318,13 @@ export function renderHand(
     const img = document.createElement('img');
     img.src = imgPath;
     img.alt = def.name;
-    img.dataset.cardId = cardDefId as string;
-    if (cardInstanceId) img.dataset.instanceId = cardInstanceId as string;
+    img.dataset.cardId = cardDefId;
+    if (cardInstanceId) img.dataset.instanceId = cardInstanceId;
     img.style.setProperty('--i', String(i));
 
     if (isItemDraft) {
       // Item draft two-step flow: click to select, then click a target character
-      img.dataset.defId = cardDefId as string;
+      img.dataset.defId = cardDefId;
       wireSelectToggle(img, itemDraftSlot, cardDefId, !!onAction,
         `Click a highlighted character to assign ${def.name}`, reRenderItemDraft);
     } else if (isPlayChar && characterReplaceActions.length > 0 && !characterPlaySlot.isSelected(cardInstanceId)) {
@@ -1692,7 +1692,7 @@ export function renderHand(
       if (onAction) {
         const nameOf = (id: CardInstanceId): string => {
           const targetDefId = cachedInstanceLookup(id);
-          return (targetDefId ? cardPool[targetDefId as string]?.name : undefined) ?? (id as string);
+          return (targetDefId ? cardPool[targetDefId as string]?.name : undefined) ?? (id);
         };
         const choices = counterCancelChoices(counterCancelActions, modifyAttackActions, nameOf);
         if (choices.length === 1) {
@@ -1729,7 +1729,7 @@ export function renderHand(
         img.addEventListener('click', (e) => {
           const nameOf = (id: CardInstanceId): string => {
             const targetDefId = cachedInstanceLookup(id);
-            return (targetDefId ? cardPool[targetDefId as string]?.name : undefined) ?? (id as string);
+            return (targetDefId ? cardPool[targetDefId as string]?.name : undefined) ?? (id);
           };
           const items: TooltipMenuItem[] = permanentEventFactionTargetActions.map(a => ({
             label: factionTargetChoiceLabel(a, nameOf),
@@ -1936,7 +1936,7 @@ export function renderOpponentHand(view: PlayerView, cardPool: Readonly<Record<s
       if (!imgPath) continue;
       img.src = imgPath;
       img.alt = def.name;
-      img.dataset.cardId = cards[i] as string;
+      img.dataset.cardId = cards[i];
     }
     img.className = 'opponent-card';
     img.style.setProperty('--i', String(i));

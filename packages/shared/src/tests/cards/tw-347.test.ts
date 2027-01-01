@@ -304,7 +304,7 @@ describe('The One Ring (tw-347)', () => {
       player: PLAYER_2,
       cardInstanceId: creatureId,
       targetCompanyId: companyId,
-      keyedBy: { method: 'site-type' as const, value: keying.siteType as string },
+      keyedBy: { method: 'site-type' as const, value: keying.siteType },
     });
     const afterChain = resolveChain(afterPlay);
 

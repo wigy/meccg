@@ -284,7 +284,7 @@ function revertOverextendedDirectInfluenceFollowers(state: GameState, activePlay
     for (const followerId of releasedFollowerIds) {
       const follower = characters[followerId];
       const followerDef = resolveDef(state, follower.instanceId);
-      logDetail(`Organization: ${controllerDef?.name ?? controllerId as string}'s direct influence (${available}) no longer covers follower ${followerDef?.name ?? followerId as string} — releasing to general influence, deferred (CoE 2.II.2.2.3)`);
+      logDetail(`Organization: ${controllerDef?.name ?? controllerId}'s direct influence (${available}) no longer covers follower ${followerDef?.name ?? followerId} — releasing to general influence, deferred (CoE 2.II.2.2.3)`);
       characters[followerId] = { ...follower, controlledBy: 'general', influenceUnsubtracted: true };
     }
     characters[controllerId] = {
@@ -362,7 +362,7 @@ function enqueueCompanyMovementRolls(
         const skills = getEffectiveSkills(working, ch, isCharacterCard(charDef) ? charDef : undefined);
         return !skills.includes(effect.penaltyPerCharacterWithoutSkill);
       }).length;
-      const sourceName = defById(working, sourceDefinitionId)?.name ?? (sourceDefinitionId as string);
+      const sourceName = defById(working, sourceDefinitionId)?.name ?? (sourceDefinitionId);
       logDetail(`${sourceName}: company ${company.id as string} must roll ≥ ${effect.threshold} to move (-${penalty * lacking} for ${lacking} non-${effect.penaltyPerCharacterWithoutSkill} character(s))`);
       working = enqueueResolution(working, {
         source: cardInstanceId,
@@ -866,7 +866,7 @@ export function handlePlayCharacter(state: GameState, action: GameAction): Reduc
           // over their general influence, characters brought in this phase are
           // the first to go, and back to hand rather than to the discard pile.
           charactersBroughtIntoPlayIds: [...(phaseState.charactersBroughtIntoPlayIds ?? []), charInstId],
-          lastPlayedCharacterDefinitionId: handCard.definitionId as string,
+          lastPlayedCharacterDefinitionId: handCard.definitionId,
           ...(newBuddyGroup.length > 0 ? { buddyGroupPlayedThisTurn: newBuddyGroup } : {}),
         }
       : state.phaseState,
@@ -885,7 +885,7 @@ export function handlePlayCharacter(state: GameState, action: GameAction): Reduc
         && wizardSpecificName(defById(state, card.definitionId)) === charDef.name,
       card => {
         const def = defById(state, card.definitionId);
-        logDetail(`Rule 3.09: ${charDef.name} entered play — discarding opponent's ${charDef.name}-specific stage card ${def?.name ?? (card.definitionId as string)}`);
+        logDetail(`Rule 3.09: ${charDef.name} entered play — discarding opponent's ${charDef.name}-specific stage card ${def?.name ?? (card.definitionId)}`);
       },
     ).state;
   }
@@ -1020,7 +1020,7 @@ function applyAvatarEntersPlayEffects(state: GameState, playerIndex: number, ava
     for (const effect of getCardEffects(def)) {
       if (effect.type !== 'on-event' || effect.event !== 'avatar-enters-play') continue;
       if (effect.apply.type !== 'move') continue;
-      logDetail(`"${def?.name ?? (card.definitionId as string)}" fires on-event avatar-enters-play — running move apply`);
+      logDetail(`"${def?.name ?? (card.definitionId)}" fires on-event avatar-enters-play — running move apply`);
       const ctx: MoveContext = { sourceCardId: card.instanceId, sourcePlayerIndex: playerIndex, targetCharacterId: avatarCharInstId };
       const r = applyMove(newState, effect.apply, ctx);
       if ('error' in r) {
@@ -1107,7 +1107,7 @@ function replaceCharacterInPlace(
   const player = state.players[playerIndex];
   const oldId = oldChar.instanceId;
   const newId = handCard.instanceId;
-  const newName = defById(state, handCard.definitionId)?.name ?? (newId as string);
+  const newName = defById(state, handCard.definitionId)?.name ?? (newId);
 
   const newChar: CharacterInPlay = {
     instanceId: newId,
@@ -1556,13 +1556,13 @@ function handleUseItem(state: GameState, action: GameAction): ReducerResult {
   // Declarations for the character's other slots survive untouched.
   const kept = (char.itemsInUse ?? []).filter(id =>
     char.items.some(i => i.instanceId === id) && getItemSlot(resolveDef(state, id)) !== slot);
-  const charName = resolveDef(state, charId)?.name ?? (charId as string);
+  const charName = resolveDef(state, charId)?.name ?? (charId);
   const previous = [...pickActiveItemsForCharacter(state, char)]
     .find(id => id !== (itemInstId as string) && getItemSlot(resolveDef(state, id as CardInstanceId)) === slot);
   if (previous) {
     logDetail(`Use item: ${charName} stops using ${resolveDef(state, previous as CardInstanceId)?.name ?? previous} as their ${slot}`);
   }
-  logDetail(`Use item: ${charName} begins using ${itemDef?.name ?? (itemInstId as string)} as their ${slot}`);
+  logDetail(`Use item: ${charName} begins using ${itemDef?.name ?? (itemInstId)} as their ${slot}`);
 
   const updated = updatePlayer(state, playerIndex, p =>
     updateCharacter(p, charId, c => ({ ...c, itemsInUse: [...kept, itemInstId] })));
@@ -2031,7 +2031,7 @@ function fireSelfStoredTriggers(
   const phase = state.phaseState.phase;
   const ctx = { phase };
   const storer = state.players[playerIndex];
-  const cardLabel = storedDef?.name ?? (storedInstanceId as string);
+  const cardLabel = storedDef?.name ?? (storedInstanceId);
   let current = state;
   for (const trig of triggers) {
     if (trig.when && !matchesCondition(trig.when, ctx)) {
@@ -2273,7 +2273,7 @@ function handleTestRingAtSite(state: GameState, action: GameAction): ReducerResu
 
   const sageDef = defById(state, sage.definitionId);
   if (!sageDef || !isCharacterCard(sageDef)) return { state, error: 'test-ring-at-site: sage is not a character' };
-  const skills = getEffectiveSkills(state, sage, sageDef as { skills?: readonly string[] });
+  const skills = getEffectiveSkills(state, sage, sageDef);
   if (!skills.includes('sage')) return { state, error: 'test-ring-at-site: character is not a sage' };
 
   const company = findCharacterCompany(player.companies, action.characterId);
@@ -2370,7 +2370,7 @@ function handleSplitCompany(state: GameState, action: GameAction): ReducerResult
   }
 
   // Validate source company won't become empty
-  const remaining = sourceCompany.characters.filter(id => !movingIds.has(id as string));
+  const remaining = sourceCompany.characters.filter(id => !movingIds.has(id));
   if (remaining.length === 0) {
     return { state, error: 'Source company would become empty' };
   }
@@ -2517,10 +2517,10 @@ function handleMoveToCompany(state: GameState, action: GameAction): ReducerResul
   if (char.controlledBy !== 'general') return { state, error: 'Only characters under general influence can move between companies' };
 
   // Build set of IDs to move: the character + their followers
-  const movingIds = new Set<string>([charInstId as string, ...char.followers.map(id => id as string)]);
+  const movingIds = new Set<string>([charInstId, ...char.followers.map(id => id as string)]);
 
   // Validate source company won't become empty
-  const remaining = sourceCompany.characters.filter(id => !movingIds.has(id as string));
+  const remaining = sourceCompany.characters.filter(id => !movingIds.has(id));
   if (remaining.length === 0) {
     return { state, error: 'Source company would become empty' };
   }
@@ -2529,7 +2529,7 @@ function handleMoveToCompany(state: GameState, action: GameAction): ReducerResul
   logDetail(`Move to company: ${charDef?.name ?? '?'} (+ ${char.followers.length} followers) from ${sourceCompany.id as string} to ${targetCompany.id as string}`);
 
   // Build the moving character list preserving order from source
-  const movingChars = sourceCompany.characters.filter(id => movingIds.has(id as string));
+  const movingChars = sourceCompany.characters.filter(id => movingIds.has(id));
 
   const companies = player.companies.map(c => {
     if (c.id === action.sourceCompanyId) {

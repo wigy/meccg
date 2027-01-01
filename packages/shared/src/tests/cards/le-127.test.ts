@@ -38,7 +38,7 @@ import {
   handCardId, companyIdAt, RESOURCE_PLAYER, HAZARD_PLAYER,
 } from '../test-helpers.js';
 import { computeLegalActions, reduce, Phase, CardStatus, GENERAL_INFLUENCE } from '../../index.js';
-import type { CardInPlay, CardInstanceId, CardDefinitionId, PlayHazardAction, ResolveDiceCheckAction } from '../../index.js';
+import type { CardInPlay, CardInstanceId, CardDefinitionId, PlayHazardAction } from '../../index.js';
 
 const NEWS_OF_DOOM = 'le-127' as CardDefinitionId;
 
@@ -183,7 +183,7 @@ describe('News of Doom (le-127)', () => {
     expect(rollAction).toBeDefined();
 
     // Roll 4 (not 2/3): 4 + 11 = 15 >= 10 → survives.
-    const afterRoll = reduce({ ...afterChain, cheatRollTotal: 4 }, rollAction.action as ResolveDiceCheckAction);
+    const afterRoll = reduce({ ...afterChain, cheatRollTotal: 4 }, rollAction.action);
     expect(afterRoll.error).toBeUndefined();
     expect(afterRoll.state.players[0].cardsInPlay.some(c => c.instanceId === factionOfP1.instanceId)).toBe(true);
   });
@@ -212,7 +212,7 @@ describe('News of Doom (le-127)', () => {
       .find(a => a.viable && a.action.type === 'resolve-dice-check')!;
 
     // Roll 4 (not 2/3): 4 + 5 = 9 < 10 → discarded.
-    const afterRoll = reduce({ ...afterChain, cheatRollTotal: 4 }, rollAction.action as ResolveDiceCheckAction);
+    const afterRoll = reduce({ ...afterChain, cheatRollTotal: 4 }, rollAction.action);
     expect(afterRoll.error).toBeUndefined();
     expect(afterRoll.state.players[0].cardsInPlay.some(c => c.instanceId === factionOfP1.instanceId)).toBe(false);
     expect(afterRoll.state.players[0].discardPile.some(c => c.instanceId === factionOfP1.instanceId)).toBe(true);
@@ -242,7 +242,7 @@ describe('News of Doom (le-127)', () => {
 
     // Roll 2: 2 + 18 = 20 >= 10 by the threshold clause, but the raw-roll
     // clause ("result is 2 or 3") discards it regardless.
-    const afterRoll = reduce({ ...afterChain, cheatRollTotal: 2 }, rollAction.action as ResolveDiceCheckAction);
+    const afterRoll = reduce({ ...afterChain, cheatRollTotal: 2 }, rollAction.action);
     expect(afterRoll.error).toBeUndefined();
     expect(afterRoll.state.players[0].cardsInPlay.some(c => c.instanceId === factionOfP1.instanceId)).toBe(false);
     expect(afterRoll.state.players[0].discardPile.some(c => c.instanceId === factionOfP1.instanceId)).toBe(true);

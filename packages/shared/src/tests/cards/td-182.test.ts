@@ -250,7 +250,7 @@ describe('Ireful Flames (td-182)', () => {
         ...(base.phaseState as EndOfTurnPhaseState),
         step: 'reset-hand' as const,
         discardDone: [true, true] as [boolean, boolean],
-        resetHandDone: (exhaustingPlayer === 0 ? [false, true] : [true, false]) as [boolean, boolean],
+        resetHandDone: (exhaustingPlayer === 0 ? [false, true] : [true, false]),
       } as EndOfTurnPhaseState,
     };
     return addCardInPlay(resetHandState, HAZARD_PLAYER, IREFUL_FLAMES);

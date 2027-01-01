@@ -168,7 +168,7 @@ describe('the goal list', () => {
           label: opportunityGoal.label,
           source: 'item',
           mp: 4,
-          cardInstanceId: opportunityGoal.cardInstanceId as CardInstanceId,
+          cardInstanceId: opportunityGoal.cardInstanceId,
           siteDefinitionId: opportunityGoal.siteDefinitionId,
         },
         payoffTsd: opportunityGoal.payoffTsd,
@@ -335,7 +335,7 @@ describe('a company the engine will not let move', () => {
     const character = Object.values(view.self.characters).find(
       c => (cardPool[c.definitionId] as unknown as { name?: string } | undefined)?.name === name);
     expect(character).toBeDefined();
-    return character!.instanceId as string;
+    return character!.instanceId;
   }
 
   /** The current arrangement with `peeled` split out of its company. */

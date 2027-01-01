@@ -181,14 +181,14 @@ export function sweepPressGang(state: GameState): GameState {
   const liveHosts = new Set<string>();
   for (const p of state.players) {
     for (const c of p.cardsInPlay) {
-      if (c.setAsideHost === undefined) liveHosts.add(c.instanceId as string);
+      if (c.setAsideHost === undefined) liveHosts.add(c.instanceId);
     }
   }
 
   let s = state;
   for (const con of state.activeConstraints) {
     if (con.target.kind !== 'character' || con.kind.type !== 'character-pressed') continue;
-    if (liveHosts.has(con.kind.hostInstanceId as string)) continue;
+    if (liveHosts.has(con.kind.hostInstanceId)) continue;
     logDetail(`sweepPressGang: host ${con.kind.hostInstanceId as string} gone — releasing ${con.target.characterId as string}`);
     s = returnPressedCharacter(s, con.target.characterId);
   }

@@ -194,9 +194,9 @@ function playableAt(
     // price is nothing: Rescue Prisoners was on offer 17 times to their 113, and
     // an item in a capped source drew no company at all. The floor is what they
     // do once they are standing there.
-    const floor = playFloorTsd(card.definitionId as string, SITE_WINDOW, context.ownDeck, context.tunables);
+    const floor = playFloorTsd(card.definitionId, SITE_WINDOW, context.ownDeck, context.tunables);
     cards.push({
-      name: record.name ?? (card.definitionId as string),
+      name: record.name ?? (card.definitionId),
       source,
       marshallingPoints: points,
       tsd: Math.max(priced, floor?.tsd ?? 0),
@@ -492,7 +492,7 @@ function spentSiteExitCost(
   const exposure = computeExposure(context.view, context.cardPool);
   const reach = computeReach(context.cardPool);
   const candidates = context.view.self.siteDeck.map(card => card.definitionId as string);
-  if (company.destinationSite) candidates.push(company.destinationSite.definitionId as string);
+  if (company.destinationSite) candidates.push(company.destinationSite.definitionId);
   let cheapest: number | null = null;
   for (const definitionId of candidates) {
     if (definitionId === originId) continue;
@@ -580,7 +580,7 @@ function destinationValue(context: ModuleContext, destination: Destination): Des
   // Wormsbane that entering would have left nobody untapped to play, while
   // `enter-site` itself priced the same entry at zero taps and declined it.
   const originId = company?.currentSite?.definitionId;
-  const originAttacks = originId === undefined ? [] : automaticAttacksOf(context.cardPool, originId as string);
+  const originAttacks = originId === undefined ? [] : automaticAttacksOf(context.cardPool, originId);
   const tapsHere = originAttacks.length > 0 && company !== undefined
     ? Math.min(destination.tapsAvailable, likelyTaps(
       playsBehind(context, company, originAttacks, destination.tapsAvailable, []).odds))
@@ -733,7 +733,7 @@ function destinationValue(context: ModuleContext, destination: Destination): Des
   const originDef = standingOn === undefined ? undefined
     : context.cardPool[standingOn] as unknown as { siteType?: string } | undefined;
   const playableHere = standingOn === undefined ? []
-    : playableAt(context, standingOn, companyId as string | undefined);
+    : playableAt(context, standingOn, companyId);
   const unlockedHere = new Set(playableHere.map(c => c.name));
   const havenToHaven = originDef?.siteType === 'haven' && site.siteType === 'haven'
     && playable.every(c => unlockedHere.has(c.name));
@@ -1024,7 +1024,7 @@ function evaluateCancelMovement(context: ModuleContext, action: GameAction): Eva
 
   const value = destinationValue(context, {
     action,
-    site: routed(context, site, companyId, planned.definitionId as string),
+    site: routed(context, site, companyId, planned.definitionId),
     arrivingDefinitionId: planned.definitionId,
     playable: playableAt(context, planned.definitionId, company.id),
     tapsAvailable: budget.untappedIn(company.id).length,
@@ -1183,7 +1183,7 @@ function evaluatePayMovementTax(context: ModuleContext, action: GameAction): Eva
     const definitionId = card.definitionId as string;
     if (definitionId === (originId as string)) continue;
     if (context.cardPool[definitionId]?.name === originName) continue;
-    const distance = reach.between(originId as string, definitionId);
+    const distance = reach.between(originId, definitionId);
     if (distance === null || distance > BASE_MAX_REGION_DISTANCE) continue;
     const site = exposure.siteExposure(card.definitionId);
     if (!site) continue;

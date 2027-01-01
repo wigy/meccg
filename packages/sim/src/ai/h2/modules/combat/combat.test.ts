@@ -23,7 +23,6 @@ import { loadScenario, scenarioView } from '../../scenario-store.js';
 import { testWinProbModel } from '../../test-support.js';
 import { combatModule } from './combat.js';
 import { attackStillDefeatable } from './mp-value.js';
-import type { AgentContext } from '../../../../types.js';
 import { createHeuristic2Agent } from '../../agent.js';
 
 const CARD_POOL = loadCardPool();
@@ -679,7 +678,7 @@ describe('the only character a strike can go to', () => {
       legalActions: context.legalActions,
       evaluated: context.view.legalActions,
       random: () => 0.5,
-    } as unknown as AgentContext);
+    });
     expect(decision.action.type).toBe('assign-strike');
   });
 });

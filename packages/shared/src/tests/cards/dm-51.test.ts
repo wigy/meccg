@@ -53,8 +53,12 @@ import { CardStatus } from '../../index.js';
 import { resolveInstanceId } from '../../types/state.js';
 import { discardOrphanedSiteAttachedEvents } from '../../engine/reducer-utils.js';
 import type {
-  CardInPlay, CardInstanceId, CardDefinitionId, GameState,
-  PlayHazardAction, RevealOnGuardAction, SitePhaseState,
+  CardInPlay,
+  CardInstanceId,
+  CardDefinitionId,
+  GameState,
+  PlayHazardAction,
+  SitePhaseState,
 } from '../../index.js';
 
 const DOUBLED_VIGILANCE = 'dm-51' as CardDefinitionId;
@@ -101,7 +105,7 @@ const atEnterOrSkip = (characters: CardDefinitionId[] = [ARAGORN], site: CardDef
     ...base,
     players: base.players.map((p, i) =>
       i === HAZARD_PLAYER ? { ...p, cardsInPlay: [vigilanceOnSite(site)] } : p) as unknown as typeof base.players,
-    phaseState: { ...base.phaseState, step: 'enter-or-skip', siteEntered: false } as SitePhaseState,
+    phaseState: { ...base.phaseState, step: 'enter-or-skip', siteEntered: false },
   };
 };
 
@@ -356,7 +360,7 @@ describe('Doubled Vigilance (dm-51)', () => {
           ? { ...p, cardsInPlay: [{ instanceId: mint(), definitionId: DOORS_OF_NIGHT, status: CardStatus.Untapped }] }
           : p;
       }) as unknown as typeof base.players,
-      phaseState: { ...base.phaseState, step: 'reveal-on-guard-attacks', siteEntered: false } as SitePhaseState,
+      phaseState: { ...base.phaseState, step: 'reveal-on-guard-attacks', siteEntered: false },
     };
   };
 
@@ -365,7 +369,7 @@ describe('Doubled Vigilance (dm-51)', () => {
     const reveals = viableActions(state, PLAYER_2, 'reveal-on-guard');
     expect(reveals).toHaveLength(1);
 
-    const revealed = dispatch(state, reveals[0].action as RevealOnGuardAction);
+    const revealed = dispatch(state, reveals[0].action);
     // The permanent event enters play attached to the company's site.
     const inPlay = revealed.players[HAZARD_PLAYER].cardsInPlay.find(c => c.definitionId === DOUBLED_VIGILANCE);
     expect(inPlay).toBeDefined();
@@ -376,7 +380,7 @@ describe('Doubled Vigilance (dm-51)', () => {
   test('a card revealed on-guard still makes its entry roll before the automatic-attacks', () => {
     const state = onGuardAt(MORIA);
     const reveals = viableActions(state, PLAYER_2, 'reveal-on-guard');
-    const revealed = dispatch(state, reveals[0].action as RevealOnGuardAction);
+    const revealed = dispatch(state, reveals[0].action);
 
     // Closing the reveal window opens the gate rather than the attacks.
     const closed = dispatch(revealed, { type: 'pass', player: PLAYER_2 });

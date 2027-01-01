@@ -29,20 +29,20 @@ export function collectMPCards(
   for (const char of Object.values(characters)) {
     const def = cardPool[char.definitionId as string];
     if (def && 'marshallingPoints' in def) {
-      result.character.push({ defId: char.definitionId as string, mp: (def as { marshallingPoints: number }).marshallingPoints });
+      result.character.push({ defId: char.definitionId, mp: (def as { marshallingPoints: number }).marshallingPoints });
     }
     for (const item of char.items) {
       const itemDef = cardPool[item.definitionId as string];
       if (itemDef && 'marshallingPoints' in itemDef && 'marshallingCategory' in itemDef) {
         const cat = (itemDef as { marshallingCategory: string }).marshallingCategory;
-        result[cat]?.push({ defId: item.definitionId as string, mp: (itemDef as { marshallingPoints: number }).marshallingPoints });
+        result[cat]?.push({ defId: item.definitionId, mp: (itemDef as { marshallingPoints: number }).marshallingPoints });
       }
     }
     for (const ally of char.allies) {
       const allyDef = cardPool[ally.definitionId as string];
       if (allyDef && 'marshallingPoints' in allyDef && 'marshallingCategory' in allyDef) {
         const cat = (allyDef as { marshallingCategory: string }).marshallingCategory;
-        result[cat]?.push({ defId: ally.definitionId as string, mp: (allyDef as { marshallingPoints: number }).marshallingPoints });
+        result[cat]?.push({ defId: ally.definitionId, mp: (allyDef as { marshallingPoints: number }).marshallingPoints });
       }
     }
   }
@@ -51,7 +51,7 @@ export function collectMPCards(
     const def = cardPool[card.definitionId as string];
     if (def && 'marshallingPoints' in def && 'marshallingCategory' in def) {
       const cat = (def as { marshallingCategory: string }).marshallingCategory;
-      result[cat]?.push({ defId: card.definitionId as string, mp: (def as { marshallingPoints: number }).marshallingPoints });
+      result[cat]?.push({ defId: card.definitionId, mp: (def as { marshallingPoints: number }).marshallingPoints });
     }
   }
 
@@ -61,22 +61,22 @@ export function collectMPCards(
     // Stored items have a storable-at effect that overrides or provides MP.
     const storableEffect = (def as { effects?: { type: string; marshallingPoints?: number }[] }).effects?.find(
       (e: { type: string }) => e.type === 'storable-at',
-    ) as { type: string; marshallingPoints?: number } | undefined;
+    );
     if (storableEffect) {
       const mp = storableEffect.marshallingPoints ?? (('marshallingPoints' in def) ? (def as { marshallingPoints: number }).marshallingPoints : 0);
       const cat = ('marshallingCategory' in def) ? (def as { marshallingCategory: string }).marshallingCategory : 'misc';
-      result[cat]?.push({ defId: card.definitionId as string, mp });
+      result[cat]?.push({ defId: card.definitionId, mp });
       continue;
     }
     // Regular items (CoE rule 2.II.4): storable at any Haven without a
     // `storable-at` effect on the card — still score their printed MP once
     // stored, same as recompute-derived's addItemMP fallback.
     if (isItemCard(def)) {
-      result[def.marshallingCategory]?.push({ defId: card.definitionId as string, mp: def.marshallingPoints });
+      result[def.marshallingCategory]?.push({ defId: card.definitionId, mp: def.marshallingPoints });
       continue;
     }
     if ('killMarshallingPoints' in def) {
-      result.kill.push({ defId: card.definitionId as string, mp: (def as { killMarshallingPoints: number }).killMarshallingPoints });
+      result.kill.push({ defId: card.definitionId, mp: (def as { killMarshallingPoints: number }).killMarshallingPoints });
     }
   }
 
@@ -228,7 +228,7 @@ export function renderGameOverView(
     for (const reveal of goState.uniqueCardReveals) {
       const revealerName = reveal.revealedBy === view.self.id ? view.self.name : view.opponent.name;
       const penalizedName = reveal.penalizedPlayer === view.self.id ? view.self.name : view.opponent.name;
-      const cardName = cardPool[reveal.cardId as string]?.name ?? (reveal.cardId as string);
+      const cardName = cardPool[reveal.cardId as string]?.name ?? (reveal.cardId);
       const note = document.createElement('div');
       note.className = 'go-reveal-note';
       note.textContent = `Unique card reveal: ${revealerName} held "${cardName}" matching ${penalizedName}'s in-play copy — ${penalizedName} -1`;

@@ -185,7 +185,7 @@ function matchingHandCards(
   for (const handCard of player.hand) {
     const def = defById(state, handCard.definitionId);
     if (!hasAfterAttackWindow(def) || !def) continue;
-    const cardLabel = def.name ?? (handCard.definitionId as string);
+    const cardLabel = def.name ?? (handCard.definitionId);
 
     const window = playWindowOf(def);
     if (window?.when && !matchesCondition(window.when, ctx)) {
@@ -229,29 +229,29 @@ function matchingHandCards(
 function attackIdentity(c: CombatState): string {
   const s = c.attackSource;
   switch (s.type) {
-    case 'creature': return s.instanceId as string;
-    case 'on-guard-creature': return s.cardInstanceId as string;
+    case 'creature': return s.instanceId;
+    case 'on-guard-creature': return s.cardInstanceId;
     case 'automatic-attack': return `${s.siteInstanceId as string}#${s.attackIndex}`;
     case 'tidings-attack': return `${s.eventInstanceId as string}#${s.attackIndex}`;
     case 'great-hunt-attack': return `${s.greatHuntInstanceId as string}#${s.creatureInstanceId as string}`;
     case 'hunt-attack': return `${s.huntInstanceId as string}#${s.creatureInstanceId as string}`;
     case 'long-dark-reach-attack': return `${s.sourceInstanceId as string}#${s.creatureInstanceId as string}`;
     case 'card-triggered-attack': return `${s.cardInstanceId as string}#${s.remainingAttacks?.length ?? 0}`;
-    case 'played-auto-attack': return s.instanceId as string;
-    case 'agent': return s.instanceId as string;
-    case 'company-attack': return s.attackingCompanyId as string;
-    case 'ahunt': return s.longEventInstanceId as string;
-    case 'stay-her-appetite-attack': return s.allyInstanceId as string;
-    case 'lucky-search-attack': return s.scoutInstanceId as string;
-    case 'item-play-attack': return s.itemInstanceId as string;
-    case 'siege-attack': return s.cardInstanceId as string;
-    case 'company-strike-event': return s.eventInstanceId as string;
-    case 'site-entry-attack': return s.eventInstanceId as string;
-    case 'region-shortcut-attack': return s.eventInstanceId as string;
-    case 'traitor-attack': return s.eventInstanceId as string;
-    case 'nazgul-permanent-event-attack': return s.nazgulInstanceId as string;
-    case 'held-ally-attack': return s.allyInstanceId as string;
-    case 'reveal-character-attack': return s.characterInstanceId as string;
+    case 'played-auto-attack': return s.instanceId;
+    case 'agent': return s.instanceId;
+    case 'company-attack': return s.attackingCompanyId;
+    case 'ahunt': return s.longEventInstanceId;
+    case 'stay-her-appetite-attack': return s.allyInstanceId;
+    case 'lucky-search-attack': return s.scoutInstanceId;
+    case 'item-play-attack': return s.itemInstanceId;
+    case 'siege-attack': return s.cardInstanceId;
+    case 'company-strike-event': return s.eventInstanceId;
+    case 'site-entry-attack': return s.eventInstanceId;
+    case 'region-shortcut-attack': return s.eventInstanceId;
+    case 'traitor-attack': return s.eventInstanceId;
+    case 'nazgul-permanent-event-attack': return s.nazgulInstanceId;
+    case 'held-ally-attack': return s.allyInstanceId;
+    case 'reveal-character-attack': return s.characterInstanceId;
   }
 }
 

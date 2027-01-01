@@ -100,7 +100,7 @@ function characterOf(
     name?: string; marshallingPoints?: number; marshallingCategory?: string; mind?: number;
   };
   return {
-    name: fields.name ?? (instanceId as string),
+    name: fields.name ?? (instanceId),
     source: (fields.marshallingCategory ?? 'character') as MpSource,
     marshallingPoints: fields.marshallingPoints ?? 0,
     mind: fields.mind ?? 0,
@@ -160,8 +160,8 @@ function evaluateDiscardCharacter(context: ModuleContext, action: GameAction): E
   const outcomes: Outcome[] = [{
     p: 1,
     label: points > 0
-      ? `discard ${character?.name ?? (instanceId as string)} — ${points} ${character!.source} MP gone, ${loss.reason}`
-      : `discard ${character?.name ?? (instanceId as string)} — ${loss.reason}`,
+      ? `discard ${character?.name ?? (instanceId)} — ${points} ${character!.source} MP gone, ${loss.reason}`
+      : `discard ${character?.name ?? (instanceId)} — ${loss.reason}`,
     dtsd,
   }];
   return scoredEvaluation({
@@ -169,7 +169,7 @@ function evaluateDiscardCharacter(context: ModuleContext, action: GameAction): E
     module: 'characters',
     outcomes,
     standing,
-    headline: `discard ${character?.name ?? (instanceId as string)}`,
+    headline: `discard ${character?.name ?? (instanceId)}`,
     detail: [
       node('what leaves with him', dtsd, [
         leaf('marshalling points he was scoring', mpLoss, {
@@ -234,16 +234,16 @@ function evaluateOverflowDiscard(context: ModuleContext, action: GameAction): Ev
   const isFollower = new Set(Object.values(view.self.characters).flatMap(c => c.followers.map(f => f as string)));
   for (const character of Object.values(view.self.characters)) {
     const id = character.instanceId;
-    if (id === instanceId || isFollower.has(id as string)) continue;
+    if (id === instanceId || isFollower.has(id)) continue;
     const def = cardPool[character.definitionId];
     if (!def || !isCharacterCard(def) || isAvatarCharacter(def) || def.mind === null) continue;
-    others.push({ instanceId: id as string, freed: freedBy(id), costTsd: Math.max(0, characterValue.removalCost(id)) });
+    others.push({ instanceId: id, freed: freedBy(id), costTsd: Math.max(0, characterValue.removalCost(id)) });
   }
 
   const own = Math.max(0, characterValue.removalCost(instanceId));
   const rest = cheapestOverflowCover(deficit - freedBy(instanceId), others);
   const character = characterOf(context, instanceId);
-  const name = character?.name ?? (instanceId as string);
+  const name = character?.name ?? (instanceId);
   const restNames = rest.instanceIds.map(id => characterOf(context, id as CardInstanceId)?.name ?? id);
   const dtsd = -(own + rest.costTsd);
 
@@ -291,13 +291,13 @@ function evaluateOverflowDiscard(context: ModuleContext, action: GameAction): Ev
  * split → plan-movement → merge → split in a single organization phase.
  */
 function departingWith(context: ModuleContext, characterId: CardInstanceId): Set<string> {
-  const leaving = new Set<string>([characterId as string]);
+  const leaving = new Set<string>([characterId]);
   const queue: CardInstanceId[] = [characterId];
   while (queue.length > 0) {
     const next = queue.shift()!;
     for (const follower of context.view.self.characters[next]?.followers ?? []) {
-      if (leaving.has(follower as string)) continue;
-      leaving.add(follower as string);
+      if (leaving.has(follower)) continue;
+      leaving.add(follower);
       queue.push(follower);
     }
   }
@@ -354,7 +354,7 @@ function evaluateShape(context: ModuleContext, action: GameAction): Evaluation |
 
   const untouched = (excluded: readonly string[]): ArrangedCompany[] =>
     view.self.companies
-      .filter(c => !excluded.includes(c.id as string))
+      .filter(c => !excluded.includes(c.id))
       .map(c => arrangedFrom(c));
 
   let before: ArrangedCompany[];
@@ -372,8 +372,8 @@ function evaluateShape(context: ModuleContext, action: GameAction): Evaluation |
     const target = view.self.companies.find(c => (c.id as string) === record.targetCompanyId);
     if (!source || !target) return null;
     const departing = departingWith(context, record.characterInstanceId);
-    const goes = source.characters.filter(id => departing.has(id as string));
-    const stays = source.characters.filter(id => !departing.has(id as string));
+    const goes = source.characters.filter(id => departing.has(id));
+    const stays = source.characters.filter(id => !departing.has(id));
     if (goes.length === 0) return null;
     const leaving = rosterOf({ characters: goes }, view.self.characters, cardPool);
     const rest = untouched([record.sourceCompanyId, record.targetCompanyId]);
@@ -404,8 +404,8 @@ function evaluateShape(context: ModuleContext, action: GameAction): Evaluation |
     // roster — an ally on a departing character has to leave with him, and the
     // roster has already forgotten whose ally it is.
     const departing = departingWith(context, record.characterId);
-    const goes = company.characters.filter(id => departing.has(id as string));
-    const stays = company.characters.filter(id => !departing.has(id as string));
+    const goes = company.characters.filter(id => departing.has(id));
+    const stays = company.characters.filter(id => !departing.has(id));
     if (goes.length === 0 || stays.length === 0) return null;
     const leaving = rosterOf({ characters: goes }, view.self.characters, cardPool);
     const staying = rosterOf({ characters: stays }, view.self.characters, cardPool);
@@ -663,7 +663,7 @@ export const charactersModule: H2Module = {
       const valueBefore = organization.valueOf(current);
       const valueAfter = organization.valueOf({
         ...current,
-        controllers: { [named as string]: controlledBy as string },
+        controllers: { [named as string]: controlledBy },
       });
       const utility = valueAfter.u - valueBefore.u;
       const expectedTsd = valueAfter.expectedTsd - valueBefore.expectedTsd;
@@ -676,7 +676,7 @@ export const charactersModule: H2Module = {
       const moved = budget.afterInfluenceMove(named as CardInstanceId, controlledBy);
       const stacking = controlledBy !== 'general';
       const holderName = stacking
-        ? budget.characters[controlledBy as string]?.name ?? (controlledBy as string)
+        ? budget.characters[controlledBy as string]?.name ?? (controlledBy)
         : null;
       const headline = stacking
         ? `stack ${character.name} under ${holderName}`
@@ -814,7 +814,7 @@ export const charactersModule: H2Module = {
       }),
       ...(influence ? [node('whose influence holds him', influenceTsd, [
         leaf('controlled by', usesGeneral ? 'general influence'
-          : budget.characters[controlledBy as string]?.name ?? (controlledBy as string)),
+          : budget.characters[controlledBy as string]?.name ?? (controlledBy)),
         leaf('general influence free after', influence.after.freeGeneralInfluence, {
           note: `${influence.before.freeGeneralInfluence} free before`,
         }),

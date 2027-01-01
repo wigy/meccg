@@ -225,7 +225,7 @@ function pushToPile(
   owner: PlayerId,
   state: GameState,
 ): PlayerState[] {
-  logDetail(`Legendary Hoard left play: inverted Dragon ${defById(state, card.definitionId)?.name ?? (card.definitionId as string)} goes to ${owner as string}'s ${pile}`);
+  logDetail(`Legendary Hoard left play: inverted Dragon ${defById(state, card.definitionId)?.name ?? (card.definitionId)} goes to ${owner as string}'s ${pile}`);
   return players.map(p => (p.id === owner ? { ...p, [pile]: [...p[pile], card] } : p));
 }
 
@@ -241,7 +241,7 @@ export function rotateHoardsOnManifestationPlay(before: GameState, after: GameSt
   const defId = resolveInstanceId(before, instId);
   const playedDef = defId ? defById(before, defId) : undefined;
   if (!playedDef) return after;
-  const playedTag = manifestTag(playedDef) ?? (playedDef.id as string);
+  const playedTag = manifestTag(playedDef) ?? (playedDef.id);
   let next = after;
   for (const h of allHoards(after)) {
     const target = hoardTargetDef(after, h.card);
@@ -328,10 +328,10 @@ export function releaseInvertedDragons(sources: readonly GameState[], next: Game
   for (const src of sources) {
     for (const h of allHoards(src)) {
       const held = h.card.invertedDragon;
-      if (!held || released.has(held.card.instanceId as string)) continue;
+      if (!held || released.has(held.card.instanceId)) continue;
       if (inPlay(next, h.card.instanceId)) continue;
       if (resolveInstanceId({ ...next, players: players as unknown as GameState['players'] }, held.card.instanceId) !== undefined) continue;
-      released.add(held.card.instanceId as string);
+      released.add(held.card.instanceId);
       players = pushToPile(players, held.card, held.pile, held.pileOwner, next);
     }
   }

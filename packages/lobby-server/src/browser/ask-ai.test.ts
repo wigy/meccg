@@ -8,7 +8,7 @@
  */
 
 import { describe, test, expect } from 'vitest';
-import type { AiExplanationMessage, PlayerId } from '@meccg/shared';
+import type { PlayerId } from '@meccg/shared';
 import {
   askAiButtonState, askAiFollowUps, askAiMenuEntries, askAiPendingText, formatAskAiPanel,
 } from './ask-ai.js';
@@ -152,7 +152,7 @@ describe('formatAskAiPanel', () => {
   });
 
   test('a reasonless error still says something', () => {
-    const text = formatAskAiPanel({ ...base, status: 'error', agent: null } as AiExplanationMessage);
+    const text = formatAskAiPanel({ ...base, status: 'error', agent: null });
     expect(text.heading).toBe('the AI could not answer');
     expect(text.body.length).toBeGreaterThan(0);
   });

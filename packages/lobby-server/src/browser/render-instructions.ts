@@ -53,11 +53,11 @@ export function companiesWithoutPlannedMovement(passAction: GameAction, view: Pl
   if (view.activePlayer !== view.self.id) return [];
   const companyIds = new Set<string>();
   for (const ea of view.legalActions) {
-    if (ea.viable && ea.action.type === 'plan-movement') companyIds.add(ea.action.companyId as string);
+    if (ea.viable && ea.action.type === 'plan-movement') companyIds.add(ea.action.companyId);
   }
   const names: string[] = [];
   for (const company of view.self.companies) {
-    if (!companyIds.has(company.id as string)) continue;
+    if (!companyIds.has(company.id)) continue;
     const titleChar = getTitleCharacter(company.characters, view.self.characters, cardPool);
     const titleName = titleChar ? cardPool[titleChar.definitionId as string]?.name : undefined;
     names.push(titleName ? `${titleName}'s company` : 'a company');
@@ -86,7 +86,7 @@ function cardNameOf(id: CardInstanceId): string | undefined {
 
 /** Name of the card behind instance `id`, falling back to the raw id. */
 function instanceName(id: CardInstanceId): string {
-  return cardNameOf(id) ?? (id as string);
+  return cardNameOf(id) ?? (id);
 }
 
 /** Name of card definition `defId`, falling back to the raw id. */
@@ -211,7 +211,7 @@ function peekedDeckCards(action: FinishPeekDeckAction, view: PlayerView): ViewCa
   const deck = action.deckOwner === 'self' ? view.self.playDeck : view.opponent.playDeck;
   const byId = new Map(deck.map(c => [c.instanceId as string, c]));
   return action.cardInstanceIds
-    .map(id => byId.get(id as string))
+    .map(id => byId.get(id))
     .filter((c): c is ViewCard => c !== undefined);
 }
 
@@ -327,7 +327,7 @@ const NO_PASS_CHOICES: readonly ChoiceEntry[] = [
   // action carries `definitionId`, so the label never resolves the creature
   // through the (possibly redacted) view of the opponent's piles.
   oneButtonPer(['choose-hunt-target'], 'hunt-target-choice-btn',
-    action => `Name ${definitionName(action.definitionId as string)}`),
+    action => `Name ${definitionName(action.definitionId)}`),
   // The Riddle Game (td-156): the opponent picks his riddler.
   oneButtonPer(['riddle-game-choose'], 'riddle-game-choice-btn',
     action => `Riddle with ${instanceName(action.characterInstanceId)}`),
@@ -359,7 +359,7 @@ const NO_PASS_CHOICES: readonly ChoiceEntry[] = [
   // Long Dark Reach (dm-70): pick the revealed creature that attacks — the
   // mirror of The Hunt. Bug report 83d850ee4f0f258d (game mtrpvojh-cfw2na).
   oneButtonPer(['choose-long-dark-reach-attacker'], 'long-dark-reach-choice-btn',
-    action => `Attack with ${definitionName(action.definitionId as string)}`),
+    action => `Attack with ${definitionName(action.definitionId)}`),
   // Desire All for Thy Belly (ba-16) step 1: show one revealed card from the
   // opponent's deck. Bug report 4e5fcb4311a5da27 (game mwdm9yf5-0n2hrq).
   oneButtonPer(['desire-choose-shown-card'], 'desire-show-card-btn',
@@ -397,7 +397,7 @@ const NO_PASS_CHOICES: readonly ChoiceEntry[] = [
         const itemName = cardNameOf(action.itemInstanceId);
         if (declineItemName === undefined) declineItemName = itemName;
         else if (declineItemName !== itemName) declineAmbiguous = true;
-        appendChoiceButton(tier, 'discard-substitute-choice-btn', `Save ${itemName ?? action.itemInstanceId as string}`, action, onAction);
+        appendChoiceButton(tier, 'discard-substitute-choice-btn', `Save ${itemName ?? action.itemInstanceId}`, action, onAction);
       }
       if (declineAction) {
         const label = !declineAmbiguous && declineItemName ? `Discard ${declineItemName}` : 'Decline Substitute';
@@ -427,7 +427,7 @@ const NO_PASS_CHOICES: readonly ChoiceEntry[] = [
   // Bug report f0ce310d1b10f47f (game mvckr9fe-clofvk, seq 393).
   oneButtonPer(['play-wizard-from-search', 'skip-wizard-search'], 'wizard-search-choice-btn',
     action => action.type === 'play-wizard-from-search'
-      ? `Play ${definitionName(action.wizardDefinitionId as string)} from ${action.source === 'play-deck' ? 'Play Deck' : 'Discard Pile'}`
+      ? `Play ${definitionName(action.wizardDefinitionId)} from ${action.source === 'play-deck' ? 'Play Deck' : 'Discard Pile'}`
       : 'Skip Wizard Search'),
   {
     // Gems of Arda (dm-170): tap a company character to play an item onto
@@ -495,7 +495,7 @@ function renderTapTakeItemButtons(
     const itemName = cardNameOf(action.cardInstanceId) ?? 'item';
     const key = `${itemName}|${action.source}`;
     const group = groups.get(key) ?? { label: `Take ${itemName} (${TAP_TAKE_SOURCE_LABELS[action.source]})`, byCharacter: new Map<string, TapTakeItemAction>() };
-    if (!group.byCharacter.has(action.characterId as string)) group.byCharacter.set(action.characterId as string, action);
+    if (!group.byCharacter.has(action.characterId)) group.byCharacter.set(action.characterId, action);
     groups.set(key, group);
   }
   for (const { label, byCharacter } of groups.values()) {

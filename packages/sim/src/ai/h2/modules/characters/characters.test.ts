@@ -369,7 +369,7 @@ describe('changing controller', () => {
         ...context,
         // A second Elrond-shaped card: the one in play is seen, so the deck's
         // copy of that definition would be counted out.
-        cardPool: { ...POOL, 'tw-drawn': { ...POOL[SCORER], name: 'Glorfindel' } } as typeof POOL,
+        cardPool: { ...POOL, 'tw-drawn': { ...POOL[SCORER], name: 'Glorfindel' } },
         tunables: withTunable(DEFAULT_TUNABLES, 'deckHeadroomWeight', weight),
         ownDeck: { playDeck: ['tw-drawn', CHEAP, CHEAP, CHEAP], draftPool: [] },
       };
@@ -505,12 +505,12 @@ describe('company shape', () => {
 
     // The merge that undoes it, evaluated against a view where the split has
     // happened: the two halves as separate companies.
-    const departing = new Set<string>([characterId as string]);
+    const departing = new Set<string>([characterId]);
     for (const follower of view.self.characters[characterId]?.followers ?? []) {
-      departing.add(follower as string);
+      departing.add(follower);
     }
-    const stays = company.characters.filter(id => !departing.has(id as string));
-    const goes = company.characters.filter(id => departing.has(id as string));
+    const stays = company.characters.filter(id => !departing.has(id));
+    const goes = company.characters.filter(id => departing.has(id));
     const afterSplit = {
       ...view,
       self: {
@@ -676,12 +676,12 @@ describe('the organization potential', () => {
           type: 'split-company', sourceCompanyId: company.id, characterId,
         } as unknown as GameAction, context)!;
 
-        const departing = new Set<string>([characterId as string]);
+        const departing = new Set<string>([characterId]);
         for (const follower of view.self.characters[characterId]?.followers ?? []) {
-          departing.add(follower as string);
+          departing.add(follower);
         }
-        const stays = company.characters.filter(c => !departing.has(c as string));
-        const goes = company.characters.filter(c => departing.has(c as string));
+        const stays = company.characters.filter(c => !departing.has(c));
+        const goes = company.characters.filter(c => departing.has(c));
         const afterSplit = {
           ...view,
           self: {
@@ -765,7 +765,7 @@ describe('the CoE 3.47 general-influence overflow', () => {
     const character = Object.values(view.self.characters).find(
       c => (cardPool[c.definitionId] as unknown as { name?: string } | undefined)?.name === name);
     expect(character).toBeDefined();
-    return character!.instanceId as string;
+    return character!.instanceId;
   }
 
   test('stacking a character under Pallando settles the overflow and scores above standing pat', () => {

@@ -362,7 +362,7 @@ describe('Sacrifice of Form (tw-321)', () => {
       phaseState: {
         phase: Phase.Organization, characterPlayedThisTurn: false,
         sideboardFetchedThisTurn: 0, sideboardFetchDestination: null,
-      } as GameState['phaseState'],
+      },
     };
   }
 
@@ -453,7 +453,7 @@ describe('Sacrifice of Form (tw-321)', () => {
       phaseState: {
         phase: Phase.Organization, characterPlayedThisTurn: false,
         sideboardFetchedThisTurn: 0, sideboardFetchDestination: null,
-      } as GameState['phaseState'],
+      },
       players: [
         after0.players[0],
         { ...after0.players[1], alignment: Alignment.Wizard, hand: [...after0.players[1].hand, { instanceId: mint(), definitionId: GANDALF }] },

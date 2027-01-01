@@ -57,7 +57,7 @@ describe('No More Nonsense opposed-character choice is reachable in the UI', () 
 
   test('each variant is labelled with the opposed character name', () => {
     const found = findPermanentEventVariants(actions, NO_MORE_NONSENSE, LIEUTENANT);
-    const labels = found.map(a => permanentEventVariantLabel(a, id => NAMES[id as string] ?? (id as string)));
+    const labels = found.map(a => permanentEventVariantLabel(a, id => NAMES[id as string] ?? (id)));
     expect(labels).toContain('Roll against Tûma');
     expect(labels).toContain('Roll against Old Troll');
     expect(new Set(labels).size).toBe(OPPONENTS.length);

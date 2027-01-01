@@ -15,7 +15,6 @@ import { DEFAULT_TUNABLES } from '../../core/tunables.js';
 import { computeStanding } from '../../services/standing.js';
 import { testMarshallingPoints, testWinProbModel } from '../../test-support.js';
 import { loadScenario, scenarioView } from '../../scenario-store.js';
-import type { AgentContext } from '../../../../types.js';
 import { createHeuristic2Agent } from '../../agent.js';
 import { corruptionModule } from './corruption.js';
 
@@ -292,7 +291,7 @@ describe('supporting a check in the Free Council', () => {
       legalActions,
       evaluated: view.legalActions,
       random: () => 0.5,
-    } as unknown as AgentContext);
+    });
     expect(decision.action.type).toBe('support-corruption-check');
   });
 });

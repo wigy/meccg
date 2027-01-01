@@ -35,7 +35,7 @@ const onGuardAction: GameAction = {
   type: 'place-on-guard',
   player: PLAYER,
   cardInstanceId: BANNED,
-} as GameAction;
+};
 
 describe('a Balrog-banned hand card offers the sideboard trade', () => {
   test('the submenu names every sideboard card the trade may take', () => {

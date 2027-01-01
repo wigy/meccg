@@ -56,7 +56,7 @@ function sweepSelfWhenTo(state: GameState, to: SelfWhenDestination): GameState {
       const def = defById(state, card.definitionId);
       const effect = findCardEffect(def, 'discard-self-when');
       if (!effect || (effect.to ?? 'discard') !== to || !matchesCondition(effect.condition, ctx)) return true;
-      logDetail(`discard-self-when: moving "${def?.name ?? (card.definitionId as string)}" to ${player.name}'s ${to} — condition holds`);
+      logDetail(`discard-self-when: moving "${def?.name ?? (card.definitionId)}" to ${player.name}'s ${to} — condition holds`);
       removed.push(toCardInstance(card));
       return false;
     };

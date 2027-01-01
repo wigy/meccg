@@ -332,7 +332,7 @@ export function playGame(options: PlayGameOptions): GameRunResult {
   if (state.phaseState.phase === Phase.GameOver) {
     winner = state.phaseState.winner;
     winReason = state.phaseState.winReason.kind;
-    finalScores = state.phaseState.finalScores as unknown as Record<string, number>;
+    finalScores = state.phaseState.finalScores;
   }
 
   const result: GameResultRecord = {

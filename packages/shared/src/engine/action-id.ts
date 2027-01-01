@@ -17,7 +17,7 @@ function canonicalize(v: unknown): unknown {
   if (v === null || typeof v !== 'object') return v;
   if (Array.isArray(v)) return v.map(canonicalize);
   const out: Record<string, unknown> = {};
-  for (const k of Object.keys(v as Record<string, unknown>).sort()) {
+  for (const k of Object.keys(v).sort()) {
     const val = (v as Record<string, unknown>)[k];
     if (val === undefined) continue;
     out[k] = canonicalize(val);

@@ -208,16 +208,16 @@ function findInPlay(
   instanceId: CardInstanceId,
 ): { readonly ours: boolean; readonly attached: boolean; readonly definitionId: string } | null {
   const self = view.self.cardsInPlay.find(c => c.instanceId === instanceId);
-  if (self) return { ours: true, attached: false, definitionId: self.definitionId as string };
+  if (self) return { ours: true, attached: false, definitionId: self.definitionId };
   const opponent = view.opponent.cardsInPlay.find(c => c.instanceId === instanceId);
-  if (opponent) return { ours: false, attached: false, definitionId: opponent.definitionId as string };
+  if (opponent) return { ours: false, attached: false, definitionId: opponent.definitionId };
   for (const character of Object.values(view.self.characters)) {
     const hazard = character.hazards.find(h => h.instanceId === instanceId);
-    if (hazard) return { ours: true, attached: true, definitionId: hazard.definitionId as string };
+    if (hazard) return { ours: true, attached: true, definitionId: hazard.definitionId };
   }
   for (const character of Object.values(view.opponent.characters)) {
     const hazard = character.hazards.find(h => h.instanceId === instanceId);
-    if (hazard) return { ours: false, attached: true, definitionId: hazard.definitionId as string };
+    if (hazard) return { ours: false, attached: true, definitionId: hazard.definitionId };
   }
   return null;
 }
@@ -319,7 +319,7 @@ function bestRecoverable(recovery: Effect, context: ModuleContext): { name: stri
     const mp = printed.marshallingPoints ?? 0;
     if (mp <= 0) continue;
     const tsd = standing.tsdAfter({ [(printed.marshallingCategory ?? 'misc') as MpSource]: mp }) - standing.tsd;
-    if (best === null || tsd > best.tsd) best = { name: printed.name ?? (card.definitionId as string), tsd };
+    if (best === null || tsd > best.tsd) best = { name: printed.name ?? (card.definitionId), tsd };
   }
   return best;
 }
@@ -672,7 +672,7 @@ function reliefFromRemoval(
     // modifiers `defence` reads.
     const rescue = reliefFromRescue(context, target);
     if (rescue) {
-      const harm = Math.max(0, reliefFrom(target as string));
+      const harm = Math.max(0, reliefFrom(target));
       return harm > 0
         ? { tsd: rescue.tsd + harm, reason: `${rescue.reason}; and it takes ${harm.toFixed(1)} of harm off our companies` }
         : rescue;
@@ -696,10 +696,10 @@ function reliefFromRemoval(
       const own = reliefFromOwnCorruption(context, target, located.definitionId);
       if (own) return own;
     }
-    const relief = reliefFrom(target as string);
+    const relief = reliefFrom(target);
     if (relief <= 0) return null;
     const def = located ? cardPool[located.definitionId] : undefined;
-    const name = def?.name ?? (target as string);
+    const name = def?.name ?? (target);
     return {
       tsd: relief,
       reason: `discarding ${name} takes ${relief.toFixed(1)} of harm off our companies — `
@@ -718,8 +718,8 @@ function reliefFromRemoval(
       const def = cardPool[card.definitionId];
       if (!couldMatch(removal.filter, def)) continue;
       matches.push({
-        instanceId: card.instanceId as string,
-        name: def?.name ?? (card.definitionId as string),
+        instanceId: card.instanceId,
+        name: def?.name ?? (card.definitionId),
         ours: ownerOf(card.instanceId) === view.self.id,
         hazard: (def as unknown as { cardType?: string } | undefined)?.cardType === 'hazard-event',
       });
@@ -785,7 +785,7 @@ function reliefFromRescue(
     const def = character ? cardPool[character.definitionId as string] as unknown as
       { name?: string; marshallingPoints?: number } | undefined : undefined;
     mp += Math.max(0, def?.marshallingPoints ?? 0);
-    names.push(def?.name ?? (id as string));
+    names.push(def?.name ?? (id));
   }
   // Even a 0-MP prisoner is a character back in play; a flat floor keeps the
   // rescue above a removal that frees nothing.
@@ -875,7 +875,7 @@ function reliefFromReturn(
   let tsd = 0;
   const reasons: string[] = [];
   for (const hazard of hazards) {
-    const relief = reliefFromOwnCorruption(context, hazard.instanceId, hazard.definitionId as string);
+    const relief = reliefFromOwnCorruption(context, hazard.instanceId, hazard.definitionId);
     if (!relief) return null;
     tsd += relief.tsd;
     reasons.push(relief.reason);
@@ -1084,8 +1084,8 @@ function enablerGain(
   const each = tunables.resourceDrawValue;
   const credited = new Map<string, number>();
   for (const card of view.self.hand) {
-    if ((card.instanceId as string) === instanceId || !reads(card.definitionId as string)) continue;
-    credited.set(card.definitionId as string, (credited.get(card.definitionId as string) ?? 0) + 1);
+    if ((card.instanceId as string) === instanceId || !reads(card.definitionId)) continue;
+    credited.set(card.definitionId, (credited.get(card.definitionId) ?? 0) + 1);
   }
   const inDeck = new Map<string, number>();
   for (const id of unseen) if (reads(id)) inDeck.set(id, (inDeck.get(id) ?? 0) + 1);
@@ -1161,7 +1161,7 @@ export function environmentLoss(instanceId: CardInstanceId, context: ModuleConte
       return on.self.companies.reduce((sum, company) => sum + defence.expectedHarm(
         rosterOf(company, on.self.characters, cardPool), hazardSlots(company.characters.length)), 0);
     };
-    relief = harm(board) - harm(withoutInPlay(board, instanceId as string));
+    relief = harm(board) - harm(withoutInPlay(board, instanceId));
   }
   const card = tunables.provisionalCardPrice;
   const parts = relief !== 0 ? [`${relief.toFixed(1)} of harm off our companies`] : [];
@@ -1178,7 +1178,7 @@ export function environmentLoss(instanceId: CardInstanceId, context: ModuleConte
   }
   if (ours) {
     const options = def.cardType?.includes('hazard') ? null : enablerGain(
-      cardPool[definitionId], instanceId as string, { ...context, view: withoutInPlay(board, instanceId as string) },
+      cardPool[definitionId], instanceId, { ...context, view: withoutInPlay(board, instanceId) },
     );
     parts.push(`our own card lost, ${card.toFixed(1)}`);
     if (options) parts.push(options.reason);
@@ -1266,7 +1266,7 @@ export function declaredEventEvaluation(
       tsd: 0,
       reason: 'the card declares no effect this engine will execute — only how it may be played',
     });
-  const enabled = orphaned ? null : enablerGain(def, instanceId as string, context);
+  const enabled = orphaned ? null : enablerGain(def, instanceId, context);
   if (enabled) {
     gain = gain && gain.tsd !== 0
       ? { tsd: gain.tsd + enabled.tsd, reason: `${gain.reason}; ${enabled.reason}` }
@@ -1305,7 +1305,7 @@ export function declaredEventEvaluation(
   // The same goes for a card winners on this deck are known to play here: what
   // they do with it is an opinion even where its text cannot be read.
   const floor = orphaned ? null : playFloorTsd(
-    card.definitionId as string,
+    card.definitionId,
     windowOf(context.view, context.view.self.id),
     context.ownDeck,
     context.tunables,
@@ -1328,7 +1328,7 @@ export function declaredEventEvaluation(
     && String((def as unknown as { cardType?: string } | undefined)?.cardType ?? '').startsWith('hazard');
   const spent = context.view.phaseState.phase === Phase.FreeCouncil ? 0
     : asHazard ? tunables.hazardCardPrice : tunables.provisionalCardPrice;
-  const name = def?.name ?? (card.definitionId as string);
+  const name = def?.name ?? (card.definitionId);
   const check = forcedCheckCost(effects, context, action);
   const risk = check?.tsd ?? 0;
 

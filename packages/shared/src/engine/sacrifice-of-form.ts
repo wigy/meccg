@@ -56,7 +56,7 @@ function performSacrifice(
   }
   const owner = state.players[ownerIdx];
   const char = owner.characters[characterInstanceId];
-  const charName = cardName(state, char.definitionId, characterInstanceId as string);
+  const charName = cardName(state, char.definitionId, characterInstanceId);
   logDetail(`Sacrifice of Form: discarding ${charName} (he becomes unrevealed) — ${char.items.length} item(s) placed off to the side`);
   let working = removeCharacterFromPlay(state, ownerIdx, characterInstanceId, {
     destination: 'discard',
@@ -124,7 +124,7 @@ function reattachSacrificeOfForm(
   const returningItems: ItemInPlay[] = [];
   const remainingCardsInPlay: CardInPlay[] = [];
   for (const c of player.cardsInPlay) {
-    if (setAsideIds.has(c.instanceId as string) && c.setAsideHost === hostInstanceId) {
+    if (setAsideIds.has(c.instanceId) && c.setAsideHost === hostInstanceId) {
       returningItems.push(itemInPlayFrom(c));
       continue;
     }

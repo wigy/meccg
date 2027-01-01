@@ -61,7 +61,10 @@ import {
 } from '../test-helpers.js';
 import { Phase, Alignment } from '../../index.js';
 import type {
-  CardDefinitionId, GameState, SitePhaseState, PlayHeroResourceAction, PlaySiteAutoAttackAction,
+  CardDefinitionId,
+  GameState,
+  SitePhaseState,
+  PlaySiteAutoAttackAction,
   GoldRingTestRollAction,
 } from '../../index.js';
 
@@ -111,7 +114,7 @@ describe('The Under-grottos (ba-101)', () => {
 
     const playActions = viableActions(state, PLAYER_1, 'play-hero-resource');
     expect(playActions.length).toBeGreaterThan(0);
-    const afterPlay = dispatch(state, playActions[0].action as PlayHeroResourceAction);
+    const afterPlay = dispatch(state, playActions[0].action);
 
     expect(afterPlay.pendingResolutions.find(r => r.kind.type === 'gold-ring-test')).toBeUndefined();
   });

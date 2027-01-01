@@ -145,12 +145,12 @@ describe('Balrog of Moria (tw-12)', () => {
     // Resolve with a winning roll (tap to fight): Aragorn prowess 6 + Sword +2 + 12 = 20 > 18.
     // A total of exactly 18 would tie and NOT defeat the strike, so beat it outright.
     // Must explicitly pick the tapToFight:true variant — the first action may be not-tap.
-    const resolveActions = viableActions({ ...next, cheatRollTotal: 12 } as GameState, PLAYER_1, 'resolve-strike');
+    const resolveActions = viableActions({ ...next, cheatRollTotal: 12 }, PLAYER_1, 'resolve-strike');
     expect(resolveActions.length).toBeGreaterThan(0);
     const tapAction = resolveActions.find(a => 'tapToFight' in a.action && (a.action as { tapToFight: boolean }).tapToFight)?.action
       ?? resolveActions[0].action;
     const result = reduce(
-      { ...next, cheatRollTotal: 12 } as GameState,
+      { ...next, cheatRollTotal: 12 },
       tapAction,
     );
     expect(result.error).toBeUndefined();
@@ -183,10 +183,10 @@ describe('Balrog of Moria (tw-12)', () => {
     next = dispatch(next, { type: 'assign-strike', player: PLAYER_1, characterId: aragornId });
 
     // Prowess 6 + Sword +2 + 12 = 20 > 18 beats the strike outright (a total of 18 only ties).
-    const resolveActions = viableActions({ ...next, cheatRollTotal: 12 } as GameState, PLAYER_1, 'resolve-strike');
+    const resolveActions = viableActions({ ...next, cheatRollTotal: 12 }, PLAYER_1, 'resolve-strike');
     const tapAction = resolveActions.find(a => 'tapToFight' in a.action && (a.action as { tapToFight: boolean }).tapToFight)?.action
       ?? resolveActions[0].action;
-    const result = reduce({ ...next, cheatRollTotal: 12 } as GameState, tapAction);
+    const result = reduce({ ...next, cheatRollTotal: 12 }, tapAction);
     expect(result.error).toBeUndefined();
     expect(result.state.combat).toBeNull();
 
@@ -225,10 +225,10 @@ describe('Balrog of Moria (tw-12)', () => {
     let next = dispatch(state, { type: 'pass', player: PLAYER_1 });
     next = dispatch(next, { type: 'assign-strike', player: PLAYER_1, characterId: aragornId });
 
-    const resolveActions = viableActions({ ...next, cheatRollTotal: 12 } as GameState, PLAYER_1, 'resolve-strike');
+    const resolveActions = viableActions({ ...next, cheatRollTotal: 12 }, PLAYER_1, 'resolve-strike');
     const tapAction = resolveActions.find(a => 'tapToFight' in a.action && (a.action as { tapToFight: boolean }).tapToFight)?.action
       ?? resolveActions[0].action;
-    const result = reduce({ ...next, cheatRollTotal: 12 } as GameState, tapAction);
+    const result = reduce({ ...next, cheatRollTotal: 12 }, tapAction);
     expect(result.error).toBeUndefined();
 
     expect(findInPile(result.state, 0, 'killPile', opponentBalrog.instanceId)).toBeDefined();
@@ -268,10 +268,10 @@ describe('Balrog of Moria (tw-12)', () => {
     next = dispatch(next, { type: 'assign-strike', player: PLAYER_1, characterId: aragornId });
 
     // Prowess 6 + Sword +2 + 12 = 20 > 18 beats the strike outright.
-    const resolveActions = viableActions({ ...next, cheatRollTotal: 12 } as GameState, PLAYER_1, 'resolve-strike');
+    const resolveActions = viableActions({ ...next, cheatRollTotal: 12 }, PLAYER_1, 'resolve-strike');
     const tapAction = resolveActions.find(a => 'tapToFight' in a.action && (a.action as { tapToFight: boolean }).tapToFight)?.action
       ?? resolveActions[0].action;
-    const result = reduce({ ...next, cheatRollTotal: 12 } as GameState, tapAction);
+    const result = reduce({ ...next, cheatRollTotal: 12 }, tapAction);
     expect(result.error).toBeUndefined();
     expect(result.state.combat).toBeNull();
 
@@ -316,9 +316,9 @@ describe('Balrog of Moria (tw-12)', () => {
     // Handle body check if present (Aragorn survives with a high body check)
     while (s.state.combat !== null) {
       if (s.state.combat.phase === 'body-check') {
-        const bodyActions = viableActions({ ...s.state, cheatRollTotal: 12 } as GameState, PLAYER_2, 'body-check-roll');
+        const bodyActions = viableActions({ ...s.state, cheatRollTotal: 12 }, PLAYER_2, 'body-check-roll');
         if (bodyActions.length === 0) break;
-        s = reduce({ ...s.state, cheatRollTotal: 12 } as GameState, bodyActions[0].action);
+        s = reduce({ ...s.state, cheatRollTotal: 12 }, bodyActions[0].action);
       } else {
         break;
       }
@@ -353,19 +353,19 @@ describe('Balrog of Moria (tw-12)', () => {
     next = dispatch(next, { type: 'assign-strike', player: PLAYER_1, characterId: bilboId });
 
     // tapToFight=true, roll=12: 1+12=13 < 18 → strike fails (Bilbo wounded)
-    const resolveActions = viableActions({ ...next, cheatRollTotal: 12 } as GameState, PLAYER_1, 'resolve-strike');
+    const resolveActions = viableActions({ ...next, cheatRollTotal: 12 }, PLAYER_1, 'resolve-strike');
     expect(resolveActions.length).toBeGreaterThan(0);
     const tapAction = resolveActions.find(a => 'tapToFight' in a.action && (a.action as { tapToFight: boolean }).tapToFight)?.action
       ?? resolveActions[0].action;
-    let s = reduce({ ...next, cheatRollTotal: 12 } as GameState, tapAction);
+    let s = reduce({ ...next, cheatRollTotal: 12 }, tapAction);
     expect(s.error).toBeUndefined();
 
     // Handle body check for Bilbo (roll low to keep him alive but wounded)
     while (s.state.combat !== null) {
       if (s.state.combat.phase === 'body-check') {
-        const bodyActions = viableActions({ ...s.state, cheatRollTotal: 12 } as GameState, PLAYER_2, 'body-check-roll');
+        const bodyActions = viableActions({ ...s.state, cheatRollTotal: 12 }, PLAYER_2, 'body-check-roll');
         if (bodyActions.length === 0) break;
-        s = reduce({ ...s.state, cheatRollTotal: 12 } as GameState, bodyActions[0].action);
+        s = reduce({ ...s.state, cheatRollTotal: 12 }, bodyActions[0].action);
       } else {
         break;
       }

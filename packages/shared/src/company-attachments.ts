@@ -47,5 +47,5 @@ export function isAttachedToPresentCompany(
   card: CompanyBoundCard,
   presentCompanyIds: ReadonlySet<string>,
 ): boolean {
-  return card.companyId != null && presentCompanyIds.has(card.companyId as string);
+  return card.companyId != null && presentCompanyIds.has(card.companyId);
 }

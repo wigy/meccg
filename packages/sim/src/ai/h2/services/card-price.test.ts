@@ -60,8 +60,8 @@ describe('the card price', () => {
     for (const card of view.self.hand) {
       if ((cardPool[card.definitionId] as unknown as { cardType?: string })?.cardType !== 'hazard-creature') continue;
       const worth = priced.worth(card.instanceId)!;
-      byDefinition.set(card.definitionId as string, [
-        ...(byDefinition.get(card.definitionId as string) ?? []), worth.tsd,
+      byDefinition.set(card.definitionId, [
+        ...(byDefinition.get(card.definitionId) ?? []), worth.tsd,
       ]);
     }
     for (const values of byDefinition.values()) {

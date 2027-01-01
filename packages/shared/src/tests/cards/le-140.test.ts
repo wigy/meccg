@@ -312,7 +312,7 @@ describe('Stay Her Appetite (le-140)', () => {
       // Body check pending — check after body check resolves
       const bodyActions = viableActions(afterStrike.state, PLAYER_1, 'body-check');
       if (bodyActions.length > 0) {
-        const afterBody = reduce({ ...afterStrike.state, cheatRollTotal: 12 as number | null }, bodyActions[0].action);
+        const afterBody = reduce({ ...afterStrike.state, cheatRollTotal: 12 }, bodyActions[0].action);
         expect(getCharacter(afterBody.state, RESOURCE_PLAYER, FATTY_BOLGER).allies).toHaveLength(0);
         expect(afterBody.state.players[RESOURCE_PLAYER].discardPile.some(c => c.instanceId === allyInstId)).toBe(true);
       }

@@ -231,7 +231,7 @@ const exhaustState = (exhaustingPlayer: 0 | 1): GameState => {
       ...(base.phaseState as EndOfTurnPhaseState),
       step: 'reset-hand' as const,
       discardDone: [true, true] as [boolean, boolean],
-      resetHandDone: (exhaustingPlayer === 0 ? [false, true] : [true, false]) as [boolean, boolean],
+      resetHandDone: (exhaustingPlayer === 0 ? [false, true] : [true, false]),
     } as EndOfTurnPhaseState,
   };
   return addCardInPlay(resetHandState, 0, LORD);

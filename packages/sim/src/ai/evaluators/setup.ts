@@ -29,7 +29,7 @@ function isHaven(def: CardDefinition): def is AnySite {
   if (def.cardType !== 'hero-site' && def.cardType !== 'minion-site' && def.cardType !== 'fallen-wizard-site' && def.cardType !== 'balrog-site') {
     return false;
   }
-  return (def as AnySite).siteType === 'haven';
+  return (def).siteType === 'haven';
 }
 
 export const setupEvaluator: ActionEvaluator = {

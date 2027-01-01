@@ -150,7 +150,7 @@ export function spawnedJoinPayload(clientArgs: SpawnedClientArgs, logPrefix: str
   // seats; the interactive console client builds its join elsewhere.
   const msg: ClientMessage = {
     ...joinMsg, ai: true, ...(clientArgs.agentSpec ? { agent: clientArgs.agentSpec } : {}), token: clientArgs.token,
-  } as ClientMessage;
+  };
   return JSON.stringify(msg);
 }
 

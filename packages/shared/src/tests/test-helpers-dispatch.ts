@@ -90,7 +90,7 @@ export function enqueueCorruptionCheck(
   return enqueueResolution(state, {
     source: characterId,
     actor: playerId,
-    scope: { kind: 'phase', phase: state.phaseState.phase as Phase },
+    scope: { kind: 'phase', phase: state.phaseState.phase },
     kind: {
       type: 'corruption-check',
       characterId,

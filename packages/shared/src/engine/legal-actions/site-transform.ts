@@ -58,8 +58,8 @@ export function collectSiteTransformTargets(
   for (const p of state.players) {
     for (const company of p.companies) {
       for (const site of [company.currentSite, company.destinationSite]) {
-        if (!site?.instanceId || seen.has(site.definitionId as string)) continue;
-        seen.add(site.definitionId as string);
+        if (!site?.instanceId || seen.has(site.definitionId)) continue;
+        seen.add(site.definitionId);
         const siteDef = defById(state, site.definitionId);
         if (!siteDef || !isSiteCard(siteDef)) continue;
         if (siteDef.keywords?.includes('under-deeps')) continue;

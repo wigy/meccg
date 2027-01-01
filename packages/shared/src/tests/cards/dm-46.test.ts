@@ -235,7 +235,7 @@ describe('Aware of their Ways (dm-46)', () => {
     const removable = removableIds(resolved);
     expect(removable).toHaveLength(4);
     expect(new Set(removable).size).toBe(4);
-    for (const id of removable) expect(pileIds.has(id as string)).toBe(true);
+    for (const id of removable) expect(pileIds.has(id)).toBe(true);
 
     assertEveryInstanceReachable(resolved);
   });

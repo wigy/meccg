@@ -28,14 +28,14 @@ const SHIELD_ACTION: DodgeStrikeAction = {
 
 describe('resolveDodgeStrikeAction', () => {
   test('resolves the action for the Great-shield of Rohan item', () => {
-    expect(resolveDodgeStrikeAction([SHIELD_ACTION], SHIELD_INSTANCE_ID as string)).toBe(SHIELD_ACTION);
+    expect(resolveDodgeStrikeAction([SHIELD_ACTION], SHIELD_INSTANCE_ID)).toBe(SHIELD_ACTION);
   });
 
   test('does not resolve for the bearer (Glorfindel II) himself', () => {
-    expect(resolveDodgeStrikeAction([SHIELD_ACTION], GLORFINDEL_INSTANCE_ID as string)).toBeUndefined();
+    expect(resolveDodgeStrikeAction([SHIELD_ACTION], GLORFINDEL_INSTANCE_ID)).toBeUndefined();
   });
 
   test('resolves nothing when no dodge-strike action is offered', () => {
-    expect(resolveDodgeStrikeAction([], SHIELD_INSTANCE_ID as string)).toBeUndefined();
+    expect(resolveDodgeStrikeAction([], SHIELD_INSTANCE_ID)).toBeUndefined();
   });
 });

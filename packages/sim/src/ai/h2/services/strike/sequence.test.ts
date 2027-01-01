@@ -408,7 +408,7 @@ describe('an attack whose every strike lands on one character', () => {
   // Slayer (tw-89) and Assassin (tw-8): separate one-strike attacks, all
   // against the same character, which the engine marks `forceSingleTarget`.
   const single = (strikes: number, prowess: number, attackerChoosesDefenders = false): CombatState =>
-    ({ ...attack(strikes, prowess, attackerChoosesDefenders), forceSingleTarget: true }) as CombatState;
+    ({ ...attack(strikes, prowess, attackerChoosesDefenders), forceSingleTarget: true });
   const NAMED = {
     ...POOL,
     'tw-first': { name: 'First', marshallingPoints: 1, marshallingCategory: 'character', body: 8 },

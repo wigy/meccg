@@ -48,8 +48,14 @@ import {
   viableActionTypes,
 } from '../test-helpers.js';
 import type {
-  CardDefinitionId, CardInstanceId, MovementHazardPhaseState, GameState, CombatState, CompanyId,
-  AssignStrikeAction, HavenJoinAttackAction, PassAction,
+  CardDefinitionId,
+  CardInstanceId,
+  MovementHazardPhaseState,
+  GameState,
+  CombatState,
+  CompanyId,
+  AssignStrikeAction,
+  HavenJoinAttackAction,
 } from '../../index.js';
 import {
   Phase, Alignment, CardStatus, RegionType, SiteType, reduce, Race,
@@ -363,7 +369,7 @@ describe('Alatar (tw-117)', () => {
       characterId: alatarId,
     });
     // Pass cancel-window to enter defender assignment phase
-    after = dispatch(after, { type: 'pass', player: PLAYER_1 } as PassAction);
+    after = dispatch(after, { type: 'pass', player: PLAYER_1 });
     expect(after.combat!.assignmentPhase).toBe('defender');
     expect(after.combat!.forcedStrikeTargets).toEqual([alatarId]);
 
@@ -396,7 +402,7 @@ describe('Alatar (tw-117)', () => {
     });
     // Pass cancel-window: with attackerChoosesDefenders, control goes straight
     // to the attacker's assignment phase.
-    after = dispatch(after, { type: 'pass', player: PLAYER_1 } as PassAction);
+    after = dispatch(after, { type: 'pass', player: PLAYER_1 });
     expect(after.combat!.assignmentPhase).toBe('attacker');
     expect(after.combat!.forcedStrikeTargets).toEqual([alatarId]);
 
@@ -418,7 +424,7 @@ describe('Alatar (tw-117)', () => {
     const havenComp = state.players[RESOURCE_PLAYER].companies[1];
     const alatarId = havenComp.characters[0];
     let after = dispatch(state, { type: 'haven-join-attack', player: PLAYER_1, characterId: alatarId });
-    after = dispatch(after, { type: 'pass', player: PLAYER_1 } as PassAction);
+    after = dispatch(after, { type: 'pass', player: PLAYER_1 });
     // The attack now excludes avatars from strike assignment.
     after = { ...after, combat: { ...after.combat!, excludeAvatarStrikes: true } };
 
@@ -444,7 +450,7 @@ describe('Alatar (tw-117)', () => {
       characterId: alatarId,
     });
     // Leave cancel-window
-    s = dispatch(s, { type: 'pass', player: PLAYER_1 } as PassAction);
+    s = dispatch(s, { type: 'pass', player: PLAYER_1 });
     // Defender assigns the (forced) strike to Alatar
     s = dispatch(s, {
       type: 'assign-strike',
@@ -543,7 +549,7 @@ describe('Alatar (tw-117)', () => {
 
   test('passing cancel-window without accepting the offer consumes it and returns to defender assignment', () => {
     const state = combatWithHavenJumpOffer(baseTwoCompanyState());
-    const after = dispatch(state, { type: 'pass', player: PLAYER_1 } as PassAction);
+    const after = dispatch(state, { type: 'pass', player: PLAYER_1 });
     expect(after.combat!.havenJumpOffers).toBeUndefined();
     expect(after.combat!.assignmentPhase).toBe('defender');
   });

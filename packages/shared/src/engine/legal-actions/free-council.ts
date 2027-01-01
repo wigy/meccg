@@ -125,7 +125,7 @@ export function freeCouncilActions(state: GameState, playerId: PlayerId): Evalua
     // the client's automatic declaration must never spend the auto-pass.
     for (const constraint of matchingCheckModifiers(state, 'corruption', corruptionCheckModifierScope(state, player, charId))) {
       if (!isOptionalAutoPass(constraint)) continue;
-      const sourceName = defById(state, constraint.sourceDefinitionId)?.name ?? (constraint.sourceDefinitionId as string);
+      const sourceName = defById(state, constraint.sourceDefinitionId)?.name ?? (constraint.sourceDefinitionId);
       logDetail(`Corruption check for '${charDef?.name ?? charId}': optional auto-pass from ${sourceName} (constraint ${constraint.id}) offered`);
       actions.push({
         type: 'corruption-check',
@@ -231,7 +231,7 @@ function supportActions(
       if (charInPlay.status !== CardStatus.Untapped) continue;
 
       const charDef = defById(state, charInPlay.definitionId);
-      const charName = charDef?.name ?? (charId as string);
+      const charName = charDef?.name ?? (charId);
       logDetail(`Support available: ${charName} can tap for +1 to corruption check`);
       actions.push({
         type: 'support-corruption-check',
@@ -251,7 +251,7 @@ function supportActions(
       const itemDef = defById(state, item.definitionId);
       const boostEffect = findCardEffect(itemDef, 'corruption-check-boost');
       if (!boostEffect) continue;
-      logDetail(`Support available: ${itemDef?.name ?? (item.definitionId as string)} can tap for a corruption-check bonus`);
+      logDetail(`Support available: ${itemDef?.name ?? (item.definitionId)} can tap for a corruption-check bonus`);
       actions.push({
         type: 'support-corruption-check',
         player: playerId,

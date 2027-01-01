@@ -323,7 +323,7 @@ function buildSubTrack(
   if (ps.phase === Phase.MovementHazard) {
     const choosing = ps.step === 'select-company';
     const { segments, activeCompanyName } = buildCompanyTrack(
-      view, ps.activeCompanyIndex, ps.handledCompanyIds as readonly string[], choosing, companyNames,
+      view, ps.activeCompanyIndex, ps.handledCompanyIds, choosing, companyNames,
       MH_PROGRESS_STEPS, ps.step,
     );
     const stepLabel = MH_STEP_LABELS[ps.step] ?? ps.step;
@@ -334,7 +334,7 @@ function buildSubTrack(
   if (ps.phase === Phase.Site) {
     const choosing = ps.step === 'select-company';
     const { segments, activeCompanyName } = buildCompanyTrack(
-      view, ps.activeCompanyIndex, ps.handledCompanyIds as readonly string[], choosing, companyNames,
+      view, ps.activeCompanyIndex, ps.handledCompanyIds, choosing, companyNames,
       SITE_PROGRESS_STEPS, ps.step,
     );
     const stepLabel = SITE_STEP_LABELS[ps.step] ?? ps.step;

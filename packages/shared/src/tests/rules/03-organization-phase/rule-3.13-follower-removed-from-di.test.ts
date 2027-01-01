@@ -359,7 +359,7 @@ describe('Rule 3.13 — Follower Removed from Direct Influence', () => {
         hazardSideboardAccessed: true,
         resourcePlayerPassed: false,
         hazardPlayerPassed: true,
-      } as typeof base.phaseState,
+      },
       players: base.players.map((p, i) => i !== RESOURCE_PLAYER ? p : {
         ...p,
         characters: {
@@ -409,7 +409,7 @@ describe('Rule 3.13 — Follower Removed from Direct Influence', () => {
         hazardSideboardAccessed: true,
         resourcePlayerPassed: false,
         hazardPlayerPassed: true,
-      } as typeof base.phaseState,
+      },
       players: base.players.map((p, i) => i !== RESOURCE_PLAYER ? p : {
         ...p,
         characters: {
@@ -461,7 +461,7 @@ describe('Rule 3.13 — Follower Removed from Direct Influence', () => {
         hazardSideboardAccessed: true,
         resourcePlayerPassed: false,
         hazardPlayerPassed: true,
-      } as typeof base.phaseState,
+      },
       players: base.players.map((p, i) => i !== RESOURCE_PLAYER ? p : {
         ...p,
         characters: {

@@ -42,8 +42,11 @@ import {
 import { computeLegalActions } from '../../engine/legal-actions/index.js';
 import { Phase } from '../../index.js';
 import type {
-  GameState, CardDefinitionId, ResolveDiceCheckAction, PlayHazardAction,
-  ResolutionId, PendingResolution,
+  GameState,
+  CardDefinitionId,
+  PlayHazardAction,
+  ResolutionId,
+  PendingResolution,
 } from '../../index.js';
 
 const TOOKISH_BLOOD = 'tw-104' as CardDefinitionId;
@@ -118,7 +121,7 @@ describe('Tookish Blood (tw-104)', () => {
     const rollActions = computeLegalActions(s, PLAYER_1)
       .filter(a => a.viable && a.action.type === 'resolve-dice-check');
     expect(rollActions).toHaveLength(1);
-    s = dispatch(s, rollActions[0].action as ResolveDiceCheckAction);
+    s = dispatch(s, rollActions[0].action);
 
     expectCharNotInPlay(s, RESOURCE_PLAYER, bilboId);
     expect(s.players[0].hand.map(c => c.definitionId)).toContain(BILBO);
@@ -153,7 +156,7 @@ describe('Tookish Blood (tw-104)', () => {
     const rollActions = computeLegalActions(s, PLAYER_1)
       .filter(a => a.viable && a.action.type === 'resolve-dice-check');
     expect(rollActions).toHaveLength(1);
-    s = dispatch(s, rollActions[0].action as ResolveDiceCheckAction);
+    s = dispatch(s, rollActions[0].action);
 
     expectCharInPlay(s, RESOURCE_PLAYER, bilboId);
     expect(s.players[0].hand.length).toBe(0);
@@ -244,7 +247,7 @@ describe('Tookish Blood (tw-104)', () => {
     const rollActions = computeLegalActions(s, PLAYER_1)
       .filter(a => a.viable && a.action.type === 'resolve-dice-check');
     expect(rollActions).toHaveLength(1);
-    s = dispatch(s, rollActions[0].action as ResolveDiceCheckAction);
+    s = dispatch(s, rollActions[0].action);
 
     expectCharInPlay(s, RESOURCE_PLAYER, bilboId);
     expect(s.players[0].hand.map(c => c.definitionId)).not.toContain(BILBO);
@@ -289,7 +292,7 @@ describe('Tookish Blood (tw-104)', () => {
       const rollActions = computeLegalActions(s, PLAYER_1)
         .filter(a => a.viable && a.action.type === 'resolve-dice-check');
       expect(rollActions).toHaveLength(1);
-      s = dispatch(s, rollActions[0].action as ResolveDiceCheckAction);
+      s = dispatch(s, rollActions[0].action);
       expectCharNotInPlay(s, RESOURCE_PLAYER, bilboId);
       expect(s.players[0].discardPile.map(c => c.definitionId)).toContain(BILBO);
     }
@@ -306,7 +309,7 @@ describe('Tookish Blood (tw-104)', () => {
       const rollActions = computeLegalActions(s, PLAYER_1)
         .filter(a => a.viable && a.action.type === 'resolve-dice-check');
       expect(rollActions).toHaveLength(1);
-      s = dispatch(s, rollActions[0].action as ResolveDiceCheckAction);
+      s = dispatch(s, rollActions[0].action);
       expectCharInPlay(s, RESOURCE_PLAYER, bilboId);
       expect(s.players[0].discardPile.map(c => c.definitionId)).not.toContain(BILBO);
     }

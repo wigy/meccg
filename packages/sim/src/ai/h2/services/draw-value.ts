@@ -200,7 +200,7 @@ function drawContextFor(
       regionCount: site.pathLength,
     },
     movementType: movementTypeOf(company),
-    player: { minion: isMinionSide(view.self.alignment as unknown as string) },
+    player: { minion: isMinionSide(view.self.alignment) },
   };
 }
 
@@ -356,7 +356,7 @@ function buildDrawValue(
       ((view.phaseState as unknown as { handledCompanyIds?: readonly CompanyId[] })
         .handledCompanyIds ?? []).map(id => id as string),
     );
-    return view.self.companies.filter(c => !handled.has(c.id as string));
+    return view.self.companies.filter(c => !handled.has(c.id));
   };
 
   const movingCompanies = (): { company: Company; site: SiteExposure }[] => view.self.companies

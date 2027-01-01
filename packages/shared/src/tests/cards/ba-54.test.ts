@@ -198,7 +198,7 @@ function rollTargets(state: GameState): Set<string> {
   for (const r of state.pendingResolutions) {
     if (r.kind.type !== 'dice-check') continue;
     const id = r.kind.targetCharacterId ?? r.kind.targetInstanceId;
-    if (id) out.add(id as string);
+    if (id) out.add(id);
   }
   return out;
 }
@@ -285,11 +285,11 @@ describe('Crowned with Storm (ba-54)', () => {
 
     const targets = rollTargets(after);
     // Exactly the two mind<8 characters and the two <3-MP allies are rolled.
-    expect(targets).toEqual(new Set([orcBrawlerId as string, beregondId as string, caveTrollId as string, roacId as string]));
+    expect(targets).toEqual(new Set([orcBrawlerId, beregondId, caveTrollId, roacId]));
     // The Mouth (mind 9), the avatars (null mind), and Tom Bombadil (3 MP) are NOT rolled.
-    expect(targets.has(findCharInstanceId(after, RESOURCE_PLAYER, THE_MOUTH) as string)).toBe(false);
-    expect(targets.has(findCharInstanceId(after, RESOURCE_PLAYER, THE_BALROG) as string)).toBe(false);
-    expect(targets.has(tomId as string)).toBe(false);
+    expect(targets.has(findCharInstanceId(after, RESOURCE_PLAYER, THE_MOUTH))).toBe(false);
+    expect(targets.has(findCharInstanceId(after, RESOURCE_PLAYER, THE_BALROG))).toBe(false);
+    expect(targets.has(tomId)).toBe(false);
     expect(after.pendingResolutions).toHaveLength(4);
   });
 

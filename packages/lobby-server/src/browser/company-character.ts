@@ -79,7 +79,7 @@ function buildCharacterCardWrap(
   const wrap = document.createElement('div');
   wrap.className = 'character-card-wrap';
 
-  const img = createCardImage(ch.definitionId as string, def, imgPath, opts.cardClass, ch.instanceId as string);
+  const img = createCardImage(ch.definitionId, def, imgPath, opts.cardClass, ch.instanceId);
 
   // Inner wrapper rotates both card image and badges together
   const inner = document.createElement('div');
@@ -153,7 +153,7 @@ function appendAttachmentCards(
     if (!attDef) continue;
     const attImg = cardImageProxyPath(attDef);
     if (!attImg) continue;
-    const attEl = createCardImage(att.definitionId as string, attDef, attImg, 'company-card company-card--item', att.instanceId as string);
+    const attEl = createCardImage(att.definitionId, attDef, attImg, 'company-card company-card--item', att.instanceId);
     if (att.status === CardStatus.Tapped) {
       attEl.classList.add('company-card--tapped');
     } else if (att.status === CardStatus.Inverted) {
@@ -254,7 +254,7 @@ export function renderCharacterColumn(
 ): HTMLElement {
   const col = document.createElement('div');
   col.className = 'character-column';
-  col.dataset.instanceId = char.instanceId as string;
+  col.dataset.instanceId = char.instanceId;
 
   const def = cardPool[char.definitionId as string];
   if (!def) return col;

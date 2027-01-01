@@ -100,7 +100,7 @@ function installDocument(...roots: StubEl[]): void {
 
 describe('applyTapPreview', () => {
   test('taps the board card matching the instance ID', () => {
-    const board = buildBoardCharacter(CHAR_ID as string);
+    const board = buildBoardCharacter(CHAR_ID);
     installDocument(board.root);
 
     applyTapPreview(CHAR_ID);
@@ -110,7 +110,7 @@ describe('applyTapPreview', () => {
   });
 
   test('taps the combat-overlay card matching the instance ID', () => {
-    const combat = buildCombatCharacterColumn(CHAR_ID as string);
+    const combat = buildCombatCharacterColumn(CHAR_ID);
     installDocument(combat.root);
 
     applyTapPreview(CHAR_ID);
@@ -120,8 +120,8 @@ describe('applyTapPreview', () => {
   });
 
   test('tapping both board and combat renderings of the same character at once is harmless', () => {
-    const board = buildBoardCharacter(CHAR_ID as string);
-    const combat = buildCombatCharacterColumn(CHAR_ID as string);
+    const board = buildBoardCharacter(CHAR_ID);
+    const combat = buildCombatCharacterColumn(CHAR_ID);
     installDocument(board.root, combat.root);
 
     applyTapPreview(CHAR_ID);
@@ -131,8 +131,8 @@ describe('applyTapPreview', () => {
   });
 
   test('does not tap an unrelated character', () => {
-    const board = buildBoardCharacter(CHAR_ID as string);
-    const other = buildBoardCharacter(OTHER_ID as string);
+    const board = buildBoardCharacter(CHAR_ID);
+    const other = buildBoardCharacter(OTHER_ID);
     installDocument(board.root, other.root);
 
     applyTapPreview(CHAR_ID);

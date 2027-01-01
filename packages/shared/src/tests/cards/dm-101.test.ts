@@ -63,8 +63,13 @@ import {
 import { Phase, GENERAL_INFLUENCE } from '../../index.js';
 import { recomputeDerived } from '../../engine/recompute-derived.js';
 import type {
-  GameState, CardDefinitionId, PlayHazardAction, AgentInPlay,
-  SiteInPlay, MovementHazardPhaseState, PendingResolution, OpponentInfluenceAttempt,
+  GameState,
+  CardDefinitionId,
+  PlayHazardAction,
+  AgentInPlay,
+  MovementHazardPhaseState,
+  PendingResolution,
+  OpponentInfluenceAttempt,
 } from '../../index.js';
 
 const WILL_NOT_COME_DOWN = 'dm-101' as CardDefinitionId;
@@ -147,7 +152,7 @@ describe('Will not Come Down (dm-101)', () => {
         status: opts?.agentTapped ? CardStatus.Tapped : CardStatus.Untapped,
       },
       siteStack: opts?.agentSite
-        ? [{ instanceId: mint(), definitionId: opts.agentSite, status: CardStatus.Untapped } as SiteInPlay]
+        ? [{ instanceId: mint(), definitionId: opts.agentSite, status: CardStatus.Untapped }]
         : [],
       revealed: opts?.agentSite !== undefined,
     };
@@ -167,7 +172,7 @@ describe('Will not Come Down (dm-101)', () => {
   }
 
   function agentId(state: GameState): string {
-    return state.players[HAZARD_PLAYER].agents[0].character.instanceId as string;
+    return state.players[HAZARD_PLAYER].agents[0].character.instanceId;
   }
 
   // ─── Playability ────────────────────────────────────────────────────────

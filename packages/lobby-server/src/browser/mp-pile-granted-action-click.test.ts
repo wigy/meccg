@@ -122,7 +122,7 @@ const combineAction: EvaluatedAction = {
   viable: true,
 };
 
-const passAction: EvaluatedAction = { action: { type: 'pass', player: PLAYER_1 }, viable: true } as EvaluatedAction;
+const passAction: EvaluatedAction = { action: { type: 'pass', player: PLAYER_1 }, viable: true };
 
 const view = {
   self: { id: 'p1', playDeck: [], siteDeck: [], sideboard: [], killPile: selfKillPile, outOfPlayPile: [], discardPile: [] },

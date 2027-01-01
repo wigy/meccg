@@ -197,7 +197,7 @@ function routesOf(gameId: string, humanId: string): GameRoutes | null {
     try {
       played = agent.chooseAction({
         view, cardPool, legalActions: candidates, evaluated: view.legalActions, random: () => 0.5,
-      } as never).action;
+      }).action;
     } catch { continue; }
     if (played.type !== 'plan-movement') continue;
 
@@ -206,7 +206,7 @@ function routesOf(gameId: string, humanId: string): GameRoutes | null {
     // the same place.
     const destinationOf = (action: GameAction): string | undefined => {
       const instanceId = String((action as unknown as { destinationSite?: string }).destinationSite);
-      return view.self.siteDeck?.find(c => String(c.instanceId) === instanceId)?.definitionId as string | undefined;
+      return view.self.siteDeck?.find(c => String(c.instanceId) === instanceId)?.definitionId;
     };
     const companyId = String((matched[0] as unknown as { companyId?: string }).companyId ?? 'company');
     const humanSite = destinationOf(matched[0]);

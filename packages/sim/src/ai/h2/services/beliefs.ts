@@ -143,7 +143,7 @@ function buildComputeBeliefs(
     // The whole public record: everything they have shown this game, including
     // what has since sunk face down into a discard pile the view redacts. The
     // zones below miss exactly those — every hazard already played on us.
-    for (const card of opponent.revealedCards) tally(card.definitionId as string);
+    for (const card of opponent.revealedCards) tally(card.definitionId);
   } else {
     const publicZones = [
       opponent.discardPile,
@@ -152,7 +152,7 @@ function buildComputeBeliefs(
       opponent.cardsInPlay,
     ];
     for (const zone of publicZones) {
-      for (const card of zone) tally(card.definitionId as string);
+      for (const card of zone) tally(card.definitionId);
     }
     // Characters in play are public too, and a company on the board says as
     // much about a deck as a discard pile does.

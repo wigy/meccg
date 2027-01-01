@@ -336,7 +336,7 @@ describe('Rule 10.44 — Step 1: Corruption Checks', () => {
           companies: [{ site: RIVENDELL, characters: [ARAGORN] }],
           hand: [THE_COCK_CROWS],
           siteDeck: [MINAS_TIRITH],
-          cardsInPlay: [{ instanceId: mint() as unknown as CardInstanceId, definitionId: GATES_OF_MORNING, status: CardStatus.Untapped }],
+          cardsInPlay: [{ instanceId: mint(), definitionId: GATES_OF_MORNING, status: CardStatus.Untapped }],
         },
         { id: PLAYER_2, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand: [], siteDeck: [RIVENDELL] },
       ],

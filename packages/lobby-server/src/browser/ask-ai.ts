@@ -90,8 +90,8 @@ export interface AskAiMenuEntry {
  */
 export function askAiMenuEntries(state: ObserverState): AskAiMenuEntry[] {
   return state.agents.flatMap(agent => [
-    { label: `This position — ${agent}`, agent, mode: 'now' as AskAiMode },
-    { label: `My last move — ${agent}`, agent, mode: 'last-move' as AskAiMode },
+    { label: `This position — ${agent}`, agent, mode: 'now' },
+    { label: `My last move — ${agent}`, agent, mode: 'last-move' },
   ]);
 }
 

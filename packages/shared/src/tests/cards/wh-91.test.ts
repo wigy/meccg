@@ -93,7 +93,7 @@ function greatHuntState(opts: {
 
 /** The Alatar company id for the active player. */
 function alatarCompanyId(state: GameState): string {
-  return state.players[0].companies[0].id as string;
+  return state.players[0].companies[0].id;
 }
 
 describe('The Great Hunt (wh-91)', () => {

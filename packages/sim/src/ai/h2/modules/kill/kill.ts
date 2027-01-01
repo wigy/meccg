@@ -44,7 +44,7 @@ function nameOfCharacter(context: ModuleContext, instanceId: CardInstanceId): st
   const name = character
     ? context.cardPool[character.definitionId]?.name
     : undefined;
-  return name ?? (instanceId as string);
+  return name ?? (instanceId);
 }
 
 /**
@@ -140,8 +140,8 @@ function evaluateTrophy(action: GameAction, context: ModuleContext): Evaluation 
   if (!creature) return null;
 
   const held = (character.trophies ?? []).reduce(
-    (sum, trophy) => sum + (printedKillMp(context, trophy.definitionId as string) ?? UNSEEN_TROPHY_MP), 0);
-  const seen = printedKillMp(context, creature.definitionId as string);
+    (sum, trophy) => sum + (printedKillMp(context, trophy.definitionId) ?? UNSEEN_TROPHY_MP), 0);
+  const seen = printedKillMp(context, creature.definitionId);
   const adds = seen ?? UNSEEN_TROPHY_MP;
   const before = trophyBonus(held);
   const after = trophyBonus(held + adds);

@@ -242,7 +242,7 @@ export function createHeuristic2Agent(options: Heuristic2Options = {}): Agent {
     );
     if (!site) return;
     const seen = visited.get(record.companyId) ?? [];
-    visited.set(record.companyId, [...seen, site.definitionId as string]);
+    visited.set(record.companyId, [...seen, site.definitionId]);
   }
 
   /** The ranking itself, on whatever candidate list survived the filters. */
@@ -279,7 +279,7 @@ export function createHeuristic2Agent(options: Heuristic2Options = {}): Agent {
       const live: Commitment = {
         ...commitment,
         plans: commitment.plans.filter(plan =>
-          plan.goal.cardInstanceId === undefined || held.has(plan.goal.cardInstanceId as string)),
+          plan.goal.cardInstanceId === undefined || held.has(plan.goal.cardInstanceId)),
       };
       const plannedContext: ModuleContext = { ...moduleContext, commitment: live };
       const { modules: contributors, evaluations: tactical, complete }

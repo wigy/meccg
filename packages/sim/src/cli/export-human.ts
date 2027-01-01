@@ -223,7 +223,7 @@ const vocab = buildCardVocab(cardPool);
  */
 function rehydrate(state: GameState): GameState {
   if ((state as unknown as Record<string, unknown>)['cardPool']) return state;
-  return { ...state, cardPool } as unknown as GameState;
+  return { ...state, cardPool };
 }
 
 /**

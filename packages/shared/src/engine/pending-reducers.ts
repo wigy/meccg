@@ -159,7 +159,7 @@ function removeFailedCorruptionCharacter(
   }));
   const borne = new Set<string>(characterPossessions(char) as readonly string[]);
   for (const id of possessions) {
-    if (borne.has(id as string)) continue;
+    if (borne.has(id)) continue;
     let ownerIdx = removed.findIndex(p => p.id === ownerOf(id));
     if (ownerIdx === -1) ownerIdx = playerIndex;
     logDetail(`corruption-check removal: discarding possession ${id as string} not borne by the character → ${removed[ownerIdx].name}'s discard pile`);
@@ -298,10 +298,10 @@ function discardItemEventsAfterCorruptionCheck(
   let next = state;
   state.players.forEach((p, playerIndex) => {
     for (const cip of p.cardsInPlay) {
-      if (cip.attachedToItem === undefined || !ids.has(cip.attachedToItem as string)) continue;
+      if (cip.attachedToItem === undefined || !ids.has(cip.attachedToItem)) continue;
       const def = defById(state, cip.definitionId);
       if (!hasPlayFlag(def, 'discard-after-bearer-corruption-check')) continue;
-      logDetail(`Corruption check made by ${bearerName}: discarding item-attached "${def?.name ?? (cip.definitionId as string)}" (discard-after-bearer-corruption-check, host item ${cip.attachedToItem as string})`);
+      logDetail(`Corruption check made by ${bearerName}: discarding item-attached "${def?.name ?? (cip.definitionId)}" (discard-after-bearer-corruption-check, host item ${cip.attachedToItem as string})`);
       next = discardEventCard(next, cip.instanceId, playerIndex);
     }
   });
@@ -372,7 +372,7 @@ export function applyCorruptionCheckResolution(
       const itemDef = defById(state, item.definitionId);
       const boostEffect = findCardEffect(itemDef, 'corruption-check-boost');
       if (!boostEffect) return { state, error: 'support-corruption-check: item has no corruption-check-boost effect' };
-      logDetail(`Support: ${itemDef?.name ?? (item.definitionId as string)} taps for ${formatSignedNumber(boostEffect.value)} to ${cardName(state, resolveInstanceId(state, supportTargetId) ?? bearer.definitionId)}'s corruption check (${supportEntry.kind.reason})`);
+      logDetail(`Support: ${itemDef?.name ?? (item.definitionId)} taps for ${formatSignedNumber(boostEffect.value)} to ${cardName(state, resolveInstanceId(state, supportTargetId) ?? bearer.definitionId)}'s corruption check (${supportEntry.kind.reason})`);
       let boostState = updatePlayer(state, boostPlayerIndex, p =>
         updateCharacter(p, supportTargetId, ch => ({
           ...ch,
@@ -1964,8 +1964,8 @@ export function applyTransferReturnedItemResolution(
     return { state, error: `Target character ${action.targetCharacterId as string} is wounded — items may only go to unwounded characters` };
   }
 
-  const itemName = defById(state, itemInDiscard.definitionId)?.name ?? (itemInDiscard.definitionId as string);
-  const targetName = defById(state, owner.characters[action.targetCharacterId].definitionId)?.name ?? (action.targetCharacterId as string);
+  const itemName = defById(state, itemInDiscard.definitionId)?.name ?? (itemInDiscard.definitionId);
+  const targetName = defById(state, owner.characters[action.targetCharacterId].definitionId)?.name ?? (action.targetCharacterId);
   logDetail(`Transfer-returned-item: moving ${itemName} from discard onto ${targetName}`);
 
   const targetCharacterId = action.targetCharacterId;
@@ -2032,7 +2032,7 @@ export function applyRemoveCorruptionOfferResolution(
   }
 
   const corruptionOwnerIdx = getPlayerIndex(post, ownerOf(corruption.instanceId));
-  const corruptionName = defById(post, corruption.definitionId)?.name ?? (corruption.definitionId as string);
+  const corruptionName = defById(post, corruption.definitionId)?.name ?? (corruption.definitionId);
   const charName = cardName(post, char.definitionId);
   logDetail(`Remove-corruption-offer: removing "${corruptionName}" from ${charName}`);
 
@@ -2704,7 +2704,7 @@ export function applyCompanyTapRollResolution(
     );
   }
   const charDef = defById(state, charInPlay.definitionId);
-  const charName = charDef?.name ?? (next.characterId as string);
+  const charName = charDef?.name ?? (next.characterId);
   const mind = charDef && isCharacterCard(charDef)
     ? (charInPlay.effectiveStats.mind ?? charDef.mind ?? 0)
     : 0;
@@ -2783,7 +2783,7 @@ function applyOpposedRollOutcome(
       sourcePlayerIndex: ctx.sourcePlayerIndex,
       targetCharacterId: targetId,
     };
-    logDetail(`${ctx.label}: discarding matching attached hazards on ${resolveDef(state, targetId)?.name ?? (targetId as string)}`);
+    logDetail(`${ctx.label}: discarding matching attached hazards on ${resolveDef(state, targetId)?.name ?? (targetId)}`);
     const r = applyMove(state, moveEffect, moveCtx);
     if ('error' in r) {
       logDetail(`${ctx.label}: discard-attached failed (${r.error}) — no cards removed`);
@@ -2792,7 +2792,7 @@ function applyOpposedRollOutcome(
     return r.state;
   }
   logDetail(
-    `${ctx.label}: ${resolveDef(state, targetId)?.name ?? (targetId as string)} receives `
+    `${ctx.label}: ${resolveDef(state, targetId)?.name ?? (targetId)} receives `
     + `${formatSignedNumber(outcome.value)} ${outcome.stat} while the card stays attached`,
   );
   return addConstraint(state, {
@@ -2850,7 +2850,7 @@ export function applyOpposedRollResolution(
     return { state: dequeueResolution(state, top.id) };
   }
 
-  const rollerName = resolveDef(state, rolling)?.name ?? (rolling as string);
+  const rollerName = resolveDef(state, rolling)?.name ?? (rolling);
   const rolled = rollDiceForPlayer(state, actorIndex, `${sourceName}: ${rollerName}`);
   let next = rolled.state;
 
@@ -3057,7 +3057,7 @@ export function applyGoldRingTestResolution(
     return { state: dequeueResolution(state, top.id), error: 'Gold ring not found in out-of-play pile or character items' };
   }
   const ringDefForRoll = defById(state, ringCardForRoll.definitionId);
-  const ringNameForRoll = ringDefForRoll?.name ?? (ringCardForRoll.definitionId as string);
+  const ringNameForRoll = ringDefForRoll?.name ?? (ringCardForRoll.definitionId);
 
   // Check-modifier effects (e.g. Scroll of Isildur) from every character in the
   // company bearing the ring. The ring under test is excluded from the sweep —
@@ -3234,7 +3234,7 @@ function finalizeGoldRingTest(
   }
 
   const ringDef = defById(state, ringCard.definitionId);
-  const ringName = ringDef?.name ?? (ringCard.definitionId as string);
+  const ringName = ringDef?.name ?? (ringCard.definitionId);
   logDetail(`Gold-ring test: ${ringName} — test resolves on ${total}; ring discarded`);
 
   // Compute eligible categories from the gold ring's ring-test-table effect.
@@ -3391,7 +3391,7 @@ export function applyRingPlayOfferResolution(
   }
 
   const ringDef = defById(state, ringCard.definitionId);
-  const ringName = ringDef?.name ?? (ringCard.definitionId as string);
+  const ringName = ringDef?.name ?? (ringCard.definitionId);
 
   // Locate the target character
   const char = stateAfterRemove.players[playerIndex].characters[characterInstanceId];
@@ -3399,7 +3399,7 @@ export function applyRingPlayOfferResolution(
     return { state, error: `Character ${characterInstanceId as string} not found for ring placement` };
   }
   const charDef = resolveDef(state, characterInstanceId);
-  logDetail(`ring-play-offer: playing ${ringName} (${ringInstanceId as string}) onto ${charDef?.name ?? (characterInstanceId as string)}${storedPlacement ? ' (stored)' : ''}`);
+  logDetail(`ring-play-offer: playing ${ringName} (${ringInstanceId as string}) onto ${charDef?.name ?? (characterInstanceId)}${storedPlacement ? ' (stored)' : ''}`);
 
   return { state: attachItemAndDequeue(stateAfterRemove, playerIndex, characterInstanceId, ringCard, ringDef, top) };
 }
@@ -3433,13 +3433,13 @@ export function applyNamedCardPlayOfferResolution(
   }));
 
   const def = defById(state, card.definitionId);
-  const cardDefName = def?.name ?? (card.definitionId as string);
+  const cardDefName = def?.name ?? (card.definitionId);
 
   const char = stateAfterRemove.players[playerIndex].characters[targetCharacterId];
   if (!char) {
     return { state, error: `Character ${targetCharacterId as string} not found for named-card-play-offer placement` };
   }
-  logDetail(`named-card-play-offer: playing ${cardDefName} (${cardInstanceId as string}) onto ${defById(state, char.definitionId)?.name ?? (targetCharacterId as string)}`);
+  logDetail(`named-card-play-offer: playing ${cardDefName} (${cardInstanceId as string}) onto ${defById(state, char.definitionId)?.name ?? (targetCharacterId)}`);
 
   return { state: attachItemAndDequeue(stateAfterRemove, playerIndex, targetCharacterId, card, def, top) };
 }
@@ -3505,7 +3505,7 @@ export function applyItemPlacementOfferResolution(
   }
   const card = handIdx >= 0 ? currentPlayer.hand[handIdx] : currentPlayer.discardPile[discardIdx];
   const def = defById(currentState, card.definitionId);
-  const cardDefName = def?.name ?? (card.definitionId as string);
+  const cardDefName = def?.name ?? (card.definitionId);
   if (!def || !isItemCard(def) || (kind.filter && !matchesDefinition(def, kind.filter))) {
     return { state, error: `${cardDefName} does not qualify for this item-placement offer` };
   }
@@ -3524,7 +3524,7 @@ export function applyItemPlacementOfferResolution(
     stateAfterRemove = updatePlayer(stateAfterRemove, playerIndex, p =>
       updateCharacter(p, characterInstanceId, c => ({ ...c, status: CardStatus.Tapped })));
   }
-  logDetail(`item-placement-offer: playing ${cardDefName} (${cardInstanceId as string}) from ${handIdx >= 0 ? 'hand' : 'discard pile'} onto ${defById(state, char.definitionId)?.name ?? (characterInstanceId as string)}${kind.companyId !== undefined ? ' (taps)' : ''}`);
+  logDetail(`item-placement-offer: playing ${cardDefName} (${cardInstanceId as string}) from ${handIdx >= 0 ? 'hand' : 'discard pile'} onto ${defById(state, char.definitionId)?.name ?? (characterInstanceId)}${kind.companyId !== undefined ? ' (taps)' : ''}`);
 
   return { state: attachItemAndDequeue(stateAfterRemove, playerIndex, characterInstanceId, card, def, top) };
 }
@@ -3559,7 +3559,7 @@ export function applyDragonAmbushOfferResolution(
     return { state, error: `Dragon creature ${action.cardInstanceId as string} not found in hand` };
   }
   const def = defById(state, creatureCard.definitionId);
-  logDetail(`dragon-ambush-offer: playing "${def?.name ?? (creatureCard.definitionId as string)}" against company ${kind.companyId as string} — bypasses hazard limit`);
+  logDetail(`dragon-ambush-offer: playing "${def?.name ?? (creatureCard.definitionId)}" against company ${kind.companyId as string} — bypasses hazard limit`);
 
   let newState = updatePlayer(state, actorIndex, p => ({
     ...p,
@@ -3710,7 +3710,7 @@ export function applyWizardSearchOnStoreResolution(
   }
 
   const wizardDef = defById(state, wizardInst.definitionId);
-  const wizardName = wizardDef?.name ?? (wizardDefinitionId as string);
+  const wizardName = wizardDef?.name ?? (wizardDefinitionId);
   logDetail(`Wizard-search: playing ${wizardName} from ${source}`);
 
   // Find the company by ID
@@ -3893,7 +3893,7 @@ export function applySelectCardBearerResolution(
           const discardIds = new Set(factionsToDiscard.map(c => c.instanceId as string));
           s = updatePlayer(s, defIdx, p => ({
             ...p,
-            cardsInPlay: p.cardsInPlay.filter(c => !discardIds.has(c.instanceId as string)),
+            cardsInPlay: p.cardsInPlay.filter(c => !discardIds.has(c.instanceId)),
             discardPile: [...p.discardPile, ...factionsToDiscard.map(toCardInstance)],
           }));
         }
@@ -3933,11 +3933,11 @@ export function applySelectCardBearerResolution(
           // prefix), matching how an influenced-away faction is tracked.
           s = updatePlayer(s, pi, p => ({
             ...p,
-            cardsInPlay: p.cardsInPlay.filter(c => !discardIds.has(c.instanceId as string)),
+            cardsInPlay: p.cardsInPlay.filter(c => !discardIds.has(c.instanceId)),
           }));
           for (const card of factionsToDiscard) {
             const ownerIdx = getPlayerIndex(s, ownerOf(card.instanceId));
-            const fName = defById(s, card.definitionId)?.name ?? (card.definitionId as string);
+            const fName = defById(s, card.definitionId)?.name ?? (card.definitionId);
             logDetail(`select-card-bearer: discarding unique faction "${fName}" playable at ${siteName ?? siteType ?? '?'}`);
             s = updatePlayer(s, ownerIdx, p => ({ ...p, discardPile: [...p.discardPile, toCardInstance(card)] }));
           }
@@ -3979,11 +3979,11 @@ export function applySelectCardBearerResolution(
           const returnIds = new Set(factionsToReturn.map(c => c.instanceId as string));
           s = updatePlayer(s, pi, p => ({
             ...p,
-            cardsInPlay: p.cardsInPlay.filter(c => !returnIds.has(c.instanceId as string)),
+            cardsInPlay: p.cardsInPlay.filter(c => !returnIds.has(c.instanceId)),
           }));
           for (const card of factionsToReturn) {
             const ownerIdx = getPlayerIndex(s, ownerOf(card.instanceId));
-            const fName = defById(s, card.definitionId)?.name ?? (card.definitionId as string);
+            const fName = defById(s, card.definitionId)?.name ?? (card.definitionId);
             logDetail(`select-card-bearer: returning unique faction "${fName}" to owner ${s.players[ownerIdx].id as string}'s hand — playable at ${siteName ?? siteType ?? '?'}`);
             s = updatePlayer(s, ownerIdx, p => ({ ...p, hand: [...p.hand, toCardInstance(card)] }));
           }
@@ -4117,7 +4117,7 @@ export function applyDiscardOneCompanyItemResolution(
   }
 
   const itemDef = defById(state, removedItem.definitionId);
-  const itemName = itemDef?.name ?? (itemInstanceId as string);
+  const itemName = itemDef?.name ?? (itemInstanceId);
 
   // Leaf Brooch (dm-171) and friends: a `discard-substitute` borne in the same
   // company may be thrown away in place of the chosen item. Hand the discard
@@ -4227,7 +4227,7 @@ export function applyItemOrWoundChoiceResolution(
     return { state, error: `Item ${itemInstanceId as string} not found in company ${companyId as string}` };
   }
 
-  const itemName = defById(state, removedItem.definitionId)?.name ?? (itemInstanceId as string);
+  const itemName = defById(state, removedItem.definitionId)?.name ?? (itemInstanceId);
   logDetail(`item-or-wound-choice: defender discards "${itemName}"`);
 
   const newPlayers = clonePlayers(state);
@@ -4287,10 +4287,10 @@ export function applyDiscardSubstituteOfferResolution(
   }
   const savedDef = defById(state, resolveInstanceId(state, saved) ?? ('' as CardDefinitionId));
   if (!substituteCovers(substitute, savedDef)) {
-    return { state, error: `${substitute.name} cannot be discarded in place of ${savedDef?.name ?? (saved as string)}` };
+    return { state, error: `${substitute.name} cannot be discarded in place of ${savedDef?.name ?? (saved)}` };
   }
 
-  logDetail(`${kind.sourceName}: ${substitute.name} discarded instead of ${savedDef?.name ?? (saved as string)}`);
+  logDetail(`${kind.sourceName}: ${substitute.name} discarded instead of ${savedDef?.name ?? (saved)}`);
   let working = discardCardsFromCompany(state, ownerIndex, [substitute.instanceId], `${kind.sourceName} (substitution)`);
 
   const remaining = kind.requiredInstanceIds.filter(id => id !== saved);
@@ -4408,7 +4408,7 @@ export function applyForceDiscardCardResolution(
   }
 
   const cardDef = defById(state, removed.definitionId);
-  const cardName = cardDef?.name ?? (cardInstanceId as string);
+  const cardName = cardDef?.name ?? (cardInstanceId);
   const destination = fdKind.destination ?? 'discard';
 
   let workingState = state;
@@ -4609,8 +4609,8 @@ export function applyTapOneCharacterResolution(
     return { state, error: `Character ${characterInstanceId as string} is not eligible to be tapped by this effect` };
   }
 
-  const charName = defById(state, char.definitionId)?.name ?? (characterInstanceId as string);
-  const sourceName = defById(state, kind.sourceDefinitionId)?.name ?? (kind.sourceDefinitionId as string);
+  const charName = defById(state, char.definitionId)?.name ?? (characterInstanceId);
+  const sourceName = defById(state, kind.sourceDefinitionId)?.name ?? (kind.sourceDefinitionId);
   logDetail(`tap-one-character: tapping ${charName} (${sourceName})`);
 
   const newState = updatePlayer(state, playerIdx, p => ({
@@ -4692,7 +4692,7 @@ export function applyUntapCompanyCharactersResolution(
     return { state, error: `Character ${characterInstanceId as string} cannot untap while a bearer-cannot-untap constraint is active` };
   }
 
-  const charName = defById(state, char.definitionId)?.name ?? (characterInstanceId as string);
+  const charName = defById(state, char.definitionId)?.name ?? (characterInstanceId);
   const remaining = kind.remaining - 1;
   logDetail(`untap-company-characters: untapping ${charName} (${remaining} untap(s) left)`);
 
@@ -4768,7 +4768,7 @@ export function applyHavenRestoreCharacterResolution(
     return { state, error: `Character ${characterInstanceId as string} is neither tapped nor wounded` };
   }
 
-  const charName = defById(state, char.definitionId)?.name ?? (characterInstanceId as string);
+  const charName = defById(state, char.definitionId)?.name ?? (characterInstanceId);
   logDetail(`haven-restore-character: Hall of Fire restores ${charName} (${char.status} → ${nextStatus})`);
 
   const newState = updatePlayer(state, playerIdx, p => ({
@@ -5321,7 +5321,7 @@ export function applyPlayOrDiscardFetchedItemResolution(
     const handCard = findById(player.hand, cardInstanceId);
     if (!handCard) return { state, error: `Card ${cardInstanceId as string} not in hand` };
     const def = defById(state, handCard.definitionId);
-    logDetail(`play-or-discard-fetched-item: ${player.name} discards "${def?.name ?? cardInstanceId as string}" instead of playing it`);
+    logDetail(`play-or-discard-fetched-item: ${player.name} discards "${def?.name ?? cardInstanceId}" instead of playing it`);
     const newState = updatePlayer(state, playerIndex, p => ({
       ...p,
       hand: removeById(p.hand, cardInstanceId),
@@ -5358,7 +5358,7 @@ export function applyDesireBellyChoosePenaltyResolution(
   const revealedSet = new Set(revealedInstanceIds as readonly string[] as string[]);
 
   // The rest of the deck (everything below the revealed cards), order preserved.
-  const rest = deck.filter(c => !revealedSet.has(c.instanceId as string));
+  const rest = deck.filter(c => !revealedSet.has(c.instanceId));
 
   let newState = state;
   if (action.penalty === 'remove-from-game') {
@@ -5369,7 +5369,7 @@ export function applyDesireBellyChoosePenaltyResolution(
     // The other revealed cards (all revealed except the removed one) are
     // shuffled and placed back on top of the play deck.
     const remainingRevealed = deck.filter(
-      c => revealedSet.has(c.instanceId as string) && c.instanceId !== chosenInstanceId,
+      c => revealedSet.has(c.instanceId) && c.instanceId !== chosenInstanceId,
     );
     const [shuffled, nextRng] = shuffle(remainingRevealed, state.rng);
     newState = { ...newState, rng: nextRng };
@@ -5393,7 +5393,7 @@ export function applyDesireBellyChoosePenaltyResolution(
       kind: { type: 'hand-size-modifier', value: -1 },
     });
     // All revealed cards (including the shown one) are shuffled back on top.
-    const allRevealed = deck.filter(c => revealedSet.has(c.instanceId as string));
+    const allRevealed = deck.filter(c => revealedSet.has(c.instanceId));
     const [shuffled, nextRng] = shuffle(allRevealed, state.rng);
     newState = { ...newState, rng: nextRng };
     newState = updatePlayer(newState, opponentIdx, p => ({
@@ -5740,7 +5740,7 @@ export function applyFinishPeekDeckResolution(
   // is still made of them, to stay safe against any intervening deck change.
   const looked = new Set<string>(lookedInstanceIds as readonly string[]);
   let sliceSize = 0;
-  while (sliceSize < deck.length && looked.has(deck[sliceSize].instanceId as string)) sliceSize++;
+  while (sliceSize < deck.length && looked.has(deck[sliceSize].instanceId)) sliceSize++;
   if (sliceSize === 0) {
     logDetail(`${sourceName}: looked-at cards are no longer on top of the play deck — nothing to shuffle`);
     return { state: cleared };
@@ -5924,7 +5924,7 @@ export function applyPostAttackPlayOfferResolution(
     }
   }
 
-  logDetail(`post-attack-play-offer: playing ${def.name ?? action.cardInstanceId as string} on ${action.targetCharacterId as string}`);
+  logDetail(`post-attack-play-offer: playing ${def.name ?? action.cardInstanceId} on ${action.targetCharacterId as string}`);
   // Dequeue first: the play opens a chain, and the closed window must not be
   // re-offered while that chain resolves.
   const dequeued = dequeueResolution(state, top.id);

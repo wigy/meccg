@@ -759,7 +759,7 @@ export function removeCharacterFromPlay(
   const items = itemsTo === 'keep' ? [] : char.items.map(toCardInstance);
   const { toHand: alliesToHand, toDiscard: alliesToDiscard } = partitionLeavingAllies(state, char.allies);
   const { toKillPile, toOutOfPlay } = partitionLeavingTrophies(state, char, logPrefix);
-  logDetail(`${logPrefix}: ${cardName(state, char.definitionId, characterId as string)} leaves play → ${destination} — ${char.items.length} item(s) → ${itemsTo}, ${alliesToHand.length} ally(ies) → hand, ${alliesToDiscard.length} ally(ies) discarded, ${char.hazards.length} hazard(s) to their owners, ${char.followers.length} follower(s) revert to GI`);
+  logDetail(`${logPrefix}: ${cardName(state, char.definitionId, characterId)} leaves play → ${destination} — ${char.items.length} item(s) → ${itemsTo}, ${alliesToHand.length} ally(ies) → hand, ${alliesToDiscard.length} ally(ies) discarded, ${char.hazards.length} hazard(s) to their owners, ${char.followers.length} follower(s) revert to GI`);
 
   const characters: Record<CardInstanceId, CharacterInPlay> = { ...owner.characters };
   freeOrDiscardFollowers(state, characters, char, logPrefix, options.deferFollowers ?? true);
@@ -1049,7 +1049,7 @@ export function cardName(
   definitionId: CardDefinitionId,
   fallback?: string,
 ): string {
-  return defById(state, definitionId)?.name ?? fallback ?? (definitionId as string);
+  return defById(state, definitionId)?.name ?? fallback ?? (definitionId);
 }
 
 /**
@@ -1222,7 +1222,7 @@ export function collectFetchFromPileCandidates(
       }
       if (effect.playableAtSite !== undefined) {
         if (!isSiteCard(requiredSite) || !isCardPlayableAtSiteDef(def, requiredSite, state, player)) {
-          logDetail(`fetch-from-pile: ${def.name ?? (card.definitionId as string)} filtered out — not playable at ${requiredSite?.name ?? (effect.playableAtSite as string)}`);
+          logDetail(`fetch-from-pile: ${def.name ?? (card.definitionId)} filtered out — not playable at ${requiredSite?.name ?? (effect.playableAtSite)}`);
           continue;
         }
       }
@@ -1565,14 +1565,14 @@ export function applyCompanyMemberWoundedConstraints(
         const apply = evt.apply as { type: string; constraint?: string; stat?: string; value?: number; scope?: string };
         if (apply.type !== 'add-constraint' || apply.constraint !== 'company-stat-modifier') continue;
         if ((apply.stat !== 'prowess' && apply.stat !== 'body') || typeof apply.value !== 'number') {
-          logDetail(`company-member-wounded: ${def?.name ?? card.definitionId as string} has unsupported stat/value — skipping`);
+          logDetail(`company-member-wounded: ${def?.name ?? card.definitionId} has unsupported stat/value — skipping`);
           continue;
         }
         if ((apply.scope ?? 'turn') !== 'turn') {
-          logDetail(`company-member-wounded: ${def?.name ?? card.definitionId as string} has unsupported scope "${apply.scope}" — skipping`);
+          logDetail(`company-member-wounded: ${def?.name ?? card.definitionId} has unsupported scope "${apply.scope}" — skipping`);
           continue;
         }
-        logDetail(`company-member-wounded: ${woundedId as string} became wounded — ${def?.name ?? card.definitionId as string} gives company ${company.id as string} ${apply.stat} ${formatSignedNumber(apply.value)} for the rest of the turn`);
+        logDetail(`company-member-wounded: ${woundedId as string} became wounded — ${def?.name ?? card.definitionId} gives company ${company.id as string} ${apply.stat} ${formatSignedNumber(apply.value)} for the rest of the turn`);
         next = addConstraint(next, {
           source: card.instanceId,
           sourceDefinitionId: card.definitionId,
@@ -1626,7 +1626,7 @@ export function applyAttackWoundBodyModifiers(
       ? undefined
       : Array.isArray(constraint.kind.race) ? constraint.kind.race as readonly Race[] : [constraint.kind.race as Race];
     if (races && !attackRaces.some(r => races.includes(r))) continue;
-    const sourceName = defById(state, constraint.sourceDefinitionId)?.name ?? (constraint.sourceDefinitionId as string);
+    const sourceName = defById(state, constraint.sourceDefinitionId)?.name ?? (constraint.sourceDefinitionId);
     logDetail(`${sourceName}: ${woundedCharId as string} wounded by a ${attackRaces.join('/') || 'matching'} attack — body ${formatSignedNumber(modifier)} for the rest of the turn`);
     next = addConstraint(next, {
       source: constraint.source,
@@ -1664,7 +1664,7 @@ export function applyBearerWoundedDiscards(
       const allyDef = defById(state, ally.definitionId);
       const bearerWoundedEvents = getOnEventEffects(allyDef, 'bearer-wounded');
       if (bearerWoundedEvents.some(e => isSelfDiscardMove(e.apply))) {
-        const allyName = allyDef?.name ?? (ally.definitionId as string);
+        const allyName = allyDef?.name ?? (ally.definitionId);
         logDetail(`bearer-wounded: discarding ally "${allyName}" from wounded character ${charId as string}`);
         alliesToDiscard.push(ally);
         anyDiscarded = true;
@@ -1675,7 +1675,7 @@ export function applyBearerWoundedDiscards(
       const itemDef = defById(state, item.definitionId);
       const bearerWoundedEvents = getOnEventEffects(itemDef, 'bearer-wounded');
       if (bearerWoundedEvents.some(e => isSelfDiscardMove(e.apply))) {
-        const itemName = itemDef?.name ?? (item.definitionId as string);
+        const itemName = itemDef?.name ?? (item.definitionId);
         logDetail(`bearer-wounded: discarding attached card "${itemName}" from wounded character ${charId as string}`);
         itemsToDiscard.push(item);
         anyDiscarded = true;
@@ -3102,7 +3102,7 @@ export function cvccAttackPermitted(
   const ctx = buildCvCCContext(state, attacker, attackerCompany, defender, defenderCompany);
   for (const { card, def, effect } of inPlayEffects(state, 'cvcc-attack-permission')) {
     if (effect.when && !matchesCondition(effect.when, ctx)) continue;
-    logDetail(`CvCC attack permitted by ${def.name ?? (card.definitionId as string)}: ${attacker.alignment} ${attackerCompany.id} → ${defender.alignment} ${defenderCompany.id}`);
+    logDetail(`CvCC attack permitted by ${def.name ?? (card.definitionId)}: ${attacker.alignment} ${attackerCompany.id} → ${defender.alignment} ${defenderCompany.id}`);
     return true;
   }
   return false;
@@ -3184,8 +3184,8 @@ export function siteDeniesCompanyMove(
     ];
     for (const src of sources) {
       const eff = findCardEffect(defById(state, src.definitionId), 'bearer-site-movement-restriction');
-      if (!eff || !eff.siteTypes.includes(siteDef.siteType as string)) continue;
-      logDetail(`Movement to ${siteDef.name} (${siteDef.siteType}) denied for company ${company.id as string}: ${charId as string} bears ${defById(state, src.definitionId)?.name ?? src.definitionId as string}`);
+      if (!eff || !eff.siteTypes.includes(siteDef.siteType)) continue;
+      logDetail(`Movement to ${siteDef.name} (${siteDef.siteType}) denied for company ${company.id as string}: ${charId as string} bears ${defById(state, src.definitionId)?.name ?? src.definitionId}`);
       return true;
     }
   }
@@ -3633,7 +3633,7 @@ export function fwHasViableStageResourcePick(
     if (!isStageResourceCard(def)) return false;
     const context = {
       card: {
-        name: def?.name ?? (card.instanceId as string),
+        name: def?.name ?? (card.instanceId),
         isStageResource: true,
         isAgentSummonsEnabler: hasAgentSummonsEffect(def),
       },
@@ -3784,7 +3784,7 @@ function collectDiscardCandidates(
   const candidates: DiscardCandidate[] = [];
   const check = (defId: CardDefinitionId): { ok: boolean; name: string } => {
     const def = defById(state, defId);
-    return { ok: def != null && matchesDef(def), name: def?.name ?? (defId as string) };
+    return { ok: def != null && matchesDef(def), name: def?.name ?? (defId) };
   };
   for (const source of sources) {
     if (source === 'character-items') {
@@ -4355,7 +4355,7 @@ export function extendHealingToCompany(
         : nowStatus;
       logDetail(`${source} healing-affects-all: extending heal to ${charId as string} (→ ${healedTo})`);
       current = updatePlayer(current, playerIndex, p =>
-        updateCharacter(p, charId as string, c => ({ ...c, status: healedTo })));
+        updateCharacter(p, charId, c => ({ ...c, status: healedTo })));
     }
   }
   return current;
@@ -5911,7 +5911,7 @@ export function isCardPlayableAtSiteDef(def: CardDefinition, siteDef: SiteCard, 
         : false;
       if (matchesSiteList || matchesFilter) return false;
     }
-    if ((siteDef.playableResources as readonly string[]).includes(def.subtype as string)) return true;
+    if ((siteDef.playableResources as readonly string[]).includes(def.subtype)) return true;
     // An `additional` play site (Forgotten Scrolls dm-169: "Can also be played
     // at Minas Tirith if the site is tapped") widens normal playability. This
     // helper has no site tap state, so a tapped-only extra site is not counted.
@@ -6240,7 +6240,7 @@ export function companiesAwaitingForcedJoinChoice(state: GameState): Set<string>
   const ids = new Set<string>();
   for (const r of state.pendingResolutions) {
     if (r.kind.type !== 'forced-join-keep-company') continue;
-    for (const id of r.kind.companyIds) ids.add(id as string);
+    for (const id of r.kind.companyIds) ids.add(id);
   }
   return ids;
 }
@@ -6272,7 +6272,7 @@ export function autoMergeNonHavenCompanies(state: GameState, playerIndex: number
   for (let i = 0; i < player.companies.length; i++) {
     const c = player.companies[i];
     if (!c.currentSite) continue;
-    if (awaitingChoice.has(c.id as string)) continue;
+    if (awaitingChoice.has(c.id)) continue;
     // Left Behind (td-41): a "left behind" company only rejoins its original
     // company by explicit choice ("may rejoin"), so it is exempt from the
     // automatic same-site merge (rule 2.IV.6). The optional rejoin is offered
@@ -6370,10 +6370,10 @@ export function retargetMergedCompanyConstraints(
   let changed = false;
   const activeConstraints = state.activeConstraints.map(c => {
     let next = c;
-    if (c.target.kind === 'company' && from.has(c.target.companyId as string)) {
+    if (c.target.kind === 'company' && from.has(c.target.companyId)) {
       next = { ...next, target: { kind: 'company', companyId: toCompanyId } };
     }
-    if ((c.scope.kind === 'company-mh-phase' || c.scope.kind === 'company-site-phase') && from.has(c.scope.companyId as string)) {
+    if ((c.scope.kind === 'company-mh-phase' || c.scope.kind === 'company-site-phase') && from.has(c.scope.companyId)) {
       next = { ...next, scope: { ...c.scope, companyId: toCompanyId } };
     }
     if (next !== c) {
@@ -6425,7 +6425,7 @@ export function cleanupEmptyCompanies(state: GameState): GameState {
   const newPlayers = state.players.map((player, playerIdx) => {
     const emptyCompanies = player.companies.filter(c => c.characters.length === 0);
     const keptCompanies = player.companies.filter(c => c.characters.length > 0);
-    for (const c of emptyCompanies) dissolvedCompanyIds.add(c.id as string);
+    for (const c of emptyCompanies) dissolvedCompanyIds.add(c.id);
 
     // Build a set of site instance IDs still claimed by a kept company —
     // as the site it is at (CoE rule 2.07: another company at the same site
@@ -6448,12 +6448,12 @@ export function cleanupEmptyCompanies(state: GameState): GameState {
     const queuedCurrentSiteIds = new Set<string>();
     for (const c of emptyCompanies) {
       if (c.currentSite) {
-        if (occupiedSiteIds.has(c.currentSite.instanceId as string)) {
+        if (occupiedSiteIds.has(c.currentSite.instanceId)) {
           logDetail(`cleanupEmptyCompanies: site ${c.currentSite.instanceId as string} still occupied by another company — leaving in play`);
           continue;
         }
-        if (queuedCurrentSiteIds.has(c.currentSite.instanceId as string)) continue;
-        queuedCurrentSiteIds.add(c.currentSite.instanceId as string);
+        if (queuedCurrentSiteIds.has(c.currentSite.instanceId)) continue;
+        queuedCurrentSiteIds.add(c.currentSite.instanceId);
         const siteCardInst = toCardInstance(c.currentSite);
         if (c.currentSite.status === CardStatus.Tapped) {
           tappedSites.push(siteCardInst);
@@ -6515,8 +6515,8 @@ export function cleanupEmptyCompanies(state: GameState): GameState {
 
     // CoE rule 2.07: permanent-events bound to a now-empty company are discarded.
     const emptyCompanyIds = new Set(emptyCompanies.map(c => c.id as string));
-    const boundToEmpty = player.cardsInPlay.filter(c => c.companyId && emptyCompanyIds.has(c.companyId as string));
-    const remainingCardsInPlay = player.cardsInPlay.filter(c => !c.companyId || !emptyCompanyIds.has(c.companyId as string));
+    const boundToEmpty = player.cardsInPlay.filter(c => c.companyId && emptyCompanyIds.has(c.companyId));
+    const remainingCardsInPlay = player.cardsInPlay.filter(c => !c.companyId || !emptyCompanyIds.has(c.companyId));
     if (boundToEmpty.length > 0) {
       logDetail(`cleanupEmptyCompanies: discarding ${boundToEmpty.length} permanent-event(s) bound to empty company/companies`);
     }
@@ -6543,7 +6543,7 @@ export function cleanupEmptyCompanies(state: GameState): GameState {
   const survivingConstraints = dissolvedCompanyIds.size === 0
     ? state.activeConstraints
     : state.activeConstraints.filter((c: ActiveConstraint) => {
-      if (c.target.kind !== 'company' || !dissolvedCompanyIds.has(c.target.companyId as string)) return true;
+      if (c.target.kind !== 'company' || !dissolvedCompanyIds.has(c.target.companyId)) return true;
       logDetail(`cleanupEmptyCompanies: dropping constraint ${c.id as string} (${c.kind.type}) targeting dissolved company ${c.target.companyId as string}`);
       return false;
     });
@@ -6648,24 +6648,24 @@ function sweepCharacterAttachments(
         const attachments = char[slot] as readonly (CardInPlay | ItemInPlay)[];
         const selected = new Set<string>();
         for (const attachment of attachments) {
-          if (select(attachment)) selected.add(attachment.instanceId as string);
+          if (select(attachment)) selected.add(attachment.instanceId);
         }
         if (selected.size === 0) continue;
         changed = true;
 
         const newList = outcome === 'tap'
-          ? attachments.map(a => selected.has(a.instanceId as string) ? { ...a, status: CardStatus.Tapped } : a)
-          : attachments.filter(a => !selected.has(a.instanceId as string));
+          ? attachments.map(a => selected.has(a.instanceId) ? { ...a, status: CardStatus.Tapped } : a)
+          : attachments.filter(a => !selected.has(a.instanceId));
         const updatedChar: CharacterInPlay = slot === 'hazards'
-          ? { ...char, hazards: newList as readonly CardInPlay[] }
-          : { ...char, items: newList as readonly ItemInPlay[] };
+          ? { ...char, hazards: newList }
+          : { ...char, items: newList };
         newPlayers[pi] = {
           ...newPlayers[pi],
           characters: { ...newPlayers[pi].characters, [charId]: updatedChar },
         };
 
         if (outcome !== 'tap') {
-          const discarded = attachments.filter(a => selected.has(a.instanceId as string));
+          const discarded = attachments.filter(a => selected.has(a.instanceId));
           // 'discard-opponent': hazards are owned by the opponent
           // (hazard player = 1 - pi); resource events go to their own
           // player's pile.
@@ -6836,7 +6836,7 @@ export function discardCardsInPlayWhere(
     }
     newPlayers[pi] = {
       ...player,
-      cardsInPlay: player.cardsInPlay.filter(c => !matchedSet.has(c.instanceId as string)),
+      cardsInPlay: player.cardsInPlay.filter(c => !matchedSet.has(c.instanceId)),
       discardPile: [...player.discardPile, ...matched.map(toCardInstance)],
     };
   }
@@ -6931,7 +6931,7 @@ export function sweepProhibitedCompanyEvents(state: GameState): GameState {
   const removedSources = new Set(removedInstanceIds.map(id => id as string));
   return {
     ...next,
-    activeConstraints: next.activeConstraints.filter(c => !removedSources.has(c.source as string)),
+    activeConstraints: next.activeConstraints.filter(c => !removedSources.has(c.source)),
   };
 }
 
@@ -7421,7 +7421,7 @@ export function discardOrphanedSiteAttachedEvents(state: GameState): GameState {
   const occupied = new Set<string>();
   for (const p of state.players) {
     for (const co of p.companies) {
-      if (co.currentSite) occupied.add(co.currentSite.definitionId as string);
+      if (co.currentSite) occupied.add(co.currentSite.definitionId);
       // A site-targeting hazard permanent-event (Troll-purse dm-95, Siege
       // tw-87) is played during the M/H phase on the company's *destination*
       // site, which only becomes its `currentSite` when the company arrives at
@@ -7430,7 +7430,7 @@ export function discardOrphanedSiteAttachedEvents(state: GameState): GameState {
       // later returned to its site of origin the destination is cleared and the
       // attached card is swept then, as its text requires ("Discard … when the
       // site card is returned to the location deck").
-      if (co.destinationSite) occupied.add(co.destinationSite.definitionId as string);
+      if (co.destinationSite) occupied.add(co.destinationSite.definitionId);
     }
     // No Strangers at this Time (as-51) / Eddy in Fate's Tide (ba-57) / People
     // Diminished (ba-72): "This site is never discarded and never untaps for
@@ -7445,7 +7445,7 @@ export function discardOrphanedSiteAttachedEvents(state: GameState): GameState {
     // company moved off a No-Strangers-locked site).
     for (const card of p.cardsInPlay) {
       if (card.attachedToSite !== undefined && cardKeepsBoundSitePermanent(defById(state, card.definitionId))) {
-        occupied.add(card.attachedToSite as string);
+        occupied.add(card.attachedToSite);
       }
     }
   }
@@ -7456,14 +7456,14 @@ export function discardOrphanedSiteAttachedEvents(state: GameState): GameState {
   // from the orphan sweep.
   const activeHosts = new Set<string>();
   for (const host of state.hazardHosts) {
-    if (host.prisoners.length > 0) activeHosts.add(host.hostCard.instanceId as string);
+    if (host.prisoners.length > 0) activeHosts.add(host.hostCard.instanceId);
   }
 
   const { state: next, removedInstanceIds } = discardCardsInPlayWhere(
     state,
     card => card.attachedToSite !== undefined
-      && !occupied.has(card.attachedToSite as string)
-      && !activeHosts.has(card.instanceId as string)
+      && !occupied.has(card.attachedToSite)
+      && !activeHosts.has(card.instanceId)
       // Caverns Unchoked (ba-51) / Breach the Hold (ba-50) / Roots of the Earth
       // (ba-74): "This site is never discarded or returned to its location
       // deck." The card is permanent and keeps its bound Under-deeps site in
@@ -7491,7 +7491,7 @@ export function discardOrphanedSiteAttachedEvents(state: GameState): GameState {
   const removedSources = new Set(removedInstanceIds.map(id => id as string));
   return {
     ...next,
-    activeConstraints: next.activeConstraints.filter(c => !removedSources.has(c.source as string)),
+    activeConstraints: next.activeConstraints.filter(c => !removedSources.has(c.source)),
   };
 }
 
@@ -7528,7 +7528,7 @@ export function discardOrphanedAgentAttachedEvents(state: GameState): GameState 
   const removedSources = new Set(removedInstanceIds.map(id => id as string));
   return {
     ...next,
-    activeConstraints: next.activeConstraints.filter(c => !removedSources.has(c.source as string)),
+    activeConstraints: next.activeConstraints.filter(c => !removedSources.has(c.source)),
   };
 }
 
@@ -7554,17 +7554,17 @@ export function discardOrphanedItemAttachedEvents(state: GameState): GameState {
   const itemIds = new Set<string>();
   for (const p of state.players) {
     for (const ch of Object.values(p.characters)) {
-      for (const it of ch.items) itemIds.add(it.instanceId as string);
+      for (const it of ch.items) itemIds.add(it.instanceId);
     }
-    for (const card of p.killPile) itemIds.add(card.instanceId as string);
+    for (const card of p.killPile) itemIds.add(card.instanceId);
     for (const host of p.cardsInPlay) {
-      for (const cached of host.setAside ?? []) itemIds.add(cached as string);
+      for (const cached of host.setAside ?? []) itemIds.add(cached);
     }
   }
 
   const { state: next, removedInstanceIds } = discardCardsInPlayWhere(
     state,
-    card => card.attachedToItem !== undefined && !itemIds.has(card.attachedToItem as string),
+    card => card.attachedToItem !== undefined && !itemIds.has(card.attachedToItem),
     card => {
       const def = state.cardPool[card.definitionId];
       logDetail(`item-attached event: discarding "${def?.name ?? card.definitionId}" — host item ${card.attachedToItem as string} left play`);
@@ -7575,7 +7575,7 @@ export function discardOrphanedItemAttachedEvents(state: GameState): GameState {
   const removedSources = new Set(removedInstanceIds.map(id => id as string));
   return {
     ...next,
-    activeConstraints: next.activeConstraints.filter(c => !removedSources.has(c.source as string)),
+    activeConstraints: next.activeConstraints.filter(c => !removedSources.has(c.source)),
   };
 }
 
@@ -7595,14 +7595,14 @@ export function discardOrphanedFactionAttachedEvents(state: GameState): GameStat
   for (const p of state.players) {
     for (const c of p.cardsInPlay) {
       const def = defById(state, c.definitionId);
-      if (def && isFactionCard(def)) factionIds.add(c.instanceId as string);
+      if (def && isFactionCard(def)) factionIds.add(c.instanceId);
     }
   }
 
   const { state: next, removedInstanceIds } = discardCardsInPlayWhere(
     state,
     card => card.attachedTo !== undefined
-      && !factionIds.has(card.attachedTo as string)
+      && !factionIds.has(card.attachedTo)
       && hasCardEffect(defById(state, card.definitionId), 'faction-siege'),
     card => {
       const def = state.cardPool[card.definitionId];
@@ -7614,7 +7614,7 @@ export function discardOrphanedFactionAttachedEvents(state: GameState): GameStat
   const removedSources = new Set(removedInstanceIds.map(id => id as string));
   return {
     ...next,
-    activeConstraints: next.activeConstraints.filter(c => !removedSources.has(c.source as string)),
+    activeConstraints: next.activeConstraints.filter(c => !removedSources.has(c.source)),
   };
 }
 
@@ -7628,12 +7628,12 @@ export function discardOrphanedFactionAttachedEvents(state: GameState): GameStat
 export function discardOrphanedPermanentEventAttachedTraps(state: GameState): GameState {
   const inPlayIds = new Set<string>();
   for (const p of state.players) {
-    for (const c of p.cardsInPlay) inPlayIds.add(c.instanceId as string);
+    for (const c of p.cardsInPlay) inPlayIds.add(c.instanceId);
   }
   const { state: next, removedInstanceIds } = discardCardsInPlayWhere(
     state,
     card => card.attachedTo !== undefined
-      && !inPlayIds.has(card.attachedTo as string)
+      && !inPlayIds.has(card.attachedTo)
       && hasCardEffect(defById(state, card.definitionId), 'site-item-trap'),
     card => {
       const def = state.cardPool[card.definitionId];
@@ -7644,7 +7644,7 @@ export function discardOrphanedPermanentEventAttachedTraps(state: GameState): Ga
   const removedSources = new Set(removedInstanceIds.map(id => id as string));
   return {
     ...next,
-    activeConstraints: next.activeConstraints.filter(c => !removedSources.has(c.source as string)),
+    activeConstraints: next.activeConstraints.filter(c => !removedSources.has(c.source)),
   };
 }
 
@@ -7671,7 +7671,7 @@ export function discardOrphanedStoredAttachedEvents(state: GameState): GameState
   const removedSources = new Set(removedInstanceIds.map(id => id as string));
   return {
     ...next,
-    activeConstraints: next.activeConstraints.filter(c => !removedSources.has(c.source as string)),
+    activeConstraints: next.activeConstraints.filter(c => !removedSources.has(c.source)),
   };
 }
 
@@ -7840,7 +7840,7 @@ export function discardOrphanedConvertedAllyEvents(state: GameState): GameState 
   const allyIds = new Set<string>();
   for (const p of state.players) {
     for (const ch of Object.values(p.characters)) {
-      for (const ally of ch.allies) allyIds.add(ally.instanceId as string);
+      for (const ally of ch.allies) allyIds.add(ally.instanceId);
     }
   }
 
@@ -7848,7 +7848,7 @@ export function discardOrphanedConvertedAllyEvents(state: GameState): GameState 
   const swept = discardCardsInPlayWhere(
     state,
     card => {
-      if (card.attachedTo === undefined || allyIds.has(card.attachedTo as string)) return false;
+      if (card.attachedTo === undefined || allyIds.has(card.attachedTo)) return false;
       const def = resolveDef(state, card.instanceId);
       const effects = def ? getCardEffects(def) : [];
       return effects.some(e => e.type === 'convert-creature-to-ally');
@@ -7956,7 +7956,7 @@ export function globalAttackerChoosesDefenders(
   for (const { card, def, effect } of inPlayEffects(state, 'combat-attacker-chooses-defenders')) {
     if (effect.scope !== 'all-attacks') continue;
     if (effect.when && !matchesCondition(effect.when, ctx)) continue;
-    logDetail(`Attacker-chooses-defenders granted globally by "${def.name ?? (card.definitionId as string)}" (attack race ${creatureRace ?? '?'})`);
+    logDetail(`Attacker-chooses-defenders granted globally by "${def.name ?? (card.definitionId)}" (attack race ${creatureRace ?? '?'})`);
     return true;
   }
   return false;
@@ -8009,7 +8009,7 @@ export function resolveDefenderFreeStrikeAssignment(
   const ctx = { attack: { creatureRace } };
   for (const { card, def, effect } of inPlayEffects(state, 'free-strike-assignment')) {
     if (effect.when && !matchesCondition(effect.when, ctx)) continue;
-    logDetail(`Free strike assignment granted by "${def.name ?? (card.definitionId as string)}" — defender may assign to any character regardless of status`);
+    logDetail(`Free strike assignment granted by "${def.name ?? (card.definitionId)}" — defender may assign to any character regardless of status`);
     return true;
   }
   return false;
@@ -8456,7 +8456,7 @@ export function allyPlayGrantAllowsAlly(
 ): boolean {
   const grant = findAllyPlayGrant(state, player, company);
   if (!grant) return false;
-  if (grant.effect.filter && !matchesCondition(grant.effect.filter, { target: allyDef as unknown as Record<string, unknown> })) {
+  if (grant.effect.filter && !matchesCondition(grant.effect.filter, { target: allyDef })) {
     return false;
   }
   if (grant.effect.excludeBearerControlsCopy) {
@@ -8601,7 +8601,7 @@ function purgeCompany(
   const followerSet = new Set<string>();
   for (const id of company.characters) {
     const c = newChars[id as string];
-    if (c && c.controlledBy !== 'general') followerSet.add(id as string);
+    if (c && c.controlledBy !== 'general') followerSet.add(id);
   }
   // Without the ally sweep there is nothing to do for a follower-less company.
   if (followerSet.size === 0 && !includeNonFollowerAllies) return state;
@@ -8633,19 +8633,19 @@ function purgeCompany(
   // follower from their `followers` list, and lose their allies if those were
   // targeted too.
   for (const id of company.characters) {
-    if (followerSet.has(id as string)) continue;
+    if (followerSet.has(id)) continue;
     const c = newChars[id as string];
     if (!c) continue;
     newChars[id as string] = {
       ...c,
       ...(includeNonFollowerAllies ? { allies: [] } : {}),
-      followers: c.followers.filter(fid => !followerSet.has(fid as string)),
+      followers: c.followers.filter(fid => !followerSet.has(fid)),
     };
   }
 
   const newCompanies = player.companies.map(co =>
     co.id === companyId
-      ? { ...co, characters: co.characters.filter(id => !followerSet.has(id as string)) }
+      ? { ...co, characters: co.characters.filter(id => !followerSet.has(id)) }
       : co,
   );
 
@@ -8745,9 +8745,9 @@ export function resolvePendingEffect(state: GameState): ReducerResult {
   // so both players see that the optional retrieval was declined.
   const skipEffects: import('../index.js').GameEffect[] = [];
   if (current.type === 'card-effect' && current.effect.type === 'fetch-to-deck') {
-    const playerName = (state.players.find(p => p.id === effectOwner) as { name: string } | undefined)?.name ?? effectOwner as string;
+    const playerName = (state.players.find(p => p.id === effectOwner) as { name: string } | undefined)?.name ?? effectOwner;
     const eventDef = resolveDef(state, current.cardInstanceId);
-    const cardName = eventDef?.name ?? current.cardInstanceId as string;
+    const cardName = eventDef?.name ?? current.cardInstanceId;
     skipEffects.push({ effect: 'text-notification', message: `${playerName} declines to retrieve a card (${cardName})` });
   }
   return { state: newState, effects: skipEffects.length > 0 ? skipEffects : undefined };
@@ -9239,12 +9239,12 @@ export function tapCompanyCardsOnItemPlay(
     );
     if (!trigger) continue;
     logDetail(`${def?.name ?? '?'}: company ${company.id as string} played ${itemDef.name} — tapping it`);
-    toTap.add(card.instanceId as string);
+    toTap.add(card.instanceId);
   }
   if (toTap.size === 0) return state;
   return updatePlayer(state, playerIndex, p => ({
     ...p,
-    cardsInPlay: p.cardsInPlay.map(c => (toTap.has(c.instanceId as string) ? { ...c, status: CardStatus.Tapped } : c)),
+    cardsInPlay: p.cardsInPlay.map(c => (toTap.has(c.instanceId) ? { ...c, status: CardStatus.Tapped } : c)),
   }));
 }
 
@@ -9304,12 +9304,12 @@ export function invertCompanyCardsOnCardPlay(
     }
     if (trigger.singletonLock) locks = [...locks, def.name];
     logDetail(`${def.name}: company ${company.id as string} played ${playedDef.name} at ${siteDef?.name ?? '?'} — inverting it`);
-    toInvert.add(card.instanceId as string);
+    toInvert.add(card.instanceId);
   }
   if (toInvert.size === 0) return state;
   const inverted = updatePlayer(state, playerIndex, p => ({
     ...p,
-    cardsInPlay: p.cardsInPlay.map(c => (toInvert.has(c.instanceId as string) ? { ...c, status: CardStatus.Inverted } : c)),
+    cardsInPlay: p.cardsInPlay.map(c => (toInvert.has(c.instanceId) ? { ...c, status: CardStatus.Inverted } : c)),
   }));
   return { ...inverted, singletonTapLocks: locks };
 }
@@ -9381,7 +9381,7 @@ export function bodyCheckRollModifier(state: GameState, charData: CharacterInPla
       if (effect.type !== 'body-check-modifier') continue;
       if (effect.scope === 'all-attacks') continue; // global modifiers are collected separately
       if (effect.when && !matchesCondition(effect.when, { bearer: { race: bearerRace } })) continue;
-      logDetail(`Body-check modifier ${formatSignedNumber(effect.value)} from ${itemDef.name ?? (item.definitionId as string)}`);
+      logDetail(`Body-check modifier ${formatSignedNumber(effect.value)} from ${itemDef.name ?? (item.definitionId)}`);
       total += effect.value;
     }
   }

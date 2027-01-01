@@ -40,7 +40,7 @@ describe('otherCompanyCancelAttackActions', () => {
       { type: 'cancel-attack', player: P1, cardInstanceId: id('p1-0'), targetCharacterId: id('p1-0') },
       { type: 'cancel-attack', player: P1, cardInstanceId: id('p1-0'), mode: 'free-later-cancel' },
       { type: 'pass', player: P1 },
-      { type: 'haven-join-attack', player: P1, characterId: id('p1-0') } as GameAction,
+      { type: 'haven-join-attack', player: P1, characterId: id('p1-0') },
     ];
     expect(otherCompanyCancelAttackActions(actions, attackedIds, ownIds)).toEqual([]);
   });

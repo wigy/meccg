@@ -103,7 +103,7 @@ function grantedPlayInstIds(state: GameState, defId: CardDefinitionId): CardInst
   const instIds = new Set(state.players[RESOURCE_PLAYER].hand.filter(c => c.definitionId === defId).map(c => c.instanceId as string));
   return viableActions(state, PLAYER_1, 'play-hero-resource')
     .map(ea => ea.action as PlayHeroResourceAction)
-    .filter(a => instIds.has(a.cardInstanceId as string))
+    .filter(a => instIds.has(a.cardInstanceId))
     .map(a => a.cardInstanceId);
 }
 

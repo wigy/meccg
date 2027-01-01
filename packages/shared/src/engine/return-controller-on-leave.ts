@@ -38,7 +38,7 @@ export function applyReturnControllerOnLeave(prev: GameState, next: GameState): 
   const inPlayAllies = new Set<string>();
   for (const p of next.players) {
     for (const ch of Object.values(p.characters)) {
-      for (const a of ch.allies) inPlayAllies.add(a.instanceId as string);
+      for (const a of ch.allies) inPlayAllies.add(a.instanceId);
     }
   }
 
@@ -46,12 +46,12 @@ export function applyReturnControllerOnLeave(prev: GameState, next: GameState): 
   for (let pi = 0; pi < prev.players.length; pi++) {
     for (const prevChar of Object.values(prev.players[pi].characters)) {
       const left = prevChar.allies.find(a =>
-        !inPlayAllies.has(a.instanceId as string) && returnsControllerOnLeave(prev, a.definitionId));
+        !inPlayAllies.has(a.instanceId) && returnsControllerOnLeave(prev, a.definitionId));
       if (!left) continue;
       const charId = prevChar.instanceId;
       const current = result.players[pi].characters[charId];
       if (!current) continue;
-      logDetail(`return-controller-to-hand-on-leave: ${defById(prev, left.definitionId)?.name ?? left.definitionId as string} left play — returning its controller ${defById(prev, prevChar.definitionId)?.name ?? charId as string} to hand`);
+      logDetail(`return-controller-to-hand-on-leave: ${defById(prev, left.definitionId)?.name ?? left.definitionId} left play — returning its controller ${defById(prev, prevChar.definitionId)?.name ?? charId} to hand`);
       result = returnCharacterToHand(result, pi, charId, current);
     }
   }

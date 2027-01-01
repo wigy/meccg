@@ -137,14 +137,14 @@ export function resolveThrallCharacterPairings(
   for (const sr of stageResources) {
     const vehicle = recruitmentVehicleEffect(lookupDef(sr.definitionId));
     if (!vehicle) continue;
-    const candidates = characters.filter(c => !used.has(c.instanceId as string) && isGated(lookupDef(c.definitionId), vehicle));
+    const candidates = characters.filter(c => !used.has(c.instanceId) && isGated(lookupDef(c.definitionId), vehicle));
     if (candidates.length === 0) continue;
     const agents = candidates.filter(c => isAgent(lookupDef(c.definitionId)));
     const pickFrom = agents.length > 0 ? agents : candidates;
     const target = [...pickFrom].sort(
       (a, b) => mindOf(lookupDef(b.definitionId)) - mindOf(lookupDef(a.definitionId)),
     )[0];
-    used.add(target.instanceId as string);
+    used.add(target.instanceId);
     pairings.push({ stageResourceInstanceId: sr.instanceId, characterInstanceId: target.instanceId });
   }
   return pairings;

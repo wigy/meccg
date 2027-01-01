@@ -47,5 +47,5 @@ export function isAttachedToPresentSite(
   card: SiteBoundCard,
   presentSiteDefIds: ReadonlySet<string>,
 ): boolean {
-  return card.attachedToSite != null && presentSiteDefIds.has(card.attachedToSite as string);
+  return card.attachedToSite != null && presentSiteDefIds.has(card.attachedToSite);
 }
