@@ -7,7 +7,7 @@
  */
 
 import type { PlayerView, CardDefinition, CardDefinitionId, CharacterInPlay } from '@meccg/shared';
-import { cardImageProxyPath, computeTournamentBreakdown, isItemCard, Phase } from '@meccg/shared';
+import { cardImageProxyPath, computeTournamentBreakdown, isAllyCard, isCharacterCard, isItemCard, Phase } from '@meccg/shared';
 import { $ } from './render-utils.js';
 import { mpCategories } from './mp-categories.js';
 
@@ -73,6 +73,26 @@ export function collectMPCards(
     // stored, same as recompute-derived's addItemMP fallback.
     if (isItemCard(def)) {
       result[def.marshallingCategory]?.push({ defId: card.definitionId as string, mp: def.marshallingPoints });
+      continue;
+    }
+    // CoE 3.v: an opposing character eliminated in company vs. company combat
+    // counts as kill MP for the opposing player — mirrors recompute-derived.
+    // A printed kill MP (My Precious, dm-29) overrides the printed MP. The
+    // player's alignment is unknown here, so a negative value is shown even
+    // where the engine ignores it; the row's total still comes from the engine.
+    if (isCharacterCard(def)) {
+      const printedKillMp = 'killMarshallingPoints' in def ? def.killMarshallingPoints : undefined;
+      if (typeof printedKillMp === 'number') {
+        if (printedKillMp !== 0) result.kill.push({ defId: card.definitionId as string, mp: printedKillMp });
+      } else if (def.marshallingPoints > 0) {
+        result.kill.push({ defId: card.definitionId as string, mp: def.marshallingPoints });
+      }
+      continue;
+    }
+    // An ally placed in the opponent's MP pile (Come at Need, as-25) scores its
+    // MP as kill points for that opponent.
+    if (isAllyCard(def)) {
+      if (def.marshallingPoints !== 0) result.kill.push({ defId: card.definitionId as string, mp: def.marshallingPoints });
       continue;
     }
     if ('killMarshallingPoints' in def) {
