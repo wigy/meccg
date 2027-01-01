@@ -40,7 +40,7 @@ import { Phase } from '../types/state-phases.js';
 import { resolveInstanceId, ownerOf } from '../types/state.js';
 import { resolveDef, getEffectiveSkills, collectCharacterEffects, resolveCheckModifier } from './effects/index.js';
 import { hasPlayFlag } from '../effects/index.js';
-import { removeCharacterFromPlay, companySiteName, playerById, discardEventCard, makeCombatState, retargetMergedCompanyConstraints, activePlayerState, characterHasCannotUntapConstraint, markPrisonersRescued, cardName, clearPlannedMovement, companyById, deckSearchCancellerFor, classifyCorruptionOutcome, cleanupEmptyCompanies, clonePlayers, defById, discardOrRecyclePlayedEvent, findById, findCharacterCompany, findEventMaintenanceEffect, gateDeckSearchFetch, getCardEffects, getOnEventEffects, matchesDefinition, matchesDefinitionAnyRace, nextCompanyId, regionAdjacentSwapEligibleSites, removeById, removePrisonerFromHost, rollDiceForPlayer, siteNeverUntapsForOwner, sweepDepartureEvents, toCardInstance, tapCompanyCardsOnItemPlay, updateCharacter, updatePlayer, wrongActionType, findCardEffect, characterHasRequiredRace, setSiteStatusEverywhere, itemBodyCheckModifiers } from './reducer-utils.js';
+import { removeCharacterFromPlay, companySiteName, playerById, discardEventCard, makeCombatState, retargetMergedCompanyConstraints, activePlayerState, characterHasCannotUntapConstraint, markPrisonersRescued, cardName, clearPlannedMovement, companyById, deckSearchCancellerFor, classifyCorruptionOutcome, cleanupEmptyCompanies, clonePlayers, defById, discardOrRecyclePlayedEvent, findById, findCharacterCompany, findEventMaintenanceEffect, gateDeckSearchFetch, getCardEffects, getOnEventEffects, matchesDefinition, matchesDefinitionAnyRace, nextCompanyId, regionAdjacentSwapEligibleSites, removeById, removePrisonerFromHost, rollDiceForPlayer, siteNeverUntapsForOwner, sweepDepartureEvents, toCardInstance, tapCompanyCardsOnItemPlay, updateCharacter, updatePlayer, wrongActionType, findCardEffect, characterHasRequiredRace, setSiteStatusEverywhere, itemBodyCheckModifiers, withRollResult, corruptionOutcomeText } from './reducer-utils.js';
 import { applyCost } from './cost-evaluator.js';
 import { findCapturingPressGang, capturePressGang } from './press-gang.js';
 import { influenceOverflowAmount, influenceOverflowStep } from './influence-overflow.js';
@@ -515,7 +515,8 @@ export function applyCorruptionCheckResolution(
   // minion character or the Fallen-wizard avatar *taps and succeeds* on a roll
   // of CP or CP-1 rather than being discarded.
   let outcome = classifyCorruptionOutcome(charDef, player.alignment, total, cp);
-  if (autoPass && outcome !== 'success') {
+  const autoPassed = autoPass && outcome !== 'success';
+  if (autoPassed) {
     logDetail(`Corruption check for ${charName} auto-passed (check-modifier autoPass constraint) — overriding outcome '${outcome}' to 'success'`);
     outcome = 'success';
   }
@@ -542,6 +543,12 @@ export function applyCorruptionCheckResolution(
       outcome = 'success';
     }
   }
+
+  // The final outcome is now known — attach it to the roll so clients can
+  // show a ✔/✘ result line under the roll (from the checking character's side).
+  const resultText = autoPassed ? 'auto-passed' : `${total} vs ${cp} CP — ${outcome !== 'success' && outcome !== 'tap-success' && top.kind.failureMode === 'discard-ring-only' ? 'failed, ring discarded' : corruptionOutcomeText(outcome, charName)}`;
+  const rolledWithResult = withRollResult(rollEffect, outcome === 'success' || outcome === 'tap-success', resultText);
+  logDetail(`Corruption check result for ${charName}: ${rolledWithResult.result!.success ? 'success' : 'failure'} (${resultText})`);
 
   if (outcome === 'success' || outcome === 'tap-success') {
     let successState: GameState = postRollState;
@@ -656,7 +663,7 @@ export function applyCorruptionCheckResolution(
         },
       });
     }
-    return { state: stateAfterDequeue, effects: [rollEffect] };
+    return { state: stateAfterDequeue, effects: [rolledWithResult] };
   }
 
   // The Ring's Betrayal failure mode: discard only the Ring, character stays
@@ -691,7 +698,7 @@ export function applyCorruptionCheckResolution(
     const ringOnlyState = dequeueResolution({ ...postRollState, players: playersAfterRoll }, top.id);
     return {
       state: applyTraitorTrigger(ringOnlyState, playerIndex, charDef, traitorCompanyId),
-      effects: [rollEffect],
+      effects: [rolledWithResult],
     };
   }
 
@@ -842,7 +849,7 @@ export function applyCorruptionCheckResolution(
       const capturedState = dequeueResolution(captured, top.id);
       return {
         state: applyTraitorTrigger(capturedState, playerIndex, charDef, traitorCompanyId),
-        effects: [rollEffect],
+        effects: [rolledWithResult],
       };
     }
 
@@ -890,7 +897,7 @@ export function applyCorruptionCheckResolution(
   const failedState = dequeueResolution(cleanedState, top.id);
   return {
     state: applyTraitorTrigger(failedState, playerIndex, charDef, traitorCompanyId),
-    effects: [rollEffect],
+    effects: [rolledWithResult],
   };
 }
 

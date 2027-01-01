@@ -16,7 +16,7 @@ import { expect } from 'vitest';
 import { reduce } from '../engine/reducer.js';
 import type { ReducerResult } from '../engine/reducer.js';
 import { Phase, computeLegalActions } from '../index.js';
-import type { PlayerId, GameState, CardInstanceId, GameAction, GameEffect, SitePhaseState, PendingResolution, PlayRingAfterTestAction } from '../index.js';
+import type { PlayerId, GameState, CardInstanceId, GameAction, GameEffect, DiceRollEffect, SitePhaseState, PendingResolution, PlayRingAfterTestAction } from '../index.js';
 import { enqueueResolution } from '../engine/pending.js';
 import { viableActions, handCardId, companyIdAt } from './test-helpers-queries.js';
 
@@ -326,6 +326,17 @@ export function dispatchResult(state: GameState, action: GameAction): ReducerRes
   const result = reduce(state, action);
   expect(result.error).toBeUndefined();
   return result;
+}
+
+/**
+ * The single `dice-roll` effect among a reduce result's `effects`, asserting
+ * there is exactly one. Used to check what the engine tells clients about a
+ * roll (its label, breakdown or final `result`).
+ */
+export function singleDiceRollEffect(effects: readonly GameEffect[] | undefined): DiceRollEffect {
+  const rolls = (effects ?? []).filter((e): e is DiceRollEffect => e.effect === 'dice-roll');
+  expect(rolls).toHaveLength(1);
+  return rolls[0];
 }
 
 /**

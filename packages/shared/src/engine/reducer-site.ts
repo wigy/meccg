@@ -26,7 +26,7 @@ import { availableDI, conditionalDISpentOnFollowers, normalUnusedDI } from './le
 import { crossAlignmentInfluencePenalty } from '../alignment-rules.js';
 import type { ReducerResult } from './reducer-utils.js';
 import { controlCostOf } from './control-cost.js';
-import { fireCharacterGainsItemChecks, removeCharacterFromPlay, activeCompany, activeCompanyAt, specialMovementCompanyFields, agentAttackSiteBoost, hasSiteFlag, markPrisonersRescued, makeCombatState, matchesDefinition, companySiteName, resolveAttackerChoosesDefenders, resolveDefenderFreeStrikeAssignment, canAttackAlignment, companyAttemptSupportBonus, companyHasBalrog, companyHasRingwraith, cvccAttackPermitted, siteDeniesCompanyAttack, cardName, characterEntries, cleanupEmptyCompanies, companyEffectiveSize, clonePlayers, collectGlobalCheckModifier, globalCheckExtraRollSource, roll2d6KeepBetter, influenceModificationsNullified, defById, diceRollEffect, drawCardsExhausting, effectiveGeneralInfluence, findById, findCharacterCompany, getCardEffects, getOnEventEffects, isSelfDiscardMove, getOpponentInfluenceOverride, generalInfluenceSubstitutionValue, companySiteRegion, factionPlayableSiteRegions, influenceRegionPenalty, hazardPlayer, isCovertCompany, leaderControlEligibility, parseHomesiteNames, playerById, companySiteDef, playedAfterFactionMpPin, factionContainerHost, unrevealedOnGuardDiscarded, agentAttackAllowedOnSkip, companySkipsSiteOnGuardCards, siteLockAntiMinion, findAttachment, updateAttachment, removeAttachment, removeById, rescuablePrisonersAtSite, roll2d6, sweepCompanyMembershipChangedEvents, sweepDepartureEvents, toCardInstance, tapCompanyCardsOnItemPlay, updatePlayer, wrongActionType, siteStartOfPhaseAttacks, buildFactionCheckContext, findCardEffect, inPlayEffects, hasCardEffect, setCompaniesSiteStatus } from './reducer-utils.js';
+import { fireCharacterGainsItemChecks, removeCharacterFromPlay, activeCompany, activeCompanyAt, specialMovementCompanyFields, agentAttackSiteBoost, hasSiteFlag, markPrisonersRescued, makeCombatState, matchesDefinition, companySiteName, resolveAttackerChoosesDefenders, resolveDefenderFreeStrikeAssignment, canAttackAlignment, companyAttemptSupportBonus, companyHasBalrog, companyHasRingwraith, cvccAttackPermitted, siteDeniesCompanyAttack, cardName, characterEntries, cleanupEmptyCompanies, companyEffectiveSize, clonePlayers, collectGlobalCheckModifier, globalCheckExtraRollSource, roll2d6KeepBetter, influenceModificationsNullified, defById, diceRollEffect, drawCardsExhausting, effectiveGeneralInfluence, findById, findCharacterCompany, getCardEffects, getOnEventEffects, isSelfDiscardMove, getOpponentInfluenceOverride, generalInfluenceSubstitutionValue, companySiteRegion, factionPlayableSiteRegions, influenceRegionPenalty, hazardPlayer, isCovertCompany, leaderControlEligibility, parseHomesiteNames, playerById, companySiteDef, playedAfterFactionMpPin, factionContainerHost, unrevealedOnGuardDiscarded, agentAttackAllowedOnSkip, companySkipsSiteOnGuardCards, siteLockAntiMinion, findAttachment, updateAttachment, removeAttachment, removeById, rescuablePrisonersAtSite, roll2d6, sweepCompanyMembershipChangedEvents, sweepDepartureEvents, toCardInstance, tapCompanyCardsOnItemPlay, updatePlayer, wrongActionType, siteStartOfPhaseAttacks, buildFactionCheckContext, findCardEffect, inPlayEffects, hasCardEffect, setCompaniesSiteStatus, withRollResult } from './reducer-utils.js';
 import { openBonusItemUnlocks, unlocksForItem } from './bonus-item-unlock.js';
 import { normalAttackOverride } from './normal-attack-override.js';
 import { handlePlayPermanentEvent, handlePlayResourceShortEvent, handlePlayShortEvent, dispatchShortEventByCardType } from './reducer-events.js';
@@ -4330,7 +4330,10 @@ export function resolveInfluenceAttemptRoll(
     total = d1 + d2 + modifier;
     const modStr = modifier !== 0 ? ` + ${modifier}` : '';
     logDetail(`Influence attempt: ${charName} rolls ${d1} + ${d2}${modStr} = ${total} vs influence # ${influenceNumber}`);
-    rollEffect = diceRollEffect(player.name, roll, `Influence: ${def.name}`, undefined, undefined, alternateRoll);
+    const influenceSucceeded = total >= influenceNumber;
+    const resultText = `${total} vs influence ${influenceNumber} — ${influenceSucceeded ? 'succeeded' : 'failed'}`;
+    logDetail(`Influence attempt result: ${resultText}`);
+    rollEffect = withRollResult(diceRollEffect(player.name, roll, `Influence: ${def.name}`, undefined, undefined, alternateRoll), influenceSucceeded, resultText);
   }
 
   const company = player.companies[siteState.activeCompanyIndex];
@@ -4979,8 +4982,11 @@ export function resolveOpponentInfluenceDefend(
   const outcomeMessage = attempt.autoSuccess
     ? `Opponent influence: ${influencerName} vs ${targetName} → ${verdict}`
     : `Opponent influence: ${influencerName} vs ${targetName} — ${formulaTerms.join(' ')} = ${finalResult} vs mind ${attempt.targetMind} → ${verdict}`;
+  // Result from the influencer's side: success means the attempt worked.
+  const resultText = `${finalResult} vs mind ${attempt.targetMind} — ${verdict}`;
+  logDetail(`Opponent influence result: ${resultText}`);
   const rollEffects: GameEffect[] = [
-    ...(rolled ? [diceRollEffect(opponent.name, rolled.roll, outcomeMessage)] : []),
+    ...(rolled ? [withRollResult(diceRollEffect(opponent.name, rolled.roll, outcomeMessage), succeeded, resultText)] : []),
     { effect: 'text-notification', message: outcomeMessage },
   ];
 
