@@ -30,12 +30,15 @@ process.env.JWT_SECRET = 'test-jwt-secret';
 
 let server: http.Server;
 let port = 0;
+/** Server-side sockets, in the order they connected. */
+const serverSockets: import('net').Socket[] = [];
 
 beforeAll(async () => {
   const { handleRequest } = await import('./routes.js');
   const { createPlayer } = await import('../players/store.js');
   const { hashPassword } = await import('../auth/password.js');
   server = http.createServer((req, res) => { void handleRequest(req, res); });
+  server.on('connection', (socket) => { serverSockets.push(socket); });
   await new Promise<void>(resolve => server.listen(0, resolve));
   port = (server.address() as AddressInfo).port;
   createPlayer({ name: 'alice', email: 'alice@example.com', passwordHash: await hashPassword('right-password'), createdAt: '2026-01-01T00:00:00.000Z' });
@@ -78,6 +81,26 @@ describe('readBody', () => {
     await expect(read).rejects.toBeInstanceOf(BodyTooLargeError);
   });
 
+  test('does not report the aborted error that follows a too-large body', async () => {
+    const { readBody, BodyTooLargeError } = await import('./routes.js');
+    const stream = new PassThrough();
+    const read = readBody(stream as unknown as http.IncomingMessage, 10);
+    stream.write(Buffer.alloc(11, 'a'));
+    await expect(read).rejects.toBeInstanceOf(BodyTooLargeError);
+    // What Node emits when the 413 answer destroys the unfinished request.
+    stream.emit('error', Object.assign(new Error('aborted'), { code: 'ECONNRESET' }));
+    expect(reportError).not.toHaveBeenCalled();
+  });
+
+  test('reports other read errors', async () => {
+    const { readBody } = await import('./routes.js');
+    const stream = new PassThrough();
+    const read = readBody(stream as unknown as http.IncomingMessage);
+    stream.emit('error', new Error('boom'));
+    await expect(read).rejects.toThrow('boom');
+    expect(reportError).toHaveBeenCalledTimes(1);
+  });
+
   test('resolves normally just below the limit', async () => {
     const { readBody, MAX_BODY_BYTES } = await import('./routes.js');
     const stream = new PassThrough();
@@ -92,6 +115,13 @@ describe('request body limit', () => {
     const res = await post('/api/login', Buffer.alloc(2 * 1024 * 1024, 'a'));
     expect(res.status).toBe(413);
     expect(JSON.parse(res.body)).toEqual({ error: 'Request body too large' });
+
+    // Wait until the server has dropped the socket of the unfinished body, and
+    // the request's 'aborted' error has fired, before checking nothing was reported.
+    const socket = serverSockets[serverSockets.length - 1];
+    if (!socket.destroyed) await new Promise(resolve => socket.once('close', resolve));
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect(socket.destroyed).toBe(true);
     expect(reportError).not.toHaveBeenCalled();
 
     const models = await fetch(`http://127.0.0.1:${port}/api/models`);
