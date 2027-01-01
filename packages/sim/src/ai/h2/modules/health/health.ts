@@ -28,6 +28,10 @@
  * unneeded transfer is never played. When a module one day *wants* an item
  * moved (corruption relief, arming the character who will face a strike), it
  * will say so with a positive utility of its own.
+ *
+ * The module also prices pulling an item of a character returned to hand
+ * (Call of Home, Pilfer Anything Unwatched) back from the discard pile onto a
+ * company-mate: that keeps the item, so it is priced like a salvage.
  */
 
 import { CardStatus } from '@meccg/shared';
@@ -41,7 +45,9 @@ import { storeItemMpGain } from '../../../evaluators/common.js';
 import { computeCharacterValue } from '../../services/character-value.js';
 
 /** Action types this module scores. */
-const OWNED_ACTION_TYPES = ['store-item', 'transfer-item', 'salvage-item', 'restore-character-by-effect'] as const;
+const OWNED_ACTION_TYPES = [
+  'store-item', 'transfer-item', 'salvage-item', 'restore-character-by-effect', 'transfer-returned-item',
+] as const;
 
 /** The item an action names, wherever it is attached. */
 function itemOf(
@@ -120,6 +126,68 @@ function evaluateSalvage(action: GameAction, context: ModuleContext): Evaluation
 }
 
 /**
+ * Pulling an item of a character returned to hand back from the discard pile
+ * onto a company-mate (Call of Home tw-18: "Any one item held by the removed
+ * character may automatically be transferred to another character in his
+ * company"; Pilfer Anything Unwatched as-33; Skin-changer td-152). Declining
+ * leaves every such item discarded, so a transfer keeps the item — its points
+ * and the card — at the price of the corruption it hands the recipient.
+ *
+ * It had no owner, so every candidate was uncovered and the agent picked one
+ * at random: in game myawte14-an6kjx it declined, and Orcrist stayed in the
+ * discard pile. No corruption check is charged to the giving character — he
+ * has already left play, and this transfer enqueues none.
+ */
+function evaluateReturnedItemTransfer(action: GameAction, context: ModuleContext): Evaluation | null {
+  const record = action as unknown as { itemInstanceId?: CardInstanceId; targetCharacterId?: CardInstanceId };
+  const { standing, tunables } = context;
+  const assumptions = ['declining leaves the returned character\'s items discarded, so a transfer is priced against losing them'];
+  if (!record.itemInstanceId || !record.targetCharacterId) {
+    const label = 'keep the returned character\'s items discarded';
+    return scoredEvaluation({
+      action,
+      module: 'health',
+      outcomes: [{ p: 1, label, dtsd: 0 }],
+      standing,
+      headline: label,
+      detail: [leaf('items kept', 0, { unit: 'tsd', note: 'every returned item stays in the discard pile' })],
+      assumptions,
+    });
+  }
+  const item = context.view.self.discardPile.find(c => c.instanceId === record.itemInstanceId);
+  const target = context.view.self.characters[record.targetCharacterId];
+  if (!item || !target) return null;
+  const fields = context.cardPool[item.definitionId] as unknown as {
+    name?: string; marshallingPoints?: number; marshallingCategory?: string; corruptionPoints?: number;
+  } | undefined;
+  const name = fields?.name ?? (item.definitionId as string);
+  const mateName = context.cardPool[target.definitionId]?.name ?? (record.targetCharacterId as string);
+  const mp = fields?.marshallingPoints ?? 0;
+  const source = (fields?.marshallingCategory ?? 'item') as MpSource;
+  const points = mp > 0 ? standing.tsdAfter({ [source]: mp }) - standing.tsd : 0;
+  const corruption = fields?.corruptionPoints ?? 0;
+  const risk = corruption > 0
+    ? computeCharacterValue(context.view, context.cardPool, standing, tunables)
+      .corruptionRisk(record.targetCharacterId, corruption)
+    : { tsd: 0, reason: 'the item carries no corruption' };
+  const dtsd = netTsdDelta({ realized: points + tunables.provisionalCardPrice, tempo: risk.tsd }, tunables);
+  const label = `transfer ${name} to ${mateName}`;
+  return scoredEvaluation({
+    action,
+    module: 'health',
+    outcomes: [{ p: 1, label: `${label} rather than leave it discarded`, dtsd }],
+    standing,
+    headline: label,
+    detail: [node('item', dtsd, [
+      leaf('marshalling points kept', points, { unit: 'tsd', note: `${mp} ${source} MP, at this standing` }),
+      leaf('the card kept', tunables.provisionalCardPrice, { unit: 'tsd', tunable: 'provisionalCardPrice' }),
+      leaf('corruption handed to the recipient', risk.tsd, { unit: 'tsd', note: risk.reason }),
+    ])],
+    assumptions,
+  });
+}
+
+/**
  * Untapping or healing a character for free (Hall of Fire, dm-134: "may choose
  * for one of its characters to untap or heal (from wounded to tapped)").
  *
@@ -176,6 +244,7 @@ export const healthModule: H2Module = {
   evaluate(action: GameAction, context: ModuleContext): Evaluation | null {
     if (action.type === 'salvage-item') return evaluateSalvage(action, context);
     if (action.type === 'restore-character-by-effect') return evaluateRestore(action, context);
+    if (action.type === 'transfer-returned-item') return evaluateReturnedItemTransfer(action, context);
     const record = action as unknown as {
       itemInstanceId?: CardInstanceId;
       cardInstanceId?: CardInstanceId;

@@ -15,6 +15,7 @@ import { DEFAULT_TUNABLES } from '../../core/tunables.js';
 import { computeStanding } from '../../services/standing.js';
 import { testMarshallingPoints, testWinProbModel } from '../../test-support.js';
 import { loadScenario, scenarioView } from '../../scenario-store.js';
+import { evaluateDecision } from '../../core/registry.js';
 import { healthModule } from './health.js';
 
 const HERO = 'tw-hero';
@@ -214,5 +215,100 @@ describe('a free untap or heal (Hall of Fire)', () => {
   test('is worth nothing as an untap, which the next untap phase gives anyway', () => {
     const evaluation = healthModule.evaluate(RESTORE, withStatus(CardStatus.Tapped))!;
     expect(evaluation.expectedTsd).toBe(0);
+  });
+});
+
+describe('transferring an item of a character returned to hand (Call of Home)', () => {
+  // Game myawte14-an6kjx, turn 20: Call of Home returned Beorn to hand, and
+  // his Orcrist and Black Arrow went to the discard pile. Nobody owned the
+  // offer to move one onto a company-mate, so the AI picked at random and
+  // declined, losing both.
+  const ORCRIST = 'tw-295';
+  const BLACK_ARROW = 'tw-494';
+  const GIMLI = 'tw-159';
+  const LEGOLAS = 'tw-168';
+  const DECLINE = { type: 'transfer-returned-item', player: 'p1' } as unknown as GameAction;
+  const transfer = (definitionId: string, target: string): GameAction => ({
+    type: 'transfer-returned-item', player: 'p1', itemInstanceId: `item-${definitionId}`, targetCharacterId: target,
+  }) as unknown as GameAction;
+
+  const character = (definitionId: string, status: CardStatus, body: number, corruptionPoints: number) => ({
+    instanceId: definitionId === GIMLI ? 'gimli' : 'legolas',
+    definitionId,
+    status,
+    items: [], allies: [], hazards: [], followers: [],
+    effectiveStats: { prowess: 5, body, directInfluence: 0, corruptionPoints },
+  });
+
+  function returnedContext(gimli = { body: 8, corruption: 0 }): ModuleContext {
+    const view = {
+      self: {
+        id: 'p1',
+        marshallingPoints: testMarshallingPoints(BALANCED),
+        hand: [],
+        discardPile: [ORCRIST, BLACK_ARROW].map(d => ({ instanceId: `item-${d}`, definitionId: d })),
+        characters: {
+          gimli: character(GIMLI, CardStatus.Tapped, gimli.body, gimli.corruption),
+          legolas: character(LEGOLAS, CardStatus.Untapped, 8, 0),
+        },
+        companies: [{ id: 'company', characters: ['gimli', 'legolas'] }],
+        cardsInPlay: [],
+        generalInfluence: 20,
+        generalInfluenceUsed: 10,
+      },
+      opponent: { marshallingPoints: testMarshallingPoints(BALANCED), characters: {}, cardsInPlay: [] },
+      turnNumber: 20,
+    } as unknown as PlayerView;
+    return {
+      view,
+      cardPool: loadCardPool(),
+      legalActions: [
+        DECLINE,
+        transfer(BLACK_ARROW, 'gimli'), transfer(BLACK_ARROW, 'legolas'),
+        transfer(ORCRIST, 'gimli'), transfer(ORCRIST, 'legolas'),
+      ],
+      tunables: DEFAULT_TUNABLES,
+      standing: computeStanding(view, testWinProbModel(), DEFAULT_TUNABLES),
+    };
+  }
+  const utility = (action: GameAction, context = returnedContext()): number =>
+    healthModule.evaluate(action, context)!.utility;
+
+  test('the module owns the action', () => {
+    expect(healthModule.ownedActionTypes).toContain('transfer-returned-item');
+  });
+
+  test('transferring Orcrist beats declining (game myawte14-an6kjx)', () => {
+    expect(utility(transfer(ORCRIST, 'legolas'))).toBeGreaterThan(utility(DECLINE));
+  });
+
+  test('the more valuable item ranks first', () => {
+    expect(utility(transfer(ORCRIST, 'legolas'))).toBeGreaterThan(utility(transfer(BLACK_ARROW, 'legolas')));
+  });
+
+  test('even a 0-MP item is worth keeping over declining', () => {
+    expect(utility(transfer(BLACK_ARROW, 'legolas'))).toBeGreaterThan(utility(DECLINE));
+  });
+
+  test('a mate close to failing corruption is a worse recipient', () => {
+    const context = returnedContext({ body: 6, corruption: 5 });
+    expect(utility(transfer(ORCRIST, 'gimli'), context)).toBeLessThan(utility(transfer(ORCRIST, 'legolas'), context));
+  });
+
+  test('declining is scored, not left uncovered', () => {
+    const decision = evaluateDecision([healthModule], returnedContext());
+    expect(decision.complete).toBe(true);
+    expect(decision.evaluations).toHaveLength(5);
+    const first = decision.evaluations[0].action as unknown as { itemInstanceId?: string };
+    expect(first.itemInstanceId).toBe(`item-${ORCRIST}`);
+    const last = decision.evaluations[decision.evaluations.length - 1].action as unknown as { itemInstanceId?: string };
+    expect(last.itemInstanceId).toBeUndefined();
+  });
+
+  test('an item missing from the discard pile is declined (null)', () => {
+    const missing = {
+      type: 'transfer-returned-item', player: 'p1', itemInstanceId: 'nope', targetCharacterId: 'legolas',
+    } as unknown as GameAction;
+    expect(healthModule.evaluate(missing, returnedContext())).toBeNull();
   });
 });
