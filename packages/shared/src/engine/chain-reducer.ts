@@ -4529,6 +4529,27 @@ function initiateCreatureCombat(state: GameState, entry: ChainEntry): GameState 
   const attackNameKeyedSiteTypes = defendingSiteType && defendingSiteDef?.name && keyedSiteNames.includes(defendingSiteDef.name)
     ? [defendingSiteType]
     : [];
+  // CoE 2.IV.vii.2.2 — a creature *played at* the defending site (by site
+  // keyword, name, site-in-region or adjacency keying) is keyed to that site,
+  // so the site's own type feeds the §3.II.2.R1/B1 Dark-hold/Shadow-hold
+  // detainment check (e.g. Nameless Thing at The Sulfur-deeps vs a minion
+  // company).
+  const defendingSiteKeywords: readonly string[] =
+    (defendingSiteDef as { keywords?: readonly string[] } | undefined)?.keywords ?? [];
+  const PLAYED_AT_SITE_METHODS: readonly string[] = [
+    'site-name', 'site-keyword', 'site-in-region', 'adjacent-to-site-name', 'adjacent-to-site-keyword',
+  ];
+  const playedAtSite = declaredKeyedBy
+    ? PLAYED_AT_SITE_METHODS.includes(declaredKeyedBy.method)
+    : attackNameKeyedSiteTypes.length > 0
+      || creatureDef.keyedTo.some(k =>
+        (!k.when || matchesCondition(k.when, { inPlay: inPlayNames }))
+        && (k.siteKeywords ?? []).some(kw => defendingSiteKeywords.includes(kw)));
+  const attackPlayedAtSiteTypes: SiteType[] = playedAtSite && defendingSiteType ? [defendingSiteType] : [];
+  logDetail(
+    `Attack played-at-site types (§2.IV.vii.2.2): ${attackPlayedAtSiteTypes.length > 0 ? attackPlayedAtSiteTypes.join(', ') : 'none'}`
+    + ` (declared keying: ${declaredKeyedBy ? declaredKeyedBy.method : 'none'})`,
+  );
   // Scan for on-event: creature-attack-begins → force-check-all-company
   // corruption (Corpse-candle). Also forces a cancel-window: the check is
   // conditioned on "if this attack is not canceled," so it must wait for the
@@ -4577,6 +4598,7 @@ function initiateCreatureCombat(state: GameState, entry: ChainEntry): GameState 
       // the creature *could* have keyed to.
       attackDeclaredSiteTypes: attackSiteKeyingTypes,
       attackDeclaredRegionTypes: attackKeying,
+      attackPlayedAtSiteTypes,
     }),
     forceSingleTarget: rawMultiAttackCount > 1 ? true : undefined,
     multiAttackCount: rawMultiAttackCount > 1 ? multiAttackCount : undefined,

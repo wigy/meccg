@@ -187,4 +187,54 @@ describe('Rule 8.33 — Minion/Balrog Detainment Rules', () => {
       defendingAlignment: Alignment.Wizard,
     })).toBe(true);
   });
+  test('3.II.2.R1 [MINION] — creature played at a Dark-hold by site keyword (keyed to the site, 2.IV.vii.2.2) → detainment', () => {
+    expect(isDetainmentAttack({
+      attackRace: Race.Drake,
+      attackKeyedTo: [{ siteKeywords: ['under-deeps'] }],
+      attackDeclaredSiteTypes: [],
+      attackPlayedAtSiteTypes: [SiteType.DarkHold],
+      defendingAlignment: Alignment.Ringwraith,
+    })).toBe(true);
+  });
+
+  test('3.II.2.B1 [BALROG] — creature played at a Dark-hold by site keyword (keyed to the site, 2.IV.vii.2.2) → detainment', () => {
+    expect(isDetainmentAttack({
+      attackRace: Race.Drake,
+      attackKeyedTo: [{ siteKeywords: ['under-deeps'] }],
+      attackDeclaredSiteTypes: [],
+      attackPlayedAtSiteTypes: [SiteType.DarkHold],
+      defendingAlignment: Alignment.Balrog,
+    })).toBe(true);
+  });
+
+  test('3.II.2.R1 negative — creature played at a Dark-hold by site keyword vs a hero company → NOT detainment', () => {
+    expect(isDetainmentAttack({
+      attackRace: Race.Drake,
+      attackKeyedTo: [{ siteKeywords: ['under-deeps'] }],
+      attackDeclaredSiteTypes: [],
+      attackPlayedAtSiteTypes: [SiteType.DarkHold],
+      defendingAlignment: Alignment.Wizard,
+    })).toBe(false);
+  });
+
+  test('3.II.2.R1 negative — creature played at a Ruins & Lairs by site keyword → NOT detainment', () => {
+    expect(isDetainmentAttack({
+      attackRace: Race.Drake,
+      attackKeyedTo: [{ siteKeywords: ['under-deeps'] }],
+      attackDeclaredSiteTypes: [],
+      attackPlayedAtSiteTypes: [SiteType.RuinsAndLairs],
+      defendingAlignment: Alignment.Ringwraith,
+    })).toBe(false);
+  });
+
+  test('3.II.2.R1 — site-rule attacks-not-detainment overrides a creature played at a Dark-hold', () => {
+    expect(isDetainmentAttack({
+      attackRace: Race.Drake,
+      attackKeyedTo: [{ siteKeywords: ['under-deeps'] }],
+      attackDeclaredSiteTypes: [],
+      attackPlayedAtSiteTypes: [SiteType.DarkHold],
+      defendingSiteEffects: [{ type: 'site-rule', rule: 'attacks-not-detainment' }],
+      defendingAlignment: Alignment.Ringwraith,
+    })).toBe(false);
+  });
 });
