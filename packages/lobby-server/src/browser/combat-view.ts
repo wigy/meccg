@@ -40,6 +40,7 @@ import type {
 import { cardImageProxyPath, viableActions, CardStatus, buildInstanceLookup, effectiveItemCorruptionPoints, isItemCard, isCharacterCard } from '@meccg/shared';
 import { combatButtonLabel, isCombatActionButton, otherCompanyCancelAttackLabel } from './combat-button-label.js';
 import { withDetainmentSuffix } from './combat-detainment-suffix.js';
+import { withAllStrikesFailSuffix } from './combat-all-strikes-fail-suffix.js';
 import { withIsolatedSuffix } from './combat-isolated-suffix.js';
 import { inPlayCancelAttackIds, groupCancelAttackActionsByScout, otherCompanyCancelAttackActions } from './cancel-attack-targets.js';
 import { buildTakeTrophyMap, trophyOfferBannerText } from './trophy-offer-targets.js';
@@ -467,7 +468,10 @@ function renderPhaseBanner(
     combat.isolated ?? false,
     combat.isolated ? findIsolatingEventName(view, cardPool) : undefined,
   );
-  banner.textContent = withDetainmentSuffix(isolatedText, combat.detainment);
+  banner.textContent = withDetainmentSuffix(
+    withAllStrikesFailSuffix(isolatedText, combat.forcedStrikeDefeat ?? false),
+    combat.detainment,
+  );
 
   // Append roll explanations from legal actions
   const explanations = collectRollExplanations(view.legalActions);
