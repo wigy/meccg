@@ -29,7 +29,7 @@ import { snapshotPositions, animateFromSnapshot } from './flip-animate.js';
 import { setSpectators } from './spectators.js';
 import { handleAiExplanation, setAskAiSender, setObserver } from './ask-ai.js';
 import { queueEffectLog, flushEffectLog, clearEffectLog } from './effect-log-buffer.js';
-import { diceRollCaption, diceRollLogLine, diceRollNotification, isLegacyDiscardedRoll } from './dice-roll-log.js';
+import { diceRollCaption, diceRollLogEntries, diceRollLogLine, isLegacyDiscardedRoll } from './dice-roll-log.js';
 import { recordRollHistoryLine } from './roll-history.js';
 import { buildToolbarStatusText } from './render-toolbar-status.js';
 import { applyTapPreview } from './tap-preview.js';
@@ -421,7 +421,7 @@ function describeRollOutcome(
   prevResolvedCount: number,
   prevCombatAttackingPlayerId: import('@meccg/shared').PlayerId | null,
   instanceToName: (id: import('@meccg/shared').CardInstanceId) => string,
-): { line: string; isSelf: boolean }[] {
+): { line: string; isSelf: boolean; kind: 'cvcc-result' | 'combat-roll' }[] {
   const isSelf = action.player === view.self.id;
   const newSelfDice = view.self.lastDiceRoll;
   const newOppDice = view.opponent.lastDiceRoll;
@@ -476,7 +476,7 @@ function describeRollOutcome(
         resultLine = 'Tie';
       }
     }
-    return [{ line: resultLine, isSelf: false }];
+    return [{ line: resultLine, isSelf: false, kind: 'cvcc-result' }];
   }
 
   // Regular combat
@@ -485,7 +485,7 @@ function describeRollOutcome(
   const need = (action as { need?: number }).need;
   const needStr = need !== undefined ? ` (needed ${need})` : '';
   const resultStr = just ? ` → ${just.result ?? '?'}` : '';
-  return [{ line: `Rolled ${fmtDice(actorDice)}${needStr}${resultStr}`, isSelf }];
+  return [{ line: `Rolled ${fmtDice(actorDice)}${needStr}${resultStr}`, isSelf, kind: 'combat-roll' }];
 }
 
 function describeOpponentAction(
@@ -673,6 +673,7 @@ export async function renderStateMessage(msg: StateMessage): Promise<void> {
     }
   }
   // Now the deferred dice rolls and text notifications of that action.
+  appState.rollResultLogged = false;
   flushEffectLog();
   // Log roll outcomes (dice result + strike/body-check result) for both players
   if (msg.lastAction) {
@@ -682,9 +683,14 @@ export async function renderStateMessage(msg: StateMessage): Promise<void> {
       return def?.name ?? (id as string);
     };
     const rollLines = describeRollOutcome(msg.lastAction, msg.view, appState.prevSelfDice, appState.prevOpponentDice, appState.prevResolvedCount, appState.prevCombatAttackingPlayerId, instanceToName);
-    for (const { line, isSelf } of rollLines) {
+    for (const { line, isSelf, kind } of rollLines) {
       renderLog(`${isSelf ? '>>' : '<<'} ${line}`, cardPool);
-      showNotification(line);
+      if (kind === 'cvcc-result') {
+        showNotification(`RESULT — ${line}`, { tone: 'roll-neutral' });
+      } else if (!appState.rollResultLogged) {
+        // The breakdown's result line already closed this roll in the panel.
+        showNotification(line);
+      }
     }
   }
   appState.prevSelfDice = msg.view.self.lastDiceRoll;
@@ -954,10 +960,16 @@ export function connect(name: string): void {
             const line = diceRollLogLine(rollEffect);
             renderLog(line);
             recordRollHistoryLine(line);
-            // CvCC strikes carry a prowess total — the matching result line is
-            // shown later via describeRollOutcome once the state arrives.
-            const notification = diceRollNotification(rollEffect, name, appState.opponentName);
-            if (notification) showNotification(notification.message, notification.opts);
+            // Header, roll line and (for strike rolls and body checks) the
+            // coloured result line. CvCC strikes carry a prowess total — their
+            // result line is shown later via describeRollOutcome.
+            for (const entry of diceRollLogEntries(rollEffect, name, appState.opponentName)) {
+              showNotification(entry.message, entry.opts);
+              const tone = entry.opts.tone;
+              if (tone === 'roll-success' || tone === 'roll-failure' || tone === 'roll-neutral') {
+                appState.rollResultLogged = true;
+              }
+            }
           });
           const visualView = document.getElementById('visual-view');
           if (visualView && !visualView.classList.contains('hidden')) {
