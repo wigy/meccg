@@ -87,7 +87,7 @@ Password-reset email needs `MAIL_SERVICE` or `MAIL_HOST` (with `MAIL_USER`, `MAI
 
 ## QA
 
-The `service` section of `shipwerk.yml` tells QA Runner how to build (using the `Dockerfile`) and run the lobby server for every commit, so the card data and the DSL-driven game can be tried by hand. Testers register their own players through the UI; no data is seeded and state is lost when the deployment is replaced.
+The `service` section of `shipwerk.yml` tells QA Runner how to build (using the `Dockerfile`) and run the lobby server for every commit, so the card data and the DSL-driven game can be tried by hand. Its seed command (`packages/lobby-server/src/seed.ts`) makes the accounts testers use, named in `test.guide` of the same file; it runs only on test servers. State is lost when the deployment is replaced.
 
 ## Project Structure
 

@@ -48,7 +48,7 @@ import type {
   SideboardWithNazgulAction,
   RunHomeAction,
 } from '@meccg/shared';
-import { cardImageProxyPath, isAttachedToPresentSite, cardsAttachedToCompany, isAttachedToPresentCompany, isAttachedToPresentCharacter, Phase, CardStatus, viableActions, getTitleCharacter } from '@meccg/shared';
+import { cardImageProxyPath, isAttachedToPresentSite, cardsAttachedToCompany, isAttachedToPresentCompany, isHeldByPresentCharacter, Phase, CardStatus, viableActions, getTitleCharacter } from '@meccg/shared';
 import type { CardDefinitionId } from '@meccg/shared';
 import { createCardImage, createCardImageFromDefId, inPlayCardDefs, storedCardDefs, actionsOfTypeFor, permanentEventCardTargetId } from './render-utils.js';
 import { isPlainCharTargetShortEvent } from './short-event-targets.js';
@@ -1930,17 +1930,19 @@ export function renderCardsInPlayRow(
   // that character (see renderCompanyBlock) rather than in this flat row —
   // otherwise a corruption card or a short-event like Flee from Strike that
   // stays in play would show up as a detached card floating at the top of the
-  // board instead of visibly tied to its bearer.
+  // board instead of visibly tied to its bearer. A faction under a leader's
+  // control (CardInPlay.controlledBy, `leader-control`) is likewise drawn with
+  // its Orc or Troll leader.
   const presentCharacterIds = new Set<string>([
     ...Object.keys(view.self.characters),
     ...Object.keys(view.opponent.characters),
   ]);
   const selfCards = view.self.cardsInPlay.filter(c =>
     !isAttachedToPresentSite(c, selfPresent) && !isAttachedToPresentCompany(c, presentCompanyIds)
-    && !isAttachedToPresentCharacter(c, presentCharacterIds));
+    && !isHeldByPresentCharacter(c, presentCharacterIds));
   const oppCards = view.opponent.cardsInPlay.filter(c =>
     !isAttachedToPresentSite(c, oppPresent) && !isAttachedToPresentCompany(c, presentCompanyIds)
-    && !isAttachedToPresentCharacter(c, presentCharacterIds));
+    && !isHeldByPresentCharacter(c, presentCharacterIds));
   if (selfCards.length === 0 && oppCards.length === 0) return;
 
   const row = document.createElement('div');

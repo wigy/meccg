@@ -12,6 +12,86 @@ project:
     </svg>
 test:
   command: npm ci && npm run build && npm run lint
+  guide: |
+    How to test the running game on a QA server. Production has no test API.
+
+    Accounts, all with the password tester:
+
+    - tester1 to tester4: players with decks of their own, one of each alignment,
+      legal in tournaments. Selected: tester1 hero, tester2 minion, tester3
+      fallen-wizard, tester4 balrog.
+    - admin: the admin page, and creating and starting tournaments (they need 4
+      players).
+
+    Sign in on the page or with POST /api/login {"name", "password"}, which sets a
+    session cookie. There are no finished games, tournaments or mail: make what
+    the test needs. For what a new player sees, register one, on the page or with
+    POST /api/register {"name", "email", "password"}; no mail is sent.
+
+    Game situations: never play on until the right cards turn up. Prepare the
+    position instead, signed in, with POST /api/test/position, for example:
+
+    {"against": "pseudo-ai", "phase": "organization", "active": "you",
+     "you": {"companies": [{"site": "Rivendell", "characters": [{"card": "Aragorn II", "items": ["Dagger of Westernesse"]}, "Legolas"]}],
+             "hand": ["Glamdring"], "sites": ["Moria"]},
+     "opponent": {"alignment": "wizard", "companies": [{"site": "Lorien", "characters": ["Gimli"]}], "hand": ["Cave-drake"]}}
+
+    - against: pseudo-ai (one person plays both sides, best for most tests),
+      heuristic-ai, or another account's name (for what two people see: sign the
+      second one in in another browser).
+    - phase: untap, organization, long-event, site or end-of-turn. For
+      movement/hazard, start in organization, plan the movement and go on.
+    - active: whose turn it is, you or opponent. turn: its number.
+    - nextRoll: total of the next dice roll, 2-12. seed: for the rest.
+    - A side has alignment (wizard, ringwraith, fallen-wizard, balrog), companies,
+      hand, sites (its location deck), playDeck (first card drawn first),
+      discardPile, sideboard and cardsInPlay (permanent events). A character is a
+      card, or {"card", "status": untapped|tapped|wounded, "items", "hazards"}.
+      opponent may be left out.
+    - Cards are names or ids (tw-421). A name that several cards share means the
+      one for that side's alignment; use the id for another. A refusal names every
+      mistake.
+
+    The reply says how to start: the next game against that opponent begins in
+    that position. The lobby still wants a deck picked for each side (for the
+    Pseudo-AI a stock one, not Random), then asks about the saved game: press
+    Continue, as Start New throws the position away. Stop a running game first,
+    with Stop Existing Game in the lobby. Post again to start over. These games don't count for scores or ratings.
+
+    On the board everything is done by clicking; nothing is dragged. Clicking a
+    card that can do something opens a menu, or does it at once if there is only
+    one thing. What isn't in the menu isn't allowed now. In the organization phase:
+
+    - See every company: the button "Show all companies" at the right edge. Else
+      one shows at a time, and the arrows at the sides change it.
+    - Split: click the character, Split to New Company.
+    - Move one character: click it, Move to Company, then the company to join.
+    - Join whole companies: click the first character of one, Join Company, then
+      the other company if there are several.
+    - Plan a move: click the company's site, then a marked site on the map, or
+      "Show as cards". A site that doesn't react has nowhere to go. Cancel: click
+      the destination card.
+    - Wait about 3 seconds after each step before reading the board: it animates.
+
+    Companies split from each other can't rejoin in the same phase (rule
+    2.II.3.6). To test joining, prepare a position with two companies at one site.
+
+    The MP shown in a game is the tournament score: no kind of points counts for
+    more than half of it, so points from characters alone show as 0.
+
+    What can't be prepared: allies, followers, agents, on-guard cards and
+    movement under way. Play to them from the nearest position.
+
+    A bug report from a game: its files are with your task. Each
+    state-<sequence>.json loads as it is, also with what can't be prepared:
+
+    curl -b cookies -H 'Content-Type: application/json' --data-binary @state-10.json 'URL/api/test/state?against=pseudo-ai&as=p1'
+
+    as is your seat in that game, p1 or p2. Start the game as above. Load a state
+    from before the reported moment and take the reported step yourself: a state
+    recorded after a bug keeps what the bug did to it, whatever was fixed since.
+    actions.txt lists the steps. A state an older version recorded may be refused;
+    then prepare the situation as a position.
 release:
   changelog: CHANGELOG.md
 service:
@@ -22,8 +102,12 @@ service:
   env:
     LOBBY_PORT: "8080"
     GAME_PORT_BASE: "4000"
+    TEST_API: "1"
   ready:
     path: /
     timeout: 120s
   dependencies:
     embedded: []
+  seed:
+    command: npx tsx packages/lobby-server/src/seed.ts
+    timeout: 60s
