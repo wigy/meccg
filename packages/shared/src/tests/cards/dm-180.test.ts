@@ -20,13 +20,14 @@
  *     a Haven the controller may discard Folco to bring any Hobbit from hand
  *     into his company. Per CRF 22 (Folco Boffin) this replacement "can be done
  *     at any time that a normal resource could be played", so it is offered in
- *     the organization, movement/hazard, and site phases alike. The incoming
+ *     the organization, movement/hazard, and site phases alike, and in the
+ *     end-of-turn discard and signal-end steps (not reset-hand). The incoming
  *     hobbit enters untapped at Folco's position with every attachment and
  *     control relationship transferred; Folco's card goes to the discard pile.
  */
 
 import { describe, test, expect, beforeEach } from 'vitest';
-import type { CardDefinitionId, GameConfig } from '../../index.js';
+import type { CardDefinitionId, EndOfTurnPhaseState, GameConfig, GameState } from '../../index.js';
 import {
   PLAYER_1, PLAYER_2,
   ARAGORN, LEGOLAS, BILBO, HALDIR, GIMLI, FARAMIR, DAGGER_OF_WESTERNESSE,
@@ -283,5 +284,100 @@ describe('Folco Boffin (dm-180)', () => {
     // Bilbo left the hand; no instance disappeared anywhere.
     expect(next.players[0].hand).toHaveLength(0);
     assertEveryInstanceReachable(next);
+  });
+
+  // ── End-of-turn phase (CRF 22: any normal-resource window) ───────────────
+
+  /** P1 at `site` with Folco (carrying `folcoItems`) and Aragorn, Bilbo in hand, in the given end-of-turn step. */
+  function endOfTurnState(
+    step: EndOfTurnPhaseState['step'],
+    opts: { site?: CardDefinitionId; folcoItems?: CardDefinitionId[]; discardDone?: [boolean, boolean] } = {},
+  ): GameState {
+    const base = buildTestState({
+      phase: Phase.EndOfTurn,
+      activePlayer: PLAYER_1,
+      recompute: true,
+      players: [
+        {
+          id: PLAYER_1,
+          companies: [{ site: opts.site ?? RIVENDELL, characters: [{ defId: FOLCO, items: opts.folcoItems ?? [] }, ARAGORN] }],
+          hand: [BILBO],
+          siteDeck: [MORIA],
+        },
+        OPPONENT,
+      ],
+    });
+    const done = step === 'discard' ? (opts.discardDone ?? [false, false]) : [true, true] as [boolean, boolean];
+    return {
+      ...base,
+      phaseState: {
+        ...(base.phaseState as EndOfTurnPhaseState),
+        step,
+        discardDone: done,
+        resetHandDone: (step === 'signal-end' ? [true, true] : [false, false]) as [boolean, boolean],
+      } as EndOfTurnPhaseState,
+    };
+  }
+
+  test('discard-to-recruit is offered in the end-of-turn signal-end step (seq 151 regression)', () => {
+    const state = endOfTurnState('signal-end');
+    const recruits = viableActions(state, PLAYER_1, 'discard-to-recruit');
+    expect(recruits).toHaveLength(1);
+    const action = recruits[0].action as DiscardToRecruitAction;
+    expect(action.characterId).toBe(findCharInstanceId(state, RESOURCE_PLAYER, FOLCO));
+    expect(action.cardInstanceId).toBe(state.players[RESOURCE_PLAYER].hand[0].instanceId);
+    expect(viableActions(state, PLAYER_1, 'pass')).toHaveLength(1);
+  });
+
+  test('discard-to-recruit is offered in the end-of-turn discard step', () => {
+    const state = endOfTurnState('discard');
+    expect(viableActions(state, PLAYER_1, 'discard-to-recruit')).toHaveLength(1);
+    expect(viableActions(state, PLAYER_1, 'pass')).toHaveLength(1);
+
+    // Once the player has acted in the discard step, nothing more is offered.
+    const done = endOfTurnState('discard', { discardDone: [true, false] });
+    expect(viableActions(done, PLAYER_1, 'discard-to-recruit')).toHaveLength(0);
+  });
+
+  test('discard-to-recruit is not offered in end-of-turn reset-hand, nor to the hazard player', () => {
+    expect(viableActions(endOfTurnState('reset-hand'), PLAYER_1, 'discard-to-recruit')).toHaveLength(0);
+    const signalEnd = endOfTurnState('signal-end');
+    expect(computeLegalActions(signalEnd, PLAYER_2).filter(a => a.action.type === 'discard-to-recruit')).toHaveLength(0);
+    const discard = endOfTurnState('discard');
+    expect(computeLegalActions(discard, PLAYER_2).filter(a => a.action.type === 'discard-to-recruit')).toHaveLength(0);
+  });
+
+  test('discard-to-recruit is not offered at end of turn away from a Haven', () => {
+    const state = endOfTurnState('signal-end', { site: MORIA });
+    expect(viableActions(state, PLAYER_1, 'discard-to-recruit')).toHaveLength(0);
+  });
+
+  test('resolving discard-to-recruit at end of turn replaces Folco and keeps the turn open', () => {
+    const state = endOfTurnState('signal-end', { folcoItems: [GLAMDRING] });
+    const folcoId = findCharInstanceId(state, RESOURCE_PLAYER, FOLCO);
+    const folcoItems = state.players[0].characters[folcoId].items;
+    expect(folcoItems).toHaveLength(1);
+
+    const recruits = viableActions(state, PLAYER_1, 'discard-to-recruit');
+    expect(recruits).toHaveLength(1);
+    const next = dispatch(state, recruits[0].action);
+
+    expect(next.players[0].characters[folcoId]).toBeUndefined();
+    expect(next.players[0].discardPile.some(c => c.instanceId === folcoId)).toBe(true);
+    const bilboId = findCharInstanceId(next, RESOURCE_PLAYER, BILBO);
+    const bilbo = next.players[0].characters[bilboId];
+    expect(bilbo.status).toBe(CardStatus.Untapped);
+    expect(next.players[0].companies[0].characters[0]).toBe(bilboId);
+    expect(bilbo.items.map(i => i.instanceId)).toEqual(folcoItems.map(i => i.instanceId));
+
+    // The turn stays open: still end-of-turn / signal-end, hand one short.
+    expect(next.phaseState.phase).toBe(Phase.EndOfTurn);
+    expect((next.phaseState as EndOfTurnPhaseState).step).toBe('signal-end');
+    expect(next.players[0].hand).toHaveLength(0);
+    assertEveryInstanceReachable(next);
+
+    // The resource player's next pass ends the turn as before.
+    const after = dispatch(next, { type: 'pass', player: PLAYER_1 });
+    expect(after.phaseState.phase).not.toBe(Phase.EndOfTurn);
   });
 });

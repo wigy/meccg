@@ -7643,9 +7643,10 @@ controller may play a matching character from hand as a `discard-to-recruit`
 action. Per CRF 22 (Folco Boffin) this replacement "can be done at any time
 that a normal resource could be played", so — like `manifestation-swap` — the
 emitter (`legal-actions/discard-to-recruit.ts`) is wired into the organization,
-movement/hazard, and site phase aggregators and never consumes the
-one-character-per-turn slot. The reducer (`handleDiscardToRecruit` in
-`reducer-organization.ts`, routed from all three phase reducers) brings the
+movement/hazard, and site phase aggregators, and into the end-of-turn `discard`
+and `signal-end` steps (not `reset-hand`) for the resource player, and never
+consumes the one-character-per-turn slot. The reducer (`handleDiscardToRecruit`
+in `reducer-organization.ts`, routed from all four phase reducers) brings the
 incoming character into the bearer's company at the same position untapped,
 transferring every attachment (items/allies/hazards/trophies) and control
 relationship exactly as a manifestation swap does — but the discarded bearer's
