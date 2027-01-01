@@ -151,6 +151,20 @@ export interface DetainmentContext {
    * alignment-based rules alike.
    */
   readonly normalIfKeyedToSiteTypes?: readonly SiteType[];
+  /**
+   * Type of the defending company's site when the creature was *played at*
+   * that site by site-keyword, site-name, site-in-region (or adjacency)
+   * keying — e.g. Nameless Thing "playable at any Under-deeps site". CoE
+   * 2.IV.vii.2.2 counts a creature played at a site as keyed to that site,
+   * so a Dark-hold/Shadow-hold here makes the attack detainment against a
+   * Ringwraith or Balrog company (§3.II.2.R1/B1, "This rule also applies to
+   * attacks keyed by name to a region or site of the appropriate type").
+   *
+   * Consulted only by the §3.II.2.R1/B1 Dark-hold/Shadow-hold check; the
+   * {@link normalIfKeyedToSiteTypes} override keeps using
+   * {@link attackDeclaredSiteTypes}.
+   */
+  readonly attackPlayedAtSiteTypes?: readonly SiteType[];
 }
 
 /** Races covered by rule 3.II.2.R2/B2 when keyed to a Shadow-land. */
@@ -329,7 +343,15 @@ export function isDetainmentAttack(ctx: DetainmentContext): boolean {
     ?? keyedTo.flatMap(k => k.regionTypes ?? []);
 
   const darkDomain = effectiveRegionTypes.includes(RegionType.Dark);
-  const darkOrShadowHold = effectiveSiteTypes.some(s => DARK_SITE_TYPES.has(s));
+  const keyedDarkOrShadowHold = effectiveSiteTypes.some(s => DARK_SITE_TYPES.has(s));
+  // CoE 2.IV.vii.2.2 — a creature played at a site (by keyword, name or
+  // site-in-region keying) is keyed to that site, so the site's own type
+  // counts for §3.II.2.R1/B1 too.
+  const playedAtDarkSite = (ctx.attackPlayedAtSiteTypes ?? []).find(s => DARK_SITE_TYPES.has(s));
+  const darkOrShadowHold = keyedDarkOrShadowHold || playedAtDarkSite !== undefined;
+  if (!darkDomain && !keyedDarkOrShadowHold && playedAtDarkSite !== undefined) {
+    logDetail(`Detainment: creature played at ${playedAtDarkSite} site (keyed to the site, §2.IV.vii.2.2) → §3.II.2.${tag}1`);
+  }
   if (darkDomain || darkOrShadowHold) {
     logDetail(`Detainment: attack keyed to Dark-domain/Dark-hold/Shadow-hold (§3.II.2.${tag}1)`);
     return true;
