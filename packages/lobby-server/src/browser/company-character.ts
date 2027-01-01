@@ -13,7 +13,7 @@ import type {
   CardInstanceId,
   CharacterInPlay,
 } from '@meccg/shared';
-import { cardImageProxyPath, effectiveItemCorruptionPoints, isCharacterCard, isItemCard, CardStatus, cardsAttachedToCharacter } from '@meccg/shared';
+import { cardImageProxyPath, effectiveItemCorruptionPoints, isCharacterCard, isItemCard, CardStatus, cardsHeldByCharacter } from '@meccg/shared';
 import { createCardImage } from './render-utils.js';
 
 /** Highlight class + click handler applied to a card image. */
@@ -129,7 +129,7 @@ interface AttachmentRowContext {
   /** Definitions of cards in either marshalling-point pile, whose "if stored" item modifiers apply (Into the Smoking Cone dm-146). */
   storedDefs: readonly CardDefinition[];
   bearerAlignment?: Alignment | undefined;
-  /** Both players' `cardsInPlay`, searched for cards attached to each bearer (CardInPlay.attachedTo) via {@link cardsAttachedToCharacter}. */
+  /** Both players' `cardsInPlay`, searched for cards attached to each bearer (CardInPlay.attachedTo) and leader-controlled factions (CardInPlay.controlledBy) via {@link cardsHeldByCharacter}. */
   attachedEventCandidates?: readonly CardInPlay[] | undefined;
   /** Renders one character-attached card, reusing the same board affordances (tap, discard, click-to-preview) as the flat cards-in-play row. */
   renderAttachedEvent?: ((card: CardInPlay) => HTMLElement | null) | undefined;
@@ -204,7 +204,7 @@ function appendAttachmentCards(
   // detached flat cards-in-play row (bug: such a card rendered as a
   // disconnected sliver in a corner of the board).
   if (ctx.attachedEventCandidates && ctx.renderAttachedEvent) {
-    for (const card of cardsAttachedToCharacter(ctx.attachedEventCandidates, bearer.instanceId)) {
+    for (const card of cardsHeldByCharacter(ctx.attachedEventCandidates, bearer.instanceId)) {
       const img = ctx.renderAttachedEvent(card);
       if (img) row.appendChild(img);
     }
@@ -217,10 +217,10 @@ function hasOwnCards(bearer: CharacterInPlay): boolean {
     || (bearer.trophies?.length ?? 0) > 0;
 }
 
-/** Whether `bearer` has any character-attached cards (CardInPlay.attachedTo) in `ctx`. */
+/** Whether `bearer` has any attached or controlled cards (CardInPlay.attachedTo / controlledBy) in `ctx`. */
 function hasAttachedEvents(bearer: CharacterInPlay, ctx: AttachmentRowContext): boolean {
   return ctx.attachedEventCandidates != null
-    && cardsAttachedToCharacter(ctx.attachedEventCandidates, bearer.instanceId).length > 0;
+    && cardsHeldByCharacter(ctx.attachedEventCandidates, bearer.instanceId).length > 0;
 }
 
 /**
