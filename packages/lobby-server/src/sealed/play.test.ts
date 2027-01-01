@@ -13,6 +13,9 @@ import { describe, test, expect, beforeAll, beforeEach, afterAll } from 'vitest'
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'meccg-sealed-play-test-'));
 process.env.HOME = home;
+// Outside `.meccg`, which beforeEach deletes: the lobby log opens its file
+// asynchronously on import, and an open racing that delete fails with ENOENT.
+process.env.LOG_DIR = path.join(home, 'lobby-log');
 process.env.MASTER_KEY = 'test-master-key';
 process.env.JWT_SECRET = 'test-jwt-secret';
 
