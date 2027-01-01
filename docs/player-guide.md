@@ -67,6 +67,10 @@ Feature requests are not guaranteed to be implemented, and implementation order 
 
 Click **Rules** in the navigation bar to look up the official Council of Elrond rules. Search by rule number (for example `1.3.2`) or by words (for example `hazard limit`); results appear as you type.
 
+## Dice rolls in the game log
+
+Each dice roll in the game log starts with a header line naming the roll, such as `── Strike: Beorn ──`, so a series of rolls is easy to tell apart. Strike rolls and body checks end with a bold result line: a green ✔ (`✔ SUCCESS — strike defeated`, `✔ Body check PASSED — survives`) or a red ✘ (`✘ FAILURE — strike succeeds`, `✘ Body check FAILED — eliminated`). The result is always told for the character or creature named in the header, so both players see the same colour. In company-versus-company combat the pair of rolls ends with a `RESULT — …` line.
+
 ## Scenarios
 
 The **Scenarios** page lists short practice situations: a company about to move, an attack at a site, a corruption check. Each card shows its difficulty, a description of the position and the goal to try for. Press **Play** and the game starts in exactly that position, with the goal shown in a banner at the top of the game screen.

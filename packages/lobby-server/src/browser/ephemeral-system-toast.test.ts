@@ -144,3 +144,33 @@ describe('ephemeral system notification', () => {
     expect(elements['game-log-system'].children).toHaveLength(0);
   });
 });
+
+describe('dice-roll tones in the game log', () => {
+  test('a roll-success entry renders with the toast--roll-success class', () => {
+    showNotification('✔ SUCCESS — strike defeated', { tone: 'roll-success' });
+
+    const entry = elements['game-log-entries'].children[0];
+    expect(entry.className).toBe('toast toast--roll-success');
+    expect(entry.innerHTML).toContain('SUCCESS — strike defeated');
+  });
+
+  test.each(['roll-failure', 'roll-neutral'] as const)('a %s entry renders with its class', (tone) => {
+    showNotification('result', { tone });
+
+    expect(elements['game-log-entries'].children[0].className).toBe(`toast toast--${tone}`);
+  });
+
+  test('a roll-header entry renders with the toast--roll-header class and no player prefix', () => {
+    showNotification('── Strike: Beorn ──', { tone: 'roll-header' });
+
+    const entry = elements['game-log-entries'].children[0];
+    expect(entry.className).toBe('toast toast--roll-header');
+    expect(entry.innerHTML).toBe('── Strike: Beorn ──');
+  });
+
+  test('error still takes precedence over a roll tone', () => {
+    showNotification('oops', { tone: 'roll-success', error: true });
+
+    expect(elements['game-log-entries'].children[0].className).toBe('toast toast--error');
+  });
+});
