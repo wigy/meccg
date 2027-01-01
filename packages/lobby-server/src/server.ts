@@ -41,8 +41,12 @@ const server = http.createServer((req, res) => {
   });
 });
 
-/** Lobby WebSocket server — authenticates via session cookie on upgrade. */
-const wss = new WebSocketServer({ noServer: true });
+/**
+ * Lobby WebSocket server — authenticates via session cookie on upgrade.
+ * Incoming messages are capped at 1 MiB; `ws` closes a connection that sends
+ * more with code 1009.
+ */
+const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024 });
 
 /**
  * Lobby WebSocket keepalive, for the same reason as the game server's: a

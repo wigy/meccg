@@ -5,4 +5,5 @@ export { initTelemetry, shutdownTelemetry, reportError, neutralError, installCra
 export { startOtlpTestReceiver } from './testing/otlp-receiver.js';
 export type { OtlpTestReceiver } from './testing/otlp-receiver.js';
 export { rebuildRatings } from './ws/rating-store.js';
+export { isOversizedMessageError } from './ws/ws-options.js';
 export type { RatableGame } from './ws/rating-store.js';
