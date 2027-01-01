@@ -363,6 +363,32 @@ export function diceRollEffect(
 }
 
 /**
+ * Returns a copy of a `dice-roll` effect carrying the final outcome of the
+ * check it belongs to (see {@link RollResult}). Used by corruption checks and
+ * influence attempts, whose outcome is only known after the roll is compared
+ * to its target — clients show it as a ✔/✘ result line under the roll.
+ *
+ * @param success - Whether the roller's check passed (or the influence succeeded).
+ * @param text - Short plain-text explanation, e.g. `7 vs 4 CP — passed`.
+ */
+export function withRollResult(effect: DiceRollEffect, success: boolean, text: string): DiceRollEffect {
+  return { ...effect, result: { success, text } };
+}
+
+/**
+ * Result wording for a corruption-check outcome, following the `<total> vs
+ * <cp> CP — ` prefix of the roll's result text.
+ */
+export function corruptionOutcomeText(outcome: CorruptionOutcome, charName: string): string {
+  switch (outcome) {
+    case 'success': return 'passed';
+    case 'tap-success': return `passed, ${charName} taps`;
+    case 'discard': return `failed, ${charName} discarded`;
+    case 'eliminate': return `failed, ${charName} eliminated`;
+  }
+}
+
+/**
  * Roll 2d6 for the player at `rollerIndex`: advance the RNG (consuming any
  * cheat roll), build the {@link diceRollEffect} toast and store the roll as
  * that player's `lastDiceRoll`. `label` may be a function of the roll so the

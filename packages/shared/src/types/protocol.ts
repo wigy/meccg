@@ -426,6 +426,23 @@ export interface RollBreakdown {
 }
 
 /**
+ * Final outcome of a roll whose result is not explained by a
+ * {@link RollBreakdown} — corruption checks and influence attempts. Attached
+ * by the engine once the roll has been compared to its target, so clients can
+ * show whether the check passed without working it out from the board.
+ */
+export interface RollResult {
+  /**
+   * Whether the roller's check passed (corruption check) or the attempt
+   * succeeded (influence attempt) — seen from the roller's side, the same
+   * for both players.
+   */
+  readonly success: boolean;
+  /** Short plain-text explanation, e.g. `7 vs 4 CP — passed`; no card markers. */
+  readonly text: string;
+}
+
+/**
  * A dice roll result for visual feedback.
  */
 export interface DiceRollEffect {
@@ -464,6 +481,11 @@ export interface DiceRollEffect {
    * absent for rolls that have no modifiers to explain.
    */
   readonly breakdown?: RollBreakdown;
+  /**
+   * Final outcome of a corruption check or influence attempt. Optional —
+   * absent for other rolls and in games recorded by older servers.
+   */
+  readonly result?: RollResult;
 }
 
 /**

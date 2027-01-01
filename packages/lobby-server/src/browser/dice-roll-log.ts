@@ -144,14 +144,30 @@ export interface RollResultLine {
 }
 
 /**
- * Result line for a strike roll or body check, read from the effect's
- * `breakdown.outcome`, or null when the roll carries no outcome.
+ * Result line of a roll, or null when the roll carries no outcome.
+ *
+ * A strike roll or body check is read from its `breakdown.outcome`, which
+ * comes first. Otherwise a corruption check or influence attempt is read from
+ * the engine's `result`: `✔ SUCCESS — <text>` or
+ * `✘ FAILURE — <text>`.
  *
  * The tone always describes the character or creature named in the header,
  * not the player who rolled: a defeated strike is a success, a survived body
  * check is passed — the same colours for both players.
  */
 export function diceRollResult(effect: DiceRollEffect): RollResultLine | null {
+  const fromBreakdown = breakdownResult(effect);
+  if (fromBreakdown) return fromBreakdown;
+  const result = effect.result;
+  if (!result) return null;
+  const text = stripCardMarkers(result.text);
+  return result.success
+    ? { text: `✔ SUCCESS — ${text}`, tone: 'success' }
+    : { text: `✘ FAILURE — ${text}`, tone: 'failure' };
+}
+
+/** Result line read from a strike roll's or body check's `breakdown.outcome`. */
+function breakdownResult(effect: DiceRollEffect): RollResultLine | null {
   const outcome = effect.breakdown?.outcome;
   if (!outcome) return null;
   const isBodyCheck = effect.label.startsWith('Body check');

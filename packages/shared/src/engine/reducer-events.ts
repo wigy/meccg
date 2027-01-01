@@ -23,7 +23,7 @@ import { resolveDef, getEffectiveSkills, buildBearerContext, collectCharacterEff
 import { revealInstances } from './visibility.js';
 import type { ReducerResult } from './reducer-utils.js';
 import { applyCharacterStatusChange } from './character-status.js';
-import { discardEventCard, makeCombatState, clearPlannedMovement, companyById, deckSearchCancellerFor, companySiteName, companySiteRegion, companySubphaseScope, defById, diceRollEffect, discardOrRecyclePlayedEvent, factionPlayableSiteRegions, findAttachment, findById, findCharacterCompany, specialMovementCompanyFields, findDuplicationLimitEffect, gateDeckSearchFetch, getCardEffects, getOnEventEffects, influenceRegionPenalty, isCovertCompany, matchesDefinition, playedAfterFactionMpPin, factionContainerHost, collectFactionInfluenceRestriction, influenceModificationsNullified, removeAttachment, removeById, roll2d6, rollDiceForPlayer, toCardInstance, updateCharacter, updatePlayer, wrongActionType, applyTapSiteOnPlayFlag, attackSourceCreatureInstanceId, findCardEffect, hasCardEffect, setCompaniesSiteStatus, itemBodyCheckModifiers, unpairedResourcePairingCards, cardName } from './reducer-utils.js';
+import { discardEventCard, makeCombatState, clearPlannedMovement, companyById, deckSearchCancellerFor, companySiteName, companySiteRegion, companySubphaseScope, defById, diceRollEffect, discardOrRecyclePlayedEvent, factionPlayableSiteRegions, findAttachment, findById, findCharacterCompany, specialMovementCompanyFields, findDuplicationLimitEffect, gateDeckSearchFetch, getCardEffects, getOnEventEffects, influenceRegionPenalty, isCovertCompany, matchesDefinition, playedAfterFactionMpPin, factionContainerHost, collectFactionInfluenceRestriction, influenceModificationsNullified, removeAttachment, removeById, roll2d6, rollDiceForPlayer, toCardInstance, updateCharacter, updatePlayer, wrongActionType, applyTapSiteOnPlayFlag, attackSourceCreatureInstanceId, findCardEffect, hasCardEffect, setCompaniesSiteStatus, itemBodyCheckModifiers, unpairedResourcePairingCards, cardName, withRollResult } from './reducer-utils.js';
 import { flagCouncilCall } from './reducer-end-of-turn.js';
 import { addRemovalProtection } from './removal-protection.js';
 import { addConstraint, dequeueResolution, enqueueCorruptionCheck, enqueueResolution, sweepExpired } from './pending.js';
@@ -474,10 +474,12 @@ function resolveFactionInfluenceRegionPenalty(
   nextState = { ...nextState, rng, cheatRollTotal };
   const total = roll.die1 + roll.die2 + modifier;
   logDetail(`${def.name}: ${diplomatName} rolls ${roll.die1} + ${roll.die2} + ${modifier} (free DI ${freeDI} - region penalty ${apply.penaltyBase + regionDistance}) = ${total} vs influence # ${factionDef.influenceNumber}`);
-  const rollEffect = diceRollEffect(player.name, roll, `${def.name}: influence ${factionDef.name}`, undefined, diplomatTappedCharacterId);
+  const succeeded = total >= factionDef.influenceNumber;
+  const resultText = `${total} vs influence ${factionDef.influenceNumber} — ${succeeded ? 'succeeded' : 'failed'}`;
+  logDetail(`${def.name}: influence result ${resultText}`);
+  const rollEffect = withRollResult(diceRollEffect(player.name, roll, `${def.name}: influence ${factionDef.name}`, undefined, diplomatTappedCharacterId), succeeded, resultText);
 
   const handAfterFaction = removeById(newHand, factionCardId);
-  const succeeded = total >= factionDef.influenceNumber;
 
   if (succeeded) {
     const mpPin = playedAfterFactionMpPin(state, player);
