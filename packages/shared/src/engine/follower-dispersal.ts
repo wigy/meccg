@@ -11,16 +11,19 @@
  * reassigned (general or direct influence) or discarded (CoE 3.47 overflow).
  * This mirrors the identical deferral already used for mid-combat controller
  * loss (combat-finalize.ts et al.) and for a direct-influence shortfall
- * discovered during organization (reducer-organization.ts's
- * `revertOverextendedDirectInfluenceFollowers`) — the rule does not
+ * discovered during organization ({@link releaseOverextendedFollowers}) — the rule does not
  * distinguish *why* the controller left, so the follower is never discarded
  * on the spot regardless of whether general influence currently has room for
  * it.
  */
 
 import type { GameState, CharacterInPlay, CardInstanceId } from '../index.js';
-import { clonePlayers, ringwraithReclaimMark } from './reducer-utils.js';
+import { clonePlayers, ringwraithReclaimMark, updatePlayer } from './reducer-utils.js';
 import { logDetail } from './legal-actions/log.js';
+import { directInfluenceLedgerFor } from './legal-actions/organization.js';
+import { resolveDef } from './effects/index.js';
+import { recomputeDerived } from './recompute-derived.js';
+import { isCharacterCard } from '../types/cards.js';
 
 /**
  * Disperse the followers of a character leaving play: each follower reverts
@@ -142,4 +145,87 @@ export function releaseFollowersSeparatedByCompanySplit(
   const players = clonePlayers(state);
   players[playerIndex] = { ...player, characters };
   return { ...state, players };
+}
+
+/**
+ * CoE 2.II.2.2.3: release the followers of `playerIndex` whose controller's
+ * current direct influence (`effectiveStats.directInfluence`, after any
+ * reduction such as Stormcrow td-73 or Bade to Rule le-167) no longer covers
+ * them, to general influence.
+ *
+ * Followers are paid for the same way admission pays for them
+ * ({@link directInfluenceLedgerFor}: unrestricted influence first, then any
+ * matching restricted allotment), so a legally admitted follower is never
+ * released by this check. The followers drawing the most on the controller's
+ * *unrestricted* influence are released first — that clears the shortfall in
+ * the fewest releases; the rules give no order for several followers becoming
+ * unaffordable at once.
+ *
+ * - `deferred: true` — the release happens at the end of the organization
+ *   phase in which the reduction was made; the released follower is flagged
+ *   `influenceUnsubtracted` so its mind is charged only from the player's next
+ *   organization phase.
+ * - `deferred: false` — the release happens as the player's organization phase
+ *   begins, for a reduction made earlier: that phase *is* the "next
+ *   organization phase" of 2.II.2.2.3, so the mind counts against general
+ *   influence at once.
+ *
+ * A released follower is also stamped via {@link ringwraithReclaimMark}, as in
+ * {@link freeOrDiscardFollowers}. Returns `state` unchanged (and no ids) when
+ * nothing is released; otherwise a recomputed state and the released ids.
+ */
+export function releaseOverextendedFollowers(
+  state: GameState,
+  playerIndex: number,
+  options: { readonly deferred: boolean; readonly logPrefix: string },
+): { state: GameState; releasedIds: CardInstanceId[] } {
+  const { deferred, logPrefix } = options;
+  const player = state.players[playerIndex];
+  const characters: Record<CardInstanceId, CharacterInPlay> = { ...player.characters };
+  const releasedIds: CardInstanceId[] = [];
+
+  for (const controllerId of Object.keys(player.characters) as CardInstanceId[]) {
+    const controller = characters[controllerId];
+    if (!controller || controller.followers.length === 0) continue;
+    const available = controller.effectiveStats.directInfluence;
+
+    const ledger = directInfluenceLedgerFor(state, controller, { characters });
+    let shortfall = -ledger.unrestricted;
+    if (shortfall <= 0) continue;
+
+    const releasedFollowerIds: CardInstanceId[] = [];
+    for (const { followerId, charge } of ledger.charges) {
+      if (shortfall <= 0) break;
+      if (charge <= 0) continue;
+      releasedFollowerIds.push(followerId);
+      shortfall -= charge;
+    }
+    if (releasedFollowerIds.length === 0) continue;
+
+    const controllerName = resolveDef(state, controller.instanceId)?.name ?? controllerId as string;
+    for (const followerId of releasedFollowerIds) {
+      const follower = characters[followerId];
+      const followerDef = resolveDef(state, follower.instanceId);
+      const followerName = followerDef?.name ?? followerId as string;
+      const followerMind = follower.effectiveStats.mind ?? (followerDef && isCharacterCard(followerDef) ? followerDef.mind : null);
+      logDetail(`${logPrefix}: ${controllerName}'s direct influence (${available}) no longer covers follower ${followerName} (mind ${followerMind ?? '?'}) — releasing to general influence, ${deferred ? 'mind deferred to the next organization phase' : 'mind charged to general influence now'} (CoE 2.II.2.2.3)`);
+      characters[followerId] = {
+        ...follower,
+        controlledBy: 'general',
+        ...(deferred ? { influenceUnsubtracted: true } : {}),
+        ...ringwraithReclaimMark(state, follower),
+      };
+      releasedIds.push(followerId);
+    }
+    characters[controllerId] = {
+      ...controller,
+      followers: controller.followers.filter(id => !releasedFollowerIds.includes(id)),
+    };
+  }
+
+  if (releasedIds.length === 0) return { state, releasedIds };
+  return {
+    state: recomputeDerived(updatePlayer(state, playerIndex, p => ({ ...p, characters }))),
+    releasedIds,
+  };
 }

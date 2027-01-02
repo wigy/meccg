@@ -42,12 +42,17 @@ import {
   expectInDiscardPile, makeMHState,
   SAPLING_OF_THE_WHITE_TREE,
   RESOURCE_PLAYER, HAZARD_PLAYER,
-  pool,
+  pool, findCharInstanceId,
 } from '../test-helpers.js';
 import type { CardInPlay, CardInstanceId, CardDefinitionId, CharacterCard, EndOfTurnPhaseState } from '../../index.js';
 
 const STORMCROW = 'td-73' as CardDefinitionId;
 const FELLOWSHIP = 'tw-240' as CardDefinitionId;
+const PALLANDO = 'tw-175' as CardDefinitionId;
+const BALIN = 'tw-123' as CardDefinitionId;
+const GLOIN = 'tw-160' as CardDefinitionId;
+const THORIN_II = 'tw-183' as CardDefinitionId;
+const OIN = 'tw-172' as CardDefinitionId;
 
 /** Gandalf's printed direct influence, the baseline the -2/-4 reduction acts on. */
 const GANDALF_BASE_DI = (pool[GANDALF as string] as CharacterCard).directInfluence;
@@ -287,5 +292,77 @@ describe('Stormcrow (td-73)', () => {
 
     const actions = viableActions(ready, PLAYER_2, 'play-hazard');
     expect(actions.length).toBeGreaterThan(0);
+  });
+
+  // ── CoE 2.II.2.2.3: a follower the reduced direct influence can't hold ─────
+
+  test('a follower a Wizard can no longer control after Stormcrow counts against general influence from his player\'s next organization phase', () => {
+    // Pallando (DI 10) took Balin and Glóin (mind 5 each) as followers;
+    // Stormcrow, played outside his player's organization phase, drops him
+    // to DI 8. When that player's next organization phase begins, one Dwarf
+    // must be under general influence with his mind counted at once.
+    const base = buildTestState({
+      phase: Phase.Untap,
+      activePlayer: PLAYER_1,
+      recompute: true,
+      players: [
+        {
+          id: PLAYER_1,
+          companies: [{
+            site: LORIEN,
+            characters: [
+              { defId: PALLANDO },
+              { defId: BALIN, followerOf: 0 },
+              { defId: GLOIN, followerOf: 0 },
+              { defId: THORIN_II },
+              { defId: OIN },
+            ],
+          }],
+          hand: [],
+          siteDeck: [MORIA],
+        },
+        { id: PLAYER_2, companies: [{ site: RIVENDELL, characters: [LEGOLAS] }], hand: [], siteDeck: [MINAS_TIRITH], cardsInPlay: [stormcrowInPlay] },
+      ],
+    });
+    const state = {
+      ...base,
+      phaseState: {
+        phase: Phase.Untap,
+        untapped: false,
+        hazardSideboardDestination: null,
+        hazardSideboardFetched: 0,
+        hazardSideboardAccessed: true,
+        resourcePlayerPassed: false,
+        hazardPlayerPassed: true,
+      } as typeof base.phaseState,
+    };
+    const pallandoId = findCharInstanceId(state, RESOURCE_PLAYER, PALLANDO);
+    const balinId = findCharInstanceId(state, RESOURCE_PLAYER, BALIN);
+    const gloinId = findCharInstanceId(state, RESOURCE_PLAYER, GLOIN);
+    const before = state.players[RESOURCE_PLAYER];
+    expect(before.characters[pallandoId].effectiveStats.directInfluence).toBe(8);
+    expect(before.characters[balinId].controlledBy).toBe(pallandoId);
+    expect(before.characters[gloinId].controlledBy).toBe(pallandoId);
+    expect(before.generalInfluenceUsed).toBe(11);
+
+    const after = dispatch(state, { type: 'untap', player: PLAYER_1 });
+    expect(after.phaseState.phase).toBe(Phase.Organization);
+
+    const player = after.players[RESOURCE_PLAYER];
+    const released = [balinId, gloinId].filter(id => player.characters[id].controlledBy === 'general');
+    const kept = [balinId, gloinId].filter(id => player.characters[id].controlledBy === pallandoId);
+    expect(released).toHaveLength(1);
+    expect(kept).toHaveLength(1);
+    expect(player.characters[released[0]].influenceUnsubtracted).toBeUndefined();
+    expect(player.characters[pallandoId].followers).toEqual(kept);
+    expect(player.generalInfluenceUsed).toBe(16);
+    const orgState = after.phaseState as { influenceRevertedCharacterIds?: readonly CardInstanceId[] };
+    expect(orgState.influenceRevertedCharacterIds).toContain(released[0]);
+
+    // 16 of 20 general influence: ending the phase without reorganizing
+    // forces nothing, and the released Dwarf stays under general influence.
+    const passed = dispatch(after, { type: 'pass', player: PLAYER_1 });
+    expect(passed.pendingResolutions.some(r => r.kind.type === 'influence-overflow-discard')).toBe(false);
+    expect(passed.players[RESOURCE_PLAYER].characters[released[0]].controlledBy).toBe('general');
   });
 });

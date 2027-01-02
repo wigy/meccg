@@ -27,6 +27,7 @@ import { countExtraAgentActions } from './mh-agents.js';
 import type { OnEventEffect, CardEffect, UntapMindRollEffect } from '../types/effects.js';
 import { freshUntapPhaseState } from './state-factories.js';
 import { enqueueCvccCaptureEscapeRolls } from './cvcc-capture.js';
+import { releaseOverextendedFollowers } from './follower-dispersal.js';
 
 
 /**
@@ -1023,6 +1024,16 @@ function advanceToOrganization(state: GameState): ReducerResult {
     }
   }
 
+  // CoE 2.II.2.2.3: a follower whose controller's direct influence dropped
+  // below its mind cost outside this organization phase (e.g. Stormcrow td-73
+  // played during the movement/hazard phase) has reached the "next
+  // organization phase" the rule grants: it is released to general influence
+  // now, its mind charged at once, and it must be re-controlled during this
+  // phase or be discarded at its end (recorded below with the other
+  // `influenceRevertedCharacterIds`, CoE 3.47 tier 2).
+  const diRelease = releaseOverextendedFollowers(advanced, activeIndex, { deferred: false, logPrefix: 'Organization phase begins' });
+  advanced = diRelease.state;
+
   // Clear `influenceUnsubtracted` flags on the active player's characters: any
   // character removed from direct-influence control between organization phases
   // (e.g. by Rebel-talk) now has its mind counted against general influence again,
@@ -1039,15 +1050,18 @@ function advanceToOrganization(state: GameState): ReducerResult {
         clearedChars[cid as CardInstanceId] = rest;
       }
       advanced = updatePlayer(advanced, activeIndex, p => ({ ...p, characters: clearedChars }));
-      // Remember which characters arrived here that way: any of them still
-      // under general influence when the phase ends is discarded ahead of the
-      // player's own choices if the phase ends over general influence
-      // (CoE 3.47 tier 2 / 2.II.2.2.3's "or else it must be discarded").
+    }
+    // Remember which characters arrived here that way: any of them still
+    // under general influence when the phase ends is discarded ahead of the
+    // player's own choices if the phase ends over general influence
+    // (CoE 3.47 tier 2 / 2.II.2.2.3's "or else it must be discarded").
+    const revertedIds = [...pending.map(([cid]) => cid as CardInstanceId), ...diRelease.releasedIds];
+    if (revertedIds.length > 0) {
       advanced = {
         ...advanced,
         phaseState: {
           ...requirePhaseState(advanced, Phase.Organization),
-          influenceRevertedCharacterIds: pending.map(([cid]) => cid as CardInstanceId),
+          influenceRevertedCharacterIds: revertedIds,
         },
       };
     }

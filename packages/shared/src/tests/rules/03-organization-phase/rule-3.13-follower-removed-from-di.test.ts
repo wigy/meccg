@@ -33,6 +33,9 @@ const ORC_CAPTAIN = 'le-31' as CardDefinitionId;
 const BADE_TO_RULE = 'le-167' as CardDefinitionId;
 const DWARVEN_RING_OF_BARIN = 'tw-213' as CardDefinitionId; // hero item, CP 3, no effects
 const MINAS_MORGUL = 'le-390' as CardDefinitionId; // Darkhaven
+const THE_MOUTH = 'le-24' as CardDefinitionId; // mind 9
+const LIEUTENANT_OF_DOL_GULDUR = 'le-21' as CardDefinitionId; // mind 9
+const GORBAG = 'le-11' as CardDefinitionId; // mind 6
 
 describe('Rule 3.13 — Follower Removed from Direct Influence', () => {
   beforeEach(() => resetMint());
@@ -482,5 +485,126 @@ describe('Rule 3.13 — Follower Removed from Direct Influence', () => {
     const passed = dispatch(reassigned, { type: 'pass', player: PLAYER_1 });
     expect(passed.pendingResolutions.some(r => r.kind.type === 'influence-overflow-discard')).toBe(false);
     expect(passed.players[RESOURCE_PLAYER].characters[beregondId]).toBeDefined();
+  });
+
+  test('follower whose controller\'s direct influence dropped before the organization phase is charged to general influence when the phase begins', () => {
+    // Bade to Rule dropped Indûr to 3 direct influence outside his player's
+    // organization phase, so Orc Captain (mind 5) is still listed as his
+    // follower. The organization phase that now begins is the "next
+    // organization phase" of the rule: Orc Captain moves to general
+    // influence, his mind counts at once (no second deferral), and he must
+    // be re-controlled or be discarded at the end of the phase.
+    const base = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.Untap,
+      recompute: true,
+      players: [
+        {
+          id: PLAYER_1,
+          alignment: Alignment.Ringwraith,
+          companies: [{
+            site: MINAS_MORGUL,
+            characters: [
+              { defId: INDUR, items: [BADE_TO_RULE] },
+              { defId: ORC_CAPTAIN, followerOf: 0 },
+            ],
+          }],
+          hand: [],
+          siteDeck: [],
+        },
+        { id: PLAYER_2, alignment: Alignment.Wizard, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand: [], siteDeck: [MINAS_TIRITH] },
+      ],
+    });
+    const state = {
+      ...base,
+      phaseState: {
+        phase: Phase.Untap,
+        untapped: false,
+        hazardSideboardDestination: null,
+        hazardSideboardFetched: 0,
+        hazardSideboardAccessed: true,
+        resourcePlayerPassed: false,
+        hazardPlayerPassed: true,
+      } as typeof base.phaseState,
+    };
+    const indurId = findCharInstanceId(state, RESOURCE_PLAYER, INDUR);
+    const orcCaptainId = findCharInstanceId(state, RESOURCE_PLAYER, ORC_CAPTAIN);
+    expect(state.players[RESOURCE_PLAYER].characters[indurId].effectiveStats.directInfluence).toBe(3);
+    expect(state.players[RESOURCE_PLAYER].characters[orcCaptainId].controlledBy).toBe(indurId);
+    expect(state.players[RESOURCE_PLAYER].generalInfluenceUsed).toBe(0);
+
+    const inOrg = dispatch(state, { type: 'untap', player: PLAYER_1 });
+    expect(inOrg.phaseState.phase).toBe(Phase.Organization);
+
+    const orcCaptain = inOrg.players[RESOURCE_PLAYER].characters[orcCaptainId];
+    expect(orcCaptain.controlledBy).toBe('general');
+    expect(orcCaptain.influenceUnsubtracted).toBeUndefined();
+    expect(inOrg.players[RESOURCE_PLAYER].characters[indurId].followers).not.toContain(orcCaptainId);
+    expect(inOrg.players[RESOURCE_PLAYER].generalInfluenceUsed).toBe(5);
+    const orgState = inOrg.phaseState as { influenceRevertedCharacterIds?: readonly CardInstanceId[] };
+    expect(orgState.influenceRevertedCharacterIds).toContain(orcCaptainId);
+  });
+
+  test('released follower not re-controlled is discarded first when the organization phase ends over general influence', () => {
+    // Bade to Rule also gives its player +5 general influence, a 25-point
+    // pool. The Mouth (9), Lieutenant of Dol Guldur (9) and Gorbag (6) use 24
+    // of it. Orc Captain (5) is released from Indûr (3 direct influence after
+    // Bade to Rule) as the organization phase begins, which puts the player
+    // at 29. Passing without reorganizing must force Orc Captain out first,
+    // ahead of the player's own choices (CoE 3.47 tier 2).
+    const base = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.Untap,
+      recompute: true,
+      players: [
+        {
+          id: PLAYER_1,
+          alignment: Alignment.Ringwraith,
+          companies: [{
+            site: MINAS_MORGUL,
+            characters: [
+              { defId: INDUR, items: [BADE_TO_RULE] },
+              { defId: ORC_CAPTAIN, followerOf: 0 },
+              { defId: THE_MOUTH },
+              { defId: LIEUTENANT_OF_DOL_GULDUR },
+              { defId: GORBAG },
+            ],
+          }],
+          hand: [],
+          siteDeck: [],
+        },
+        { id: PLAYER_2, alignment: Alignment.Wizard, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand: [], siteDeck: [MINAS_TIRITH] },
+      ],
+    });
+    const state = {
+      ...base,
+      phaseState: {
+        phase: Phase.Untap,
+        untapped: false,
+        hazardSideboardDestination: null,
+        hazardSideboardFetched: 0,
+        hazardSideboardAccessed: true,
+        resourcePlayerPassed: false,
+        hazardPlayerPassed: true,
+      } as typeof base.phaseState,
+    };
+    const orcCaptainId = findCharInstanceId(state, RESOURCE_PLAYER, ORC_CAPTAIN);
+    expect(state.players[RESOURCE_PLAYER].generalInfluenceUsed).toBe(24);
+
+    const inOrg = dispatch(state, { type: 'untap', player: PLAYER_1 });
+    expect(inOrg.players[RESOURCE_PLAYER].characters[orcCaptainId].controlledBy).toBe('general');
+    expect(inOrg.players[RESOURCE_PLAYER].generalInfluenceUsed).toBe(29);
+
+    const passed = dispatch(inOrg, { type: 'pass', player: PLAYER_1 });
+    expect(passed.pendingResolutions.some(r => r.kind.type === 'influence-overflow-discard')).toBe(true);
+    const offered = viableActions(passed, PLAYER_1, 'influence-overflow-discard');
+    expect(offered).toHaveLength(1);
+    expect((offered[0].action as { characterInstanceId: CardInstanceId }).characterInstanceId).toBe(orcCaptainId);
+
+    const after = dispatch(passed, { type: 'influence-overflow-discard', player: PLAYER_1, characterInstanceId: orcCaptainId });
+    expect(after.players[RESOURCE_PLAYER].characters[orcCaptainId]).toBeUndefined();
+    expect(after.players[RESOURCE_PLAYER].discardPile.some(c => c.instanceId === orcCaptainId)).toBe(true);
+    expect(after.players[RESOURCE_PLAYER].generalInfluenceUsed).toBe(24);
+    expect(after.pendingResolutions.some(r => r.kind.type === 'influence-overflow-discard')).toBe(false);
   });
 });
