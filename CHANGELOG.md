@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.304.1 — 2027-01-02
+
+### Fixes
+
+- **Audit**: Accept developer-tool commands only from seated players of the game
+
 ## 0.304.0 — 2027-01-02
 
 ### Features
