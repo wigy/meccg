@@ -36,9 +36,10 @@ import {
   makeMHState,
   handCardId, charIdAt, companyIdAt, dispatch, RESOURCE_PLAYER,
   makeGreatShipConstraint, isGrantedAction, findCharInstanceId,
-  expectCharStatus, setCharStatus, expectInDiscardPile,
+  expectCharStatus, setCharStatus, expectInDiscardPile, resolveChain,
 } from '../test-helpers.js';
 import type {
+  ActivateGrantedAction,
   CardDefinitionId,
   PlayShortEventAction,
   SiteCard,
@@ -50,7 +51,7 @@ const DESPAIR_OF_THE_HEART = 'tw-27' as CardDefinitionId;
 import { RegionType, SiteType, CardStatus } from '../../index.js';
 import { computeLegalActions } from '../../engine/legal-actions/index.js';
 import { addConstraint, sweepExpired } from '../../engine/pending.js';
-import { initiateChain } from '../../engine/chain-reducer.js';
+import { initiateChain, pushChainEntry } from '../../engine/chain-reducer.js';
 
 const isCancelChainEntry = isGrantedAction('cancel-chain-entry');
 
@@ -381,6 +382,116 @@ describe('Great Ship (tw-248)', () => {
     const actions = computeLegalActions(constrained, PLAYER_1)
       .filter(ea => ea.viable && isCancelChainEntry(ea.action));
     expect(actions.length).toBe(0);
+  });
+
+  test('cancel-hazard-by-tap IS available against Tidings of Bold Spies declared on the company', () => {
+    // Regression: Tidings of Bold Spies (le-143) is "Playable on a company",
+    // so the company is its target (CRF 22, Targets) and Great Ship can
+    // cancel it. Without its `play-target: company` no cancel was offered.
+    const TIDINGS_OF_BOLD_SPIES = 'le-143' as CardDefinitionId;
+    const base = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.MovementHazard,
+      recompute: true,
+      players: [
+        { id: PLAYER_1, companies: [{ site: EDHELLOND, characters: [ARAGORN, GANDALF], destinationSite: MORIA }], hand: [], siteDeck: [MINAS_TIRITH] },
+        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand: [], siteDeck: [RIVENDELL] },
+      ],
+    });
+
+    const companyId = companyIdAt(base, RESOURCE_PLAYER);
+    const aragornInstance = findCharInstanceId(base, RESOURCE_PLAYER, ARAGORN);
+    const gandalfInstance = findCharInstanceId(base, RESOURCE_PLAYER, GANDALF);
+    const mhState = makeMHState({
+      activeCompanyIndex: 0,
+      resolvedSitePath: [RegionType.Coastal, RegionType.Free, RegionType.Coastal],
+      resolvedSitePathNames: ['Anfalas', 'Cardolan', 'Lindon'],
+      destinationSiteType: SiteType.ShadowHold,
+      destinationSiteName: 'Moria',
+    });
+
+    const withChain = initiateChain(
+      { ...base, phaseState: mhState },
+      PLAYER_2,
+      { instanceId: mint(), definitionId: TIDINGS_OF_BOLD_SPIES },
+      { type: 'short-event', targetCompanyId: companyId },
+    );
+    const constrained = addConstraint(withChain, makeGreatShipConstraint(mint(), companyId, GREAT_SHIP));
+
+    const actions = computeLegalActions(constrained, PLAYER_1)
+      .filter(ea => ea.viable && isCancelChainEntry(ea.action));
+    const charIds = actions.map(ea => (ea.action as ActivateGrantedAction).characterId);
+    expect(charIds).toHaveLength(2);
+    expect(charIds).toContain(aragornInstance);
+    expect(charIds).toContain(gandalfInstance);
+  });
+
+  test('canceling Tidings of Bold Spies (declared after a canceled creature) negates it, taps the character and creates no combat', () => {
+    const TIDINGS_OF_BOLD_SPIES = 'le-143' as CardDefinitionId;
+    const base = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.MovementHazard,
+      recompute: true,
+      players: [
+        { id: PLAYER_1, companies: [{ site: EDHELLOND, characters: [ARAGORN, GANDALF], destinationSite: MORIA }], hand: [], siteDeck: [MINAS_TIRITH] },
+        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand: [], siteDeck: [RIVENDELL] },
+      ],
+    });
+
+    const companyId = companyIdAt(base, RESOURCE_PLAYER);
+    const aragornInstance = findCharInstanceId(base, RESOURCE_PLAYER, ARAGORN);
+    const mhState = makeMHState({
+      activeCompanyIndex: 0,
+      resolvedSitePath: [RegionType.Coastal, RegionType.Coastal],
+      resolvedSitePathNames: ['Anfalas', 'Lindon'],
+      destinationSiteType: SiteType.ShadowHold,
+      destinationSiteName: 'Moria',
+    });
+
+    // A creature already canceled by Great Ship, then Tidings declared on top.
+    const withCreature = initiateChain(
+      { ...base, phaseState: mhState },
+      PLAYER_2,
+      { instanceId: mint(), definitionId: CAVE_DRAKE },
+      { type: 'creature' },
+    );
+    const creatureCanceled = {
+      ...withCreature,
+      chain: {
+        ...withCreature.chain!,
+        entries: withCreature.chain!.entries.map(e => ({ ...e, negated: true })),
+      },
+    };
+    const withTidings = pushChainEntry(
+      creatureCanceled,
+      PLAYER_2,
+      { instanceId: mint(), definitionId: TIDINGS_OF_BOLD_SPIES },
+      { type: 'short-event', targetCompanyId: companyId },
+    );
+    const sourceId = mint();
+    const constrained = addConstraint(withTidings, makeGreatShipConstraint(sourceId, companyId, GREAT_SHIP));
+
+    const offered = computeLegalActions(constrained, PLAYER_1)
+      .filter(ea => ea.viable && isCancelChainEntry(ea.action));
+    expect(offered).toHaveLength(2);
+
+    const result = dispatch(constrained, {
+      type: 'activate-granted-action',
+      player: PLAYER_1,
+      characterId: aragornInstance,
+      sourceCardId: sourceId,
+      sourceCardDefinitionId: GREAT_SHIP,
+      actionId: 'cancel-chain-entry',
+      rollThreshold: 0,
+    });
+
+    expectCharStatus(result, RESOURCE_PLAYER, ARAGORN, CardStatus.Tapped);
+    const tidingsEntry = result.chain!.entries.find(e => e.card?.definitionId === TIDINGS_OF_BOLD_SPIES);
+    expect(tidingsEntry?.negated).toBe(true);
+
+    const resolved = resolveChain(result);
+    expect(resolved.chain).toBeNull();
+    expect(resolved.combat).toBeNull();
   });
 
   test('cancel-hazard-by-tap is NOT available when no chain exists', () => {
