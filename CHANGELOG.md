@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.305.0 — 2027-01-02
+
+### Fixes
+
+- Gollum + Fellowship
+- Orc + Dunadan
+- Characters killed during CvCC
+
 ## 0.304.1 — 2027-01-02
 
 ### Fixes
