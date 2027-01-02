@@ -13,8 +13,9 @@
  * would have stopped URLs inside <strong>/<em>/<code> from linking at all.
  */
 
+import './test-dom-bootstrap.js';
 import { describe, test, expect } from 'vitest';
-import { renderMarkdown } from './markdown.js';
+import { renderMarkdown, safeUrl } from './markdown.js';
 
 const anchorCount = (html: string): number => (html.match(/<a /g) ?? []).length;
 
@@ -50,5 +51,196 @@ describe('auto-linking bare URLs', () => {
     expect(html).toContain('https://a.example');
     expect(html).toContain('https://b.example');
     expect(html).toContain(' 0 ');
+  });
+});
+
+/** One element start tag of parsed HTML. */
+interface ParsedElement {
+  readonly tag: string;
+  readonly attributes: ReadonlyMap<string, string>;
+}
+
+/** Decode the character references `escapeHtml` produces. */
+const decode = (value: string): string => value
+  .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+
+/**
+ * Parse the element start tags of `html` the way a browser's HTML tokenizer
+ * does (attribute names end at whitespace, `/`, `=` or `>`; values may be
+ * double-quoted, single-quoted or unquoted). The test DOM from
+ * `test-dom-bootstrap.ts` has no HTML parser, so this stands in for
+ * `innerHTML` when looking for smuggled attributes.
+ */
+function parseElements(html: string): ParsedElement[] {
+  const elements: ParsedElement[] = [];
+  let i = 0;
+  while (i < html.length) {
+    if (html[i] !== '<' || !/[a-zA-Z/]/.test(html[i + 1] ?? '')) { i++; continue; }
+    if (html[i + 1] === '/') {
+      const close = html.indexOf('>', i);
+      i = close === -1 ? html.length : close + 1;
+      continue;
+    }
+    i++;
+    let tag = '';
+    while (i < html.length && !/[\s/>]/.test(html[i])) tag += html[i++];
+    const attributes = new Map<string, string>();
+    while (i < html.length && html[i] !== '>') {
+      if (/[\s/]/.test(html[i])) { i++; continue; }
+      let name = html[i++];
+      while (i < html.length && !/[\s/=>]/.test(html[i])) name += html[i++];
+      while (/\s/.test(html[i] ?? '')) i++;
+      let value = '';
+      if (html[i] === '=') {
+        i++;
+        while (/\s/.test(html[i] ?? '')) i++;
+        const quote = html[i];
+        if (quote === '"' || quote === "'") {
+          const end = html.indexOf(quote, i + 1);
+          value = html.slice(i + 1, end === -1 ? html.length : end);
+          i = end === -1 ? html.length : end + 1;
+        } else {
+          while (i < html.length && !/[\s>]/.test(html[i])) value += html[i++];
+        }
+      }
+      attributes.set(name.toLowerCase(), decode(value));
+    }
+    i++;
+    elements.push({ tag: tag.toLowerCase(), attributes });
+  }
+  return elements;
+}
+
+/** The scheme a browser would see in a URL attribute value, or null. */
+function schemeOf(url: string): string | null {
+  // eslint-disable-next-line no-control-regex -- browsers ignore these in a scheme
+  const m = /^([a-z][a-z0-9+.-]*):/i.exec(url.replace(/[\u0000-\u0020\u007F]/g, ''));
+  return m ? m[1].toLowerCase() : null;
+}
+
+/** Assert that rendered HTML has no event handlers and only safe URL schemes. */
+function expectSafe(html: string): void {
+  for (const el of parseElements(html)) {
+    for (const [name, value] of el.attributes) {
+      expect(name.startsWith('on'), `${el.tag} has ${name} in ${html}`).toBe(false);
+      if (name === 'href' || name === 'src') {
+        const scheme = schemeOf(value);
+        if (scheme !== null) expect(['http', 'https', 'mailto'], `${name}="${value}" in ${html}`).toContain(scheme);
+      }
+    }
+  }
+}
+
+describe('unsafe URL schemes', () => {
+  test.each([
+    '[x](javascript:onerror=alert;throw 1)',
+    '[x](JaVaScRiPt:alert)',
+    '[x]( javascript:alert)',
+    '[x](data:text/html,hi)',
+  ])('%s renders no javascript/data href and keeps the text', (source) => {
+    const html = renderMarkdown(source);
+    const hrefs = parseElements(html).map(el => el.attributes.get('href')).filter(h => h !== undefined);
+    expect(hrefs.some(h => /javascript|data/i.test(h))).toBe(false);
+    expect(html).not.toMatch(/href="[^"]*(javascript|data)/i);
+    expect(html).toContain('x');
+    expectSafe(html);
+  });
+
+  test('an image with a javascript: URL renders no <img', () => {
+    const html = renderMarkdown('![a](javascript:alert)');
+    expect(html).not.toContain('<img');
+    expect(html).toContain('a');
+  });
+
+  test('a link whose URL is an image cannot smuggle attributes', () => {
+    const html = renderMarkdown('[t](![a](b onmouseover=alert))');
+    expect(parseElements(html).some(el => [...el.attributes.keys()].some(k => k.startsWith('on')))).toBe(false);
+    expectSafe(html);
+  });
+
+  test('link text is rendered without its unsafe anchor', () => {
+    const html = renderMarkdown('[**bold** `c`](javascript:alert)');
+    expect(html).toBe('<p><strong>bold</strong> <code>c</code></p>');
+  });
+});
+
+describe('safe URLs keep rendering', () => {
+  test('https link', () => {
+    expect(renderMarkdown('[docs](https://example.com/a)'))
+      .toBe('<p><a href="https://example.com/a" target="_blank" rel="noopener">docs</a></p>');
+  });
+
+  test('mailto link', () => {
+    expect(renderMarkdown('[m](mailto:a@b.c)'))
+      .toBe('<p><a href="mailto:a@b.c" target="_blank" rel="noopener">m</a></p>');
+  });
+
+  test('relative link', () => {
+    expect(renderMarkdown('[r](/?replay=g1)'))
+      .toBe('<p><a href="/?replay=g1" target="_blank" rel="noopener">r</a></p>');
+  });
+
+  test('https image', () => {
+    expect(renderMarkdown('![img](https://example.com/i.png)'))
+      .toBe('<p><img src="https://example.com/i.png" alt="img" class="md-image"></p>');
+  });
+
+  test('bare URLs inside italic and code are still linked', () => {
+    expect(renderMarkdown('*https://example.com/x*')).toContain('<em><a href="https://example.com/x"');
+    expect(renderMarkdown('`https://example.com/x`')).toContain('<code><a href="https://example.com/x"');
+  });
+
+  test('code contents are not formatted further', () => {
+    expect(renderMarkdown('`**x** [a](/b)`')).toBe('<p><code>**x** [a](/b)</code></p>');
+  });
+
+  test('link text may hold bold, italic and code', () => {
+    expect(renderMarkdown('[**b** *i* `c`](/x)'))
+      .toBe('<p><a href="/x" target="_blank" rel="noopener"><strong>b</strong> <em>i</em> <code>c</code></a></p>');
+  });
+});
+
+describe('safeUrl', () => {
+  test.each([
+    'http://a.example', 'HTTPS://a.example/x', 'mailto:a@b.c', '/?replay=g1', '#top', '?q=1',
+    'path/to:x', 'page.html',
+  ])('accepts %s', (url) => {
+    expect(safeUrl(url)).not.toBeNull();
+  });
+
+  test.each([
+    'javascript:alert(1)', 'JaVaScRiPt:alert', ' javascript:alert', 'java\tscript:alert', 'java\nscript:alert',
+    'data:text/html,hi', 'vbscript:msgbox', 'java\u0000script:alert', 'x:y/z', '', '   ', '"quoted',
+  ])('rejects %j', (url) => {
+    expect(safeUrl(url)).toBeNull();
+  });
+});
+
+describe('fuzzed payloads', () => {
+  test.each([
+    '[x](https://a.example/"onmouseover=alert(1))',
+    "[x](https://a.example/'onmouseover=alert(1))",
+    "![a'b](https://a.example/'x)",
+    '![a"onerror="alert(1)](https://a.example/i.png)',
+    '[x](https://a.example/`onclick=alert`)',
+    '[x](https://a.example/*a*b*)',
+    '[x](https://a.example/**b**)',
+    '**[x](https://a.example/**)**',
+    '*[x](https://a.example/*)*',
+    '`[x](javascript:alert)`',
+    '[`x`](java&#x09;script:alert)',
+    '[x](&#106;avascript:alert)',
+    '![x](data:image/svg+xml,<svg onload=alert(1)>)',
+    '[<img src=x onerror=alert(1)>](https://a.example)',
+    'https://a.example/"onmouseover="alert(1)',
+    "https://a.example/'onmouseover='alert(1)",
+    '[t](![a](b onmouseover=alert))',
+    '[t](![a](https://a.example/"onerror=alert))',
+    '![a]([t](https://a.example/"onerror=alert))',
+    '[x](vbscript:msgbox)',
+    '[x](JAVASCRIPT:alert)',
+    '**https://a.example/"x** `https://b.example/\'y`',
+  ])('%s', (source) => {
+    expectSafe(renderMarkdown(source));
   });
 });

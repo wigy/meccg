@@ -7,16 +7,17 @@
 import type { PlayerGame } from '@meccg/shared';
 
 /**
- * Escapes the HTML-significant characters `&`, `<`, `>`, and `"` so that
- * untrusted text can be safely interpolated into both element content and
- * double-quoted attribute values.
+ * Escapes the HTML-significant characters `&`, `<`, `>`, `"` and `'` so that
+ * untrusted text can be safely interpolated into element content and into
+ * both double- and single-quoted attribute values.
  */
 export function escapeHtml(text: string): string {
   return text
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 /** Format an ISO datetime as a locale-friendly date + time. */

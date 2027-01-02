@@ -9,35 +9,175 @@
 
 import { escapeHtml } from './html-utils.js';
 
-/** Render inline markdown (bold, italic, code, links) within a line. */
-function renderInline(text: string): string {
-  let result = escapeHtml(text);
-  // Inline code
-  result = result.replace(/`([^`]+)`/g, '<code>$1</code>');
-  // Bold
-  result = result.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
-  // Italic
-  result = result.replace(/\*(.+?)\*/g, '<em>$1</em>');
-  // Images ![alt](url)
-  result = result.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, '<img src="$2" alt="$1" class="md-image">');
-  // Links [text](url)
-  result = result.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
-  // Auto-link bare URLs. The `[^"=]` guard keeps href/src attribute values
-  // from being wrapped, but a URL inside an anchor's *display text* — the
-  // common `[https://foo](https://foo)` mail pattern — is preceded by `>`
-  // and would get a second <a> nested inside the first (invalid HTML the
-  // browser splits into broken sibling anchors). Guarding on `>` instead
-  // would stop URLs inside <strong>/<em>/<code> from auto-linking, so the
-  // finished anchors are masked out for this pass and restored after.
-  const anchors: string[] = [];
-  result = result.replace(/<a [^>]*>.*?<\/a>/g, (anchor) => {
-    anchors.push(anchor);
-    return `\u0000${anchors.length - 1}\u0000`;
-  });
-  result = result.replace(/(^|[^"=])(https?:\/\/[^\s<]+)/g, '$1<a href="$2" target="_blank" rel="noopener">$2</a>');
-  // eslint-disable-next-line no-control-regex -- the NUL sentinel cannot occur in escaped text
-  result = result.replace(/\u0000(\d+)\u0000/g, (placeholder, index) => anchors[Number(index)] ?? placeholder);
-  return result;
+/** URL schemes a rendered link or image may use. */
+const SAFE_SCHEMES = new Set(['http', 'https', 'mailto']);
+
+/**
+ * Check a link or image URL written in Markdown and return the URL to put
+ * into the `href`/`src` attribute, or `null` when it must not be used.
+ *
+ * Accepted are `http:`, `https:` and `mailto:` URLs (scheme matched
+ * case-insensitively) and scheme-less relative URLs: those starting with
+ * `/`, `#` or `?`, or with a path character and no `:` before the first `/`.
+ * Everything else (`javascript:`, `data:`, `vbscript:`, ...) is refused.
+ *
+ * Browsers ignore ASCII whitespace and control characters inside a scheme
+ * (`java\tscript:` runs as `javascript:`), so they are stripped before the
+ * scheme is matched, and a URL containing non-whitespace control characters
+ * is refused outright.
+ */
+export function safeUrl(raw: string): string | null {
+  // eslint-disable-next-line no-control-regex -- control characters are what is being refused
+  if (/[\u0000-\u0008\u000B\u000E-\u001F\u007F]/.test(raw)) return null;
+  // eslint-disable-next-line no-control-regex -- strips ASCII whitespace and controls
+  const url = raw.replace(/[\u0000-\u0020\u007F]/g, '');
+  if (url === '') return null;
+  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(url);
+  if (scheme) return SAFE_SCHEMES.has(scheme[1].toLowerCase()) ? url : null;
+  if (/^[/#?]/.test(url)) return url;
+  if (!/^[A-Za-z0-9._~!$&'()*+,;=%@-]/.test(url)) return null;
+  const slash = url.indexOf('/');
+  const beforeSlash = slash === -1 ? url : url.slice(0, slash);
+  return beforeSlash.includes(':') ? null : url;
+}
+
+/** Where inline markdown is being rendered. */
+interface InlineContext {
+  /** Inside a link's text: no further links, images or auto-links. */
+  readonly inLink: boolean;
+}
+
+const TOP: InlineContext = { inLink: false };
+const IN_LINK: InlineContext = { inLink: true };
+
+const IMAGE = /^!\[([^\]]*)\]\(([^)\s]+)\)/;
+const LINK = /^\[([^\]]+)\]\(([^)\s]+)\)/;
+const BARE_URL = /^https?:\/\/[^\s<]+/;
+
+/** An anchor to `url` (already checked) around the rendered `inner` HTML. */
+function anchor(url: string, inner: string): string {
+  return `<a href="${escapeHtml(url)}" target="_blank" rel="noopener">${inner}</a>`;
+}
+
+/**
+ * Render the text of an inline code span: escaped, with bare URLs still
+ * auto-linked (outside link text), but no other formatting.
+ */
+function renderCode(text: string, ctx: InlineContext): string {
+  if (ctx.inLink) return escapeHtml(text);
+  let out = '';
+  let plain = '';
+  let i = 0;
+  while (i < text.length) {
+    const m = (text[i] === 'h') ? BARE_URL.exec(text.slice(i)) : null;
+    if (m) {
+      out += escapeHtml(plain) + anchor(m[0], escapeHtml(m[0]));
+      plain = '';
+      i += m[0].length;
+    } else {
+      plain += text[i];
+      i++;
+    }
+  }
+  return out + escapeHtml(plain);
+}
+
+/**
+ * Render inline markdown (code, images, links, bare URLs, bold, italic)
+ * within a line.
+ *
+ * The raw text is tokenised left to right and every piece is escaped as it
+ * is emitted, so no rule ever runs over HTML another rule produced: a URL
+ * can never capture generated tags, and attribute values are always built
+ * from the raw URL through `escapeHtml`, after `safeUrl` has approved it.
+ */
+function renderInline(text: string, ctx: InlineContext = TOP): string {
+  let out = '';
+  let plain = '';
+  const flush = (): void => {
+    out += escapeHtml(plain);
+    plain = '';
+  };
+  let i = 0;
+  while (i < text.length) {
+    const ch = text[i];
+    const rest = text.slice(i);
+
+    // Inline code: `...` (contents not formatted further)
+    if (ch === '`') {
+      const close = text.indexOf('`', i + 1);
+      if (close > i + 1) {
+        flush();
+        out += `<code>${renderCode(text.slice(i + 1, close), ctx)}</code>`;
+        i = close + 1;
+        continue;
+      }
+    }
+
+    // Image: ![alt](url)
+    if (ch === '!' && !ctx.inLink) {
+      const m = IMAGE.exec(rest);
+      if (m) {
+        flush();
+        const url = safeUrl(m[2]);
+        out += url === null
+          ? escapeHtml(m[1])
+          : `<img src="${escapeHtml(url)}" alt="${escapeHtml(m[1])}" class="md-image">`;
+        i += m[0].length;
+        continue;
+      }
+    }
+
+    // Link: [text](url), text may hold bold, italic or code but no links
+    if (ch === '[' && !ctx.inLink) {
+      const m = LINK.exec(rest);
+      if (m) {
+        flush();
+        const inner = renderInline(m[1], IN_LINK);
+        const url = safeUrl(m[2]);
+        out += url === null ? inner : anchor(url, inner);
+        i += m[0].length;
+        continue;
+      }
+    }
+
+    // Bare http(s) URL
+    if (ch === 'h' && !ctx.inLink) {
+      const m = BARE_URL.exec(rest);
+      if (m) {
+        flush();
+        out += anchor(m[0], escapeHtml(m[0]));
+        i += m[0].length;
+        continue;
+      }
+    }
+
+    if (ch === '*') {
+      // Bold: **text**
+      if (text[i + 1] === '*') {
+        const close = text.indexOf('**', i + 3);
+        if (close !== -1) {
+          flush();
+          out += `<strong>${renderInline(text.slice(i + 2, close), ctx)}</strong>`;
+          i = close + 2;
+          continue;
+        }
+      }
+      // Italic: *text*
+      const close = text.indexOf('*', i + 2);
+      if (close !== -1) {
+        flush();
+        out += `<em>${renderInline(text.slice(i + 1, close), ctx)}</em>`;
+        i = close + 1;
+        continue;
+      }
+    }
+
+    plain += ch;
+    i++;
+  }
+  flush();
+  return out;
 }
 
 /** Render a markdown string to sanitized HTML. */
