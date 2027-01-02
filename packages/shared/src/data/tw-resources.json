@@ -1270,6 +1270,12 @@
       },
       {
         "type": "company-modifier",
+        "stat": "prowess",
+        "value": 1,
+        "appliesTo": "allies"
+      },
+      {
+        "type": "company-modifier",
         "check": "corruption",
         "value": 1
       },

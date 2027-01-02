@@ -14,8 +14,9 @@
  * |---|--------------------------------------------|-------------|-----------------------------------------------|
  * | 1 | play-target: company, siteType=haven, 4+   | IMPLEMENTED | filter in organization-events legal actions   |
  * | 2 | company-modifier: prowess +1               | IMPLEMENTED | collectCompanyPermanentEventEffects resolver  |
- * | 3 | company-modifier: corruption check +1      | IMPLEMENTED | synthesised check-modifier in resolver        |
- * | 4 | on-event: company-membership-changes discard | IMPLEMENTED | sweepCompanyMembershipChangedEvents (discard, split, elimination, Call of Home, corruption-check failure) |
+ * | 3 | company-modifier: prowess +1 (allies)      | IMPLEMENTED | allyEffectiveProwess company lookup (strikes) |
+ * | 4 | company-modifier: corruption check +1      | IMPLEMENTED | synthesised check-modifier in resolver        |
+ * | 5 | on-event: company-membership-changes discard | IMPLEMENTED | sweepCompanyMembershipChangedEvents (discard, split, elimination, Call of Home, corruption-check failure) |
  *
  * Playable: YES
  */
@@ -35,8 +36,10 @@ import {
   makeBodyCheckCombat, setCharStatus,
   RESOURCE_PLAYER, HAZARD_PLAYER,
   autoMergeNonHavenCompanies,
+  attachAllyToChar, makeResolveStrikeCombat,
 } from '../test-helpers.js';
-import type { CardDefinitionId, CardInPlay, CardInstanceId, CombatState, CorruptionCheckAction } from '../../index.js';
+import { GOLLUM } from '../../card-ids.js';
+import type { CardDefinitionId, CardInPlay, CardInstanceId, CombatState, CorruptionCheckAction, ResolveStrikeAction } from '../../index.js';
 import { computeLegalActions, Race } from '../../index.js';
 
 const FELLOWSHIP = 'tw-240' as import('../../index.js').CardDefinitionId;
@@ -202,6 +205,169 @@ describe('Fellowship (tw-240)', () => {
     // Company 1 members are unaffected
     expect(getCharacter(state, RESOURCE_PLAYER, LEGOLAS).effectiveStats.prowess).toBe(baseProwess(LEGOLAS));
     expect(getCharacter(state, RESOURCE_PLAYER, GIMLI).effectiveStats.prowess).toBe(baseProwess(GIMLI));
+  });
+
+  // ── +1 prowess for allies facing a strike ─────────────────────────────────
+
+  test('an ally facing a strike gets +1 prowess per Fellowship on its company', () => {
+    // Regression test: a bug report (game myc3x6wr-fwizmy, seq 700–701)
+    // showed Gollum (prowess 2) in a company with two Fellowships facing a
+    // Lesser Spiders strike (prowess 7) at his printed prowess: "need 6+
+    // (prowess 2 vs 7)" instead of need 4+.
+    const built = buildTestState({
+      phase: Phase.MovementHazard,
+      activePlayer: PLAYER_1,
+      recompute: true,
+      players: [
+        {
+          id: PLAYER_1,
+          companies: [{ site: MORIA, characters: [ARAGORN, LEGOLAS, GIMLI, BILBO] }],
+          hand: [],
+          siteDeck: [RIVENDELL],
+          cardsInPlay: [
+            { instanceId: 'fellowship-1' as CardInstanceId, definitionId: FELLOWSHIP, status: CardStatus.Untapped, companyId: P1_COMPANY },
+            { instanceId: 'fellowship-2' as CardInstanceId, definitionId: FELLOWSHIP, status: CardStatus.Untapped, companyId: P1_COMPANY },
+          ],
+        },
+        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [FARAMIR] }], hand: [], siteDeck: [MINAS_TIRITH] },
+      ],
+    });
+    const withGollum = attachAllyToChar(built, RESOURCE_PLAYER, BILBO, GOLLUM);
+    const bilboId = findCharInstanceId(withGollum, RESOURCE_PLAYER, BILBO);
+    const gollumId = withGollum.players[RESOURCE_PLAYER].characters[bilboId].allies[0].instanceId;
+    const state = {
+      ...withGollum,
+      phaseState: makeMHState(),
+      combat: makeResolveStrikeCombat({ companyId: P1_COMPANY, targetIds: [gollumId], strikeProwess: 7 }),
+    };
+
+    const actions = viableActions(state, PLAYER_1, 'resolve-strike').map(a => a.action as ResolveStrikeAction);
+    const tapped = actions.find(a => a.tapToFight);
+    const untapped = actions.find(a => !a.tapToFight);
+    // Prowess 2 + 2 (two Fellowships) = 4 vs 7.
+    expect(tapped?.need).toBe(4);
+    expect(tapped?.explanation).toContain('prowess 4 vs 7');
+    // Staying untapped costs -3 prowess.
+    expect(untapped?.need).toBe(7);
+  });
+
+  test('an ally facing a strike gets +1 prowess from a single Fellowship', () => {
+    const built = buildTestState({
+      phase: Phase.MovementHazard,
+      activePlayer: PLAYER_1,
+      recompute: true,
+      players: [
+        {
+          id: PLAYER_1,
+          companies: [{ site: MORIA, characters: [ARAGORN, LEGOLAS, GIMLI, BILBO] }],
+          hand: [],
+          siteDeck: [RIVENDELL],
+          cardsInPlay: [{ instanceId: 'fellowship-1' as CardInstanceId, definitionId: FELLOWSHIP, status: CardStatus.Untapped, companyId: P1_COMPANY }],
+        },
+        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [FARAMIR] }], hand: [], siteDeck: [MINAS_TIRITH] },
+      ],
+    });
+    const withGollum = attachAllyToChar(built, RESOURCE_PLAYER, BILBO, GOLLUM);
+    const bilboId = findCharInstanceId(withGollum, RESOURCE_PLAYER, BILBO);
+    const gollumId = withGollum.players[RESOURCE_PLAYER].characters[bilboId].allies[0].instanceId;
+    const state = {
+      ...withGollum,
+      phaseState: makeMHState(),
+      combat: makeResolveStrikeCombat({ companyId: P1_COMPANY, targetIds: [gollumId], strikeProwess: 7 }),
+    };
+
+    const tapped = viableActions(state, PLAYER_1, 'resolve-strike')
+      .map(a => a.action as ResolveStrikeAction)
+      .find(a => a.tapToFight);
+    // Prowess 2 + 1 = 3 vs 7.
+    expect(tapped?.need).toBe(5);
+  });
+
+  test('a Fellowship on another company does not raise the ally\'s prowess', () => {
+    const built = buildTestState({
+      phase: Phase.MovementHazard,
+      activePlayer: PLAYER_1,
+      recompute: true,
+      players: [
+        {
+          id: PLAYER_1,
+          companies: [
+            { site: MORIA, characters: [ARAGORN, BILBO] },
+            { site: RIVENDELL, characters: [LEGOLAS, GIMLI] },
+          ],
+          hand: [],
+          siteDeck: [LORIEN],
+          cardsInPlay: [],
+        },
+        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [FARAMIR] }], hand: [], siteDeck: [MINAS_TIRITH] },
+      ],
+    });
+    const otherCompanyId = companyIdAt(built, RESOURCE_PLAYER, 1);
+    const withFellowship = {
+      ...built,
+      players: [
+        {
+          ...built.players[0],
+          cardsInPlay: [{ instanceId: 'fellowship-1' as CardInstanceId, definitionId: FELLOWSHIP, status: CardStatus.Untapped, companyId: otherCompanyId }],
+        },
+        built.players[1],
+      ] as typeof built.players,
+    };
+    const withGollum = attachAllyToChar(withFellowship, RESOURCE_PLAYER, BILBO, GOLLUM);
+    const bilboId = findCharInstanceId(withGollum, RESOURCE_PLAYER, BILBO);
+    const gollumId = withGollum.players[RESOURCE_PLAYER].characters[bilboId].allies[0].instanceId;
+    const state = {
+      ...withGollum,
+      phaseState: makeMHState(),
+      combat: makeResolveStrikeCombat({ companyId: P1_COMPANY, targetIds: [gollumId], strikeProwess: 7 }),
+    };
+
+    const tapped = viableActions(state, PLAYER_1, 'resolve-strike')
+      .map(a => a.action as ResolveStrikeAction)
+      .find(a => a.tapToFight);
+    // Printed prowess 2 vs 7.
+    expect(tapped?.need).toBe(6);
+  });
+
+  test('the strike roll uses the ally\'s Fellowship-boosted prowess', () => {
+    const built = buildTestState({
+      phase: Phase.MovementHazard,
+      activePlayer: PLAYER_1,
+      recompute: true,
+      players: [
+        {
+          id: PLAYER_1,
+          companies: [{ site: MORIA, characters: [ARAGORN, LEGOLAS, GIMLI, BILBO] }],
+          hand: [],
+          siteDeck: [RIVENDELL],
+          cardsInPlay: [
+            { instanceId: 'fellowship-1' as CardInstanceId, definitionId: FELLOWSHIP, status: CardStatus.Untapped, companyId: P1_COMPANY },
+            { instanceId: 'fellowship-2' as CardInstanceId, definitionId: FELLOWSHIP, status: CardStatus.Untapped, companyId: P1_COMPANY },
+          ],
+        },
+        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [FARAMIR] }], hand: [], siteDeck: [MINAS_TIRITH] },
+      ],
+    });
+    const withGollum = attachAllyToChar(built, RESOURCE_PLAYER, BILBO, GOLLUM);
+    const aragornId = findCharInstanceId(withGollum, RESOURCE_PLAYER, ARAGORN);
+    const bilboId = findCharInstanceId(withGollum, RESOURCE_PLAYER, BILBO);
+    const gollumId = withGollum.players[RESOURCE_PLAYER].characters[bilboId].allies[0].instanceId;
+    // A second strike on Aragorn keeps the combat open after Gollum's strike.
+    const state = {
+      ...withGollum,
+      phaseState: makeMHState(),
+      combat: makeResolveStrikeCombat({ companyId: P1_COMPANY, targetIds: [gollumId, aragornId], strikeProwess: 7 }),
+      cheatRollTotal: 4,
+    };
+
+    const tapped = viableActions(state, PLAYER_1, 'resolve-strike')
+      .find(a => (a.action as ResolveStrikeAction).tapToFight);
+    const after = dispatch(state, tapped!.action);
+
+    // 4 (prowess 2 + 2) + roll 4 = 8 > 7: Gollum defeats the strike.
+    const gollumStrike = after.combat!.strikeAssignments.find(s => s.characterId === gollumId);
+    expect(gollumStrike?.resolved).toBe(true);
+    expect(gollumStrike?.result).toBe('success');
   });
 
   // ── +1 corruption check modifier ──────────────────────────────────────────
