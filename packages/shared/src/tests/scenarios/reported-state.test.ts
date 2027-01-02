@@ -1,7 +1,8 @@
 /**
  * @module reported-state.test
  *
- * The readable form of a state in a bug report can be turned back.
+ * The readable form of a state in a bug report can be turned back, also the
+ * form of reports from before v0.304.0.
  */
 
 import { describe, test, expect } from 'vitest';
@@ -25,4 +26,19 @@ describe('nameCards', () => {
     expect(named.inPlay['p1-8']).toEqual({ cardIs: 'p1-8 tw-156 Gandalf', status: 'tapped', items: ['p1-8 tw-156 Gandalf'] });
     expect(unnameCards(named)).toEqual(state);
   });
+
+  test('reads the labels of older reports', () => {
+    const card = { instanceId: 'p1-8', definitionId: 'tw-156' };
+    const old = {
+      characters: { 'p1-8': { card: 'p1-8 tw-156 Gandalf', status: 'tapped', allies: [{ card: 'p1-9 tw-246 Gollum', status: 'untapped' }] } },
+      chain: { entries: [{ card: 'p1-8 tw-156 Gandalf', declaredBy: 'p1' }] },
+      invertedDragon: { card: 'p1-8 tw-156 Gandalf', pile: 'killPile', pileOwner: 'p1' },
+    };
+    expect(unnameCards(old)).toEqual({
+      characters: { 'p1-8': { ...card, status: 'tapped', allies: [{ instanceId: 'p1-9', definitionId: 'tw-246', status: 'untapped' }] } },
+      chain: { entries: [{ card, declaredBy: 'p1' }] },
+      invertedDragon: { card, pile: 'killPile', pileOwner: 'p1' },
+    });
+  });
 });
+
