@@ -11,6 +11,8 @@
  *    attacks must be faced immediately and are not considered automatic-attacks."
  *
  * Effects:
+ *   0. play-target: company — "Playable on a company" names the company as
+ *      the card's target (CRF 22, Targets), so Great Ship can cancel it
  *   1. play-restriction: only playable when destination site has at least one
  *      automatic-attack
  *   2. duplicate-site-auto-attacks: creates immediate combat attacks matching
@@ -38,10 +40,16 @@ import {
   P1_COMPANY,
   findCharInstanceId,
   dispatch,
+  EDHELLOND, GANDALF,
+  makeGreatShipConstraint, isGrantedAction, mint, resolveChain,
+  RESOURCE_PLAYER, companyIdAt, expectCharStatus,
 } from '../test-helpers.js';
-import type { CardDefinitionId } from '../../index.js';
+import type { ActivateGrantedAction, CardDefinitionId } from '../../index.js';
+import { CardStatus, RegionType, SiteType } from '../../index.js';
+import { addConstraint } from '../../engine/pending.js';
 
 const TIDINGS_OF_BOLD_SPIES = 'le-143' as CardDefinitionId;
+const GREAT_SHIP = 'tw-248' as CardDefinitionId;
 
 /** Build a minimal M/H state with PLAYER_1 moving toward a named destination. */
 function buildMovingState(destinationSite: CardDefinitionId, destinationSiteName: string, hand: CardDefinitionId[] = [TIDINGS_OF_BOLD_SPIES]) {
@@ -191,5 +199,52 @@ describe('Tidings of Bold Spies (le-143)', () => {
     // No tidings-attacks-queue constraint should remain
     const tidingsConstraint = s.activeConstraints.find(c => c.kind.type === 'tidings-attacks-queue');
     expect(tidingsConstraint).toBeUndefined();
+  });
+
+  // ─── Target: the company (Great Ship can cancel it) ─────────────────────
+
+  test('cancelable by Great Ship: the cancel is offered and prevents the duplicated attack', () => {
+    // "Playable on a company" names the company as the target (CRF 22,
+    // Targets), so Great Ship's "cancel a hazard that targets the company"
+    // applies to Tidings of Bold Spies.
+    const base = buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.MovementHazard,
+      players: [
+        { id: PLAYER_1, companies: [{ site: EDHELLOND, characters: [ARAGORN, GANDALF], destinationSite: MORIA }], hand: [], siteDeck: [MINAS_TIRITH] },
+        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [LEGOLAS] }], hand: [TIDINGS_OF_BOLD_SPIES], siteDeck: [RIVENDELL] },
+      ],
+    });
+    const companyId = companyIdAt(base, RESOURCE_PLAYER);
+    const sourceId = mint();
+    const state = addConstraint({
+      ...base,
+      phaseState: makeMHState({
+        hazardsPlayedThisCompany: 0,
+        hazardLimitAtReveal: 4,
+        resolvedSitePath: [RegionType.Coastal, RegionType.Free, RegionType.Coastal],
+        resolvedSitePathNames: ['Anfalas', 'Cardolan', 'Lindon'],
+        destinationSiteType: SiteType.ShadowHold,
+        destinationSiteName: 'Moria',
+      }),
+    }, makeGreatShipConstraint(sourceId, companyId, GREAT_SHIP));
+
+    const tidings = state.players[1].hand.find(c => c.definitionId === TIDINGS_OF_BOLD_SPIES)!;
+    const played = dispatch(state, { type: 'play-hazard', player: PLAYER_2, cardInstanceId: tidings.instanceId, targetCompanyId: companyId });
+    expect(played.chain).not.toBeNull();
+
+    const cancels = viableActions(played, PLAYER_1, 'activate-granted-action')
+      .filter(ea => isGrantedAction('cancel-chain-entry')(ea.action));
+    expect(cancels).toHaveLength(2);
+
+    const aragornCancel = cancels.find(ea => (ea.action as ActivateGrantedAction).characterId === findCharInstanceId(played, RESOURCE_PLAYER, ARAGORN))!;
+    const canceled = dispatch(played, aragornCancel.action);
+    expectCharStatus(canceled, RESOURCE_PLAYER, ARAGORN, CardStatus.Tapped);
+    expect(canceled.chain!.entries.find(e => e.card?.instanceId === tidings.instanceId)?.negated).toBe(true);
+
+    const resolved = resolveChain(canceled);
+    expect(resolved.chain).toBeNull();
+    expect(resolved.combat).toBeNull();
+    expect(resolved.activeConstraints.find(c => c.kind.type === 'tidings-attacks-queue')).toBeUndefined();
   });
 });

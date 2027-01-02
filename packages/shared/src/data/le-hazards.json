@@ -913,6 +913,10 @@
     "certified": "2026-05-19",
     "effects": [
       {
+        "type": "play-target",
+        "target": "company"
+      },
+      {
         "type": "play-restriction",
         "rule": "only-at-site-with-auto-attack"
       },

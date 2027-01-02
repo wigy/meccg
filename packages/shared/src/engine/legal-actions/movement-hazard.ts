@@ -3616,6 +3616,31 @@ function playHazardsActionsForCompany(
           continue;
         }
 
+        // play-restriction: only-at-site-with-auto-attack (Tidings of Bold Spies)
+        // Checked before the company-target branch so it holds for every short
+        // event with the rule, including ones declaring `play-target: company`.
+        // Card text: "Playable on a company moving to a site with an automatic-attack."
+        // The company must be moving (destinationSite !== null) AND the destination
+        // site must have ≥1 auto-attack. Never fall back to currentSite — a stationary
+        // company does not qualify even if its current site has auto-attacks.
+        const requiresAutoAttackSite = def.effects?.some(
+          (e): boolean => (e as { type: string; rule?: string }).type === 'play-restriction'
+            && (e as { type: string; rule?: string }).rule === 'only-at-site-with-auto-attack',
+        );
+        if (requiresAutoAttackSite) {
+          if (!targetCompany.destinationSite) {
+            logDetail(`Hazard short-event "${def.name}" requires a moving company`);
+            actions.push({ action, viable: false, reason: `${def.name} can only be played on a moving company` });
+            continue;
+          }
+          const destSiteDef = resolveDef(state, targetCompany.destinationSite.instanceId);
+          if (!destSiteDef || !isSiteCard(destSiteDef) || getActiveAutoAttacks(state, destSiteDef, targetCompany.destinationSite.instanceId).length === 0) {
+            logDetail(`Hazard short-event "${def.name}" requires a destination site with automatic-attacks`);
+            actions.push({ action, viable: false, reason: 'Destination site has no automatic attacks' });
+            continue;
+          }
+        }
+
         // Company-targeting short events (e.g. The Reek ba-23): played on the
         // active company as a whole (no per-character/ally/site target). The
         // play-target filter gates on the company's current-or-destination site
@@ -4008,29 +4033,6 @@ function playHazardsActionsForCompany(
         if (discardAgentEffect) {
           actions.push(...discardAgentAtSiteActions(state, player, resourcePlayer, targetCompany, def, action, discardAgentEffect));
           continue;
-        }
-
-        // play-restriction: only-at-site-with-auto-attack (Tidings of Bold Spies)
-        // Card text: "Playable on a company moving to a site with an automatic-attack."
-        // The company must be moving (destinationSite !== null) AND the destination
-        // site must have ≥1 auto-attack. Never fall back to currentSite — a stationary
-        // company does not qualify even if its current site has auto-attacks.
-        const requiresAutoAttackSite = def.effects?.some(
-          (e): boolean => (e as { type: string; rule?: string }).type === 'play-restriction'
-            && (e as { type: string; rule?: string }).rule === 'only-at-site-with-auto-attack',
-        );
-        if (requiresAutoAttackSite) {
-          if (!targetCompany.destinationSite) {
-            logDetail(`Hazard short-event "${def.name}" requires a moving company`);
-            actions.push({ action, viable: false, reason: `${def.name} can only be played on a moving company` });
-            continue;
-          }
-          const destSiteDef = resolveDef(state, targetCompany.destinationSite.instanceId);
-          if (!destSiteDef || !isSiteCard(destSiteDef) || getActiveAutoAttacks(state, destSiteDef, targetCompany.destinationSite.instanceId).length === 0) {
-            logDetail(`Hazard short-event "${def.name}" requires a destination site with automatic-attacks`);
-            actions.push({ action, viable: false, reason: 'Destination site has no automatic attacks' });
-            continue;
-          }
         }
 
         // create-site-auto-attack (FEAR! FIRE! FOES! as-29 Mode A): "Playable on
