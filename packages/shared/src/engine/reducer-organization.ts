@@ -17,7 +17,6 @@ import { ZERO_EFFECTIVE_STATS } from '../types/state-cards.js';
 import type { ItemInPlay } from '../types/state-cards.js';
 import { Phase } from '../types/state-phases.js';
 import { logDetail } from './legal-actions/log.js';
-import { directInfluenceLedgerFor } from './legal-actions/organization.js';
 import { resolveInstanceId } from '../types/state.js';
 import type { ReducerResult } from './reducer-utils.js';
 import { findCapturingPressGang, capturePressGang } from './press-gang.js';
@@ -42,6 +41,7 @@ import { hasPlayFlag } from '../effects/play-flags.js';
 import { placeCardSetAside } from './set-aside.js';
 import { buildSiteFilterContext } from './effective.js';
 import { freshCharacterInPlay } from './state-factories.js';
+import { releaseOverextendedFollowers } from './follower-dispersal.js';
 
 
 type OrgHandler = (state: GameState, action: GameAction) => ReducerResult;
@@ -168,13 +168,17 @@ function handleOrganizationPass(state: GameState, action: GameAction): ReducerRe
   // CoE 2.II.2.2.3: a follower whose controller's direct influence dropped
   // below its mind cost during this organization phase (e.g. Bade to Rule
   // le-167's -2 direct influence) is released to general influence, deferred,
-  // before the general-influence overflow below is evaluated — the release
+  // before the general-influence overflow below is evaluated. Only reductions
+  // made during this phase are left to find here: a drop made earlier (e.g.
+  // Stormcrow td-73 in the movement/hazard phase) was already released, and
+  // charged, when the phase began (reducer-untap.ts). The release
+  // must land first so a controller that loses every follower this way is
   // must land first so a controller that loses every follower this way is
   // never charged for them this turn, matching the elimination-triggered
   // revert paths (combat-finalize.ts et al.). Runs after the Ringwraith
   // reclaim settlement above so a controller discarded by that deadline is
   // never evaluated for direct-influence overextension.
-  const afterDIRelease = revertOverextendedDirectInfluenceFollowers(afterReclaim, activePlayer);
+  const afterDIRelease = releaseOverextendedFollowers(afterReclaim, activeIndex, { deferred: true, logPrefix: 'Organization' }).state;
 
   // CoE 3.47: the phase ends over general influence → force the excess
   // characters out before anything else happens. Enqueued ahead of the Siege
@@ -226,75 +230,6 @@ function enforceRingwraithReclaim(state: GameState, activeIndex: number): GameSt
     }
   }
   return working === state ? state : recomputeDerived(working);
-}
-
-/**
- * CoE 2.II.2.2.3: releases any of `activePlayer`'s followers whose controller
- * can no longer afford them — the controller's current
- * `effectiveStats.directInfluence` (after any permanent-events or other
- * effects played this organization phase, e.g. Bade to Rule le-167's -2
- * direct influence) has dropped below the combined mind cost of its
- * followers. This mirrors the "controlling character eliminated" revert
- * (combat-finalize.ts et al.): the released follower's `controlledBy` becomes
- * `'general'` and it is flagged `influenceUnsubtracted` so its mind is not
- * charged against general influence this turn — the charge, and the CoE 3.47
- * overflow it may trigger, are deferred to the player's next organization
- * phase (reducer-untap.ts's `influenceUnsubtracted` sweep).
- *
- * The followers drawing the most on the controller's *unrestricted* influence
- * are released first — that clears the shortfall in the fewest releases. The
- * rules do not specify an order for multiple followers becoming
- * simultaneously unaffordable.
- */
-function revertOverextendedDirectInfluenceFollowers(state: GameState, activePlayer: import('../index.js').PlayerId): GameState {
-  const activeIndex = getPlayerIndex(state, activePlayer);
-  const player = state.players[activeIndex];
-  const characters: Record<CardInstanceId, CharacterInPlay> = { ...player.characters };
-  let changed = false;
-
-  for (const controllerId of Object.keys(player.characters) as CardInstanceId[]) {
-    const controller = characters[controllerId];
-    if (!controller || controller.followers.length === 0) continue;
-    const available = controller.effectiveStats.directInfluence;
-
-    // Pay for the followers the same way admission does: unrestricted
-    // influence first, then whatever restricted allotments (Glorfindel II's
-    // "+1 DI against Elves", Whip le-348) match each follower. Admission and
-    // this release check must agree, or a legally admitted follower would be
-    // released again at the end of the same phase. What is left over is each
-    // follower's charge against the controller's unrestricted influence.
-    const ledger = directInfluenceLedgerFor(state, controller, { characters });
-    let shortfall = -ledger.unrestricted;
-    if (shortfall <= 0) continue;
-
-    // Releasing the followers charging the most unrestricted influence clears
-    // the shortfall in the fewest releases. The rules do not specify an order
-    // for multiple followers becoming simultaneously unaffordable.
-    const releasedFollowerIds: CardInstanceId[] = [];
-    for (const { followerId, charge } of ledger.charges) {
-      if (shortfall <= 0) break;
-      if (charge <= 0) continue;
-      releasedFollowerIds.push(followerId);
-      shortfall -= charge;
-    }
-    if (releasedFollowerIds.length === 0) continue;
-
-    changed = true;
-    const controllerDef = resolveDef(state, controller.instanceId);
-    for (const followerId of releasedFollowerIds) {
-      const follower = characters[followerId];
-      const followerDef = resolveDef(state, follower.instanceId);
-      logDetail(`Organization: ${controllerDef?.name ?? controllerId as string}'s direct influence (${available}) no longer covers follower ${followerDef?.name ?? followerId as string} — releasing to general influence, deferred (CoE 2.II.2.2.3)`);
-      characters[followerId] = { ...follower, controlledBy: 'general', influenceUnsubtracted: true };
-    }
-    characters[controllerId] = {
-      ...controller,
-      followers: controller.followers.filter(id => !releasedFollowerIds.includes(id)),
-    };
-  }
-
-  if (!changed) return state;
-  return recomputeDerived(updatePlayer(state, activeIndex, p => ({ ...p, characters })));
 }
 
 /**
