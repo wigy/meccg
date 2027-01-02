@@ -33,7 +33,7 @@ import {
   buildTestState, resetMint, Phase,
   makeMHState, attachHazardToChar,
   PLAYER_1, PLAYER_2,
-  ARAGORN, LEGOLAS, GIMLI, FRODO, BILBO, FARAMIR,
+  ARAGORN, LEGOLAS, GIMLI, FRODO, BILBO, BEREGOND,
   RIVENDELL, LORIEN, MORIA, MINAS_TIRITH,
   DAGGER_OF_WESTERNESSE,
   viableActions, CardStatus, runActions,
@@ -170,16 +170,18 @@ describe('The Ring Will Have But One Master (le-133)', () => {
   });
 
   test('a follower of the discarded character is not discarded with him', () => {
-    const inOrg = advanceToOrg([ARAGORN, { defId: FARAMIR, followerOf: 1 }]);
+    // Beregond (mind 2) fits within Aragorn's direct influence (3), so he is
+    // still Aragorn's follower when the organization phase begins.
+    const inOrg = advanceToOrg([ARAGORN, { defId: BEREGOND, followerOf: 1 }]);
     const aragornId = findCharInstanceId(inOrg, RESOURCE_PLAYER, ARAGORN);
-    const faramirId = findCharInstanceId(inOrg, RESOURCE_PLAYER, FARAMIR);
-    expect(inOrg.players[RESOURCE_PLAYER].characters[faramirId].controlledBy).toBe(aragornId);
+    const beregondId = findCharInstanceId(inOrg, RESOURCE_PLAYER, BEREGOND);
+    expect(inOrg.players[RESOURCE_PLAYER].characters[beregondId].controlledBy).toBe(aragornId);
 
     const after = dispatch(inOrg, { type: 'discard-character', player: PLAYER_1, characterInstanceId: aragornId });
 
     expect(after.players[RESOURCE_PLAYER].characters[aragornId]).toBeUndefined();
-    expect(after.players[RESOURCE_PLAYER].characters[faramirId]).toBeDefined();
-    expect(after.players[RESOURCE_PLAYER].discardPile.some(c => c.instanceId === faramirId)).toBe(false);
+    expect(after.players[RESOURCE_PLAYER].characters[beregondId]).toBeDefined();
+    expect(after.players[RESOURCE_PLAYER].discardPile.some(c => c.instanceId === beregondId)).toBe(false);
   });
 
   test('nothing is discarded when the bearer is alone in his company', () => {
