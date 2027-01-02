@@ -121,6 +121,11 @@ describe('POST /api/test/state', () => {
     expect(Object.values(p1.characters).map(c => [c.followers.length, c.items.length])).toEqual([[1, 0], [0, 1]]);
   });
 
+  test('loads a state from before the labels changed', async () => {
+    const old = JSON.parse(JSON.stringify(await reported()).replaceAll('"cardIs":', '"card":')) as object;
+    expect(await send('', old)).toMatchObject({ status: 200 });
+  });
+
   test('says why a state cannot be loaded, and stores nothing', async () => {
     const state = await reported();
     for (const [query, body, want] of [
@@ -129,6 +134,7 @@ describe('POST /api/test/state', () => {
       ['', { ...state, phaseState: { phase: 'game-over' } }, 'the game is over'],
       ['', JSON.parse(JSON.stringify(state).replaceAll(/tw-\d+ Name/g, 'zz-1 Name')) as object, 'no card zz-1'],
       ['', { ...state, players: [{ id: 'p1' }, { id: 'p2' }] }, 'can\'t go on from the state'],
+      ['', JSON.parse(JSON.stringify(state).replaceAll('"cardIs":', '"was":')) as object, 'which card the character'],
       ['?against=nobody', state, 'against'],
     ] as const) {
       const r = await send(query, body);

@@ -21,6 +21,15 @@ import type { TestPositionSave } from './position.js';
  */
 const LABEL_KEY = 'cardIs';
 
+/** The label's key in reports sent before v0.304.0. */
+const OLD_LABEL_KEY = 'card';
+
+/**
+ * Fields next to a `card` that is the entry's own, not the label of a card: a
+ * chain entry's, and the Dragon that a Legendary Hoard has inverted.
+ */
+const OWN_CARD_FIELDS = ['declaredBy', 'pileOwner'];
+
 /** `p1-8 tw-156 Gandalf`; the name is missing for a card nobody knows. */
 const LABEL = /^(p\d+-\d+) ([a-z]+-\d+\w*)( .*)?$/;
 
@@ -40,17 +49,40 @@ export function nameCards(value: unknown, name: (definitionId: string) => string
   return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, nameCards(v, name)]));
 }
 
-/** The state that {@link nameCards} made `value` from. */
+function hasKey(value: unknown, key: string): boolean {
+  if (Array.isArray(value)) return value.some(v => hasKey(v, key));
+  if (value === null || typeof value !== 'object') return false;
+  return Object.hasOwn(value, key) || Object.values(value).some(v => hasKey(v, key));
+}
+
+/**
+ * A state in the form of older reports, in today's. There `card` held both
+ * the label of a card with more fields and an entry's own card
+ * ({@link OWN_CARD_FIELDS}).
+ */
+function renameOldLabels(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(renameOldLabels);
+  if (value === null || typeof value !== 'object') return value;
+  const label = (value as Record<string, unknown>)[OLD_LABEL_KEY];
+  const isCard = typeof label === 'string' && LABEL.test(label) && !OWN_CARD_FIELDS.some(f => Object.hasOwn(value, f));
+  return Object.fromEntries(Object.entries(value).map(([k, v]) => [isCard && k === OLD_LABEL_KEY ? LABEL_KEY : k, renameOldLabels(v)]));
+}
+
+/** The state that {@link nameCards} made `value` from, also an older version of it. */
 export function unnameCards(value: unknown): unknown {
+  return restoreCards(hasKey(value, LABEL_KEY) ? value : renameOldLabels(value));
+}
+
+function restoreCards(value: unknown): unknown {
   if (typeof value === 'string') {
     const m = LABEL.exec(value);
     return m ? { instanceId: m[1], definitionId: m[2] } : value;
   }
-  if (Array.isArray(value)) return value.map(unnameCards);
+  if (Array.isArray(value)) return value.map(restoreCards);
   if (value === null || typeof value !== 'object') return value;
   const { [LABEL_KEY]: label, ...rest } = value as Record<string, unknown>;
-  const card = typeof label === 'string' ? unnameCards(label) as object : {};
-  return { ...card, ...Object.fromEntries(Object.entries(rest).map(([k, v]) => [k, unnameCards(v)])) };
+  const card = typeof label === 'string' ? restoreCards(label) as object : {};
+  return { ...card, ...Object.fromEntries(Object.entries(rest).map(([k, v]) => [k, restoreCards(v)])) };
 }
 
 /** Every definition id of the cards in a state. */
@@ -81,6 +113,8 @@ export function buildReportedGame(
   if (seat < 0) return { problem: `as: must be one of ${read.players.map(p => String(p?.id)).join(', ')}` };
   if (read.phaseState.phase === Phase.GameOver) return { problem: 'the game is over in this state: use an earlier one' };
   if (read.phaseState.phase === Phase.Setup && read.stateSeq === 0) return { problem: 'the game has not begun in this state: use a later one' };
+  const bare = read.players.flatMap(p => Object.entries(p.characters ?? {})).find(([, c]) => !c?.instanceId || !c.definitionId);
+  if (bare) return { problem: `the state doesn't say which card the character ${bare[0]} is` };
   const pool = cardPool();
   const unknown = [...definitionIds(read)].filter(id => !Object.hasOwn(pool, id));
   if (unknown.length > 0) return { problem: `this version of the game has no card ${unknown.slice(0, 5).join(', ')}` };
