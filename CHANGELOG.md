@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.304.0 — 2027-01-02
+
+### Features
+
+- Dice Roll Results
+- Narishma requested certification for "Slip Treacherously"
+
+### Fixes
+
+- **Audit**: Only relaunch a saved human game on rejoin-game
+- **Audit**: Limit request body and WebSocket message sizes and update vulnerable dependencies
+- **Audit**: Throttle repeated failed logins per account
+- Folco Boffin should be discardable at End of Turn Phase
+- Marvels Told targets Scimitars of Steel instead of Itangast Ahunt
+- Long winter
+- Black Arrow should only reduce the prowess of the 1st Assassin Attack
+- Nameless Thing should be detainment at Sulfur-Deeps against Minions
+- Orcrist not transferred during Call of Home
+- Ring of courage
+- Celeborn
+- Unsure how to tap to support Palantir Corruption Check
+- True fana
+- Orc of the ash mountain
+- Adunaphel
+
+### Other changes
+
+- Let testers start a game in a prepared position (#3889)
+- Let testers load the game state of a bug report (#3891)
+- Start test servers with accounts and decks (#3892)
+
 ## Unreleased
 
 ### Fixes
