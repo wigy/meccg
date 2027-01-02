@@ -129,6 +129,50 @@ describe('Rule 3.25 — Race Mixing Restriction', () => {
     expect(mergesInto(planned)).toHaveLength(0);
   });
 
+  test('An Orc company that has planned movement cannot join a Dúnadan company at the haven', () => {
+    // Follow-up to the report above: after Orc Captain's company planned
+    // movement, its own menu still offered joining Belegorn's company, and
+    // the merge dropped the planned movement. Neither a move nor a join
+    // between the two companies may be offered while the move is planned.
+    const state = shareSiteInstances(buildTestState({
+      activePlayer: PLAYER_1,
+      phase: Phase.Organization,
+      players: [
+        {
+          id: PLAYER_1,
+          alignment: Alignment.Ringwraith,
+          companies: [
+            { site: MINAS_MORGUL, characters: [ORC_CAPTAIN] },
+            { site: MINAS_MORGUL, characters: [BELEGORN] },
+          ],
+          hand: [],
+          siteDeck: [BARAD_DUR],
+        },
+        { id: PLAYER_2, companies: [{ site: LORIEN, characters: [ARAGORN] }], hand: [], siteDeck: [RIVENDELL] },
+      ],
+    }), RESOURCE_PLAYER);
+    const orcCompany = state.players[0].companies[0].id;
+    const dunadanCompany = state.players[0].companies[1].id;
+
+    const joinsBetween = (s: GameState) => viableActions(s, PLAYER_1, 'merge-companies')
+      .map(ea => ea.action as MergeCompaniesAction)
+      .filter(a => (a.sourceCompanyId === orcCompany && a.targetCompanyId === dunadanCompany)
+        || (a.sourceCompanyId === dunadanCompany && a.targetCompanyId === orcCompany));
+
+    // Control: with nothing planned both joins are offered at the haven.
+    expect(joinsBetween(state)).toHaveLength(2);
+
+    const baradDurInst = state.players[0].siteDeck.find(s => s.definitionId === BARAD_DUR)!.instanceId;
+    const plan = viableActions(state, PLAYER_1, 'plan-movement')
+      .map(ea => ea.action as PlanMovementAction)
+      .find(a => a.companyId === orcCompany && a.destinationSite === baradDurInst)!;
+    const planned = runActions(state, [plan]);
+    expect(planned.players[0].companies[0].destinationSite).not.toBeNull();
+
+    expect(joinsBetween(planned)).toHaveLength(0);
+    expect(viableActions(planned, PLAYER_1, 'move-to-company')).toHaveLength(0);
+  });
+
   test('A company mixing an Orc and a Dúnadan cannot declare movement at all, not even haven to haven', () => {
     // Formed legally at Minas Morgul under the haven exemption, the company
     // is not at a haven while moving (rule 2.IV.5), so it may not declare

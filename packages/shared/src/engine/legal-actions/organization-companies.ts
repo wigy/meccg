@@ -2120,6 +2120,18 @@ export function mergeCompaniesActions(state: GameState, playerId: PlayerId): Eva
         }
       }
 
+      // Rule 2.II.3.1.2 / 3.25: a company that has planned movement is
+      // leaving the haven, so it may not fold into a company whose result
+      // would mix Orcs/Trolls with Dúnedain/Dwarves/Elves/Hobbits. The
+      // target-side check lives in joinCompositionViolation; this covers the
+      // source side, where the merge would otherwise silently drop the
+      // planned movement and leave a race-mixed company behind.
+      if (company.destinationSite
+        && wouldViolateRaceMixing(state, [...targetCompany.characters, ...company.characters])) {
+        logDetail(`  → skip: merge ${company.id as string} into ${targetCompany.id as string} — race-mixing restriction (rule 2.II.3.1.2): source has planned movement away from the haven`);
+        continue;
+      }
+
       const violation = joinCompositionViolation(state, player, targetCompany, [company]);
       if (violation) {
         logDetail(`  → skip: merge ${company.id as string} into ${targetCompany.id as string} — ${violation}`);
