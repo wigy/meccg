@@ -1388,11 +1388,13 @@ export interface CompanyModifierEffect extends EffectBase {
    * Who in the company receives a `stat` modifier: the company's
    * **characters** (default) or its **allies**. Allies do not flow through
    * the character effective-stats pipeline, so an `"allies"` modifier is
-   * consulted separately (`allyEffectiveMind`, `ally-stats.ts`) rather than
-   * by `collectCompanyPermanentEventEffects`. Used by Palm to Palm (dm-153):
-   * "The mind of each character and ally in the company is increased by
-   * one" is two sibling effects, one per `appliesTo` value. Only meaningful
-   * for `stat: "mind"` today — no other stat is read from `AllyInPlay`.
+   * consulted separately (`allyEffectiveMind` / `allyEffectiveProwess`,
+   * `ally-stats.ts`) rather than by `collectCompanyPermanentEventEffects`.
+   * Used by Palm to Palm (dm-153): "The mind of each character and ally in
+   * the company is increased by one" is two sibling effects, one per
+   * `appliesTo` value; Fellowship (tw-240) does the same for prowess. Only
+   * meaningful for `stat: "mind"` and `stat: "prowess"` today — no other
+   * ally stat reads it.
    */
   readonly appliesTo?: 'characters' | 'allies';
 }

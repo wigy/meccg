@@ -1961,12 +1961,15 @@ bound company has race `"troll"` and the `"leader"` keyword) and
 An optional `appliesTo: "characters" | "allies"` (default `"characters"`)
 picks whether a `stat` entry targets the company's characters or its allies.
 Allies don't flow through the character effective-stats pipeline, so an
-`"allies"` entry is consulted separately by `allyEffectiveMind` (`ally-stats.ts`,
-via an optional trailing `company` parameter) rather than by
-`collectCompanyPermanentEventEffects` — currently meaningful only for
-`stat: "mind"`. Used by Palm to Palm (dm-153): "The mind of each character and
-ally in the company is increased by one" is two sibling effects, one per
-`appliesTo` value:
+`"allies"` entry is consulted separately by `allyEffectiveMind` and
+`allyEffectiveProwess` (`ally-stats.ts`, via an optional trailing `company`
+parameter) rather than by `collectCompanyPermanentEventEffects` — currently
+meaningful for `stat: "mind"` and `stat: "prowess"`. Each copy bound to the
+company adds its value. The ally prowess bonus applies when the ally faces a
+strike and to Stay Her Appetite's prowess reading. Used by Palm to Palm
+(dm-153): "The mind of each character and ally in the company is increased by
+one" is two sibling effects, one per `appliesTo` value (Fellowship tw-240 does
+the same for `stat: "prowess"`):
 
 ```json
 { "type": "company-modifier", "stat": "mind", "value": 1 }

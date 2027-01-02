@@ -126,7 +126,9 @@ export function strikeProwessTerms(
     logDetail(`Defender prowess from mind: ${charDef.mind} (${charDef.name ?? targetDefId as string})`);
     characterTerms.push({ label: 'mind', value: charDef.mind });
   } else if (allyMatch) {
-    characterTerms.push({ label: 'prowess', value: allyEffectiveProwess(state, allyMatch.ally) });
+    // Company-bound ally bonuses (Fellowship tw-240) are folded into the
+    // single prowess term.
+    characterTerms.push({ label: 'prowess', value: allyEffectiveProwess(state, allyMatch.ally, company) });
   } else if (combat.creatureRace && charDef && isCharacterCard(charDef)) {
     // Thread the resolution mode so "when tapping to face a strike" prowess
     // modifiers (Stabbing Tongue of Fire ba-81, Whip of Many Thongs ba-82)

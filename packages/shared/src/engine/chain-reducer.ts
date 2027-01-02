@@ -6321,8 +6321,9 @@ function resolveEntry(state: GameState, entryIndex: number): ResolveResult {
         // A converted-creature ally (Ready to His Will) carries its stats on the
         // instance override even though its definition is not an ally card.
         if (allyInst.statOverride || (allyDef && isAllyCard(allyDef))) {
-          const allyMindVal = allyEffectiveMind(current, allyInst, findCharacterCompany(resourcePlayer.companies, hostCharId));
-          const allyProwessVal = allyEffectiveProwess(current, allyInst);
+          const allyCompany = findCharacterCompany(resourcePlayer.companies, hostCharId);
+          const allyMindVal = allyEffectiveMind(current, allyInst, allyCompany);
+          const allyProwessVal = allyEffectiveProwess(current, allyInst, allyCompany);
           const allyDisplayName = (allyDef?.name ?? allyDefId) as string;
           const activeCompanyIdx = current.phaseState.phase === 'movement-hazard'
             ? (current.phaseState as { activeCompanyIndex: number }).activeCompanyIndex
