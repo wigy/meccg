@@ -6,7 +6,7 @@
  * - POST /api/login — authenticate and set session cookie
  * - POST /api/logout — clear session cookie
  * - POST /api/forgot-password — email a password-reset link to an account (by name or email)
- * - POST /api/reset-password — set a new password with a reset-link token and log in
+ * - POST /api/reset-password — set a new password with a reset-link token and log in (logs out every other session)
  * - GET /api/me — return current player name from session
  * - GET /api/decks — list all decks in the catalog
  * - GET /api/my-decks — list decks in the player's collection + current selection
@@ -91,7 +91,7 @@ import * as os from 'os';
 import { getPuzzleProgress } from '../puzzles/puzzle-store.js';
 import { cardImageRawUrl, loadCardPool, REPLAY_ASK_AGENTS, SCENARIOS } from '@meccg/shared';
 import { testApiEnabled, DEV, MASTER_KEY, PUBLIC_URL, isAdminPlayer, shipwerkApi } from '../config.js';
-import { advanceTournament, broadcastNotification, broadcastForceReload, broadcastPlayerList, newestObserverTarget, getOwnActiveGame } from '../lobby/lobby.js';
+import { advanceTournament, broadcastNotification, evictPlayer, broadcastForceReload, broadcastPlayerList, newestObserverTarget, getOwnActiveGame } from '../lobby/lobby.js';
 import { shutdownAllGames } from '../games/launcher.js';
 import { listModels } from '../games/models.js';
 import { loadScoreboard, loadPlayerGames } from '../games/scoreboard.js';
@@ -121,7 +121,7 @@ import {
 } from '../tournaments/store.js';
 import { computeStandings } from '../tournaments/swiss.js';
 import { loadRatings } from '../games/ratings.js';
-import { getSessionPlayer, setSessionCookie, clearSessionCookie } from '../auth/session.js';
+import { getSessionPlayer, setSessionCookie, clearSessionCookie, revokeSessions } from '../auth/session.js';
 
 const IMAGE_CACHE_DIR = process.env.IMAGE_CACHE_DIR ?? path.join(os.homedir(), '.meccg', 'image-cache');
 const SAVE_DIR = process.env.SAVE_DIR ?? path.join(os.homedir(), '.meccg', 'saves');
@@ -958,9 +958,13 @@ const API_ROUTES: Partial<Record<string, ExactRoute>> = {
 
     setPasswordHash(player.name, await hashPassword(password));
     clearLoginFailures(player.name);
+    // Log out every other browser: whoever got into the account keeps no
+    // session. The cookie signed below, in the same second, stays valid.
+    revokeSessions(player.name);
+    evictPlayer(player.name);
     setSessionCookie(res, signLobbyToken(player.name));
     sendJson(res, 200, sessionPayload(player.name));
-    lobbyLog.log('password-reset', { name: player.name });
+    lobbyLog.log('password-reset', { name: player.name, sessionsRevoked: true });
   } },
   'POST /api/logout': { guard: 'raw', handle: ({ res }) => {
     clearSessionCookie(res);
